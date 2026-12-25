@@ -47,20 +47,26 @@ object SocksTurnRelayPolicy {
         MEDIA_RELAY_UNAVAILABLE,
         /** Relay setup TLS failed on a certificate date error (#625). */
         TLS_CERT_DATE,
+        /** Relay setup TLS failed because the server certificate is not trusted (#1116). */
+        TLS_CERT_UNTRUSTED,
     }
 
     /**
      * Provider return codes encoding a relay-setup TLS certificate
-     * date failure (issue #625 Go leg): the bridge Ensure* functions
-     * return these negative codes instead of a loopback port when the
-     * remote TLS handshake failed on an expired / not-yet-valid
-     * certificate (`relayTLSDateFailureCode` in tailscale-bridge).
-     * Providers pass them through verbatim (never usable ports);
-     * [admit] maps them to [RefusalKind.TLS_CERT_DATE]. Any other
-     * non-positive value is generic unavailability, unchanged.
+     * failure (issue #625 Go leg for the date codes, #1116 for trust):
+     * the bridge Ensure* functions return these negative codes instead
+     * of a loopback port when the remote TLS handshake failed on an
+     * expired / not-yet-valid certificate
+     * (`relayTLSDateFailureCode` in tailscale-bridge) or because the
+     * server certificate is not trusted (-4,
+     * `relayTLSSetupFailureCode`). Providers pass them through
+     * verbatim (never usable ports); [admit] maps them to
+     * [RefusalKind.TLS_CERT_DATE] / [RefusalKind.TLS_CERT_UNTRUSTED].
+     * Any other non-positive value is generic unavailability, unchanged.
      */
     const val SETUP_TLS_CERT_EXPIRED = -2
     const val SETUP_TLS_CERT_NOT_YET_VALID = -3
+    const val SETUP_TLS_CERT_UNTRUSTED = -4
 
     sealed interface Admission {
         data object Standard : Admission
@@ -102,6 +108,19 @@ object SocksTurnRelayPolicy {
             kind = RefusalKind.TLS_CERT_DATE,
             fields = setOf("signalingProxyType"),
             certDateCause = CertDateCause.NOT_YET_VALID,
+        )
+        else -> null
+    }
+
+    /**
+     * Maps a provider return code to the dedicated certificate-trust
+     * refusal (#1116), or null when the code is not the trust code
+     * (generic handling unchanged by callers).
+     */
+    private fun tlsTrustRefusal(loopbackPort: Int?): Admission.Refused? = when (loopbackPort) {
+        SETUP_TLS_CERT_UNTRUSTED -> Admission.Refused(
+            kind = RefusalKind.TLS_CERT_UNTRUSTED,
+            fields = setOf("signalingProxyType"),
         )
         else -> null
     }
@@ -151,6 +170,7 @@ object SocksTurnRelayPolicy {
             }
             val loopbackPort = socksTurnRelayProvider(account)
             tlsDateRefusal(loopbackPort)?.let { return it }
+            tlsTrustRefusal(loopbackPort)?.let { return it }
             if (loopbackPort == null || loopbackPort <= 0) {
                 return Admission.Refused(
                     kind = RefusalKind.SOCKS_TURN_UNAVAILABLE,
@@ -173,6 +193,7 @@ object SocksTurnRelayPolicy {
             }
             val loopbackPort = socksRelayProvider(account)
             tlsDateRefusal(loopbackPort)?.let { return it }
+            tlsTrustRefusal(loopbackPort)?.let { return it }
             if (loopbackPort == null || loopbackPort <= 0) {
                 return Admission.Refused(
                     kind = RefusalKind.SOCKS_UNAVAILABLE,

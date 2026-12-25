@@ -387,6 +387,23 @@ object RingAccountKeys {
         else -> SIM_UNKNOWN
     }
 
+    /**
+     * #844 audit: the marker ring-time key for a call whose SIM line cannot be
+     * identified at all. It is deliberately NOT a storage key: callers that
+     * receive it must resolve the decision as DEFAULT policy without a
+     * repository lookup, so one unidentifiable SIM can never read another
+     * line's stored settings (the shared `sim:unknown` fallback would).
+     */
+    const val SIM_UNKNOWN_REFUSED = "sim:unknown-refused"
+
+    /**
+     * #844 audit: the marker ring-time key for a SIP leg whose account id
+     * cannot be resolved (cast failure / blank). Deliberately NOT a storage
+     * key: `RingAccountKeys.sip("")` would equal the shared `sip:` prefix
+     * and bleed stored settings across SIP accounts.
+     */
+    const val SIP_UNKNOWN_REFUSED = "sip:unknown-refused"
+
     fun isSip(key: String): Boolean = key.startsWith(SIP_PREFIX)
 
     fun isSim(key: String): Boolean = key.startsWith(SIM_PREFIX) ||

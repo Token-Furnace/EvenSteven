@@ -37,6 +37,14 @@ class RingSettingsRepository(context: Context) {
 
     fun set(accountKey: String, value: AccountRingSettings) {
         if (accountKey.isBlank()) return
+        // #844 audit: never store settings under the refused markers or the
+        // shared sim:unknown fallback - one unidentifiable line could then
+        // bleed into another line's miss (ring-time refuses these keys, but a
+        // stored entry must not exist to read back either).
+        if (accountKey == RingAccountKeys.SIM_UNKNOWN ||
+            accountKey == RingAccountKeys.SIM_UNKNOWN_REFUSED ||
+            accountKey == RingAccountKeys.SIP_UNKNOWN_REFUSED
+        ) return
         prefs.edit().putString(KEY_PREFIX + accountKey, RingSettingsCodec.encode(value)).apply()
         _settings.value = _settings.value + (accountKey to value)
     }
@@ -96,9 +104,7 @@ class RingSettingsRepository(context: Context) {
     }
 
     /** True when every entry of [backup] can be read; used to validate before any write. */
-    fun canRestoreBackup(backup: JSONObject): Boolean = runCatching {
-        backup.keys().forEach { RingSettingsCodec.decode(backup.getJSONObject(it).getString("ring")) }
-    }.isSuccess
+    fun canRestoreBackup(backup: JSONObject): Boolean = pureCanRestoreBackup(backup)
 
     /** Captures the stored ring settings; the returned action puts them back after a failed restore. */
     fun checkpoint(): () -> Unit {
@@ -116,13 +122,12 @@ class RingSettingsRepository(context: Context) {
      * [keepSimEntries] the ones on this phone stay. False when the write failed; the caller then undoes it with [checkpoint].
      */
     fun restoreBackup(backup: JSONObject, keepSimEntries: Boolean): Boolean {
-        val kept = if (keepSimEntries) _settings.value.filterKeys { it.startsWith(RingAccountKeys.SIM_HANDLE_PREFIX) } else emptyMap()
-        val restored = kept + backup.keys().asSequence().associateWith { key ->
-            val entry = backup.getJSONObject(key)
-            val value = RingSettingsCodec.decode(entry.getString("ring"))
-            val present = get(key).tone as? RingTone.Custom
-            if (entry.optBoolean("customTone") && present != null) value.copy(tone = present) else value
-        }
+        val restored = pureRestoreEntries(
+            backup = backup,
+            stored = _settings.value,
+            keepSimEntries = keepSimEntries,
+            currentTone = { key -> get(key).tone },
+        )
         val edit = prefs.edit().clear()
         restored.forEach { (key, value) -> edit.putString(KEY_PREFIX + key, RingSettingsCodec.encode(value)) }
         if (!edit.commit()) return false
@@ -146,5 +151,34 @@ class RingSettingsRepository(context: Context) {
         private const val PREFS_NAME = "evensteven_ring_settings"
         private const val KEY_PREFIX = "ring."
         private const val TONES_DIR = "ringtones"
+
+        /** Pure form of [canRestoreBackup]: every entry decodes; a missing/blank `ring` field is a refusal. */
+        fun pureCanRestoreBackup(backup: JSONObject): Boolean = runCatching {
+            backup.keys().forEach {
+                val entry = backup.getJSONObject(it)
+                RingSettingsCodec.decode(entry.getString("ring"))
+            }
+        }.isSuccess
+
+        /**
+         * Pure form of the restore merge: which entries survive and what tone each
+         * keeps. [stored] is the current settings map (keys that keep SIM entries
+         * filter), [currentTone] reads one entry's live custom tone file.
+         */
+        fun pureRestoreEntries(
+            backup: JSONObject,
+            stored: Map<String, AccountRingSettings>,
+            keepSimEntries: Boolean,
+            currentTone: (String) -> RingTone?,
+        ): Map<String, AccountRingSettings> {
+            val kept = if (keepSimEntries) stored.filterKeys { it.startsWith(RingAccountKeys.SIM_HANDLE_PREFIX) } else emptyMap()
+            val restored = backup.keys().asSequence().associateWith { key ->
+                val entry = backup.getJSONObject(key)
+                val value = RingSettingsCodec.decode(entry.getString("ring"))
+                val present = currentTone(key) as? RingTone.Custom
+                if (entry.optBoolean("customTone") && present != null) value.copy(tone = present) else value
+            }
+            return kept + restored
+        }
     }
 }

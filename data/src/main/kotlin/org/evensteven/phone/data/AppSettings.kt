@@ -3,8 +3,6 @@ package org.evensteven.phone.data
 import org.evensteven.phone.screening.ScreeningActions
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
-import org.evensteven.phone.model.CaptionSpeed
-import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -57,15 +55,8 @@ data class AppSettings(
     val recordingConsentEnabled: Boolean = false,
     // Live captions toggle (#834). Defaults off; mirrors recordingConsentEnabled.
     val captionsEnabled: Boolean = false,
-    // User-selected captions engine (#834); AUTO resolves by availability.
-    val captionsEngine: CaptionsEngine = CaptionsEngine.AUTO,
     // What to do when this phone cannot caption both sides live (#834).
     val slowPhoneCaptions: SlowPhoneCaptions = SlowPhoneCaptions.ASK,
-    // Last speed check and the opaque engine/version it was made with (#834).
-    val captionSpeed: CaptionSpeed = CaptionSpeed.UNKNOWN,
-    val captionSpeedKey: String? = null,
-    // Calls with that engine in which captions fell behind, see CaptionSpeeds.
-    val captionCallsBehind: Int = 0,
     // Persisted inbound-alert preference (#39): false (default) alerts
     // for every completed inbound message; true alerts only for resolved
     // saved contacts. Pure/proof layer only — no release runtime consumer

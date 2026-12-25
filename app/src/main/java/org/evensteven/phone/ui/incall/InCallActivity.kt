@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.util.Log
@@ -13,6 +12,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import org.evensteven.phone.ui.withRefusedVideo
 import org.evensteven.phone.service.IncomingCallUiVisibility
 import org.evensteven.phone.ui.rememberPermissionOrAppInfo
 import androidx.activity.enableEdgeToEdge
@@ -60,7 +60,7 @@ import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.notificationTarget
-import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.ui.components.callFailureLine
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 
@@ -93,7 +93,8 @@ class InCallActivity : ComponentActivity() {
         // release builds keep them unchanged.
         if (!org.evensteven.phone.BuildConfig.DEBUG) {
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-            if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+            // setRecentsScreenshotEnabled is API 33, exactly the #851 floor.
+            setRecentsScreenshotEnabled(false)
         }
         enableEdgeToEdge()
         configureLockScreenFlags()
@@ -108,6 +109,7 @@ class InCallActivity : ComponentActivity() {
             // survives lock/background/rotation); filtered to the primary call.
             val liveCaptions by app.callCoordinator.liveCaptions.collectAsState()
             val captionPlans by app.callCoordinator.captionPlans.collectAsState()
+            val noCaptionsReasons by app.callCoordinator.noCaptionsReasons.collectAsState()
             // #56: actual Android audio route sampled while a SIP call exists;
             // null sides keep the engine-confirmed values.
             val actualAudioRoutes by app.callCoordinator.actualAudioRoutes.collectAsState()
@@ -146,7 +148,7 @@ class InCallActivity : ComponentActivity() {
             var showRecordingConsent by remember { mutableStateOf(false) }
             // #489 W2: base seen host (PixelInCallScreen registers the
             // dialog-rich top host while a call is shown).
-            RegisterRemoteControlHost(
+            RegisterLabHost(
                 activityName = "org.evensteven.phone.ui.incall.InCallActivity",
                 activeTab = { null },
                 openDialogs = {
@@ -412,7 +414,17 @@ class InCallActivity : ComponentActivity() {
                             }
                         },
                         onSwitchCamera = {
-                            if (currentPrimary != null) app.callCoordinator.switchSipCamera()
+                            // #529: switchSipCamera() is a callId-less engine op on
+                            // _sipActiveCall. It must fire only while the rendered call
+                            // IS the SIP call: a cellular-primary swap (or a null
+                            // primary) must not flip a camera on a leg the user is not
+                            // looking at. Same decision class as the video toggle's
+                            // disable branch, with the rendered call's transport made
+                            // explicit; called side, only a SIP call, still reaches it.
+                            val current = currentPrimary
+                            if (current != null && current.transportType == CallTransportType.SIP) {
+                                app.callCoordinator.switchSipCamera()
+                            }
                         },
                         onBindVideoWindows = { remote, preview ->
                             app.callCoordinator.setSipVideoWindows(remote, preview)
@@ -568,6 +580,10 @@ class InCallActivity : ComponentActivity() {
                             // flow PermissionOrAppInfo already proves.
                             micAllow(arrayOf(Manifest.permission.RECORD_AUDIO))
                         },
+                        // Not when captions are off, for all calls or by the slow-phone choice.
+                        noCaptions = noCaptionsReasons[primary.callId]?.takeIf {
+                            settings.captionsEnabled && captionPlans[primary.callId]?.far != false
+                        },
                         presentationAllowsName = primary.callerNameAllowsName,
                         captions = liveCaptions?.takeIf { it.callKey == primary.callId },
                         eventsSink = eventsSink
@@ -590,7 +606,10 @@ class InCallActivity : ComponentActivity() {
                 }
                 failureBanner?.let { chain ->
                     InCallNoticeBanner(
-                        message = callFailureLine(org.evensteven.phone.ui.chainToFailureVerdict(chain, org.evensteven.phone.ui.callFailureWords(this@InCallActivity))),
+                        message = callFailureLine(
+                            org.evensteven.phone.ui.chainToFailureVerdict(chain, org.evensteven.phone.ui.callFailureWords(this@InCallActivity))
+                                .withRefusedVideo(this@InCallActivity, chain, app.callCoordinator.placedWithVideo(chain), short = true)
+                        ),
                         onDismiss = { app.callCoordinator.consumeLastCallFailure() },
                         kind = "failure"
                     )
@@ -698,16 +717,8 @@ class InCallActivity : ComponentActivity() {
     }
 
     private fun configureLockScreenFlags() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
-        } else {
-            @Suppress("DEPRECATION")
-            window.addFlags(
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-            )
-        }
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 

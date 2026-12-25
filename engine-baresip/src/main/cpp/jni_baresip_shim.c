@@ -50,6 +50,7 @@
 #include "account_uri.h"
 #include "menc_classify.h"
 #include "pcm_tap_ring.h"
+#include "engine_loop.h"
 
 /* ------------------------------------------------------------------ */
 /* Small utilities                                                     */
@@ -134,8 +135,8 @@ static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct account_entry *g_accounts;
 static struct call_entry *g_calls;
 static JavaVM *g_vm;
-static pthread_t g_loop_thread;
-static int g_loop_running;
+static struct engine_loop g_loop;
+static int g_libre_ready;
 static int g_initialized;
 
 static long long g_incoming_epoch_counter = 0x4000000000000000LL;
@@ -1051,18 +1052,6 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipTapBridge_nativePcmTapSetPausedO
 /* Loop thread + init/shutdown                                         */
 /* ------------------------------------------------------------------ */
 
-static void *loop_thread_main(void *arg)
-{
-    (void)arg;
-    re_main(NULL);
-    if (g_vm) {
-        JNIEnv *env = NULL;
-        if ((*g_vm)->GetEnv(g_vm, (void **)&env, JNI_VERSION_1_6) == JNI_OK)
-            (*g_vm)->DetachCurrentThread(g_vm);
-    }
-    return NULL;
-}
-
 static const char *const k_modules[] = {
     "account", "g711", "g722", "srtp", "dtls_srtp",
     "aaudio",  "auconv", "auresamp", "plc",
@@ -1084,7 +1073,13 @@ static void shim_teardown_all(void)
     conf_close();
     baresip_close();
     mod_close();
-    libre_close();
+    /* Joins libre's worker threads: a DNS lookup in flight holds this up. */
+    re_thread_async_close();
+    re_fhs_flush();
+    /* No libre_close(): the libre context belongs to the thread that ran
+     * libre_init() (thread-specific data), and this usually runs on the loop
+     * thread. The context is small, holds no account data, and the next
+     * shim_init() reuses it. */
 }
 
 /* Baresip log forwarding (issue #44 Defect E): baresip's default handler
@@ -1200,13 +1195,20 @@ static void shim_apply_trust(const char *data_dir)
     cfg->sip.verify_server = true;
 }
 
+static void shim_loop_teardown(void);
+
 static int shim_init(const char *user_agent, const char *data_dir)
 {
     int err;
     g_mod_srtp = g_mod_dtls = g_mod_aaudio = 0;
-    err = libre_init();
-    if (err)
-        goto fail_all;
+    if (!g_libre_ready) {
+        err = libre_init();
+        if (err) {
+            libre_close();
+            return err;
+        }
+        g_libre_ready = 1;
+    }
     shim_setup_logging();
     /* Issue #44 Defect C permanent fix: point baresip's config path at the
      * app files dir BEFORE conf_configure. Without this, libre resolves
@@ -1299,10 +1301,9 @@ static int shim_init(const char *user_agent, const char *data_dir)
      * the encode chain and first in the decode chain (see the tap section).
      * aufilt_register sets enabled=true and appends to baresip_aufiltl(). */
     aufilt_register(baresip_aufiltl(), &pcm_tap_filt);
-    err = pthread_create(&g_loop_thread, NULL, loop_thread_main, NULL);
+    err = engine_loop_start(&g_loop, shim_loop_teardown);
     if (err)
         goto fail_all;
-    g_loop_running = 1;
     return 0;
 
 fail_all:
@@ -1310,16 +1311,13 @@ fail_all:
     return err;
 }
 
-static void shim_shutdown(void)
+/* Runs on the loop thread once re_main() has returned (engine_loop.h).
+ * g_initialized is already 0, so no JNI entry point touches the engine. */
+static void shim_loop_teardown(void)
 {
-    if (!g_initialized)
-        return;
-    /* Stop the loop first: no new bevents can arrive while we tear down. */
-    if (g_loop_running) {
-        re_cancel();
-        pthread_join(g_loop_thread, NULL);
-        g_loop_running = 0;
-    }
+    /* The engine that owned these events is closed. A replacement may already
+     * have attached to the shared callback sink: tell it nothing. */
+    bevent_unregister(on_bevent);
     /* Detach lists under lock; deref/free outside it (ua destruction may
      * synchronously emit bevents whose handler needs g_lock). */
     pthread_mutex_lock(&g_lock);
@@ -1362,7 +1360,21 @@ static void shim_shutdown(void)
         mem_deref(taps);
         taps = next;
     }
+    if (g_vm) {
+        JNIEnv *env = NULL;
+        if ((*g_vm)->GetEnv(g_vm, (void **)&env, JNI_VERSION_1_6) == JNI_OK)
+            (*g_vm)->DetachCurrentThread(g_vm);
+    }
+}
+
+/* Called on the Android main thread: refuse new work, ask the loop to stop,
+ * return. nativeInit answers EBUSY until the teardown is finished. */
+static void shim_shutdown(void)
+{
+    if (!g_initialized)
+        return;
     g_initialized = 0;
+    engine_loop_request_stop(&g_loop);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1571,7 +1583,7 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeRevisionString(JNIE
 {
     (void)thiz;
     remember_vm(env);
-    return (*env)->NewStringUTF(env, "baresip-4.14.0/re-4.14.0/openssl-3.5.0+s1-baresip44-004");
+    return (*env)->NewStringUTF(env, "baresip-4.14.0/re-4.14.0/openssl-3.5.0+s1-baresip44-005");
 }
 
 JNIEXPORT jint JNICALL
@@ -1604,6 +1616,9 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeInit(JNIEnv *env, j
     remember_vm(env);
     if (g_initialized)
         return 0;
+    /* One engine at a time: the previous one may still be winding down. */
+    if (engine_loop_reap(&g_loop))
+        return (jint)EBUSY;
     char ua_buf[128] = "EvenSteven";
     char dir_buf[200];
     const char *ua_name = jstring_get(env, user_agent, ua_buf, sizeof(ua_buf));

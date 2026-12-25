@@ -785,9 +785,9 @@
         "Not now -> persist batteryExemptionAsked"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt; app/src/main/java/org/evensteven/phone/ui/settings/BatteryExemption.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={app.settingsRepository.setBatter}~tag=battery_exemption_allow_button`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={settingsSeam.setBatteryExemption}~tag=battery_exemption_allow_button`",
       "dataSource": "SettingsSnapshot.batteryExemptionAsked + PowerManager.isIgnoringBatteryOptimizations",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={app.settingsRepository.setBatter}~tag=battery_exemption_allow_button`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={settingsSeam.setBatteryExemption}~tag=battery_exemption_allow_button`",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -795,9 +795,9 @@
         "parityNote": "same"
       },
       "conditions": "Asked only on the settings sheet's account editor save path; switching an existing account on does not ask.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={app.settingsRepository.setBatter}~tag=battery_exemption_allow_button`",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={app.settingsRepository.setBatter}~tag=battery_exemption_not_now_button`",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={app.settingsRepository.setBatter}~tag=battery_exemption_allow_button`, app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={app.settingsRepository.setBatter}~tag=battery_exemption_not_now_button`",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={settingsSeam.setBatteryExemption}~tag=battery_exemption_allow_button`",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={settingsSeam.setBatteryExemption}~tag=battery_exemption_not_now_button`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={settingsSeam.setBatteryExemption}~tag=battery_exemption_allow_button`, app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={settingsSeam.setBatteryExemption}~tag=battery_exemption_not_now_button`",
       "dataRefAlso": "batteryExemptionAsked, isIgnoringBatteryOpt"
     },
     {
@@ -2928,7 +2928,7 @@
         "click -> terms step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection|mod:clickable|setDrill(Drill.Continent(continent.group`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection|mod:clickable|setDrill(Drill.Continent(CountryGroup.va`",
       "dataSource": "SpamListStore",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection`",
       "enginePaths": {

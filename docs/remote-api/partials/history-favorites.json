@@ -35,6 +35,35 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab`"
     },
     {
+      "id": "recents_truncated_footer",
+      "parent": "recents_tab",
+      "kind": "row",
+      "role": "hint",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.recents_truncated_footer",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "one final row under the list when UnifiedCallLogRepository.callLogsTruncated is true",
+        "absent when the flag is false"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTruncatedFooter`",
+      "dataSource": "UnifiedCallLogRepository.callLogsTruncated, true when either history source read exactly its cap in the last refresh",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt#`callLogsTruncated`",
+      "enginePaths": {
+        "baresip": "shared Compose UI; flag published by UnifiedCallLogRepository.refreshAll for every engine",
+        "linphone": "shared Compose UI; same repository path",
+        "parity": "identical",
+        "parityNote": "identical flag and rendering"
+      },
+      "conditions": "RecentsTab renders it only when truncated is true; cap interpolated from recentsHistoryCap",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTruncatedFooter`"
+    },
+    {
       "id": "favorites_tab",
       "parent": "root",
       "kind": "screen",

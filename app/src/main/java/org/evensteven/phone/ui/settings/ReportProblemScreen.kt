@@ -56,7 +56,6 @@ import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.BuildConfig
-import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.report.CrashCapture
 import org.evensteven.phone.report.CrashReportingOptIn
@@ -86,7 +85,11 @@ private fun limited(typed: String) =
  * it to an app of the user's choice. Sending is only possible from the review step.
  */
 @Composable
-fun ReportProblemDialog(startWithReview: Boolean = false, onDismiss: () -> Unit) {
+fun ReportProblemDialog(
+    startWithReview: Boolean = false,
+    stoppedCallsProvider: () -> List<StoppedCall> = { emptyList() },
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val store = remember { ReportDraftStore.of(context) }
     var crash by remember { mutableStateOf(LastFailure.read(CrashCapture.crashDir(context))) }
@@ -106,7 +109,7 @@ fun ReportProblemDialog(startWithReview: Boolean = false, onDismiss: () -> Unit)
     var stoppedCalls by remember { mutableStateOf(emptyList<StoppedCall>()) }
     LaunchedEffect(Unit) {
         stoppedCalls = withContext(Dispatchers.IO) {
-            runCatching { EvenStevenApp.instance.callLogRepository.readStoppedCallsForReport() }
+            runCatching { stoppedCallsProvider() }
                 .getOrDefault(emptyList())
         }
     }
