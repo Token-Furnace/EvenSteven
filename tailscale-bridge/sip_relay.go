@@ -1974,7 +1974,10 @@ func (s *sipRelayInstance) startTcp(ctx context.Context) error {
 	return nil
 }
 
-// probeSipTlsDateCode dials inst's remote TLS leg once and returns the
+// probeSipTlsDateCode dials inst's remote TLS leg — bounded quick retry
+// on transient first-dial failures (#1209 slow starts: tsnet reports
+// connected while the peer path is still settling, so the first dial can
+// hang; one quick retry rides out the transient window) — and returns the
 // certificate-setup failure code (-2 expired / -3 not yet valid via
 // relayTLSDateFailureCode, -4 certificate not trusted via
 // relayTLSSetupFailureCode, see bridge.go) plus the raw probe error;
@@ -1986,21 +1989,49 @@ func (s *sipRelayInstance) startTcp(ctx context.Context) error {
 // classifies exactly like creation-time failures. A successful probe
 // connection is closed immediately; it carries no frames. On handshake
 // error dialSipRemoteTLS has already closed the plain leg — never close
-// it twice. parent bounds the whole probe (relayProbeTimeout); non-cert
-// failures stay lazy in both callers. Callers never wait for this on
-// their own thread: kickAsyncDateProbe runs it off-thread and caches
-// the verdict.
+// it twice. Final verdicts never retry: a fast refusal (path up, peer
+// refusing) and a certificate date/trust failure retrying cannot help,
+// exactly as before; only hang-style transient failures take the second
+// attempt. Each attempt gets its own full probe window; the attempt count
+// bounds the whole probe (2 x relayProbeTimeout plus one retry gap at
+// worst). Non-cert failures stay lazy in both callers. Callers never wait
+// for this on their own thread: kickAsyncDateProbe runs it off-thread and
+// caches the verdict; the retry stays inside that one test connection
+// (single-flight coalescing unchanged).
 func probeSipTlsDateCode(inst *sipRelayInstance, parent context.Context) (int, error) {
 	remoteTarget := net.JoinHostPort(inst.remoteHost, strconv.Itoa(inst.remotePort))
-	probeCtx, probeCancel := context.WithTimeout(parent, relayProbeTimeout)
-	defer probeCancel()
-	probePlain, probeErr := inst.dialTCPImpl(probeCtx, remoteTarget)
-	if probeErr == nil {
-		var probeTLS net.Conn
-		probeTLS, probeErr = dialSipRemoteTLS(probeCtx, probePlain, inst.remoteHost, inst.tlsRootCAs)
-		if probeErr == nil {
-			_ = probeTLS.Close()
+	var probeErr error
+	for attempt := 0; attempt < maxFirstDialAttempts; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-parent.Done():
+				return relayTLSSetupFailureCode(probeErr), probeErr
+			case <-time.After(firstDialRetryGap):
+			}
 		}
+		probeCtx, probeCancel := context.WithTimeout(parent, relayProbeTimeout)
+		probePlain, perr := inst.dialTCPImpl(probeCtx, remoteTarget)
+		if perr != nil {
+			probeCancel()
+			probeErr = perr
+			if isConnRefused(perr) || relayTLSSetupFailureCode(perr) != -1 {
+				break // final verdict: retrying cannot help
+			}
+			continue
+		}
+		var probeTLS net.Conn
+		probeTLS, terr := dialSipRemoteTLS(probeCtx, probePlain, inst.remoteHost, inst.tlsRootCAs)
+		probeCancel()
+		if terr != nil {
+			probeErr = terr
+			if isConnRefused(terr) || relayTLSSetupFailureCode(terr) != -1 {
+				break // final verdict: retrying cannot help
+			}
+			continue
+		}
+		_ = probeTLS.Close()
+		probeErr = nil
+		break // healthy leg answered
 	}
 	return relayTLSSetupFailureCode(probeErr), probeErr
 }
@@ -2179,19 +2210,60 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 	}
 
 	remoteTarget := net.JoinHostPort(s.remoteHost, strconv.Itoa(s.remotePort))
-	// dialCtx must outlive the TLS handshake below (dialRemoteTLS derives
-	// its handshake context from it): cancelling after Dial but before the
-	// handshake fails every connection with context.Canceled (review find).
-	dialCtx, dialCancel := context.WithTimeout(ctx, 12*time.Second)
-	defer dialCancel()
-	plainConn, err := s.dialTCPImpl(dialCtx, remoteTarget)
-	if err != nil {
-		return
+	// First real dial retry inside the relay (#1209 slow starts): a fresh
+	// relay's first SIP TLS dial can fail transiently while the peer path
+	// settles right after tsnet reports connected; dropping the connection
+	// sends the engine into the 503 io-error refresher ladder and the line
+	// registers only after ladder rungs. Retry the whole TLS dial a bounded
+	// number of times and only drop when every attempt failed — or the
+	// failure is final (fast refusal, certificate date/trust). The engine
+	// keeps one connection and the REGISTER is delivered once the dial
+	// succeeds; no 503 reaches the engine on a transient first failure.
+	var tlsConn net.Conn
+	var lastErr error
+	success := false
+	for attempt := 0; attempt < maxFirstDialAttempts && !success; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(firstDialRetryGap):
+			}
+		}
+		// dialCtx must outlive the TLS handshake below (dialRemoteTLS derives
+		// its handshake context from it): cancelling after Dial but before
+		// the handshake fails every connection with context.Canceled
+		// (review find). Every attempt gets its own window.
+		dialCtx, dialCancel := context.WithTimeout(ctx, 12*time.Second)
+		plainConn, perr := s.dialTCPImpl(dialCtx, remoteTarget)
+		if perr != nil {
+			dialCancel()
+			lastErr = perr
+			if isConnRefused(perr) {
+				break // path up, peer refusing: retrying cannot help
+			}
+			continue
+		}
+		tc, terr := dialSipRemoteTLS(dialCtx, plainConn, s.remoteHost, s.tlsRootCAs)
+		dialCancel()
+		if terr != nil {
+			// dialSipRemoteTLS has already closed the plain leg on
+			// handshake error — never close it twice.
+			lastErr = terr
+			if ctx.Err() == nil {
+				emitLog("SIP relay TLS handshake failed: " + s.redactedLogKey() + ": " + terr.Error())
+			}
+			if relayTLSSetupFailureCode(terr) != -1 {
+				break // certificate date/trust: fail closed, retrying cannot help
+			}
+			continue
+		}
+		tlsConn = tc
+		success = true
 	}
-	tlsConn, err := dialSipRemoteTLS(dialCtx, plainConn, s.remoteHost, s.tlsRootCAs)
-	if err != nil {
-		if ctx.Err() == nil {
-			emitLog("SIP relay TLS handshake failed: " + s.redactedLogKey() + ": " + err.Error())
+	if !success {
+		if lastErr != nil && ctx.Err() == nil {
+			emitLog("SIP relay dial failed after retries: " + s.redactedLogKey() + ": " + lastErr.Error())
 		}
 		return
 	}
@@ -2209,6 +2281,20 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 // may take before falling back to lazy per-connection dials (#1209: the
 // test connection itself never blocks the Ensure* caller).
 const relayProbeTimeout = 3 * time.Second
+
+// firstDialRetryGap is the pause between bounded first-dial retry attempts
+// (#1209 slow starts): tsnet reports connected while the peer path
+// (magicsock/DERP/WireGuard to the relay target) is still settling, so the
+// first dial of a fresh relay can hang until its window expires; a quick
+// retry rides out the transient window instead of dropping the engine's
+// connection into the 503 io-error refresher ladder.
+const firstDialRetryGap = 300 * time.Millisecond
+
+// maxFirstDialAttempts bounds the whole first-dial retry. Every attempt
+// keeps its own dial window (12s per-connection, relayProbeTimeout for the
+// test connection), so worst case stays bounded; final verdicts (fast
+// refusal, certificate date/trust) never retry.
+const maxFirstDialAttempts = 2
 
 func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -2751,10 +2837,39 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 	}
 
 	remoteTarget := net.JoinHostPort(s.remoteHost, strconv.Itoa(s.remotePort))
-	dialCtx, dialCancel := context.WithTimeout(ctx, 12*time.Second)
-	remoteConn, err := s.dialTCPImpl(dialCtx, remoteTarget)
-	dialCancel()
-	if err != nil {
+	// First real dial retry inside the relay, same transient peer-path
+	// settle as the TLS handler (#1209 slow starts): a fresh relay's first
+	// plain TCP dial can fail transiently; retry bounded before dropping
+	// the engine's connection into the 503 io-error ladder. Fast refusal
+	// is final (path up, peer refusing).
+	var remoteConn net.Conn
+	var lastErr error
+	success := false
+	for attempt := 0; attempt < maxFirstDialAttempts && !success; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(firstDialRetryGap):
+			}
+		}
+		dialCtx, dialCancel := context.WithTimeout(ctx, 12*time.Second)
+		rc, derr := s.dialTCPImpl(dialCtx, remoteTarget)
+		dialCancel()
+		if derr != nil {
+			lastErr = derr
+			if isConnRefused(derr) {
+				break // path up, peer refusing: retrying cannot help
+			}
+			continue
+		}
+		remoteConn = rc
+		success = true
+	}
+	if !success {
+		if lastErr != nil && ctx.Err() == nil {
+			emitLog("SIP relay dial failed after retries: " + s.redactedLogKey() + ": " + lastErr.Error())
+		}
 		return
 	}
 	defer remoteConn.Close()
