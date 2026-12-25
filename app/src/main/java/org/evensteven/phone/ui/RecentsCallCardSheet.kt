@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.model.ContactMatch
 import org.evensteven.phone.model.DeviceContact
@@ -75,7 +76,8 @@ import java.util.Locale
 /**
  * Call card for one Recents row (#846): everything behind the row's single
  * press. Follows ContactCardSheet's ModalBottomSheet precedent. The record's
- * own fields render as received; failed reason/cause code wait for #833.
+ * own fields render as received; a failed call's reason pair (#833 card-reason)
+ * comes from the row's own source below Direction.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,6 +101,13 @@ fun RecentsCallCardSheet(
     val directionWord = stringResource(callDirectionLabelRes(record.direction.labelKey))
     val resultWord = context.screenedRowText(record)
         ?: callOutcomeLabelRes(record.outcome.labelKey)?.let { stringResource(it) }
+    // #833 card-reason: the failed call's reason pair from the row's own source
+    // (CallFailureDisplay.lines on the captured cause chain, same translated
+    // words as the row) - null when the call did not fail keeps the card unchanged.
+    val failureWords = callFailureWords(context)
+    val failureLines = record.failureFields?.let {
+        CallFailureDisplay.lines(it, record.transportType, failureWords)
+    }
     val contactMatch = remember(record, contacts) { CallIdentityMatcher.contactFor(record, contacts) }
     val existingContact = (contactMatch as? ContactMatch.Unique)?.contact
     val contactName = existingContact?.name?.takeIf { it.isNotBlank() && it != record.remoteName }
@@ -157,6 +166,28 @@ fun RecentsCallCardSheet(
                     label = stringResource(R.string.recents_call_card_direction),
                     value = directionWord
                 )
+                // #833 card-reason: same two lines as the row, from the row's
+                // own source below Direction; nothing when the call did not
+                // fail (no Reason entry, no false warning). No new wording.
+                failureLines?.let { lines ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = lines.main,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    lines.small?.let { code ->
+                        Text(
+                            text = code,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
                 resultWord?.let { word ->
                     detailRow(
                         label = stringResource(R.string.recents_call_card_result),

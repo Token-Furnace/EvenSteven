@@ -507,6 +507,14 @@ class EvenStevenApp : Application() {
         simRepository = SimRepository(this)
         sipAccountRepository = SipAccountRepository(this)
         callLogRepository = UnifiedCallLogRepository(this, simRepository, sipAccountRepository)
+        // #851 Telemetry 2: turn surviving in-flight call traces into history
+        // once per process. Off the main thread, failure-safe: startup must not
+        // wait for it and must not break on it.
+        if (isMainProcess()) {
+            kotlin.concurrent.thread(name = "telemetry2-reconcile") {
+                runCatching { callLogRepository.reconcileTraceRows() }
+            }
+        }
         nearWriteUps = NearWriteUps(
             context = this,
             callLog = callLogRepository,

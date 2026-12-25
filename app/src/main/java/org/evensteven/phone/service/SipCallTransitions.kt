@@ -292,10 +292,18 @@ object SipCallTransitions {
     ): UnifiedCallInfo? {
         if (current == null) return null
         if (current.callId != callKey) return current
+        // #50 early media: a negotiated-encryption report that arrives before
+        // the answer means far-end media already flows, so the outcome
+        // replaces CHECKING (plain -> CALL_UNENCRYPTED red banner, protected
+        // -> PROTECTED in ownProtection); mark the call pre-answer once,
+        // stickily.
+        val preAnswer = current.connectedAtMs == 0L &&
+            current.phase != CallPhase.ACTIVE && current.phase != CallPhase.ON_HOLD
         return current.copy(
             mediaEncryption = enc,
             encryptionVerified = verified,
-            zrtpSasToken = sas
+            zrtpSasToken = sas,
+            earlyMediaFlowing = current.earlyMediaFlowing || preAnswer
         )
     }
 
@@ -1321,6 +1329,21 @@ object SipCallTransitions {
         if (current.phase == CallPhase.ENDED || current.phase == CallPhase.DISCONNECTING) return null
         return current.copy(phase = CallPhase.DISCONNECTING, detailBadge = label)
     }
+
+    /**
+     * #1238: should the secondary leg take the front (active) slot?
+     * The slot must always hold the talking call: End call, Hold and Mute
+     * act on the front slot (#1056's swap promotes on confirmed swap; this
+     * covers the other two ways the talking call changes — a second call
+     * connecting while the first is held, and a held call resuming).
+     * True only when the secondary is talking (ACTIVE) and the front call
+     * is genuinely on hold; a conference front never promotes (its legs
+     * are merged, not swapped), and a still-talking front wins ties.
+     */
+    fun shouldPromoteSecondary(primary: UnifiedCallInfo, secondary: UnifiedCallInfo): Boolean =
+        secondary.phase == CallPhase.ACTIVE &&
+            primary.phase == CallPhase.ON_HOLD &&
+            !primary.isConference
 
     // #833 svc-e job 2: SIP no-final-response timeout honest class wiring.
 

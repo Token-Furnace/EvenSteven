@@ -418,6 +418,59 @@ class UiModuleBoundary(unittest.TestCase):
         )
         self.assertNotEqual(uimod.problems(self.root), [])
 
+    # ---- #20 slice 5: InCallEventSites/InCallTags moved to :ui incall home ----
+
+    def test_incall_sites_resurrection_fails(self):
+        p = self.root / APP_UI / "incall/InCallControlTile.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(text + "\nobject InCallEventSites\n", encoding="utf-8")
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_incall_tags_resurrection_fails(self):
+        p = self.root / APP_UI / "incall/InCallActivity.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(text + "\nobject InCallTags\n", encoding="utf-8")
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_incall_sites_nested_resurrection_fails(self):
+        p = self.root / APP_UI / "incall/InCallScreen.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\nobject IncallShim {\n    object InCallEventSites\n}\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_incall_home_missing_declaration_fails(self):
+        self.mutate(
+            f"{UI_HOME}/incall/InCallEventSites.kt",
+            "object InCallTags {",
+            "object InCallTagsRenamed {",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_incall_home_file_missing_fails(self):
+        (self.root / UI_HOME / "incall/InCallEventSites.kt").unlink()
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_incall_textdeduper_allowlisted_import_clean(self):
+        self.mutate(
+            f"{UI_HOME}/seam/EvenStevenEventSinkSeam.kt",
+            "package org.evensteven.phone.ui.seam",
+            "package org.evensteven.phone.ui.seam\n"
+            "import org.evensteven.remotecontrol.EvenStevenTextDeduper",
+        )
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def test_incall_remotecontrol_prefix_symbol_fails(self):
+        self.mutate(
+            f"{UI_HOME}/seam/EvenStevenEventSinkSeam.kt",
+            "package org.evensteven.phone.ui.seam",
+            "package org.evensteven.phone.ui.seam\n"
+            "import org.evensteven.remotecontrol.EvenStevenTextDeduperX",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
 
 class ScreenEventSinkBan(unittest.TestCase):
     """#20 slice 4 check 13: migrated screens emit only through the injected

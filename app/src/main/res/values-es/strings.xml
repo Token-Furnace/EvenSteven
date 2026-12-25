@@ -143,6 +143,7 @@
     <string name="phase_dialing">Llamando…</string>
     <string name="phase_ringing">Sonando…</string>
     <string name="phase_incoming">Llamada entrante</string>
+    <string name="call_waiting">Llamada en espera</string>
     <string name="phase_connecting">Conectando…</string>
     <string name="phase_active">En llamada</string>
     <string name="phase_on_hold">En espera</string>
@@ -303,6 +304,8 @@
     <string name="messages_no_sip_hint">Activa y registra una cuenta SIP en Ajustes para enviar o recibir mensajes SIP</string>
     <string name="messages_new">Nuevo mensaje SIP</string>
     <string name="messages_from_account">Enviar desde cuenta SIP</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">URI SIP o número (ej. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Mensaje</string>
     <string name="messages_send">Enviar</string>
@@ -317,6 +320,7 @@
     <string name="messages_composer_picture">se envía como un solo mensaje con imagen</string>
     <string name="msg_err_invalid_target">Introduce una URI SIP o número válido</string>
     <string name="msg_err_empty_body">El mensaje no puede estar vacío</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -346,6 +350,8 @@
     <string name="msgserver_failed">No se pudo vincular. Muestra un código nuevo e inténtalo otra vez.</string>
     <string name="mailbox_no_number">Aquí aún no pueden llegar textos: introduce arriba el número de teléfono de 10 dígitos (DID) de esta línea.</string>
     <string name="mailbox_other_number">Llegaron textos para otro número y no se mostraron. Comprueba arriba el número de teléfono de 10 dígitos (DID).</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -364,6 +370,7 @@
     <string name="msg_status_not_confirmed">Sin confirmar</string>
     <string name="notif_carrier_reply">Responder</string>
     <string name="notif_carrier_not_sent">No enviado: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -460,6 +467,9 @@
     <string name="battery_opt_title">Optimización de batería activa</string>
     <string name="battery_opt_subtitle">Excluye EvenSteven de la optimización para recibir llamadas SIP de forma fiable</string>
     <string name="battery_opt_action">Ajustes</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Las llamadas no pueden usar la pantalla completa</string>
     <string name="fsi_explainer_subtitle">Permite las llamadas entrantes a pantalla completa para que la pantalla de llamada pueda aparecer sobre la pantalla de bloqueo. Sin este permiso, responde desde la notificación.</string>
     <string name="sip_log_copy">Copiar registro</string>
@@ -719,6 +729,7 @@
     <string name="messages_mms_tap_to_retry">Toca para reintentar la descarga</string>
     <string name="messages_mms_picture_not_sent">No se pudo enviar la imagen</string>
     <string name="messages_mms_gif_still_notice">La imagen animada es demasiado grande para la SIM; solo se enviará una imagen fija.</string>
+    <string name="messages_mms_video_too_large">El video es demasiado grande para la SIM; no se envió nada.</string>
     <string name="messages_mms_group_reply_sender_only">Mensaje de grupo, pero no se conoce tu propio número. La respuesta llega solo al remitente.</string>
     <string name="messages_mms_picture_unavailable">Imagen no disponible</string>
     <string name="messages_mms_picture_message">Mensaje con imagen</string>
@@ -992,7 +1003,6 @@
     <string name="exit_prompt_title">EvenSteven se cerró inesperadamente</string>
     <string name="exit_prompt_body">Un breve informe ayuda a solucionarlo. Puedes leerlo antes de que se envíe nada.</string>
     <string name="exit_prompt_not_now">Ahora no</string>
-    <string name="call_checking_security">Comprobando la seguridad…</string>
     <string name="unencrypted_call_title">LLAMADA SIN CIFRAR</string>
     <string name="unencrypted_call_audio">El sonido de esta llamada no está cifrado.</string>
     <string name="unencrypted_call_sip_and_audio">SIP no está cifrado y esta llamada tampoco.</string>

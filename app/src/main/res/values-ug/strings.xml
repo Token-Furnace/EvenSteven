@@ -143,6 +143,7 @@
     <string name="phase_dialing">ئۇرۇۋاتىدۇ…</string>
     <string name="phase_ringing">سايراۋاتىدۇ…</string>
     <string name="phase_incoming">كەلگەن تېلېفون</string>
+    <string name="call_waiting">كۆتۈۋاتقان چاقىرىق</string>
     <string name="phase_connecting">ئۇلىنىۋاتىدۇ…</string>
     <string name="phase_active">سۆزلىشىۋاتىدۇ</string>
     <string name="phase_on_hold">كۈتۈش ھالىتىدە</string>
@@ -303,6 +304,8 @@
     <string name="messages_no_sip_hint">ئۇچۇر ئەۋەتىش ئۈچۈن تەڭشەكتىن SIP ھېساباتىنى قوزغىتىڭ</string>
     <string name="messages_new">يېڭى SIP ئۇچۇرى</string>
     <string name="messages_from_account">SIP ھېساباتىدىن ئەۋەتىش</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI ياكى نومۇر (مەسىلەن sip:100@pbx.local)</string>
     <string name="messages_input_hint">ئۇچۇر</string>
     <string name="messages_send">ئەۋەتىش</string>
@@ -317,6 +320,7 @@
     <string name="messages_composer_picture">بىر رەسىملىك ئۇچۇر سۈپىتىدە ئەۋەتىلىدۇ</string>
     <string name="msg_err_invalid_target">ئىناۋەتلىك SIP URI ياكى نومۇر كىرگۈزۈڭ</string>
     <string name="msg_err_empty_body">ئۇچۇر بوش بولسا بولمايدۇ</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -346,6 +350,8 @@
     <string name="msgserver_failed">جۈپلەش مەغلۇپ بولدى. يېڭى كود كۆرسىتىپ قايتا سىناڭ.</string>
     <string name="mailbox_no_number">بۇ يەرگە تېخى ئۇچۇر كېلەلمەيدۇ: يۇقىرىغا بۇ لىنىيەنىڭ 10 خانىلىق تېلېفون نومۇرىنى (DID) كىرگۈزۈڭ.</string>
     <string name="mailbox_other_number">باشقا نومۇرغا ئەۋەتىلگەن ئۇچۇرلار كەلدى، ئۇلار كۆرسىتىلمىدى. يۇقىرىدىكى 10 خانىلىق تېلېفون نومۇرىنى (DID) تەكشۈرۈڭ.</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -364,6 +370,7 @@
     <string name="msg_status_not_confirmed">جەزملەشتۈرۈلمىدى</string>
     <string name="notif_carrier_reply">جاۋاب</string>
     <string name="notif_carrier_not_sent">ئەۋەتىلمىدى: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -460,6 +467,9 @@
     <string name="battery_opt_title">باتارېيە ئەلالاشتۇرۇش ئاكتىپ</string>
     <string name="battery_opt_subtitle">ئىشەنچلىك SIP چاقىرىشلىرى ئۈچۈن EvenSteven نى باتارېيە ئەلالاشتۇرۇشتىن چىقىرىۋېتىڭ</string>
     <string name="battery_opt_action">تەڭشەكلەر</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">كەلگەن تېلېفونلار تولۇق ئېكراننى ئىشلىتەلمەيدۇ</string>
     <string name="fsi_explainer_subtitle">تېلېفون ئېكرانى قۇلۇپلاش ئېكرانىنىڭ ئۈستىدە كۆرۈنۈشى ئۈچۈن كەلگەن تېلېفونلارنىڭ تولۇق ئېكران ئىشلىتىشىگە رۇخسەت قىلىڭ. رۇخسەت بولمىسا ئۇقتۇرۇشتىن جاۋاب بېرىڭ.</string>
     <string name="sip_log_copy">خاتىرىنى كۆچۈرۈش</string>
@@ -716,6 +726,7 @@
     <string name="messages_mms_tap_to_retry">چۈشۈرۈشنى قايتا سىناش ئۈچۈن چېكىڭ</string>
     <string name="messages_mms_picture_not_sent">رەسىم ئەۋەتىلمىدى</string>
     <string name="messages_mms_gif_still_notice">ھەرىكەتلىك سۈرەت SIM كارتىسى ئۈچۈن بەك چوڭ؛ پەقەت مۇقىم سۈرەت ئەۋەتىلىدۇ.</string>
+    <string name="messages_mms_video_too_large">سىن SIM كارتىسى ئۈچۈن بەك چوڭ؛ ھېچ نەرسە ئەۋەتىلمىدى.</string>
     <string name="messages_mms_group_reply_sender_only">گۇرۇپپا ئۇچۇرى، لېكىن ئۆزىڭىزنىڭ نومۇرى نامەلۇم. جاۋاب پەقەت ئەۋەتكۈچىگىلا بارىدۇ.</string>
     <string name="messages_mms_picture_unavailable">رەسىم بار ئەمەس</string>
     <string name="messages_mms_picture_message">رەسىم ئۇچۇرى</string>
@@ -989,7 +1000,6 @@
     <string name="counterjoin_offer_original">ئەسلى</string>
     <string name="counterjoin_offer_replacement">ئالماشتۇرۇلغان</string>
     <string name="counterjoin_show_parts">ئەسلى بۆلەكلەرنى كۆرسەت</string>
-    <string name="call_checking_security">بىخەتەرلىك تەكشۈرۈلۈۋاتىدۇ…</string>
     <string name="unencrypted_call_title">شىفىرلانمىغان چاقىرىق</string>
     <string name="unencrypted_call_audio">بۇ چاقىرىقنىڭ ئاۋازى شىفىرلانمىغان.</string>
     <string name="unencrypted_call_sip_and_audio">SIP شىفىرلانمىغان، بۇ چاقىرىقمۇ شىفىرلانمىغان.</string>
