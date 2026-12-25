@@ -111,7 +111,7 @@ data class AccountStatus(
     val detail: String = "",
     /**
      * #1227: true only when the server answered this registration OK
-     * (Linphone LinRegState.Ok; baresip its Ok-equivalent). Refreshing /
+     * (the engine's Ok registration state; its Ok-equivalent). Refreshing /
      * send-time REGISTERED stays false so the coordinator never treats a
      * send-time status as a server answer.
      */
