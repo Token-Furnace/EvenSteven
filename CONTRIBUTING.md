@@ -2,6 +2,12 @@
 
 Contributions are very welcome — whether it's bug reports, new VoIP provider presets, translations, or code improvements!
 
+One main, one build (owner rule, 25 Dec): no new flavor, build type, build
+property or long-lived branch. Allowed differences are only the remoteControl
+switch (off by default), what F-Droid rules force, and CI-only checks that
+publish nothing. A phone that cannot do a feature shows it greyed out at run
+time instead of getting a separate build.
+
 ## Core Safety Rules
 Before opening a pull request that touches call routing or telephony:
 1. **Never introduce silent fallbacks** between SIP and SIM, or between different SIM cards / SIP accounts.
@@ -22,7 +28,10 @@ needs `git`, `cmake` and the Android NDK. To build without it, pass `-PengineFre
 no live captions and no SIP calls.
 
 ## Branches and pull requests
-`main` plus the branches of open pull requests; nothing else stays.
+Short-lived branch workflow: one pull request into `main` per change, the
+branch is deleted after merge, and no lab, release or feature branch lives
+beside `main`; no fork. `main` plus the branches of open pull requests;
+nothing else stays.
 - Before starting a branch, look for an open pull request on the same issue and push there.
 - A new branch is pushed only together with its pull request, and the text says why no existing one could take the work (`New-branch: ...`).
 - A branch without an open pull request is removed; its commits are kept for 30 days under `refs/salvage/`.
