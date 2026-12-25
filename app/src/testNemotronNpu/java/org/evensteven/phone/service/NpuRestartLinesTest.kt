@@ -46,7 +46,9 @@ class NpuRestartLinesTest {
         val inbox = arrayOf(ArrayDeque<NpuSession.TextMsg>(), ArrayDeque())
         override var opened = true
         override var binderDead = false
-        override fun isClosed() = false
+        var closed = false
+        var error: String? = null
+        override fun isClosed() = closed
         override fun enqueueAudio(side: Int, pcm: ByteArray, rateHz: Int) = !binderDead
         override fun enqueueControl(what: Int, side: Int, mode: Int) {
             if (what != NpuProtocol.MSG_RESET_SIDE) return
@@ -55,7 +57,7 @@ class NpuRestartLinesTest {
             epochs[side]++
         }
         override fun pollText(side: Int) = inbox[side].toList().also { inbox[side].clear() }
-        override fun pollError(side: Int): String? = null
+        override fun pollError(side: Int): String? = error.also { error = null }
         override fun finishedSeq(side: Int) = 0L
         override fun clearSide(side: Int) = inbox[side].clear()
         fun pass(side: Int, words: String) {
@@ -124,6 +126,25 @@ class NpuRestartLinesTest {
         assertEquals(farAfter, partials.filter { it.startsWith("$far ") }.map { it.removePrefix("$far ") }.distinct())
         val live = store.snapshot().segments.map { it.text }
         assertEquals("on the screen", (nearAfter + farAfter).toSet(), live.filter { it.startsWith("after") }.toSet())
+    }
+
+    /** The old decoder thread can outlive the restart when it hangs longer than the wait for it. */
+    @Test
+    fun aDecoderOfTheEndedProcessCannotTouchTheNewOne() {
+        val old = Run().apply { line(NEAR, "before") }
+        old.service.binderDead = true
+        policy.onBinderDeath()
+        old.service.closed = true
+        policy.markReady()
+        val new = Run().apply { line(NEAR, "after 1") }
+
+        old.service.pass(NpuProtocol.SIDE_NEAR, "late words")
+        old.service.error = "late_error"
+        old.decoders.getValue(NEAR).poll()
+
+        assertEquals(NpuRetryPolicy.State.READY, policy.state)
+        new.line(NEAR, "after 2")
+        assertEquals(listOf("before", "after 1", "after 2"), saved(CaptionDirection.NEAR))
     }
 
     /** AUTO can leave ML Kit for this engine in a call; ML Kit numbers its lines 1, 2, 3. */

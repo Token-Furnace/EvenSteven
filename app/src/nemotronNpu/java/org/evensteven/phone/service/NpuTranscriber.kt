@@ -265,7 +265,8 @@ class NpuTranscriber(
             idle = { SystemClock.sleep(config.pollMs) },
             onRound = {
                 decoders.values.forEach { it.poll() }
-                tickPolicy()
+                // A thread that outlived the restart must not judge the new session.
+                if (session === sess) tickPolicy()
             },
         )
         // Core creation, thread starts and the stopped/mode/session

@@ -2622,7 +2622,7 @@
       "kind": "dialog",
       "role": "npu_licence_viewer",
       "label": {
-        "text": null,
+        "text": "name of the licence shown (pack.licence.id)",
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
@@ -2806,7 +2806,10 @@
         "text": null,
         "stringResource": "R.string.npu_settings_full_licence",
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.npu_read_full_licence"
+        ]
       },
       "states": [
         "visible"
@@ -2866,6 +2869,7 @@
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
         "supportingResources": [
+          "R.string.npu_remove_body_open",
           "R.string.npu_remove_body_off",
           "R.string.npu_remove_body",
           "R.string.npu_remove_in_call"
@@ -2986,7 +2990,7 @@
       "role": "captions_consent_licence_link",
       "label": {
         "text": null,
-        "stringResource": "R.string.npu_settings_full_licence",
+        "stringResource": "R.string.npu_read_full_licence",
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
         "supportingResources": [

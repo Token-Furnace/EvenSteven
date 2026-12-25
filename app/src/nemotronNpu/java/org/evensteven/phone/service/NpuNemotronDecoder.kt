@@ -64,7 +64,10 @@ internal class NpuNemotronDecoder(
 
     /** Drains the binder inbox now; the loop calls this every round, also while idle. */
     fun poll() {
-        if (!policy.acceptsEvents() || !streamOpen) return
+        // The policy accepts events again after a restart. A closed session
+        // belongs to the process before it: its late text or error must not
+        // reach the call or fail the new session.
+        if (!policy.acceptsEvents() || !streamOpen || session.isClosed()) return
         val category = session.pollError(side)
         if (category != null) {
             listener?.invoke(MoonshineEvent.Error(category))
