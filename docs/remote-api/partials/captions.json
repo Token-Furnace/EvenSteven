@@ -1563,6 +1563,35 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/NpuCaptionDownloadStatus.kt#`NpuCaptionDownloadStatus`"
     },
     {
+      "id": "settings_npu_download_getting_ready",
+      "parent": "settings_appearance",
+      "kind": "text",
+      "role": "npu_download_getting_ready",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.captions_download_getting_ready",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "readying"
+      ],
+      "actions": [
+        "display the check/unpack phase after the NPU model download reached 100%"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/NpuCaptionDownloadStatus.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/NpuCaptionDownloadStatus.kt#`NpuCaptionDownloadStatus`",
+      "dataSource": "NpuModelProvisioner.State.Running (readying=true; bytes complete)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/NpuCaptionDownloadStatus.kt#`NpuCaptionDownloadStatus`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown while the finished download is verified and unpacked; Text testTag settings_npu_download_progress",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/NpuCaptionDownloadStatus.kt#`NpuCaptionDownloadStatus`"
+    },
+    {
       "id": "settings_npu_download_cancel",
       "parent": "settings_appearance",
       "kind": "button",
