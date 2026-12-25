@@ -33,6 +33,9 @@ class CarrierSmsArrivalSuppressionWiringTest {
     private fun postCarrierAlertBody(): String =
         runtime.substringAfter("internal fun postCarrierAlert(")
             .substringBefore("internal fun postCarrierSendResult(")
+            // #1147's refused-text notice helper sits between the two on
+            // this branch; the pin counts only postCarrierAlert's own notify.
+            .substringBefore("internal fun postRefusedSmsAlert(")
 
     @Test
     fun activeThreadSuppressesNotificationAndMarksRead() {

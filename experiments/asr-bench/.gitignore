@@ -1,0 +1,6 @@
+.dl/
+app/libs/
+app/src/main/jniLibs/
+build/
+.gradle/
+from-builder/

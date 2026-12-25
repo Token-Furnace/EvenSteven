@@ -1,4 +1,4 @@
-package org.evensteven.phone.diagnostics
+package org.evensteven.phone.ui.incall
 
 import org.evensteven.phone.rcseam.EvenStevenPress
 import org.evensteven.phone.rcseam.EvenStevenEvent
@@ -31,7 +31,7 @@ object InCallEventSites {
     }
 
     /**
-     * Press of a [org.evensteven.phone.ui.incall.PixelControlTile]. The tile
+     * Press of an in-call control tile. The tile
      * wrapper calls this exactly once; individual tile call sites must NOT
      * emit again.
      */

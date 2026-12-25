@@ -835,12 +835,14 @@ class LinphoneEngine(
         val local = message.toAddress ?: chatRoom.localAddress
         val localUser = local?.username
         val localDomain = local?.domain
-        val accountId = accountMeta.entries.firstOrNull {
-            it.value.cleanUser == localUser && it.value.domain.trim().equals(localDomain, ignoreCase = true)
-        }?.key
-            ?: accountMeta.entries.firstOrNull { it.value.cleanUser == localUser }?.key
-            ?: accountMeta.keys.firstOrNull()
-            ?: ""
+        // #14: a text for a line this engine does not hold is dropped with a
+        // category log line, never filed under an unrelated first account.
+        // (Baresip suppresses unknown accounts the same way.)
+        val accountId = linphoneMessageAccountId(accountMeta, localUser, localDomain)
+        if (accountId == null) {
+            log("<- SIP MESSAGE for unknown line suppressed ${SipIncomingMessagePolicy.describe(contentType, partTypes, partSizes)}")
+            return
+        }
 
         val nonText = kind == SipIncomingMessagePolicy.Kind.UNSUPPORTED_PLACEHOLDER &&
             SipIncomingMessagePolicy.isNonText(contentType, partTypes)
@@ -2339,6 +2341,10 @@ class LinphoneEngine(
                 } else {
                     "unexpected media encryption"
                 }
+                // Local policy termination: there is no SIP response, so this
+                // log is the only place the "why" is recorded before the
+                // deferred finishCall publishes the generic end reason (#1212).
+                log("Media encryption terminating enc=$encName required=$reqName endText=$endText")
                 cancelEncryptionHold(key)
                 // Never terminate inline inside a core callback: on
                 // VM136 the Connected callback ran reentrantly inside
@@ -2409,6 +2415,27 @@ class LinphoneEngine(
         }
         listener.onCallEncryptionChanged(key, enc, verified, sas)
         return true
+    }
+
+    /**
+     * #50 early media: report the negotiated media encryption while the call
+     * still rings and far-end media already flows (OutgoingEarlyMedia /
+     * IncomingEarlyMedia), with the same [enc] derivation as the Connected path
+     * ([emitEncryptionState]). Report-only: the mandatory-encryption settle
+     * policy stays at Connected/StreamsRunning, so ringing is never hung up
+     * early; the publication is what turns CHECKING into the early-media
+     * outcome (plain -> red banner, protected -> nothing).
+     */
+    private fun reportEarlyMediaEncryption(key: String, call: Call) {
+        if (closedFlag || key in endedKeys || calls[key] !== call) return
+        val enc = fromLinphoneEncryption(call.currentParams?.mediaEncryption)
+        val sas = runCatching { call.authenticationToken }.getOrNull().orEmpty()
+        val verified = when (enc) {
+            SipMediaEncryption.ZRTP -> runCatching { call.authenticationTokenVerified }.getOrDefault(false)
+            SipMediaEncryption.SRTP, SipMediaEncryption.DTLS -> true
+            SipMediaEncryption.NONE -> false
+        }
+        listener.onCallEncryptionChanged(key, enc, verified, sas)
     }
 
     /** Codec badge for the first-connect event (#50; shared by Connected and settle paths). */
@@ -4004,7 +4031,15 @@ class LinphoneEngine(
         log("SIP state: ${state.name} [$detail]")
         when (state) {
             Call.State.IncomingReceived, Call.State.IncomingEarlyMedia -> {
-                if (storedKeyOf(call) != null) return
+                val existing = storedKeyOf(call)
+                if (existing != null) {
+                    // #50 early media: the ringing incoming call already has
+                    // far-end media before the answer.
+                    if (state == Call.State.IncomingEarlyMedia) {
+                        reportEarlyMediaEncryption(existing, call)
+                    }
+                    return
+                }
                 tapBridge?.forceSoftwareEc(call.nativePointer)
                 val key = UUID.randomUUID().toString()
                 calls[key] = call
@@ -4098,6 +4133,10 @@ class LinphoneEngine(
                     hasDisplayName = displayName.isNotBlank(),
                     accountSnapshot = snapshot
                 )
+                // #50 early media: the call was created straight into early media
+                // (no IncomingReceived first), so report for this key now that
+                // the coordinator knows it.
+                if (state == Call.State.IncomingEarlyMedia) reportEarlyMediaEncryption(key, call)
             }
 
             Call.State.OutgoingRinging -> {
@@ -4106,7 +4145,13 @@ class LinphoneEngine(
             }
 
             Call.State.OutgoingEarlyMedia -> {
-                keyOf(call)?.let { listener.onCallRinging(it, earlyMedia = true) }
+                keyOf(call)?.let { key ->
+                    listener.onCallRinging(key, earlyMedia = true)
+                    // #50 early media: far-end sound already flows before the
+                    // answer, so report the negotiated encryption now instead
+                    // of waiting for Connected/StreamsRunning.
+                    reportEarlyMediaEncryption(key, call)
+                }
             }
 
             Call.State.Connected, Call.State.StreamsRunning -> {
@@ -4172,6 +4217,14 @@ class LinphoneEngine(
                     armKeyFrameRequests(call)
                     probeVideoFrames(key)
                 }
+            }
+
+            Call.State.EarlyUpdatedByRemote -> {
+                val key = keyOf(call) ?: return
+                // #50 early media: the far end updated the call while it is
+                // not yet answered (SIP UPDATE in early dialog) and can push
+                // early media with it - re-read the negotiated encryption.
+                reportEarlyMediaEncryption(key, call)
             }
 
             Call.State.UpdatedByRemote -> {
@@ -4594,6 +4647,20 @@ class LinphoneEngine(
  */
 internal fun linphoneIdentityUri(user: String, spec: SignalingRoute.Spec): String =
     "sip:$user@${spec.identityHostBracketed}"
+
+/**
+ * Account a received SIP MESSAGE belongs to (#14): exact user+domain match,
+ * else user-only match, else null — never an unrelated first account.
+ * Pure so the resolution is table-testable without a liblinphone Core.
+ */
+internal fun linphoneMessageAccountId(
+    accounts: Map<String, SipAccount>,
+    localUser: String?,
+    localDomain: String?,
+): String? =
+    accounts.entries.firstOrNull {
+        it.value.cleanUser == localUser && it.value.domain.trim().equals(localDomain, ignoreCase = true)
+    }?.key ?: accounts.entries.firstOrNull { it.value.cleanUser == localUser }?.key
 
 /**
  * Issue #49: the INVITE-time identity/policy snapshot. [meta] is the captured

@@ -173,6 +173,7 @@ object EvenStevenCallDiff {
             changed("availableCaptureRoutes", before.availableCaptureRoutes != after.availableCaptureRoutes)
             changed("detailBadge", before.detailBadge != after.detailBadge)
             changed("mediaEncryption", before.mediaEncryption != after.mediaEncryption)
+            changed("earlyMediaFlowing", before.earlyMediaFlowing != after.earlyMediaFlowing)
             changed("encryptionVerified", before.encryptionVerified != after.encryptionVerified)
             changed("zrtpSasToken", before.zrtpSasToken != after.zrtpSasToken)
             changed("isVideoCall", before.isVideoCall != after.isVideoCall)

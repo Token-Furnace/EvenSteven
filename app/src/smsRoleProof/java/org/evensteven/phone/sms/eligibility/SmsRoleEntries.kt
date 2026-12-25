@@ -23,6 +23,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
+import java.io.File
 import java.util.UUID
 import org.evensteven.phone.R
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
@@ -394,6 +396,39 @@ private fun sendFromEntry(context: Context, recipient: String, body: String, req
         show = { sub, result -> showEntryResult(context, recipient, body, sub, result) },
     )
 
+/**
+ * #1152: what another app's ACTION_SEND share asks of EvenSteven. Pure: it
+ * sends nothing, creates no row and touches no URI, so the host can test it.
+ * [ShareEntry.Picture] carries the stream and the caption words; [ShareEntry.Text]
+ * is a text-only share, treated as compose text exactly like SENDTO's
+ * EXTRA_TEXT prefill below; [Refused] is every unsupported shape, refused
+ * visibly by the caller.
+ */
+internal sealed class ShareEntry {
+    data class Picture(val uri: String, val caption: String?) : ShareEntry()
+    data class Text(val caption: String?) : ShareEntry()
+    data object Refused : ShareEntry()
+}
+
+internal const val SHARE_ACTION_SEND = "android.intent.action.SEND"
+
+/** #1152: bounded copy cap at share entry, the pick path's MAX_PICK_BYTES (16 MiB, MessagePictures.kt:47). */
+internal const val SHARE_COPY_MAX_BYTES = 16 * 1024 * 1024
+
+internal fun shareEntryOf(action: String?, type: String?, streamUri: String?, caption: String?): ShareEntry {
+    if (action != SHARE_ACTION_SEND) return ShareEntry.Refused
+    val mime = type.orEmpty().lowercase()
+    val words = caption?.takeIf { it.isNotBlank() }
+    return when {
+        !streamUri.isNullOrBlank() -> when (mime) {
+            "image/jpeg", "image/gif" -> ShareEntry.Picture(streamUri, words)
+            else -> ShareEntry.Refused
+        }
+        mime == "text/plain" || mime.isEmpty() -> ShareEntry.Text(words)
+        else -> ShareEntry.Refused
+    }
+}
+
 private fun showEntryResult(context: Context, recipient: String, body: String, sub: Int, result: VoipMessageSendResult) {
     val threadKey = CarrierSmsHistoryMapper.carrierThreadKey(sub, recipient)
     val shown = runCatching {
@@ -430,6 +465,12 @@ class ComposeEligibilityActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // #1152: a share from another app is handled at entry and never falls
+        // into the SENDTO guard below, which would open the app silently.
+        if (intent.action == Intent.ACTION_SEND) {
+            shareFromEntry(intent)
+            return
+        }
         val recipient = intent.entryRecipient()
         // A tapped sms: link arrives as VIEW with the same address forms.
         val link = intent.action == Intent.ACTION_VIEW && SmsRoleEntry.COMPOSE.matches(Intent(intent).setAction(Intent.ACTION_SENDTO))
@@ -459,6 +500,94 @@ class ComposeEligibilityActivity : Activity() {
             }
             ComposeStep.Done -> finish()
         }
+    }
+
+    /**
+     * #1152 entry: another app shared something with EvenSteven. Supported
+     * picture shares (and text-only shares) open the app's new-message compose
+     * with the attachment pre-attached through the #1106 picture pipeline and
+     * the recipient field empty for the user; nothing leaves before Send there.
+     * Every unsupported shape is refused out loud and attaches nothing.
+     */
+    @Suppress("DEPRECATION")
+    private fun shareFromEntry(intent: Intent) {
+        val action = runCatching { intent.action }.getOrDefault(null)
+        val type = runCatching { intent.type }.getOrDefault(null)
+        val streamUri = runCatching {
+            val raw = intent.extras?.get(Intent.EXTRA_STREAM)
+            when (raw) {
+                is Uri -> raw.toString()
+                is ArrayList<*> -> raw.filterIsInstance<Uri>().firstOrNull()?.toString()
+                else -> null
+            }
+        }.getOrDefault(null)
+        val caption = runCatching { intent.getStringExtra(Intent.EXTRA_TEXT) }
+            .getOrDefault(null)?.takeIf { it.isNotBlank() }
+        when (val entry = shareEntryOf(action, type, streamUri, caption)) {
+            ShareEntry.Refused -> {
+                smsRoleLogger.logSafely("SHARE category=refused")
+                Toast.makeText(this, R.string.messages_mms_unsupported_attachment, Toast.LENGTH_LONG).show()
+                finish()
+            }
+            is ShareEntry.Picture -> {
+                val deliveryId = UUID.randomUUID().toString()
+                val cache = shareCachePicture(entry.uri, type.orEmpty().lowercase(), deliveryId)
+                if (cache == null) {
+                    smsRoleLogger.logSafely("SHARE category=unreadable_picture")
+                    Toast.makeText(this, R.string.messages_mms_unsupported_attachment, Toast.LENGTH_LONG).show()
+                    finish()
+                } else {
+                    shareOpenCompose(cache, entry.caption, deliveryId)
+                }
+            }
+            is ShareEntry.Text -> {
+                val deliveryId = UUID.randomUUID().toString()
+                shareOpenCompose(null, entry.caption, deliveryId)
+            }
+        }
+    }
+
+    /**
+     * #1152 D1: the sender's stream grant dies with this entry activity, so the
+     * shared bytes are copied to app cache now, while the grant is live. Bounded
+     * read after the pick path's cap pattern (MessagePictures.MAX_PICK_BYTES =
+     * 16 MiB, MessagePictures.kt:47,200) via MmsWire.readBounded; unreadable or
+     * oversize is a refusal, nothing attached. Returns the cache copy's
+     * FileProvider uri (own provider, no grant needed later) or null.
+     *
+     * Round4 disclosure: this copy runs synchronously on the main thread, in
+     * onCreate, before startActivity/finish — deliberate, see shareFromEntry.
+     */
+    private fun shareCachePicture(senderUri: String, mime: String, deliveryId: String): String? = runCatching {
+        val source = Uri.parse(senderUri) ?: return@runCatching null
+        val bytes = contentResolver.openInputStream(source)?.use { input ->
+            MmsWire.readBounded(input, SHARE_COPY_MAX_BYTES)
+        } ?: return@runCatching null
+        // #1152 round3: empty bytes attach nothing, and every delivery gets its own
+        // cache file, so a reshare re-seeds (unique uri) and the preview bytes are
+        // exactly the bytes Send re-reads from the same uri.
+        if (bytes.isEmpty()) return@runCatching null
+        val dir = File(cacheDir, "mms").apply { mkdirs() }
+        val ext = when (mime.lowercase()) {
+            "image/jpeg" -> "jpg"
+            "image/gif" -> "gif"
+            else -> "bin"
+        }
+        val file = File(dir, "share_picture_${deliveryId.take(12)}.$ext")
+        file.writeBytes(bytes)
+        FileProvider.getUriForFile(this, packageName + ".mmspdu", file).toString()
+    }.getOrNull()
+
+    /** #1152: open the app's new-message compose; nothing leaves until its own Send. */
+    private fun shareOpenCompose(uri: String?, words: String?, deliveryId: String) {
+        startActivity(
+            Intent(this, MainActivity::class.java).apply {
+                if (uri != null) putExtra(MainActivity.EXTRA_SHARE_STREAM, uri)
+                putExtra(MainActivity.EXTRA_SHARE_CAPTION, words ?: "")
+                putExtra(MainActivity.EXTRA_SHARE_ID, deliveryId)
+            }
+        )
+        finish()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -539,7 +668,7 @@ class ComposeEligibilityActivity : Activity() {
     private fun pickPicture() {
         val contract = ActivityResultContracts.PickVisualMedia()
         startActivityForResult(
-            contract.createIntent(this, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)),
+            contract.createIntent(this, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)),
             REQUEST_PICTURE,
         )
     }
