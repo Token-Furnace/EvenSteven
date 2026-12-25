@@ -851,7 +851,7 @@
     <string name="captions_consent_body">Was du und die andere Person bei SIP-Anrufen sagen, wird auf diesem Telefon in Text umgewandelt und beim Anruf gespeichert, bis du den Anruf löschst. Die andere Person wird nicht informiert. Sag es ihr, und frag vorher, wo das Gesetz es verlangt.\n\nDer Text wird an niemanden gesendet.</string>
     <string name="captions_consent_confirm">Aktivieren</string>
     <string name="captions_no_engine">Keine Live-Untertitel: Die Spracherkennung ist nicht bereit. Prüfe „Live-Untertitel“ in den Einstellungen.</string>
-    <string name="captions_in_use_by_held_call">Keine Untertitel in diesem Anruf: Der gehaltene Anruf nutzt sie.</string>
+    <string name="captions_in_use_by_held_call">Keine Untertitel in diesem Anruf, während ein anderer Anruf gehalten wird.</string>
     <string name="captions_none_this_call">Keine Untertitel in diesem Anruf.</string>
     <string name="captions_download_progress">Sprachmodell wird heruntergeladen: %1$d%% von %2$d MB</string>
     <string name="captions_download_failed_network">Download angehalten: keine Verbindung. Versuche es noch einmal, um dort weiterzumachen, wo er angehalten hat.</string>

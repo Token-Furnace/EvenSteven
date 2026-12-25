@@ -854,7 +854,7 @@
     <string name="captions_consent_body">Lo que tú y la otra persona decís en las llamadas SIP se convierte en texto en este teléfono y se guarda con la llamada hasta que borres la llamada. No se avisa a la otra persona. Díselo, y pide permiso antes donde la ley lo exija.\n\nEl texto no se envía a nadie.</string>
     <string name="captions_consent_confirm">Activar</string>
     <string name="captions_no_engine">No hay subtítulos en directo: el motor de voz no está listo. Revisa \"Subtítulos en directo\" en Ajustes.</string>
-    <string name="captions_in_use_by_held_call">No hay subtítulos en esta llamada: los usa la llamada en espera.</string>
+    <string name="captions_in_use_by_held_call">No hay subtítulos en esta llamada mientras otra llamada está en espera.</string>
     <string name="captions_none_this_call">No hay subtítulos en esta llamada.</string>
     <string name="captions_download_progress">Descargando el modelo de voz: %1$d%% de %2$d MB</string>
     <string name="captions_download_failed_network">Descarga detenida: no hay conexión. Inténtalo de nuevo para continuar donde se detuvo.</string>

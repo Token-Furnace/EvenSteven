@@ -851,7 +851,7 @@
     <string name="captions_consent_body">Se, mitä sinä ja toinen osapuoli sanotte SIP-puheluissa, muunnetaan tekstiksi tässä puhelimessa ja säilytetään puhelun yhteydessä, kunnes poistat puhelun. Toiselle osapuolelle ei ilmoiteta. Kerro hänelle, ja kysy ensin lupa, jos laki sitä vaatii.\n\nTekstiä ei lähetetä kenellekään.</string>
     <string name="captions_consent_confirm">Ota käyttöön</string>
     <string name="captions_no_engine">Ei reaaliaikaisia tekstityksiä: puheentunnistusmoottori ei ole valmis. Tarkista asetuksista ”Reaaliaikaiset tekstitykset”.</string>
-    <string name="captions_in_use_by_held_call">Tässä puhelussa ei ole tekstityksiä: pidossa oleva puhelu käyttää niitä.</string>
+    <string name="captions_in_use_by_held_call">Tässä puhelussa ei ole tekstityksiä, kun toinen puhelu on pidossa.</string>
     <string name="captions_none_this_call">Tässä puhelussa ei ole tekstityksiä.</string>
     <string name="captions_download_progress">Puhemallia ladataan: %1$d%% / %2$d MB</string>
     <string name="captions_download_failed_network">Lataus keskeytyi: ei yhteyttä. Yritä uudelleen jatkaaksesi siitä, mihin se jäi.</string>

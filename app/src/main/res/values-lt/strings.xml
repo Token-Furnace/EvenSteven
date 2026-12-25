@@ -867,7 +867,7 @@
     <string name="captions_consent_body">Tai, ką jūs ir pašnekovas sakote per SIP skambučius, šiame telefone paverčiama tekstu ir saugoma su skambučiu, kol ištrinsite skambutį. Pašnekovui apie tai nepranešama. Pasakykite jam, o kur to reikalauja įstatymas, pirmiausia atsiklauskite.\n\nTekstas niekam nesiunčiamas.</string>
     <string name="captions_consent_confirm">Įjungti</string>
     <string name="captions_no_engine">Tiesioginių subtitrų nėra: kalbos variklis neparuoštas. Patikrinkite „Tiesioginiai subtitrai“ nustatymuose.</string>
-    <string name="captions_in_use_by_held_call">Šiame skambutyje subtitrų nėra: juos naudoja sulaikytas skambutis.</string>
+    <string name="captions_in_use_by_held_call">Šiame skambutyje subtitrų nėra, kol kitas skambutis yra sulaikytas.</string>
     <string name="captions_none_this_call">Šiame skambutyje subtitrų nėra.</string>
     <string name="captions_download_progress">Atsisiunčiamas kalbos modelis: %1$d%% iš %2$d MB</string>
     <string name="captions_download_failed_network">Atsisiuntimas sustojo: nėra ryšio. Bandykite dar kartą, kad tęstumėte nuo tos vietos, kur sustojo.</string>
