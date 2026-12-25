@@ -166,6 +166,10 @@ class BluetoothPlaybackHoldWiringTest {
         assertTrue(publishFn.contains("honest.playback == AudioRoute.BLUETOOTH"))
         assertTrue(publishFn.contains("honest.capture == AudioRoute.BLUETOOTH"))
         assertTrue(publishFn.contains("releaseLocalPlayback(callKey, \"route confirmed\")"))
+        // Checker V2: event release must also require the headset audio
+        // link (or BLE comm device), never CONFIRMED shape alone —
+        // a preselect-time publish can be CONFIRMED while SCO connects.
+        assertTrue(publishFn.contains("bluetoothAudioConnectedNow() || commDeviceIsBleHeadset()"))
         assertBefore(
             publishFn,
             "releaseLocalPlayback(callKey, \"route confirmed\")",

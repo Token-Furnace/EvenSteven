@@ -4289,7 +4289,8 @@ class LinphoneEngine(
         // 45/45 calls; the poller (settle/limit/lost) remains as backstop.
         if (appliedIsBluetooth &&
             honest.playback == AudioRoute.BLUETOOTH &&
-            honest.capture == AudioRoute.BLUETOOTH
+            honest.capture == AudioRoute.BLUETOOTH &&
+            (bluetoothAudioConnectedNow() || commDeviceIsBleHeadset())
         ) {
             releaseLocalPlayback(callKey, "route confirmed")
         }
