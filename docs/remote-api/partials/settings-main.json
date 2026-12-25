@@ -1286,6 +1286,75 @@
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
     },
     {
+      "id": "settings_dynamic_color_unavailable_row",
+      "parent": "settings_appearance_section",
+      "kind": "toggle",
+      "role": "switch",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.dynamic_color_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.dynamic_color_subtitle",
+          "R.string.dynamic_color_why"
+        ]
+      },
+      "states": [
+        "always off, greyed"
+      ],
+      "actions": [
+        "tap opens settings_dynamic_color_dialog; the setting never changes"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`DynamicColorUnavailableRow|call:CaptionsUnavailableRow|onClick={showWhy=true}`",
+      "dataSource": "none (fixed off)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`DynamicColorUnavailableRow`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "shown instead of settings_dynamic_color_switch before Android 12 (API 31)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`DynamicColorUnavailableRow`"
+    },
+    {
+      "id": "settings_dynamic_color_dialog",
+      "parent": "settings_appearance_section",
+      "kind": "dialog",
+      "role": "newer_android_required_dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.captions_unavailable_subtitle",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.dynamic_color_old_android_body",
+          "R.string.close"
+        ]
+      },
+      "states": [
+        "open",
+        "closed"
+      ],
+      "actions": [
+        "tap Close dismisses it; nothing changes"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`DynamicColorUnavailableRow|call:TextButton|onClick={showWhy=false}`",
+      "dataSource": "DynamicColorUnavailableRow showWhy state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`DynamicColorUnavailableRow`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "opened by tapping settings_dynamic_color_unavailable_row; close button testTag settings_dynamic_color_dialog_close",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`DynamicColorUnavailableRow`"
+    },
+    {
       "id": "settings_text_dynamic_color_subtitle",
       "parent": "settings_dynamic_color_switch",
       "kind": "text",

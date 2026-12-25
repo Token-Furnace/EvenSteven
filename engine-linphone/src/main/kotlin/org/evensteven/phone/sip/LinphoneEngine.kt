@@ -346,7 +346,7 @@ class LinphoneEngine(
     private val mainExecutorCompat = Executor { command -> mainHandler.post(command) }
 
     // Held as Any so no API-31 listener type is created (or referenced by a
-    // field type) on API 26-30 devices where the interface does not exist:
+    // field type) on API 30 devices where the interface does not exist:
     // the listener object is created only inside the SDK_INT-gated
     // register call below, and cast back only inside the gated unregister.
     @Volatile
@@ -3318,7 +3318,7 @@ class LinphoneEngine(
      * regardless of SCO audio state. Used only pre-API31 for hold-wanted:
      * availableCommunicationDevices does not exist there and
      * bluetoothScoDeviceAvailable() returns true unconditionally, which
-     * would arm a pointless hold on headset-less API 26-30 devices.
+     * would arm a pointless hold on headset-less API 30 devices.
      */
     @SuppressLint("MissingPermission")
     private fun bluetoothHeadsetProfileConnected(): Boolean = runCatching {
@@ -3341,7 +3341,7 @@ class LinphoneEngine(
             // must read as "possibly wanted" (arm; the limit bounds the
             // mistake), never as "no headset" (the ccpump DEFECTS-1 case
             // on 2216aaf7c6: first outgoing call after process start
-            // never armed on API 26-30). Once the proxy lands, its
+            // never armed on API 30). Once the proxy lands, its
             // connectedDevices decide for real.
             bluetoothHeadsetProfileConnected() || bluetoothHeadsetProxyRequestInFlight()
         }
@@ -4020,10 +4020,29 @@ class LinphoneEngine(
         if (!phoneCommDeviceSelected && !headsetCommDeviceSelected) return
         phoneCommDeviceSelected = false
         headsetCommDeviceSelected = false
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         runCatching {
-            (appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager).clearCommunicationDevice()
+            val am = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                am.clearCommunicationDevice()
+            } else {
+                releaseLegacySco(am)
+            }
         }
+    }
+
+    /**
+     * Android 11: undoes both halves of the legacy headset request.
+     *
+     * isBluetoothScoOn follows the flag this app set with setBluetoothScoOn(true),
+     * not the link itself. stopBluetoothSco() alone leaves that flag on, so the
+     * call would look as if it were still on Bluetooth after leaving it.
+     */
+    @Suppress("DEPRECATION")
+    private fun releaseLegacySco(am: AudioManager) {
+        am.stopBluetoothSco()
+        am.setBluetoothScoOn(false)
+        phoneCommDeviceSelected = false
+        headsetCommDeviceSelected = false
     }
 
     /**
@@ -4068,7 +4087,7 @@ class LinphoneEngine(
                     selectPhoneCommDevice(route)
                 }
             } else {
-                @Suppress("DEPRECATION") am.stopBluetoothSco()
+                releaseLegacySco(am)
             }
             true
         }.getOrDefault(false)

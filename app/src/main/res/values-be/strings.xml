@@ -190,6 +190,8 @@
     <string name="appearance_section_title">Выгляд і гук</string>
     <string name="dynamic_color_title">Дынамічныя колеры Material You</string>
     <string name="dynamic_color_subtitle">Акцэнты са шпалер сістэмы (Android 12+)</string>
+    <string name="dynamic_color_old_android_body">Colours from your wallpaper need Android 12 or newer.</string>
+    <string name="dynamic_color_why">Why wallpaper colours are not available</string>
 
     <string name="custom_ringback_title">Свае гудкі пры выкліку</string>
     <string name="custom_ringback_subtitle">Прайграваць выбраны аўдыяфайл падчас дазвону</string>
@@ -888,6 +890,7 @@
     <string name="captions_unavailable_subtitle">Недаступна на гэтым тэлефоне</string>
     <string name="captions_npu_title">Патрабуецца NPU</string>
     <string name="captions_npu_body">Жывыя субцітры патрабуюць тэлефон з падтрыманай NPU, чып для маўлення і ШІ-працы. Гэты тэлефон не мае такой, якую EvenSteven пакуль падтрымлівае, таму субцітры застаюцца выключанымі.</string>
+    <string name="captions_old_android_body">Live captions need Android 12 or newer and a phone with a supported AI chip.</string>
     <string name="captions_npu_why">Чаму субцітры недаступныя</string>
     <string name="captions_old_model_title">Старая маўленчая мадэль больш не выкарыстоўваецца.</string>
     <string name="captions_old_model_size">%1$d МБ</string>

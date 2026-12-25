@@ -243,9 +243,8 @@ class CellularCallManager(
     /**
      * #833 B2 repair: per-call incoming flag taken when the call is first
      * added (STATE_RINGING at add = incoming). Call.Details.callDirection
-     * (API 29+) is authoritative at capture time; this tracked flag is the
-     * below-29 fallback, where details carry no direction and the state at
-     * disconnect is already DISCONNECTED. Entries die with the call
+     * is authoritative at capture time; this tracked flag is the fallback
+     * for DIRECTION_UNKNOWN, where the state at disconnect is already DISCONNECTED. Entries die with the call
      * (releaseCall) or at service teardown, like the other per-call maps.
      */
     private val incomingCallFlags = HashMap<Call, Boolean>()
@@ -597,14 +596,12 @@ class CellularCallManager(
 
     /**
      * #833 B2: direction of a disconnected call at capture time.
-     * Call.Details.callDirection (API 29+) is authoritative when known;
-     * below API 29 (and for DIRECTION_UNKNOWN) the flag tracked at add
-     * time (ringing at add = incoming) is the fallback.
+     * Call.Details.callDirection is authoritative when known; for
+     * DIRECTION_UNKNOWN the flag tracked at add time (ringing at add =
+     * incoming) is the fallback.
      */
     private fun captureIsIncoming(call: Call, details: android.telecom.Call.Details): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            details.callDirection != android.telecom.Call.Details.DIRECTION_UNKNOWN
-        ) {
+        if (details.callDirection != android.telecom.Call.Details.DIRECTION_UNKNOWN) {
             return details.callDirection == android.telecom.Call.Details.DIRECTION_INCOMING
         }
         return incomingCallFlags[call] ?: (call.stateCompat() == Call.STATE_RINGING)
@@ -1090,8 +1087,7 @@ class CellularCallManager(
      * whoever rings to stay quiet, and with IN_CALL_SERVICE_RINGING that is us.
      */
     private fun silentRingingRequested(call: Call): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            call.details?.extras?.getBoolean(Call.EXTRA_SILENT_RINGING_REQUESTED) == true
+        call.details?.extras?.getBoolean(Call.EXTRA_SILENT_RINGING_REQUESTED) == true
 
     /** Telecom's Do Not Disturb verdict for [call], or null when it gave none. */
     private fun suppressedByDnd(call: Call): Boolean? {
@@ -1248,8 +1244,7 @@ class CellularCallManager(
             // was allowed to run; manager pre-gating above stays intact.
             contactPhotoUri = composed.contactPhotoUri,
             isIncoming = state == Call.STATE_RINGING ||
-                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                    details.callDirection == Call.Details.DIRECTION_INCOMING),
+                details.callDirection == Call.Details.DIRECTION_INCOMING,
             phase = phase,
             connectedAtMs = details.connectTimeMillis,
             connectedElapsedMs = connectedElapsedStampFor(call),
@@ -1373,9 +1368,7 @@ class CellularCallManager(
 
     private fun isOutgoingEmergencyCall(call: Call): Boolean {
         val details = call.details ?: return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            details.callDirection == Call.Details.DIRECTION_INCOMING
-        ) return false
+        if (details.callDirection == Call.Details.DIRECTION_INCOMING) return false
         if (call.state == Call.STATE_RINGING) return false
         return details.handle?.schemeSpecificPart?.let(emergencyDetector::isEmergencyNumber) == true
     }

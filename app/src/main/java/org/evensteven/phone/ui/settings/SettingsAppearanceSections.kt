@@ -213,7 +213,7 @@ internal fun RoutingSettingsSection(
 
 /**
  * Appearance & audio block. [showDynamicColor] is the caller's SDK gate
- * (Build.VERSION_CODES.S+) so this composable stays platform-free.
+ * (Build.VERSION_CODES.S+); below it the row is greyed and explains itself.
  *
  * Theme choice is shared with the shell: [ThemeMode] is the shell-settings
  * enum persisted by ShellPreferences, and labels come from shell-ui strings
@@ -386,6 +386,9 @@ internal fun AppearanceSettingsSection(
             onCheckedChange = onSetDynamicColor,
             testTag = "settings_dynamic_color_switch"
         )
+    } else {
+        Spacer(Modifier.height(6.dp))
+        DynamicColorUnavailableRow()
     }
 
     Spacer(Modifier.height(8.dp))

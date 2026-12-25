@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.settings
 
+import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -204,12 +205,13 @@ internal fun CaptionsUnavailableRow(
     title: String,
     subtitle: String,
     whyLabel: String,
+    testTag: String = "settings_captions_unavailable_row",
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("settings_captions_unavailable_row")
+            .testTag(testTag)
             .semantics { onClick(label = whyLabel) { onClick(); true } }
             // Always off: a tap only reports itself, the value never moves.
             .toggleable(value = false, role = Role.Switch, onValueChange = { onClick() })
@@ -237,14 +239,21 @@ internal fun CaptionsUnavailableRow(
 
 /**
  * Why captions cannot be turned on (#834): the one button says Close.
+ * Before Android 12 the chip cannot be identified, so the text names both
+ * needs; a newer Android alone is not enough (#1357).
  */
 @Composable
-internal fun CaptionsNpuDialog(onDismiss: () -> Unit) {
+internal fun CaptionsNpuDialog(sdkInt: Int = Build.VERSION.SDK_INT, onDismiss: () -> Unit) {
+    val oldAndroid = sdkInt < Build.VERSION_CODES.S
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("settings_captions_npu_dialog"),
-        title = { Text(stringResource(R.string.captions_npu_title)) },
-        text = { Text(stringResource(R.string.captions_npu_body)) },
+        title = {
+            Text(stringResource(if (oldAndroid) R.string.captions_unavailable_subtitle else R.string.captions_npu_title))
+        },
+        text = {
+            Text(stringResource(if (oldAndroid) R.string.captions_old_android_body else R.string.captions_npu_body))
+        },
         confirmButton = {
             TextButton(
                 onClick = onDismiss,
@@ -252,6 +261,36 @@ internal fun CaptionsNpuDialog(onDismiss: () -> Unit) {
             ) { Text(stringResource(R.string.close)) }
         },
     )
+}
+
+/**
+ * Wallpaper colours before Android 12 (#1357): greyed and off, and a tap says
+ * which Android version they need.
+ */
+@Composable
+internal fun DynamicColorUnavailableRow() {
+    var showWhy by rememberSaveable { mutableStateOf(false) }
+    CaptionsUnavailableRow(
+        title = stringResource(R.string.dynamic_color_title),
+        subtitle = stringResource(R.string.dynamic_color_subtitle),
+        whyLabel = stringResource(R.string.dynamic_color_why),
+        testTag = "settings_dynamic_color_unavailable_row",
+        onClick = { showWhy = true },
+    )
+    if (showWhy) {
+        AlertDialog(
+            onDismissRequest = { showWhy = false },
+            modifier = Modifier.testTag("settings_dynamic_color_dialog"),
+            title = { Text(stringResource(R.string.captions_unavailable_subtitle)) },
+            text = { Text(stringResource(R.string.dynamic_color_old_android_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = { showWhy = false },
+                    modifier = Modifier.testTag("settings_dynamic_color_dialog_close"),
+                ) { Text(stringResource(R.string.close)) }
+            },
+        )
+    }
 }
 
 /**

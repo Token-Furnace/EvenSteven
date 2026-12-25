@@ -118,6 +118,19 @@ class BluetoothRouteReacquireWiringTest {
         )
     }
 
+    // #1357: on Android 11 isBluetoothScoOn follows the app's own flag, so every way
+    // out of Bluetooth must reset it, or the call looks stuck on the headset.
+    @Test
+    fun android11_leavingBluetoothResetsTheScoFlag() {
+        val release = body(engine, "private fun releaseLegacySco(", "\n    }")
+        assertTrue(release.contains("am.stopBluetoothSco()"))
+        assertTrue(release.contains("am.setBluetoothScoOn(false)"))
+        val routeRelease = body(engine, "private fun releaseBluetoothCommDeviceIfNeeded(", "val stillBluetooth")
+        assertTrue(routeRelease.contains("releaseLegacySco(am)"))
+        val clear = body(engine, "private fun clearSelectedCommDevice()", "\n    }")
+        assertTrue(clear.contains("releaseLegacySco(am)"))
+    }
+
     @Test
     fun reassert_usesAvailableCommunicationDevicesOnApi31Plus() {
         val reassertFn = body(
