@@ -626,9 +626,6 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 			dateBad = done && (code == -2 || code == -3 || code == -4)
 			cachedCode = code
 			kickAsyncDateProbe(existing, capturedRunGen, capturedStopGen)
-			if t == "TLS" || t == "TCP" {
-				startWarmDial(existing)
-			}
 		}
 		mu.Lock()
 		if relays[key] != existing {
@@ -691,9 +688,6 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 			dateBad = done && (code == -2 || code == -3 || code == -4)
 			cachedCode = code
 			kickAsyncDateProbe(existing, capturedRunGen, capturedStopGen)
-			if t == "TLS" || t == "TCP" {
-				startWarmDial(existing)
-			}
 		}
 		mu.Lock()
 		if relays[key] != existing {
@@ -715,12 +709,6 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 		// #1209 creation test connection: off-thread, never on the caller's
 		// thread; wrong-date verdict cached + emitted when it completes.
 		kickAsyncDateProbe(inst, capturedRunGen, capturedStopGen)
-	}
-	if t == "TLS" || t == "TCP" {
-		// #1209 first-dial follow-up: warm the remote leg off-thread so the
-		// first REGISTER waits for a dialable relay instead of burning the
-		// 503 refresher ladder on an unready peer path.
-		startWarmDial(inst)
 	}
 
 	emitLog(fmt.Sprintf("Tailnet SIP relay ready: 127.0.0.1:%d -> %s (%s)", port, remoteHost, t))

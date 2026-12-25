@@ -1100,22 +1100,6 @@ type sipRelayInstance struct {
 	dateProbeRun  bool // single-flight: a test connection is in flight
 	dateProbeDone bool // any test completed since creation
 	dateCode      int  // -1 healthy/non-cert, -2/-3 date-bad, -4 trust-bad (#1116); valid once done
-
-	// #1209 first-dial follow-up: remote-leg readiness warm dial. tsnet can
-	// report connected while the peer path (magicsock/DERP) is still coming
-	// up, so the first REGISTER's lazy dial can hang or fail and the engine
-	// burns the 503 refresher ladder. A background warm dial retries until
-	// the remote leg answers (or refuses fast: PBX down is not unreadiness);
-	// the first loopback connection waits for ready (bounded) so the first
-	// REGISTER goes through a working relay. Guarded by warmMu.
-	warmMu      sync.Mutex
-	warmReady   chan struct{}
-	warmDone    bool
-	warmStarted bool
-	warmRefused bool // fast refusal seen: path up, PBX refusing
-	// warmDialTCP overrides the warm dial's transport seam; nil falls back
-	// to dialTCPImpl (tests inject a separate counter here).
-	warmDialTCP func(ctx context.Context, target string) (net.Conn, error)
 }
 
 // redactedLogKey returns the relay key with the SOCKS username field redacted
@@ -2021,78 +2005,6 @@ func probeSipTlsDateCode(inst *sipRelayInstance, parent context.Context) (int, e
 	return relayTLSSetupFailureCode(probeErr), probeErr
 }
 
-// startWarmDial kicks the remote-leg readiness warm dial for inst, off the
-// caller's thread, idempotent per instance (#1209 first-dial follow-up).
-// It retries a plain TCP dial to remoteHost:remotePort until success, a
-// fast refusal (path up, PBX refusing connections), or the instance closes.
-// Success or fast refusal closes warmReady so first connections stop
-// waiting; hang-style failures keep retrying (peer path still coming up).
-func startWarmDial(inst *sipRelayInstance) {
-	inst.warmMu.Lock()
-	if inst.warmStarted {
-		inst.warmMu.Unlock()
-		return
-	}
-	inst.warmStarted = true
-	if inst.warmReady == nil {
-		inst.warmReady = make(chan struct{})
-	}
-	inst.warmMu.Unlock()
-
-	remoteTarget := net.JoinHostPort(inst.remoteHost, strconv.Itoa(inst.remotePort))
-	warmDial := inst.dialTCPImpl
-	if inst.warmDialTCP != nil {
-		warmDial = inst.warmDialTCP
-	}
-	go func() {
-		for {
-			dialCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			conn, err := warmDial(dialCtx, remoteTarget)
-			if err == nil {
-				_ = conn.Close()
-				cancel()
-				if inst.ctx != nil && inst.ctx.Err() != nil {
-					return // instance closed mid-warm: never ready a dead relay
-				}
-				inst.warmMu.Lock()
-				if !inst.warmDone {
-					inst.warmDone = true
-					close(inst.warmReady)
-				}
-				inst.warmMu.Unlock()
-				emitRelayReady(inst.key)
-				return
-			}
-			if isConnRefused(err) {
-				cancel()
-				if inst.ctx != nil && inst.ctx.Err() != nil {
-					return
-				}
-				inst.warmMu.Lock()
-				inst.warmRefused = true
-				if !inst.warmDone {
-					inst.warmDone = true
-					close(inst.warmReady)
-				}
-				inst.warmMu.Unlock()
-				return
-			}
-			cancel()
-			if inst.ctx != nil {
-				select {
-				case <-inst.ctx.Done():
-					return
-				case <-time.After(500 * time.Millisecond):
-				}
-			} else {
-				select {
-				case <-time.After(500 * time.Millisecond):
-				}
-			}
-		}
-	}()
-}
-
 // isConnRefused reports fast-refusal dial errors (path up, peer refusing).
 func isConnRefused(err error) bool {
 	var opErr *net.OpError
@@ -2106,33 +2018,6 @@ func isConnRefused(err error) bool {
 	}
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "refused") || strings.Contains(msg, "reset")
-}
-
-// relayWarmGateBudget bounds how long the first loopback connection waits
-// for the remote leg warm dial before falling back to the lazy dial.
-const relayWarmGateBudget = 12 * time.Second
-
-// warmReadyWait blocks the caller (a per-connection handler goroutine, never
-// the main thread) until the remote leg is ready, the instance closes, or
-// budget expires; false means proceed with the lazy dial as before.
-func (s *sipRelayInstance) warmReadyWait(ctx context.Context) bool {
-	s.warmMu.Lock()
-	ready := s.warmReady
-	done := s.warmDone
-	s.warmMu.Unlock()
-	if done || ready == nil {
-		return true
-	}
-	select {
-	case <-ready:
-		return true
-	case <-s.ctx.Done():
-		return false
-	case <-ctx.Done():
-		return false
-	case <-time.After(relayWarmGateBudget):
-		return false
-	}
 }
 
 // kickAsyncDateProbe starts the relay-setup TLS test connection for inst
@@ -2294,12 +2179,6 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 	}
 
 	remoteTarget := net.JoinHostPort(s.remoteHost, strconv.Itoa(s.remotePort))
-	// #1209 first-dial follow-up: wait (off the main thread; this handler is
-	// a per-connection goroutine) until the remote leg warm dial reports the
-	// peer path ready, so the first REGISTER is not fired into an unready
-	// relay and burned by the 503 refresher ladder. Budget expiry falls back
-	// to the lazy dial exactly as before.
-	s.warmReadyWait(ctx)
 	// dialCtx must outlive the TLS handshake below (dialRemoteTLS derives
 	// its handshake context from it): cancelling after Dial but before the
 	// handshake fails every connection with context.Canceled (review find).
@@ -2872,9 +2751,6 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 	}
 
 	remoteTarget := net.JoinHostPort(s.remoteHost, strconv.Itoa(s.remotePort))
-	// #1209 first-dial follow-up: wait off the main thread for the remote leg
-	// warm dial (plain TCP transport has the same unready-first-dial race).
-	s.warmReadyWait(ctx)
 	dialCtx, dialCancel := context.WithTimeout(ctx, 12*time.Second)
 	remoteConn, err := s.dialTCPImpl(dialCtx, remoteTarget)
 	dialCancel()
