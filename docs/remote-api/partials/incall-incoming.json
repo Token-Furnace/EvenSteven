@@ -3757,13 +3757,11 @@
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
         "audioResource": "R.string.unencrypted_call_audio",
-        "sipAndAudioResource": "R.string.unencrypted_call_sip_and_audio",
-        "checkingResource": "R.string.call_checking_security"
+        "sipAndAudioResource": "R.string.unencrypted_call_sip_and_audio"
       },
       "states": [
         "detail = R.string.unencrypted_call_audio",
-        "detail = R.string.unencrypted_call_sip_and_audio",
-        "checking = R.string.call_checking_security"
+        "detail = R.string.unencrypted_call_sip_and_audio"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/UnencryptedCallBanner.kt",
@@ -3776,7 +3774,7 @@
         "parity": "engine-neutral",
         "parityNote": "n/a"
       },
-      "conditions": "shown while the call is unencrypted or protection is still checking; no close button",
+      "conditions": "shown while the call is unencrypted; CHECKING before any far-end media renders nothing; no close button",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/UnencryptedCallBanner.kt#`UnencryptedCallBanner`"
     },
     {

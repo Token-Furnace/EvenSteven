@@ -7,7 +7,7 @@ package org.evensteven.phone.model
 enum class CallProtection {
     PROTECTED,
 
-    /** SIP runs over TLS; the audio is negotiated only when the call is answered. */
+    /** SIP runs over TLS while unanswered, before any far-end media flows. */
     CHECKING,
 
     /** SIP ran over TLS, but the audio is plain RTP. */
@@ -38,7 +38,11 @@ private val UnifiedCallInfo.ownProtection: CallProtection
     get() = when {
         !signalingEncrypted -> CallProtection.SIP_AND_CALL_UNENCRYPTED
         mediaEncryption != SipMediaEncryption.NONE -> CallProtection.PROTECTED
-        phase !in ANSWERED && connectedAtMs == 0L -> CallProtection.CHECKING
+        // CHECKING only for the truly-unknown pre-media window: once
+        // far-end media flows before the answer ([earlyMediaFlowing]) the
+        // negotiated outcome replaces it (plain -> CALL_UNENCRYPTED,
+        // protected -> PROTECTED above).
+        phase !in ANSWERED && connectedAtMs == 0L && !earlyMediaFlowing -> CallProtection.CHECKING
         else -> CallProtection.CALL_UNENCRYPTED
     }
 

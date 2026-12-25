@@ -4740,7 +4740,12 @@ class UnifiedCallCoordinator(
             CustomRingbackManager.stop()
         }
         result.info?.let { updated ->
-            if (secondary?.callId == callKey) _sipSecondaryLeg.value = updated else _sipActiveCall.value = updated
+            // #50 early media: far-end media flowing before the answer replaces
+            // CHECKING with the negotiated outcome, stickily, pre-answer only.
+            val flagged = if (earlyMedia && updated.connectedAtMs == 0L &&
+                updated.phase != CallPhase.ACTIVE && updated.phase != CallPhase.ON_HOLD
+            ) updated.copy(earlyMediaFlowing = true) else updated
+            if (secondary?.callId == callKey) _sipSecondaryLeg.value = flagged else _sipActiveCall.value = flagged
         }
         // #834: preload the caption model while the call is still ringing
         // (Moonshine load is 2.9-6.8 s measured - never start it mid-speech).
