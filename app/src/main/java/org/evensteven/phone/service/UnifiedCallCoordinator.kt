@@ -5495,8 +5495,8 @@ class UnifiedCallCoordinator(
         // its existing ERROR pending-end behaviour.
         val interruptedEngineEnd = SipCallTransitions.endedWhileInterrupted(
             hasPendingLocalEnd = pendingEnd != null,
-            watchdogState = mediaLastState,
-            isWatchdogCall = mediaWatchdogKey == callKey,
+            shownLabel = mediaInterruptedBadge.shownLabel(callKey),
+            connectionLostLabel = appContext.getString(R.string.in_call_connection_lost),
         )
         val effectiveMediaLostEnd = mediaLostEnd || interruptedEngineEnd
         val effectiveLocalReasonText = if (interruptedEngineEnd) {

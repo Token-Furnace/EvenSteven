@@ -20,7 +20,6 @@ import org.evensteven.phone.sip.AudioOnlyProviderPolicy
 import org.evensteven.phone.sip.BluetoothAudioRoutePolicy
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.IncomingAccountSnapshot
-import org.evensteven.phone.sip.MediaHealthState
 import org.evensteven.phone.sip.SipEndReason
 import org.evensteven.phone.sip.parseReasonHeader
 
@@ -1427,10 +1426,10 @@ object SipCallTransitions {
      */
     fun endedWhileInterrupted(
         hasPendingLocalEnd: Boolean,
-        watchdogState: MediaHealthState,
-        isWatchdogCall: Boolean,
+        shownLabel: String?,
+        connectionLostLabel: String,
     ): Boolean =
-        !hasPendingLocalEnd && isWatchdogCall && watchdogState == MediaHealthState.MEDIA_INTERRUPTED
+        !hasPendingLocalEnd && shownLabel == connectionLostLabel
 
     fun mediaInterrupted(current: UnifiedCallInfo?, callKey: String, label: String): UnifiedCallInfo? {
         if (current == null || current.callId != callKey) return null
@@ -1628,6 +1627,9 @@ internal class MediaInterruptedBadgeSlot {
 
     /** True while [id]'s interrupted badge is believed on screen. */
     fun isShownFor(id: String): Boolean = callId == id && badgeShown != null
+
+    /** The exact badge text currently shown for [id], or null. */
+    fun shownLabel(id: String): String? = if (callId == id) badgeShown else null
 
     /**
      * Record [label] as shown on call [id] (whose current badge is
