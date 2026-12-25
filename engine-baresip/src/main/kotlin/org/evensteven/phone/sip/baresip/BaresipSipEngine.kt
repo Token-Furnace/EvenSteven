@@ -140,6 +140,11 @@ class BaresipSipEngine(
     // keepalive schedule deterministically. Must not be the last parameter
     // (delayedScheduler stays last for trailing-lambda callsites).
     private val monotonicClockMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    // E5: tunnel-only-at-creation snapshot (SipEngineFactoryContext.monOff).
+    // A healthy switch must not REGISTER on baresip either (F gate): gate
+    // onNetworkAvailable on it; the F-fail path refreshes via
+    // refreshRegistrations -> reregisterAll, which stays ungated.
+    private val monOffAtCreation: Boolean = false,
     // Issue #50: delayed-task seam for the pending-connected encryption
     // timeout. Default is a shared daemon scheduler; JVM tests inject a
     // capturing fake. Stale firings are harmless (identity/epoch guards).
@@ -785,7 +790,16 @@ class BaresipSipEngine(
 
     override fun onAppForeground() = reregisterAll(RefreshTrigger.FOREGROUND)
 
-    override fun onNetworkAvailable() = reregisterAll(RefreshTrigger.NETWORK_CHANGE)
+    override fun onNetworkAvailable() {
+        if (monOffAtCreation) {
+            // E5: tunnel-only at creation snapshot — a healthy switch must not
+            // REGISTER on baresip (F gate); log the skip. The F-fail path still
+            // refreshes via refreshRegistrations -> reregisterAll (ungated).
+            listener.onSipLog("evensteven: onNetworkAvailable skipped: tunnel-only at creation (F gate)")
+            return
+        }
+        reregisterAll(RefreshTrigger.NETWORK_CHANGE)
+    }
 
     override fun onPushWake() = reregisterAll(RefreshTrigger.PUSH_WAKE)
 

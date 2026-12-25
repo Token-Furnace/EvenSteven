@@ -1559,18 +1559,27 @@ func kickKeptLegPings() {
 }
 
 // crlfPingLeg sends one far-end CRLF ping and awaits the answer within 2s.
-// A send error is retried once after 500ms; a second failure is INCONCLUSIVE
-// (treated healthy, not fail) unless the ping was sent and went unanswered.
+// A send error is retried once after 500ms; a second failure is INCONCLUSIVE.
+// Consecutive INCONCLUSIVE verdicts on the same leg (>=2, E2) count as FAIL
+// (false): a socket broken while tsnet reports RUNNING must not silence a
+// dead leg forever. Any definitive verdict (answered or unanswered-fail)
+// resets the counter. The answer registration is generation-tagged (E1): a
+// stale ping's exit defer clears only its own generation's registration, so
+// a newer kick published mid-flight keeps its answer channel.
 func (r *sipRelayInstance) crlfPingLeg(sess *inboundFramedSession, checkOnly bool) bool {
 	ch := make(chan struct{}, 1)
 	sess.mu.Lock()
+	sess.crlfGen++
+	myGen := sess.crlfGen
 	sess.crlfPending = true
 	sess.crlfAnswered = ch
 	sess.mu.Unlock()
 	defer func() {
 		sess.mu.Lock()
-		sess.crlfPending = false
-		sess.crlfAnswered = nil
+		if sess.crlfGen == myGen {
+			sess.crlfPending = false
+			sess.crlfAnswered = nil
+		}
 		sess.mu.Unlock()
 	}()
 	sendOK := func() bool {
@@ -1583,15 +1592,29 @@ func (r *sipRelayInstance) crlfPingLeg(sess *inboundFramedSession, checkOnly boo
 		time.Sleep(500 * time.Millisecond)
 		if !sendOK() {
 			emitLog("SIP relay kept-leg check INCONCLUSIVE remote=" + remoteAddrString(sess.remoteConn))
+			sess.mu.Lock()
+			sess.inconclusive++
+			n := sess.inconclusive
+			sess.mu.Unlock()
+			if n >= 2 {
+				emitLog("SIP relay kept-leg check INCONCLUSIVE-TWICE remote=" + remoteAddrString(sess.remoteConn) + " failing leg")
+				return false
+			}
 			return true
 		}
 	}
 	select {
 	case <-ch:
 		emitLog("SIP relay kept-leg check PASS remote=" + remoteAddrString(sess.remoteConn))
+		sess.mu.Lock()
+		sess.inconclusive = 0
+		sess.mu.Unlock()
 		return true
 	case <-time.After(crlfPingWindow):
 		emitLog("SIP relay kept-leg check FAIL remote=" + remoteAddrString(sess.remoteConn) + " checkOnly=" + fmt.Sprintf("%t", checkOnly))
+		sess.mu.Lock()
+		sess.inconclusive = 0
+		sess.mu.Unlock()
 		return false
 	}
 }

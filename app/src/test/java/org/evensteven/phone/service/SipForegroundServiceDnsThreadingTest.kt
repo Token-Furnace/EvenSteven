@@ -35,8 +35,12 @@ class SipForegroundServiceDnsThreadingTest {
             runnableAt < pushAt && pushAt < postAt,
         )
         assertTrue(
-            "empty-list guard must stay before the post",
-            section.indexOf("if (dns.isEmpty()) return@runCatching") < postAt,
+            "empty-list guard must stay before the coordinator call inside the runnable",
+            section.indexOf("if (dns.isEmpty()) return@runCatching") < pushAt,
+        )
+        assertTrue(
+            "E4: current active network's link properties must resolve inside the runnable before the push",
+            section.indexOf("getLinkProperties(active)") < pushAt && section.indexOf("getLinkProperties(active)") > runnableAt,
         )
         assertFalse(
             "old inline coordinator call on the callback thread must be gone",

@@ -1322,8 +1322,13 @@ type inboundFramedSession struct {
 	remoteDead      bool
 	crlfPending     bool
 	crlfAnswered    chan struct{}
-	kickCh          chan bool
-	kickDeadline    time.Time
+	// crlfGen tags the in-flight CRLF ping registration (E1 double-kick): a
+	// stale ping's exit must not clear a newer kick's registration.
+	crlfGen uint64
+	// inconclusive counts consecutive INCONCLUSIVE verdicts per leg (E2).
+	inconclusive int
+	kickCh        chan bool
+	kickDeadline  time.Time
 	orphanHold      [][]byte
 	orphanHoldBytes int
 	orphanCall      bool // answered call active on this orphaned leg

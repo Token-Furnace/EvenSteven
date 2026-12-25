@@ -334,13 +334,20 @@ class SipForegroundService : Service() {
                     // ConnectivityManager delivers this callback on its binder
                     // thread; the push reaches the Linphone core
                     // (setDnsServersApp), which is main-thread-only — marshal to
-                    // main exactly like onAvailable above. The server list is
-                    // captured before the post; the empty-list guard stays here.
+                    // main exactly like onAvailable above.
+                    // E4: the callback arg can be stale/foreign-network by the time
+                    // main runs; resolve the CURRENT active default network's link
+                    // properties inside the posted runnable and push those DNS, so a
+                    // late lost-network callback cannot clobber the active network's
+                    // servers. Empty-list guard kept (before the push).
                     runCatching {
-                        val dns = dnsServerStrings(linkProperties.dnsServers)
-                        if (dns.isEmpty()) return@runCatching
                         val push = Runnable {
                             runCatching {
+                                val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                                val active = cm.activeNetwork ?: return@runCatching
+                                val props = cm.getLinkProperties(active) ?: return@runCatching
+                                val dns = dnsServerStrings(props.dnsServers)
+                                if (dns.isEmpty()) return@runCatching
                                 EvenStevenApp.instance.callCoordinator.onDnsServersChanged(dns)
                             }
                         }

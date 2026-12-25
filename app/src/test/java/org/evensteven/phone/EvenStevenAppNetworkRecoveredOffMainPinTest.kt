@@ -37,8 +37,9 @@ class EvenStevenAppNetworkRecoveredOffMainPinTest {
         )
         val failedLogAt = section.indexOf("kept leg failed, refreshing SIP registrations")
         assertTrue(
-            "refresh must follow the failure log inside the posted runnable",
-            section.indexOf("callCoordinator.refreshSipRegistrations()", failedLogAt) > failedLogAt,
+            "refresh must go through the switch-dedupe helper inside the posted runnable",
+            section.indexOf("switchTriggeredRefresh()") > postAt &&
+                section.indexOf("switchTriggeredRefresh()") < failedLogAt,
         )
         assertTrue(
             "healthy branch must log untouched inside the posted runnable",

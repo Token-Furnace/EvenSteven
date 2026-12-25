@@ -25,14 +25,17 @@ class EvenStevenAppVpnRefreshPinTest {
             .substringAfter("tailscaleMonitor = TailscaleMonitor(this) { connected ->")
             .substringBefore("// Issue #13: construct the feature manager")
         assertTrue("VPN listener must gate on enabled accounts", section.contains("accs.any { it.enabled }"))
-        assertTrue("VPN listener must refresh registrations", section.contains("callCoordinator.refreshSipRegistrations()"))
+        assertTrue(
+            "VPN listener must refresh registrations through the switch-dedupe helper",
+            section.contains("switchTriggeredRefresh()"),
+        )
         assertFalse(
             "VPN listener must not gate refresh on keptLegsHealthy() (vacuous true with no kick in flight)",
             section.contains("keptLegsHealthy()"),
         )
         assertTrue(
-            "refreshing log must sit inside the refreshing branch",
-            section.indexOf("refreshing SIP registrations") < section.indexOf("callCoordinator.refreshSipRegistrations()"),
+            "refreshing log must sit inside the refreshed branch after the helper",
+            section.indexOf("switchTriggeredRefresh()") < section.indexOf("refreshing SIP registrations"),
         )
         assertTrue(
             "plain state log must exist for the no-accounts branch",
