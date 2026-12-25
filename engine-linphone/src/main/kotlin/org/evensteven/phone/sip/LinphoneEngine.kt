@@ -263,6 +263,10 @@ class LinphoneEngine(
     // that asked for remote video lands only once that video really arrives.
     private val videoUpgradeWatch = LinphoneVideoUpgradeWatch()
     private val videoUpgradeWatchRunnables = HashMap<String, Runnable>()
+    // #595 B side: the accepting side has already been asked; shorter grace.
+    private val videoUpgradeWatchAccept = LinphoneVideoUpgradeWatch(LinphoneVideoUpgradeWatch.ACCEPT_GRACE_TICKS)
+    private val videoUpgradeWatchAcceptRunnables = HashMap<String, Runnable>()
+    private val videoPromptTimers = HashMap<String, Runnable>()
     // Keys whose upgrade was refused while the params may still claim video:
     // packet count at the refusal, so remote video stays off until more arrive.
     private val refusedVideoPackets = HashMap<String, Long>()
@@ -2234,6 +2238,7 @@ class LinphoneEngine(
 
     override fun respondToRemoteVideoUpgrade(key: String, accept: Boolean) {
         val call = calls[key] ?: return
+        cancelVideoPromptTimer(key)
         if (accept && !refreshVideoCodecs()) {
             respondToRemoteVideoUpgrade(key, accept = false)
             return refuseVideo(key)
@@ -2253,6 +2258,12 @@ class LinphoneEngine(
             emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
             if (acceptRc == 0) {
                 log("Remote video upgrade ${if (accept) "accepted" else "declined"}")
+                if (accept) {
+                    // #595 B side: the accepting side watches for the peer's
+                    // picture with a shorter grace; it has already been asked.
+                    pendingVideoUpgradeKeys += key
+                    watchVideoUpgrade(key, call, acceptSide = true)
+                }
             } else {
                 log("Video upgrade ${if (accept) "accept" else "decline"} failed rc=$acceptRc")
                 if (accept) {
@@ -2572,13 +2583,37 @@ class LinphoneEngine(
     private fun videoPacketsReceived(call: Call): Long =
         runCatching { call.videoStats?.rtpPacketRecv?.toLong() ?: 0L }.getOrDefault(0L)
 
-    private fun watchVideoUpgrade(key: String, call: Call) {
-        videoUpgradeWatch.start(key, videoPacketsReceived(call))
+    /** #595 B side: the video prompt expires on its own; nobody has to tap. */
+    private fun armVideoPromptExpiry(key: String) {
+        cancelVideoPromptTimer(key)
+        val task = Runnable {
+            val call = calls[key] ?: return@Runnable
+            if (key in endedKeys || closedFlag) return@Runnable
+            log("sip_video_prompt_expired")
+            respondToRemoteVideoUpgrade(key, accept = false)
+        }
+        videoPromptTimers[key] = task
+        mainHandler.postDelayed(task, 25_000)
+    }
+
+    private fun cancelVideoPromptTimer(key: String) {
+        videoPromptTimers.remove(key)?.let { mainHandler.removeCallbacks(it) }
+    }
+
+    /**
+     * #595 B side: accepting-side watch with the shorter grace (~10 s); the
+     * accepting side has already been asked, nobody still has to answer.
+     */
+    private fun watchVideoUpgrade(key: String, call: Call, acceptSide: Boolean = false) {
+        val watch = if (acceptSide) videoUpgradeWatchAccept else videoUpgradeWatch
+        val runnables =
+            if (acceptSide) videoUpgradeWatchAcceptRunnables else videoUpgradeWatchRunnables
+        watch.start(key, videoPacketsReceived(call))
         var waitedTicks = 0
         val task = object : Runnable {
             override fun run() {
                 if (closedFlag || key in endedKeys || calls[key] !== call) return
-                val verdict = videoUpgradeWatch.tick(
+                val verdict = watch.tick(
                     key,
                     videoPacketsReceived(call),
                     running = call.state == Call.State.StreamsRunning
@@ -2588,11 +2623,13 @@ class LinphoneEngine(
                         // Asked again each tick: a request made before the
                         // video stream exists is not remembered by it.
                         runCatching { call.requestNotifyNextVideoFrameDecoded() }
-                        // #595: show that we are still waiting for the peer's
-                        // video (a person may be answering). Fixed text plus the
-                        // seconds waited; never the call key (private).
-                        waitedTicks++
-                        log("sip_video_upgrade_waiting waited_s=${waitedTicks}")
+                        if (!acceptSide) {
+                            // #595: show that we are still waiting for the peer's
+                            // video (a person may be answering). Fixed text plus the
+                            // seconds waited; never the call key (private).
+                            waitedTicks++
+                            log("sip_video_upgrade_waiting waited_s=${waitedTicks}")
+                        }
                         mainHandler.postDelayed(this, LinphoneVideoUpgradeWatch.TICK_MS)
                     }
                     LinphoneVideoUpgradeWatch.Verdict.LANDED -> {
@@ -2619,13 +2656,16 @@ class LinphoneEngine(
                 }
             }
         }
-        videoUpgradeWatchRunnables[key] = task
+        runnables[key] = task
         mainHandler.postDelayed(task, LinphoneVideoUpgradeWatch.TICK_MS)
     }
 
     private fun cancelVideoUpgradeWatch(key: String) {
         videoUpgradeWatch.cancel(key)
         videoUpgradeWatchRunnables.remove(key)?.let { mainHandler.removeCallbacks(it) }
+        // #595 B side: the accepting-side watch shares the call key.
+        videoUpgradeWatchAccept.cancel(key)
+        videoUpgradeWatchAcceptRunnables.remove(key)?.let { mainHandler.removeCallbacks(it) }
     }
 
     /**
@@ -4540,7 +4580,7 @@ class LinphoneEngine(
                     val params = call.currentParams
                     val videoOn = params?.isVideoEnabled == true
                     val awaitsRemote = videoOn &&
-                        videoUpgradeWatch.isWatching(key) &&
+                        (videoUpgradeWatch.isWatching(key) || videoUpgradeWatchAccept.isWatching(key)) &&
                         params?.videoDirection != MediaDirection.SendOnly
                     if (!awaitsRemote) {
                         pendingVideoUpgradeKeys.remove(key)
@@ -4571,6 +4611,7 @@ class LinphoneEngine(
 
             Call.State.UpdatedByRemote -> {
                 val key = keyOf(call) ?: return
+                cancelVideoPromptTimer(key)
                 val remoteWantsVideo = call.remoteParams?.isVideoEnabled == true
                 val localHasVideo = call.currentParams?.isVideoEnabled == true
                 if (remoteWantsVideo && !localHasVideo) {
@@ -4578,6 +4619,9 @@ class LinphoneEngine(
                     log("Remote peer requested video upgrade")
                     refusedVideoPackets.remove(key)
                     emitVideoState(key, call, incomingVideoOffer = true)
+                    // #595 B side: the prompt expires on its own, before the
+                    // asking side gives up, so nobody waits on a dead offer.
+                    armVideoPromptExpiry(key)
                 } else {
                     // Accept Asterisk/PBX mid-call codec renegotiation (e.g. G722 -> PCMA) or media updates
                     runCatching { call.acceptUpdate(null) }
@@ -4737,6 +4781,9 @@ class LinphoneEngine(
         captureProbeArmedKeys.remove(key)
         captureProbeRanKeys.remove(key)
         bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)
+        // #595 B side: no prompt timer outlives the call.
+        cancelVideoPromptTimer(key)
+        cancelVideoUpgradeWatch(key)
         if (!endedKeys.add(key)) return
         detachCallListener(key)
         callSocksTurnBindingByKey.remove(key)

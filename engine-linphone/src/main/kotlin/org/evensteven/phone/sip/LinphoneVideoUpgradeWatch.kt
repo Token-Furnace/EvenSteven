@@ -51,5 +51,7 @@ internal class LinphoneVideoUpgradeWatch(private val graceTicks: Int = GRACE_TIC
         const val TICK_MS = 1_000L
         /** #595: a person may still be answering; ~30 s, not 13 s. */
         const val GRACE_TICKS = 30
+        /** #595 B side: the accepting side has already been asked; ~10 s. */
+        const val ACCEPT_GRACE_TICKS = 10
     }
 }
