@@ -152,8 +152,8 @@ class SipMuteReassert1230Test {
         assertTrue("ring-time snapshot of muted SIP primary", wiring.contains("simRingMutedSipCallIds"))
         assertTrue("snapshot only muted primary", wiring.contains("it.isMuted"))
         assertTrue("ring-time latch seed beside the snapshot", wiring.contains("seedMutedSinceRingLatch"))
-        val snapshotAt = wiring.indexOf("simRingMutedSipCallIds = listOfNotNull")
-        val seedAt = wiring.indexOf("seedMutedSinceRingLatch(simRingMutedSipCallIds)")
+        val snapshotAt = wiring.indexOf("simRingMutedSipCallIds = mutedIds")
+        val seedAt = wiring.indexOf("seedMutedSinceRingLatch(mutedIds)")
         assertTrue("snapshot present", snapshotAt >= 0)
         assertTrue("latch seeded from snapshot ids", seedAt > snapshotAt)
     }
@@ -309,6 +309,6 @@ class SipMuteReassert1230Test {
             "pause stays quiet-gated",
             cellularSource.contains("isIncoming && !quiet) {")
         )
-        assertTrue("pause callback still wired", cellularSource.contains("onCellularIncomingWhileSipActive()"))
+        assertTrue("pause callback still wired", cellularSource.contains("onCellularAnsweredWhileSipActive()"))
     }
 }
