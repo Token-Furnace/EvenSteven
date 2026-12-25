@@ -136,6 +136,7 @@
     <string name="phase_dialing">Helistamine…</string>
     <string name="phase_ringing">Kutsub…</string>
     <string name="phase_incoming">Sissetulev kõne</string>
+    <string name="call_waiting">Kõne ootab</string>
     <string name="phase_connecting">Ühendamine…</string>
     <string name="phase_active">Kõne käib</string>
     <string name="phase_on_hold">Ootel</string>
@@ -463,6 +464,9 @@
     <string name="battery_opt_title">Aku optimeerimine on aktiivne</string>
     <string name="battery_opt_subtitle">Lisa EvenSteven eranditesse usaldusväärsete sissetulevate SIP-kõnede jaoks</string>
     <string name="battery_opt_action">Seaded</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Sissetulevad kõned ei saa kasutada täisekraani</string>
     <string name="fsi_explainer_subtitle">Luba sissetulevate kõnede täisekraan, et kõnekuva saaks ilmuda lukustuskuva kohale. Ilma selleta vasta kõnele teavituse kaudu.</string>
     <string name="sip_log_copy">Kopeeri logi</string>
@@ -993,7 +997,6 @@
     <string name="exit_prompt_title">EvenSteven peatus ootamatult</string>
     <string name="exit_prompt_body">Lühike aruanne aitab selle parandada. Saad seda enne saatmist lugeda.</string>
     <string name="exit_prompt_not_now">Mitte praegu</string>
-    <string name="call_checking_security">Turvalisuse kontrollimine…</string>
     <string name="unencrypted_call_title">KRÜPTIMATA KÕNE</string>
     <string name="unencrypted_call_audio">Selle kõne heli ei ole krüptitud.</string>
     <string name="unencrypted_call_sip_and_audio">SIP ei ole krüptitud ja see kõne samuti mitte.</string>

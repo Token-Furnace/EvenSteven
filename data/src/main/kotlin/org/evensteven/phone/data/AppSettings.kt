@@ -28,6 +28,9 @@ data class AppSettings(
     val audioCodecPreferences: List<AudioCodecPreference> = emptyList(),
     val selectedLineId: CallLineId? = null,
     val hasEverSelectedLine: Boolean = false,
+    // Battery-exemption ask-once prompt shown (Task B): true once the user
+    // answered Allow or Not now after saving an enabled SIP account.
+    val batteryExemptionAsked: Boolean = false,
     // Sender last picked or used in the new-message composer (#820): a SIP
     // account id or "carrier:<subId>". Null until the first selection.
     // Separate from selectedLineId, which is the line for calls.

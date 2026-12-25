@@ -136,6 +136,7 @@
     <string name="phase_dialing">Wählt…</string>
     <string name="phase_ringing">Klingelt…</string>
     <string name="phase_incoming">Eingehender Anruf</string>
+    <string name="call_waiting">Anruf wartet</string>
     <string name="phase_connecting">Verbindet…</string>
     <string name="phase_active">Im Gespräch</string>
     <string name="phase_on_hold">Gehalten</string>
@@ -463,6 +464,9 @@
     <string name="battery_opt_title">Akkuoptimierung aktiv</string>
     <string name="battery_opt_subtitle">EvenSteven von der Akkuoptimierung ausschließen für zuverlässige SIP-Anrufe</string>
     <string name="battery_opt_action">Einstellungen</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Anrufe können den Vollbildmodus nicht nutzen</string>
     <string name="fsi_explainer_subtitle">Erlauben Sie Vollbild-Anrufe für eingehende Anrufe, damit der Anrufbildschirm über dem Sperrbildschirm erscheinen kann. Ohne diese Erlaubnis antworten Sie über die Benachrichtigung.</string>
     <string name="sip_log_copy">Log kopieren</string>
@@ -993,7 +997,6 @@
     <string name="exit_prompt_title">EvenSteven wurde unerwartet beendet</string>
     <string name="exit_prompt_body">Ein kurzer Bericht hilft, das zu beheben. Du kannst ihn lesen, bevor etwas gesendet wird.</string>
     <string name="exit_prompt_not_now">Nicht jetzt</string>
-    <string name="call_checking_security">Sicherheit wird geprüft…</string>
     <string name="unencrypted_call_title">UNVERSCHLÜSSELTER ANRUF</string>
     <string name="unencrypted_call_audio">Der Ton dieses Anrufs ist nicht verschlüsselt.</string>
     <string name="unencrypted_call_sip_and_audio">SIP ist nicht verschlüsselt und dieser Anruf auch nicht.</string>

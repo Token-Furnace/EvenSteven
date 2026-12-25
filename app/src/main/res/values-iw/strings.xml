@@ -138,6 +138,7 @@
     <string name="phase_dialing">מחייג…</string>
     <string name="phase_ringing">מצלצל…</string>
     <string name="phase_incoming">שיחה נכנסת</string>
+    <string name="call_waiting">שיחה ממתינה</string>
     <string name="phase_connecting">מתחבר…</string>
     <string name="phase_active">בשיחה</string>
     <string name="phase_on_hold">בהמתנה</string>
@@ -474,6 +475,9 @@
     <string name="battery_opt_title">אופטימיזציית סוללה פעילה</string>
     <string name="battery_opt_subtitle">החרג את EvenSteven מאופטימיזציית סוללה לשיחות SIP נכנסות אמינות</string>
     <string name="battery_opt_action">הגדרות</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">שיחות נכנסות אינן יכולות להשתמש במסך מלא</string>
     <string name="fsi_explainer_subtitle">אפשרו לשיחות נכנסות להשתמש במסך מלא כדי שמסך השיחה יוכל להופיע מעל מסך הנעילה. בלי אישור זה, ענו מההתראה.</string>
     <string name="sip_log_copy">העתק יומן</string>
@@ -1014,7 +1018,6 @@
     <string name="counterjoin_offer_original">מקור</string>
     <string name="counterjoin_offer_replacement">חלופה</string>
     <string name="counterjoin_show_parts">הצגת החלקים המקוריים</string>
-    <string name="call_checking_security">בודק את האבטחה…</string>
     <string name="unencrypted_call_title">שיחה לא מוצפנת</string>
     <string name="unencrypted_call_audio">הקול בשיחה הזו אינו מוצפן.</string>
     <string name="unencrypted_call_sip_and_audio">SIP אינו מוצפן, וגם השיחה הזו אינה מוצפנת.</string>
