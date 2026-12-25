@@ -50,7 +50,7 @@ class LiveCaptionsGateTest {
 
         assertFalse(repository.settings.value.captionsEnabled)
         assertFalse(repository.isCaptionsEnabled())
-        assertEquals(false, settings(app).getBoolean("captions_enabled", false))
+        assertEquals(false, settings(app).getBoolean("captions_enabled", true))
     }
 
     @Test
@@ -73,11 +73,14 @@ class LiveCaptionsGateTest {
         repository.setCaptionsEnabled(true)
         assertFalse(repository.settings.value.captionsEnabled)
         assertFalse(repository.isCaptionsEnabled())
-        assertEquals(false, settings(app).getBoolean("captions_enabled", false))
+        // Nothing was ever stored: an unsupported phone's default-off choice is
+        // never persisted (release variant, engine bundled, no stored choice),
+        // and setTrue on unsupported writes nothing, so the key stays absent.
+        assertFalse(settings(app).contains("captions_enabled"))
 
         repository.setCaptionsEnabled(false)
         assertFalse(repository.settings.value.captionsEnabled)
-        assertEquals(false, settings(app).getBoolean("captions_enabled", false))
+        assertEquals(false, settings(app).getBoolean("captions_enabled", true))
     }
 
     @Test
@@ -100,7 +103,7 @@ class LiveCaptionsGateTest {
 
         assertFalse(repository.settings.value.captionsEnabled)
         assertFalse(repository.isCaptionsEnabled())
-        assertEquals(false, settings(app).getBoolean("captions_enabled", false))
+        assertEquals(false, settings(app).getBoolean("captions_enabled", true))
     }
 
     @Test
@@ -165,7 +168,7 @@ class LiveCaptionsGateTest {
 
         assertFalse(repository.settings.value.captionsEnabled)
         assertFalse(repository.isCaptionsEnabled())
-        assertEquals(false, settings(app).getBoolean("captions_enabled", false))
+        assertEquals(false, settings(app).getBoolean("captions_enabled", true))
     }
 
     @Test
@@ -193,7 +196,7 @@ class LiveCaptionsGateTest {
         repository.setCaptionsEnabled(false)
 
         assertFalse(repository.settings.value.captionsEnabled)
-        assertEquals(false, settings(app).getBoolean("captions_enabled", false))
+        assertEquals(false, settings(app).getBoolean("captions_enabled", true))
     }
 
     private companion object {
