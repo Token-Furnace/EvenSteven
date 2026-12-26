@@ -44,7 +44,7 @@ import org.junit.Test
  * locks the core+data contract those surfaces rely on: NETWORK is
  * never silently promoted to CONTACT, never surfaces past a withheld
  * name presentation, and a personal label is annotation only -- there
- * is no PERSONAL_LABEL CallerNameSource (the 7-value taxonomy pinned
+ * is no PERSONAL_LABEL CallerNameSource (the 8-value taxonomy pinned
  * at InCallRegressionTest:539; a personal label lives in the separate
  * [UnifiedCallRecord.personalLabel] field, CallRecords.kt:28).
  */
@@ -141,10 +141,10 @@ class NetworkCallerNameRenderingTest {
 
     @Test
     fun networkProvenanceIsDistinctFromContactTaxonomy() {
-        // No PERSONAL_LABEL source exists: the taxonomy is the 7 values
+        // No PERSONAL_LABEL source exists: the taxonomy is the 8 values
         // in CallEnums.kt:19-27, and a personal label is a separate
         // UnifiedCallRecord field (CallRecords.kt:28), never a source.
-        assertEquals(7, CallerNameSource.entries.size)
+        assertEquals(8, CallerNameSource.entries.size)
         assertTrue(CallerNameSource.entries.none { it.name == "PERSONAL_LABEL" })
         assertNotEquals(CallerNameSource.NETWORK, CallerNameSource.CONTACT)
         assertEquals("NETWORK", CallerNameSource.NETWORK.name)

@@ -533,6 +533,7 @@
     <string name="messages_delete_failed">Not everything could be deleted. Some messages may still be on this phone.</string>
     <string name="history_elsewhere">Answered elsewhere</string>
     <string name="history_voicemail">Voicemail</string>
+    <string name="history_emergency">Emergency</string>
     <string name="history_unknown">Unknown</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>

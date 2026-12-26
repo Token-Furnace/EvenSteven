@@ -549,6 +549,7 @@
     <string name="messages_delete_failed">تعذر حذف كل شيء. ربما ما زالت بعض الرسائل على هذا الهاتف.</string>
     <string name="history_elsewhere">تم الرد على جهاز آخر</string>
     <string name="history_voicemail">البريد الصوتي</string>
+    <string name="history_emergency">طوارئ</string>
     <string name="history_unknown">غير معروفة</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>

@@ -513,6 +513,7 @@
     <string name="messages_delete_failed">Nicht alles konnte gelöscht werden. Einige Nachrichten sind möglicherweise noch auf diesem Telefon.</string>
     <string name="history_elsewhere">Andernorts angenommen</string>
     <string name="history_voicemail">Mailbox</string>
+    <string name="history_emergency">Notruf</string>
     <string name="history_unknown">Unbekannt</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>

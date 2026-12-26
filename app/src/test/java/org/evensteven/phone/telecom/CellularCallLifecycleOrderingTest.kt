@@ -89,6 +89,17 @@ class CellularCallLifecycleOrderingTest {
     }
 
     @Test
+    fun contactsRefreshInvalidatesBuiltInNamesCache() {
+        // #1381 same-line stale evidence: the outer builtInNames CallContacts
+        // cache survives contactsRefreshTask unless invalidated there, so a
+        // completed (or in-flight) built-in result for the same call+number+
+        // line would be reused after a contacts change instead of re-looked-up.
+        val task = section("private val contactsRefreshTask", "\n    private val contactsObserver")
+        assertTrue("contacts refresh must invalidate the built-in names cache",
+            task.contains("builtInNames.invalidateAll()"))
+    }
+
+    @Test
     fun serviceTeardownStillReleasesEveryCallback() {
         val teardown = source.substringAfter("fun onServiceDestroyed()").take(600)
         assertTrue(teardown.contains("unregisterCallback"))

@@ -1,6 +1,8 @@
 package org.evensteven.phone.data
 
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.UnifiedCallRecord
 
@@ -98,6 +100,29 @@ fun applyContactName(
             )
         else -> record
     }
+}
+
+/** A built-in caller-name rule is scoped to one line and one canonical number. */
+data class BuiltInNumberNameKey(val lineId: CallLineId?, val number: String)
+
+fun builtInNumberNameKey(lineId: CallLineId?, number: String): BuiltInNumberNameKey =
+    BuiltInNumberNameKey(lineId, canonicalFavoriteNumber(number))
+
+/** Applies caller-supplied built-in wording without overriding a saved contact. */
+fun applyBuiltInName(
+    record: UnifiedCallRecord,
+    lookup: Map<BuiltInNumberNameKey, String>,
+): UnifiedCallRecord {
+    if (record.nameSource != CallerNameSource.NUMBER ||
+        record.transportType != CallTransportType.CELLULAR ||
+        !SystemCallLogMapper.isEligibleLabelNumber(record.remoteNumber)
+    ) return record
+    val exactKey = builtInNumberNameKey(record.lineId, record.remoteNumber)
+    val name = (lookup[exactKey]
+        ?: if (record.lineId != null) lookup[exactKey.copy(lineId = null)] else null)
+        ?.takeIf { it.isNotBlank() }
+        ?: return record
+    return record.copy(remoteName = name, nameSource = CallerNameSource.BUILT_IN)
 }
 
 /**
