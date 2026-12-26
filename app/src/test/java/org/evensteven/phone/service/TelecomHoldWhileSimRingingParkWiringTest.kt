@@ -42,6 +42,11 @@ class TelecomHoldWhileSimRingingParkWiringTest {
         File("app/src/main/java/org/evensteven/phone/telecom/VoipConnectionService.kt")
     ).first { it.exists() }.readText()
 
+    private val seam: String = listOf(
+        File("src/main/java/org/evensteven/phone/service/ScreenedIncoming.kt"),
+        File("app/src/main/java/org/evensteven/phone/service/ScreenedIncoming.kt")
+    ).first { it.exists() }.readText()
+
     private fun section(source: String, start: String, end: String): String =
         source.substringAfter(start).substringBefore(end)
 
@@ -197,5 +202,112 @@ class TelecomHoldWhileSimRingingParkWiringTest {
             "park drop happens before cross-transport cleanup",
             clear.indexOf("clearParkedTelecomHold(callKey)") < clear.indexOf("crossTransportHolds.onSipCallEnded(callKey)")
         )
+    }
+
+    // (e) watchdog re-arm matches the parked SIM call id, not any ringing primary.
+
+    @Test
+    fun parkedWatchdogRearmMatchesTheParkedSimCallId() {
+        val watchdog = section(
+            coordinator,
+            "private fun scheduleParkedTelecomHoldTimeout(callId: String, token: Long) {",
+            "private fun applyParkedTelecomHoldIfAnswered("
+        )
+        assertTrue("re-arm only while the parked SIM itself still rings",
+            watchdog.contains("cell.callId == parked.ringingSimCallId"))
+        assertTrue(watchdog.contains("if (parkedRinging)"))
+        assertTrue("overall bound checks the park age since mint",
+            watchdog.contains("PARKED_TELECOM_HOLD_MAX_MS"))
+    }
+
+    // (f) F10 (465 note ii): a secondary SIM answered while the primary still
+    // rings does not clear/apply the primary park; the lie persists until the
+    // primary ends or the watchdog overall bound fires. ACCEPTABLE-KNOWN gap,
+    // pinned here so a future secondary-leg fix updates it deliberately.
+
+    @Test
+    fun secondaryAnswerWhilePrimaryRingsDoesNotClearPark() {
+        val watchdog = section(
+            coordinator,
+            "private fun scheduleParkedTelecomHoldTimeout(callId: String, token: Long) {",
+            "private fun applyParkedTelecomHoldIfAnswered("
+        )
+        assertTrue("watchdog tracks the primary leg only",
+            watchdog.contains("val cell = cellularCallManager.snapshot.value.primary"))
+        val apply = section(
+            coordinator,
+            "private fun applyParkedTelecomHoldIfAnswered(sipCallId: String) {",
+            "private fun resumeParkedTelecomHoldIfUnanswered("
+        )
+        assertTrue("apply tracks the primary leg only",
+            apply.contains("val cell = cellularCallManager.snapshot.value.primary"))
+        assertTrue("apply refuses while the primary still rings",
+            apply.contains("if (cellPhase == CallPhase.INCOMING || cellPhase == CallPhase.RINGING) return"))
+        val transition = section(
+            coordinator,
+            "val cellularAnswered = cell != null && cell.callId == previousId &&",
+            "lastCellularPhase = cell?.phase"
+        )
+        assertTrue(transition.contains("isCellularAnswerTransition(lastCellularPhase, cell.phase)"))
+        assertTrue(transition.contains("pauseActiveSipCallIfAny()"))
+    }
+
+    // (g) F6 (465 note ii): an emergency dial (DIALING->ACTIVE) is not an
+    // answer transition, and a fresh Telecom hold supersedes a stale park.
+    // ACCEPTABLE-KNOWN pre-existing gap, pinned so resolution is deliberate.
+
+    @Test
+    fun emergencyTransitionIsNotAnAnswerTransitionAndNewTelecomHoldClearsPark() {
+        val setHold = section(
+            coordinator,
+            "fun setSipHold(callId: String, hold: Boolean, source: VoipConnection? = null): Boolean {",
+            "private fun runHoldIssue("
+        )
+        val supersede = setHold.substringAfter("// A real (non-ringing) Telecom hold supersedes")
+        assertTrue("a real Telecom hold clears any stale park for the leg",
+            supersede.contains("if (hold && source != null) clearParkedTelecomHold(callId)"))
+        val transitionBody = seam
+            .substringAfter("internal fun isCellularAnswerTransition(")
+            .substringBefore("internal fun isTelecomHoldWhileSimRinging(")
+        assertTrue("answer transition is ringing->ACTIVE only",
+            transitionBody.contains("previousPhase == CallPhase.INCOMING || previousPhase == CallPhase.RINGING"))
+        assertFalse("emergency DIALING->ACTIVE is not an answer transition",
+            transitionBody.contains("DIALING"))
+    }
+
+    // (h) REPAIR ordering (PR #1406): the parked-SIM-gone check must read the
+    // PREVIOUS cellular phase, captured alongside previousId BEFORE
+    // `lastCellularPhase = cell?.phase` overwrites it with the current phase.
+    // Otherwise a ringing SIM that ends unanswered (cell null / ENDED / IDLE)
+    // leaves lastCellularPhase holding the CURRENT phase, parkedSimGone goes
+    // false and the park survives until the watchdog wake (up to 30s) instead
+    // of clearing immediately.
+
+    @Test
+    fun unansweredSimEndClearsParkImmediatelyUsingPreviousPhase() {
+        val collector = coordinator
+            .substringAfter("cellularCallManager.snapshot.collect { snap ->")
+            .substringBefore("// Strictly validate persisted line whenever SIMs or SIP accounts change.")
+        // The previous phase is captured with previousId, before the assignment.
+        val prevIdIdx = collector.indexOf("val previousId = lastCellularPrimaryId")
+        val captureIdx = collector.indexOf("val previousPhase = lastCellularPhase")
+        val assignIdx = collector.indexOf("lastCellularPhase = cell?.phase")
+        assertTrue("previous phase captured alongside the previousId capture",
+            captureIdx > prevIdIdx)
+        assertTrue("previous phase captured before the current-phase assignment",
+            captureIdx in 0 until assignIdx)
+        // parkedSimGone reads the captured previous phase, not the current one.
+        val gone = collector.substringAfter("val parkedSimGone = parked != null &&")
+        assertTrue("parkedSimGone tests the previous ringing phase",
+            gone.contains("previousPhase == CallPhase.INCOMING || previousPhase == CallPhase.RINGING"))
+        assertFalse("parkedSimGone must not read the current-phase variable",
+            gone.contains("lastCellularPhase == CallPhase.INCOMING"))
+        // The previous-phase read stays after the assignment line but reads the
+        // pre-assignment capture, so no block moved and semantics are immediate.
+        val goneIdx = collector.indexOf("previousPhase == CallPhase.INCOMING || previousPhase == CallPhase.RINGING")
+        assertTrue("parkedSimGone previous-phase read sits after the assignment line",
+            goneIdx > assignIdx)
+        assertTrue("immediate clear still wired to the unanswered SIM leg",
+            gone.contains("resumeParkedTelecomHoldIfUnanswered(previousId)"))
     }
 }
