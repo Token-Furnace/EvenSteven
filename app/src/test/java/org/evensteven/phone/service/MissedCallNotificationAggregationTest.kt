@@ -2,6 +2,7 @@ package org.evensteven.phone.service
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,6 +52,11 @@ class MissedCallNotificationAggregationTest {
         .substringAfter("override fun onCallEnded(")
         .substringBefore("override fun onSipVideoUpgradeRejected(")
 
+    /** The silenced-call hand-off (a ringing call the app no longer shows). */
+    private val leaveQuiet: String = coordinator
+        .substringAfter("private fun leaveQuietSipCall(")
+        .substringBefore("val timestampMs = System.currentTimeMillis()")
+
     private fun count(haystack: String, needle: String): Int =
         Regex(Regex.escape(needle)).findAll(haystack).count()
 
@@ -91,6 +97,11 @@ class MissedCallNotificationAggregationTest {
         assertTrue(
             "end path must pass the caller's number as the slot key",
             end.contains("callerNumber = info.remoteNumber")
+        )
+        val quiet = leaveQuiet.substringAfter("showMissedCallNotification(")
+        assertTrue(
+            "silenced-call path must pass the caller's number as the slot key",
+            quiet.contains("callerNumber = quiet.remoteNumber")
         )
     }
 
@@ -171,9 +182,5 @@ class MissedCallNotificationAggregationTest {
         // SipLineLabelSnapshotWiringTest.everyHistoryWriteIsAccountedFor pins
         // the coordinator at exactly eight addSipCallRecord calls.
         assertEquals(8, count(coordinator, "addSipCallRecord("))
-    }
-
-    private fun assertFalse(message: String, condition: Boolean) {
-        org.junit.Assert.assertFalse(message, condition)
     }
 }
