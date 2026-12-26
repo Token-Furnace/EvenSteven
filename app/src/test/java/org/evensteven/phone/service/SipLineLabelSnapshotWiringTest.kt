@@ -134,8 +134,9 @@ class SipLineLabelSnapshotWiringTest {
         // no call and no INVITE snapshot exist, so the label the router
         // refused with is stored. The busy write (#1057) is labelled the
         // same way. Primary and secondary end-path writes use the published
-        // snapshot. An eighth write must be examined rather than silently added.
-        assertEquals(8, Regex("addSipCallRecord\\(").findAll(source).count())
+        // snapshot. The deferred-end row (#1227) is the eighth write, and
+        // #1371's early-aborted write is the ninth.
+        assertEquals(9, Regex("addSipCallRecord\\(").findAll(source).count())
         val refused = section("private fun recordLineNotOnline(", "private fun executeDecision(")
         assertTrue(refused.contains("accountLabel = error.accountLabel"))
         assertFalse(refused.contains("sipAccountRepository"))
@@ -145,6 +146,14 @@ class SipLineLabelSnapshotWiringTest {
         // #1227 eighth write: the deferred-end row uses the ending call's snapshot label.
         val deferred = section("private fun writeDeferredEndHistoryRow(", "private fun requestSipEnd(")
         assertTrue(deferred.contains("accountLabel = snap.lineLabel"))
+        // #1371 ninth write: the early-aborted incoming (refused duplicate
+        // / max calls) chose no account, so accountId is empty and
+        // accountLabel is the "SIP" constant, exactly like the rejected
+        // incoming exception.
+        val earlyAborted = section("override fun onIncomingEarlyAborted(", "override fun onCallRinging(")
+        assertTrue(earlyAborted.contains("accountId = \"\""))
+        assertTrue(earlyAborted.contains("accountLabel = \"SIP\""))
+        assertFalse(earlyAborted.contains("sipAccountRepository"))
     }
 
     @Test

@@ -5294,13 +5294,11 @@ class UnifiedCallCoordinator(
         if (callId.isBlank() || callId in earlyAbortedCallIds || callId in endedSipCallKeys) return
         earlyAbortedCallIds.add(callId)
 
-        val accountId = ""
-        val accountLabel = "SIP"
         val caller = name.ifBlank { number }
         // Reuse the screening decision semantics of recordBusyDeclinedCall:
         // only true refusals (Reject/SilentReject) record BLOCKED with no
         // notice; everything else records MISSED and notifies during a call.
-        val decision = runCatching { screenSipCall(number, name, accountId) }
+        val decision = runCatching { screenSipCall(number, name, "") }
             .onFailure { onSipLog("Screening failed, early-aborted call kept as missed: ${it.javaClass.simpleName}") }
             .getOrNull()
         val blockReason = when (decision) {
@@ -5324,8 +5322,8 @@ class UnifiedCallCoordinator(
         callLogRepository.addSipCallRecord(
             remoteNumber = number,
             remoteName = caller,
-            accountId = accountId,
-            accountLabel = accountLabel,
+            accountId = "",
+            accountLabel = "SIP",
             direction = direction,
             timestampMs = System.currentTimeMillis(),
             durationSec = 0L,
@@ -5335,9 +5333,9 @@ class UnifiedCallCoordinator(
         if (notifyMissed) {
             SipForegroundService.showMissedCallNotification(
                 appContext,
-                accountLabel,
+                "SIP",
                 caller,
-                accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip),
+                accountKey = null,
                 duringCall = true
             )
         }
