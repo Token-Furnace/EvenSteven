@@ -6,6 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha1"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -671,6 +672,12 @@ func TestTurnClientAllocationDeniedFailClosed(t *testing.T) {
 			if after.FailuresTotal-before.FailuresTotal != 1 {
 				t.Fatalf("failuresTotal delta = %d, want 1", after.FailuresTotal-before.FailuresTotal)
 			}
+			if after.AllocationsTotal-before.AllocationsTotal != 0 {
+				t.Fatalf("refused allocation incremented allocationsTotal: %d -> %d", before.AllocationsTotal, after.AllocationsTotal)
+			}
+			if after.WithdrawalsTotal-before.WithdrawalsTotal != 0 {
+				t.Fatalf("refused allocation incremented withdrawalsTotal: %d -> %d", before.WithdrawalsTotal, after.WithdrawalsTotal)
+			}
 			if after.AllocationsActive != before.AllocationsActive {
 				t.Fatalf("allocationsActive changed on failure: %d -> %d", before.AllocationsActive, after.AllocationsActive)
 			}
@@ -718,9 +725,11 @@ func TestTurnClientRefreshFailureTriggersCallbackAndCleanup(t *testing.T) {
 	if after.FailuresTotal-before.FailuresTotal != 1 {
 		t.Fatalf("failuresTotal delta = %d, want 1", after.FailuresTotal-before.FailuresTotal)
 	}
-	if after.AllocationsTotal-before.AllocationsTotal != 1 || after.WithdrawalsTotal-before.WithdrawalsTotal != 1 {
-		t.Fatalf("expected 1 alloc and 1 withdrawal, got alloc=%d wd=%d",
-			after.AllocationsTotal-before.AllocationsTotal, after.WithdrawalsTotal-before.WithdrawalsTotal)
+	if after.AllocationsTotal-before.AllocationsTotal != 1 {
+		t.Fatalf("allocationsTotal delta = %d, want 1", after.AllocationsTotal-before.AllocationsTotal)
+	}
+	if after.WithdrawalsTotal-before.WithdrawalsTotal != 1 {
+		t.Fatalf("withdrawalsTotal delta = %d, want 1", after.WithdrawalsTotal-before.WithdrawalsTotal)
 	}
 	if after.AllocationsActive != before.AllocationsActive {
 		t.Fatalf("allocationsActive leaked: before=%d after=%d", before.AllocationsActive, after.AllocationsActive)
@@ -782,6 +791,233 @@ func TestTurnClientCloseTransportDropDuringRefresh(t *testing.T) {
 	if again := readStats(t); again.WithdrawalsTotal != after.WithdrawalsTotal || again.AllocationsActive != after.AllocationsActive {
 		t.Fatalf("second Close changed counters: %+v -> %+v", after, again)
 	}
+}
+
+// TestTurnRelayStatsFailureCounters pins the #53 acceptance case-6 counters
+// through the in-process fake TURN server. A refused allocation must move
+// only failuresTotal; a refresh loss must move failuresTotal,
+// allocationsTotal and withdrawalsTotal and leave allocationsActive
+// unchanged; a clean cancel and repeated Close must release exactly what
+// they took and be idempotent; repeated allocations must balance exactly.
+// TurnRelayStats() carries counters only (no credentials).
+func TestTurnRelayStatsFailureCounters(t *testing.T) {
+	cfgFor := func(srv *fakeTurnServer, pass string, pool *x509.CertPool) turnConfig {
+		return turnConfig{
+			host:      srv.host,
+			port:      srv.port,
+			user:      "turn-user",
+			pass:      pass,
+			realm:     "lab.realm",
+			transport: "TLS",
+			rootCAs:   pool,
+		}
+	}
+
+	t.Run("refused-allocations", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			code int
+			pass string
+		}{
+			{"403-forbidden", 403, "turn-pass"},
+			{"508-insufficient-capacity", 508, "turn-pass"},
+			{"401-bad-credentials", 0, "wrong-turn-pass"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				cert, pool := testCAAndLeaf(t)
+				srv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+				srv.allocateErrCode = tc.code
+				before := readStats(t)
+
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				alloc, err := newTurnAllocation(ctx, cfgFor(srv, tc.pass, pool), nil)
+				if err == nil {
+					_ = alloc.Close()
+					t.Fatalf("expected refused allocation (%s)", tc.name)
+				}
+				after := readStats(t)
+				if got := after.FailuresTotal - before.FailuresTotal; got != 1 {
+					t.Fatalf("failuresTotal delta = %d, want 1 (%s)", got, tc.name)
+				}
+				if got := after.AllocationsTotal - before.AllocationsTotal; got != 0 {
+					t.Fatalf("allocationsTotal delta = %d, want 0 for refused allocation (%s)", got, tc.name)
+				}
+				if got := after.AllocationsActive - before.AllocationsActive; got != 0 {
+					t.Fatalf("allocationsActive delta = %d, want 0 for refused allocation (%s)", got, tc.name)
+				}
+				if got := after.WithdrawalsTotal - before.WithdrawalsTotal; got != 0 {
+					t.Fatalf("withdrawalsTotal delta = %d, want 0 for refused allocation (%s)", got, tc.name)
+				}
+			})
+		}
+	})
+
+	t.Run("refresh-loss", func(t *testing.T) {
+		cert, pool := testCAAndLeaf(t)
+		srv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+		srv.lifetimeSec = 1
+		srv.refreshErrCode = 403
+		srv.refreshErrAfter = 0
+
+		before := readStats(t)
+		failedCh := make(chan string, 1)
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		alloc, err := newTurnAllocation(ctx, cfgFor(srv, "turn-pass", pool), func(reason string) {
+			failedCh <- reason
+		})
+		if err != nil {
+			t.Fatalf("newTurnAllocation: %v", err)
+		}
+		defer func() { _ = alloc.Close() }()
+
+		select {
+		case reason := <-failedCh:
+			if reason == "" {
+				t.Fatal("expected non-empty failure reason")
+			}
+		case <-time.After(4 * time.Second):
+			t.Fatal("timeout waiting for refresh failure callback")
+		}
+		after := readStats(t)
+		if got := after.FailuresTotal - before.FailuresTotal; got != 1 {
+			t.Fatalf("failuresTotal delta = %d, want 1 (refresh loss)", got)
+		}
+		if got := after.AllocationsTotal - before.AllocationsTotal; got != 1 {
+			t.Fatalf("allocationsTotal delta = %d, want 1 (allocated then dropped)", got)
+		}
+		if got := after.WithdrawalsTotal - before.WithdrawalsTotal; got != 1 {
+			t.Fatalf("withdrawalsTotal delta = %d, want 1 (drop releases allocation)", got)
+		}
+		if got := after.AllocationsActive - before.AllocationsActive; got != 0 {
+			t.Fatalf("allocationsActive delta = %d, want 0 after refresh-loss cleanup", got)
+		}
+	})
+
+	t.Run("cancel-and-repeated-close", func(t *testing.T) {
+		cert, pool := testCAAndLeaf(t)
+		srv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+		before := readStats(t)
+
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		alloc, err := newTurnAllocation(ctx, cfgFor(srv, "turn-pass", pool), nil)
+		if err != nil {
+			t.Fatalf("newTurnAllocation: %v", err)
+		}
+		created := readStats(t)
+		if got := created.AllocationsTotal - before.AllocationsTotal; got != 1 {
+			t.Fatalf("allocationsTotal delta after create = %d, want 1", got)
+		}
+		if got := created.AllocationsActive - before.AllocationsActive; got != 1 {
+			t.Fatalf("allocationsActive delta after create = %d, want 1", got)
+		}
+		if got := created.WithdrawalsTotal - before.WithdrawalsTotal; got != 0 {
+			t.Fatalf("withdrawalsTotal delta after create = %d, want 0", got)
+		}
+
+		if err := alloc.Close(); err != nil {
+			t.Fatalf("first Close: %v", err)
+		}
+		afterClose := readStats(t)
+		if got := afterClose.AllocationsTotal - before.AllocationsTotal; got != 1 {
+			t.Fatalf("allocationsTotal delta after Close = %d, want 1", got)
+		}
+		if got := afterClose.AllocationsActive - before.AllocationsActive; got != 0 {
+			t.Fatalf("allocationsActive delta after Close = %d, want 0", got)
+		}
+		if got := afterClose.WithdrawalsTotal - before.WithdrawalsTotal; got != 1 {
+			t.Fatalf("withdrawalsTotal delta after Close = %d, want 1", got)
+		}
+
+		if err := alloc.Close(); err != nil {
+			t.Fatalf("second Close: %v", err)
+		}
+		cancel()
+		again := readStats(t)
+		if again != afterClose {
+			t.Fatalf("second Close changed counters: %+v -> %+v", afterClose, again)
+		}
+	})
+
+	t.Run("repeated-allocations", func(t *testing.T) {
+		cert, pool := testCAAndLeaf(t)
+		srv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+		before := readStats(t)
+
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		allocs := make([]*turnAllocation, 0, 2)
+		for i := 0; i < 2; i++ {
+			alloc, err := newTurnAllocation(ctx, cfgFor(srv, "turn-pass", pool), nil)
+			if err != nil {
+				t.Fatalf("newTurnAllocation #%d: %v", i+1, err)
+			}
+			allocs = append(allocs, alloc)
+		}
+		afterTwo := readStats(t)
+		if got := afterTwo.AllocationsTotal - before.AllocationsTotal; got != 2 {
+			t.Fatalf("allocationsTotal delta after 2 creates = %d, want 2", got)
+		}
+		if got := afterTwo.AllocationsActive - before.AllocationsActive; got != 2 {
+			t.Fatalf("allocationsActive delta after 2 creates = %d, want 2", got)
+		}
+		if got := afterTwo.WithdrawalsTotal - before.WithdrawalsTotal; got != 0 {
+			t.Fatalf("withdrawalsTotal delta after 2 creates = %d, want 0", got)
+		}
+		for i, alloc := range allocs {
+			if err := alloc.Close(); err != nil {
+				t.Fatalf("Close #%d: %v", i+1, err)
+			}
+		}
+		afterClosed := readStats(t)
+		if got := afterClosed.AllocationsTotal - before.AllocationsTotal; got != 2 {
+			t.Fatalf("allocationsTotal delta after 2 closes = %d, want 2", got)
+		}
+		if got := afterClosed.AllocationsActive - before.AllocationsActive; got != 0 {
+			t.Fatalf("allocationsActive delta after 2 closes = %d, want 0", got)
+		}
+		if got := afterClosed.WithdrawalsTotal - before.WithdrawalsTotal; got != 2 {
+			t.Fatalf("withdrawalsTotal delta after 2 closes = %d, want 2", got)
+		}
+	})
+
+	t.Run("stats-json-non-sensitive", func(t *testing.T) {
+		const sentinel = "STATS_SENTINEL_SECRET"
+		cert, pool := testCAAndLeaf(t)
+		srv := startFakeTurnServer(t, cert, "turn-user", sentinel, "lab.realm")
+		before := readStats(t)
+
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		alloc, err := newTurnAllocation(ctx, cfgFor(srv, sentinel, pool), nil)
+		if err != nil {
+			t.Fatalf("newTurnAllocation: %v", err)
+		}
+		defer func() { _ = alloc.Close() }()
+
+		raw := TurnRelayStats()
+		if strings.Contains(raw, sentinel) {
+			t.Fatalf("TurnRelayStats leaked a credential: %s", raw)
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(raw), &fields); err != nil {
+			t.Fatalf("TurnRelayStats invalid JSON: %v (%s)", err, raw)
+		}
+		if len(fields) != 4 {
+			t.Fatalf("TurnRelayStats exposed %d fields, want 4: %s", len(fields), raw)
+		}
+		for _, key := range []string{"allocationsTotal", "allocationsActive", "withdrawalsTotal", "failuresTotal"} {
+			if _, ok := fields[key]; !ok {
+				t.Fatalf("TurnRelayStats missing %q: %s", key, raw)
+			}
+		}
+		after := readStats(t)
+		if got := after.AllocationsTotal - before.AllocationsTotal; got != 1 {
+			t.Fatalf("allocationsTotal delta = %d, want 1", got)
+		}
+	})
 }
 
 // TestVerifyStunMessageIntegrityRoundTrip pins the client-side
