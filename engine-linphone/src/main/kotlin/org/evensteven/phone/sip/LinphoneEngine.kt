@@ -4971,8 +4971,11 @@ class LinphoneEngine(
         // it starts after the SDK's own capture stream is up (StreamsRunning).
         private const val CAPTURE_PROBE_SETTLE_MS = 2_000L
         // Issue #4: bounded settle after the recording re-INVITE before the SDK
-        // start call attaches the recorder to the renegotiated streams.
-        private const val RECORDING_SETTLE_MAX_MS = 2_000L
+        // start call attaches the recorder to the renegotiated streams. 2 s
+        // starved the Updating -> StreamsRunning transition in the lab call
+        // (settle observed ~2.3 s; fail logged ~0.25 s before the transition,
+        // reproduced twice), so the bound follows the encryption-settle grace.
+        private const val RECORDING_SETTLE_MAX_MS = 3_000L
         private const val RECORDING_SETTLE_POLL_MS = 25L
         private const val VIDEO_STATS_LOG_INTERVAL_MS = 5_000L
 
