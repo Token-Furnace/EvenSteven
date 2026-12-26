@@ -7,8 +7,8 @@ import org.junit.Test
 /**
  * #1249 F1 failing-first pins: the mid-call-grant reopen outcome belongs to the
  * call whose grant produced it. A refused outcome stored during call A must
- * never gate call B (granted, ACTIVE): the allowed-dead card would wrongly say
- * "Sound resumes on your next call." for a call that never refused a reopen.
+ * never gate call B (granted, ACTIVE): the Option-B card would wrongly show
+ * the silent-safe persisted state for a call that never refused a reopen.
  * RED on base (outcome stored unscoped at activity level) -> GREEN with the fix.
  */
 class MicReopenCrossCallTest {

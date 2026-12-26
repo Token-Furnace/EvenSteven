@@ -984,7 +984,9 @@ internal fun PixelInCallScreen(
                 // #1221 reopen Option B: granted mid-call but the capture reopen
                 // was refused, or the reopen lever ran without counted sound
                 // (#1249mic dead flow) — the notice does NOT clear on grant; it
-                // persists honestly until the call ends, wording PROPOSED for Shri.
+                // persists honestly until the call ends. Wording honesty
+                // (#1249mic2): silent-safe while nothing is sent (never
+                // "allowed" / "sound resumes" claims); PROPOSED for Shri.
                 if (showMicAllowedDead) {
                     Spacer(Modifier.height(10.dp))
                     Surface(

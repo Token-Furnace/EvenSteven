@@ -21,8 +21,8 @@ class MicReopenSourceTest {
         assertTrue(reopen.contains("core.reloadSoundDevices()"))
         assertTrue(reopen.contains("core.audioRouteChanged()"))
         assertTrue(
-            "the call's input device is re-asserted",
-            reopen.contains("call.inputAudioDevice = input")
+            "the rebuild pair runs inside the lever",
+            reopen.contains("rebuildCaptureByHoldResume(call, key, st)")
         )
     }
 

@@ -67,10 +67,13 @@ object MicNoticeDecisions {
 
     /**
      * #1221 reopen Option B: the grant mid-call could not reopen capture
-     * ([Refused]) — the notice does NOT clear on grant; it persists honestly
-     * until the call ends instead of claiming sound. Same placement gates as
-     * the missing-mic notice (SIP CONNECTING/ACTIVE unheld unmuted); the card
-     * renders the allowed-but-dead wording without the Allow button.
+     * ([Refused]) or the reopen lever ran without counted sound ([DEAD]) — the
+     * notice does NOT clear on grant; it persists honestly until the call ends
+     * instead of claiming sound. Wording honesty (#1249mic2): the card wording
+     * is silent-safe while nothing is sent ("Microphone off / could not be
+     * re-opened"), never "allowed" or "sound resumes" claims. Same placement
+     * gates as the missing-mic notice (SIP CONNECTING/ACTIVE unheld unmuted);
+     * the card renders without the Allow button.
      */
     fun showsAllowedDeadNotice(
         call: UnifiedCallInfo?,

@@ -755,10 +755,13 @@ class InCallActivity : ComponentActivity() {
 
     /**
      * #1221 reopen seam: RECORD_AUDIO is granted right now — if a SIP call is
-     * live (answering/active/held), re-initialize capture on the RUNNING call
-     * before the notice may clear. Outcome [Invoked] clears the notice;
-     * [Refused] keeps the honest persisted Option-B state. Without a live SIP
-     * call nothing is invoked (no engine call, no notice state).
+     * live (answering/active/held), rebuild capture on the RUNNING call before
+     * the notice may clear. Wording honesty (#1249mic2): nothing clears or
+     * claims sound on Invoked alone — [Invoked] arms the host-side sound-count
+     * watch and the notice clears only after microphone sound was counted
+     * (flow PROVEN); [Refused] or a dead flow keeps the honest silent-safe
+     * Option-B state instead. Without a live SIP call nothing is invoked (no
+     * engine call, no notice state).
      */
     private fun micGrantReopenSeam() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=

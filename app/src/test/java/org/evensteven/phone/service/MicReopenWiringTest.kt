@@ -131,7 +131,28 @@ class MicReopenWiringTest {
         assertTrue(
             strings.contains("<!-- #1221 reopen Option B (grant could not reopen capture): PROPOSED wording")
         )
-        assertTrue(strings.contains("<string name=\"mic_allowed_dead_title\">Microphone allowed</string>"))
-        assertTrue(strings.contains("<string name=\"mic_allowed_dead_body\">Sound resumes on your next call.</string>"))
+        assertTrue(strings.contains("<string name=\"mic_allowed_dead_title\">Microphone off</string>"))
+        assertTrue(
+            strings.contains(
+                "<string name=\"mic_allowed_dead_body\">The microphone could not be re-opened for this call.</string>"
+            )
+        )
+    }
+
+    @Test
+    fun allowedDeadWordingStaysSilentSafeWhileNothingSent() {
+        // #1249mic2 wording honesty: while nothing is sent the Option-B card
+        // must never claim allowed/heard/resumes — silent-safe only. RED on the
+        // old "Microphone allowed / Sound resumes on your next call." wording.
+        assertFalse(
+            "no allowed claim while silent",
+            strings.contains("mic_allowed_dead_title\">Microphone allowed")
+        )
+        assertFalse(
+            "no sound-resumes claim while silent",
+            strings.contains("mic_allowed_dead_body\">Sound resumes")
+        )
+        assertFalse(strings.contains(">Microphone allowed</string>"))
+        assertFalse(strings.contains(">Sound resumes on your next call.</string>"))
     }
 }
