@@ -25,7 +25,7 @@ import java.util.ServiceLoader
 /**
  * FlightRecorderHooks app side of slice 1 (issue #744 spec B.6/B.7/B.8).
  *
- * The seam the rest of the app (and the smsRoleProof receive path) calls:
+ * The seam the rest of the app (and the carrier SMS receive path) calls:
  *
  * ```
  * FlightRecorderHooks.recording               // @Volatile mode gate

@@ -118,14 +118,11 @@ module design.
 
 ## Ship-artifact naming and coexistence
 
-The Google variant adds no flavor dimension, so its non-Play ship
-artifacts follow the standard scheme (`app-arm64-v8a-release.apk` splits,
+The Google variant adds no flavor dimension, so its release artifacts
+follow the standard scheme (`app-arm64-v8a-release.apk` splits,
 `app-release.apk` unsigned where published), install as
-`org.evensteven.phone` under the same signer rules as
-SMS-NONPLAY-RELEASE.md, and combine with the SMS flavor dimensions
-(`smsRoleProof...`). There is no `fcm` flavor and no `smsRoleProofFcm`
-variant. When combined with `-PsmsProofShip=true` the reserved SMS
-offsets `B*10+5/+6/+7` (RELEASING.md section 1) apply.
+`org.evensteven.phone` under the standard signer rules.
+There is no `fcm` flavor and no SMS flavor dimensions remain.
 **No versionCode offset is reserved for Google push today**: Google and
 non-Google ship assets at the same version would carry identical codes
 with different bits, so do not publish both variants of one version —

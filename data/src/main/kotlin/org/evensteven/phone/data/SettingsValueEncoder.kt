@@ -3,6 +3,7 @@ package org.evensteven.phone.data
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.ContactListStyle
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -23,6 +24,7 @@ object SettingsValueEncoder {
     const val KEY_DYNAMIC_COLOR = SettingsSnapshotMapper.KEY_DYNAMIC_COLOR
     const val KEY_FORCE_EMERGENCY_SIM = SettingsSnapshotMapper.KEY_FORCE_EMERGENCY_SIM
     const val KEY_LIST_TAP_BEHAVIOR = SettingsSnapshotMapper.KEY_LIST_TAP_BEHAVIOR
+    const val KEY_CONTACT_LIST_STYLE = SettingsSnapshotMapper.KEY_CONTACT_LIST_STYLE
     const val KEY_DIALPAD_BUTTON_MODE = SettingsSnapshotMapper.KEY_DIALPAD_BUTTON_MODE
     const val KEY_DIALPAD_SKIN = SettingsSnapshotMapper.KEY_DIALPAD_SKIN
     const val KEY_OPEN_DIALPAD_ON_START = SettingsSnapshotMapper.KEY_OPEN_DIALPAD_ON_START
@@ -59,6 +61,9 @@ object SettingsValueEncoder {
     fun encodeString(value: String?): String? = value
 
     fun encodeListTapBehavior(behavior: ListTapBehavior): String = behavior.name
+
+    /** #1382 contact-list display style persisted as its storage key; decode via ContactListStyle.fromStorageKey. */
+    fun encodeContactListStyle(style: ContactListStyle): String = style.storageKey
 
     fun encodeDialpadCallButtonMode(mode: DialpadCallButtonMode): String = mode.name
 

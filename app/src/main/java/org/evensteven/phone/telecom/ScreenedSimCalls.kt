@@ -61,6 +61,7 @@ internal class ScreenedSimCalls(private val capacity: Int = 16) {
         is ScreeningOutcome.Apply -> ScreeningDecision.Apply(action, reason)
         is ScreeningOutcome.Reject -> ScreeningDecision.Reject(reason)
         is ScreeningOutcome.SilentReject -> ScreeningDecision.SilentReject(reason)
+        is ScreeningOutcome.AllowWithWarn -> ScreeningDecision.AllowWarn(listName)
         ScreeningOutcome.Allow, ScreeningOutcome.NoResponse -> ScreeningDecision.AllowRing
     }
 
@@ -69,6 +70,8 @@ internal class ScreenedSimCalls(private val capacity: Int = 16) {
             is ScreeningDecision.Reject -> reason
             is ScreeningDecision.SilentReject -> reason
             is ScreeningDecision.Apply -> reason.takeIf { action.isSilent }
+            // Texts-only Warn decision: delivered normally, never blocked.
+            is ScreeningDecision.AllowWarn -> null
             ScreeningDecision.AllowRing, ScreeningDecision.Abandon -> null
         }
 }
