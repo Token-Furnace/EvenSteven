@@ -97,6 +97,16 @@ class CellularCallLifecycleOrderingTest {
         val task = section("private val contactsRefreshTask", "\n    private val contactsObserver")
         assertTrue("contacts refresh must invalidate the built-in names cache",
             task.contains("builtInNames.invalidateAll()"))
+        // Ordering counterexample (device-recipes 10:08Z): invalidation after
+        // refreshState() would be too late - refresh would reuse/complete the
+        // stale entry first. A contains-only pin would pass that broken
+        // ordering, so require invalidateAll() before refreshState() here.
+        val invalidateAt = task.indexOf("builtInNames.invalidateAll()")
+        val refreshAt = task.indexOf("refreshState()")
+        assertTrue(
+            "builtInNames invalidation must precede refreshState (invalidate=$invalidateAt refresh=$refreshAt)",
+            invalidateAt >= 0 && refreshAt > invalidateAt,
+        )
     }
 
     @Test
