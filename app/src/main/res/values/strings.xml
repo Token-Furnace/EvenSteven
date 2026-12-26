@@ -735,6 +735,18 @@
         <item quantity="one">%1$d unreadable row skipped</item>
         <item quantity="other">%1$d unreadable rows skipped</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock is an optional community spam directory. Create a free PhoneBlock account at phoneblock.net and log in. Open Settings, choose Create token, select API as the token type (a remark is optional), create the token, then copy your personal API key - it starts with pbt_ - and paste it here.</string>
+    <string name="phoneblock_attribution">Uses the PhoneBlock service by phoneblock.net. EvenSteven is not affiliated with PhoneBlock.</string>
+    <string name="phoneblock_token_label">PhoneBlock API key</string>
+    <string name="phoneblock_paste">Paste key</string>
+    <string name="phoneblock_open_settings">Open PhoneBlock settings</string>
+    <string name="phoneblock_check">Check key</string>
+    <string name="phoneblock_clear">Clear key</string>
+    <string name="phoneblock_check_ok">PhoneBlock key accepted.</string>
+    <string name="phoneblock_check_invalid">PhoneBlock key was not accepted. Check the key and try again.</string>
+    <string name="phoneblock_check_cleared">PhoneBlock key cleared.</string>
+
     <string name="sms_screening_section_title">SMS screening</string>
     <string name="sms_screening_enable_title">Screen incoming texts</string>
     <string name="sms_screening_enable_subtitle">Help decide which incoming text messages deliver.</string>

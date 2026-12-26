@@ -690,6 +690,17 @@
         <item quantity="many">Filas ilegibles omitidas: %1$d</item>
         <item quantity="other">Filas ilegibles omitidas: %1$d</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock es un directorio comunitario opcional de números de spam. Crea una cuenta gratuita de PhoneBlock y copia tu clave de API personal desde la configuración de la cuenta.</string>
+    <string name="phoneblock_attribution">Usa el servicio PhoneBlock de phoneblock.net. EvenSteven no está afiliado a PhoneBlock.</string>
+    <string name="phoneblock_token_label">Clave de API de PhoneBlock</string>
+    <string name="phoneblock_paste">Pegar clave</string>
+    <string name="phoneblock_open_settings">Abrir ajustes de PhoneBlock</string>
+    <string name="phoneblock_check">Verificar clave</string>
+    <string name="phoneblock_clear">Borrar clave</string>
+    <string name="phoneblock_check_ok">Clave de PhoneBlock aceptada.</string>
+    <string name="phoneblock_check_invalid">La clave de PhoneBlock no fue aceptada. Verifica la clave e inténtalo de nuevo.</string>
+    <string name="phoneblock_check_cleared">Clave de PhoneBlock borrada.</string>
 
     <string name="sms_screening_section_title">Filtrado de SMS</string>
     <string name="sms_screening_enable_title">Filtrar SMS entrantes</string>

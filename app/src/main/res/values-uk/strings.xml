@@ -711,6 +711,17 @@
         <item quantity="many">Пропущено нечитабельних рядків: %1$d</item>
         <item quantity="other">Пропущено нечитабельних рядків: %1$d</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock — необов\'язковий каталог спам-номерів спільноти. Створіть безкоштовний акаунт PhoneBlock, потім скопіюйте свій особистий API-ключ із налаштувань акаунта.</string>
+    <string name="phoneblock_attribution">Використовує службу PhoneBlock від phoneblock.net. EvenSteven не пов\'язаний з PhoneBlock.</string>
+    <string name="phoneblock_token_label">API-ключ PhoneBlock</string>
+    <string name="phoneblock_paste">Вставити ключ</string>
+    <string name="phoneblock_open_settings">Відкрити налаштування PhoneBlock</string>
+    <string name="phoneblock_check">Перевірити ключ</string>
+    <string name="phoneblock_clear">Очистити ключ</string>
+    <string name="phoneblock_check_ok">Ключ PhoneBlock прийнято.</string>
+    <string name="phoneblock_check_invalid">Ключ PhoneBlock не прийнято. Перевірте ключ і спробуйте знову.</string>
+    <string name="phoneblock_check_cleared">Ключ PhoneBlock очищено.</string>
 
     <string name="sms_screening_section_title">Фільтрація SMS</string>
     <string name="sms_screening_enable_title">Фільтрувати вхідні тексти</string>

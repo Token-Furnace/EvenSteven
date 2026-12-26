@@ -675,6 +675,17 @@
     <plurals name="spam_list_skipped">
         <item quantity="other">已跳过 %1$d 行无法读取的内容</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock 是一个可选的社区骚扰号码目录。创建免费 PhoneBlock 账户，然后从账户设置中复制你的个人 API 密钥。</string>
+    <string name="phoneblock_attribution">使用 phoneblock.net 的 PhoneBlock 服务。EvenSteven 与 PhoneBlock 没有关联。</string>
+    <string name="phoneblock_token_label">PhoneBlock API 密钥</string>
+    <string name="phoneblock_paste">粘贴密钥</string>
+    <string name="phoneblock_open_settings">打开 PhoneBlock 设置</string>
+    <string name="phoneblock_check">检查密钥</string>
+    <string name="phoneblock_clear">清除密钥</string>
+    <string name="phoneblock_check_ok">PhoneBlock 密钥已接受。</string>
+    <string name="phoneblock_check_invalid">PhoneBlock 密钥未被接受。请检查密钥后重试。</string>
+    <string name="phoneblock_check_cleared">PhoneBlock 密钥已清除。</string>
 
     <string name="sms_screening_section_title">SMS筛选</string>
     <string name="sms_screening_enable_title">筛选收到的短信</string>

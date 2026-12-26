@@ -62,6 +62,7 @@ import org.evensteven.phone.labcontrol.LabSettingsBlock
 import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.R
 import org.evensteven.phone.data.AppSettings
+import org.evensteven.phone.data.PhoneBlockKeyStore
 import org.evensteven.phone.data.SimInventory
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
@@ -84,6 +85,7 @@ import org.evensteven.phone.push.PushWakeChoice
 import org.evensteven.phone.push.WebPushCrypto
 import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.CallRule
+import org.evensteven.phone.screening.PhoneBlockClient
 import org.evensteven.phone.ui.ring.AccountRingSettings
 import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.evensteven.phone.ui.ring.RingTone
@@ -578,6 +580,20 @@ fun LinesAndSettingsSheet(
                     onRequestScreeningRole = onRequestScreeningRole
                 )
                 SpamListsSettings(canAdd = settings.screeningEnabled, spamLists = spamListsSeam)
+            }
+
+            item(key = "phoneblock", contentType = "settings_block") {
+                PhoneBlockSettingsSection(
+                    onCheck = { token ->
+                        when (val result = PhoneBlockClient().verifyKey(token)) {
+                            is PhoneBlockClient.Result.Ok -> PhoneBlockCheckResult.OK
+                            PhoneBlockClient.Result.Invalid -> PhoneBlockCheckResult.INVALID
+                            is PhoneBlockClient.Result.Network -> PhoneBlockCheckResult.INVALID
+                            is PhoneBlockClient.Result.Error -> PhoneBlockCheckResult.INVALID
+                        }
+                    },
+                    onClear = { PhoneBlockKeyStore(context).clear() }
+                )
             }
 
             item(key = "sms_screening", contentType = "settings_block") {

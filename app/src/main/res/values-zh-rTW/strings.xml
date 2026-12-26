@@ -675,6 +675,17 @@
     <plurals name="spam_list_skipped">
         <item quantity="other">已略過 %1$d 行無法讀取的內容</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock 是一個可選的社群騷擾號碼目錄。建立免費 PhoneBlock 帳號，然後從帳號設定中複製你的個人 API 金鑰。</string>
+    <string name="phoneblock_attribution">使用 phoneblock.net 的 PhoneBlock 服務。EvenSteven 與 PhoneBlock 沒有關聯。</string>
+    <string name="phoneblock_token_label">PhoneBlock API 金鑰</string>
+    <string name="phoneblock_paste">貼上金鑰</string>
+    <string name="phoneblock_open_settings">開啟 PhoneBlock 設定</string>
+    <string name="phoneblock_check">檢查金鑰</string>
+    <string name="phoneblock_clear">清除金鑰</string>
+    <string name="phoneblock_check_ok">PhoneBlock 金鑰已接受。</string>
+    <string name="phoneblock_check_invalid">PhoneBlock 金鑰未被接受。請檢查金鑰後再試一次。</string>
+    <string name="phoneblock_check_cleared">PhoneBlock 金鑰已清除。</string>
 
     <string name="sms_screening_section_title">簡訊篩選</string>
     <string name="sms_screening_enable_title">篩選收到的簡訊</string>

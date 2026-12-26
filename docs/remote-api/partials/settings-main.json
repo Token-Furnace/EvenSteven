@@ -8843,6 +8843,287 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog`",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|call:RadioButton|onClick=null~tag=emergency_line_option_removed`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|call:selectable|onClick={onPick(value)}`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|call:RadioButton|onClick=null~2`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:SettingsSwitchRow|onCheckedChange={unencrypted=it}`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:SettingsSwitchRow|onCheckedChange={pathSkip=it}`",
       "codeRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:Button|onClick=onDismiss`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:TextButton|onClick=onDismiss`"
+    },
+    {
+      "id": "phoneblock_settings_section",
+      "parent": "settings_sheet",
+      "kind": "section",
+      "role": "settings block",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.phoneblock_section_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "header = SettingsSectionHeader(title = stringResource(R.string.phoneblock_section_title)) (shared primitive app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSectionHeader`)",
+        "guide text R.string.phoneblock_guide (tag phoneblock_guide)",
+        "attribution text R.string.phoneblock_attribution (tag phoneblock_attribution)",
+        "token field value = state.tokenInput masked (tag phoneblock_token_input)",
+        "check result text = phoneBlockCheckResultMessage(state.checkResult) when non-null (tag phoneblock_check_result)"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection`",
+      "dataSource": "local PhoneBlockUiState(tokenInput, checkResult); optional host hooks onCheck/onClear",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockUiState`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "rendered as settings sheet item key phoneblock between the call screening and SMS screening blocks; no storage or network inside the section",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection`",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
+    },
+    {
+      "id": "phoneblock_guide",
+      "parent": "phoneblock_settings_section",
+      "kind": "text",
+      "role": "body text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.phoneblock_guide",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "tag phoneblock_guide",
+        "style bodySmall onSurfaceVariant"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection`",
+      "dataSource": "static string resource R.string.phoneblock_guide",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "always visible under the section header",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection`"
+    },
+    {
+      "id": "phoneblock_attribution",
+      "parent": "phoneblock_settings_section",
+      "kind": "text",
+      "role": "attribution text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.phoneblock_attribution",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "tag phoneblock_attribution",
+        "style bodySmall onSurfaceVariant"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection`",
+      "dataSource": "static string resource R.string.phoneblock_attribution",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "always visible under the guide text",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection`"
+    },
+    {
+      "id": "phoneblock_token_input",
+      "parent": "phoneblock_settings_section",
+      "kind": "text_field",
+      "role": "masked token input",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.phoneblock_token_label",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "value = state.tokenInput",
+        "visualTransformation = PasswordVisualTransformation (masked)",
+        "checkResult reset to null on every change",
+        "tag phoneblock_token_input"
+      ],
+      "actions": [
+        "onValueChange -> state = state.copy(tokenInput = it, checkResult = null)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection|call:OutlinedTextField|onValueChange={state=state.copy(tokenInput=it,c},label={Text(stringResource(R.string.pho}`",
+      "dataSource": "local PhoneBlockUiState.tokenInput",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockUiState`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "always visible; label R.string.phoneblock_token_label",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection`",
+      "codeRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection`"
+    },
+    {
+      "id": "phoneblock_paste",
+      "parent": "phoneblock_settings_section",
+      "kind": "button",
+      "role": "outlined button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.phoneblock_paste",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "tag phoneblock_paste"
+      ],
+      "actions": [
+        "click -> read ClipboardManager primaryClip first item coerceToText, state = state.copy(tokenInput = phoneBlockTokenFromClipboard(clipText), checkResult = null)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection|call:OutlinedButton|onClick={valclipboard=context.getSystemSe}`",
+      "dataSource": "android.content.ClipboardManager primary clip; local PhoneBlockUiState",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`phoneBlockTokenFromClipboard`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "always visible in the paste row",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection`"
+    },
+    {
+      "id": "phoneblock_open_settings",
+      "parent": "phoneblock_settings_section",
+      "kind": "button",
+      "role": "text button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.phoneblock_open_settings",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "tag phoneblock_open_settings"
+      ],
+      "actions": [
+        "click -> LocalUriHandler.openUri(PHONEBLOCK_TOKEN_SETTINGS_URL); on failure openUri(PHONEBLOCK_FALLBACK_URL) as fallback"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection|call:TextButton|onClick={valopened=runCatching{uriHandler}`",
+      "dataSource": "LocalUriHandler with the public PhoneBlock token-settings URL constants",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PHONEBLOCK_TOKEN_SETTINGS_URL`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "always visible next to the paste button; opens PhoneBlock's own settings#createToken page in the browser",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection`"
+    },
+    {
+      "id": "phoneblock_check",
+      "parent": "phoneblock_settings_section",
+      "kind": "button",
+      "role": "outlined button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.phoneblock_check",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "enabled = canCheckPhoneBlockToken(state.tokenInput) (non-blank token)",
+        "tag phoneblock_check"
+      ],
+      "actions": [
+        "click -> checkScope.launch { withContext(Dispatchers.IO) { check(token) } } then state = phoneBlockStateAfterCheck(state, result)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection|call:OutlinedButton|onClick={valtoken=state.tokenInput}`",
+      "dataSource": "optional host onCheck hook ((String) -> PhoneBlockCheckResult) wired in the settings sheet; local PhoneBlockUiState",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "rendered only when the host passes onCheck; verifies the user's own pasted key off the main thread",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection`",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/screening/PhoneBlockClient.kt#`PhoneBlockClient`"
+    },
+    {
+      "id": "phoneblock_clear",
+      "parent": "phoneblock_settings_section",
+      "kind": "button",
+      "role": "text button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.phoneblock_clear",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "tag phoneblock_clear"
+      ],
+      "actions": [
+        "click -> state = clearedPhoneBlockUiState() then onClear?.invoke() (host clears the stored key after the UI reset)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection|call:TextButton|onClick={state=clearedPhoneBlockUiState()}`",
+      "dataSource": "optional host onClear hook; local PhoneBlockUiState reset",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`clearedPhoneBlockUiState`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "always visible in the check row",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection`",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/data/PhoneBlockKeyStore.kt#`PhoneBlockKeyStore`"
+    },
+    {
+      "id": "phoneblock_check_result",
+      "parent": "phoneblock_settings_section",
+      "kind": "text",
+      "role": "check result text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.phoneblock_check_ok; R.string.phoneblock_check_invalid; R.string.phoneblock_check_cleared",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "OK -> R.string.phoneblock_check_ok onSurfaceVariant",
+        "INVALID -> R.string.phoneblock_check_invalid error color",
+        "CLEARED -> R.string.phoneblock_check_cleared onSurfaceVariant; input reset by clearedPhoneBlockUiState",
+        "null -> not rendered",
+        "tag phoneblock_check_result"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection`",
+      "dataSource": "state.checkResult via phoneBlockCheckResultMessage",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`phoneBlockCheckResultMessage`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "rendered only when state.checkResult is non-null",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockSettingsSection`",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/PhoneBlockSettingsSection.kt#`PhoneBlockCheckResult`"
     }
   ]
 }

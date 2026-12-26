@@ -687,6 +687,17 @@
         <item quantity="one">Vahele jäetud loetamatuid ridu: %1$d</item>
         <item quantity="other">Vahele jäetud loetamatuid ridu: %1$d</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock on valikuline kogukondlik rämpskõnede numbrite kataloog. Loo tasuta PhoneBlocki konto, seejärel kopeeri oma isiklik API-võti konto seadetest.</string>
+    <string name="phoneblock_attribution">Kasutab PhoneBlocki teenust, mida pakub phoneblock.net. EvenSteven ei ole PhoneBlockiga seotud.</string>
+    <string name="phoneblock_token_label">PhoneBlocki API-võti</string>
+    <string name="phoneblock_paste">Kleebi võti</string>
+    <string name="phoneblock_open_settings">Ava PhoneBlocki seaded</string>
+    <string name="phoneblock_check">Kontrolli võtit</string>
+    <string name="phoneblock_clear">Tühjenda võti</string>
+    <string name="phoneblock_check_ok">PhoneBlocki võti võeti vastu.</string>
+    <string name="phoneblock_check_invalid">PhoneBlocki võtit ei võetud vastu. Kontrolli võtit ja proovi uuesti.</string>
+    <string name="phoneblock_check_cleared">PhoneBlocki võti tühjendati.</string>
 
     <string name="sms_screening_section_title">SMS-sõelumine</string>
     <string name="sms_screening_enable_title">Sõelu sissetulevaid sõnumeid</string>

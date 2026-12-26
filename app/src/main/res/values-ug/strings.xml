@@ -687,6 +687,17 @@
         <item quantity="one">%1$d ئوقۇغىلى بولمايدىغان قۇر ئاتلاپ كېتىلدى</item>
         <item quantity="other">%1$d ئوقۇغىلى بولمايدىغان قۇر ئاتلاپ كېتىلدى</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock بولسا ئىختىيارىي جامائەت ئەخلەت تېلېفون نومۇر تىزىملىكى. ھەقسىز PhoneBlock ھېسابى قۇرۇڭ، ئاندىن شەخسىي API ئاچقۇچىڭىزنى ھېساب تەڭشەكلىرىدىن كۆچۈرۈڭ.</string>
+    <string name="phoneblock_attribution">phoneblock.net دىكى PhoneBlock مۇلازىمىتىنى ئىشلىتىدۇ. EvenSteven PhoneBlock بىلەن ئالاقىسى يوق.</string>
+    <string name="phoneblock_token_label">PhoneBlock API ئاچقۇچى</string>
+    <string name="phoneblock_paste">ئاچقۇچنى چاپلاش</string>
+    <string name="phoneblock_open_settings">PhoneBlock تەڭشەكلىرىنى ئېچىش</string>
+    <string name="phoneblock_check">ئاچقۇچنى تەكشۈرۈش</string>
+    <string name="phoneblock_clear">ئاچقۇچنى تازىلاش</string>
+    <string name="phoneblock_check_ok">PhoneBlock ئاچقۇچى قوبۇل قىلىندى.</string>
+    <string name="phoneblock_check_invalid">PhoneBlock ئاچقۇچى قوبۇل قىلىنمىدى. ئاچقۇچنى تەكشۈرۈپ قايتا سىناپ بېقىڭ.</string>
+    <string name="phoneblock_check_cleared">PhoneBlock ئاچقۇچى تازىلاندى.</string>
 
     <string name="sms_screening_section_title">SMS سۈزۈش</string>
     <string name="sms_screening_enable_title">كىرگەن تېكىستلەرنى سۈزمەك</string>

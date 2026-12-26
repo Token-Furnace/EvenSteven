@@ -708,6 +708,17 @@
         <item quantity="many">שורות לא קריאות שדולגו: %1$d</item>
         <item quantity="other">שורות לא קריאות שדולגו: %1$d</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock הוא מאגר ספאם קהילתי אופציונלי. צור חשבון PhoneBlock חינמי ולאחר מכן העתק את מפתח ה-API האישי שלך מהגדרות החשבון.</string>
+    <string name="phoneblock_attribution">משתמש בשירות PhoneBlock של phoneblock.net. EvenSteven אינו קשור ל-PhoneBlock.</string>
+    <string name="phoneblock_token_label">מפתח ה-API של PhoneBlock</string>
+    <string name="phoneblock_paste">הדבק מפתח</string>
+    <string name="phoneblock_open_settings">פתח את הגדרות PhoneBlock</string>
+    <string name="phoneblock_check">בדוק מפתח</string>
+    <string name="phoneblock_clear">נקה מפתח</string>
+    <string name="phoneblock_check_ok">מפתח PhoneBlock התקבל.</string>
+    <string name="phoneblock_check_invalid">מפתח PhoneBlock לא התקבל. בדוק את המפתח ונסה שוב.</string>
+    <string name="phoneblock_check_cleared">מפתח PhoneBlock נוקה.</string>
 
     <string name="sms_screening_section_title">סינון SMS</string>
     <string name="sms_screening_enable_title">סנן הודעות נכנסות</string>
