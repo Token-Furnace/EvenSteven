@@ -127,7 +127,6 @@ class LinphoneEngine(
     private val sipTrustRoots: () -> String,
     private val debugBuild: Boolean,
     private val fdroidWithoutAmr: Boolean,
-    private val smsRoleProof: Boolean,
 ) : SipEngine {
 
     // Retained for AudioManager communication-device release (BT-SCO
@@ -589,7 +588,6 @@ class LinphoneEngine(
         log("Linphone core started (audio: $loadedCodecs | video: $loadedVideo)")
         val bundledFeatures = BundledFeatures.bundledFeatures(
             fdroidWithoutAmr = fdroidWithoutAmr,
-            smsRoleProof = smsRoleProof,
         )
         if (OptionalFeature.AMR_CODEC !in bundledFeatures) {
             log("AMR omitted (fdroidWithoutAmr): fdroidWithoutAmr=${fdroidWithoutAmr} bundledFeatures=$bundledFeatures")
@@ -775,10 +773,15 @@ class LinphoneEngine(
                         val phrase = err?.phrase.orEmpty()
                         val detail = buildString {
                             if (code > 0) append("SIP $code ")
-                            append(phrase.ifBlank { "Delivery failed" })
+                            append(phrase)
                         }.trim()
                         log("SIP MESSAGE failed: SIP $code")
-                        listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.FAILED, detail)
+                        // The provider refused the message and said so: REJECTED with its
+                        // own words, byte for byte. Without a SIP answer there is nothing
+                        // provider-attributed: keep the plain FAILED outcome and never invent
+                        // provider words ("Delivery failed" was an invention).
+                        val status = if (code > 0) VoipMessageStatus.REJECTED else VoipMessageStatus.FAILED
+                        listener.onSipMessageStateChanged(trackedId, status, detail)
                         runCatching { message.removeListener(this) }
                         outgoingMessages.remove(trackedId)
                     }
@@ -1799,8 +1802,11 @@ class LinphoneEngine(
 
         log("Registration ${state.name} ${if (code > 0) "$code " else ""}".trim())
         // Issue #755: engine-neutral record at the same seam the UI sees.
-        diagnostics?.registrationChanged("linphone", id, mapped, detail)
-        listener.onRegistrationChanged(AccountStatus(id, mapped, detail))
+        diagnostics?.registrationChanged("linphone", id, mapped, detail, answered = state == LinRegState.Ok)
+        // #1227: answered=true only when the server answered Ok; Refreshing
+        // (mapped REGISTERED while sending) and Failed stay answered=false so
+        // the coordinator never treats a send-time status as a server answer.
+        listener.onRegistrationChanged(AccountStatus(id, mapped, detail, answered = state == LinRegState.Ok))
     }
 
     // ---------------------------------------------------------------- Calls
@@ -2895,9 +2901,29 @@ class LinphoneEngine(
                 false
             } else {
                 params.recordFile = path
-                call.params = params
-                call.startRecording()
-                call.isRecording && calls[key] === call
+                // Issue #50: never drop mandatory encryption on re-INVITE.
+                requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
+                // Issue #4: MediaSession::setParams skips the params store for
+                // connected calls (state>3 guard), so the record file set on the
+                // params never lands via the setter and Call.startRecording()
+                // reads an empty record file and no-ops. Call.update stores the
+                // params without that guard (socks-turn rebound pattern), so the
+                // record file reaches the media session.
+                val updateRc = call.update(params)
+                if (updateRc != 0) {
+                    log("Recording params re-INVITE failed rc=$updateRc")
+                    false
+                } else {
+                    // Settle the renegotiated streams before the SDK start call
+                    // attaches the recorder to them.
+                    if (!settleStreamsRunning(call)) {
+                        log("Recording start not settled: streams not running")
+                        false
+                    } else {
+                        call.startRecording()
+                        call.isRecording && calls[key] === call
+                    }
+                }
             }
         }
         val accepted = result.getOrDefault(false)
@@ -2920,6 +2946,23 @@ class LinphoneEngine(
             log(if (err != null) "Recording stop failed: ${err.javaClass.simpleName}" else "Recording stop failed")
         }
         return stopped
+    }
+
+    /**
+     * Issue #4: after the recording re-INVITE, wait bounded for the call to
+     * settle back in StreamsRunning before the SDK start call attaches the
+     * recorder to live streams. Already settled exits immediately; a call that
+     * ends or never settles fails closed (honest false).
+     */
+    private fun settleStreamsRunning(call: Call): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + RECORDING_SETTLE_MAX_MS
+        while (true) {
+            val state = runCatching { call.state }.getOrNull()
+            if (state == Call.State.StreamsRunning) return true
+            if (state == null || state.isTerminal()) return false
+            if (SystemClock.elapsedRealtime() >= deadline) return false
+            Thread.sleep(RECORDING_SETTLE_POLL_MS)
+        }
     }
 
     // ---------------------------------------------------------------- Lab file audio (#845)
@@ -4932,6 +4975,10 @@ class LinphoneEngine(
         // #831 D5: settle time before the debug capture probe reads the mic, so
         // it starts after the SDK's own capture stream is up (StreamsRunning).
         private const val CAPTURE_PROBE_SETTLE_MS = 2_000L
+        // Issue #4: bounded settle after the recording re-INVITE before the SDK
+        // start call attaches the recorder to the renegotiated streams.
+        private const val RECORDING_SETTLE_MAX_MS = 2_000L
+        private const val RECORDING_SETTLE_POLL_MS = 25L
         private const val VIDEO_STATS_LOG_INTERVAL_MS = 5_000L
 
         // Linphone's default video definition (VGA); a codec must support it.

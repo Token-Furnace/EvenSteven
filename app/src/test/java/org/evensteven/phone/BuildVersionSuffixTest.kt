@@ -9,8 +9,7 @@ import org.junit.Test
  * full 40-hex commit; [BuildConfig.GIT_COMMIT_TIME] is empty or epoch
  * seconds. The versionName suffix itself is composed in
  * app/build.gradle.kts from these values as
- * `+g<9-hex>.<commit UTC as YYYYMMDDTHHMMZ>[-dirty]` (flavour suffixes
- * such as -smsproof stay behind it).
+ * `+g<9-hex>.<commit UTC as YYYYMMDDTHHMMZ>[-dirty]`.
  */
 class BuildVersionSuffixTest {
 
@@ -22,12 +21,11 @@ class BuildVersionSuffixTest {
 
     @Test
     fun versionNameMatchesSuffixGrammar() {
-        // Optional commit suffix (output-level, fresh-1) and the
-        // smsRoleProof flavour suffix behind it.
+        // Optional commit suffix (output-level, fresh-1).
         val name = BuildConfig.VERSION_NAME
         assertTrue(
             name.matches(
-                Regex("1\\.1\\.9-dev(\\+g[0-9a-f]{7,40}(\\.\\d{8}T\\d{4}Z)?(-dirty)?)?(-smsproof)?")
+                Regex("1\\.1\\.9-dev(\\+g[0-9a-f]{7,40}(\\.\\d{8}T\\d{4}Z)?(-dirty)?)?")
             )
         )
     }

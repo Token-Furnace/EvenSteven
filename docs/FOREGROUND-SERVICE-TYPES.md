@@ -61,7 +61,7 @@ current behaviour.
 | Recording while on a call | (none — no service call) | unchanged ongoing-call notification | unchanged: the call already carries `microphone` | same | — |
 | Incoming ringing | `showIncomingCallNotification` | incoming-call notification | no `startForeground` call — posts on the already-running service; `FgsTypePolicy` `RINGING` mask is `null` (no-op) | same | — |
 | Call ended → idle restore | `clearCallNotification` | `STATUS_NOTIFICATION_ID` | `specialUse` | type `0` (allowlisted) | `fgs_start_failed` log only; status notification not restored, but the call banner (id 1004) is cancelled and the stuck type is logged |
-| Teardown | `onDestroy`, `onTaskRemoved`, `stopSelf()` paths | none posted | no `startForeground` call; `onDestroy` stops the #489 remote-control loopback server first, then push/Tailscale/SIP and cancels the scope, `onTaskRemoved` keeps the service alive (re-`start()`) only while an account/Tailscale/push feature is enabled or remote control is enabled | — | — |
+| Teardown | `onDestroy`, `onTaskRemoved`, `stopSelf()` paths | none posted | no `startForeground` call; `onDestroy` stops the #489 remote-control loopback server first (switch-on lab builds only; switch-off builds have none, see docs/REMOTE-CONTROL.md), then push/Tailscale/SIP and cancels the scope, `onTaskRemoved` keeps the service alive (re-`start()`) only while an account/Tailscale/push feature is enabled or remote control is enabled | — | — |
 
 API gates in code are `Build.VERSION.SDK_INT >=
 Build.VERSION_CODES.UPSIDE_DOWN_CAKE` (API 34). Foreground service types
@@ -86,7 +86,10 @@ relies on them for its typed paths.
 - **Refused while-in-use types: microphone and camera.** Android 14+ throws a
   `SecurityException` for the `microphone` type when the app is off
   screen, for example a call answered with the screen off, and likewise
-  for `camera` on a video call off screen. Losing the call's service
+  for `camera` on a video call off screen. On API 36 the platform routes
+  the same refusal as `ForegroundServiceStartNotAllowedException`
+  instead (issue #2 emulator evidence); both are treated as type
+  refusals (`FgsTypePolicy.isStartRefused`). Losing the call's service
   would be worse, so the service logs `microphone_type_refused state=<state>
   mask=<decimal>` (or `camera_type_refused` for the camera bit) and asserts
   the same mask without that bit. `onAppVisible` (called when the main or
@@ -172,7 +175,7 @@ relies on them for its typed paths.
   server first, then push/Tailscale/SIP and cancels the scope without
   posting anything; `onTaskRemoved` re-starts the service
   (keep-alive) only when an enabled SIP account, embedded Tailscale,
-  direct push, or the #489 remote-control enabled marker is present;
+  direct push, or (in switch-on builds) the #489 remote-control enabled marker is present;
   the `stopSelf()` paths are the `onCreate`
   failure exit above and the no-feature-configured exit after
   account sync. No teardown path switches to an unrelated type.

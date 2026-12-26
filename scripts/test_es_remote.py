@@ -143,7 +143,7 @@ class TestCanonicalPayload(unittest.TestCase):
     def test_matches_kat_vector_canonical_hex(self):
         # Use the committed KAT vector as cross-check (same format as Kotlin guard).
         root = Path(__file__).resolve().parent.parent
-        vec_path = root / "feature-api/src/test/resources/remotecontrol/kat-vectors.json"
+        vec_path = root / "feature-remotecontrol/src/test/resources/remotecontrol/kat-vectors.json"
         if not vec_path.exists():
             self.skipTest(f"KAT vector resource not present at {vec_path} (ok on base commits before KAT landed)")
         doc = json.loads(vec_path.read_text(encoding="utf-8"))
@@ -344,7 +344,7 @@ class TestKeygenAndProvisioning(unittest.TestCase):
     def test_kat_key_x509_matches(self):
         # Cross-check against the committed KAT test key.
         root = Path(__file__).resolve().parent.parent
-        vec_path = root / "feature-api/src/test/resources/remotecontrol/kat-vectors.json"
+        vec_path = root / "feature-remotecontrol/src/test/resources/remotecontrol/kat-vectors.json"
         if not vec_path.exists():
             self.skipTest(f"KAT vector resource not present at {vec_path} (ok on base commits before KAT landed)")
         doc = json.loads(vec_path.read_text(encoding="utf-8"))

@@ -11,8 +11,8 @@ data class FlightSmsPackage(val name: String?)
 /**
  * ServiceLoader seam for every read of carrier SMS state (role, default app,
  * raw table), same pattern as [FlightRecorderExtraSmsReceivers]. The only
- * implementation lives in the smsRoleProof source set. Release builds find
- * none and record these fields as [UNAVAILABLE].
+ * implementation is part of the normal app now. Without it these fields
+ * record as [UNAVAILABLE].
  */
 interface FlightSmsStateReader {
     /** Null when the platform could not answer. */

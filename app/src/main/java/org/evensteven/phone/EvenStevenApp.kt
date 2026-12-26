@@ -144,13 +144,9 @@ class EvenStevenApp : Application() {
     lateinit var featureManager: FeatureManager
         private set
 
-    /** #489 W4: remote-control session lifecycle (indicator/idle/kill). */
-    lateinit var remoteControlSessionManager: org.evensteven.phone.remote.RemoteControlSessionManager
-        private set
-
-    /** #489 W4: paired Ed25519 controller keys (adb-provisioned in debug). */
-    lateinit var remoteControlKeyStore: org.evensteven.phone.remote.RemoteControlKeyStore
-        private set
+    // Switch-on remote-control session + paired-key state is owned by
+    // the switch-on LabControl variant's holder (src/remoteControlOn);
+    // switch-off builds have neither. See docs/REMOTE-CONTROL.md.
 
     /** Latest committed feature read model (issue #13 activation wiring). */
     val featureReadModel = MutableStateFlow(FeatureReadModel(emptyList()))
@@ -247,7 +243,6 @@ class EvenStevenApp : Application() {
         applicationContext = this,
         debugBuild = BuildConfig.DEBUG,
         fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
-        smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
         isTailscaleAddress = { TailscaleMonitor.isTailscaleAddress(it) },
         sipTrustRoots = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
         diagnostics = sipDiagnostics,
@@ -288,6 +283,13 @@ class EvenStevenApp : Application() {
         for ((kind, discovered) in byKind) {
             if (discovered.size != 1) continue
             val provider = discovered.single()
+            // #1300: a provider whose native library this build does not
+            // carry (or that does not load) is not available — withheld
+            // here so selection, the picker and startup share one truth.
+            if (!runCatching { provider.isConstructible() }.getOrDefault(false)) {
+                Log.w(TAG, "sip engine provider unavailable kind=$kind")
+                continue
+            }
             factories[kind] = { listener: VoipEngineListener ->
                 provider.create(sipEngineContext(listener))
             }
@@ -447,52 +449,12 @@ class EvenStevenApp : Application() {
             EvenStevenEventStreamGate.enabled(settingsRepository.current.debugEventStreamEnabled)
         }
         EvenStevenEvents.setEnabled(EvenStevenEvents.isGateEnabled())
-        // #489 W4: session manager + pairing store. Transport (W1/W5) sets
-        // remoteControlSessionManager.onStopRequested and drives
-        // onSessionOpened/onRequestObserved; nothing listens until then.
-        remoteControlSessionManager =
-            org.evensteven.phone.remote.RemoteControlSessionManager()
-        // #624 HOLD rework: an authenticated remote-control session auto-enables
-        // the debug event stream (#507 pattern) and session end auto-offs it;
-        // both go through the same master switch as the person-at-phone toggle
-        // (SettingsRepository.setDebugEventStreamEnabled, uiapi's seam).
-        remoteControlSessionManager.onEventStreamAutoEnable = { enable ->
-            settingsRepository.setDebugEventStreamEnabled(enable)
-        }
-        // #489 W6: banner tap / kill switch / idle timeout close the W1
-        // listener (contract: tapping the indicator ends the session).
-        remoteControlSessionManager.onStopRequested = {
-            org.evensteven.phone.remote.RemoteControlIntegration.stopServer()
-        }
-        // #489 W6 (emulator finding): SipForegroundService normally only
-        // starts when SIP accounts exist, but the remote-control server
-        // lives in it. With the settings marker present (remote enabled),
-        // start the service explicitly so the listener comes up. The
-        // service's own keep-alive predicate honors the same marker.
-        runCatching {
-            if (org.evensteven.phone.remote.RemoteControlKeyLoader.isEnabled(filesDir)) {
-                org.evensteven.phone.service.SipForegroundService.start(this)
-            }
-        }
-        // #489 W2/W4 seam: seen snapshots stamp remoteControlActive from
-        // RemoteControlRegistry.sessionActive; keep it synced to the
-        // session manager (banner-visible == session active).
-        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
-            remoteControlSessionManager.state.collect { rc ->
-                org.evensteven.phone.remote.RemoteControlRegistry.sessionActive =
-                    rc.indicatorRequired && rc.activeSessionCount > 0
-            }
-        }
-        remoteControlKeyStore = org.evensteven.phone.remote.RemoteControlKeyStore(
-            java.io.File(
-                java.io.File(filesDir, org.evensteven.phone.remote.RemoteControlKeyStore.DIR_NAME),
-                org.evensteven.phone.remote.RemoteControlKeyStore.JSON_FILE_NAME
-            ),
-            java.io.File(
-                java.io.File(filesDir, org.evensteven.phone.remote.RemoteControlKeyStore.DIR_NAME),
-                org.evensteven.phone.remote.RemoteControlKeyStore.TXT_FILE_NAME
-            )
-        )
+        // Remote control (#489): the switch-on variant owns the session
+        // manager + pairing store, wires session lifecycle to the
+        // event-stream switch above, and arms the foreground service when
+        // the provisioning marker is present. The switch-off variant is a
+        // no-op and never reads that marker.
+        org.evensteven.phone.labcontrol.LabControl.init(this)
         screeningCoordinator = ScreeningCoordinator(
             snapshots = ScreeningRoleSnapshotSource(this),
             configProvider = { effectiveScreeningConfig },
@@ -725,7 +687,6 @@ class EvenStevenApp : Application() {
             createAppFeatureManager(
                 context = this,
                 fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
-                smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
                 embeddedTailscaleBundled = !BuildConfig.WITHOUT_EMBEDDED_TAILSCALE,
                 listener = { model -> featureReadModel.value = model },
             )
@@ -734,7 +695,6 @@ class EvenStevenApp : Application() {
             createAppFeatureManager(
                 context = this,
                 fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
-                smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
                 embeddedTailscaleBundled = !BuildConfig.WITHOUT_EMBEDDED_TAILSCALE,
                 listener = { model -> featureReadModel.value = model },
                 store = MapFeatureStateStore(mutableMapOf()),
