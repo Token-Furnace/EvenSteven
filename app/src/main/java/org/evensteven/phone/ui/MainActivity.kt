@@ -106,6 +106,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -144,6 +145,7 @@ import org.evensteven.phone.appseam.AppSeamCallCoordinator
 import org.evensteven.phone.appseam.AppSeamCanUseFullScreenIntent
 import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.appseam.AppSeamForegroundServiceStarter
+import org.evensteven.phone.sip.CallQualitySummary
 import org.evensteven.phone.appseam.AppSeamProviderMessages
 import org.evensteven.phone.appseam.AppSeamPushUi
 import org.evensteven.phone.appseam.AppSeamRingSettings
@@ -2080,8 +2082,12 @@ private fun EvenStevenMainScreen(
     selectedCallForCard?.let { rec ->
         // SIP calls are stored with their full address, such as sip:5550100@pbx.example.
         val phoneNumber = SipCaller.phoneNumber(rec.remoteNumber)
+        val quality by produceState<CallQualitySummary?>(null, rec.localDbId) {
+            value = rec.localDbId?.let { withContext(Dispatchers.IO) { app.callLogRepository.qualityForCall(it) } }
+        }
         RecentsCallCardSheet(
             record = rec,
+            quality = quality,
             contacts = deviceContacts,
             onCallBack = {
                 selectedCallForCard = null

@@ -146,8 +146,12 @@ import org.evensteven.phone.sip.EngineBinding
 import org.evensteven.phone.sip.EngineChoiceParser
 import org.evensteven.phone.sip.EngineSelection
 import org.evensteven.phone.sip.IncomingAccountSnapshot
+import org.evensteven.phone.sip.CallProblem
+import org.evensteven.phone.sip.CallQualityStore
+import org.evensteven.phone.sip.CallQualitySummary
 import org.evensteven.phone.sip.MediaHealthMonitor
 import org.evensteven.phone.sip.VideoHealthMonitor
+import org.evensteven.phone.sip.VideoHealthState
 import org.evensteven.phone.sip.MediaHealthState
 import org.evensteven.phone.sip.Selection
 import org.evensteven.phone.sip.SipEndReason
@@ -3418,6 +3422,19 @@ class UnifiedCallCoordinator(
     private val shownPicture = ShownPictureProbe()
     private var mediaTicks = 0
 
+    // Quality per call id. A tracker outlives switching to another call and is dropped
+    // once the call's history row is written (or the call ends without a row).
+    private val qualityStore = CallQualityStore()
+    private val _callProblems = MutableStateFlow<List<CallProblem>>(emptyList())
+
+    /** What is wrong with the current call right now, worst first. */
+    val callProblems: StateFlow<List<CallProblem>> = _callProblems.asStateFlow()
+
+    fun callQuality(callId: String): CallQualitySummary? = qualityStore.summary(callId)
+
+    /** Remove and return the final summary (used when the history row is written). */
+    private fun takeCallQuality(callId: String): CallQualitySummary? = qualityStore.remove(callId)
+
     private fun startMediaWatchdog(callKey: String) {
         if (mediaWatchdogKey == callKey && mediaWatchdogJob?.isActive == true) return
         stopMediaWatchdog()
@@ -3431,6 +3448,8 @@ class UnifiedCallCoordinator(
         mediaHealth.start(SystemClock.elapsedRealtime())
         videoHealth.reset()
         mediaTicks = 0
+        // Keep per-call tracker across call switches (do not reset it here).
+        _callProblems.value = qualityStore.trackerFor(callKey).live()
         mediaWatchdogJob = scope.launch {
             while (isActive) {
                 delay(MediaHealthMonitor.SAMPLE_INTERVAL_MS)
@@ -3443,11 +3462,13 @@ class UnifiedCallCoordinator(
     private fun tickMediaWatchdog(callKey: String): Boolean {
         val info = sipCallById(callKey) ?: return false
         val nowMs = SystemClock.elapsedRealtime()
+        val otherProblems = sampleOtherCall(callKey)
         if (!SipCallTransitions.mediaExpected(info)) {
             mediaHealth.pause()
             // #754 F8a: the interrupted badge must not stick through hold.
             if (mediaInterruptedBadge.isShownFor(callKey)) clearMediaInterruptedBadge(info)
             videoHealth.reset()
+            _callProblems.value = otherProblems
             mediaWatchdogPaused = true
             return true
         }
@@ -3465,7 +3486,7 @@ class UnifiedCallCoordinator(
         val debugFigureLine = mediaHealth.onDebugSnapshot(snapshot).render()
         onSipLog(debugFigureLine)
         if (EvenStevenEvents.isGateEnabled()) Log.i("EvenStevenSip", debugFigureLine)
-        checkCallQuality(nowMs, snapshot)
+        checkCallQuality(nowMs, snapshot, info.isMuted)
         // #1211: the settled video chip may never re-fire on the answering
         // side, so re-apply it from stats while the remote picture is claimed
         // but the badge still lacks the negotiated video codec. Remote off
@@ -3533,7 +3554,7 @@ class UnifiedCallCoordinator(
      * #819: is the other side's picture moving, and how good is the call. A
      * change of state is logged at once, the figures every [QUALITY_LOG_TICKS].
      */
-    private fun checkCallQuality(nowMs: Long, snapshot: SipCallStatsSnapshot?) {
+    private fun checkCallQuality(nowMs: Long, snapshot: SipCallStatsSnapshot?, muted: Boolean) {
         if (snapshot == null) return
         mediaTicks++
         val pictureOnScreen = snapshot.videoStream != null && shownPicture.attached
@@ -3542,7 +3563,24 @@ class UnifiedCallCoordinator(
         if (videoHealth.onSample(nowMs, pictureOnScreen, snapshot.videoStream, picture)) {
             logCallQuality(videoHealth.render())
         }
+        val tracker = qualityStore.trackerFor(mediaWatchdogKey ?: return)
+        tracker.onSample(snapshot, videoHealth.state, muted)
+        _callProblems.value = tracker.live()
         if (mediaTicks % QUALITY_LOG_TICKS == 0) logCallQuality(snapshot.qualityLine())
+    }
+
+    /**
+     * After a swap the user talks on the call that the watchdog does not watch.
+     * Its quality is measured too; ending a dead call stays with the watchdog.
+     * Returns what is wrong with it now.
+     */
+    private fun sampleOtherCall(watchedKey: String): List<CallProblem> {
+        val other = SipCallTransitions.otherTalkingCall(watchedKey, _sipActiveCall.value, _sipSecondaryLeg.value)
+            ?: return emptyList()
+        val stats = engine?.getCallStats(other.callId) ?: return emptyList()
+        val tracker = qualityStore.trackerFor(other.callId)
+        tracker.onSample(stats, VideoHealthState.NOT_EXPECTED, other.isMuted)
+        return tracker.live()
     }
 
     /** Same two places as the media sample line: the log on the phone, and logcat in debug mode. */
@@ -3641,6 +3679,7 @@ class UnifiedCallCoordinator(
         // #754 F8a: never leak a dead call's saved badge into the next call.
         mediaInterruptedBadge.reset()
         videoHealth.reset()
+        _callProblems.value = emptyList()
     }
 
     private fun stopCustomRingbackIfCellularIdle() {
@@ -5998,7 +6037,8 @@ class UnifiedCallCoordinator(
                 durationSec = ended.durationSec,
                 nameSource = secondaryInfo.nameSource,
                 transcriptFuture = transcriptFuture,
-                causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim)
+                causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim),
+                quality = takeCallQuality(callKey)
             )
             clearSipActiveCall(callKey)
             // Issue #59: if this leg was staged for a merge that now cannot
@@ -6036,6 +6076,7 @@ class UnifiedCallCoordinator(
         val info = _sipActiveCall.value
         if (info == null || info.callId != callKey) {
             clearProvisional(callKey)
+            qualityStore.remove(callKey)
             // #851 Telemetry 2: an untracked end still spends any trace of this call.
             callLogRepository.clearSipCallTrace(callKey)
             postPendingEmergencyRetry()
@@ -6098,7 +6139,8 @@ class UnifiedCallCoordinator(
             nameSource = info.nameSource,
             transcriptFuture = transcriptFuture,
             blockReason = info.silencedReason(ended.direction),
-            causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim)
+            causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim),
+            quality = takeCallQuality(callKey)
         )
         if (info.isConference && info.conferenceLegs.any { it.callId == callKey }) {
             val updatedPrimary = SipCallTransitions.conferenceLegEnded(info, callKey, callKey)
@@ -6601,6 +6643,7 @@ class UnifiedCallCoordinator(
     }
 
     private fun clearSipActiveCall(callKey: String) {
+        qualityStore.remove(callKey)
         // #1178 a call end is a state boundary: no Telecom mute re-delivery of
         // the ended call may bless a later call's artefact.
         telecomUnmuteOrigin = null

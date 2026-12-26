@@ -1436,6 +1436,10 @@ object SipCallTransitions {
     fun mediaExpected(info: UnifiedCallInfo?): Boolean =
         info != null && info.phase == CallPhase.ACTIVE && !info.isOnHold && !info.holdPending
 
+    /** The call with sound other than [watchedKey], for example after a swap (#819). */
+    fun otherTalkingCall(watchedKey: String, vararg calls: UnifiedCallInfo?): UnifiedCallInfo? =
+        calls.firstOrNull { it != null && it.callId != watchedKey && mediaExpected(it) }
+
     /**
      * #1227 follow-up: badge an ACTIVE call whose media went interrupted
      * (watchdog MEDIA_INTERRUPTED) with the connection-lost words while the
