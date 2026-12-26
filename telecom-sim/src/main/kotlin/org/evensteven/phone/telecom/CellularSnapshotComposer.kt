@@ -34,9 +34,11 @@ object CellularSnapshotComposer {
         simBadgeFallback: String,
         historyUnknownFallback: String,
         contactPhotoUri: String? = null,
+        builtInName: String? = null,
     ): CellularSnapshotComposition {
         val shownNumber = if (presentation.showNumber) gatedNumber else ""
         val shownContact = if (presentation.showName) contactName else null
+        val shownBuiltIn = if (presentation.showName) builtInName else null
         val shownNetwork = if (presentation.showName) callerDisplayName else ""
         val shownPhoto = if (presentation.showName && presentation.allowLookup) {
             contactPhotoUri
@@ -46,10 +48,12 @@ object CellularSnapshotComposer {
         val noIdentity = conferenceLabel == null &&
             shownNumber.isBlank() &&
             shownContact.isNullOrBlank() &&
+            shownBuiltIn.isNullOrBlank() &&
             shownNetwork.isBlank()
         val (resolvedNameRaw, resolvedSource) = resolveCallerName(
             conference = conferenceLabel,
             contact = shownContact,
+            builtIn = shownBuiltIn,
             network = shownNetwork,
             number = shownNumber,
             fallback = simBadgeFallback,

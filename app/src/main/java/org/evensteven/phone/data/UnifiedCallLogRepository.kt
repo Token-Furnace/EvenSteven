@@ -1,6 +1,7 @@
 package org.evensteven.phone.data
 
 import org.evensteven.phone.telecom.DefaultDialerHelper
+import org.evensteven.phone.telecom.BuiltInNumberNames
 import android.Manifest
 import android.content.ContentValues
 import android.content.Context
@@ -239,6 +240,23 @@ class UnifiedCallLogRepository(
                 // empty), same rule as the SIP rows above.
                 val transcriptIds = readTranscriptCallIds()
                 publishNearWriteUps()
+                // HistoryPublication resolves names on Main; do all platform
+                // built-in lookups here while this refresh is still on IO.
+                val builtInNames = BuiltInNumberNames(appContext)
+                val builtInByKey = buildMap {
+                    (labeledSip.orEmpty() + labeledMerged).forEach { record ->
+                        val contacted = applyContactName(record, contactLookup)
+                        if (contacted.nameSource != CallerNameSource.CONTACT) {
+                            val wording = builtInNames.nameFor(contacted.remoteNumber, contacted.lineId)
+                            if (wording != null) {
+                                put(BuiltInNumberNameKey(contacted.lineId, contacted.remoteNumber), wording)
+                            }
+                            builtInNames.nameFor(contacted.remoteNumber, null)?.let { fallback ->
+                                put(BuiltInNumberNameKey(null, contacted.remoteNumber), fallback)
+                            }
+                        }
+                    }
+                }
                 withContext(Dispatchers.Main.immediate) {
                     if (gen != refreshGeneration.get()) return@withContext
                     if (transcriptIds != null) _transcriptCallIds.value = transcriptIds
@@ -250,7 +268,22 @@ class UnifiedCallLogRepository(
                         contactsAccess = ContextCompat.checkSelfPermission(
                             appContext, Manifest.permission.READ_CONTACTS
                         ) == PackageManager.PERMISSION_GRANTED,
-                        resolveName = { applyContactName(it, contactLookup) }
+                        resolveName = { rec ->
+                            val contacted = applyContactName(rec, contactLookup)
+                            if (contacted.nameSource == CallerNameSource.CONTACT) contacted
+                            else {
+                                val wording = builtInByKey[BuiltInNumberNameKey(contacted.lineId, contacted.remoteNumber)]
+                                    ?: builtInByKey[BuiltInNumberNameKey(null, contacted.remoteNumber)]
+                                    ?: return@visible contacted
+                                applyBuiltInName(
+                                    contacted,
+                                    mapOf(
+                                        BuiltInNumberNameKey(contacted.lineId, contacted.remoteNumber) to wording,
+                                        BuiltInNumberNameKey(null, contacted.remoteNumber) to wording,
+                                    )
+                                )
+                            }
+                        }
                     )
                     // #1296: publish the truncation hint with the rows. A failed
                     // local SIP read keeps the previous flag, exactly like the
