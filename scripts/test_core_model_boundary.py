@@ -168,7 +168,7 @@ class CoreModelBoundary(unittest.TestCase):
         # ProviderPreset moved to :core-model (#11 slice 2, de-resourced);
         # redeclaring it in app SipAccount.kt must fail.
         p = self.root / "app/src/main/java/org/evensteven/phone/model/SipAccount.kt"
-        p.write_text(p.read_text() + "\nenum class ProviderPreset { CUSTOM }\n")
+        p.write_text("package org.evensteven.phone.model\n\nenum class ProviderPreset { CUSTOM }\n")
         self.assert_problem("moved type still declared in app")
 
     def test_provider_preset_entry_rename_fails(self):
@@ -202,10 +202,9 @@ class CoreModelBoundary(unittest.TestCase):
 
     def test_resurrected_sip_account_in_app_fails(self):
         # SipAccount/AccountStatus moved to :core-model (SipAccountData.kt);
-        # redeclaring SipAccount in the app model package must fail. The
-        # app SipAccount.kt FailureCategory labelRes remainder stays legitimate (#20 slice 2).
+        # redeclaring SipAccount in the app model package must fail.
         p = self.root / "app/src/main/java/org/evensteven/phone/model/SipAccount.kt"
-        p.write_text(p.read_text() + "\ndata class SipAccount(val id: String)\n")
+        p.write_text("package org.evensteven.phone.model\n\ndata class SipAccount(val id: String)\n")
         self.assert_problem("moved type still declared in app")
 
 

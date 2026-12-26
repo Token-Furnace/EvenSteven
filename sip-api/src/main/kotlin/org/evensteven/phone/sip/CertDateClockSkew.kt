@@ -13,9 +13,7 @@ import java.security.cert.CertificateNotYetValidException
  * of a bare TLS error.
  *
  * One implementation shared by every mapping site (JVM `SSLHandshakeException`
- * causes, engine detail text, relay event reasons and Go x509 error text):
- * engine modules that cannot see [org.evensteven.phone.sip.Socks5TlsDialer]
- * use this object directly.
+ * causes, engine detail text, relay event reasons and Go x509 error text).
  */
 enum class CertDateCause {
     /** Peer/root certificate is expired relative to the wall clock. */
