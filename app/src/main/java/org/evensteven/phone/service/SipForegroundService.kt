@@ -320,10 +320,13 @@ class SipForegroundService : Service() {
     private fun scheduleNetworkRefresh(delayMs: Long) {
         // Issue #755 REDIRECT: network transition is a 7.6 clock dimension.
         EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.NETWORK_TRANSITION)
-        val targetUptimeMs = android.os.SystemClock.uptimeMillis() + delayMs
+        val nowUptimeMs = android.os.SystemClock.uptimeMillis()
+        val targetUptimeMs = NetworkRefreshScheduler.targetUptimeMs(nowUptimeMs, delayMs)
         // Don't postpone an already-scheduled earlier/immediate refresh (e.g. onLost
         // scheduled 0ms, then onAvailable tries to schedule 1200ms).
-        if (pendingNetworkRefresh != null && pendingNetworkRefreshAtUptimeMs <= targetUptimeMs) {
+        // Map Long.MAX_VALUE sentinel to null so shouldReplace treats "no pending" correctly.
+        val pendingTarget = if (pendingNetworkRefresh == null || pendingNetworkRefreshAtUptimeMs == Long.MAX_VALUE) null else pendingNetworkRefreshAtUptimeMs
+        if (!NetworkRefreshScheduler.shouldReplace(pendingTarget, targetUptimeMs)) {
             return
         }
         pendingNetworkRefresh?.let { mainHandler.removeCallbacks(it) }
