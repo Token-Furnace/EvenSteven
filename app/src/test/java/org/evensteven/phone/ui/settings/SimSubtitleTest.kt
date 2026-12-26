@@ -27,7 +27,7 @@ class SimSubtitleTest {
 
     @Test
     fun customNameSameAsCarrierShowsSlotOnly() {
-        // Same carrier shown once via SIM N, not repeated
+        // Same carrier shown via SIM N only, not repeated
         assertEquals(
             "SIM 2",
             simSubtitle(
@@ -90,8 +90,9 @@ class SimSubtitleTest {
 
     @Test
     fun negativeSlotIndexNoSlotNumber() {
+        // systemLabel == effectiveLabel: subtitle is empty
         assertEquals(
-            "Rogers",
+            "",
             simSubtitle(
                 effectiveLabel = "Rogers",
                 systemLabel = "Rogers",
