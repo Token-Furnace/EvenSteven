@@ -68,6 +68,9 @@ class LiveCaptionsGateTest {
     @Test
     fun unsupported_setTrue_changesNothing_falseStillWorks() {
         val app = ctx()
+        // Release builds default captions off and persist nothing on load: store false so
+        // the assertions below mean the same in both variants.
+        settings(app).seed("captions_enabled", false)
         val repository = repo(app, supported = false)
 
         repository.setCaptionsEnabled(true)
