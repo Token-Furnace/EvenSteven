@@ -937,6 +937,8 @@
     <string name="slow_captions_other">Tikai otra persona</string>
     <string name="slow_captions_other_body">Nekas netiek ierakstīts.</string>
     <string name="slow_captions_off">Bez subtitriem</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">To var mainīt iestatījumos.</string>
     <string name="slow_captions_setting_title">Ja šis tālrunis ir pārāk lēns abām pusēm</string>
     <string name="slow_captions_ask">Jautāt man zvana laikā</string>

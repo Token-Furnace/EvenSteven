@@ -962,6 +962,8 @@
     <string name="slow_captions_other">Только собеседник</string>
     <string name="slow_captions_other_body">Ничего не записывается.</string>
     <string name="slow_captions_off">Без субтитров</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">Это можно изменить в настройках.</string>
     <string name="slow_captions_setting_title">Если этот телефон слишком медленный для обеих сторон</string>
     <string name="slow_captions_ask">Спрашивать во время звонка</string>

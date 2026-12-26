@@ -981,6 +981,8 @@
     <string name="slow_captions_other">الشخص الآخر فقط</string>
     <string name="slow_captions_other_body">لا يُسجَّل أي شيء.</string>
     <string name="slow_captions_off">إيقاف التسميات التوضيحية</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">يمكنك تغيير ذلك في الإعدادات.</string>
     <string name="slow_captions_setting_title">إذا كان هذا الهاتف أبطأ من أن يعالج الطرفين</string>
     <string name="slow_captions_ask">اسألني أثناء المكالمة</string>

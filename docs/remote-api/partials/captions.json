@@ -2330,6 +2330,66 @@
       },
       "conditions": "TextButton testTag settings_captions_consent_licence_link inside the captions consent dialog when a pack download is needed",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`CaptionsConsentDialog|call:TextButton|onClick={showLicence=true}`"
+    },
+    {
+      "id": "incall_captions_toggle",
+      "parent": "incall_remote_video_stage",
+      "kind": "button",
+      "role": "captions_toggle",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.captions_on",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "enabled",
+        "disabled"
+      ],
+      "actions": [
+        "tap toggles captions on/off in the More menu"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#MoreRow",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#`MoreRow|mod:clickable|enabled=enabled`",
+      "dataSource": "captionsEnabled state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`captionsEnabled`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Visible during a video call when the bar is shown (controlsShown=true)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#`MoreRow`"
+    },
+    {
+      "id": "incall_captions_toggle_off",
+      "parent": "incall_remote_video_stage",
+      "kind": "button",
+      "role": "captions_toggle_off",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.captions_off",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "enabled",
+        "disabled"
+      ],
+      "actions": [
+        "tap toggles captions on/off in the More menu (off state)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#MoreRow",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#`MoreRow|mod:clickable|enabled=enabled`",
+      "dataSource": "captionsEnabled state (off)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`captionsEnabled`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Visible during a video call when the bar is shown (controlsShown=true) and captions are off",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#`MoreRow`"
     }
   ]
 }

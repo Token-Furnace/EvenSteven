@@ -933,6 +933,8 @@
     <string name="slow_captions_other">Ainult teine inimene</string>
     <string name="slow_captions_other_body">Midagi ei salvestata.</string>
     <string name="slow_captions_off">Subtiitrid väljas</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">Seda saad muuta seadetes.</string>
     <string name="slow_captions_setting_title">Kui see telefon on mõlema poole jaoks liiga aeglane</string>
     <string name="slow_captions_ask">Küsi minult kõne ajal</string>

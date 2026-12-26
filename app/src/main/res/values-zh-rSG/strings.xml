@@ -913,6 +913,8 @@
     <string name="slow_captions_other">仅对方</string>
     <string name="slow_captions_other_body">不会录音。</string>
     <string name="slow_captions_off">关闭字幕</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">您可以在设置中更改。</string>
     <string name="slow_captions_setting_title">如果这部手机速度太慢，无法处理双方</string>
     <string name="slow_captions_ask">通话时询问我</string>

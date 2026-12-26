@@ -949,6 +949,8 @@
     <string name="slow_captions_other">Tik kitas asmuo</string>
     <string name="slow_captions_other_body">Niekas neįrašoma.</string>
     <string name="slow_captions_off">Be subtitrų</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">Tai galite pakeisti nustatymuose.</string>
     <string name="slow_captions_setting_title">Jei šis telefonas per lėtas abiem pusėms</string>
     <string name="slow_captions_ask">Klausti manęs skambučio metu</string>

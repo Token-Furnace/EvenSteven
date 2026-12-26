@@ -913,6 +913,8 @@
     <string name="slow_captions_other">相手のみ</string>
     <string name="slow_captions_other_body">何も録音しません。</string>
     <string name="slow_captions_off">字幕オフ</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">設定で変更できます。</string>
     <string name="slow_captions_setting_title">この電話の処理速度が双方の字幕に足りない場合</string>
     <string name="slow_captions_ask">通話中に確認する</string>

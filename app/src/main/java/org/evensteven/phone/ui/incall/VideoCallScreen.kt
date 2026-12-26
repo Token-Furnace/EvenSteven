@@ -37,6 +37,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMerge
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Cameraswitch
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.ClosedCaptionOff
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
@@ -203,6 +205,16 @@ internal fun VideoCallOverlay(
      */
     onToggleSelfView: () -> Unit = {},
     /**
+     * Whether captions are currently enabled.
+     * Default true: captions show when available.
+     * Toggling is done from the More menu.
+     */
+    captionsEnabled: Boolean = true,
+    /**
+     * Callback when the user toggles captions on/off from the More menu.
+     */
+    onCaptionsToggle: (Boolean) -> Unit = {},
+    /**
      * Current state of the own picture visibility.
      * true = visible, false = hidden (only UI removed, video still sent).
      */
@@ -276,6 +288,7 @@ internal fun VideoCallOverlay(
 
         VideoSubtitles(
             captions = captions,
+            showCaptions = captionsEnabled,
             maxHeight = areaHeight * 0.3f,
             onHeight = { captionsHeight = it },
             modifier = Modifier
@@ -443,6 +456,13 @@ internal fun VideoCallOverlay(
                                 eventsSink = eventsSink
                             ) { run(onVerifyEncryption) }
                         }
+                        MoreRow(
+                            if (captionsEnabled) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
+                            stringResource(if (captionsEnabled) R.string.captions_on else R.string.captions_off),
+                            InCallTags.CAPTIONS,
+                            state = onOff(captionsEnabled),
+                            eventsSink = eventsSink
+                        ) { onCaptionsToggle(!captionsEnabled) }
                         MoreRow(Icons.Rounded.Info, stringResource(R.string.call_stats_title), InCallTags.STATS, eventsSink = eventsSink) { run(onStats) }
                         participants()
                     }
@@ -872,10 +892,10 @@ private fun SelfView(
  * privacy rule as [InCallCaptions]: nothing said is composed while locked.
  */
 @Composable
-private fun VideoSubtitles(captions: LiveCaptions?, maxHeight: Dp, onHeight: (Int) -> Unit, modifier: Modifier) {
+private fun VideoSubtitles(captions: LiveCaptions?, showCaptions: Boolean, maxHeight: Dp, onHeight: (Int) -> Unit, modifier: Modifier) {
     if (captions == null) return
     val ui = InCallCaptionsLogic.reduce(captions, rememberKeyguardLocked())
-    if (!ui.visible) return
+    if (!shouldShowVideoCaptions(showCaptions, ui.visible)) return
     val near = stringResource(R.string.captions_speaker_near)
     val far = stringResource(R.string.captions_speaker_far)
     val paused = stringResource(R.string.captions_paused_cant_keep_up)

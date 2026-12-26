@@ -119,6 +119,7 @@ object InCallTags {
     const val CALL_WAITING_DECLINE = "incall_call_waiting_decline"
     const val PARTICIPANT_HANGUP = "incall_participant_hangup"
     const val RECORDING = "incall_recording_button"
+    const val CAPTIONS = "incall_captions_toggle"
     const val CAMERA_PIP = "incall_camera_pip"
     const val HIDE_SELF_VIEW = "incall_hide_self_view"
 

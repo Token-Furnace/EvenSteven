@@ -949,6 +949,8 @@
     <string name="slow_captions_other">Лише співрозмовник</string>
     <string name="slow_captions_other_body">Нічого не записується.</string>
     <string name="slow_captions_off">Без субтитрів</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">Це можна змінити в налаштуваннях.</string>
     <string name="slow_captions_setting_title">Якщо цей телефон надто повільний для обох сторін</string>
     <string name="slow_captions_ask">Запитувати під час виклику</string>

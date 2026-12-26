@@ -103,6 +103,13 @@ fun shouldShowVideoStage(call: UnifiedCallInfo?): Boolean =
 fun shouldShowLocalVideoPip(showVideoStage: Boolean, localVideoEnabled: Boolean, selfViewVisible: Boolean = true): Boolean =
     showVideoStage && localVideoEnabled && selfViewVisible
 
+/**
+ * #1360: video captions render only when the reducer says captions are
+ * visible AND the user has not turned captions off from the controls.
+ */
+fun shouldShowVideoCaptions(captionsEnabled: Boolean, captionsVisible: Boolean): Boolean =
+    captionsEnabled && captionsVisible
+
 /** Null call never shows the PiP; otherwise stage predicate plus local video flag plus own-picture visibility. */
 fun shouldShowLocalVideoPip(call: UnifiedCallInfo?): Boolean =
     call != null && shouldShowVideoStage(call) && call.localVideoEnabled && call.selfViewVisible

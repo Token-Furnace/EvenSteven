@@ -933,6 +933,8 @@
     <string name="slow_captions_other">Nur die andere Person</string>
     <string name="slow_captions_other_body">Es wird nichts aufgenommen.</string>
     <string name="slow_captions_off">Untertitel aus</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">Du kannst das in den Einstellungen ändern.</string>
     <string name="slow_captions_setting_title">Wenn dieses Telefon für beide Seiten zu langsam ist</string>
     <string name="slow_captions_ask">Während eines Anrufs fragen</string>

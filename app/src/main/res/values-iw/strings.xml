@@ -946,6 +946,8 @@
     <string name="slow_captions_other">רק הצד השני</string>
     <string name="slow_captions_other_body">שום דבר לא מוקלט.</string>
     <string name="slow_captions_off">ללא כתוביות</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">אפשר לשנות זאת בהגדרות.</string>
     <string name="slow_captions_setting_title">אם הטלפון הזה איטי מדי לשני הצדדים</string>
     <string name="slow_captions_ask">לשאול אותי במהלך שיחה</string>

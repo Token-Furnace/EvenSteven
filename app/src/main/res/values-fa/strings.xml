@@ -933,6 +933,8 @@
     <string name="slow_captions_other">فقط طرف مقابل</string>
     <string name="slow_captions_other_body">چیزی ضبط نمی‌شود.</string>
     <string name="slow_captions_off">بدون زیرنویس</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">می‌توانید این را در تنظیمات تغییر دهید.</string>
     <string name="slow_captions_setting_title">اگر این تلفن برای هر دو طرف خیلی کند باشد</string>
     <string name="slow_captions_ask">هنگام تماس از من بپرس</string>

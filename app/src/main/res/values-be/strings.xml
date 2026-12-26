@@ -957,6 +957,8 @@
     <string name="slow_captions_other">Толькі суразмоўнік</string>
     <string name="slow_captions_other_body">Нічога не запісваецца.</string>
     <string name="slow_captions_off">Без субцітраў</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">Гэта можна змяніць у наладах.</string>
     <string name="slow_captions_setting_title">Калі гэты тэлефон занадта павольны для абодвух бакоў</string>
     <string name="slow_captions_ask">Пытацца падчас выкліку</string>

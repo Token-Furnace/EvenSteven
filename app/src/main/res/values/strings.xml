@@ -974,6 +974,8 @@
     <string name="slow_captions_other">Other person only</string>
     <string name="slow_captions_other_body">Nothing is recorded.</string>
     <string name="slow_captions_off">Captions off</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">You can change this in Settings.</string>
     <string name="slow_captions_setting_title">If this phone is too slow for both sides</string>
     <string name="slow_captions_ask">Ask me during a call</string>

@@ -925,6 +925,8 @@
     <string name="slow_captions_other">پەقەت قارشى تەرەپ</string>
     <string name="slow_captions_other_body">ھېچنېمە ئۈنگە ئېلىنمايدۇ.</string>
     <string name="slow_captions_off">خەت ئاستى تاقاق</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">بۇنى تەڭشەكلەردە ئۆزگەرتەلەيسىز.</string>
     <string name="slow_captions_setting_title">ئەگەر بۇ تېلېفون ئىككى تەرەپكە بەك ئاستا بولسا</string>
     <string name="slow_captions_ask">چاقىرىق جەريانىدا مەندىن سورا</string>

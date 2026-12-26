@@ -936,6 +936,8 @@
     <string name="slow_captions_other">Solo la otra persona</string>
     <string name="slow_captions_other_body">No se graba nada.</string>
     <string name="slow_captions_off">Sin subtítulos</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">Puedes cambiarlo en Ajustes.</string>
     <string name="slow_captions_setting_title">Si este teléfono es demasiado lento para ambas partes</string>
     <string name="slow_captions_ask">Preguntarme durante una llamada</string>

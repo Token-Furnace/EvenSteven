@@ -933,6 +933,8 @@
     <string name="slow_captions_other">Vain toinen henkilö</string>
     <string name="slow_captions_other_body">Mitään ei tallenneta.</string>
     <string name="slow_captions_off">Ei tekstityksiä</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">Voit muuttaa tätä asetuksissa.</string>
     <string name="slow_captions_setting_title">Jos tämä puhelin on liian hidas molemmille osapuolille</string>
     <string name="slow_captions_ask">Kysy puhelun aikana</string>

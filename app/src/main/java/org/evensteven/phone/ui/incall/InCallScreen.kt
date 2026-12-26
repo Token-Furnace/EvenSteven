@@ -364,6 +364,7 @@ internal fun PixelInCallScreen(
     val observedAid = rememberAccessibilityAid()
     val a11yEnabled = accessibilityAidOverride ?: observedAid
     var videoMoreOpen by remember(call.callId) { mutableStateOf(false) }
+    var captionsEnabled by remember(call.callId) { mutableStateOf(true) }
     var selfViewCorner by rememberSaveable { mutableStateOf(SelfViewCorner.TOP_RIGHT) }
     var controlsVisible by remember { mutableStateOf(true) }
     var controlsInteraction by remember { mutableLongStateOf(0L) }
@@ -537,7 +538,9 @@ internal fun PixelInCallScreen(
                 recordingActive = recordingActive,
                 canSwap = secondary?.let(::canSwapWith) == true,
                 onMoreOpen = { videoMoreOpen = it },
+                onCaptionsToggle = { captionsEnabled = it },
                 onSelfViewCorner = { selfViewCorner = it },
+                captionsEnabled = captionsEnabled,
                 onPreviewView = { previewTextureView = it },
                 onInteraction = noteControlsInteraction,
                 onToggleMute = onToggleMute,
