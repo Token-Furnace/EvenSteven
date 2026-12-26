@@ -3,7 +3,7 @@ package org.evensteven.phone.service
 import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.sip.CaptionKey
 import org.evensteven.phone.sip.PcmTapDirection
-import org.evensteven.remotecontrol.EvenStevenEvent
+import org.evensteven.events.EvenStevenEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

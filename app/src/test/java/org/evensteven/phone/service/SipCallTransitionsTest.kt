@@ -11,6 +11,7 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RecordState
+import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
@@ -2093,6 +2094,106 @@ class SipCallTransitionsTest {
         assertEquals(true, result?.info?.localVideoEnabled)
         assertEquals(true, result?.info?.isVideoCall)
         assertEquals(true, result?.shouldUpgradeToSpeaker)
+    }
+
+    // ------------------------------------------------ #1211 answer-side accept
+
+    @Test
+    fun respondToVideoUpgrade_acceptWithPermission_claimsRemotePictureAndKeepsChipSource() {
+        // #1211: accepting the peer's video expects their picture before the
+        // engine settles; the chip source (detailBadge) is preserved, never
+        // clobbered by the accept itself.
+        val current = sipCall(
+            incomingVideoOffer = true,
+            localVideoEnabled = false,
+            isVideoCall = false,
+            remoteVideoEnabled = false,
+            detailBadge = "opus"
+        )
+
+        val result = SipCallTransitions.respondToVideoUpgrade(current, true, true)
+
+        assertEquals(true, result?.canAccept)
+        assertEquals(true, result?.info?.remoteVideoEnabled)
+        assertEquals(true, result?.info?.localVideoEnabled)
+        assertEquals(true, result?.info?.isVideoCall)
+        assertEquals(false, result?.info?.incomingVideoOffer)
+        assertEquals("opus", result?.info?.detailBadge)
+    }
+
+    @Test
+    fun respondToVideoUpgrade_decline_neverClaimsOrClearsTheRemotePicture() {
+        // #1211 decline unchanged: the remote flag stays exactly as the engine
+        // left it, and the video flag clears exactly as the original code did.
+        val current = sipCall(
+            incomingVideoOffer = true,
+            remoteVideoEnabled = true,
+            isVideoCall = true,
+            localVideoEnabled = false
+        )
+
+        val declined = SipCallTransitions.respondToVideoUpgrade(current, false, true)
+
+        assertEquals(false, declined?.canAccept)
+        assertEquals(true, declined?.info?.remoteVideoEnabled)
+        assertEquals(false, declined?.info?.localVideoEnabled)
+        assertEquals(false, declined?.info?.isVideoCall)
+        assertEquals(false, declined?.info?.incomingVideoOffer)
+    }
+
+    @Test
+    fun acceptRemotePicture_fillsPreSettleFalseNeverDowngradesEngineReport() {
+        val audioOnly = sipCall(remoteVideoEnabled = false)
+        val filled = SipCallTransitions.acceptRemotePicture(audioOnly, callId, chosenRemote = true)
+        assertEquals(true, filled?.remoteVideoEnabled)
+
+        // an engine report (true) is never downgraded by the optimistic claim
+        val reported = sipCall(remoteVideoEnabled = true)
+        assertEquals(
+            true,
+            SipCallTransitions.acceptRemotePicture(reported, callId, chosenRemote = true)?.remoteVideoEnabled
+        )
+        // decline/denied (chosenRemote=false) never touches the flag
+        assertEquals(
+            false,
+            SipCallTransitions.acceptRemotePicture(audioOnly, callId, chosenRemote = false)?.remoteVideoEnabled
+        )
+        // stale or foreign call untouched
+        assertEquals(audioOnly, SipCallTransitions.acceptRemotePicture(audioOnly, "other", true))
+        assertNull(SipCallTransitions.acceptRemotePicture(null, callId, true))
+    }
+
+    @Test
+    fun commitVideoChoice_keepsLatestRemoteAuthoritativeForAToggle() {
+        // #1211 regression pin: a toggle's pre-engine snapshot must not
+        // resurrect a remote flag the engine already cleared.
+        val latest = sipCall(remoteVideoEnabled = false, localVideoEnabled = false)
+        val chosen = sipCall(remoteVideoEnabled = true, localVideoEnabled = true, isVideoCall = true)
+        val committed = SipCallTransitions.commitVideoChoice(latest, chosen)
+        assertEquals(false, committed?.remoteVideoEnabled)
+        assertEquals(true, committed?.localVideoEnabled)
+    }
+
+    @Test
+    fun settledVideoChip_and_applySettledVideoChip() {
+        val stats = SipCallStatsSnapshot(
+            remotePeer = "peer", sipCallId = callId, audioCodec = "opus",
+            audioSampleRateHz = 48000, videoCodec = "H264", encryption = "None",
+            downloadKbps = 0f, uploadKbps = 0f, packetsRecv = 0, packetsSent = 0,
+            bytesRecv = 0, bytesSent = 0, lossRateRxPercent = 0f, lossRateTxPercent = 0f,
+            discardedPackets = 0, jitterMs = 0f, roundTripMs = 0f
+        )
+        assertEquals("opus / H264", SipCallTransitions.settledVideoChip(stats))
+        assertNull(SipCallTransitions.settledVideoChip(stats.copy(videoCodec = "")))
+        assertNull(SipCallTransitions.settledVideoChip(stats.copy(audioCodec = "")))
+
+        val current = sipCall(detailBadge = "opus")
+        assertEquals("opus / H264", SipCallTransitions.applySettledVideoChip(current, callId, "opus / H264")?.detailBadge)
+        // equal chip is a no-op that keeps every other field
+        assertEquals(current, SipCallTransitions.applySettledVideoChip(current, callId, "opus"))
+        // blank/foreign never rewrite
+        assertEquals(current, SipCallTransitions.applySettledVideoChip(current, callId, ""))
+        assertEquals(current, SipCallTransitions.applySettledVideoChip(current, "other", "opus / H264"))
     }
 
     // =========================================================================

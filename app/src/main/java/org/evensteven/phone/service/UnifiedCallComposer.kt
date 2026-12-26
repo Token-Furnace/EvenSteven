@@ -134,6 +134,11 @@ object UnifiedCallComposer {
 /** After a merge both SIP legs share one screen, so it must know the other leg's protection (#50). */
 internal fun UnifiedCallState.withMergedLegProtection(otherSipLeg: UnifiedCallInfo?): UnifiedCallState {
     val primary = primaryCall ?: return this
-    if (otherSipLeg == null || primary.transportType != CallTransportType.SIP || !primary.isConference) return this
+    if (otherSipLeg == null) {
+        // No live other leg: an earlier composition's stamp must not outlive its leg (#50).
+        if (primary.mergedLegProtection == null) return this
+        return copy(primaryCall = primary.copy(mergedLegProtection = null))
+    }
+    if (primary.transportType != CallTransportType.SIP || !primary.isConference) return this
     return copy(primaryCall = primary.copy(mergedLegProtection = otherSipLeg.protection))
 }

@@ -736,18 +736,19 @@
       "kind": "settings_row",
       "role": "battery_optimization_banner",
       "label": {
-        "text": "Battery optimization active / Exclude EvenSteven from battery optimization for reliable incoming SIP calls / Settings",
-        "stringResource": "R.string.battery_opt_title; R.string.battery_opt_subtitle; R.string.battery_opt_action",
+        "text": "Battery optimization active / Exclude EvenSteven from battery optimization for reliable incoming SIP calls / Allow",
+        "stringResource": "R.string.battery_opt_title; R.string.battery_opt_subtitle; R.string.battery_opt_samsung_hint; R.string.allow",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [
         "visible only when at least one SIP account is enabled and the app is not ignoring battery optimizations",
-        "Settings button opens ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS",
-        "falls back to ACTION_APPLICATION_DETAILS_SETTINGS when the first intent cannot be launched"
+        "on Samsung phones a hint about 'Never sleeping apps' is added",
+        "Allow opens ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Android's own yes/no dialog",
+        "falls back to ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, then to ACTION_APPLICATION_DETAILS_SETTINGS"
       ],
       "actions": [
-        "Settings (R.string.battery_opt_action) -> onOpenBatterySettings"
+        "Allow (R.string.allow) -> onOpenBatterySettings -> BatteryExemption.open"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`BatteryOptimizationBanner|call:FilledTonalButton|onClick=onOpenBatterySettings`",
@@ -763,6 +764,41 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`BatteryOptimizationBanner|call:FilledTonalButton|onClick=onOpenBatterySettings`",
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`BatteryOptimizationBanner|call:FilledTonalButton|onClick=onOpenBatterySettings`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`BatteryOptimizationBanner`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`, app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:IconButton|onClick={showFaq=true}`; app/src/main/res/values/strings.xml#`voipms_did_not_set`",
       "dataRefAlso": "packageName, enabled SIP accounts, isIgnoringBatteryOpt"
+    },
+    {
+      "id": "battery_exemption_ask_dialog",
+      "parent": "LinesAndSettingsSheet",
+      "kind": "dialog",
+      "role": "battery_exemption_ask_once",
+      "label": {
+        "text": "Allow background battery use? / So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization. / Allow / Not now",
+        "stringResource": "R.string.battery_exemption_ask_title; R.string.battery_exemption_ask_body; R.string.allow; R.string.exit_prompt_not_now",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown once, after a save that first enables a SIP account, only while the app is not exempt",
+        "either button or dismissing it persists batteryExemptionAsked"
+      ],
+      "actions": [
+        "Allow -> persist batteryExemptionAsked, then BatteryExemption.open",
+        "Not now -> persist batteryExemptionAsked"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt; app/src/main/java/org/evensteven/phone/ui/settings/BatteryExemption.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={settingsSeam.setBatteryExemption}~tag=battery_exemption_allow_button`",
+      "dataSource": "SettingsSnapshot.batteryExemptionAsked + PowerManager.isIgnoringBatteryOptimizations",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={settingsSeam.setBatteryExemption}~tag=battery_exemption_allow_button`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "Asked only on the settings sheet's account editor save path; switching an existing account on does not ask.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={settingsSeam.setBatteryExemption}~tag=battery_exemption_allow_button`",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={settingsSeam.setBatteryExemption}~tag=battery_exemption_not_now_button`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={settingsSeam.setBatteryExemption}~tag=battery_exemption_allow_button`, app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:TextButton|onClick={settingsSeam.setBatteryExemption}~tag=battery_exemption_not_now_button`",
+      "dataRefAlso": "batteryExemptionAsked, isIgnoringBatteryOpt"
     },
     {
       "id": "permission_startup_request",
@@ -2892,7 +2928,7 @@
         "click -> terms step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection|mod:clickable|setDrill(Drill.Continent(continent.group`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection|mod:clickable|setDrill(Drill.Continent(CountryGroup.va`",
       "dataSource": "SpamListStore",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection`",
       "enginePaths": {

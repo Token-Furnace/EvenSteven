@@ -576,7 +576,11 @@ fun reportedRouteDisplay(
         confirmedAtMs != null &&
         actualAtMs != null &&
         confirmedAtMs > actualAtMs &&
-        actualAgeMs != null && actualAgeMs <= ACTUAL_ROUTE_CONFIRM_GRACE_MS
+        actualAgeMs != null &&
+        // #1344: the grace cap is gone — a pre-switch sample older than the
+        // newest confirmation never wins, whatever its age (the 2 s grace let
+        // the old observation win again from 2 s until settle-window expiry).
+        actualAgeMs <= ACTUAL_ROUTE_SETTLE_WINDOW_MS
     if (ruleBStalePlayback) effectiveActualPlayback = null
     // #831-followup Q1 (rule B request-stamp extension): rule B above cannot
     // fire on an honest UNAVAILABLE report — there is no confirmed playback
@@ -595,7 +599,10 @@ fun reportedRouteDisplay(
         requestedAtMs != null &&
         actualAtMs != null &&
         requestedAtMs > actualAtMs &&
-        actualAgeMs != null && actualAgeMs <= ACTUAL_ROUTE_CONFIRM_GRACE_MS
+        actualAgeMs != null &&
+        // #1344: same cap removal — a pre-request sample older than the
+        // newest request never wins, whatever its age.
+        actualAgeMs <= ACTUAL_ROUTE_SETTLE_WINDOW_MS
     if (ruleBRequestStalePlayback) effectiveActualPlayback = null
     val playback = effectiveActualPlayback ?: confirmedPlayback
     val capture = effectiveActualCapture ?: confirmedCapture
@@ -902,19 +909,17 @@ fun recordingTileEnabled(
 
 /**
  * #56 slice 7 Bluetooth-denial guard policy: a Bluetooth audio-route request is
- * refused unless BLUETOOTH_CONNECT is granted. On API < 31 the permission does
- * not exist (MainPermissionDecisions requests it only on 31+), so the check is
- * a no-op there, exactly matching that startup gating. Non-BT routes never
- * consult the permission. The grant flag is injected so the decision table is
- * testable without an Android runtime; the coordinator wires it from
+ * refused unless BLUETOOTH_CONNECT is granted. The app floor is 33 (#851), so
+ * the permission always exists (it was API 31+); non-BT routes never consult
+ * it. The grant flag is injected so the decision table is testable without an
+ * Android runtime; the coordinator wires it from
  * ContextCompat.checkSelfPermission at tap time (never cached).
  */
 fun bluetoothRoutePermitted(
     route: AudioRoute,
-    sdkAtLeast31: Boolean,
     bluetoothConnectGranted: Boolean
 ): Boolean =
-    route != AudioRoute.BLUETOOTH || !sdkAtLeast31 || bluetoothConnectGranted
+    route != AudioRoute.BLUETOOTH || bluetoothConnectGranted
 
 // ---------------------------------------------------------------------------
 // DTMF keypad gating (issue #29/#30)

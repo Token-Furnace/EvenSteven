@@ -1,6 +1,5 @@
 package org.evensteven.phone.data
 
-import org.evensteven.phone.model.CaptionsEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -24,7 +23,6 @@ class RecordingConsentTest {
         assertFalse(AppSettings().recordingConsentEnabled)
         // #834 captions constructor defaults mirror the persisted absent keys.
         assertFalse(AppSettings().captionsEnabled)
-        assertEquals(CaptionsEngine.AUTO, AppSettings().captionsEngine)
         val persistedConsentFromAbsentKey = false
         assertFalse(recordingConsentGiven(persistedConsentFromAbsentKey, explicitTapConsent = false))
         assertFalse(recordingConsentGiven(persistedConsentFromAbsentKey, explicitTapConsent = true))

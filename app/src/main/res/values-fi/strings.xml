@@ -34,6 +34,7 @@
     <string name="remove">Poista</string>
     <string name="favorites_empty">Lisää yleisiä numeroita tai alanumeroita\nnopeaa soittamista varten</string>
     <string name="recents_empty">Puheluhistoria on tyhjä</string>
+    <string name="recents_truncated_footer">Vain uusimmat %1$s puhelua näytetään — vanhemmat puhelut ovat edelleen tallennettu</string>
     <string name="clear_sip_logs">Tyhjennä SIP</string>
     <string name="add_to_favorites">Lisää suosikkeihin</string>
     <string name="call">Soita</string>
@@ -65,6 +66,8 @@
     <string name="section_sip_accounts">SIP-tilit</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Linjalla %1$s</string>
     <string name="emergency_override_hint">Hätänumero — soitetaan matkapuhelinverkon kautta</string>
@@ -89,6 +92,7 @@
     <string name="in_call_video_no_hardware">Vain ääni - tämän puhelimen videolaitteisto ei ole käytettävissä</string>
     <string name="in_call_video_no_shared_codec">Vain ääni - puhelimilla ei ole yhteistä käyttökelpoista videomuotoa</string>
     <string name="in_call_connection_lost">Yhteys katkesi</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameralupa evätty - video ei käynnistynyt</string>
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -103,8 +107,14 @@
     <string name="call_failure_more_info">Lisätietoja</string>
     <string name="call_failure_network_said">Verkko ilmoitti: %1$s</string>
     <string name="call_failure_android_said">Android ilmoitti: %1$s</string>
+    <string name="call_failure_server_said">Palvelin ilmoitti: %1$s</string>
+    <string name="video_call_not_connected">Videopuhelua ei yhdistetty</string>
+    <string name="video_call_not_connected_server_said">Videopuhelua ei yhdistetty. Palvelin ilmoitti: \"%1$s\"</string>
+    <string name="call_failure_server">Palvelin</string>
+    <string name="call_failure_connection">Yhteys</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">Mobiilidata</string>
     <string name="call_again">Soita uudelleen</string>
-    <string name="route_err_remote_emergency">Hätäpuhelut on estetty etäohjauksesta. Soita tällä laitteella.</string>
     <string name="dialpad_line_offline">%1$s ei ole verkossa</string>
     <string name="dialpad_sim_no_service">%1$s: ei verkkoyhteyttä</string>
     <string name="dialpad_sim_airplane">%1$s: lentotila on päällä</string>
@@ -148,6 +158,7 @@
     <string name="reg_registered">Verkossa</string>
     <string name="reg_error">Virhe</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Pois päältä</string>
 
@@ -261,6 +272,7 @@
     <string name="sip_video_support_message">Hei %1$s-tuki, ota käyttöön SIP-videopuhelut tililläni. Kun videota tarjotaan, palvelimesi vastaavat %2$s. Kiitos.</string>
     <string name="sip_video_open_portal">Avaa tukilippu %1$s-asiakasportaalissa ja liitä tämä viesti.</string>
     <string name="ts_embedded_sign_in">Kirjaudu</string>
+    <string name="ts_embedded_ask_new_signin">Pyydä uutta kirjautumisosoitetta</string>
     <string name="ts_embedded_login_explainer">Kirjaudu Tailnetiin avaamalla selain tai kopioimalla alla oleva linkki. Laitteen isäntänimi ja ohjaus-URL määritetään asetuksissa.</string>
     <string name="ts_embedded_copy">Kopioi</string>
     <string name="ts_embedded_configure">Määritä</string>
@@ -359,6 +371,7 @@
     <string name="msg_status_sending">Lähetetään</string>
     <string name="msg_status_sent">Lähetetty</string>
     <string name="msg_status_delivered">Toimitettu</string>
+    <string name="msg_status_rejected">Hylätty</string>
     <string name="msg_status_failed">Epäonnistui</string>
     <string name="msg_status_not_confirmed">Ei vahvistettu</string>
     <string name="notif_carrier_reply">Vastaa</string>
@@ -460,6 +473,9 @@
     <string name="battery_opt_title">Akun optimointi käytössä</string>
     <string name="battery_opt_subtitle">Ohita akun optimointi EvenStevenille luotettavia saapuvia SIP-puheluita varten</string>
     <string name="battery_opt_action">Asetukset</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Saapuvat puhelut eivät voi käyttää koko näyttöä</string>
     <string name="fsi_explainer_subtitle">Salli saapuvien puheluiden koko näytön käyttö, jotta puhelunäkymä voi näkyä lukitusnäytön päällä. Ilman tätä vastaa puheluun ilmoituksesta.</string>
     <string name="sip_log_copy">Kopioi loki</string>
@@ -774,13 +790,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tap to end session</string>
-    <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control</string>
-    <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
-    <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Varmuuskopioi ja palauta</string>
     <string name="backup_action_title">Varmuuskopioi asetukset</string>
@@ -839,10 +848,11 @@
     <string name="captions_title">Reaaliaikaiset tekstitykset</string>
     <string name="captions_subtitle">Muunna SIP-puhelut tekstiksi puhuessasi ja säilytä teksti puhelun yhteydessä</string>
     <string name="captions_consent_title">Otetaanko reaaliaikaiset tekstitykset käyttöön?</string>
-    <string name="captions_consent_body">Se, mitä sinä ja toinen osapuoli sanotte SIP-puheluissa, muunnetaan tekstiksi tässä puhelimessa ja säilytetään puhelun yhteydessä, kunnes poistat puhelun. Toiselle osapuolelle ei ilmoiteta. Kerro hänelle, ja kysy ensin lupa, jos laki sitä vaatii.\n\nTekstiä ei lähetetä kenellekään. Jos otat kauko-ohjauksen käyttöön, pariksi liitetty laite voi lukea sen.</string>
+    <string name="captions_consent_body">Se, mitä sinä ja toinen osapuoli sanotte SIP-puheluissa, muunnetaan tekstiksi tässä puhelimessa ja säilytetään puhelun yhteydessä, kunnes poistat puhelun. Toiselle osapuolelle ei ilmoiteta. Kerro hänelle, ja kysy ensin lupa, jos laki sitä vaatii.\n\nTekstiä ei lähetetä kenellekään.</string>
     <string name="captions_consent_confirm">Ota käyttöön</string>
-    <string name="captions_no_engine">Ei reaaliaikaisia tekstityksiä: puheentunnistusmoottori ei ole valmis. Tarkista asetuksista ”Tekstitysmoottori”.</string>
-    <string name="captions_download_size">Kertaluonteinen %1$d MB:n lataus osoitteesta moonshine.ai. Vain englanti.</string>
+    <string name="captions_no_engine">Ei reaaliaikaisia tekstityksiä: puheentunnistusmoottori ei ole valmis. Tarkista asetuksista ”Reaaliaikaiset tekstitykset”.</string>
+    <string name="captions_in_use_by_held_call">Tässä puhelussa ei ole tekstityksiä, kun toinen puhelu on pidossa.</string>
+    <string name="captions_none_this_call">Tässä puhelussa ei ole tekstityksiä.</string>
     <string name="captions_download_progress">Puhemallia ladataan: %1$d%% / %2$d MB</string>
     <string name="captions_download_failed_network">Lataus keskeytyi: ei yhteyttä. Yritä uudelleen jatkaaksesi siitä, mihin se jäi.</string>
     <string name="captions_download_failed_space">Vapaata tallennustilaa ei ole tarpeeksi puhemallille.</string>
@@ -851,9 +861,12 @@
     <string name="captions_sim_unavailable">Ei saatavilla mobiilipuheluissa (SIM)</string>
     <string name="captions_sim_info_body">Android ei anna tämänkaltaisten sovellusten kuulla mobiilipuheluiden (SIM) ääntä. Vain puhelimeen sisäänrakennettu ohjelmisto pystyy siihen. SIP-puhelut kulkevat tämän sovelluksen läpi, joten ne voidaan muuntaa tekstiksi.</string>
     <string name="captions_sim_info_description">Miksi tekstitykset eivät ole saatavilla: %1$s</string>
-    <string name="captions_engine_title">Tekstitysmoottori</string>
-    <string name="captions_engine_subtitle">Laitteessa toimiva moottori, joka muuntaa puhelun äänen tekstiksi</string>
-    <string name="captions_engine_auto">Automaattinen</string>
+    <string name="captions_unavailable_subtitle">Ei saatavilla tällä puhelimella</string>
+    <string name="captions_npu_title">NPU vaaditaan</string>
+    <string name="captions_npu_body">Live-tekstitys vaatii puhelimen, jossa on tuettu NPU, puhe- ja tekoälytyöhön tehty siru. Tällä puhelimella ei ole vielä sellaista, jota EvenSteven tukee, joten tekstitys pysyy pois päältä.</string>
+    <string name="captions_npu_why">Miksi tekstitys ei ole saatavilla</string>
+    <string name="captions_old_model_title">Vanhaa puhemallia ei enää käytetä.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_unavailable">Ei saatavilla tässä koontiversiossa</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">Tekstitykset on piilotettu, kun näyttö on lukittu</string>
@@ -873,36 +886,50 @@
     <string name="transcript_this_call">Tämä puhelu</string>
     <string name="transcript_engine_fallback_line">Moottori: %1$s (pyydetty %2$s ei ole saatavilla)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">ML Kit ei ole saatavilla tässä koontiversiossa</string>
-    <string name="captions_engine_none_available">Tässä koontiversiossa ei ole saatavilla tekstitysmoottoria</string>
-    <string name="captions_engine_auto_resolved">Automaattinen: %1$s</string>
     <string name="captions_engine_download_model">Lataa malli</string>
-    <string name="captions_engine_download_needed">Kertaluonteinen mallin lataus laitteeseen</string>
+    <string name="npu_licence_title">Before you download Nemotron</string>
+    <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
+    <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
+    <string name="npu_licence_indemnity_body">If someone makes a claim against NVIDIA because of how you use Nemotron, or the text it produces, you agree to cover NVIDIA. The licence sets no upper limit.</string>
+    <string name="npu_licence_between_heading">This agreement is between you and NVIDIA</string>
+    <string name="npu_licence_between_body">EvenSteven did not write these terms and cannot change them.</string>
+    <string name="npu_licence_download">Download: %1$d MB from %2$s.</string>
+    <string name="npu_licence_english_only">English only.</string>
+    <string name="npu_licence_read_summary">Read what you agree to</string>
+    <string name="npu_licence_read_full">Read NVIDIA\'s full licence</string>
+    <string name="npu_licence_box_label">I have read this, and I agree to NVIDIA\'s licence, including covering NVIDIA\'s costs.</string>
+    <string name="npu_licence_agree">Agree and download</string>
+    <string name="npu_licence_no_thanks">No thanks</string>
+    <string name="npu_consent_size">One-time download of %1$d MB.</string>
+    <string name="npu_consent_english_only">English only.</string>
+    <string name="npu_summary_title">What you agree to</string>
+    <string name="npu_summary_body" translatable="false">This is a plain summary. NVIDIA\'s full licence is what counts.\n\n1. Who the agreement is with. You accept the NVIDIA Open Model License Agreement (version of 24 October 2025) directly with NVIDIA Corporation. EvenSteven\'s authors are not acting for NVIDIA.\n\n2. You agree to cover NVIDIA. If another person or company makes a claim against NVIDIA that arises out of or relates to your use or sharing of Nemotron, or of the text it produces, you agree to indemnify NVIDIA and hold it harmless. In plain words: you may have to pay NVIDIA\'s legal costs and any money it has to pay out. The licence states no maximum.\n\n3. An example. You publish a transcript with a mistake in it, and the person quoted makes a claim against NVIDIA.\n\n4. No guarantee. NVIDIA provides Nemotron as it is. Transcripts can be wrong. You are responsible for how you use them.\n\n5. Sharing the model. If you pass the model files on, you must include NVIDIA\'s licence and its notice.\n\n6. Where disputes go. The licence names US and Delaware law, and courts in Santa Clara County, California.\n\n7. Changes. NVIDIA can update the licence to meet legal requirements. You then follow the new version or stop using Nemotron. EvenSteven will ask you again when it includes a new version.\n\n8. Stopping. You can remove Nemotron at any time. What you agreed to may still apply to the time you used it.\n\n9. Who can agree. Only agree if you are old enough to make a contract where you live. If the phone belongs to your employer, ask them first.\n\nThe law where you live may limit some of these terms. EvenSteven cannot tell you how they apply to you.</string>
+    <string name="npu_licence_viewer_english" translatable="false">The licence text is English.</string>
+    <string name="npu_settings_title">%1$s (NVIDIA)</string>
+    <string name="npu_settings_installed">Installed, %1$d MB</string>
+    <string name="npu_settings_accepted">You accepted %1$s (version %2$s) on %3$s.</string>
+    <string name="npu_settings_what_you_agreed">What you agreed to</string>
+    <string name="npu_settings_full_licence">NVIDIA\'s full licence</string>
+    <string name="npu_settings_remove">Remove %1$s</string>
+    <string name="npu_remove_title">Remove %1$s?</string>
+    <string name="npu_remove_body">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will use %2$s. What you agreed to may still apply to the time you used %3$s.</string>
+    <string name="npu_remove_body_off">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download another engine. What you agreed to may still apply to the time you used %2$s.</string>
+    <string name="npu_remove_body_open">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download it again.</string>
+    <string name="npu_read_full_licence">Read the full licence</string>
+    <string name="npu_remove_keep">Keep</string>
+    <string name="npu_remove_in_call">Cannot remove the model while a call uses it.</string>
+    <string name="npu_delete_unselected">Delete the unused %1$s speech model</string>
     <string name="transcript_rtf_line">RTF %1$s</string>
     <string name="captions_experimental">Kokeellinen, sanoja voi puuttua</string>
     <string name="captions_restart">Tekstitykset jatkuvat itsestään.</string>
     <string name="captions_only_other">Vain toisen henkilön puhe tekstitetään</string>
-    <string name="captions_near_later">Oma puheesi kirjoitetaan puhelun jälkeen</string>
     <string name="slow_captions_title">Tämä puhelin on juuri nyt liian hidas tekstittämään molempia osapuolia reaaliajassa</string>
-    <string name="slow_captions_later">Toinen heti, oma puheeni puhelun jälkeen</string>
-    <string name="slow_captions_later_body">Tämä tallentaa oman puheesi tähän puhelimeen. Tallenne salataan ja poistetaan heti, kun se on kirjoitettu tekstiksi.</string>
     <string name="slow_captions_other">Vain toinen henkilö</string>
     <string name="slow_captions_other_body">Mitään ei tallenneta.</string>
     <string name="slow_captions_off">Ei tekstityksiä</string>
     <string name="slow_captions_change">Voit muuttaa tätä asetuksissa.</string>
     <string name="slow_captions_setting_title">Jos tämä puhelin on liian hidas molemmille osapuolille</string>
     <string name="slow_captions_ask">Kysy puhelun aikana</string>
-    <string name="caption_speed_fast">Tämä puhelin pystyy tekstittämään molemmat osapuolet</string>
-    <string name="caption_speed_slow">Tämä puhelin pystyy tekstittämään yhden osapuolen kerrallaan</string>
-    <string name="caption_speed_unknown">Tekstitysnopeus: ei vielä tarkistettu</string>
-    <string name="caption_speed_check_again">Tarkista uudelleen</string>
-    <string name="slow_captions_pending">Tekstiksi kirjoittamista odottavat puhelut: %1$d</string>
-    <string name="slow_captions_delete">Poista tallennettu ääni</string>
-    <string name="slow_captions_delete_title">Poistetaanko tallennettu ääni?</string>
-    <string name="slow_captions_delete_body">Omaa puhettasi odottavista puheluista ei kirjoiteta tekstiksi. Tätä ei voi kumota.</string>
     <string name="transcript_near_pending">Omaa puhettasi kirjoitetaan vielä tekstiksi</string>
     <string name="transcript_near_failed">Omaa puhettasi ei voitu kirjoittaa tekstiksi</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

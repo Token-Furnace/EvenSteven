@@ -34,6 +34,7 @@
     <string name="remove">הסר</string>
     <string name="favorites_empty">הוסף מספרים תכופים או שלוחות PBX\nלחיוג בנגיעה אחת</string>
     <string name="recents_empty">היסטוריית השיחות ריקה</string>
+    <string name="recents_truncated_footer">מוצגות רק %1$s השיחות החדשות ביותר — שיחות ישנות יותר עדיין שמורות</string>
     <string name="clear_sip_logs">נקה SIP</string>
     <string name="add_to_favorites">הוסף למועדפים</string>
     <string name="call">התקשר</string>
@@ -65,6 +66,8 @@
     <string name="section_sip_accounts">חשבונות SIP</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">דרך %1$s</string>
     <string name="emergency_override_hint">מספר חירום — יחויג דרך הרשת הסלולרית</string>
@@ -89,6 +92,7 @@
     <string name="in_call_video_no_hardware">שמע בלבד - חומרת הווידאו של הטלפון הזה אינה זמינה</string>
     <string name="in_call_video_no_shared_codec">שמע בלבד - לשני הטלפונים אין פורמט וידאו משותף שמיש</string>
     <string name="in_call_connection_lost">החיבור אבד</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">הרשאת המצלמה נדחתה - הווידאו לא התחיל</string>
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -103,8 +107,14 @@
     <string name="call_failure_more_info">מידע נוסף</string>
     <string name="call_failure_network_said">תשובת הרשת: %1$s</string>
     <string name="call_failure_android_said">תשובת Android: %1$s</string>
+    <string name="call_failure_server_said">תשובת השרת: %1$s</string>
+    <string name="video_call_not_connected">שיחת הווידאו לא חוברה</string>
+    <string name="video_call_not_connected_server_said">שיחת הווידאו לא חוברה. תשובת השרת: \"%1$s\"</string>
+    <string name="call_failure_server">שרת</string>
+    <string name="call_failure_connection">חיבור</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">נתונים סלולריים</string>
     <string name="call_again">התקשרות חוזרת</string>
-    <string name="route_err_remote_emergency">שיחות חירום חסומות משליטה מרחוק. חייגו במכשיר זה.</string>
     <string name="dialpad_line_offline">%1$s לא מקוון</string>
     <string name="dialpad_sim_no_service">אין שירות עבור %1$s</string>
     <string name="dialpad_sim_airplane">%1$s: מצב טיסה פעיל</string>
@@ -150,6 +160,7 @@
     <string name="reg_registered">מחובר</string>
     <string name="reg_error">שגיאה</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">מושבת</string>
 
@@ -269,6 +280,7 @@
     <string name="sip_video_support_message">שלום תמיכת %1$s, נא להפעיל שיחות וידאו SIP בחשבוני. כשמוצע וידאו, השרתים שלכם עונים %2$s. תודה.</string>
     <string name="sip_video_open_portal">פתחו כרטיס תמיכה בפורטל הלקוחות של %1$s והדביקו הודעה זו.</string>
     <string name="ts_embedded_sign_in">התחבר</string>
+    <string name="ts_embedded_ask_new_signin">בקש כתובת כניסה חדשה</string>
     <string name="ts_embedded_login_explainer">כדי להתחבר ל-Tailnet שלך, פתח את הדפדפן או העתק את הקישור שלמטה. שם המארח של המכשיר וכתובת ה-control מוגדרים בהגדרות.</string>
     <string name="ts_embedded_copy">העתק</string>
     <string name="ts_embedded_configure">הגדרות</string>
@@ -368,6 +380,7 @@
     <string name="msg_status_sending">שולח</string>
     <string name="msg_status_sent">נשלח</string>
     <string name="msg_status_delivered">נמסר</string>
+    <string name="msg_status_rejected">נדחה</string>
     <string name="msg_status_failed">נכשל</string>
     <string name="msg_status_not_confirmed">לא אושר</string>
     <string name="notif_carrier_reply">השב</string>
@@ -471,6 +484,9 @@
     <string name="battery_opt_title">אופטימיזציית סוללה פעילה</string>
     <string name="battery_opt_subtitle">החרג את EvenSteven מאופטימיזציית סוללה לשיחות SIP נכנסות אמינות</string>
     <string name="battery_opt_action">הגדרות</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">שיחות נכנסות אינן יכולות להשתמש במסך מלא</string>
     <string name="fsi_explainer_subtitle">אפשרו לשיחות נכנסות להשתמש במסך מלא כדי שמסך השיחה יוכל להופיע מעל מסך הנעילה. בלי אישור זה, ענו מההתראה.</string>
     <string name="sip_log_copy">העתק יומן</string>
@@ -787,13 +803,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">נשלט דרך %1$s</string>
-    <string name="remote_control_banner_tap_to_end">הקש כדי לסיים את ההפעלה</string>
-    <string name="remote_control_banner_cd">השליטה מרחוק פעילה. הקש כדי לסיים את ההפעלה.</string>
-    <string name="remote_control_settings_title">שליטה מרחוק</string>
-    <string name="remote_control_settings_subtitle">כשמופעל, בקר מותאם יכול לקרוא ולשלוט באפליקציה זו. ההפעלות פגות לאחר 5 דקות של חוסר פעילות. כיבוי מסיים כל הפעלה פעילה.</string>
-    <string name="remote_control_paired_keys">מפתחות בקר מותאמים: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">גיבוי ושחזור</string>
     <string name="backup_action_title">גיבוי הגדרות</string>
@@ -852,10 +861,11 @@
     <string name="captions_title">כתוביות בזמן אמת</string>
     <string name="captions_subtitle">הפיכת שיחות SIP לטקסט תוך כדי דיבור ושמירת הטקסט עם השיחה</string>
     <string name="captions_consent_title">להפעיל כתוביות בזמן אמת?</string>
-    <string name="captions_consent_body">מה שאתם והצד השני אומרים בשיחות SIP הופך לטקסט בטלפון הזה ונשמר עם השיחה עד שתמחקו את השיחה. הצד השני לא מקבל על כך הודעה. ספרו לו, ובקשו קודם רשות במקום שהחוק דורש זאת.\n\nהטקסט לא נשלח לאף אחד. אם תפעילו שליטה מרחוק, מכשיר מותאם יוכל לקרוא אותו.</string>
+    <string name="captions_consent_body">מה שאתם והצד השני אומרים בשיחות SIP הופך לטקסט בטלפון הזה ונשמר עם השיחה עד שתמחקו את השיחה. הצד השני לא מקבל על כך הודעה. ספרו לו, ובקשו קודם רשות במקום שהחוק דורש זאת.\n\nהטקסט לא נשלח לאף אחד.</string>
     <string name="captions_consent_confirm">הפעלה</string>
-    <string name="captions_no_engine">אין כתוביות בזמן אמת: מנוע הדיבור לא מוכן. בדקו את \"מנוע כתוביות\" בהגדרות.</string>
-    <string name="captions_download_size">הורדה חד-פעמית של %1$d MB מ-moonshine.ai. אנגלית בלבד.</string>
+    <string name="captions_no_engine">אין כתוביות בזמן אמת: מנוע הדיבור לא מוכן. בדקו את \"כתוביות בזמן אמת\" בהגדרות.</string>
+    <string name="captions_in_use_by_held_call">אין כתוביות בשיחה הזו בזמן ששיחה אחרת בהמתנה.</string>
+    <string name="captions_none_this_call">אין כתוביות בשיחה הזו.</string>
     <string name="captions_download_progress">מוריד מודל דיבור: %1$d%% מתוך %2$d MB</string>
     <string name="captions_download_failed_network">ההורדה נעצרה: אין חיבור. נסו שוב כדי להמשיך מהמקום שבו נעצרה.</string>
     <string name="captions_download_failed_space">אין מספיק שטח אחסון פנוי למודל הדיבור.</string>
@@ -864,9 +874,12 @@
     <string name="captions_sim_unavailable">לא זמין לשיחות סלולריות (SIM)</string>
     <string name="captions_sim_info_body">Android לא מאפשר לאפליקציות כמו זו לשמוע את השמע של שיחות סלולריות (SIM). רק תוכנה שמובנית בטלפון יכולה. שיחות SIP עוברות דרך האפליקציה הזו, ולכן אפשר להפוך אותן לטקסט.</string>
     <string name="captions_sim_info_description">למה כתוביות לא זמינות עבור %1$s</string>
-    <string name="captions_engine_title">מנוע כתוביות</string>
-    <string name="captions_engine_subtitle">מנוע במכשיר שמשמש לתמלול השמע של שיחות</string>
-    <string name="captions_engine_auto">אוטומטי</string>
+    <string name="captions_unavailable_subtitle">לא זמין בטלפון זה</string>
+    <string name="captions_npu_title">נדרשת NPU</string>
+    <string name="captions_npu_body">כתוביות חיות דורשות טלפון עם NPU נתמכת, שבב המיועד לדיבור ולעבודת AI. לטלפון זה אין כזו ש־EvenSteven תומך בה עדיין, אז הכתוביות נשארות כבויות.</string>
+    <string name="captions_npu_why">למה כתוביות לא זמינות</string>
+    <string name="captions_old_model_title">מודל הדיבור הישן כבר לא בשימוש.</string>
+    <string name="captions_old_model_size">%1$d מ״ב</string>
     <string name="captions_engine_unavailable">לא זמין בגרסה הזו</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">הכתוביות מוסתרות כשהמסך נעול</string>
@@ -886,36 +899,50 @@
     <string name="transcript_this_call">השיחה הזו</string>
     <string name="transcript_engine_fallback_line">מנוע: %1$s (%2$s שהתבקש לא זמין)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">ML Kit לא זמין בגרסה הזו</string>
-    <string name="captions_engine_none_available">אין מנוע כתוביות זמין בגרסה הזו</string>
-    <string name="captions_engine_auto_resolved">אוטומטי: %1$s</string>
     <string name="captions_engine_download_model">הורדת מודל</string>
-    <string name="captions_engine_download_needed">הורדה חד-פעמית של מודל למכשיר</string>
+    <string name="npu_licence_title">Before you download Nemotron</string>
+    <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
+    <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
+    <string name="npu_licence_indemnity_body">If someone makes a claim against NVIDIA because of how you use Nemotron, or the text it produces, you agree to cover NVIDIA. The licence sets no upper limit.</string>
+    <string name="npu_licence_between_heading">This agreement is between you and NVIDIA</string>
+    <string name="npu_licence_between_body">EvenSteven did not write these terms and cannot change them.</string>
+    <string name="npu_licence_download">Download: %1$d MB from %2$s.</string>
+    <string name="npu_licence_english_only">English only.</string>
+    <string name="npu_licence_read_summary">Read what you agree to</string>
+    <string name="npu_licence_read_full">Read NVIDIA\'s full licence</string>
+    <string name="npu_licence_box_label">I have read this, and I agree to NVIDIA\'s licence, including covering NVIDIA\'s costs.</string>
+    <string name="npu_licence_agree">Agree and download</string>
+    <string name="npu_licence_no_thanks">No thanks</string>
+    <string name="npu_consent_size">One-time download of %1$d MB.</string>
+    <string name="npu_consent_english_only">English only.</string>
+    <string name="npu_summary_title">What you agree to</string>
+    <string name="npu_summary_body" translatable="false">This is a plain summary. NVIDIA\'s full licence is what counts.\n\n1. Who the agreement is with. You accept the NVIDIA Open Model License Agreement (version of 24 October 2025) directly with NVIDIA Corporation. EvenSteven\'s authors are not acting for NVIDIA.\n\n2. You agree to cover NVIDIA. If another person or company makes a claim against NVIDIA that arises out of or relates to your use or sharing of Nemotron, or of the text it produces, you agree to indemnify NVIDIA and hold it harmless. In plain words: you may have to pay NVIDIA\'s legal costs and any money it has to pay out. The licence states no maximum.\n\n3. An example. You publish a transcript with a mistake in it, and the person quoted makes a claim against NVIDIA.\n\n4. No guarantee. NVIDIA provides Nemotron as it is. Transcripts can be wrong. You are responsible for how you use them.\n\n5. Sharing the model. If you pass the model files on, you must include NVIDIA\'s licence and its notice.\n\n6. Where disputes go. The licence names US and Delaware law, and courts in Santa Clara County, California.\n\n7. Changes. NVIDIA can update the licence to meet legal requirements. You then follow the new version or stop using Nemotron. EvenSteven will ask you again when it includes a new version.\n\n8. Stopping. You can remove Nemotron at any time. What you agreed to may still apply to the time you used it.\n\n9. Who can agree. Only agree if you are old enough to make a contract where you live. If the phone belongs to your employer, ask them first.\n\nThe law where you live may limit some of these terms. EvenSteven cannot tell you how they apply to you.</string>
+    <string name="npu_licence_viewer_english" translatable="false">The licence text is English.</string>
+    <string name="npu_settings_title">%1$s (NVIDIA)</string>
+    <string name="npu_settings_installed">Installed, %1$d MB</string>
+    <string name="npu_settings_accepted">You accepted %1$s (version %2$s) on %3$s.</string>
+    <string name="npu_settings_what_you_agreed">What you agreed to</string>
+    <string name="npu_settings_full_licence">NVIDIA\'s full licence</string>
+    <string name="npu_settings_remove">Remove %1$s</string>
+    <string name="npu_remove_title">Remove %1$s?</string>
+    <string name="npu_remove_body">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will use %2$s. What you agreed to may still apply to the time you used %3$s.</string>
+    <string name="npu_remove_body_off">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download another engine. What you agreed to may still apply to the time you used %2$s.</string>
+    <string name="npu_remove_body_open">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download it again.</string>
+    <string name="npu_read_full_licence">Read the full licence</string>
+    <string name="npu_remove_keep">Keep</string>
+    <string name="npu_remove_in_call">Cannot remove the model while a call uses it.</string>
+    <string name="npu_delete_unselected">Delete the unused %1$s speech model</string>
     <string name="transcript_rtf_line">RTF %1$s</string>
     <string name="captions_experimental">ניסיוני, ייתכן שמילים יחסרו</string>
     <string name="captions_restart">הכתוביות חוזרות מעצמן.</string>
     <string name="captions_only_other">רק לצד השני יש כתוביות</string>
-    <string name="captions_near_later">הדברים שלך ייכתבו אחרי השיחה</string>
     <string name="slow_captions_title">הטלפון הזה איטי מדי כרגע לכתוביות בזמן אמת לשני הצדדים</string>
-    <string name="slow_captions_later">הצד השני בזמן אמת, הצד שלי אחרי השיחה</string>
-    <string name="slow_captions_later_body">האפשרות הזו מקליטה את הצד שלך בשיחה בטלפון הזה. ההקלטה מוצפנת ונמחקת מיד לאחר שהיא מתומללת.</string>
     <string name="slow_captions_other">רק הצד השני</string>
     <string name="slow_captions_other_body">שום דבר לא מוקלט.</string>
     <string name="slow_captions_off">ללא כתוביות</string>
     <string name="slow_captions_change">אפשר לשנות זאת בהגדרות.</string>
     <string name="slow_captions_setting_title">אם הטלפון הזה איטי מדי לשני הצדדים</string>
     <string name="slow_captions_ask">לשאול אותי במהלך שיחה</string>
-    <string name="caption_speed_fast">הטלפון הזה יכול להציג כתוביות לשני הצדדים</string>
-    <string name="caption_speed_slow">הטלפון הזה יכול להציג כתוביות לצד אחד בכל פעם</string>
-    <string name="caption_speed_unknown">מהירות הכתוביות: עדיין לא נבדקה</string>
-    <string name="caption_speed_check_again">בדיקה חוזרת</string>
-    <string name="slow_captions_pending">שיחות שממתינות לתמלול: %1$d</string>
-    <string name="slow_captions_delete">מחיקת האודיו השמור</string>
-    <string name="slow_captions_delete_title">למחוק את האודיו השמור?</string>
-    <string name="slow_captions_delete_body">הצד שלך בשיחות הממתינות לא יתומלל. אי אפשר לבטל את הפעולה.</string>
     <string name="transcript_near_pending">הצד שלך עדיין בתמלול</string>
     <string name="transcript_near_failed">לא ניתן היה לתמלל את הצד שלך</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

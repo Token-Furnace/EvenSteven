@@ -1,0 +1,12 @@
+NPU caption model runtime attribution (#834)
+
+The caption model runs on Qualcomm AI Engine Direct (QNN), Qualcomm Technologies, Inc.
+Runtime components pinned with this app, SHA-256:
+
+s.aar ba75f2273ba0fa8716d27c72a49a49d1d300bc8fa95354a7db01d6870cdf1074
+libQnnHtp.so ebf19c66128da2169176d298b30fcd149d14e2d03f96e629538e26f56b7e2d7d
+libQnnHtpV79Skel.so 43c87a5df1e970ba3e518b9ee33962036dd111ac9331dea6be154d8ff460ede8
+libQnnHtpV79Stub.so 21ea3c0d52646332c2312129a90014ed3e6255d198a0109e9c991dd4bacaecf7
+libQnnSystem.so 460e782ff0d4de0ff89e1fbf2f4d8a7f96a0b86203d1de0b6db7413d37bc90af
+
+The speech engine wrapper is sherpa-onnx, Apache License 2.0 (sherpa-onnx-APACHE-2.0.txt shipped with this app).
