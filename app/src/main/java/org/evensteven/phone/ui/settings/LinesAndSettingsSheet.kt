@@ -62,11 +62,8 @@ import org.evensteven.phone.labcontrol.LabSettingsBlock
 import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.R
 import org.evensteven.phone.data.AppSettings
-<<<<<<< HEAD
 import org.evensteven.phone.data.PhoneBlockKeyStore
-=======
 import org.evensteven.phone.data.SettingsRepository
->>>>>>> origin/main
 import org.evensteven.phone.data.SimInventory
 import org.evensteven.phone.model.ContactListStyle
 import org.evensteven.phone.ui.settings.SettingsContactsRecentsSection
