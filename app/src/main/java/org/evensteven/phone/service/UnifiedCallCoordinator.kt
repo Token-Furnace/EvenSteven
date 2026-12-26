@@ -437,6 +437,24 @@ class UnifiedCallCoordinator(
      */
     private var sipParkedByApp: String? = null
 
+    /**
+     * #1355: Telecom asked to hold SIP while a SIM call was only ringing.
+     * We reported STATE_HOLDING to Telecom immediately (so it can answer the
+     * SIM) but did NOT hold the engine (so SIP stays live both ways, #827).
+     * The engine hold is applied once the SIM is actually answered; if the
+     * SIM ends unanswered / is replaced, the park is cleared and Telecom is
+     * told ACTIVE again. Bound by [PARKED_TELECOM_HOLD_TIMEOUT_MS].
+     */
+    private data class ParkedTelecomHold(
+        val sipCallId: String,
+        val ringingSimCallId: String?,
+        val token: Long
+    )
+
+    private var parkedTelecomHold: ParkedTelecomHold? = null
+    private var parkedTelecomHoldToken: Long = 0L
+    private val PARKED_TELECOM_HOLD_TIMEOUT_MS = 30_000L
+
     private val pendingHolds = PendingHoldRequests(SystemClock::elapsedRealtime)
 
     // #489 T3/#624 HOLD rework: runtime master switch (pref, OFF by default) is
@@ -835,10 +853,28 @@ class UnifiedCallCoordinator(
                 // same call. Only now does SIP make way; the app's own answers
                 // already parked it in answerCurrentOrById, and the planner
                 // guard makes this second call a no-op in that case.
-                if (cell != null && cell.callId == previousId &&
+                val cellularAnswered = cell != null && cell.callId == previousId &&
                     isCellularAnswerTransition(lastCellularPhase, cell.phase)
-                ) {
+                if (cellularAnswered) {
                     pauseActiveSipCallIfAny()
+                } else {
+                    // #1355: the SIM call that caused a parked Telecom hold ended
+                    // or was replaced without the park being applied. If the park is
+                    // still present the engine was never held (#827), so only clear
+                    // the park and tell Telecom ACTIVE (no engine resume). This
+                    // covers reject/miss/cancel, replacement by another ringing
+                    // call, and the missed-apply edge (park still present after the
+                    // SIM left RINGING/INCOMING).
+                    val parked = parkedTelecomHold
+                    val parkedSimGone = parked != null &&
+                        previousId != null &&
+                        (lastCellularPhase == CallPhase.INCOMING || lastCellularPhase == CallPhase.RINGING) &&
+                        (cell == null || cell.callId != previousId ||
+                            (cell.phase != CallPhase.INCOMING && cell.phase != CallPhase.RINGING && cell.phase != CallPhase.ACTIVE)) &&
+                        (parked.ringingSimCallId == null || parked.ringingSimCallId == previousId)
+                    if (parkedSimGone) {
+                        resumeParkedTelecomHoldIfUnanswered(previousId)
+                    }
                 }
                 lastCellularPhase = cell?.phase
                 // #462: observed cellular ON_HOLD confirms swap continuations
@@ -4055,18 +4091,52 @@ class UnifiedCallCoordinator(
             onSipLog("SIP $operation failed: not accepted")
             return false
         }
-        // #827: Telecom may ask this connection to hold merely because a SIM
-        // call is ringing. That must not silence the live SIP call: refuse it
-        // while the SIM call only rings. Answering the SIM call parks SIP via
-        // the answer dispatch / snapshot transition instead.
+        // #827/#1355: Telecom may ask this connection to hold merely because a
+        // SIM call is ringing. The engine must NOT be held while the SIM only
+        // rings (SIP stays live both ways, #827) but Telecom must see STATE_HELD
+        // or it disconnects SIP on a 5s timeout and then answers the SIM. So we
+        // park: report HELD to Telecom now, keep the engine running, and apply the
+        // real engine hold only once the SIM is actually answered (snapshot
+        // ringing->ACTIVE). If the SIM ends unanswered / is replaced, or Telecom
+        // asks to unhold while parked, we clear the park and report ACTIVE again.
         if (isTelecomHoldWhileSimRinging(
                 telecomRequested = source != null,
                 hold = hold,
                 cellularPhase = cellularCallManager.snapshot.value.primary?.phase
             )
         ) {
-            onSipLog("SIP $operation refused: Telecom hold while SIM ringing")
-            return false
+            val parked = parkedTelecomHold
+            if (parked != null && parked.sipCallId == callId) {
+                onSipLog("SIP hold parked: Telecom hold while SIM ringing (already parked)")
+                connection?.setOnHold()
+                return true
+            }
+            val token = ++parkedTelecomHoldToken
+            val ringingSim = cellularCallManager.snapshot.value.primary
+            parkedTelecomHold = ParkedTelecomHold(
+                sipCallId = callId,
+                ringingSimCallId = ringingSim?.callId
+                    ?.takeIf { ringingSim.phase == CallPhase.INCOMING || ringingSim.phase == CallPhase.RINGING },
+                token = token
+            )
+            // Satisfy Telecom's hold wait without touching the engine (#827 audio).
+            connection?.setOnHold()
+            onSipLog("SIP hold parked: Telecom hold while SIM ringing")
+            scheduleParkedTelecomHoldTimeout(callId, token)
+            return true
+        }
+        // A real (non-ringing) Telecom hold supersedes any stale park for this leg.
+        if (hold && source != null) clearParkedTelecomHold(callId)
+        // #1355: Telecom unholding a leg we only parked (engine never held) must
+        // NOT issue an engine resume; just clear the park and report ACTIVE.
+        if (!hold && source != null) {
+            val parked = parkedTelecomHold
+            if (parked != null && parked.sipCallId == callId) {
+                clearParkedTelecomHold(callId)
+                connection?.setActive()
+                onSipLog("SIP resume: cleared parked Telecom hold (engine was never held)")
+                return true
+            }
         }
         // #844: a hold that Telecom did not ask for is the user's own.
         if (hold && source == null) sipParkedByApp = null
@@ -4356,6 +4426,103 @@ class UnifiedCallCoordinator(
         return _sipActiveCall.value?.takeIf { it.callId == callId }
     }
 
+    // #1355: parked Telecom hold (engine NOT held) helpers.
+    private fun clearParkedTelecomHold(callId: String? = null): ParkedTelecomHold? {
+        val parked = parkedTelecomHold ?: return null
+        if (callId != null && parked.sipCallId != callId) return null
+        parkedTelecomHold = null
+        return parked
+    }
+
+    private fun hasParkedTelecomHold(callId: String): Boolean =
+        parkedTelecomHold?.sipCallId == callId
+
+    private fun scheduleParkedTelecomHoldTimeout(callId: String, token: Long) {
+        scope.launch {
+            while (true) {
+                delay(PARKED_TELECOM_HOLD_TIMEOUT_MS)
+                val parked = parkedTelecomHold ?: return@launch
+                if (parked.token != token || parked.sipCallId != callId) return@launch
+                // Re-arm while the same SIM call is still legitimately INCOMING/RINGING
+                // (keeps park; Telecom HELD, engine live). Otherwise clear park and resume
+                // Telecom only (setActive), since the park must not stick forever.
+                val cell = cellularCallManager.snapshot.value.primary
+                if (cell != null && (cell.phase == CallPhase.INCOMING || cell.phase == CallPhase.RINGING)) {
+                    continue
+                }
+                // SIM no longer ringing or call changed: clear park and resume Telecom
+                parkedTelecomHold = null
+                sipConnections[callId]?.setActive()
+                onSipLog("SIP hold park timed out: resumed Telecom (engine was never held)")
+                return@launch
+            }
+        }
+    }
+
+    /**
+     * #1355: SIM actually answered while a Telecom hold was parked. Apply the
+     * real engine hold now (SIM is ACTIVE so the ringing predicate is false).
+     * Uses source=connection so the #844 sipParkedByApp=null side effect is NOT
+     * triggered (this is Telecom-driven, not a user/app hold). Idempotent: a
+     * missing/mismatched park is a no-op; the planner guard in
+     * pauseActiveSipCallIfAny prevents a duplicate engine hold.
+     */
+    private fun applyParkedTelecomHoldIfAnswered(sipCallId: String) {
+        val parked = parkedTelecomHold ?: return
+        if (parked.sipCallId != sipCallId) return
+        val cell = cellularCallManager.snapshot.value.primary
+        val cellPhase = cell?.phase
+        // Only apply once the SIM is no longer ringing. If called before the
+        // answer takes effect (SIM still INCOMING/RINGING), leave the park for
+        // the snapshot ringing->ACTIVE transition; applying now would re-enter
+        // the ringing-refusal/park branch.
+        if (cellPhase == CallPhase.INCOMING || cellPhase == CallPhase.RINGING) return
+        val connection = sipConnections[sipCallId] ?: run {
+            parkedTelecomHold = null
+            return
+        }
+        // SIM ended/went idle before we applied: there is nothing to hold for;
+        // just release the park and keep SIP active (engine was never held).
+        if (cell == null || cellPhase == CallPhase.IDLE || cellPhase == CallPhase.ENDED ||
+            cellPhase == CallPhase.DISCONNECTING
+        ) {
+            parkedTelecomHold = null
+            connection.setActive()
+            onSipLog("SIP hold park cleared: SIM no longer active (engine was never held)")
+            return
+        }
+        parkedTelecomHold = null
+        // SIM is no longer ringing -> isTelecomHoldWhileSimRinging is false, so
+        // this performs a real engine hold. source=connection keeps the #844
+        // "user parked it" marker untouched.
+        val ok = setSipHold(sipCallId, true, source = connection)
+        if (!ok) {
+            // Engine hold could not be issued; keep Telecom consistent.
+            connection.setActive()
+            onSipLog("SIP hold park apply failed: resumed Telecom")
+        } else {
+            onSipLog("SIP hold park applied: engine hold issued after SIM answer")
+        }
+    }
+
+    /**
+     * #1355: SIM ringing ended without an answer (rejected/missed/cancelled/replaced)
+     * while a Telecom hold was parked. Engine was never held, so only clear the
+     * park and tell Telecom ACTIVE again.
+     */
+    private fun resumeParkedTelecomHoldIfUnanswered(ringingSimCallId: String?) {
+        val parked = parkedTelecomHold ?: return
+        if (ringingSimCallId != null && parked.ringingSimCallId != null &&
+            parked.ringingSimCallId != ringingSimCallId
+        ) {
+            return
+        }
+        parkedTelecomHold = null
+        val connection = sipConnections[parked.sipCallId]
+        connection?.setActive()
+        onSipLog("SIP hold park cleared: SIM ended unanswered (engine was never held)")
+    }
+
     /**
      * #840: the coordinator slot for a live engine leg can be lost over a
      * transient empty compose (quiet-leg displacement window, engine-shutdown
@@ -4448,11 +4615,25 @@ class UnifiedCallCoordinator(
      */
     private fun pauseActiveSipCallIfAny() {
         val sip = _sipActiveCall.value ?: return
-        if (UnifiedCallActionPlanner.shouldPauseSipOnCellularAnswer(sip.phase, sip.isOnHold)) {
-            // A second SIM call can come in before our own hold for the first is confirmed.
-            val userIsParkingIt = sip.localHold == LocalHoldState.PENDING_HOLD && sipParkedByApp != sip.callId
-            if (setSipHold(sip.callId, true) && !userIsParkingIt) sipParkedByApp = sip.callId
+        if (!UnifiedCallActionPlanner.shouldPauseSipOnCellularAnswer(sip.phase, sip.isOnHold)) {
+            // #1355: even when the planner would not park (e.g. already on hold),
+            // a parked Telecom hold must still be resolved once the SIM is answered.
+            if (hasParkedTelecomHold(sip.callId)) {
+                applyParkedTelecomHoldIfAnswered(sip.callId)
+            }
+            return
         }
+        // #1355: Telecom hold was parked (STATE_HELD reported, engine NOT held)
+        // while the SIM was only ringing. The SIM is now answered, so apply the
+        // real engine hold. source=connection keeps #844 sipParkedByApp untouched;
+        // the planner guard above makes this idempotent (no double engine hold).
+        if (hasParkedTelecomHold(sip.callId)) {
+            applyParkedTelecomHoldIfAnswered(sip.callId)
+            return
+        }
+        // A second SIM call can come in before our own hold for the first is confirmed.
+        val userIsParkingIt = sip.localHold == LocalHoldState.PENDING_HOLD && sipParkedByApp != sip.callId
+        if (setSipHold(sip.callId, true) && !userIsParkingIt) sipParkedByApp = sip.callId
     }
 
     // #831: the second half of leaving Bluetooth; a newer request replaces it.
@@ -6335,6 +6516,9 @@ class UnifiedCallCoordinator(
         stopSipRecordingForCallEnd(callKey)
         // Call end/replacement drops pending without rollback: nothing left to restore.
         pendingHolds.drop(callKey)
+        // #1355: a SIP leg that ends while a Telecom hold is parked for it can
+        // never be applied; drop the park so it cannot stick to a dead callId.
+        clearParkedTelecomHold(callKey)
         videoToggles.clear(callKey)
         crossTransportHolds.onSipCallEnded(callKey)
         // #59 fix-4: secondary leg end/hangup clears ONLY leg2; primary untouched.
