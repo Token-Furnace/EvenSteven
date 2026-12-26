@@ -140,6 +140,95 @@ class MmsWireTest {
         assertArrayEquals(jpegBytes, r.parts[1].data)
     }
 
+    // ---- #1394: carrier error status in M-Retrieve.conf ----
+
+    private fun retrievePdu(statusHeader: Int, statusValue: Int): ByteArray {
+        val b = B()
+        b.b(0x8C, 0x84)                       // M-Retrieve.conf
+        b.b(0x98); b.s("tx-rec-status")
+        b.b(statusHeader, statusValue)
+        b.b(0x84, 0x01, 0xB3)                 // content-type terminator
+        b.uintvar(0)                          // no parts
+        return b.done()
+    }
+
+    @Test
+    fun received_retrieveStatus_extractsXMmsRetrieveStatus() {
+        // X-Mms-Retrieve-Status (0x99) = 0x80 OK
+        val r = MmsWire.received(retrievePdu(0x99, 0x80))
+        assertEquals(0x80, r.retrieveStatus)
+        assertEquals(MmsWire.RetrieveOutcome.RETRIEVED, MmsWire.retrieveOutcome(r.retrieveStatus))
+    }
+
+    @Test
+    fun received_retrieveStatus_permanentMessageNotFound() {
+        // X-Mms-Retrieve-Status (0x99) = 0xE2 permanent message not found (expired MMS)
+        val r = MmsWire.received(retrievePdu(0x99, 0xE2))
+        assertEquals(0xE2, r.retrieveStatus)
+        assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(r.retrieveStatus))
+    }
+
+    @Test
+    fun received_retrieveStatus_transientFailures() {
+        // X-Mms-Retrieve-Status (0x99) = 0xC0..0xC2 transient
+        for (v in listOf(0xC0, 0xC1, 0xC2)) {
+            val r = MmsWire.received(retrievePdu(0x99, v))
+            assertEquals(MmsWire.RetrieveOutcome.TRANSIENT, MmsWire.retrieveOutcome(r.retrieveStatus))
+        }
+    }
+
+    @Test
+    fun received_responseStatusFallbackWhenNoRetrieveStatus() {
+        // X-Mms-Response-Status (0x92) = 0x85 message not found, no 0x99 header
+        val r = MmsWire.received(retrievePdu(0x92, 0x85))
+        assertEquals(0x85, r.retrieveStatus)
+        assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(r.retrieveStatus))
+        // 0x99 wins over 0x92 when both are present, in both directions
+        val b = B()
+        b.b(0x8C, 0x84); b.b(0x98); b.s("tx-rec-both")
+        b.b(0x92, 0x85); b.b(0x99, 0x80)
+        b.b(0x84, 0x01, 0xB3); b.uintvar(0)
+        assertEquals(0x80, MmsWire.received(b.done()).retrieveStatus)
+        val b2 = B()
+        b2.b(0x8C, 0x84); b2.b(0x98); b2.s("tx-rec-both2")
+        b2.b(0x92, 0x80); b2.b(0x99, 0xE2)
+        b2.b(0x84, 0x01, 0xB3); b2.uintvar(0)
+        val r2 = MmsWire.received(b2.done())
+        assertEquals(0xE2, r2.retrieveStatus)
+        assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(r2.retrieveStatus))
+    }
+
+    @Test
+    fun received_missingRetrieveStatusDefaultsToMinus1() {
+        // PDU without any status header keeps today's store behavior
+        val b = B()
+        b.b(0x8C, 0x84)                       // M-Retrieve.conf
+        b.b(0x98); b.s("tx-rec-no-status")
+        b.b(0x84, 0x01, 0xB3)                 // content-type terminator
+        b.uintvar(0)                          // no parts
+        val r = MmsWire.received(b.done())
+        assertEquals(-1, r.retrieveStatus)
+        assertEquals(MmsWire.RetrieveOutcome.RETRIEVED, MmsWire.retrieveOutcome(r.retrieveStatus))
+    }
+
+    @Test
+    fun retrieveOutcome_ranges() {
+        assertEquals(MmsWire.RetrieveOutcome.RETRIEVED, MmsWire.retrieveOutcome(-1))
+        assertEquals(MmsWire.RetrieveOutcome.RETRIEVED, MmsWire.retrieveOutcome(0x80))
+        assertEquals(MmsWire.RetrieveOutcome.TRANSIENT, MmsWire.retrieveOutcome(0xC0))
+        assertEquals(MmsWire.RetrieveOutcome.TRANSIENT, MmsWire.retrieveOutcome(0xC3))
+        assertEquals(MmsWire.RetrieveOutcome.TRANSIENT, MmsWire.retrieveOutcome(0xDF))
+        assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(0xE0))
+        assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(0xE1))
+        assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(0xE3))
+        assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(0xE4))
+        assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(0xFF))
+        assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(0xBF))
+        // Invalid retrieve-status values clamp to permanent (AOSP rule)
+        assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(0x81))
+        assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(0x00))
+    }
+
     @Test
     fun sendReq_marksOnlyPhoneNumbersAsPlmn() {
         val wire = String(MmsWire.sendReq("Taddr", listOf("+15555550101", "ann@example.com"), "Hi", null), Charsets.ISO_8859_1)

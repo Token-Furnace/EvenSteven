@@ -59,6 +59,30 @@ class MmsDownloadFailureTest {
     }
 
     @Test
+    fun aPermanentCarrierErrorStopsRetryButKeepsTheWaitingRow() {
+        // #1394: on a permanent carrier status the waiting row stays (marked
+        // failed by notifyDownloadFailed) but its content location is dropped,
+        // scoped to pending rows only; a transient status keeps the location.
+        val fetched = live.substringAfter("\"org.evensteven.phone.MMS_FETCHED\"")
+        val permanent = fetched.substringAfter("MmsWire.RetrieveOutcome.PERMANENT").substringBefore("MmsWire.RetrieveOutcome.TRANSIENT")
+        assertTrue(permanent.contains("notifyDownloadFailed(c, row, sub)"))
+        assertTrue("{\"ct_l\"} cleared only for permanent", permanent.contains("putNull(\"ct_l\")"))
+        assertTrue(permanent.contains("\"m_type=130\""))
+        val transient = fetched.substringAfter("MmsWire.RetrieveOutcome.TRANSIENT").substringBefore("MmsWire.RetrieveOutcome.RETRIEVED")
+        assertTrue(transient.contains("notifyDownloadFailed(c, row, sub)"))
+        assertFalse("transient keeps the location so it stays retryable", transient.contains("putNull"))
+    }
+
+    @Test
+    fun aReannouncementRecognizesTheClearedPermanentRow() {
+        // #1394: after the location clear, arrival dedupe must still find the
+        // row (failure mark on a null location) or every re-announcement
+        // would store another waiting row for the same permanent failure.
+        assertTrue(live.contains("(ct_l IS NULL AND \${Telephony.BaseMmsColumns.RESPONSE_STATUS}=\${MmsRules.DOWNLOAD_FAILED_RESP})"))
+        assertTrue(live.contains("\"m_type IN (130,132) AND tr_id=? AND (ct_l=? OR (ct_l IS NULL AND"))
+    }
+
+    @Test
     fun anOpenConversationFollowsTheMmsRows() {
         val observe = support.substringAfter("override fun startObserving(").substringBefore("return AutoCloseable")
         assertTrue(observe.contains("Telephony.Mms.CONTENT_URI"))

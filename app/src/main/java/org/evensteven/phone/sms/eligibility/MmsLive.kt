@@ -264,7 +264,9 @@ internal object MmsLive {
         }
         val row = synchronized(rowLock) {
             // Same transaction AND same place: a reused id with a new location is a new message.
-            val known = c.contentResolver.query(MMS, arrayOf("_id"), "m_type IN (130,132) AND tr_id=? AND ct_l=?", arrayOf(n.transactionId, n.location), null)?.use { it.count } ?: 0
+            // A permanently failed row (#1394) had its location cleared, so it is
+            // recognized by the failure mark on a null location instead.
+            val known = c.contentResolver.query(MMS, arrayOf("_id"), "m_type IN (130,132) AND tr_id=? AND (ct_l=? OR (ct_l IS NULL AND ${Telephony.BaseMmsColumns.RESPONSE_STATUS}=${MmsRules.DOWNLOAD_FAILED_RESP}))", arrayOf(n.transactionId, n.location), null)?.use { it.count } ?: 0
             log("PUSH category=notice sub=$sub from=${n.from != null} known=$known")
             if (known > 0) {
                 FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_KNOWN_RETRY, f = mapOf("transaction_id" to n.transactionId, "known" to known))
@@ -485,6 +487,31 @@ internal object MmsLive {
                 if (!ok) { log("FETCH category=failed code=$code http=$http"); notifyDownloadFailed(c, row, sub); return }
                 val pdu = MmsWire.readBoundedFile(f, MmsWire.MAX_RECEIVED_BYTES)
                 val r = try { MmsWire.received(pdu ?: throw MmsWire.Bad(0, -5)) } catch (e: MmsWire.Bad) { log("FETCH category=unparsed bytes=${f.length()} ${e.message}"); notifyDownloadFailed(c, row, sub); return }
+                // #1394: a carrier error status in an M-Retrieve.conf means the
+                // carrier no longer can give us this message. The body of such
+                // an answer is an error text, not the message, so it must never
+                // be stored as a message (from "Unknown" when the answer has
+                // no From). The waiting row stays and shows the failure
+                // (notifyDownloadFailed marks it); a permanent failure also
+                // drops the content location so neither auto-retry nor
+                // tap-retry refetches it, while a transient failure keeps the
+                // location and stays retryable.
+                when (MmsWire.retrieveOutcome(r.retrieveStatus)) {
+                    MmsWire.RetrieveOutcome.PERMANENT -> {
+                        log("FETCH category=carrier_error retrieveStatus=${r.retrieveStatus} permanent=true")
+                        notifyDownloadFailed(c, row, sub)
+                        runCatching {
+                            c.contentResolver.update(ContentUris.withAppendedId(MMS, row), ContentValues().apply { putNull("ct_l") }, "m_type=130", null)
+                        }.onFailure { log("FETCH category=clear_loc_failed ${it.javaClass.simpleName}") }
+                        return
+                    }
+                    MmsWire.RetrieveOutcome.TRANSIENT -> {
+                        log("FETCH category=carrier_error retrieveStatus=${r.retrieveStatus} permanent=false")
+                        notifyDownloadFailed(c, row, sub)
+                        return
+                    }
+                    MmsWire.RetrieveOutcome.RETRIEVED -> Unit
+                }
                 val from = r.from ?: MmsRules.UNKNOWN_SENDER
                 val people = MmsRules.participants(from, r.to, r.cc, if (r.to.size + r.cc.size > 1) MmsRules.ownAmong(r.to + r.cc, ownNumbers(c, sub)) else null)
                 val loc = i.getStringExtra("loc").orEmpty()
@@ -511,7 +538,7 @@ internal object MmsLive {
                     made
                 }
                 val tid = waiting ?: r.transactionId
-                log("FETCH category=${if (deleted) "deleted" else if (repeated) "repeated" else "received"} parts=${r.parts.map { it.type }} bytes=${r.parts.sumOf { it.data.size }} to=${r.to.size} cc=${r.cc.size} stored=${stored >= 0}")
+                log("FETCH category=${if (deleted) "deleted" else if (repeated) "repeated" else "received"} parts=${r.parts.map { it.type }} bytes=${r.parts.sumOf { it.data.size }} to=${r.to.size} cc=${r.cc.size} stored=${stored >= 0} retrieveStatus=${r.retrieveStatus}")
                 // Only ack + alert once stored: a retrieved ack tells the MMSC the
                 // content location is consumed, so acking a failed store loses the message.
                 if (stored < 0) { log("FETCH category=store_failed"); notifyDownloadFailed(c, row, sub); return }
