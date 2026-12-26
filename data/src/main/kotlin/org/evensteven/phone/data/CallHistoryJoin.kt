@@ -113,11 +113,13 @@ fun applyBuiltInName(
     record: UnifiedCallRecord,
     lookup: Map<BuiltInNumberNameKey, String>,
 ): UnifiedCallRecord {
-    if (record.nameSource == CallerNameSource.CONTACT ||
+    if (record.nameSource != CallerNameSource.NUMBER ||
         record.transportType != CallTransportType.CELLULAR ||
         !SystemCallLogMapper.isEligibleLabelNumber(record.remoteNumber)
     ) return record
-    val name = lookup[builtInNumberNameKey(record.lineId, record.remoteNumber)]
+    val exactKey = builtInNumberNameKey(record.lineId, record.remoteNumber)
+    val name = (lookup[exactKey]
+        ?: if (record.lineId != null) lookup[exactKey.copy(lineId = null)] else null)
         ?.takeIf { it.isNotBlank() }
         ?: return record
     return record.copy(remoteName = name, nameSource = CallerNameSource.BUILT_IN)

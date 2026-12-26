@@ -6,6 +6,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BuiltInNumberNameTest {
@@ -42,6 +43,25 @@ class BuiltInNumberNameTest {
         assertEquals("SIM A voicemail", applyBuiltInName(record("5550101", LINE_A), lookup).remoteName)
         assertEquals("5550101", applyBuiltInName(record("5550101", LINE_B), lookup).remoteName)
         assertEquals("Emergency service", applyBuiltInName(record("5550102"), lookup).remoteName)
+    }
+
+    @Test fun nullLineFallbackAppliesAcrossLinesButSpecificEntryWins() {
+        val number = "5550102"
+        val lookup = mapOf(
+            builtInNumberNameKey(null, number) to "Emergency wording",
+            builtInNumberNameKey(LINE_A, number) to "SIM A wording",
+        )
+        assertEquals("Emergency wording", applyBuiltInName(record(number, null), lookup).remoteName)
+        assertEquals("Emergency wording", applyBuiltInName(record(number, LINE_B), lookup).remoteName)
+        assertEquals("SIM A wording", applyBuiltInName(record(number, LINE_A), lookup).remoteName)
+    }
+
+    @Test fun builtInOnlyRenamesNumberSourceAndShortCodesAreEligible() {
+        val lookup = mapOf(builtInNumberNameKey(LINE_A, "55501") to "Short-code service")
+        val cached = record("55501", source = CallerNameSource.SYSTEM_CACHED, name = "Cached name")
+        assertEquals(cached, applyBuiltInName(cached, lookup))
+        assertTrue(SystemCallLogMapper.isEligibleLabelNumber("55501"))
+        assertEquals("Short-code service", applyBuiltInName(record("55501"), lookup).remoteName)
     }
 
     @Test fun blankSentinelSipAndPersonalLabelArePreserved() {

@@ -26,13 +26,13 @@ val CallDirection.labelKey: String get() = name
 
 enum class CallerNameSource {
     CONTACT,
-    BUILT_IN,
     NETWORK,
     SIP_FROM,
     SYSTEM_CACHED,
     NUMBER,
     CONFERENCE,
-    UNKNOWN
+    UNKNOWN,
+    BUILT_IN
 }
 
 /** Engine-confirmed recording state for a call (issue #60 staging; default OFF, unconsumed). */
