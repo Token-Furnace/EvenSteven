@@ -318,6 +318,9 @@
     <string name="messages_empty_subtitle">שלח SIP MESSAGE לכל כתובת SIP URI או שלוחה במרכזייה</string>
     <string name="messages_no_sip_hint">הפעל ורשום חשבון SIP בהגדרות כדי לשלוח ולקבל הודעות</string>
     <string name="messages_new">הודעת SIP חדשה</string>
+    <string name="messages_all_caught_up">הכול נקרא</string>
+    <string name="messages_state_new">חדש</string>
+    <string name="messages_state_unread">לא נקרא</string>
     <string name="messages_from_account">שלח מחשבון SIP</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>
@@ -491,6 +494,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">שיחות נכנסות אינן יכולות להשתמש במסך מלא</string>
     <string name="fsi_explainer_subtitle">אפשרו לשיחות נכנסות להשתמש במסך מלא כדי שמסך השיחה יוכל להופיע מעל מסך הנעילה. בלי אישור זה, ענו מההתראה.</string>
+    <string name="notifications_denied_title">ההתראות כבויות</string>
+    <string name="notifications_denied_subtitle">שיחות נכנסות עלולות שלא להופיע. הפעל התראות.</string>
     <string name="sip_log_copy">העתק יומן</string>
     <string name="sip_log_copied">יומן SIP הועתק</string>
     <plurals name="notif_connecting">
@@ -1077,4 +1082,13 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
 </resources>

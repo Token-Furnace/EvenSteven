@@ -310,6 +310,9 @@
     <string name="messages_empty_subtitle">Lähetä SIP MESSAGE mihin tahansa SIP URI -osoitteeseen tai PBX-numeroon</string>
     <string name="messages_no_sip_hint">Ota käyttöön ja rekisteröi SIP-tili Asetuksissa viestejä varten</string>
     <string name="messages_new">Uusi SIP-viesti</string>
+    <string name="messages_all_caught_up">Kaikki luettu</string>
+    <string name="messages_state_new">Uusi</string>
+    <string name="messages_state_unread">Lukematon</string>
     <string name="messages_from_account">Lähetä SIP-tililtä</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>
@@ -480,6 +483,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Saapuvat puhelut eivät voi käyttää koko näyttöä</string>
     <string name="fsi_explainer_subtitle">Salli saapuvien puheluiden koko näytön käyttö, jotta puhelunäkymä voi näkyä lukitusnäytön päällä. Ilman tätä vastaa puheluun ilmoituksesta.</string>
+    <string name="notifications_denied_title">Ilmoitukset ovat pois päältä</string>
+    <string name="notifications_denied_subtitle">Saapuvat puhelut eivät välttämättä näy. Ota ilmoitukset käyttöön.</string>
     <string name="sip_log_copy">Kopioi loki</string>
     <string name="sip_log_copied">SIP-loki kopioitu</string>
     <plurals name="notif_connecting">
@@ -1056,4 +1061,13 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
 </resources>

@@ -45,7 +45,8 @@
       "states": [
         "empty",
         "with_threads",
-        "duplicate_thread_keys_disambiguated"
+        "duplicate_thread_keys_disambiguated",
+        "all_caught_up"
       ],
       "actions": [
         "scroll"
@@ -59,7 +60,7 @@
         "linphone": "No engine call; conversations are persisted from inbound/outbound SIP MESSAGE records.",
         "parity": "engine-neutral"
       },
-      "conditions": "Order is exactly the input order, never sorted by timestamp. LazyColumn keys come from stableMessageKeys so duplicate threadKeys stay visible instead of crashing (app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`ThreadList`). Shows MessagesEmptyState when items.isEmpty().",
+      "conditions": "Order is exactly the input order, never sorted by timestamp. LazyColumn keys come from stableMessageKeys so duplicate threadKeys stay visible instead of crashing. Shows MessagesEmptyState when items.isEmpty(). When no thread has unread messages, a calm All-caught-up banner (messages_all_caught_up) heads the list.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`ThreadList`"
     },
     {
@@ -244,11 +245,14 @@
         "text": null,
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stateNewResource": "messages_state_new",
+        "stateUnreadResource": "messages_state_unread"
       },
       "states": [
-        "read",
-        "unread"
+        "new",
+        "unread",
+        "read"
       ],
       "actions": [
         "tap: open thread sheet and mark thread read",
@@ -256,14 +260,14 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`ThreadRow|mod:clickable|onOpen()`",
-      "dataSource": "ThreadListItemUi (threadKey, title, preview, initial, unreadCount, timestampMs, accountLabel, registrationKind)",
+      "dataSource": "ThreadListItemUi (threadKey, title, preview, initial, unreadCount, timestampMs, accountLabel, registrationKind, lastMessageId, readState). unreadCount is the existing SIP is_read count or, for SIM threads, the provider read-flag count; readState NEW/UNREAD/READ is classified against the last-message ids recorded as seen in the list at the previous visit.",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt#`ThreadListItemUi`",
       "enginePaths": {
         "baresip": "No engine call; row renders persisted conversation data.",
         "linphone": "No engine call; row renders persisted conversation data.",
         "parity": "engine-neutral"
       },
-      "conditions": "Rendered per item in input order. Row Surface is clickable -> onOpen(index, item); wiring maps index back to the exact VoipConversation. Opening also calls voipMessageRepository.markThreadRead(threadKey) in MainActivity.",
+      "conditions": "Rendered per item in input order. Row Surface is clickable -> onOpen(index, item); wiring maps index back to the exact VoipConversation. Opening also marks the thread read (SIP is_read in VoipMessageRepository.markThreadRead; SIM provider READ via CarrierSmsHistoryHolder.markRead in MainActivity). NEW rows use primaryContainer, UNREAD surfaceContainerHigh, READ surfaceContainerLow (theme roles); NEW/UNREAD also carry bold text, the unread-count badge and a visible New/Unread label, so state is never colour alone.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`ThreadRow`"
     },
     {
@@ -2444,6 +2448,34 @@
       },
       "conditions": "A mailbox entry whose content is gone, too large or not on the mailbox server (#925).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt#`onCreate`"
+    },
+    {
+      "id": "messages_all_caught_up_banner",
+      "parent": "messages_thread_list",
+      "kind": "banner",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_all_caught_up",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "hidden_has_unread",
+        "visible_all_caught_up"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`ThreadList`",
+      "dataSource": "List<ThreadListItemUi>.allCaughtUp() (no thread has unreadCount > 0) and the list is non-empty",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt#`allCaughtUp`",
+      "enginePaths": {
+        "baresip": "No engine call; renders persisted conversation unread counts.",
+        "linphone": "No engine call; renders persisted conversation unread counts.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "First LazyColumn item, shown only when items is non-empty and every thread is read. tertiaryContainer/onTertiaryContainer theme pair.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`ThreadList`"
     },
     {
       "id": "counterjoin_offer_dialog",

@@ -12,17 +12,25 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.Build
 import android.util.Log
+import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.sms.AndroidSmsProviderGateway
 import org.evensteven.phone.sms.AndroidSmsRoleGate
 import org.evensteven.smspersistence.SqlDatabase
 import org.evensteven.smspersistence.SqliteSmsStore
-import org.evensteven.phone.screening.withSharedCallScreeningLists
+import org.evensteven.phone.screening.CallerCountry
 import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.CallerPresentation
+import org.evensteven.phone.screening.TextsListAction
+import org.evensteven.phone.screening.TextsListChoice
+import org.evensteven.phone.screening.chooseListName
+import org.evensteven.phone.screening.strongestTextsAction
+import org.evensteven.phone.screening.withSharedCallScreeningLists
+import org.evensteven.phone.data.TextsChoice
 import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
 import org.evensteven.smsprovider.ContactResult
 import org.evensteven.smsinbound.InboundAlertMode
+import org.evensteven.phone.telecom.homeCountry
 
 private const val SMS_ROLE_LOG_TAG = "SmsRoleProof"
 
@@ -61,12 +69,15 @@ internal fun deliverOnAndroid(
         val store = SqliteSmsStore(sql)
         val journal = SqliteDeliveryJournal(sql)
         val gateway = AndroidSmsProviderGateway(context.contentResolver, role)
-        // #448 intake wiring: screen the assembled message before any
+        // #448/#958 intake wiring: screen the assembled message before any
         // durable storage/provider insert. Blocked messages go to the
         // blocked folder + audit trail only (never the system inbox,
-        // never an alert); Allow/NoResponse fail open into the
-        // existing durable path unchanged.
-        when (val outcome = screenIncomingSms(context, complete)) {
+        // never an alert); Allow/NoResponse fail open into the existing
+        // durable path unchanged. Texts-list AllowWithWarn delivers to the
+        // inbox and posts exactly one warning notice; the coordinator's
+        // outcome is trusted (no list block is applied after it).
+        val result = screenIncomingSms(context, complete)
+        when (val outcome = result.outcome) {
             is org.evensteven.phone.screening.ScreeningOutcome.Reject,
             is org.evensteven.phone.screening.ScreeningOutcome.SilentReject -> {
                 val reason = when (outcome) {
@@ -112,6 +123,19 @@ internal fun deliverOnAndroid(
                 )
                 return
             }
+            is org.evensteven.phone.screening.ScreeningOutcome.AllowWithWarn -> {
+                // Texts-list WARN: deliver to the inbox and post exactly one
+                // warning notice, tagged by thread so repeats replace rather
+                // than duplicate.
+                val threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper
+                    .carrierThreadKey(complete.message.key.subscriptionId, complete.message.key.sender)
+                result.warnListName?.let { listName ->
+                    runCatching { postTextsWarnNotice(context, complete, listName) }
+                        .onFailure { failure ->
+                            log.logSafely("TEXTS_WARN_NOTICE category=failed error=${failure.javaClass.simpleName}")
+                        }
+                }
+            }
             else -> Unit // Allow / NoResponse: fail open, existing path
         }
         // Alert mode from the same persisted setting the intake used
@@ -151,10 +175,39 @@ internal fun deliverOnAndroid(
  * SMS gates; call-screening fields stay neutral (SMS screening is
  * independent of CALL_SCREENING by design).
  */
+/**
+ * Result of [screenIncomingSms]: the coordinator's screening outcome plus the
+ * texts-list action that was applied and, for a WARN decision, the list to
+ * name in the single warning notice.
+ */
+internal data class SmsScreeningResult(
+    val outcome: org.evensteven.phone.screening.ScreeningOutcome,
+    val textsAction: TextsListAction? = null,
+    val warnListName: String? = null,
+)
+
+/**
+ * Runs the #448/#958 SMS screening coordinator over one assembled inbound
+ * message. Config comes from the `evensteven_sms_screening` prefs via
+ * the persisted codec (defaults fail-open/disabled until a settings
+ * surface writes config — blocked-folder UI is a follow-up slice).
+ * Snapshot mapping: SMS role held + permissions feed the coordinator's
+ * SMS gates; call-screening fields stay neutral (SMS screening is
+ * independent of CALL_SCREENING by design).
+ *
+ * Texts-list wiring (#958): the sender is matched against the user's spam
+ * lists via [SpamListStore.find]; each match is mapped through the 401
+ * [SettingsRepository.effectiveTextsChoice] to a [TextsListChoice]; the
+ * strongest action via [strongestTextsAction] is passed into
+ * [SmsScreeningCoordinator.onIncomingSms] as `textsListAction` (default OFF
+ * => null). The emergency-callback window and recently-dialled flags are
+ * filled the same way the call path does. The SMS-role membership gate
+ * fails open: no list filtering when ROLE_SMS is not held.
+ */
 private fun screenIncomingSms(
     context: Context,
     complete: IntakeOutcome.Complete,
-): org.evensteven.phone.screening.ScreeningOutcome {
+): SmsScreeningResult {
     val producer = AndroidSmsRoleSnapshotProducer(context)
     val coordinator = org.evensteven.phone.screening.SmsScreeningCoordinator(
         snapshots = org.evensteven.phone.screening.RoleSnapshotSource { nowMs ->
@@ -190,14 +243,55 @@ private fun screenIncomingSms(
         },
         clockMs = { android.os.SystemClock.elapsedRealtime() },
     )
-    return coordinator.onIncomingSms(
+
+    val message = complete.message
+    val sender = message.key.sender
+    val settings = EvenStevenApp.instance.settingsRepository
+
+    // Fill the emergency-callback window and recently-dialled flags the same
+    // way the call path does (ScreeningCallScreeningService / SpamWarning).
+    // A failed read fails open (false) — never invents a second window.
+    val afterEmergencyCall = runCatching { settings.isAfterEmergencyCall() }.getOrDefault(false)
+    val recentlyDialled =
+        runCatching { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(sender) }
+            .getOrDefault(false)
+
+    // SMS-role membership gate: if ROLE_SMS is not held, fail open (no list
+    // filtering). (deliverOnAndroid already returns early when the role is
+    // lost; this guard makes the list scan itself role-gated as required.)
+    val roleHeld = runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }.getOrDefault(false)
+    val matchingLists = if (roleHeld) {
+        val homeCountryCode = CallerCountry.callingCode(homeCountry(context))
+        EvenStevenApp.instance.spamLists.find(sender, homeCountryCode)
+    } else {
+        emptyList()
+    }
+
+    // Map each matching list through the 401 texts-choice storage to a
+    // TextsListChoice, then take the strongest action. Default OFF => null
+    // action (legacy no-list behaviour).
+    val choices = matchingLists.map { list ->
+        list.id to settings.effectiveTextsChoice(list.id).toTextsListChoice()
+    }
+    val textsAction = strongestTextsAction(choices.map { it.second })
+    // Name the strongest-choice list for the single warning notice (WARN only).
+    val warnListName = when {
+        textsAction == TextsListAction.Warn -> chooseListName(choices)
+        else -> null
+    }
+
+    val outcome = coordinator.onIncomingSms(
         org.evensteven.phone.screening.IncomingSms(
-            sender = complete.message.key.sender,
-            presentation = smsPresentation(complete.message.key.sender),
-            identity = complete.contact.toScreeningIdentity(complete.message.displayName),
-            body = complete.message.body,
+            sender = sender,
+            presentation = smsPresentation(sender),
+            identity = complete.contact.toScreeningIdentity(message.displayName),
+            body = message.body,
+            afterEmergencyCall = afterEmergencyCall,
+            recentlyDialled = recentlyDialled,
         ),
+        textsListAction = textsAction,
     )
+    return SmsScreeningResult(outcome, textsAction, warnListName)
 }
 
 /**
@@ -224,6 +318,29 @@ private fun ContactResult.toScreeningIdentity(displayName: String?): CallerIdent
  */
 private fun smsPresentation(sender: String?): CallerPresentation =
     if (sender.isNullOrBlank()) CallerPresentation.WITHHELD else CallerPresentation.ALLOWED
+
+/** 401 stores TextsChoice; screening-core strongestTextsAction takes TextsListChoice. */
+private fun TextsChoice.toTextsListChoice(): TextsListChoice = when (this) {
+    TextsChoice.OFF -> TextsListChoice.OFF
+    TextsChoice.WARN -> TextsListChoice.WARN
+    TextsChoice.MOVE_TO_BLOCKED -> TextsListChoice.MOVE_TO_BLOCKED
+}
+
+/**
+ * Exactly one warning notice for a texts-list WARN decision. Reuses the
+ * carrier-SMS alert channel/permission/role path (no body-text logging) and
+ * tags the notice by thread so repeats replace rather than duplicate.
+ */
+private fun postTextsWarnNotice(context: Context, complete: IntakeOutcome.Complete, listName: String): Boolean {
+    val message = complete.message
+    return postCarrierAlert(
+        context,
+        message.key.subscriptionId,
+        message.key.sender,
+        message.displayName,
+        "Possible spam ($listName)",
+    )
+}
 
 /**
  * Blocked-folder rows for the Messages UI (issue #448): every blocked
