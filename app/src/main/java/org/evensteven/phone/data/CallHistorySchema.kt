@@ -31,6 +31,18 @@ object CallHistorySchema {
         )
     """
 
+    // #1328 ONE-TIME renumber marker: the row remembers that the
+    // renumber-by-wall-time repair ran, written in the same transaction as
+    // the renumber itself so an abort rolls both back and the next start
+    // retries the repair.
+    const val MERGED_CALL_SEQ_FIX = """
+        CREATE TABLE IF NOT EXISTS merged_call_seq_fix (
+            flag TEXT PRIMARY KEY NOT NULL
+        )
+    """
+
+    const val MERGED_CALL_SEQ_FIX_FLAG = "renumber-by-time"
+
     // #834 (DESIGN-C 3.1): per-call transcript header. `evidence` is a
     // nullable opaque actual-mode string from the backend (DESIGN-D
     // checkStatus etc.); it is recorded, never parsed into a claim.

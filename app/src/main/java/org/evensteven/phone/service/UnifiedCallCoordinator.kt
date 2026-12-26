@@ -663,6 +663,39 @@ class UnifiedCallCoordinator(
         )
 
     private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
+    // #895: pending Telecom SELECT_PHONE_ACCOUNT request (another app placed a
+    // call with no default SIM). UI shows the existing LinePickerDialog; selection
+    // answers the Telecom call, dismiss disconnects it (fail closed).
+    data class SelectPhoneAccountRequest(
+        val callId: String,
+        val candidateHandleIds: List<String>,
+        val onSelected: (String) -> Unit,
+        val onDismiss: () -> Unit,
+    )
+    private val _selectPhoneAccountRequest = MutableStateFlow<SelectPhoneAccountRequest?>(null)
+    val selectPhoneAccountRequest: StateFlow<SelectPhoneAccountRequest?> = _selectPhoneAccountRequest.asStateFlow()
+
+    fun requestSelectPhoneAccount(
+        callId: String,
+        candidateHandleIds: List<String>,
+        onSelected: (String) -> Unit,
+        onDismiss: () -> Unit,
+    ) {
+        _selectPhoneAccountRequest.value = SelectPhoneAccountRequest(callId, candidateHandleIds, onSelected, onDismiss)
+    }
+
+    fun resolveSelectPhoneAccountRequest(handleId: String) {
+        val req = _selectPhoneAccountRequest.value ?: return
+        _selectPhoneAccountRequest.value = null
+        req.onSelected(handleId)
+    }
+
+    fun dismissSelectPhoneAccountRequest() {
+        val req = _selectPhoneAccountRequest.value ?: return
+        _selectPhoneAccountRequest.value = null
+        req.onDismiss()
+    }
+
 
     val availableLines: StateFlow<AvailableLinesSnapshot> = combine(
         simRepository.inventory,
