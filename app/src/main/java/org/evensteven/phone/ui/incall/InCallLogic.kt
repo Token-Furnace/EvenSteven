@@ -99,13 +99,13 @@ fun shouldShowVideoStage(call: UnifiedCallInfo?): Boolean =
             call.remoteVideoEnabled
         )
 
-/** Local PiP preview: shown only on a live video stage with local video on. */
-fun shouldShowLocalVideoPip(showVideoStage: Boolean, localVideoEnabled: Boolean): Boolean =
-    showVideoStage && localVideoEnabled
+/** Local PiP preview: shown only on a live video stage with local video on and the own picture not hidden. */
+fun shouldShowLocalVideoPip(showVideoStage: Boolean, localVideoEnabled: Boolean, selfViewVisible: Boolean = true): Boolean =
+    showVideoStage && localVideoEnabled && selfViewVisible
 
-/** Null call never shows the PiP; otherwise stage predicate plus local video flag. */
+/** Null call never shows the PiP; otherwise stage predicate plus local video flag plus own-picture visibility. */
 fun shouldShowLocalVideoPip(call: UnifiedCallInfo?): Boolean =
-    call != null && shouldShowVideoStage(call) && call.localVideoEnabled
+    call != null && shouldShowVideoStage(call) && call.localVideoEnabled && call.selfViewVisible
 
 /**
  * Issue #631: the remote picture is live only while remote video is
