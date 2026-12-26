@@ -90,7 +90,9 @@ class FgsTypeDocs(unittest.TestCase):
     def test_no_failure_driven_silent_type_switching(self):
         # Issue #2: no failure-driven mask switching anywhere — the pure
         # policy decides every mask upfront. specialUse is the idle
-        # mask (no boot restriction or time limit on Android 15+);
+        # mask (not on Android 15+'s BOOT_COMPLETED-restricted list; no
+        # documented exemption or time limit found on the Android pages
+        # checked);
         # it must never appear in the service (no retry-with-different-type
         # path) and only in the policy's idle branches.
         self.assertNotIn("FOREGROUND_SERVICE_TYPE_SPECIAL_USE", self.kt)
