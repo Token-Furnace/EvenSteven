@@ -66,8 +66,12 @@
     <string name="section_sip_accounts">SIP konti</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
-    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
-    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
+    <string name="sip_engine_baresip_unavailable_title">Help bring Baresip to EvenSteven</string>
+    <string name="sip_engine_baresip_unavailable_message">Baresip is another engine for internet calls. EvenSteven\'s code is built to work with it, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
+    <string name="sip_engine_baresip_unavailable_github">View on GitHub</string>
+    <string name="sip_engine_baresip_unavailable_close">Close</string>
+    <string name="sip_engine_baresip_unavailable_option">Looking for a contributor</string>
+    <string name="sip_engine_baresip_fallback_notice">Your calls are using Linphone. Baresip isn\'t available in this version.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Caur %1$s</string>
     <string name="emergency_override_hint">Ārkārtas numurs — tiks zvanīts caur mobilo tīklu</string>
@@ -384,6 +388,11 @@
     <string name="msg_status_not_confirmed">Nepārbaudīts</string>
     <string name="notif_carrier_reply">Atbildēt</string>
     <string name="notif_carrier_not_sent">Nav nosūtīts: %1$s</string>
+    <string name="notif_sms_role_lost_title">EvenSteven nav jūsu noklusējuma īsziņu lietotne</string>
+    <string name="notif_sms_role_lost">Jaunas SIM īsziņas šeit neparādīsies. Lai tās atkal parādītos šeit, iestatiet EvenSteven par noklusējuma īsziņu lietotni.</string>
+    <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
+    <string name="notif_sms_not_saved">Jums ir jauns ziņojums, kuru nevarēja saglabāt. To varat lasīt tikai šeit.</string>
+    <string name="notif_sms_receive_failed">Jums ir jauns ziņojums, kuru nevarēja saņemt. Iemesls nav norādīts.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -656,8 +665,6 @@
     <string name="screening_reason_number">jūsu bloķēto sarakstā</string>
     <string name="screening_reason_contacts">nav kontaktos</string>
     <string name="spam_list_covers_callshield">SysAdminDoc izstrādātais CallShield apvieno ASV FTC/FCC sūdzības ar kopienas ziņojumiem. Ietver arī ASV un Kanādai kopīgos bezmaksas numurus.</string>
-    <string name="spam_list_covers_colombia">jhonsu01 izstrādātais OpenCallShield izmanto kopienas iesniegtos datus</string>
-    <string name="spam_list_covers_chile">racuna izstrādātais SpamChile (kopš 2024) galvenokārt pievēršas Čīles spama zvaniem</string>
     <string name="spam_list_covers_paraguay">Marcelo Elizeche Landó izstrādātais Lista Hũ vāc kopienas ziņojumus Paragvajā</string>
     <string name="spam_lists_title">Surogātzvanu numuru saraksti</string>
     <string name="spam_lists_intro">Tālrunis lejupielādē jūsu izvēlētos sarakstus no to izdevējiem un pārbauda zvanītājus pašā tālrunī. Kontaktpersonas un atļautie numuri vienmēr zvana.</string>
@@ -677,6 +684,10 @@
     <string name="spam_list_not_downloaded">Vēl nav lejupielādēts, tāpēc neviens zvanītājs netiek atpazīts. Pieskarieties “Atjaunināt tūlīt”</string>
     <string name="spam_list_update">Atjaunināt tagad</string>
     <string name="spam_list_remove">Noņemt</string>
+    <string name="spam_list_texts_default">Sarakstā iekļauto numuru īsziņas: visu sarakstu noklusējums</string>
+    <string name="spam_list_texts_list">Sarakstā iekļauto numuru īsziņas</string>
+    <string name="spam_list_texts_warn">Brīdināt</string>
+    <string name="spam_list_texts_move_blocked">Pārvietot uz bloķētajiem</string>
     <string name="spam_list_error_download">Pēdējā lejupielāde neizdevās. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
     <string name="spam_list_error_large">Saraksts ir pārāk liels. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
     <string name="spam_list_error_unreadable">Lejupielādētais fails nebija lasāms numuru saraksts. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
@@ -863,6 +874,7 @@
     <string name="captions_in_use_by_held_call">Šajā zvanā subtitru nav, kamēr cits zvans ir aizturēts.</string>
     <string name="captions_none_this_call">Šajā zvanā subtitru nav.</string>
     <string name="captions_download_progress">Notiek runas modeļa lejupielāde: %1$d%% no %2$d MB</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">Lejupielāde apstājās: nav savienojuma. Mēģiniet vēlreiz, lai turpinātu no vietas, kur tā apstājās.</string>
     <string name="captions_download_failed_space">Runas modelim nepietiek brīvas vietas krātuvē.</string>
     <string name="captions_download_failed_file">Runas modeli neizdevās saglabāt. Mēģiniet vēlreiz.</string>
@@ -965,8 +977,6 @@
     <string name="legacy_history_title">Iepriekšējā zvanu vēsture nav pārvietota</string>
     <string name="legacy_history_message">Iepriekšējo zvanu vēsturi, izlasi un zvanītāju iezīmes neizdevās pārvietot uz jauno šifrēto krātuvi. Nekas netika izdzēsts: vecā kopija joprojām ir šajā tālrunī. EvenSteven mēģina vēlreiz katrā palaišanas reizē.</string>
     <string name="spam_list_license_callshield">Kods MIT; avota datu noteikumi atšķiras atkarībā no avota — skatiet izdevēja README</string>
-    <string name="spam_list_license_opencallshield">Projekts MIT; kopīgojot saglabājiet paziņojumu</string>
-    <string name="spam_list_license_spamchile">Sarakstam GPL-2.0; saglabājiet paziņojumus un kopīgojiet izmaiņas saskaņā ar GPL</string>
     <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: norādiet Marcelo Elizeche Landó, nekomerciāla lietošana, kopīgojiet ar tādiem pašiem noteikumiem</string>
     <string name="spam_list_freshness">Pārbaudīts atjauninājums uz %1$s</string>
     <string name="spam_list_terms_govern">Šim sarakstam piemērojami izdevēja noteikumi viņa vietnē.</string>
@@ -1070,6 +1080,14 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
+    <string name="held_text_close">Close</string>
+    <string name="notif_sms_storage_full">Jums ir jauns ziņojums, kuru nevarēja saņemt. Tālruņa atmiņa ir pilna.</string>
+    <string name="sim_full_notice">SIM karte ir pilna. Jauni ziņojumi var netikt saglabāti.</string>
+    <string name="notif_android_code">Android kods %1$d</string>
+    <string name="held_error_name">Android nesniedza iemeslu.</string>
+    <string name="notif_more_info">Vairāk informācijas</string>
+    <string name="messages_mms_picture_too_large">Attēls ir pārāk liels SIM kartei; nekas netika nosūtīts.</string>
     <!-- #1382 Contacts & recents -->
     <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
     <string name="settings_contact_list_title">Contact list</string>

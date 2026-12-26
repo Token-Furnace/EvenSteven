@@ -46,20 +46,6 @@ internal object SpamListCatalog {
             licenseSummary = R.string.spam_list_license_callshield,
         ),
         SpamListOffer(
-            "OpenCallShield", "$RAW/jhonsu01/OpenCallShield/main/spam_numbers.json",
-            "$GITHUB/jhonsu01/OpenCallShield/blob/main/LICENSE", "MIT", R.string.spam_list_covers_colombia, null, "57",
-            scopeCountries = setOf("CO"),
-            verifiedUpdateMs = java.time.Instant.parse("2026-12-20T00:00:00Z").toEpochMilli(),
-            licenseSummary = R.string.spam_list_license_opencallshield,
-        ),
-        SpamListOffer(
-            "SpamChile", "$RAW/racuna/SpamChile/main/ChileSpam.csv",
-            "$GITHUB/racuna/SpamChile/blob/main/LICENSE", "GPL-2.0", R.string.spam_list_covers_chile, null, "56",
-            scopeCountries = setOf("CL"),
-            verifiedUpdateMs = java.time.Instant.parse("2026-12-03T00:00:00Z").toEpochMilli(),
-            licenseSummary = R.string.spam_list_license_spamchile,
-        ),
-        SpamListOffer(
             "Lista Hũ", "https://listahu.org/api/v1/lista/?added_from=2025-01-01",
             "https://creativecommons.org/licenses/by-nc-sa/4.0/", "CC BY-NC-SA 4.0",
             R.string.spam_list_covers_paraguay, null, "595",

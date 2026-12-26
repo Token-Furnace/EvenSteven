@@ -6,9 +6,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.data.TextsChoice
 import org.evensteven.phone.spamlist.AddOutcome
 import org.evensteven.phone.spamlist.PendingAdd
 import org.evensteven.phone.spamlist.SpamListOffer
@@ -58,6 +60,10 @@ internal fun pendingAddFromStore(p: PendingAdd?): SeamPendingAdd? = p?.let {
     SeamPendingAdd(it.offer.name, it.validCount, it.rejectedCount, it.duplicateCount, ref = it)
 }
 
+/** Pure text-control parser: enum name -> TextsChoice; unknown/malformed falls back to OFF. */
+internal fun seamTextsChoice(name: String?): TextsChoice =
+    TextsChoice.entries.firstOrNull { it.name == name } ?: TextsChoice.OFF
+
 /**
  * App-side impl of the spam-lists seam (#20 slice 6): flows mirror the store's
  * rows field-by-field; ops delegate to EvenStevenApp.instance.spamLists with
@@ -66,12 +72,27 @@ internal fun pendingAddFromStore(p: PendingAdd?): SeamPendingAdd? = p?.let {
 object AppSeamSpamLists : SpamListsSeam {
 
     private val store get() = EvenStevenApp.instance.spamLists
+    private val settings get() = EvenStevenApp.instance.settingsRepository
 
     private val seamScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override val lists: StateFlow<List<SeamSpamListRow>> by lazy {
-        store.lists.map { rows -> rows.map(::mirrorSpamListRow) }
-            .stateIn(seamScope, SharingStarted.Eagerly, store.lists.value.map(::mirrorSpamListRow))
+        combine(store.lists, settings.textsSignal) { rows, _ ->
+            rows.map { row ->
+                mirrorSpamListRow(row).copy(textsChoice = settings.effectiveTextsChoice(row.id).name)
+            }
+        }.stateIn(
+            seamScope,
+            SharingStarted.Eagerly,
+            store.lists.value.map { row ->
+                mirrorSpamListRow(row).copy(textsChoice = settings.effectiveTextsChoice(row.id).name)
+            },
+        )
+    }
+
+    override val allLineDefaultTextsChoice: StateFlow<String> by lazy {
+        settings.textsSignal.map { settings.allLineDefaultTextsChoice().name }
+            .stateIn(seamScope, SharingStarted.Eagerly, settings.allLineDefaultTextsChoice().name)
     }
 
     override val pendingAdd: StateFlow<SeamPendingAdd?> by lazy {
@@ -108,6 +129,12 @@ object AppSeamSpamLists : SpamListsSeam {
     override fun dismissPendingAdd() = store.dismissPendingAdd()
 
     override fun setBlock(id: String, block: Boolean) = store.setBlock(id, block)
+
+    override fun setTextsChoice(id: String, choice: String) =
+        settings.setTextsChoice(id, seamTextsChoice(choice))
+
+    override fun setAllLineDefaultTextsChoice(choice: String) =
+        settings.setAllLineDefaultTextsChoice(seamTextsChoice(choice))
 
     override fun refresh(id: String, userAsked: Boolean) = store.refresh(id, userAsked)
 
