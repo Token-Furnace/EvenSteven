@@ -10,7 +10,7 @@ import java.nio.charset.Charset
 internal object MmsWire {
     class Part(val type: String, val name: String?, val text: String?, val data: ByteArray)
     class Notice(val transactionId: String, val location: String, val from: String?)
-    class Received(val transactionId: String?, val from: String?, val to: List<String>, val cc: List<String>, val parts: List<Part>, val messageId: String? = null)
+    class Received(val transactionId: String?, val from: String?, val to: List<String>, val cc: List<String>, val parts: List<Part>, val messageId: String? = null, val retrieveStatus: Int? = null)
     /** Safe to log: position and header code, never content. */
     class Bad(val at: Int, val code: Int) : Exception("at=$at code=$code")
 
@@ -140,7 +140,7 @@ internal object MmsWire {
     }
     private fun charset(c: Int): Charset = when (c) { 4 -> Charsets.ISO_8859_1; 1000 -> Charsets.UTF_16BE; 1015 -> Charsets.UTF_16; else -> Charsets.UTF_8 }
 
-    private class Head { var tid: String? = null; var messageId: String? = null; var loc: String? = null; var from: String? = null; val to = mutableListOf<String>(); val cc = mutableListOf<String>() }
+    private class Head { var tid: String? = null; var messageId: String? = null; var loc: String? = null; var from: String? = null; var retrieveStatus: Int? = null; var responseStatus: Int? = null; val to = mutableListOf<String>(); val cc = mutableListOf<String>() }
     private fun head(i: In, type: Int): Head {
         val h = Head(); if (i.byte() != 0x8C) throw Bad(0, 0x8C); i.byte().let { if (it != type) throw Bad(1, it) }
         while (i.more()) {
@@ -151,6 +151,8 @@ internal object MmsWire {
                 0x84 -> return h.also { i.p = at + 1 }
                 0x98 -> h.tid = i.text(); 0x8B -> h.messageId = i.text(); 0x83 -> h.loc = i.text()
                 0x89 -> h.from = i.from(); 0x97 -> h.to += i.address(); 0x82 -> h.cc += i.address()
+                0x99 -> h.retrieveStatus = i.byte() // X-Mms-Retrieve-Status (octet)
+                0x92 -> h.responseStatus = i.byte() // X-Mms-Response-Status (OK=0x80); fallback when 0x99 is absent
                 else -> i.skip()
             } } catch (e: Bad) { throw Bad(at, f) }
         }
@@ -159,6 +161,13 @@ internal object MmsWire {
     fun notice(d: ByteArray): Notice { val h = head(In(d), 0x82); return Notice(h.tid ?: throw Bad(0, 0x98), h.loc ?: throw Bad(0, 0x83), h.from) }
     fun received(d: ByteArray): Received {
         val i = In(d); val h = head(i, 0x84)
+        // Compute effective status: 0x99 wins, else 0x92, else null.
+        // A carrier error response (X-Mms-Retrieve-Status != Ok) may omit a valid body.
+        // Parse status-bearing header first; skip body parsing when it is a failure.
+        val effectiveStatus = if (h.retrieveStatus != null) h.retrieveStatus else if (h.responseStatus != null) h.responseStatus else null
+        if (isRetrieveFailure(effectiveStatus)) {
+            return Received(h.tid, h.from, h.to, h.cc, emptyList(), h.messageId?.takeIf(String::isNotBlank), effectiveStatus)
+        }
         if (i.peek() < 32) i.take(i.length()) else i.media()
         val n = i.uintvar(); if (n > 60) throw Bad(i.p, n)
         val parts = List(n) {
@@ -171,8 +180,22 @@ internal object MmsWire {
             val data = i.take(dl)
             Part(type, name, if (type == "text/plain") String(data, charset(cs)) else null, data)
         }
-        return Received(h.tid, h.from, h.to, h.cc, parts, h.messageId?.takeIf(String::isNotBlank))
+        return Received(h.tid, h.from, h.to, h.cc, parts, h.messageId?.takeIf(String::isNotBlank), effectiveStatus)
     }
+
+    /**
+     * X-Mms-Retrieve-Status (OMA-TS-MMS_ENC / WAP-209 MMS Encapsulation, M-Retrieve.conf header 0x99).
+     * 0x80 = Ok. Transient failures 0xC0..0xDF are retryable; permanent failures 0xE0..0xFF
+     * (and any other non-Ok value, including obsolete 0x81..0xBF) are treated as permanent
+     * to avoid endless retries on unknown carrier codes.
+     * Convention (AOSP PduHeaders / OMA WAP-209): Ok=0x80; transient 0xC0..0xDF
+     * (Error-transient-failure=0xC0, message-not-found=0xC1, network-problem=0xC2);
+     * permanent 0xE0..0xFF (failure=0xE0, service-denied=0xE1, message-not-found=0xE2,
+     * content-unsupported=0xE3, ...).
+     */
+    const val RETRIEVE_STATUS_OK = 0x80
+    fun isRetrieveFailure(status: Int?): Boolean = status != null && status != RETRIEVE_STATUS_OK
+    fun isTransientRetrieveFailure(status: Int?): Boolean = status != null && status in 0xC0..0xDF
     /** Response status of M-Send.conf: 0x80 is accepted. -1 when absent. */
     fun sendStatus(d: ByteArray?): Int { if (d == null) return -1; val i = In(d); return try { i.byte(); i.byte(); while (i.more()) { val f = i.byte(); if (f == 0x92) return i.byte(); i.skip() }; -1 } catch (e: Bad) { -2 } }
 
