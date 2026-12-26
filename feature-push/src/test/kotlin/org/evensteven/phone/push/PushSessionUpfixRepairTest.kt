@@ -116,7 +116,9 @@ class PushSessionUpfixRepairTest {
         assertFalse("generic wake must not retire A", h.unifiedPush.unregisters.any { it.first == "A" })
 
         // fresh inbound message through current distributor B completes the switch
-        session.handleUnifiedPushMessage(PushSession.MESSAGE_WAKE)
+        // (production-shaped attribution: the receiver threads the distributor's
+        // broadcast token; residual (a) keeps the old route on unattributed wakes)
+        session.handleUnifiedPushMessage(PushSession.MESSAGE_WAKE, tokenB)
         h.scheduler.runAll()
         assertTrue("fresh inbound through B retires A", h.unifiedPush.unregisters.any { it.first == "A" })
     }

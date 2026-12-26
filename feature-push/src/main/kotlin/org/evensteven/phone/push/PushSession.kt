@@ -54,6 +54,10 @@ class PushSession(
     private var switchRestored = false
     private var switchReDelivered = false
     private var switchLateReArmed = false
+    // Residual (c): the endpoint last landed through a legacy adopt-once token
+    // echo; a later adopted-legacy echo moving the live endpoint away from it
+    // is an old distributor's stale echo (stale-endpoint-overwrite guard).
+    private var adoptedLegacyEndpoint: String? = null
     // Leaving-UnifiedPush bookkeeping (fault F3 fix): unregister the current
     // distributor once per leave-cycle; reset when entering UnifiedPush again.
     private var upLeaveUnregistered = false
@@ -395,18 +399,25 @@ class PushSession(
         if (settings.pushDistributorPackage != capturedDistributor) return
         // Fault H5 fix: a legacy adopt-once token collision makes an old
         // distributor's stale NEW_ENDPOINT echo indistinguishable by token
-        // alone; when it would move the live endpoint of a matched-armed
-        // switch elsewhere ignore it (the current distributor re-registers and
-        // re-delivers).
-        val matchedArmed =
-            switchEndpointReceived && switchTarget == capturedDistributor && switchEpoch == switchArmEpoch
-        if (
+        // alone; when it would move the live endpoint elsewhere ignore it (the
+        // current distributor re-registers and re-delivers). Residual (c): the
+        // guard must hold OUTSIDE a matched-armed switch too - an unarmed stale
+        // echo must never clobber the live endpoint (stale-endpoint-overwrite).
+        // The current distributor's own first registration echo must still land
+        // (adoptedLegacyEndpoint == null), and re-deliveries equal to its last
+        // landed echo stay allowed; anything else moving the live endpoint away
+        // is a stale echo until the token is re-minted distinct.
+        val adoptedLegacyEcho =
             capturedDistributor.isNotBlank() &&
-            matchedArmed &&
-            settings.tokenAdoptedFromLegacy(capturedDistributor, token) &&
+                settings.tokenAdoptedFromLegacy(capturedDistributor, token)
+        if (
+            adoptedLegacyEcho &&
             settings.pushUnifiedEndpoint.isNotBlank() &&
-            endpoint != settings.pushUnifiedEndpoint
+            endpoint != settings.pushUnifiedEndpoint &&
+            adoptedLegacyEndpoint != null &&
+            endpoint != adoptedLegacyEndpoint
         ) return
+        if (adoptedLegacyEcho && endpoint.isNotBlank()) adoptedLegacyEndpoint = endpoint
         val changed = settings.pushUnifiedEndpoint != endpoint
         settings.setPushUnifiedEndpoint(endpoint)
         // Fault F2 fix: store the endpoint under the current distributor's entry;
@@ -624,13 +635,27 @@ class PushSession(
             val current = settings.pushDistributorPackage
             if (current.isBlank()) return false
             val expected = settings.getOrCreateToken(current)
-            return messageToken == expected
+            if (messageToken != expected) return false
+            // Residual (b): legacy adopt-once token collision - the token was
+            // adopted from the pre-migration single token that old registrations
+            // share, so an old distributor's stale MESSAGE carrying it is
+            // indistinguishable from the current distributor's own delivery.
+            // Never let a colliding legacy token complete the proof: the old
+            // route is kept, and distinctness (re-mint/re-register) restores
+            // valid current proof through the recovery paths.
+            if (settings.tokenAdoptedFromLegacy(current, messageToken)) return false
+            return true
         }
         if (settings.pushWebPushEncrypted) return true
         if (switchRestored) return true
         if (switchReDelivered) return true
         if (switchLateReArmed) return true
-        if (pendingRetireDistributors.any { settings.getPushUnifiedEndpoint(it).isNotBlank() }) return true
+        // Residual (a): a missing/blank-token wake is ambiguous evidence - the
+        // sender is unknowable (it may have ridden the old distributor's still-
+        // live route). Retain the old route: only the trusted windows above
+        // (freshly established through the current distributor itself) proof an
+        // unattributed wake; a live old-distributor endpoint entry alone never
+        // retires the old route prematurely.
         return false
     }
 

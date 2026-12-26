@@ -119,8 +119,9 @@ class PushSessionUpfixF1NewApiTest {
         assertFalse("endpoint alone must not retire old yet (proof missing)", unregistered("A"))
 
         // proof: fresh inbound message through distributor B (PR #906 R-A: a
-        // generic local wake never completes the switch proof)
-        session.handleUnifiedPushMessage(PushSession.MESSAGE_WAKE)
+        // generic local wake never completes the switch proof); production-shaped
+        // attribution (residual (a): unattributed wakes retain the old route)
+        session.handleUnifiedPushMessage(PushSession.MESSAGE_WAKE, tokenB)
         scheduler.runAll()
         assertTrue("proof wake dispatched", callbacks.serviceStarts >= 1)
 

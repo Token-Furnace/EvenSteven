@@ -134,8 +134,10 @@ class PushSessionUpfixF1Test {
             unregistered("A"),
         )
 
-        // proof: fresh inbound message through distributor B (PR #906 R-A)
-        session.handleUnifiedPushMessage(PushSession.MESSAGE_WAKE)
+        // proof: fresh inbound message through distributor B (PR #906 R-A);
+        // production-shaped attribution (residual (a): unattributed wakes retain
+        // the old route on ambiguous evidence)
+        session.handleUnifiedPushMessage(PushSession.MESSAGE_WAKE, tokenB)
         scheduler.runAll()
         assertTrue("proof wake dispatched", callbacks.serviceStarts >= 1)
 
