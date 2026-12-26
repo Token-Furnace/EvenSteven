@@ -213,7 +213,6 @@
     <string name="show_password">הצג סיסמה</string>
     <string name="hide_password">הסתר סיסמה</string>
     <string name="refresh_button">רענן</string>
-    <string name="contacts_recents_section_title">אנשי קשר ואחרונים</string>
     <string name="group_repeat_calls_title">קיבוץ שיחות חוזרות</string>
     <string name="group_repeat_calls_subtitle">הצגת שיחות חוזרות מאותו מספר כשורה אחת עם מונה</string>
     <string name="recents_grouped_calls_title">שיחות בקבוצה זו</string>
@@ -493,6 +492,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">שיחות נכנסות אינן יכולות להשתמש במסך מלא</string>
     <string name="fsi_explainer_subtitle">אפשרו לשיחות נכנסות להשתמש במסך מלא כדי שמסך השיחה יוכל להופיע מעל מסך הנעילה. בלי אישור זה, ענו מההתראה.</string>
+    <string name="notifications_denied_title">ההתראות כבויות</string>
+    <string name="notifications_denied_subtitle">שיחות נכנסות עלולות שלא להופיע. הפעל התראות.</string>
     <string name="sip_log_copy">העתק יומן</string>
     <string name="sip_log_copied">יומן SIP הועתק</string>
     <plurals name="notif_connecting">
@@ -1078,4 +1079,13 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
 </resources>

@@ -91,6 +91,14 @@ Follow-up slices (in dependency order): ~~de-resource the shared `labelRes` exte
 All verified merged via `gh api repos/Token-Furnace/EvenSteven/pulls/N` at
 extraction time (state=closed merged=true).
 
+### Slice PRs landed under #20 (all merged)
+
+- #888 refactor(ui): #20 split reusable main-screen presentation state/events/nav into :ui module (2026-12-22)
+- #892 refactor(#20 slice2): de-resource labelRes extensions to home-module labelKey + app resolvers (2026-12-22)
+- #1090 refactor(#20 slice4): EvenStevenEvents emission behind EvenStevenEventSinkSeam (2026-12-24)
+- #1243 refactor(#20 slice5): move InCallEventSites/InCallTags into :ui incall home (2026-12-24)
+- #1252 refactor(#20 slice6): settings-family screens behind EvenStevenApp provider seams (2026-12-25)
+
 ## User data / upgrade path
 
 No resource, `applicationId`, signing, storage-key, schema or preference change

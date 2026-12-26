@@ -211,7 +211,6 @@
     <string name="show_password">پارولنى كۆرسىتىش</string>
     <string name="hide_password">پارولنى يوشۇرۇش</string>
     <string name="refresh_button">يېڭىلاش</string>
-    <string name="contacts_recents_section_title">ئالاقىلىشىش ۋە يېقىنقىلار</string>
     <string name="group_repeat_calls_title">تەكرار چاقىرىقلارنى گۇرۇپپىلاش</string>
     <string name="group_repeat_calls_subtitle">ئوخشاش نومۇردىن كەلگەن تەكرار چاقىرىقلارنى سان بىلەن بىر قۇرۇپتا كۆرسىتىش</string>
     <string name="recents_grouped_calls_title">بۇ گۇرۇپپىدىكى چاقىرىقلار</string>
@@ -482,6 +481,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">كەلگەن تېلېفونلار تولۇق ئېكراننى ئىشلىتەلمەيدۇ</string>
     <string name="fsi_explainer_subtitle">تېلېفون ئېكرانى قۇلۇپلاش ئېكرانىنىڭ ئۈستىدە كۆرۈنۈشى ئۈچۈن كەلگەن تېلېفونلارنىڭ تولۇق ئېكران ئىشلىتىشىگە رۇخسەت قىلىڭ. رۇخسەت بولمىسا ئۇقتۇرۇشتىن جاۋاب بېرىڭ.</string>
+    <string name="notifications_denied_title">ئۇقتۇرۇشلار ئېتىلگەن</string>
+    <string name="notifications_denied_subtitle">كىرىش قوڭغۇراقلىرى كۆرۈنمەسلىكى مۇمكىن. ئۇقتۇرۇشلارنى ئېچىڭ.</string>
     <string name="sip_log_copy">خاتىرىنى كۆچۈرۈش</string>
     <string name="sip_log_copied">SIP خاتىرىسى كۆچۈرۈلدى</string>
     <plurals name="notif_connecting">
@@ -1057,4 +1058,13 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
 </resources>

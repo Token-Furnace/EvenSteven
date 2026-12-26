@@ -331,6 +331,7 @@ private fun RecentRowItem(
     val reasonMain = failureLines?.main
     val reasonCode = failureLines?.small
     val rowTitle = rec.remoteName.ifBlank { rec.remoteNumber }
+        .ifBlank { stringResource(R.string.history_unknown) }
     val countSuffix = recentTimeCountSuffix(count)
     val rowTitleText = rowTitle + countSuffix
     val numberBeneath = recentNumberBeneathName(rec)
