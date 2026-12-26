@@ -2531,7 +2531,8 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
         chain.telecomReason?.contains("io error", ignoreCase = true) == true ||
         chain.telecomReason?.contains("i/o error", ignoreCase = true) == true
     val rangRinging = chain.lastProvisionalCodes?.contains(180) == true ||
-        chain.lastProvisionalCodes?.contains(183) == true
+        chain.lastProvisionalCodes?.contains(183) == true ||
+        chain.farSideRang == true
     val returnedNoAnswerCode = rangRinging && chain.neverConnected &&
         (chain.sipStatus == 480 || chain.sipStatus == 408)
     val androidEndedNoAnswer = rangRinging && chain.neverConnected &&

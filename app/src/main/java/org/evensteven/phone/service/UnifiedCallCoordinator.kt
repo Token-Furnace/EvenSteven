@@ -5437,9 +5437,10 @@ class UnifiedCallCoordinator(
         locallyEnded: Boolean,
         mediaLostEnd: Boolean,
     ) {
-        val tracking = sipProvisional.remove(callKey)
+        val tracking = sipProvisional[callKey]
         if (!gate) return
         if (!SipCallTransitions.isProvisionalOnlyEnd(info, reason, locallyEnded, mediaLostEnd)) return
+        sipProvisional.remove(callKey)
         val codes = tracking?.provisionalCodes?.toList() ?: emptyList()
         val inviteStart = tracking?.inviteStartAtMs ?: 0L
         val endedElapsed = SystemClock.elapsedRealtime()
