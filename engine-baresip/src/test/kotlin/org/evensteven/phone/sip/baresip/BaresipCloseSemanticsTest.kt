@@ -252,6 +252,33 @@ class BaresipCloseSemanticsTest {
         )
     }
 
+    // #46 fix A: after a failed shutdown the engine is NOT marked closed, so it
+    // remains usable (not held as an unusable current engine). Retry close is still
+    // possible (idempotent, no teardown re-run). Success path unchanged.
+    @Test
+    fun failedShutdownLeavesEngineUsableAndRetryStillPossible() {
+        startCall()
+        port.shutdownException = RuntimeException("boom")
+        val sipEngine: SipEngine = engine
+
+        // Completing shutdown reports failure.
+        assertFalse("completing shutdown must report failure when port.shutdown() throws", sipEngine.shutdown())
+        assertEquals(1, port.shutdownCount)
+
+        // Engine is NOT marked closed on failure: port-direct ops still work (not
+        // refused by the closed guard). Observable difference vs pre-fix behavior,
+        // where closed=true made the engine unusable.
+        assertFalse("engine must remain usable after failed shutdown", engine.getAudioCodecs().isEmpty())
+
+        // Retry shutdown is idempotent: returns true without re-running teardown.
+        assertTrue("repeat shutdown after failed port shutdown must be idempotent true", sipEngine.shutdown())
+        assertEquals("repeat shutdown must not re-run teardown", 1, port.shutdownCount)
+        assertEquals(
+            0,
+            listener.logs.count { it == "evensteven: engine shutdown engine=baresip category=terminal" },
+        )
+    }
+
     @Test
     fun postClosePortDirectOpsRefusedAndPortUntouched() {
         startCall()

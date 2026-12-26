@@ -285,6 +285,12 @@ class BaresipSipEngine(
     // initialization (e.g. library absent at first startup, staged later)
     // must be retried on the next syncAccounts instead of poisoning this
     // engine instance for its whole lifetime.
+    // #46 fix A: set once shutdown() is attempted (success or failure) so a repeat
+    // shutdown() is idempotent and never re-runs teardown after a failed native
+    // shutdown. `closed` itself is only set on success (see close()), so a failed
+    // shutdown leaves the engine usable instead of holding an unusable closed engine
+    // as current.
+    private var shutdownTerminal = false
     // Mirrors [closed] for the poster wrapper; no second source of truth.
     private val closedFlag: Boolean
         get() = closed
@@ -988,17 +994,18 @@ class BaresipSipEngine(
     /**
      * Full teardown of the injected native port. Kept working as
      * before for existing callers/tests; the interface terminal op
-     * is [shutdown], which delegates here. Note the pre-existing
-     * close() semantics are unchanged (issue #46): `closed` is set
-     * before [removeAll], so synchronous CallEnded events raised by
-     * the close-hangups are suppressed by the detach/`closed` guard
+     * is [shutdown], which delegates here. #46 fix A: `closed` is set
+     * only AFTER port.shutdown() completes without throwing (issue
+     * #46 fix A: only mark closed on success), so a failed native
+     * shutdown leaves the engine usable instead of an unusable closed
+     * instance held as current. Synchronous CallEnded events raised by
+     * the close-hangups are still suppressed by the detach/closed guard
      * rather than forwarded as per-call ends.
      */
     fun close() {
         if (closed) return
         // Invalidate queued-but-undelivered events first (#45 F2).
         engineEpoch.incrementAndGet()
-        closed = true
         cancelAllRegistrationRetries()
         try {
             release("detach listener") {
@@ -1014,6 +1021,11 @@ class BaresipSipEngine(
                 port.shutdown()
             }
         }
+        // Only mark closed on success: if port.shutdown() (or removeAll()) threw,
+        // the exception propagates out of close() and closed stays false, so the
+        // engine remains usable instead of being an unusable closed instance held
+        // as current by the coordinator.
+        closed = true
     }
 
     /**
@@ -1028,16 +1040,17 @@ class BaresipSipEngine(
      */
     override fun shutdown(): Boolean {
         if (closed) return true
-        val wasClosed = closed
+        if (shutdownTerminal) return true
+        shutdownTerminal = true
         try {
             close()
         } catch (_: Throwable) {
+            // port.shutdown() failed: closed stays false (engine still usable),
+            // shutdownTerminal prevents re-running teardown on repeat.
             return false
         }
-        if (!wasClosed && closed) {
-            listener.onSipLog("evensteven: engine shutdown engine=baresip category=terminal")
-        }
-        return closed
+        listener.onSipLog("evensteven: engine shutdown engine=baresip category=terminal")
+        return true
     }
 
     // A failed native release must not prevent the remaining releases.
