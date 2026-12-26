@@ -258,7 +258,14 @@ class VoipConnection(
         sipCallId?.let { EvenStevenApp.instance.callCoordinator.onSipRingSilenced(it) }
     }
 
-    override fun onDisconnect() = withOwner { hangupSipCall(it) }
+    override fun onDisconnect() = withOwner {
+        // #833 R2: a platform/Telecom-caused disconnect with no app-initiated
+        // local end pending is platform-origin; tag it so the silent no-final
+        // timeout class is not suppressed by the LOCAL locallyEnded/mediaLost
+        // gates. An app hangup already has a LOCAL pending and stays silent.
+        val platformEnd = !hasPendingEnd(it)
+        hangupSipCall(it, platformEnd = platformEnd)
+    }
 
     override fun onHold() = withOwner { setSipHold(it, true, this@VoipConnection) }
 
