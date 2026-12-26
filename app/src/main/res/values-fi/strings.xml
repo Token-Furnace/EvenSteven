@@ -466,6 +466,8 @@
     <string name="sip_log_toggle">Tallenna loki</string>
     <string name="sip_log_clear">Tyhjennä</string>
     <string name="call_stats_title">Puhelutilastot</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">Odotetaan RTP-mediavirtaa&#8230;</string>
     <string name="call_stats_peer">Vastapää</string>
     <string name="call_stats_audio">Ääni</string>

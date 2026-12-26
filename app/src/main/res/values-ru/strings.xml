@@ -497,6 +497,8 @@
     <string name="sip_log_toggle">Запись логов</string>
     <string name="sip_log_clear">Очистить</string>
     <string name="call_stats_title">Статистика звонка</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">Ожидание RTP медиапотока&#8230;</string>
     <string name="call_stats_peer">Собеседник</string>
     <string name="call_stats_audio">Аудио</string>

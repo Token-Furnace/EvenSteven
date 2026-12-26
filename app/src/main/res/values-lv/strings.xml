@@ -475,6 +475,8 @@
     <string name="sip_log_toggle">Ierakstīt žurnālu</string>
     <string name="sip_log_clear">Notīrīt</string>
     <string name="call_stats_title">Zvana statistika</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">Gaida RTP multivides straumi&#8230;</string>
     <string name="call_stats_peer">Sarunas biedrs</string>
     <string name="call_stats_audio">Audio</string>

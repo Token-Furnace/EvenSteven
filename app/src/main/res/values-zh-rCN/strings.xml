@@ -457,6 +457,8 @@
     <string name="sip_log_toggle">记录日志</string>
     <string name="sip_log_clear">清空</string>
     <string name="call_stats_title">通话统计</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">正在等待 RTP 媒体流&#8230;</string>
     <string name="call_stats_peer">对端</string>
     <string name="call_stats_audio">音频</string>

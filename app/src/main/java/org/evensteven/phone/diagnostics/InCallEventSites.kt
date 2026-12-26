@@ -117,6 +117,7 @@ object InCallTags {
     const val PARTICIPANT_HANGUP = "incall_participant_hangup"
     const val RECORDING = "incall_recording_button"
     const val CAMERA_PIP = "incall_camera_pip"
+    const val HIDE_SELF_VIEW = "incall_hide_self_view"
 
     const val ROTATE_BUTTON = "incall_rotate_button"
     const val ROTATE_POPUP = "incall_rotate_popup"
@@ -145,7 +146,7 @@ object InCallTags {
         ENCRYPTION_CHIP, STATS, ZRTP_BANNER, ZRTP_VERIFY_ACTION,
         VIDEO_UPGRADE_DECLINE, VIDEO_UPGRADE_ANSWER,
         SECONDARY_BANNER, SECONDARY_SWAP, PARTICIPANT_HANGUP,
-        RECORDING, CAMERA_PIP,
+        RECORDING, CAMERA_PIP, HIDE_SELF_VIEW,
         ROTATE_BUTTON, ROTATE_YES, ROTATE_NO,
         ZRTP_DIALOG_CONFIRM, ZRTP_DIALOG_REJECT, STATS_DIALOG_CLOSE,
         AUDIO_ROUTE_ROW, AUDIO_DIALOG_CLOSE,

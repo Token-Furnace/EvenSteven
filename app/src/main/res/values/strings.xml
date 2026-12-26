@@ -485,6 +485,8 @@
     <string name="sip_log_toggle">Record logs</string>
     <string name="sip_log_clear">Clear</string>
     <string name="call_stats_title">Call statistics</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">Waiting for RTP media stream&#8230;</string>
     <string name="call_stats_peer">Peer</string>
     <string name="call_stats_audio">Audio</string>

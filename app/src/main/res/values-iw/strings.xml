@@ -481,6 +481,8 @@
     <string name="sip_log_toggle">הקלטת יומן</string>
     <string name="sip_log_clear">נקה</string>
     <string name="call_stats_title">סטטיסטיקת שיחה</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">ממתין לזרם מדיה RTP&#8230;</string>
     <string name="call_stats_peer">הצד השני</string>
     <string name="call_stats_audio">שמע</string>

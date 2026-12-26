@@ -466,6 +466,8 @@
     <string name="sip_log_toggle">ثبت گزارش‌ها</string>
     <string name="sip_log_clear">پاک کردن</string>
     <string name="call_stats_title">آمار تماس</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">در انتظار جریان رسانه RTP&#8230;</string>
     <string name="call_stats_peer">طرف مقابل</string>
     <string name="call_stats_audio">صدا</string>

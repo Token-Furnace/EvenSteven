@@ -484,6 +484,8 @@
     <string name="sip_log_toggle">Запис логів</string>
     <string name="sip_log_clear">Очистити</string>
     <string name="call_stats_title">Статистика дзвінка</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">Очікування RTP медіапотоку&#8230;</string>
     <string name="call_stats_peer">Співрозмовник</string>
     <string name="call_stats_audio">Аудіо</string>

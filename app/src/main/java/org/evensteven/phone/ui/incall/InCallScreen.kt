@@ -165,6 +165,7 @@ internal fun PixelInCallScreen(
     onToggleMute: () -> Unit,
     onToggleHold: () -> Unit,
     onToggleVideo: () -> Unit,
+    onToggleSelfView: () -> Unit,
     onRespondVideoUpgrade: (Boolean) -> Unit,
     onSwitchCamera: () -> Unit,
     onBindVideoWindows: (remote: Any?, preview: Any?) -> Unit,
@@ -539,6 +540,7 @@ internal fun PixelInCallScreen(
                     }
                 },
                 onToggleVideo = onToggleVideo,
+                onToggleSelfView = onToggleSelfView,
                 onSwitchCamera = onSwitchCamera,
                 onToggleHold = onToggleHold,
                 onToggleKeypad = onToggleKeypad,

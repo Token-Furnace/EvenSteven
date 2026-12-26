@@ -466,6 +466,8 @@
     <string name="sip_log_toggle">خاتىرە يېزىش</string>
     <string name="sip_log_clear">تازىلاش</string>
     <string name="call_stats_title">تېلېفون سىتاتىستىكىسى</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">RTP مېدىيا ئېقىمىنى كۈتۈۋاتىدۇ&#8230;</string>
     <string name="call_stats_peer">قارشى تەرەپ</string>
     <string name="call_stats_audio">ئۈن</string>

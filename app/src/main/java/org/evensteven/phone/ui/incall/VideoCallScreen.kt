@@ -198,6 +198,17 @@ internal fun VideoCallOverlay(
     onStats: () -> Unit,
     onHangup: () -> Unit,
     /**
+     * Controls whether the own picture (PIP) is visible in the UI.
+     * Hiding it only removes the preview UI; video continues to be sent.
+     * Toggling is done from the More menu.
+     */
+    onToggleSelfView: () -> Unit,
+    /**
+     * Current state of the own picture visibility.
+     * true = visible, false = hidden (only UI removed, video still sent).
+     */
+    selfViewVisible: Boolean = true,
+    /**
      * Rotation offer state (the machine in VideoRotateLogic), independent of
      * [controlsShown]: drawn while its phase is BUTTON or POPUP. Callers that
      * do not run the offer (previews) get the default NONE state.
@@ -244,7 +255,7 @@ internal fun VideoCallOverlay(
             RemoteVideoOff(call, onToggleHold, Modifier.align(Alignment.Center))
         }
 
-        if (call.localVideoEnabled) {
+        if (call.localVideoEnabled && selfViewVisible) {
             val (w, h) = selfViewSizeDp(areaWidth.value, areaHeight.value)
             SelfView(
                 call = call,
@@ -394,6 +405,13 @@ internal fun VideoCallOverlay(
                             MoreRow(Icons.Rounded.PictureInPicture, stringResource(R.string.video_move_self_view), "incall_video_move_self") {
                                 onSelfViewCorner(selfViewCorner.next())
                             }
+                        }
+                        if (call.localVideoEnabled) {
+                            MoreRow(
+                                if (!selfViewVisible) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                                stringResource(if (selfViewVisible) R.string.hide_self_view else R.string.show_self_view),
+                                "incall_video_hide_self"
+                            ) { run(onToggleSelfView) }
                         }
                         if (!call.isOnHold && call.canToggleHold) {
                             MoreRow(Icons.Rounded.Pause, stringResource(R.string.hold), InCallTags.HOLD) { run(onToggleHold) }

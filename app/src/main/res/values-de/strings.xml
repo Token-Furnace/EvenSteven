@@ -466,6 +466,8 @@
     <string name="sip_log_toggle">Protokoll aufzeichnen</string>
     <string name="sip_log_clear">Leeren</string>
     <string name="call_stats_title">Anrufstatistik</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">Warte auf RTP-Medienstrom&#8230;</string>
     <string name="call_stats_peer">Gegenstelle</string>
     <string name="call_stats_audio">Audio</string>

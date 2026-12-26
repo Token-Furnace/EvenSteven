@@ -3054,6 +3054,14 @@ class UnifiedCallCoordinator(
         _sipActiveCall.value?.let { SipForegroundService.showOngoingCallNotification(appContext, it) }
     }
 
+    /** Toggle the own-picture visibility in the UI only; video send path is untouched. */
+    fun toggleSelfView() {
+        val info = _sipActiveCall.value ?: return
+        val nextVisible = !info.selfViewVisible
+        val updated = info.copy(selfViewVisible = nextVisible)
+        _sipActiveCall.value = updated
+    }
+
     fun respondToRemoteVideoUpgrade(accept: Boolean) {
         val info = _sipActiveCall.value ?: return
         // #49/#706/#532: accepting a remote upgrade on an audio-only call would send
