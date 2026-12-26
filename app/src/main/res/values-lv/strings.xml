@@ -34,6 +34,7 @@
     <string name="remove">Noņemt</string>
     <string name="favorites_empty">Pievienojiet biežus numurus vai PBX iekšējos numurus\nātrai zvanīšanai</string>
     <string name="recents_empty">Zvanu vēsture ir tukša</string>
+    <string name="recents_truncated_footer">Tiek rādīti tikai jaunākie %1$s zvani — vecākie zvani joprojām ir saglabāti</string>
     <string name="clear_sip_logs">Notīrīt SIP</string>
     <string name="add_to_favorites">Pievienot izlasei</string>
     <string name="call">Zvanīt</string>
@@ -65,6 +66,8 @@
     <string name="section_sip_accounts">SIP konti</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Caur %1$s</string>
     <string name="emergency_override_hint">Ārkārtas numurs — tiks zvanīts caur mobilo tīklu</string>
@@ -89,6 +92,7 @@
     <string name="in_call_video_no_hardware">Tikai audio - šī tālruņa video aparatūra nav pieejama</string>
     <string name="in_call_video_no_shared_codec">Tikai audio - tālruņiem nav kopīga izmantojama video formāta</string>
     <string name="in_call_connection_lost">Savienojums zaudēts</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameras atļauja noraidīta - video netika sākts</string>
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -103,8 +107,14 @@
     <string name="call_failure_more_info">Plašāka informācija</string>
     <string name="call_failure_network_said">Tīkls ziņoja: %1$s</string>
     <string name="call_failure_android_said">Android ziņoja: %1$s</string>
+    <string name="call_failure_server_said">Serveris ziņoja: %1$s</string>
+    <string name="video_call_not_connected">Videozvans nav savienots</string>
+    <string name="video_call_not_connected_server_said">Videozvans nav savienots. Serveris ziņoja: \"%1$s\"</string>
+    <string name="call_failure_server">Serveris</string>
+    <string name="call_failure_connection">Savienojums</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">Mobilie dati</string>
     <string name="call_again">Zvanīt vēlreiz</string>
-    <string name="route_err_remote_emergency">Ārkārtas zvani ir bloķēti attālinātā vadībā. Zvaniet šajā ierīcē.</string>
     <string name="dialpad_line_offline">%1$s ir bezsaistē</string>
     <string name="dialpad_sim_no_service">%1$s nav pakalpojuma</string>
     <string name="dialpad_sim_airplane">%1$s: ieslēgts lidmašīnas režīms</string>
@@ -137,6 +147,7 @@
     <string name="phase_dialing">Zvana…</string>
     <string name="phase_ringing">Zvans…</string>
     <string name="phase_incoming">Ienākošais zvans</string>
+    <string name="call_waiting">Gaidīšanas zvans</string>
     <string name="phase_connecting">Savienojas…</string>
     <string name="phase_active">Saruna</string>
     <string name="phase_on_hold">Aizturēts</string>
@@ -148,6 +159,7 @@
     <string name="reg_registered">Tiešsaistē</string>
     <string name="reg_error">Kļūda</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Izslēgts</string>
 
@@ -264,6 +276,7 @@
     <string name="sip_video_support_message">Sveiki, %1$s atbalsts, lūdzu, iespējojiet SIP videozvanus manā kontā. Kad tiek piedāvāts video, jūsu serveri atbild ar %2$s. Paldies.</string>
     <string name="sip_video_open_portal">Atveriet atbalsta biļeti %1$s klientu portālā un ielīmējiet šo ziņojumu.</string>
     <string name="ts_embedded_sign_in">Pieslēgties</string>
+    <string name="ts_embedded_ask_new_signin">Pieprasīt jaunu pieslēgšanās adresi</string>
     <string name="ts_embedded_login_explainer">Lai pieteiktos Tailnet, atveriet pārlūku vai kopējiet saiti zemāk. Ierīces resursdatora nosaukums un vadības URL tiek iestatīti konfigurācijā.</string>
     <string name="ts_embedded_copy">Kopēt</string>
     <string name="ts_embedded_configure">Konfigurēt</string>
@@ -363,6 +376,7 @@
     <string name="msg_status_sending">Sūta</string>
     <string name="msg_status_sent">Nosūtīts</string>
     <string name="msg_status_delivered">Piegādāts</string>
+    <string name="msg_status_rejected">Noraidīts</string>
     <string name="msg_status_failed">Neizdevās</string>
     <string name="msg_status_not_confirmed">Nepārbaudīts</string>
     <string name="notif_carrier_reply">Atbildēt</string>
@@ -466,6 +480,9 @@
     <string name="battery_opt_title">Akumulatora optimizācija aktīva</string>
     <string name="battery_opt_subtitle">Izslēdziet EvenSteven optimizāciju uzticamiem ienākošajiem SIP zvaniem</string>
     <string name="battery_opt_action">Iestatījumi</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Ienākošie zvani nevar izmantot pilnekrānu</string>
     <string name="fsi_explainer_subtitle">Atļaujiet ienākošajiem zvaniem pilnekrānu, lai zvana ekrāns varētu parādīties virs bloķēšanas ekrāna. Pretējā gadījumā atbildiet uz zvanu no paziņojuma.</string>
     <string name="sip_log_copy">Kopēt žurnālu</string>
@@ -777,13 +794,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tap to end session</string>
-    <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control</string>
-    <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
-    <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Dublēšana un atjaunošana</string>
     <string name="backup_action_title">Dublēt iestatījumus</string>
@@ -842,10 +852,11 @@
     <string name="captions_title">Tiešraides subtitri</string>
     <string name="captions_subtitle">Sarunas laikā pārvērst SIP zvanus tekstā un saglabāt tekstu kopā ar zvanu</string>
     <string name="captions_consent_title">Vai ieslēgt tiešraides subtitrus?</string>
-    <string name="captions_consent_body">Tas, ko jūs un sarunu biedrs sakāt SIP zvanos, šajā tālrunī tiek pārvērsts tekstā un glabāts kopā ar zvanu, līdz izdzēšat zvanu. Sarunu biedram par to netiek paziņots. Pasakiet viņam un, ja to prasa likums, vispirms pajautājiet atļauju.\n\nTeksts nevienam netiek nosūtīts. Ja ieslēgsiet attālo vadību, savienota pārī ierīce to varēs izlasīt.</string>
+    <string name="captions_consent_body">Tas, ko jūs un sarunu biedrs sakāt SIP zvanos, šajā tālrunī tiek pārvērsts tekstā un glabāts kopā ar zvanu, līdz izdzēšat zvanu. Sarunu biedram par to netiek paziņots. Pasakiet viņam un, ja to prasa likums, vispirms pajautājiet atļauju.\n\nTeksts nevienam netiek nosūtīts.</string>
     <string name="captions_consent_confirm">Ieslēgt</string>
-    <string name="captions_no_engine">Tiešraides subtitru nav: runas dzinējs nav gatavs. Pārbaudiet iestatījumos „Subtitru dzinējs”.</string>
-    <string name="captions_download_size">Vienreizēja %1$d MB lejupielāde no moonshine.ai. Tikai angļu valodā.</string>
+    <string name="captions_no_engine">Tiešraides subtitru nav: runas dzinējs nav gatavs. Pārbaudiet iestatījumos „Tiešraides subtitri”.</string>
+    <string name="captions_in_use_by_held_call">Šajā zvanā subtitru nav, kamēr cits zvans ir aizturēts.</string>
+    <string name="captions_none_this_call">Šajā zvanā subtitru nav.</string>
     <string name="captions_download_progress">Notiek runas modeļa lejupielāde: %1$d%% no %2$d MB</string>
     <string name="captions_download_failed_network">Lejupielāde apstājās: nav savienojuma. Mēģiniet vēlreiz, lai turpinātu no vietas, kur tā apstājās.</string>
     <string name="captions_download_failed_space">Runas modelim nepietiek brīvas vietas krātuvē.</string>
@@ -854,9 +865,12 @@
     <string name="captions_sim_unavailable">Nav pieejams mobilajiem (SIM) zvaniem</string>
     <string name="captions_sim_info_body">Android neļauj tādām lietotnēm kā šī dzirdēt mobilo (SIM) zvanu skaņu. To var tikai tālrunī iebūvēta programmatūra. SIP zvani iet caur šo lietotni, tāpēc tos var pārvērst tekstā.</string>
     <string name="captions_sim_info_description">Kāpēc subtitri nav pieejami: %1$s</string>
-    <string name="captions_engine_title">Subtitru dzinējs</string>
-    <string name="captions_engine_subtitle">Ierīcē strādājošs dzinējs zvanu skaņas pārvēršanai tekstā</string>
-    <string name="captions_engine_auto">Automātiski</string>
+    <string name="captions_unavailable_subtitle">Nav pieejams šajā tālrunī</string>
+    <string name="captions_npu_title">Nepieciešama NPU</string>
+    <string name="captions_npu_body">Tiešraides subtitriem ir nepieciešams tālrunis ar atbalstītu NPU – mikroshēmu, kas radīta runai un mākslīgā intelekta darbam. Šim tālrunim vēl nav tādas, ko EvenSteven atbalsta, tāpēc subtitri paliek izslēgti.</string>
+    <string name="captions_npu_why">Kāpēc subtitri nav pieejami</string>
+    <string name="captions_old_model_title">Vecais runas modelis vairs netiek izmantots.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_unavailable">Šajā būvējumā nav pieejams</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">Kamēr ekrāns ir bloķēts, subtitri ir paslēpti</string>
@@ -876,36 +890,50 @@
     <string name="transcript_this_call">Šis zvans</string>
     <string name="transcript_engine_fallback_line">Dzinējs: %1$s (pieprasītais %2$s nav pieejams)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">ML Kit šajā būvējumā nav pieejams</string>
-    <string name="captions_engine_none_available">Šajā būvējumā nav pieejams neviens subtitru dzinējs</string>
-    <string name="captions_engine_auto_resolved">Automātiski: %1$s</string>
     <string name="captions_engine_download_model">Lejupielādēt modeli</string>
-    <string name="captions_engine_download_needed">Vienreizēja modeļa lejupielāde ierīcē</string>
+    <string name="npu_licence_title">Before you download Nemotron</string>
+    <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
+    <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
+    <string name="npu_licence_indemnity_body">If someone makes a claim against NVIDIA because of how you use Nemotron, or the text it produces, you agree to cover NVIDIA. The licence sets no upper limit.</string>
+    <string name="npu_licence_between_heading">This agreement is between you and NVIDIA</string>
+    <string name="npu_licence_between_body">EvenSteven did not write these terms and cannot change them.</string>
+    <string name="npu_licence_download">Download: %1$d MB from %2$s.</string>
+    <string name="npu_licence_english_only">English only.</string>
+    <string name="npu_licence_read_summary">Read what you agree to</string>
+    <string name="npu_licence_read_full">Read NVIDIA\'s full licence</string>
+    <string name="npu_licence_box_label">I have read this, and I agree to NVIDIA\'s licence, including covering NVIDIA\'s costs.</string>
+    <string name="npu_licence_agree">Agree and download</string>
+    <string name="npu_licence_no_thanks">No thanks</string>
+    <string name="npu_consent_size">One-time download of %1$d MB.</string>
+    <string name="npu_consent_english_only">English only.</string>
+    <string name="npu_summary_title">What you agree to</string>
+    <string name="npu_summary_body" translatable="false">This is a plain summary. NVIDIA\'s full licence is what counts.\n\n1. Who the agreement is with. You accept the NVIDIA Open Model License Agreement (version of 24 October 2025) directly with NVIDIA Corporation. EvenSteven\'s authors are not acting for NVIDIA.\n\n2. You agree to cover NVIDIA. If another person or company makes a claim against NVIDIA that arises out of or relates to your use or sharing of Nemotron, or of the text it produces, you agree to indemnify NVIDIA and hold it harmless. In plain words: you may have to pay NVIDIA\'s legal costs and any money it has to pay out. The licence states no maximum.\n\n3. An example. You publish a transcript with a mistake in it, and the person quoted makes a claim against NVIDIA.\n\n4. No guarantee. NVIDIA provides Nemotron as it is. Transcripts can be wrong. You are responsible for how you use them.\n\n5. Sharing the model. If you pass the model files on, you must include NVIDIA\'s licence and its notice.\n\n6. Where disputes go. The licence names US and Delaware law, and courts in Santa Clara County, California.\n\n7. Changes. NVIDIA can update the licence to meet legal requirements. You then follow the new version or stop using Nemotron. EvenSteven will ask you again when it includes a new version.\n\n8. Stopping. You can remove Nemotron at any time. What you agreed to may still apply to the time you used it.\n\n9. Who can agree. Only agree if you are old enough to make a contract where you live. If the phone belongs to your employer, ask them first.\n\nThe law where you live may limit some of these terms. EvenSteven cannot tell you how they apply to you.</string>
+    <string name="npu_licence_viewer_english" translatable="false">The licence text is English.</string>
+    <string name="npu_settings_title">%1$s (NVIDIA)</string>
+    <string name="npu_settings_installed">Installed, %1$d MB</string>
+    <string name="npu_settings_accepted">You accepted %1$s (version %2$s) on %3$s.</string>
+    <string name="npu_settings_what_you_agreed">What you agreed to</string>
+    <string name="npu_settings_full_licence">NVIDIA\'s full licence</string>
+    <string name="npu_settings_remove">Remove %1$s</string>
+    <string name="npu_remove_title">Remove %1$s?</string>
+    <string name="npu_remove_body">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will use %2$s. What you agreed to may still apply to the time you used %3$s.</string>
+    <string name="npu_remove_body_off">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download another engine. What you agreed to may still apply to the time you used %2$s.</string>
+    <string name="npu_remove_body_open">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download it again.</string>
+    <string name="npu_read_full_licence">Read the full licence</string>
+    <string name="npu_remove_keep">Keep</string>
+    <string name="npu_remove_in_call">Cannot remove the model while a call uses it.</string>
+    <string name="npu_delete_unselected">Delete the unused %1$s speech model</string>
     <string name="transcript_rtf_line">RTF %1$s</string>
     <string name="captions_experimental">Eksperimentāla funkcija, var trūkt vārdu</string>
     <string name="captions_restart">Subtitri atsāksies paši.</string>
     <string name="captions_only_other">Subtitri ir tikai otrai personai</string>
-    <string name="captions_near_later">Jūsu teiktais tiks pierakstīts pēc zvana</string>
     <string name="slow_captions_title">Šis tālrunis pašlaik ir pārāk lēns, lai rādītu tiešraides subtitrus abām pusēm</string>
-    <string name="slow_captions_later">Otra persona uzreiz, mana puse pēc zvana</string>
-    <string name="slow_captions_later_body">Jūsu puse sarunā tiek ierakstīta šajā tālrunī. Ieraksts ir šifrēts un tiek izdzēsts, tiklīdz tas ir pārvērsts tekstā.</string>
     <string name="slow_captions_other">Tikai otra persona</string>
     <string name="slow_captions_other_body">Nekas netiek ierakstīts.</string>
     <string name="slow_captions_off">Bez subtitriem</string>
     <string name="slow_captions_change">To var mainīt iestatījumos.</string>
     <string name="slow_captions_setting_title">Ja šis tālrunis ir pārāk lēns abām pusēm</string>
     <string name="slow_captions_ask">Jautāt man zvana laikā</string>
-    <string name="caption_speed_fast">Šis tālrunis var rādīt subtitrus abām pusēm</string>
-    <string name="caption_speed_slow">Šis tālrunis vienlaikus var rādīt subtitrus tikai vienai pusei</string>
-    <string name="caption_speed_unknown">Subtitru ātrums: vēl nav pārbaudīts</string>
-    <string name="caption_speed_check_again">Pārbaudīt vēlreiz</string>
-    <string name="slow_captions_pending">Zvani, kas gaida pārvēršanu tekstā: %1$d</string>
-    <string name="slow_captions_delete">Dzēst saglabāto audio</string>
-    <string name="slow_captions_delete_title">Vai dzēst saglabāto audio?</string>
-    <string name="slow_captions_delete_body">Jūsu teiktais gaidošajos zvanos netiks pārvērsts tekstā. To nevar atsaukt.</string>
     <string name="transcript_near_pending">Jūsu teiktais vēl tiek pārvērsts tekstā</string>
     <string name="transcript_near_failed">Jūsu teikto neizdevās pārvērst tekstā</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->
@@ -1001,7 +1029,6 @@
     <string name="counterjoin_offer_original">Oriģināls</string>
     <string name="counterjoin_offer_replacement">Aizstājējs</string>
     <string name="counterjoin_show_parts">Rādīt sākotnējās daļas</string>
-    <string name="call_checking_security">Pārbauda drošību…</string>
     <string name="unencrypted_call_title">NEŠIFRĒTS ZVANS</string>
     <string name="unencrypted_call_audio">Šī zvana skaņa nav šifrēta.</string>
     <string name="unencrypted_call_sip_and_audio">SIP nav šifrēts, un šis zvans arī nav.</string>

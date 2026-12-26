@@ -34,6 +34,7 @@
     <string name="remove">حذف</string>
     <string name="favorites_empty">شماره‌های پرتکرار یا داخلی‌های PBX را\nبرای تماس سریع اضافه کنید</string>
     <string name="recents_empty">تاریخچه تماس خالی است</string>
+    <string name="recents_truncated_footer">فقط %1$s تماس جدیدتر نشان داده می‌شود — تماس‌های قدیمی‌تر همچنان ذخیره شده‌اند</string>
     <string name="clear_sip_logs">پاک کردن SIP</string>
     <string name="add_to_favorites">افزودن به موردعلاقه‌ها</string>
     <string name="call">تماس</string>
@@ -65,6 +66,8 @@
     <string name="section_sip_accounts">حساب‌های SIP</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">از طریق %1$s</string>
     <string name="emergency_override_hint">شماره اضطراری — از طریق شبکه موبایل گرفته می‌شود</string>
@@ -89,6 +92,7 @@
     <string name="in_call_video_no_hardware">فقط صدا - سخت‌افزار ویدیوی این تلفن در دسترس نیست</string>
     <string name="in_call_video_no_shared_codec">فقط صدا - دو تلفن قالب ویدیوی مشترک قابل استفاده‌ای ندارند</string>
     <string name="in_call_connection_lost">اتصال قطع شد</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">دسترسی دوربین رد شد - ویدیو شروع نشد</string>
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -103,8 +107,14 @@
     <string name="call_failure_more_info">اطلاعات بیشتر</string>
     <string name="call_failure_network_said">پاسخ شبکه: %1$s</string>
     <string name="call_failure_android_said">پاسخ Android: %1$s</string>
+    <string name="call_failure_server_said">پاسخ سرور: %1$s</string>
+    <string name="video_call_not_connected">تماس ویدیویی برقرار نشد</string>
+    <string name="video_call_not_connected_server_said">تماس ویدیویی برقرار نشد. پاسخ سرور: \"%1$s\"</string>
+    <string name="call_failure_server">سرور</string>
+    <string name="call_failure_connection">اتصال</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">داده تلفن همراه</string>
     <string name="call_again">تماس دوباره</string>
-    <string name="route_err_remote_emergency">تماس‌های اضطراری از طریق کنترل از راه دور مسدود هستند. با این دستگاه تماس بگیرید.</string>
     <string name="dialpad_line_offline">%1$s آفلاین است</string>
     <string name="dialpad_sim_no_service">%1$s سرویس ندارد</string>
     <string name="dialpad_sim_airplane">%1$s: حالت هواپیما روشن است</string>
@@ -136,6 +146,7 @@
     <string name="phase_dialing">در حال شماره‌گیری…</string>
     <string name="phase_ringing">در حال زنگ خوردن…</string>
     <string name="phase_incoming">تماس ورودی</string>
+    <string name="call_waiting">تماس در انتظار</string>
     <string name="phase_connecting">در حال اتصال…</string>
     <string name="phase_active">در حال مکالمه</string>
     <string name="phase_on_hold">در انتظار</string>
@@ -147,6 +158,7 @@
     <string name="reg_registered">آنلاین</string>
     <string name="reg_error">خطا</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">غیرفعال</string>
 
@@ -260,6 +272,7 @@
     <string name="sip_video_support_message">سلام پشتیبانی %1$s، لطفاً تماس ویدیویی SIP را در حساب من فعال کنید. هنگام پیشنهاد ویدیو، سرورهای شما %2$s پاسخ می‌دهند. متشکرم.</string>
     <string name="sip_video_open_portal">در پورتال مشتریان %1$s یک تیکت پشتیبانی باز کنید و این پیام را بچسبانید.</string>
     <string name="ts_embedded_sign_in">ورود</string>
+    <string name="ts_embedded_ask_new_signin">درخواست آدرس ورود جدید</string>
     <string name="ts_embedded_login_explainer">برای ورود به Tailnet خود، مرورگر را باز کنید یا پیوند زیر را کپی کنید. نام میزبان دستگاه و URL کنترل در تنظیمات تعیین می‌شوند.</string>
     <string name="ts_embedded_copy">کپی</string>
     <string name="ts_embedded_configure">پیکربندی</string>
@@ -358,6 +371,7 @@
     <string name="msg_status_sending">در حال ارسال</string>
     <string name="msg_status_sent">ارسال شد</string>
     <string name="msg_status_delivered">تحویل داده شد</string>
+    <string name="msg_status_rejected">رد شده</string>
     <string name="msg_status_failed">ناموفق</string>
     <string name="msg_status_not_confirmed">تأییدنشده</string>
     <string name="notif_carrier_reply">پاسخ</string>
@@ -459,6 +473,9 @@
     <string name="battery_opt_title">بهینه‌سازی باتری فعال است</string>
     <string name="battery_opt_subtitle">EvenSteven را از بهینه‌سازی باتری مستثنی کنید تا تماس‌های ورودی SIP پایدار بمانند</string>
     <string name="battery_opt_action">تنظیمات</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">تماس‌های ورودی نمی‌توانند از تمام صفحه استفاده کنند</string>
     <string name="fsi_explainer_subtitle">به تماس‌های ورودی اجازه دهید از تمام صفحه استفاده کنند تا صفحه تماس روی صفحه قفل ظاهر شود. در غیر این صورت از اعلان پاسخ دهید.</string>
     <string name="sip_log_copy">کپی گزارش</string>
@@ -773,13 +790,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">کنترل از طریق %1$s</string>
-    <string name="remote_control_banner_tap_to_end">برای پایان جلسه ضربه بزنید</string>
-    <string name="remote_control_banner_cd">کنترل از راه دور فعال است. برای پایان جلسه ضربه بزنید.</string>
-    <string name="remote_control_settings_title">کنترل از راه دور</string>
-    <string name="remote_control_settings_subtitle">وقتی روشن است، یک کنترل‌کننده جفت‌شده می‌تواند این برنامه را بخواند و کنترل کند. جلسات پس از ۵ دقیقه بی‌کاری منقضی می‌شوند. خاموش کردن آن به هر جلسه فعال پایان می‌دهد.</string>
-    <string name="remote_control_paired_keys">کلیدهای کنترل‌کننده جفت‌شده: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">پشتیبان‌گیری و بازیابی</string>
     <string name="backup_action_title">پشتیبان‌گیری از تنظیمات</string>
@@ -838,10 +848,11 @@
     <string name="captions_title">زیرنویس زنده</string>
     <string name="captions_subtitle">تماس‌های SIP را هنگام صحبت به متن تبدیل کنید و متن را همراه تماس نگه دارید</string>
     <string name="captions_consent_title">زیرنویس زنده روشن شود؟</string>
-    <string name="captions_consent_body">آنچه شما و طرف مقابل در تماس‌های SIP می‌گویید، روی همین تلفن به متن تبدیل می‌شود و تا وقتی تماس را حذف کنید همراه آن نگه داشته می‌شود. به طرف مقابل اطلاع داده نمی‌شود. خودتان به او بگویید و هر جا قانون لازم می‌داند، اول اجازه بگیرید.\n\nمتن برای هیچ‌کس فرستاده نمی‌شود. اگر کنترل از راه دور را روشن کنید، دستگاه جفت‌شده می‌تواند آن را بخواند.</string>
+    <string name="captions_consent_body">آنچه شما و طرف مقابل در تماس‌های SIP می‌گویید، روی همین تلفن به متن تبدیل می‌شود و تا وقتی تماس را حذف کنید همراه آن نگه داشته می‌شود. به طرف مقابل اطلاع داده نمی‌شود. خودتان به او بگویید و هر جا قانون لازم می‌داند، اول اجازه بگیرید.\n\nمتن برای هیچ‌کس فرستاده نمی‌شود.</string>
     <string name="captions_consent_confirm">روشن کردن</string>
-    <string name="captions_no_engine">زیرنویس زنده در دسترس نیست: موتور گفتار آماده نیست. «موتور زیرنویس» را در تنظیمات بررسی کنید.</string>
-    <string name="captions_download_size">بارگیری یک‌باره %1$d MB از moonshine.ai. فقط انگلیسی.</string>
+    <string name="captions_no_engine">زیرنویس زنده در دسترس نیست: موتور گفتار آماده نیست. «زیرنویس زنده» را در تنظیمات بررسی کنید.</string>
+    <string name="captions_in_use_by_held_call">این تماس زیرنویس ندارد، در حالی که تماس دیگری در انتظار است.</string>
+    <string name="captions_none_this_call">این تماس زیرنویس ندارد.</string>
     <string name="captions_download_progress">در حال بارگیری مدل گفتار: %1$d%% از %2$d MB</string>
     <string name="captions_download_failed_network">بارگیری متوقف شد: اتصال برقرار نیست. دوباره تلاش کنید تا از همان جایی که متوقف شد ادامه یابد.</string>
     <string name="captions_download_failed_space">فضای خالی کافی برای مدل گفتار وجود ندارد.</string>
@@ -850,9 +861,12 @@
     <string name="captions_sim_unavailable">برای تماس‌های همراه (SIM) در دسترس نیست</string>
     <string name="captions_sim_info_body">Android به برنامه‌هایی مانند این اجازه نمی‌دهد صدای تماس‌های همراه (SIM) را بشنوند. فقط نرم‌افزاری که در خود تلفن تعبیه شده است می‌تواند. تماس‌های SIP از داخل این برنامه عبور می‌کنند، بنابراین می‌توان آن‌ها را به متن تبدیل کرد.</string>
     <string name="captions_sim_info_description">چرا زیرنویس برای %1$s در دسترس نیست</string>
-    <string name="captions_engine_title">موتور زیرنویس</string>
-    <string name="captions_engine_subtitle">موتور روی دستگاه برای تبدیل صدای تماس به متن</string>
-    <string name="captions_engine_auto">خودکار</string>
+    <string name="captions_unavailable_subtitle">در این گوشی دردسترس نیست</string>
+    <string name="captions_npu_title">NPU لازم است</string>
+    <string name="captions_npu_body">زیرنویس‌های زنده به گوشی با NPU پشتیبانی‌شده نیاز دارند، تراشه‌ای ساخته‌شده برای گفتار و کار هوش مصنوعی. این گوشی هنوز تراشه‌ای ندارد که EvenSteven از آن پشتیبانی کند، پس زیرنویس‌ها خاموش می‌مانند.</string>
+    <string name="captions_npu_why">چرا زیرنویس‌ها دردسترس نیستند</string>
+    <string name="captions_old_model_title">مدل گفتار قدیمی دیگر استفاده نمی‌شود.</string>
+    <string name="captions_old_model_size">%1$d مگابایت</string>
     <string name="captions_engine_unavailable">در این نسخه در دسترس نیست</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">زیرنویس‌ها هنگام قفل بودن صفحه پنهان‌اند</string>
@@ -872,36 +886,50 @@
     <string name="transcript_this_call">این تماس</string>
     <string name="transcript_engine_fallback_line">موتور: %1$s (%2$s درخواست‌شده در دسترس نیست)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">ML Kit در این نسخه در دسترس نیست</string>
-    <string name="captions_engine_none_available">هیچ موتور زیرنویسی در این نسخه در دسترس نیست</string>
-    <string name="captions_engine_auto_resolved">خودکار: %1$s</string>
     <string name="captions_engine_download_model">بارگیری مدل</string>
-    <string name="captions_engine_download_needed">بارگیری یک‌باره مدل روی دستگاه</string>
+    <string name="npu_licence_title">Before you download Nemotron</string>
+    <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
+    <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
+    <string name="npu_licence_indemnity_body">If someone makes a claim against NVIDIA because of how you use Nemotron, or the text it produces, you agree to cover NVIDIA. The licence sets no upper limit.</string>
+    <string name="npu_licence_between_heading">This agreement is between you and NVIDIA</string>
+    <string name="npu_licence_between_body">EvenSteven did not write these terms and cannot change them.</string>
+    <string name="npu_licence_download">Download: %1$d MB from %2$s.</string>
+    <string name="npu_licence_english_only">English only.</string>
+    <string name="npu_licence_read_summary">Read what you agree to</string>
+    <string name="npu_licence_read_full">Read NVIDIA\'s full licence</string>
+    <string name="npu_licence_box_label">I have read this, and I agree to NVIDIA\'s licence, including covering NVIDIA\'s costs.</string>
+    <string name="npu_licence_agree">Agree and download</string>
+    <string name="npu_licence_no_thanks">No thanks</string>
+    <string name="npu_consent_size">One-time download of %1$d MB.</string>
+    <string name="npu_consent_english_only">English only.</string>
+    <string name="npu_summary_title">What you agree to</string>
+    <string name="npu_summary_body" translatable="false">This is a plain summary. NVIDIA\'s full licence is what counts.\n\n1. Who the agreement is with. You accept the NVIDIA Open Model License Agreement (version of 24 October 2025) directly with NVIDIA Corporation. EvenSteven\'s authors are not acting for NVIDIA.\n\n2. You agree to cover NVIDIA. If another person or company makes a claim against NVIDIA that arises out of or relates to your use or sharing of Nemotron, or of the text it produces, you agree to indemnify NVIDIA and hold it harmless. In plain words: you may have to pay NVIDIA\'s legal costs and any money it has to pay out. The licence states no maximum.\n\n3. An example. You publish a transcript with a mistake in it, and the person quoted makes a claim against NVIDIA.\n\n4. No guarantee. NVIDIA provides Nemotron as it is. Transcripts can be wrong. You are responsible for how you use them.\n\n5. Sharing the model. If you pass the model files on, you must include NVIDIA\'s licence and its notice.\n\n6. Where disputes go. The licence names US and Delaware law, and courts in Santa Clara County, California.\n\n7. Changes. NVIDIA can update the licence to meet legal requirements. You then follow the new version or stop using Nemotron. EvenSteven will ask you again when it includes a new version.\n\n8. Stopping. You can remove Nemotron at any time. What you agreed to may still apply to the time you used it.\n\n9. Who can agree. Only agree if you are old enough to make a contract where you live. If the phone belongs to your employer, ask them first.\n\nThe law where you live may limit some of these terms. EvenSteven cannot tell you how they apply to you.</string>
+    <string name="npu_licence_viewer_english" translatable="false">The licence text is English.</string>
+    <string name="npu_settings_title">%1$s (NVIDIA)</string>
+    <string name="npu_settings_installed">Installed, %1$d MB</string>
+    <string name="npu_settings_accepted">You accepted %1$s (version %2$s) on %3$s.</string>
+    <string name="npu_settings_what_you_agreed">What you agreed to</string>
+    <string name="npu_settings_full_licence">NVIDIA\'s full licence</string>
+    <string name="npu_settings_remove">Remove %1$s</string>
+    <string name="npu_remove_title">Remove %1$s?</string>
+    <string name="npu_remove_body">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will use %2$s. What you agreed to may still apply to the time you used %3$s.</string>
+    <string name="npu_remove_body_off">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download another engine. What you agreed to may still apply to the time you used %2$s.</string>
+    <string name="npu_remove_body_open">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download it again.</string>
+    <string name="npu_read_full_licence">Read the full licence</string>
+    <string name="npu_remove_keep">Keep</string>
+    <string name="npu_remove_in_call">Cannot remove the model while a call uses it.</string>
+    <string name="npu_delete_unselected">Delete the unused %1$s speech model</string>
     <string name="transcript_rtf_line">RTF %1$s</string>
     <string name="captions_experimental">آزمایشی، ممکن است بعضی کلمه‌ها جا بیفتند</string>
     <string name="captions_restart">زیرنویس‌ها خودبه‌خود از سر گرفته می‌شوند.</string>
     <string name="captions_only_other">فقط برای طرف مقابل زیرنویس نمایش داده می‌شود</string>
-    <string name="captions_near_later">صحبت‌های شما پس از تماس نوشته می‌شود</string>
     <string name="slow_captions_title">این تلفن در حال حاضر برای زیرنویس زندهٔ هر دو طرف خیلی کند است</string>
-    <string name="slow_captions_later">طرف مقابل زنده، صحبت‌های من پس از تماس</string>
-    <string name="slow_captions_later_body">این گزینه صدای شما در تماس را روی این تلفن ضبط می‌کند. صدای ضبط‌شده رمزگذاری می‌شود و پس از تبدیل به متن حذف می‌شود.</string>
     <string name="slow_captions_other">فقط طرف مقابل</string>
     <string name="slow_captions_other_body">چیزی ضبط نمی‌شود.</string>
     <string name="slow_captions_off">بدون زیرنویس</string>
     <string name="slow_captions_change">می‌توانید این را در تنظیمات تغییر دهید.</string>
     <string name="slow_captions_setting_title">اگر این تلفن برای هر دو طرف خیلی کند باشد</string>
     <string name="slow_captions_ask">هنگام تماس از من بپرس</string>
-    <string name="caption_speed_fast">این تلفن می‌تواند برای هر دو طرف زیرنویس بسازد</string>
-    <string name="caption_speed_slow">این تلفن هر بار فقط برای یک طرف می‌تواند زیرنویس بسازد</string>
-    <string name="caption_speed_unknown">سرعت زیرنویس: هنوز بررسی نشده</string>
-    <string name="caption_speed_check_again">بررسی دوباره</string>
-    <string name="slow_captions_pending">تماس‌های در انتظار تبدیل به متن: %1$d</string>
-    <string name="slow_captions_delete">حذف صدای ذخیره‌شده</string>
-    <string name="slow_captions_delete_title">صدای ذخیره‌شده حذف شود؟</string>
-    <string name="slow_captions_delete_body">صحبت‌های شما در تماس‌های در انتظار به متن تبدیل نمی‌شود. این کار برگشت‌پذیر نیست.</string>
     <string name="transcript_near_pending">صحبت‌های شما هنوز در حال تبدیل به متن است</string>
     <string name="transcript_near_failed">صحبت‌های شما به متن تبدیل نشد</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->
@@ -989,7 +1017,6 @@
     <string name="exit_prompt_title">EvenSteven به‌طور غیرمنتظره متوقف شد</string>
     <string name="exit_prompt_body">یک گزارش کوتاه به رفع آن کمک می‌کند. پیش از ارسال هر چیزی می‌توانید آن را بخوانید.</string>
     <string name="exit_prompt_not_now">اکنون نه</string>
-    <string name="call_checking_security">در حال بررسی امنیت…</string>
     <string name="unencrypted_call_title">تماس رمزنگاری‌نشده</string>
     <string name="unencrypted_call_audio">صدای این تماس رمزنگاری نشده است.</string>
     <string name="unencrypted_call_sip_and_audio">SIP رمزنگاری نشده است و این تماس هم رمزنگاری نشده است.</string>

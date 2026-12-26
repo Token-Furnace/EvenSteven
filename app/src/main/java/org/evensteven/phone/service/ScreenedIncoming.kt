@@ -33,6 +33,8 @@ internal fun sipIncomingStep(
             SipIncomingStep.Publish(decision.note)
         }
     ScreeningDecision.AllowRing, ScreeningDecision.Abandon -> SipIncomingStep.Publish(null)
+    // Texts-only Warn decision: calls never produce it; delivery stays normal.
+    is ScreeningDecision.AllowWarn -> SipIncomingStep.Publish(null)
 }
 
 internal val ScreeningDecision.note: ScreeningNote?
@@ -59,9 +61,45 @@ internal fun cellularCallToHold(primary: UnifiedCallInfo?): UnifiedCallInfo? =
 /**
  * The SIM call that may be the reason SIP is on hold. One that rings unheard never
  * is: SIP resumes beside it, and its end does not resume what the user held.
+ *
+ * #827: a SIM call that is only ringing does not hold SIP either. The SIP call
+ * stays live (with the call-waiting tone) while it rings, so its ring, reject
+ * or give-up must not arm the auto-resume: SIP was never held for it. Only an
+ * answered/engaged SIM call counts, and its end resumes SIP as before.
  */
 internal fun cellularCallHoldingSip(primary: UnifiedCallInfo?): UnifiedCallInfo? =
-    primary?.takeUnless { it.ringsQuietly }
+    primary?.takeUnless {
+        it.ringsQuietly || it.phase == CallPhase.INCOMING || it.phase == CallPhase.RINGING
+    }
+
+/**
+ * #827: true when a SIM call moved from ringing to answered between snapshots.
+ * Covers answers that bypass the app's own answer dispatch (Bluetooth headset,
+ * watch, system UI): the active SIP call is held at that moment, and only then.
+ * A ringing call that is still ringing, or an already-active one, is not a new
+ * answer. Telecom maps STATE_RINGING to [CallPhase.INCOMING]; RINGING is kept
+ * for symmetry with the other ringing-phase checks.
+ */
+internal fun isCellularAnswerTransition(previousPhase: CallPhase?, phase: CallPhase?): Boolean =
+    phase == CallPhase.ACTIVE &&
+        (previousPhase == CallPhase.INCOMING || previousPhase == CallPhase.RINGING)
+
+/**
+ * #827: a Telecom-requested SIP hold ([VoipConnection.onHold]) that arrives
+ * while the SIM call is only ringing. Telecom may ask the SIP connection to
+ * hold when another call appears; while the SIM call merely rings, SIP must
+ * stay live both ways, so the request is refused. A real answer is not lost:
+ * the app's answer dispatch parks SIP itself, and an outside answer reaches
+ * [isCellularAnswerTransition] on the next snapshot. App/user holds
+ * (telecomRequested = false) and resumes are never refused here.
+ */
+internal fun isTelecomHoldWhileSimRinging(
+    telecomRequested: Boolean,
+    hold: Boolean,
+    cellularPhase: CallPhase?,
+): Boolean =
+    telecomRequested && hold &&
+        (cellularPhase == CallPhase.INCOMING || cellularPhase == CallPhase.RINGING)
 
 internal val UnifiedCallInfo.usesScreeningTone: Boolean get() = ringingAction == CallAction.TONE
 

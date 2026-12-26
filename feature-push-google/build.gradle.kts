@@ -35,7 +35,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        minSdk = 26
+        minSdk = 33
         buildConfigField("String", "FIREBASE_APPLICATION_ID", quotedProperty("googlePushAppId"))
         buildConfigField("String", "FIREBASE_API_KEY", quotedProperty("googlePushApiKey"))
         buildConfigField("String", "FIREBASE_PROJECT_ID", quotedProperty("googlePushProjectId"))

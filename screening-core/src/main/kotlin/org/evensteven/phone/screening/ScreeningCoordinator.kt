@@ -4,7 +4,6 @@ package org.evensteven.phone.screening
  * Coordinates screening policy with the current role and permission state.
  *
  * Fail-open contract for incoming calls:
- *  - unsupported OS (< SDK 29)          -> respond ALLOW
  *  - stale role snapshot               -> respond ALLOW (only while still authorized)
  *  - role reported unavailable but held -> screening still runs: Samsung
  *    reports isRoleAvailable=false even for a held/grantable
@@ -38,6 +37,8 @@ sealed interface ScreeningOutcome {
 
     data class SilentReject(val reason: RejectReason) : ScreeningOutcome
     data class Reject(val reason: RejectReason) : ScreeningOutcome
+    /** Texts Warn list action: delivered normally AND one warning notice app-side, exactly once after every gate. */
+    data class AllowWithWarn(val listName: String? = null) : ScreeningOutcome
 }
 
 /** Why the call was refused or silenced, or null when it rings. */
@@ -46,6 +47,7 @@ val ScreeningOutcome.blockReason: RejectReason?
         is ScreeningOutcome.SilentReject -> reason
         is ScreeningOutcome.Reject -> reason
         is ScreeningOutcome.Apply -> reason.takeIf { action.isSilent }
+        is ScreeningOutcome.AllowWithWarn -> null
         ScreeningOutcome.Allow, ScreeningOutcome.NoResponse -> null
     }
 
@@ -69,9 +71,6 @@ class ScreeningCoordinator(
     ): ScreeningOutcome {
         val start = clockMs()
         val before = snapshots.snapshot(start)
-
-        // Unsupported OS: fail open.
-        if (before.sdkInt < ScreeningRoleOptIn.MIN_SDK) return ScreeningOutcome.Allow
 
         // Revocation, permission loss or ineligible component: never respond.
         // Role loss outranks staleness: no API call may follow it.
@@ -116,6 +115,8 @@ class ScreeningCoordinator(
             is ScreeningDecision.Apply -> ScreeningOutcome.Apply(decision.action, decision.reason)
             is ScreeningDecision.SilentReject -> ScreeningOutcome.SilentReject(decision.reason)
             is ScreeningDecision.Reject -> ScreeningOutcome.Reject(decision.reason)
+            // Texts-only Warn decision: calls never produce it; keep delivery as AllowWithWarn carries it.
+            is ScreeningDecision.AllowWarn -> ScreeningOutcome.AllowWithWarn(decision.listName)
             ScreeningDecision.Abandon -> ScreeningOutcome.NoResponse
         }
     }

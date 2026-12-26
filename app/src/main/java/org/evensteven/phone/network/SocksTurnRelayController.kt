@@ -66,10 +66,13 @@ internal class SocksTurnRelayController(
         }.getOrDefault(-1)
         // Issue #625: relay-setup TLS date failures pass through as
         // their negative codes so admission can render the dedicated
-        // clock-skew reason; any other non-positive stays null.
+        // clock-skew reason; issue #1116: the certificate-not-trusted
+        // code (-4) passes through the same way. Any other
+        // non-positive stays null.
         return if (port > 0 ||
             port == SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED ||
-            port == SocksTurnRelayPolicy.SETUP_TLS_CERT_NOT_YET_VALID
+            port == SocksTurnRelayPolicy.SETUP_TLS_CERT_NOT_YET_VALID ||
+            port == SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED
         ) {
             port
         } else {
@@ -120,9 +123,12 @@ internal class SocksTurnRelayController(
             ensureNetworkMonitor()
             return port
         }
-        // Issue #625: pass TLS date codes through (see above).
+        // Issue #625: pass TLS date codes through (see above); issue
+        // #1116: the certificate-not-trusted code (-4) passes through
+        // the same way.
         return if (port == SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED ||
-            port == SocksTurnRelayPolicy.SETUP_TLS_CERT_NOT_YET_VALID
+            port == SocksTurnRelayPolicy.SETUP_TLS_CERT_NOT_YET_VALID ||
+            port == SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED
         ) {
             port
         } else {

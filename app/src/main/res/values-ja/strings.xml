@@ -34,6 +34,7 @@
     <string name="remove">削除</string>
     <string name="favorites_empty">よく使う番号や内線番号を追加して\nワンタップで発信できます</string>
     <string name="recents_empty">通話履歴はありません</string>
+    <string name="recents_truncated_footer">最新の %1$s 件の通話のみ表示 — それより古い通話は保存されたままです</string>
     <string name="clear_sip_logs">SIP履歴を消去</string>
     <string name="add_to_favorites">お気に入りに追加</string>
     <string name="call">発信</string>
@@ -65,6 +66,8 @@
     <string name="section_sip_accounts">SIPアカウント</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">%1$s で発信</string>
     <string name="emergency_override_hint">緊急番号 — モバイル回線で発信されます</string>
@@ -89,6 +92,7 @@
     <string name="in_call_video_no_hardware">音声のみ - この端末の映像ハードウェアを利用できません</string>
     <string name="in_call_video_no_shared_codec">音声のみ - 両方の端末で使える共通の映像形式がありません</string>
     <string name="in_call_connection_lost">接続が失われました</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">カメラの許可が拒否されました - 映像は開始されていません</string>
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -103,8 +107,14 @@
     <string name="call_failure_more_info">詳細</string>
     <string name="call_failure_network_said">ネットワークの応答: %1$s</string>
     <string name="call_failure_android_said">Android の応答: %1$s</string>
+    <string name="call_failure_server_said">サーバーの応答: %1$s</string>
+    <string name="video_call_not_connected">ビデオ通話がつながりませんでした</string>
+    <string name="video_call_not_connected_server_said">ビデオ通話がつながりませんでした。サーバーの応答: 「%1$s」</string>
+    <string name="call_failure_server">サーバー</string>
+    <string name="call_failure_connection">接続</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">モバイルデータ</string>
     <string name="call_again">もう一度発信</string>
-    <string name="route_err_remote_emergency">緊急通報はリモート操作では発信できません。この端末から発信してください。</string>
     <string name="dialpad_line_offline">%1$s はオフラインです</string>
     <string name="dialpad_sim_no_service">%1$s は圏外です</string>
     <string name="dialpad_sim_airplane">%1$s: 機内モードがオンです</string>
@@ -135,6 +145,7 @@
     <string name="phase_dialing">発信中…</string>
     <string name="phase_ringing">呼び出し中…</string>
     <string name="phase_incoming">着信</string>
+    <string name="call_waiting">着信中</string>
     <string name="phase_connecting">接続中…</string>
     <string name="phase_active">通話中</string>
     <string name="phase_on_hold">保留中</string>
@@ -146,6 +157,7 @@
     <string name="reg_registered">オンライン</string>
     <string name="reg_error">エラー</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">無効</string>
 
@@ -256,6 +268,7 @@
     <string name="sip_video_support_message">%1$s サポート様、SIP ビデオ通話を私のアカウントで有効にしてください。ビデオが提案されると、サーバーから %2$s と返信されます。よろしくお願いします。</string>
     <string name="sip_video_open_portal">%1$s の顧客ポータルでサポートチケットを開き、このメッセージを貼り付けてください。</string>
     <string name="ts_embedded_sign_in">ログイン</string>
+    <string name="ts_embedded_ask_new_signin">新しいサインインアドレスを要求</string>
     <string name="ts_embedded_login_explainer">Tailnet にサインインするには、ブラウザーを開くか下のリンクをコピーしてください。デバイス名とコントロール URL は設定で指定します。</string>
     <string name="ts_embedded_copy">コピー</string>
     <string name="ts_embedded_configure">設定</string>
@@ -353,6 +366,7 @@
     <string name="msg_status_sending">送信中</string>
     <string name="msg_status_sent">送信済み</string>
     <string name="msg_status_delivered">配達済み</string>
+    <string name="msg_status_rejected">拒否されました</string>
     <string name="msg_status_failed">失敗</string>
     <string name="msg_status_not_confirmed">未確認</string>
     <string name="notif_carrier_reply">返信</string>
@@ -452,6 +466,9 @@
     <string name="battery_opt_title">バッテリー最適化が有効です</string>
     <string name="battery_opt_subtitle">SIP着信を安定させるため EvenSteven をバッテリー最適化の対象外にしてください</string>
     <string name="battery_opt_action">設定</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">着信で全画面表示が許可されていません</string>
     <string name="fsi_explainer_subtitle">ロック画面の上に通話画面を表示できるように、着信の全画面表示を許可してください。許可しない場合は通知から応答してください。</string>
     <string name="sip_log_copy">ログをコピー</string>
@@ -753,13 +770,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">%1$s 経由で制御中</string>
-    <string name="remote_control_banner_tap_to_end">タップしてセッションを終了</string>
-    <string name="remote_control_banner_cd">リモートコントロールが有効です。タップしてセッションを終了します。</string>
-    <string name="remote_control_settings_title">リモートコントロール</string>
-    <string name="remote_control_settings_subtitle">オンにすると、ペアリング済みコントローラーでこのアプリを読み取り、操作できます。セッションは5分間のアイドルでタイムアウトします。オフにするとアクティブなセッションがすべて終了します。</string>
-    <string name="remote_control_paired_keys">ペアリング済みコントローラーキー: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">バックアップと復元</string>
     <string name="backup_action_title">設定をバックアップ</string>
@@ -818,10 +828,11 @@
     <string name="captions_title">ライブ字幕</string>
     <string name="captions_subtitle">通話しながらSIP通話を文字に変換し、テキストを通話と一緒に保存します</string>
     <string name="captions_consent_title">ライブ字幕をオンにしますか？</string>
-    <string name="captions_consent_body">SIP通話であなたと相手が話した内容は、この端末上で文字に変換され、通話を削除するまで通話と一緒に保存されます。相手には通知されません。相手に伝え、法律で求められる場合は先に許可を得てください。\n\nテキストは誰にも送信されません。リモートコントロールをオンにすると、ペア設定した端末がテキストを読めるようになります。</string>
+    <string name="captions_consent_body">SIP通話であなたと相手が話した内容は、この端末上で文字に変換され、通話を削除するまで通話と一緒に保存されます。相手には通知されません。相手に伝え、法律で求められる場合は先に許可を得てください。\n\nテキストは誰にも送信されません。</string>
     <string name="captions_consent_confirm">オンにする</string>
-    <string name="captions_no_engine">ライブ字幕を表示できません：音声エンジンの準備ができていません。設定の「字幕エンジン」を確認してください。</string>
-    <string name="captions_download_size">moonshine.aiから%1$d MBを一度だけダウンロードします。英語のみです。</string>
+    <string name="captions_no_engine">ライブ字幕を表示できません：音声エンジンの準備ができていません。設定の「ライブ字幕」を確認してください。</string>
+    <string name="captions_in_use_by_held_call">この通話では字幕を表示できません：別の通話が保留中の間。</string>
+    <string name="captions_none_this_call">この通話では字幕を表示できません。</string>
     <string name="captions_download_progress">音声モデルをダウンロード中：%2$d MB中%1$d%%</string>
     <string name="captions_download_failed_network">ダウンロードが停止しました：接続がありません。もう一度試すと、停止したところから再開します。</string>
     <string name="captions_download_failed_space">音声モデルを保存する空き容量が足りません。</string>
@@ -830,9 +841,12 @@
     <string name="captions_sim_unavailable">モバイル（SIM）通話では利用できません</string>
     <string name="captions_sim_info_body">Androidは、このようなアプリがモバイル（SIM）通話の音声を聞くことを許可していません。聞けるのは端末に組み込まれたソフトウェアだけです。SIP通話はこのアプリを通るため、文字に変換できます。</string>
     <string name="captions_sim_info_description">%1$sで字幕を利用できない理由</string>
-    <string name="captions_engine_title">字幕エンジン</string>
-    <string name="captions_engine_subtitle">通話音声の文字起こしに使う端末内エンジン</string>
-    <string name="captions_engine_auto">自動</string>
+    <string name="captions_unavailable_subtitle">この電話では利用できません</string>
+    <string name="captions_npu_title">NPUが必要です</string>
+    <string name="captions_npu_body">ライブ字幕には、音声とAI処理向けのチップである対応NPU搭載の電話が必要です。この電話にはEvenStevenがまだ対応しているNPUがないため、字幕はオフのままです。</string>
+    <string name="captions_npu_why">字幕が利用できない理由</string>
+    <string name="captions_old_model_title">古い音声モデルは使用されなくなりました。</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_unavailable">このビルドでは利用できません</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">ロック中は字幕を表示しません</string>
@@ -852,36 +866,50 @@
     <string name="transcript_this_call">この通話</string>
     <string name="transcript_engine_fallback_line">エンジン：%1$s（指定した%2$sは利用できません）</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">このビルドではML Kitを利用できません</string>
-    <string name="captions_engine_none_available">このビルドで利用できる字幕エンジンはありません</string>
-    <string name="captions_engine_auto_resolved">自動：%1$s</string>
     <string name="captions_engine_download_model">モデルをダウンロード</string>
-    <string name="captions_engine_download_needed">端末内モデルの一度だけのダウンロード</string>
+    <string name="npu_licence_title">Before you download Nemotron</string>
+    <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
+    <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
+    <string name="npu_licence_indemnity_body">If someone makes a claim against NVIDIA because of how you use Nemotron, or the text it produces, you agree to cover NVIDIA. The licence sets no upper limit.</string>
+    <string name="npu_licence_between_heading">This agreement is between you and NVIDIA</string>
+    <string name="npu_licence_between_body">EvenSteven did not write these terms and cannot change them.</string>
+    <string name="npu_licence_download">Download: %1$d MB from %2$s.</string>
+    <string name="npu_licence_english_only">English only.</string>
+    <string name="npu_licence_read_summary">Read what you agree to</string>
+    <string name="npu_licence_read_full">Read NVIDIA\'s full licence</string>
+    <string name="npu_licence_box_label">I have read this, and I agree to NVIDIA\'s licence, including covering NVIDIA\'s costs.</string>
+    <string name="npu_licence_agree">Agree and download</string>
+    <string name="npu_licence_no_thanks">No thanks</string>
+    <string name="npu_consent_size">One-time download of %1$d MB.</string>
+    <string name="npu_consent_english_only">English only.</string>
+    <string name="npu_summary_title">What you agree to</string>
+    <string name="npu_summary_body" translatable="false">This is a plain summary. NVIDIA\'s full licence is what counts.\n\n1. Who the agreement is with. You accept the NVIDIA Open Model License Agreement (version of 24 October 2025) directly with NVIDIA Corporation. EvenSteven\'s authors are not acting for NVIDIA.\n\n2. You agree to cover NVIDIA. If another person or company makes a claim against NVIDIA that arises out of or relates to your use or sharing of Nemotron, or of the text it produces, you agree to indemnify NVIDIA and hold it harmless. In plain words: you may have to pay NVIDIA\'s legal costs and any money it has to pay out. The licence states no maximum.\n\n3. An example. You publish a transcript with a mistake in it, and the person quoted makes a claim against NVIDIA.\n\n4. No guarantee. NVIDIA provides Nemotron as it is. Transcripts can be wrong. You are responsible for how you use them.\n\n5. Sharing the model. If you pass the model files on, you must include NVIDIA\'s licence and its notice.\n\n6. Where disputes go. The licence names US and Delaware law, and courts in Santa Clara County, California.\n\n7. Changes. NVIDIA can update the licence to meet legal requirements. You then follow the new version or stop using Nemotron. EvenSteven will ask you again when it includes a new version.\n\n8. Stopping. You can remove Nemotron at any time. What you agreed to may still apply to the time you used it.\n\n9. Who can agree. Only agree if you are old enough to make a contract where you live. If the phone belongs to your employer, ask them first.\n\nThe law where you live may limit some of these terms. EvenSteven cannot tell you how they apply to you.</string>
+    <string name="npu_licence_viewer_english" translatable="false">The licence text is English.</string>
+    <string name="npu_settings_title">%1$s (NVIDIA)</string>
+    <string name="npu_settings_installed">Installed, %1$d MB</string>
+    <string name="npu_settings_accepted">You accepted %1$s (version %2$s) on %3$s.</string>
+    <string name="npu_settings_what_you_agreed">What you agreed to</string>
+    <string name="npu_settings_full_licence">NVIDIA\'s full licence</string>
+    <string name="npu_settings_remove">Remove %1$s</string>
+    <string name="npu_remove_title">Remove %1$s?</string>
+    <string name="npu_remove_body">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will use %2$s. What you agreed to may still apply to the time you used %3$s.</string>
+    <string name="npu_remove_body_off">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download another engine. What you agreed to may still apply to the time you used %2$s.</string>
+    <string name="npu_remove_body_open">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download it again.</string>
+    <string name="npu_read_full_licence">Read the full licence</string>
+    <string name="npu_remove_keep">Keep</string>
+    <string name="npu_remove_in_call">Cannot remove the model while a call uses it.</string>
+    <string name="npu_delete_unselected">Delete the unused %1$s speech model</string>
     <string name="transcript_rtf_line">RTF %1$s</string>
     <string name="captions_experimental">試験運用中のため、言葉が抜けることがあります</string>
     <string name="captions_restart">字幕は自動的に再開します。</string>
     <string name="captions_only_other">相手の発言だけを字幕にしています</string>
-    <string name="captions_near_later">自分の発言は通話後に文字にします</string>
     <string name="slow_captions_title">この電話は現在、双方の発言を同時に字幕にするには処理速度が足りません</string>
-    <string name="slow_captions_later">相手はリアルタイム、自分は通話後</string>
-    <string name="slow_captions_later_body">通話中の自分の声をこの電話に録音します。録音は暗号化され、文字にした後に削除されます。</string>
     <string name="slow_captions_other">相手のみ</string>
     <string name="slow_captions_other_body">何も録音しません。</string>
     <string name="slow_captions_off">字幕オフ</string>
     <string name="slow_captions_change">設定で変更できます。</string>
     <string name="slow_captions_setting_title">この電話の処理速度が双方の字幕に足りない場合</string>
     <string name="slow_captions_ask">通話中に確認する</string>
-    <string name="caption_speed_fast">この電話は双方の発言を字幕にできます</string>
-    <string name="caption_speed_slow">この電話は一度に片方の発言だけを字幕にできます</string>
-    <string name="caption_speed_unknown">字幕の処理速度: 未確認</string>
-    <string name="caption_speed_check_again">もう一度確認</string>
-    <string name="slow_captions_pending">文字にするのを待っている通話: %1$d</string>
-    <string name="slow_captions_delete">保存した音声を削除</string>
-    <string name="slow_captions_delete_title">保存した音声を削除しますか？</string>
-    <string name="slow_captions_delete_body">待機中の通話での自分の発言は文字になりません。この操作は元に戻せません。</string>
     <string name="transcript_near_pending">自分の発言をまだ文字にしています</string>
     <string name="transcript_near_failed">自分の発言を文字にできませんでした</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->
@@ -977,7 +1005,6 @@
     <string name="counterjoin_offer_original">原文</string>
     <string name="counterjoin_offer_replacement">置換後の文</string>
     <string name="counterjoin_show_parts">元の分割メッセージを表示</string>
-    <string name="call_checking_security">セキュリティを確認中…</string>
     <string name="unencrypted_call_title">暗号化されていない通話</string>
     <string name="unencrypted_call_audio">この通話の音声は暗号化されていません。</string>
     <string name="unencrypted_call_sip_and_audio">SIPは暗号化されておらず、この通話も暗号化されていません。</string>

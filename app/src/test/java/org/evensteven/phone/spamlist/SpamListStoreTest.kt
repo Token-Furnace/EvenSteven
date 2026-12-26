@@ -38,6 +38,16 @@ class SpamListStoreTest {
         assertEquals("https://example.org/", saved.offer.termsUrl)
     }
 
+    @Test fun reloadWhileReadyKeepsTheMatch() {
+        val store = open()
+        val id = store.add(offer)!!.id
+        store.refresh(id)
+        assertEquals(false, store.hit(number, null)?.block)
+        store.load()
+        assertEquals(false, store.hit(number, null)?.block)
+        assertNotNull(store.hit(number, null))
+    }
+
     @Test fun warnsByDefaultBlocksOnlyWhenAskedAndSurvivesARestart() {
         val store = open()
         val id = store.add(offer)!!.id
@@ -73,6 +83,22 @@ class SpamListStoreTest {
         store.refresh(id, userAsked = true)
         assertNull(store.hit(number, null))
         assertNull(store.lists.value.single().error)
+    }
+
+    @Test fun firstUpdateNowOnlyWarnsAboutAShrunkenList() {
+        val store = open()
+        val full = (100..199).joinToString("") { "+12025550$it\n" }
+        answer = { ok(full) }
+        val id = store.add(offer)!!.id
+        store.refresh(id)
+        answer = { ok("+12025550100\n") }
+        store.refresh(id, userAsked = true)
+        assertEquals(SpamListError.SHRANK, store.lists.value.single().error)
+        assertEquals(100, store.lists.value.single().count)
+        // The warning says "Update now to accept it": the second request does.
+        store.refresh(id, userAsked = true)
+        assertNull(store.lists.value.single().error)
+        assertEquals(1, store.lists.value.single().count)
     }
 
     @Test fun unreadableCopyIsDownloadedAgainInFull() {
@@ -465,7 +491,7 @@ class SpamListStoreTest {
         val failures = mapOf<SpamListError, () -> SpamListResponse>(
             SpamListError.TOO_LARGE to { throw TooLargeException() },
             SpamListError.NOT_A_LIST to { ok("<html>sign in</html>") },
-            SpamListError.UNSUPPORTED_COUNTRY to { ok("+442079460958\n") },
+            SpamListError.UNSUPPORTED_COUNTRY to { ok("+64211234567\n") },
             SpamListError.INCOMPLETE to { ok("[\"$number\",") },
         )
         for ((error, response) in failures) {

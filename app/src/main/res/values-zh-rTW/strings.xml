@@ -34,6 +34,7 @@
     <string name="remove">移除</string>
     <string name="favorites_empty">新增常用號碼或內線分機\n一鍵快速撥號</string>
     <string name="recents_empty">通話紀錄為空</string>
+    <string name="recents_truncated_footer">僅顯示最新的 %1$s 個通話 — 較舊的通話仍會保存</string>
     <string name="clear_sip_logs">清除 SIP</string>
     <string name="add_to_favorites">加入最愛</string>
     <string name="call">撥打</string>
@@ -65,6 +66,8 @@
     <string name="section_sip_accounts">SIP 帳號</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">透過 %1$s</string>
     <string name="emergency_override_hint">緊急號碼 — 將透過行動網路撥打</string>
@@ -89,6 +92,7 @@
     <string name="in_call_video_no_hardware">僅音訊 - 此手機的視訊硬體無法使用</string>
     <string name="in_call_video_no_shared_codec">僅音訊 - 兩支手機沒有可用的共同視訊格式</string>
     <string name="in_call_connection_lost">連線已中斷</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">相機權限被拒絕 - 視訊未啟動</string>
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -103,8 +107,14 @@
     <string name="call_failure_more_info">更多資訊</string>
     <string name="call_failure_network_said">網路回應：%1$s</string>
     <string name="call_failure_android_said">Android 回應：%1$s</string>
+    <string name="call_failure_server_said">伺服器回應：%1$s</string>
+    <string name="video_call_not_connected">視訊通話未接通</string>
+    <string name="video_call_not_connected_server_said">視訊通話未接通。伺服器回應：“%1$s”</string>
+    <string name="call_failure_server">伺服器</string>
+    <string name="call_failure_connection">連線</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">行動數據</string>
     <string name="call_again">再次撥打</string>
-    <string name="route_err_remote_emergency">遠端控制無法撥打緊急電話。請在本裝置上撥打。</string>
     <string name="dialpad_line_offline">%1$s 已離線</string>
     <string name="dialpad_sim_no_service">%1$s 沒有服務</string>
     <string name="dialpad_sim_airplane">%1$s：飛航模式已開啟</string>
@@ -135,6 +145,7 @@
     <string name="phase_dialing">撥號中…</string>
     <string name="phase_ringing">響鈴中…</string>
     <string name="phase_incoming">來電</string>
+    <string name="call_waiting">通話等待</string>
     <string name="phase_connecting">連線中…</string>
     <string name="phase_active">通話中</string>
     <string name="phase_on_hold">保留中</string>
@@ -146,6 +157,7 @@
     <string name="reg_registered">在線</string>
     <string name="reg_error">錯誤</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">已停用</string>
 
@@ -256,6 +268,7 @@
     <string name="sip_video_support_message">您好，%1$s 客服，請為我的帳號啟用 SIP 視訊通話。當提出視訊時，您的伺服器會回覆 %2$s。謝謝。</string>
     <string name="sip_video_open_portal">在 %1$s 客戶入口網站中開啟支援工單並貼上此訊息。</string>
     <string name="ts_embedded_sign_in">登入</string>
+    <string name="ts_embedded_ask_new_signin">要求新的登入地址</string>
     <string name="ts_embedded_login_explainer">要登入您的 Tailnet，請開啟瀏覽器或複製下方連結。裝置主機名稱和控制 URL 在設定中指定。</string>
     <string name="ts_embedded_copy">複製</string>
     <string name="ts_embedded_configure">設定</string>
@@ -353,6 +366,7 @@
     <string name="msg_status_sending">傳送中</string>
     <string name="msg_status_sent">已傳送</string>
     <string name="msg_status_delivered">已送達</string>
+    <string name="msg_status_rejected">被拒絕</string>
     <string name="msg_status_failed">失敗</string>
     <string name="msg_status_not_confirmed">未確認</string>
     <string name="notif_carrier_reply">回覆</string>
@@ -452,6 +466,9 @@
     <string name="battery_opt_title">已啟用電池最佳化</string>
     <string name="battery_opt_subtitle">將 EvenSteven 排除在電池最佳化之外，以確保穩定接收 SIP 來電</string>
     <string name="battery_opt_action">設定</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">來電無法使用全屏顯示</string>
     <string name="fsi_explainer_subtitle">允許來電全屏顯示，讓通話畫面可以出現在鎖定畫面之上。否則請從通知接聽。</string>
     <string name="sip_log_copy">複製日誌</string>
@@ -753,13 +770,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">透過 %1$s 控制</string>
-    <string name="remote_control_banner_tap_to_end">輕點結束工作階段</string>
-    <string name="remote_control_banner_cd">遠端控制已啟用。輕點以結束工作階段。</string>
-    <string name="remote_control_settings_title">遠端控制</string>
-    <string name="remote_control_settings_subtitle">開啟後，已配對的控制器可以讀取並操作此應用程式。工作階段在閒置 5 分鐘後逾時。關閉將結束任何作用中的工作階段。</string>
-    <string name="remote_control_paired_keys">已配對的控制器金鑰: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">備份與還原</string>
     <string name="backup_action_title">備份設定</string>
@@ -818,10 +828,11 @@
     <string name="captions_title">即時字幕</string>
     <string name="captions_subtitle">在通話時將 SIP 通話轉成文字，並隨通話保存文字</string>
     <string name="captions_consent_title">要開啟即時字幕嗎？</string>
-    <string name="captions_consent_body">在 SIP 通話中，您和對方所說的話會在這支手機上轉成文字，並隨通話保存，直到您刪除該通話。對方不會收到通知。請告知對方，在法律有要求的地方，請先徵得同意。\n\n文字不會傳送給任何人。如果您開啟遠端控制，已配對的裝置可以讀取這些文字。</string>
+    <string name="captions_consent_body">在 SIP 通話中，您和對方所說的話會在這支手機上轉成文字，並隨通話保存，直到您刪除該通話。對方不會收到通知。請告知對方，在法律有要求的地方，請先徵得同意。\n\n文字不會傳送給任何人。</string>
     <string name="captions_consent_confirm">開啟</string>
-    <string name="captions_no_engine">無法顯示即時字幕：語音引擎尚未就緒。請在設定中檢查「字幕引擎」。</string>
-    <string name="captions_download_size">一次性從 moonshine.ai 下載 %1$d MB。僅支援英文。</string>
+    <string name="captions_no_engine">無法顯示即時字幕：語音引擎尚未就緒。請在設定中檢查「即時字幕」。</string>
+    <string name="captions_in_use_by_held_call">此通話沒有字幕，而另一個通話正在保留中。</string>
+    <string name="captions_none_this_call">此通話沒有字幕。</string>
     <string name="captions_download_progress">正在下載語音模型：%1$d%%，共 %2$d MB</string>
     <string name="captions_download_failed_network">下載已停止：沒有網路連線。請再試一次，從停止處繼續下載。</string>
     <string name="captions_download_failed_space">可用儲存空間不足，無法容納語音模型。</string>
@@ -830,9 +841,12 @@
     <string name="captions_sim_unavailable">不適用於行動網路（SIM）通話</string>
     <string name="captions_sim_info_body">Android 不允許這類應用程式取得行動網路（SIM）通話的聲音。只有手機內建的軟體可以。SIP 通話會經由本應用程式傳輸，因此可以轉成文字。</string>
     <string name="captions_sim_info_description">為什麼 %1$s 無法使用字幕</string>
-    <string name="captions_engine_title">字幕引擎</string>
-    <string name="captions_engine_subtitle">用於將通話聲音轉成文字的裝置端引擎</string>
-    <string name="captions_engine_auto">自動</string>
+    <string name="captions_unavailable_subtitle">此手機上不可用</string>
+    <string name="captions_npu_title">需要 NPU</string>
+    <string name="captions_npu_body">即時字幕需要搭載受支援 NPU（用於語音和 AI 工作的晶片）的手機。此手機沒有 EvenSteven 目前支援的 NPU，因此字幕保持關閉。</string>
+    <string name="captions_npu_why">為什麼字幕不可用</string>
+    <string name="captions_old_model_title">舊語音模型已不再使用。</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_unavailable">此版本無法使用</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">鎖定畫面時隱藏字幕</string>
@@ -852,36 +866,50 @@
     <string name="transcript_this_call">本次通話</string>
     <string name="transcript_engine_fallback_line">引擎：%1$s（要求的 %2$s 無法使用）</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">此版本不支援 ML Kit</string>
-    <string name="captions_engine_none_available">此版本沒有可用的字幕引擎</string>
-    <string name="captions_engine_auto_resolved">自動：%1$s</string>
     <string name="captions_engine_download_model">下載模型</string>
-    <string name="captions_engine_download_needed">一次性下載裝置端模型</string>
+    <string name="npu_licence_title">Before you download Nemotron</string>
+    <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
+    <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
+    <string name="npu_licence_indemnity_body">If someone makes a claim against NVIDIA because of how you use Nemotron, or the text it produces, you agree to cover NVIDIA. The licence sets no upper limit.</string>
+    <string name="npu_licence_between_heading">This agreement is between you and NVIDIA</string>
+    <string name="npu_licence_between_body">EvenSteven did not write these terms and cannot change them.</string>
+    <string name="npu_licence_download">Download: %1$d MB from %2$s.</string>
+    <string name="npu_licence_english_only">English only.</string>
+    <string name="npu_licence_read_summary">Read what you agree to</string>
+    <string name="npu_licence_read_full">Read NVIDIA\'s full licence</string>
+    <string name="npu_licence_box_label">I have read this, and I agree to NVIDIA\'s licence, including covering NVIDIA\'s costs.</string>
+    <string name="npu_licence_agree">Agree and download</string>
+    <string name="npu_licence_no_thanks">No thanks</string>
+    <string name="npu_consent_size">One-time download of %1$d MB.</string>
+    <string name="npu_consent_english_only">English only.</string>
+    <string name="npu_summary_title">What you agree to</string>
+    <string name="npu_summary_body" translatable="false">This is a plain summary. NVIDIA\'s full licence is what counts.\n\n1. Who the agreement is with. You accept the NVIDIA Open Model License Agreement (version of 24 October 2025) directly with NVIDIA Corporation. EvenSteven\'s authors are not acting for NVIDIA.\n\n2. You agree to cover NVIDIA. If another person or company makes a claim against NVIDIA that arises out of or relates to your use or sharing of Nemotron, or of the text it produces, you agree to indemnify NVIDIA and hold it harmless. In plain words: you may have to pay NVIDIA\'s legal costs and any money it has to pay out. The licence states no maximum.\n\n3. An example. You publish a transcript with a mistake in it, and the person quoted makes a claim against NVIDIA.\n\n4. No guarantee. NVIDIA provides Nemotron as it is. Transcripts can be wrong. You are responsible for how you use them.\n\n5. Sharing the model. If you pass the model files on, you must include NVIDIA\'s licence and its notice.\n\n6. Where disputes go. The licence names US and Delaware law, and courts in Santa Clara County, California.\n\n7. Changes. NVIDIA can update the licence to meet legal requirements. You then follow the new version or stop using Nemotron. EvenSteven will ask you again when it includes a new version.\n\n8. Stopping. You can remove Nemotron at any time. What you agreed to may still apply to the time you used it.\n\n9. Who can agree. Only agree if you are old enough to make a contract where you live. If the phone belongs to your employer, ask them first.\n\nThe law where you live may limit some of these terms. EvenSteven cannot tell you how they apply to you.</string>
+    <string name="npu_licence_viewer_english" translatable="false">The licence text is English.</string>
+    <string name="npu_settings_title">%1$s (NVIDIA)</string>
+    <string name="npu_settings_installed">Installed, %1$d MB</string>
+    <string name="npu_settings_accepted">You accepted %1$s (version %2$s) on %3$s.</string>
+    <string name="npu_settings_what_you_agreed">What you agreed to</string>
+    <string name="npu_settings_full_licence">NVIDIA\'s full licence</string>
+    <string name="npu_settings_remove">Remove %1$s</string>
+    <string name="npu_remove_title">Remove %1$s?</string>
+    <string name="npu_remove_body">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will use %2$s. What you agreed to may still apply to the time you used %3$s.</string>
+    <string name="npu_remove_body_off">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download another engine. What you agreed to may still apply to the time you used %2$s.</string>
+    <string name="npu_remove_body_open">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download it again.</string>
+    <string name="npu_read_full_licence">Read the full licence</string>
+    <string name="npu_remove_keep">Keep</string>
+    <string name="npu_remove_in_call">Cannot remove the model while a call uses it.</string>
+    <string name="npu_delete_unselected">Delete the unused %1$s speech model</string>
     <string name="transcript_rtf_line">RTF %1$s</string>
     <string name="captions_experimental">實驗性功能，可能漏字</string>
     <string name="captions_restart">字幕會自動恢復。</string>
     <string name="captions_only_other">僅顯示對方的字幕</string>
-    <string name="captions_near_later">您說的話會在通話後轉成文字</string>
     <string name="slow_captions_title">這部手機目前速度太慢，無法同時為雙方顯示即時字幕</string>
-    <string name="slow_captions_later">對方即時，我說的話通話後處理</string>
-    <string name="slow_captions_later_body">這會在這部手機上錄下您在通話中說的話。錄音會加密，轉成文字後即刪除。</string>
     <string name="slow_captions_other">僅對方</string>
     <string name="slow_captions_other_body">不會錄音。</string>
     <string name="slow_captions_off">關閉字幕</string>
     <string name="slow_captions_change">您可以在設定中變更。</string>
     <string name="slow_captions_setting_title">如果這部手機速度太慢，無法處理雙方</string>
     <string name="slow_captions_ask">通話時詢問我</string>
-    <string name="caption_speed_fast">這部手機可以為雙方顯示字幕</string>
-    <string name="caption_speed_slow">這部手機一次只能為一方顯示字幕</string>
-    <string name="caption_speed_unknown">字幕速度：尚未檢查</string>
-    <string name="caption_speed_check_again">重新檢查</string>
-    <string name="slow_captions_pending">等待轉成文字的通話：%1$d</string>
-    <string name="slow_captions_delete">刪除已儲存的音訊</string>
-    <string name="slow_captions_delete_title">要刪除已儲存的音訊嗎？</string>
-    <string name="slow_captions_delete_body">等待處理的通話中您說的話將不會轉成文字。此操作無法復原。</string>
     <string name="transcript_near_pending">您說的話仍在轉成文字</string>
     <string name="transcript_near_failed">無法將您說的話轉成文字</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->
@@ -977,7 +1005,6 @@
     <string name="counterjoin_offer_original">原始內容</string>
     <string name="counterjoin_offer_replacement">替換內容</string>
     <string name="counterjoin_show_parts">顯示原始分段</string>
-    <string name="call_checking_security">正在檢查安全性…</string>
     <string name="unencrypted_call_title">未加密通話</string>
     <string name="unencrypted_call_audio">此通話的聲音未加密。</string>
     <string name="unencrypted_call_sip_and_audio">SIP 未加密，此通話也未加密。</string>

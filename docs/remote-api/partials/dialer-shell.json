@@ -398,7 +398,8 @@
       "conditions": "Bottom navigation bar; default tab (MainNavigationDefaults.DEFAULT_TAB)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=0},label={Text(stringResource(R.string.tab}`"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=0},label={Text(stringResource(R.string.tab}`",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=1},label={Text(stringResource(R.string.tab}`"
       ]
     },
     {
@@ -467,7 +468,8 @@
       "conditions": "Bottom navigation bar",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=2},label={Text(stringResource(R.string.tab}`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=2},label={Text(stringResource(R.string.tab}`"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=2},label={Text(stringResource(R.string.tab}`",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=3},label={Text(stringResource(R.string.tab}`"
       ]
     },
     {
@@ -2267,10 +2269,10 @@
       "actions": [
         "tap -> onTapToEnd() ends the remote-control session"
       ],
-      "codePath": "RemoteControlIndicatorBanner Surface clickable { onTapToEnd() } in MainActivity topBar",
-      "codeRef": "app/src/main/java/org/evensteven/phone/remote/RemoteControlIndicator.kt#`RemoteControlIndicatorBanner|mod:clickable|onTapToEnd()`",
-      "dataSource": "RemoteControlSessionManager.state (indicatorRequired, activeSessionCount, activeTransports)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt#`expireSession`",
+      "codePath": "RemoteControlIndicatorBanner Surface clickable { onTapToEnd() } in MainActivity topBar (switch-on builds; via LabBanner seam)",
+      "codeRef": "app/src/remoteControlOn/java/org/evensteven/phone/remote/RemoteControlIndicator.kt#`RemoteControlIndicatorBanner|mod:clickable|onTapToEnd()`",
+      "dataSource": "RemoteControlSessionManager.state via LabControlHolder (indicatorRequired, activeSessionCount, activeTransports)",
+      "dataRef": "app/src/remoteControlOn/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt#`expireSession`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
@@ -2351,7 +2353,9 @@
         "stringResource": "R.string.call_not_connected",
         "alternativeStringResources": [
           "R.string.call_declined",
-          "R.string.call_number_not_found"
+          "R.string.call_number_not_found",
+          "R.string.video_call_not_connected",
+          "R.string.video_call_not_connected_server_said"
         ],
         "contentDescriptionResource": null,
         "contentDescriptionText": null
@@ -2537,12 +2541,17 @@
         "contentDescriptionText": null,
         "alternativeStringResources": [
           "R.string.call_failure_network_said",
-          "R.string.call_failure_android_said"
+          "R.string.call_failure_android_said",
+          "R.string.call_failure_server_said",
+          "R.string.call_failure_server",
+          "R.string.call_failure_connection",
+          "R.string.connection_wifi",
+          "R.string.connection_mobile_data"
         ]
       },
       "states": [
         "button",
-        "after a tap: what the network said and what Android said"
+        "after a tap: what the network, Android or the server said, then line, server, time and connection, each only when known"
       ],
       "actions": [
         "click: shows the received texts in place of the button"
@@ -2556,7 +2565,7 @@
         "linphone": "shared UI (engine-agnostic)",
         "parity": "identical"
       },
-      "conditions": "call_failure_dialog is shown and a received text is not in its two lines (#833)",
+      "conditions": "call_failure_dialog is shown and there is more to show than its two lines (#833)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`MoreInfo|call:TextButton|onClick={shown=true}`"
     }
   ]
