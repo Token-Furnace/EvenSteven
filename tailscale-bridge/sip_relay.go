@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/net/proxy"
 	"tailscale.com/tsnet"
 )
 
@@ -2815,147 +2816,41 @@ func (s *sipRelayInstance) releaseMediaEndedIn(raw []byte) {
 	}
 }
 
-// socks5Connect drives an RFC 1928/1929 client handshake on an established
-// connection (plain TCP or already wrapped in verified TLS): greeting
-// (NO_AUTH, plus USERPASS when credentials are present), optional
-// username/password auth, then CONNECT to host:port. Errors are
-// category-only (never credentials).
+// socks5Connect runs the SOCKS5 client handshake (RFC 1928, login by
+// RFC 1929) on an established connection to the proxy (plain TCP or already
+// wrapped in verified TLS) and asks it to CONNECT to host:port. RFC 1928
+// section 6: once the reply says success "the client may now start passing
+// data" on the same connection; x/net reads no further than that reply.
+//
+// The protocol is golang.org/x/net/proxy. Its errors name the proxy, the
+// target and the reply code, never the credentials. RFC 1928 section 3:
+// "If the selected METHOD is X'FF', none of the methods listed by the client
+// are acceptable".
 func socks5Connect(ctx context.Context, conn net.Conn, host string, port int, user, pass string) error {
-	if deadline, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(deadline)
-		defer func() { _ = conn.SetDeadline(time.Time{}) }()
+	if host == "" || len(host) > 255 {
+		return errors.New("socks invalid domain host")
 	}
-	writeAll := func(b []byte) error {
-		for len(b) > 0 {
-			n, err := conn.Write(b)
-			if err != nil {
-				return err
-			}
-			b = b[n:]
-		}
-		return nil
+	var auth *proxy.Auth
+	if user != "" && pass != "" {
+		auth = &proxy.Auth{User: user, Password: pass}
 	}
-	readN := func(n int) ([]byte, error) {
-		buf := make([]byte, n)
-		if _, err := io.ReadFull(conn, buf); err != nil {
-			return nil, err
-		}
-		return buf, nil
+	var proxyAddr string
+	if a := conn.RemoteAddr(); a != nil {
+		proxyAddr = a.String()
 	}
-
-	greeting := []byte{0x05, 0x02, 0x00, 0x02}
-	if user == "" && pass == "" {
-		greeting = []byte{0x05, 0x01, 0x00}
-	}
-	if err := writeAll(greeting); err != nil {
-		return fmt.Errorf("socks greeting write: %w", err)
-	}
-	sel, err := readN(2)
+	dialer, err := proxy.SOCKS5("tcp", proxyAddr, auth, nil)
 	if err != nil {
-		return fmt.Errorf("socks greeting read: %w", err)
+		return fmt.Errorf("socks: %w", err)
 	}
-	if sel[0] != 0x05 {
-		return errors.New("socks malformed method selection")
+	// The connection is already open, so use DialWithConn, not Dial.
+	handshake, ok := dialer.(interface {
+		DialWithConn(context.Context, net.Conn, string, string) (net.Addr, error)
+	})
+	if !ok {
+		return errors.New("socks: dialer cannot use an open connection")
 	}
-	switch sel[1] {
-	case 0x00: // NO_AUTH accepted
-	case 0x02: // USERPASS
-		if user == "" || pass == "" {
-			return errors.New("socks auth required but no credentials configured")
-		}
-		if len(user) > 255 || len(pass) > 255 {
-			return errors.New("socks credentials too long")
-		}
-		req := make([]byte, 0, 3+len(user)+len(pass))
-		req = append(req, 0x01, byte(len(user)))
-		req = append(req, user...)
-		req = append(req, byte(len(pass)))
-		req = append(req, pass...)
-		if err := writeAll(req); err != nil {
-			return fmt.Errorf("socks auth write: %w", err)
-		}
-		st, err := readN(2)
-		if err != nil {
-			return fmt.Errorf("socks auth read: %w", err)
-		}
-		if st[0] != 0x01 || st[1] != 0x00 {
-			return errors.New("socks authentication refused")
-		}
-	case 0xFF:
-		return errors.New("socks no acceptable methods")
-	default:
-		return errors.New("socks malformed method selection")
-	}
-
-	addr, err := socks5Address(host, port)
-	if err != nil {
-		return err
-	}
-	connectReq := append([]byte{0x05, 0x01, 0x00}, addr...)
-	if err := writeAll(connectReq); err != nil {
-		return fmt.Errorf("socks connect write: %w", err)
-	}
-	head, err := readN(4)
-	if err != nil {
-		return fmt.Errorf("socks connect read: %w", err)
-	}
-	if head[0] != 0x05 || head[2] != 0x00 {
-		return errors.New("socks malformed connect reply")
-	}
-	rep := head[1]
-	var addrLen int
-	switch head[3] {
-	case 0x01:
-		addrLen = 4
-	case 0x04:
-		addrLen = 16
-	case 0x03:
-		lb, err := readN(1)
-		if err != nil {
-			return fmt.Errorf("socks connect read: %w", err)
-		}
-		if lb[0] == 0 {
-			return errors.New("socks malformed connect reply")
-		}
-		// Length byte already consumed above; remaining is the
-		// domain bytes only (issue #53 reconciliation: the extra
-		// +1 read one byte past an ATYP=0x03 bound address and
-		// hung the handshake until timeout).
-		addrLen = int(lb[0])
-	default:
-		return errors.New("socks malformed connect reply")
-	}
-	if _, err := readN(addrLen + 2); err != nil {
-		return fmt.Errorf("socks connect read: %w", err)
-	}
-	if rep != 0x00 {
-		return fmt.Errorf("socks connect refused rep=0x%02x", rep)
-	}
-	return nil
-}
-
-func socks5Address(host string, port int) ([]byte, error) {
-	if port < 1 || port > 65535 {
-		return nil, errors.New("socks invalid port")
-	}
-	portBytes := []byte{byte(port >> 8), byte(port)}
-	if ip := net.ParseIP(host); ip != nil {
-		if v4 := ip.To4(); v4 != nil {
-			return append(append([]byte{0x01}, v4...), portBytes...), nil
-		}
-		v6 := ip.To16()
-		if v6 == nil {
-			return nil, errors.New("socks invalid IP host")
-		}
-		return append(append([]byte{0x04}, v6...), portBytes...), nil
-	}
-	octets := []byte(host)
-	if len(octets) < 1 || len(octets) > 255 {
-		return nil, errors.New("socks invalid domain host")
-	}
-	out := []byte{0x03, byte(len(octets))}
-	out = append(out, octets...)
-	return append(out, portBytes...), nil
+	_, err = handshake.DialWithConn(ctx, conn, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	return err
 }
 
 // dialRemoteTLS wraps plainConn in a client TLS session to serverName with

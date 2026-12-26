@@ -2604,27 +2604,108 @@ func itoa(v int) string {
 	return digits
 }
 
-// TestSocks5AddressEncodings pins socks5Address wire formats (issue
-// #53 reconciliation): IPv4 ATYP=0x01, IPv6 ATYP=0x04, domain
-// ATYP=0x03 with length prefix, and fail-closed invalid inputs.
-func TestSocks5AddressEncodings(t *testing.T) {
+// socksProxyRun drives socks5Connect against a scripted proxy and returns
+// every byte the client sent plus the client's error. reply holds the proxy's
+// answers, one per expected client message of want[i] bytes.
+func socksProxyRun(t *testing.T, host string, port int, user, pass string, want []int, reply [][]byte) ([]byte, error) {
+	t.Helper()
+	client, proxy := net.Pipe()
+	_ = client.SetDeadline(time.Now().Add(5 * time.Second))
+	_ = proxy.SetDeadline(time.Now().Add(5 * time.Second))
+	got := make(chan []byte, 1)
+	go func() {
+		var seen []byte
+		for i, n := range want {
+			b := make([]byte, n)
+			if _, err := io.ReadFull(proxy, b); err != nil {
+				break
+			}
+			seen = append(seen, b...)
+			if _, err := proxy.Write(reply[i]); err != nil {
+				break
+			}
+		}
+		_ = proxy.Close()
+		got <- seen
+	}()
+	err := socks5Connect(context.Background(), client, host, port, user, pass)
+	_ = client.Close()
+	return <-got, err
+}
+
+// TestSocks5ConnectRequestBytes pins the client's wire bytes. RFC 1928
+// section 3: "The client connects to the server, and sends a version
+// identifier/method selection message"; section 4: ATYP "IP V4 address:
+// X'01', DOMAINNAME: X'03', IP V6 address: X'04'"; RFC 1929 section 2 for
+// the username/password subnegotiation.
+func TestSocks5ConnectRequestBytes(t *testing.T) {
+	okReply := []byte{0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0}
+	v6 := net.ParseIP("::1").To16()
 	cases := []struct {
 		host string
-		port int
-		want []byte
+		addr []byte
 	}{
-		{"127.0.0.1", 5061, []byte{0x01, 127, 0, 0, 1, 0x13, 0xC5}},
-		{"::1", 5061, append(append([]byte{0x04}, net.ParseIP("::1").To16()...), 0x13, 0xC5)},
-		{"sip.example.com", 5061, append(append([]byte{0x03, 15}, []byte("sip.example.com")...), 0x13, 0xC5)},
+		{"127.0.0.1", []byte{0x01, 127, 0, 0, 1}},
+		{"::1", append([]byte{0x04}, v6...)},
+		{"sip.example.com", append([]byte{0x03, 15}, "sip.example.com"...)},
 	}
 	for _, tc := range cases {
-		got, err := socks5Address(tc.host, tc.port)
+		req := append(append([]byte{0x05, 0x01, 0x00}, tc.addr...), 0x13, 0xC5)
+		got, err := socksProxyRun(t, tc.host, 5061, "", "", []int{3, len(req)}, [][]byte{{0x05, 0x00}, okReply})
 		if err != nil {
-			t.Fatalf("socks5Address(%q, %d): %v", tc.host, tc.port, err)
+			t.Fatalf("%s: %v", tc.host, err)
 		}
-		if !bytes.Equal(got, tc.want) {
-			t.Fatalf("socks5Address(%q, %d) = %v, want %v", tc.host, tc.port, got, tc.want)
+		if want := append([]byte{0x05, 0x01, 0x00}, req...); !bytes.Equal(got, want) {
+			t.Fatalf("%s: sent %v, want %v", tc.host, got, want)
 		}
+	}
+
+	req := []byte{0x05, 0x01, 0x00, 0x01, 127, 0, 0, 1, 0x13, 0xC5}
+	auth := []byte{0x01, 1, 'u', 2, 'p', 'w'}
+	got, err := socksProxyRun(t, "127.0.0.1", 5061, "u", "pw", []int{4, len(auth), len(req)},
+		[][]byte{{0x05, 0x02}, {0x01, 0x00}, okReply})
+	if err != nil {
+		t.Fatalf("user/pass: %v", err)
+	}
+	want := append(append([]byte{0x05, 0x02, 0x00, 0x02}, auth...), req...)
+	if !bytes.Equal(got, want) {
+		t.Fatalf("user/pass: sent %v, want %v", got, want)
+	}
+}
+
+// TestSocks5ConnectFailsClosed pins that every refusal or malformed reply is
+// an error, that no error carries the password, and that invalid targets are
+// rejected before a byte is sent.
+func TestSocks5ConnectFailsClosed(t *testing.T) {
+	const pass = "s3cret-pw"
+	greet, authLen, req := 4, 3+1+len(pass), 10
+	sel, authOK := []byte{0x05, 0x02}, []byte{0x01, 0x00}
+	cases := []struct {
+		name  string
+		want  []int
+		reply [][]byte
+	}{
+		{"bad version", []int{greet}, [][]byte{{0x04, 0x00}}},
+		{"no acceptable method", []int{greet}, [][]byte{{0x05, 0xFF}}},
+		{"unknown method", []int{greet}, [][]byte{{0x05, 0x01}}},
+		{"auth refused", []int{greet, authLen}, [][]byte{sel, {0x01, 0x01}}},
+		{"connect refused", []int{greet, authLen, req}, [][]byte{sel, authOK, {0x05, 0x05, 0x00, 0x01, 0, 0, 0, 0, 0, 0}}},
+		{"bad reserved byte", []int{greet, authLen, req}, [][]byte{sel, authOK, {0x05, 0x00, 0x01, 0x01, 0, 0, 0, 0, 0, 0}}},
+		{"bad address type", []int{greet, authLen, req}, [][]byte{sel, authOK, {0x05, 0x00, 0x00, 0x07}}},
+		{"truncated reply", []int{greet, authLen, req}, [][]byte{sel, authOK, {0x05, 0x00, 0x00, 0x01, 0}}},
+	}
+	for _, tc := range cases {
+		_, err := socksProxyRun(t, "127.0.0.1", 5061, "u", pass, tc.want, tc.reply)
+		if err == nil {
+			t.Fatalf("%s: succeeded, want error", tc.name)
+		}
+		if strings.Contains(err.Error(), pass) {
+			t.Fatalf("%s: error carries the password: %v", tc.name, err)
+		}
+	}
+	// A proxy that demands a login we do not have must not get a tunnel.
+	if _, err := socksProxyRun(t, "127.0.0.1", 5061, "", "", []int{3}, [][]byte{{0x05, 0x02}}); err == nil {
+		t.Fatal("login demanded without credentials: succeeded")
 	}
 	for _, bad := range []struct {
 		host string
@@ -2635,8 +2716,8 @@ func TestSocks5AddressEncodings(t *testing.T) {
 		{"", 5061},
 		{strings.Repeat("a", 256), 5061},
 	} {
-		if _, err := socks5Address(bad.host, bad.port); err == nil {
-			t.Fatalf("socks5Address(%q, %d) succeeded, want error", bad.host, bad.port)
+		if _, err := socksProxyRun(t, bad.host, bad.port, "", "", []int{3}, [][]byte{{0x05, 0x00}}); err == nil {
+			t.Fatalf("%q:%d succeeded, want error", bad.host, bad.port)
 		}
 	}
 }
