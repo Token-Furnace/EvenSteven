@@ -713,6 +713,10 @@
     <string name="spam_list_not_downloaded">لم تُنزَّل بعد، لذا لا تتم مطابقة أي متصل. اضغط على «تحديث الآن»</string>
     <string name="spam_list_update">التحديث الآن</string>
     <string name="spam_list_remove">إزالة</string>
+    <string name="spam_list_texts_default">الرسائل الواردة من أرقام القائمة: الافتراضي لكل القوائم</string>
+    <string name="spam_list_texts_list">الرسائل الواردة من أرقام القائمة</string>
+    <string name="spam_list_texts_warn">تحذير</string>
+    <string name="spam_list_texts_move_blocked">النقل إلى المحظورة</string>
     <string name="spam_list_error_download">فشل آخر تنزيل. لا تزال أي نسخة سابقة مستخدمة.</string>
     <string name="spam_list_error_large">القائمة كبيرة جدًا. لا تزال أي نسخة سابقة مستخدمة.</string>
     <string name="spam_list_error_unreadable">الملف الذي تم تنزيله ليس قائمة أرقام قابلة للقراءة. لا تزال أي نسخة سابقة مستخدمة.</string>

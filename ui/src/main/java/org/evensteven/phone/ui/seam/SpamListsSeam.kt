@@ -18,11 +18,15 @@ interface SpamListsSeam {
     val adding: StateFlow<Boolean>
     val addRefusal: StateFlow<SeamSpamListRefusal?>
     val saveFailed: StateFlow<Boolean>
+    /** All-lists default Texts choice (enum name); absent/malformed reads as OFF. */
+    val allLineDefaultTextsChoice: StateFlow<String>
 
     fun beginAdd(offer: SeamSpamListOffer): Boolean
     fun confirmAddValid(pending: SeamPendingAdd): Boolean
     fun dismissPendingAdd()
     fun setBlock(id: String, block: Boolean)
+    fun setTextsChoice(id: String, choice: String)
+    fun setAllLineDefaultTextsChoice(choice: String)
     fun refresh(id: String, userAsked: Boolean)
     fun remove(id: String)
     fun schedule(context: Context)

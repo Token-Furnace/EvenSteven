@@ -727,6 +727,10 @@
     <string name="spam_list_not_downloaded">Not downloaded yet, so no caller is matched. Tap Update now</string>
     <string name="spam_list_update">Update now</string>
     <string name="spam_list_remove">Remove</string>
+    <string name="spam_list_texts_default">Texts from listed numbers: all lists default</string>
+    <string name="spam_list_texts_list">Texts from listed numbers</string>
+    <string name="spam_list_texts_warn">Warn</string>
+    <string name="spam_list_texts_move_blocked">Move to Blocked</string>
     <string name="spam_list_error_download">The last download failed. Any earlier copy is still used.</string>
     <string name="spam_list_error_large">The list is too large. Any earlier copy is still used.</string>
     <string name="spam_list_error_unreadable">The download was not a readable number list. Any earlier copy is still used.</string>

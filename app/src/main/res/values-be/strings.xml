@@ -695,6 +695,10 @@
     <string name="spam_list_not_downloaded">Яшчэ не спампаваны, таму ніводзін абанент не супадае. Націсніце «Абнавіць цяпер»</string>
     <string name="spam_list_update">Абнавіць зараз</string>
     <string name="spam_list_remove">Выдаліць</string>
+    <string name="spam_list_texts_default">Тэксты ад нумароў са спіса: па змаўчанні для ўсіх спісаў</string>
+    <string name="spam_list_texts_list">Тэксты ад нумароў са спіса</string>
+    <string name="spam_list_texts_warn">Папярэдзіць</string>
+    <string name="spam_list_texts_move_blocked">Перамясціць у заблакіраваныя</string>
     <string name="spam_list_error_download">Апошняе спампоўванне не ўдалося. Ранейшая копія, калі ёсць, усё яшчэ выкарыстоўваецца.</string>
     <string name="spam_list_error_large">Спіс занадта вялікі. Ранейшая копія, калі ёсць, усё яшчэ выкарыстоўваецца.</string>
     <string name="spam_list_error_unreadable">Спампаваны файл не з’яўляецца чытальным спісам нумароў. Ранейшая копія, калі ёсць, усё яшчэ выкарыстоўваецца.</string>

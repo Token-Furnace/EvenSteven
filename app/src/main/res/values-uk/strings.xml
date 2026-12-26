@@ -695,6 +695,10 @@
     <string name="spam_list_not_downloaded">Ще не завантажено, тому жоден абонент не збігається. Натисніть «Оновити зараз»</string>
     <string name="spam_list_update">Оновити зараз</string>
     <string name="spam_list_remove">Вилучити</string>
+    <string name="spam_list_texts_default">Повідомлення з номерів зі списку: типово для всіх списків</string>
+    <string name="spam_list_texts_list">Повідомлення з номерів зі списку</string>
+    <string name="spam_list_texts_warn">Попередити</string>
+    <string name="spam_list_texts_move_blocked">Перемістити до заблокованих</string>
     <string name="spam_list_error_download">Останнє завантаження не вдалося. Попередня копія, якщо вона є, і далі використовується.</string>
     <string name="spam_list_error_large">Список завеликий. Попередня копія, якщо вона є, і далі використовується.</string>
     <string name="spam_list_error_unreadable">Завантажений файл не є читабельним списком номерів. Попередня копія, якщо вона є, і далі використовується.</string>

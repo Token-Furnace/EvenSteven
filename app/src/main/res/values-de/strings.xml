@@ -677,6 +677,10 @@
     <string name="spam_list_not_downloaded">Noch nicht heruntergeladen, daher wird kein Anrufer erkannt. Tippe auf „Jetzt aktualisieren“</string>
     <string name="spam_list_update">Jetzt aktualisieren</string>
     <string name="spam_list_remove">Entfernen</string>
+    <string name="spam_list_texts_default">Texte von Nummern auf der Liste: Standard für alle Listen</string>
+    <string name="spam_list_texts_list">Texte von Nummern auf der Liste</string>
+    <string name="spam_list_texts_warn">Warnen</string>
+    <string name="spam_list_texts_move_blocked">In blockiert verschieben</string>
     <string name="spam_list_error_download">Der letzte Download ist fehlgeschlagen. Eine frühere Kopie wird weiterhin verwendet.</string>
     <string name="spam_list_error_large">Die Liste ist zu groß. Eine frühere Kopie wird weiterhin verwendet.</string>
     <string name="spam_list_error_unreadable">Der Download war keine lesbare Nummernliste. Eine frühere Kopie wird weiterhin verwendet.</string>

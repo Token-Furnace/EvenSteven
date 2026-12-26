@@ -677,6 +677,10 @@
     <string name="spam_list_not_downloaded">هنوز بارگیری نشده است، بنابراین هیچ تماس‌گیرنده‌ای تطبیق داده نمی‌شود. روی «اکنون به‌روزرسانی شود» بزنید</string>
     <string name="spam_list_update">اکنون به‌روزرسانی شود</string>
     <string name="spam_list_remove">حذف</string>
+    <string name="spam_list_texts_default">پیام‌های متنی از شماره‌های فهرست: پیش‌فرض برای همه فهرست‌ها</string>
+    <string name="spam_list_texts_list">پیام‌های متنی از شماره‌های فهرست</string>
+    <string name="spam_list_texts_warn">هشدار</string>
+    <string name="spam_list_texts_move_blocked">انتقال به مسدودها</string>
     <string name="spam_list_error_download">آخرین بارگیری ناموفق بود. نسخهٔ قبلی، در صورت وجود، همچنان استفاده می‌شود.</string>
     <string name="spam_list_error_large">فهرست بیش از حد بزرگ است. نسخهٔ قبلی، در صورت وجود، همچنان استفاده می‌شود.</string>
     <string name="spam_list_error_unreadable">پروندهٔ بارگیری‌شده فهرست شمارهٔ خوانایی نبود. نسخهٔ قبلی، در صورت وجود، همچنان استفاده می‌شود.</string>

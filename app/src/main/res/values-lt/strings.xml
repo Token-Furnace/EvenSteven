@@ -695,6 +695,10 @@
     <string name="spam_list_not_downloaded">Dar neatsisiųsta, todėl joks skambintojas neatpažįstamas. Palieskite „Atnaujinti dabar“</string>
     <string name="spam_list_update">Atnaujinti dabar</string>
     <string name="spam_list_remove">Šalinti</string>
+    <string name="spam_list_texts_default">Sąraše esančių numerių žinutės: visų sąrašų numatytasis</string>
+    <string name="spam_list_texts_list">Sąraše esančių numerių žinutės</string>
+    <string name="spam_list_texts_warn">Įspėti</string>
+    <string name="spam_list_texts_move_blocked">Perkelti į blokuotus</string>
     <string name="spam_list_error_download">Paskutinis atsisiuntimas nepavyko. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
     <string name="spam_list_error_large">Sąrašas per didelis. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
     <string name="spam_list_error_unreadable">Atsisiųstas failas nebuvo nuskaitomas numerių sąrašas. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
