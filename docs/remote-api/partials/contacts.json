@@ -275,7 +275,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "onOpenInDialpad -> snapshotNav().openDialpad(contact.number) (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|call:ContactActionCircle|label=stringResource(R.string.call),onClick=onCallDefault`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|call:ContactActionCircle|label=stringResource(R.string.call),onClick={onCallDefault(primary)}`"
     },
     {
       "id": "contact_card_action_copy",
@@ -296,7 +296,7 @@
         "show Toast contact_number_copied"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|call:ContactActionCircle|label=stringResource(R.string.call),onClick=onCallDefault`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|call:ContactActionCircle|label=stringResource(R.string.call),onClick={onCallDefault(primary)}`",
       "dataSource": "ContactActionMapping.copyAction(contact)",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt#`copyAction`",
       "enginePaths": {
@@ -326,7 +326,7 @@
         "show Toast add_to_favorites"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|call:ContactActionCircle|label=stringResource(R.string.dialpad_,onClick=onOpenInDialpad`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|call:ContactActionCircle|label=stringResource(R.string.dialpad_,onClick={onOpenInDialpad(primary)}`",
       "dataSource": "FavoriteContact(name, number)",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt#`favoriteAction`",
       "enginePaths": {
@@ -335,7 +335,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "onAddToFavorites wired at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`; no duplicate check in the sheet",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|call:ContactActionCircle|label=stringResource(R.string.dialpad_,onClick=onOpenInDialpad`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|call:ContactActionCircle|label=stringResource(R.string.dialpad_,onClick={onOpenInDialpad(primary)}`"
     },
     {
       "id": "contact_action_circle",
@@ -445,7 +445,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|call:ContactActionCircle|label=stringResource(R.string.tab_favo,onClick={onAddToFavorites()}`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|call:ContactActionCircle|label=stringResource(R.string.tab_favo,onClick={onAddToFavorites(primary)}`",
       "dataSource": "ContactCardUiState.showLineSection",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactCardPresentation.kt#`from`",
       "enginePaths": {
@@ -454,7 +454,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "lines.sims.isNotEmpty() || lines.enabledSips.isNotEmpty()",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|call:ContactActionCircle|label=stringResource(R.string.tab_favo,onClick={onAddToFavorites()}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|call:ContactActionCircle|label=stringResource(R.string.tab_favo,onClick={onAddToFavorites(primary)}`"
     },
     {
       "id": "contact_card_sim_line",
@@ -486,7 +486,7 @@
       "conditions": "uiState.showLineSection; lineOptions filtered to ContactLineKind.SIM",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|mod:clickable|onCallViaLine(sim.lineId)`"
+        "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|mod:clickable|onCallViaLine(sim.lineId,primary)`"
       ]
     },
     {
@@ -521,7 +521,7 @@
       "conditions": "uiState.showLineSection; lineOptions filtered to ContactLineKind.SIP; disabled SIPs excluded upstream",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|mod:clickable|onCallViaLine(sip.lineId)`"
+        "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|mod:clickable|onCallViaLine(sip.lineId,primary)`"
       ]
     },
     {
@@ -846,7 +846,7 @@
       "conditions": "row tap opens the card instead of calling; avatar circle 44dp",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt#`ContactRowItem`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt#`ContactRowItem|mod:clickable|onOpenContactCard(contact)`"
+        "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt#`ContactRowItem|mod:clickable|onOpenContactCard(row)`"
       ]
     },
     {
@@ -867,7 +867,7 @@
         "onQuickCall(contact) -> handleListTap(TapSource.Contact(number, name))"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt#`ContactRowItem|call:IconButton|onClick={onQuickCall(contact)}`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt#`ContactRowItem|call:IconButton|onClick={when(row.numbers.size){}`",
       "dataSource": "DeviceContact.number / name",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt#`DeviceContact`",
       "enginePaths": {
@@ -905,6 +905,155 @@
       },
       "conditions": "the opened Recents call failed and has a stored cause (#833)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet`"
+    },
+    {
+      "id": "contacts_choose_number_dialog",
+      "parent": "ContactRowItem",
+      "kind": "alert_dialog",
+      "role": "choose_number",
+      "label": {
+        "text": null,
+        "stringResource": "contacts_choose_number",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown when the quick-call icon taps a grouped person with more than one number",
+        "default number first"
+      ],
+      "actions": [
+        "tap a row calls that number via onQuickCall and dismisses",
+        "Cancel dismisses"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt#`ContactRowItem`",
+      "dataSource": "GroupedContact.numbers",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactGrouping.kt#`GroupedContact`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "one row per number labelled Type · number; testTag contacts_choose_number_row_$index",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt#`ContactRowItem|call:TextButton|onClick={showNumberPicker=false}~tag=contacts_choose_number_row_{index}`"
+    },
+    {
+      "id": "contacts_choose_number_cancel",
+      "parent": "ContactRowItem",
+      "kind": "text_button",
+      "role": "dismiss_choose_number",
+      "label": {
+        "text": null,
+        "stringResource": "cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "always shown with the choose-number dialog"
+      ],
+      "actions": [
+        "dismiss without calling"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt#`ContactRowItem|call:TextButton|onClick={showNumberPicker=false}~2`",
+      "dataSource": null,
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt#`ContactRowItem`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Cancel text button",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt#`ContactRowItem`"
+    },
+    {
+      "id": "contact_card_number_call",
+      "parent": "ContactCardSheet",
+      "kind": "icon_button",
+      "role": "call_number",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": "call",
+        "contentDescriptionText": null
+      },
+      "states": [
+        "one per number row on the grouped card"
+      ],
+      "actions": [
+        "onCallDefault(number) -> handleListTap(TapSource.Contact(number.number, number.name))"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|call:IconButton|onClick={onCallDefault(number)}`",
+      "dataSource": "chosen DeviceContact.number / name",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt#`DeviceContact`",
+      "enginePaths": {
+        "baresip": "same UI; line chosen by the call coordinator",
+        "linphone": "same UI; line chosen by the call coordinator",
+        "parity": "identical"
+      },
+      "conditions": "per-number row in the grouped card; testTag contact_card_number_call_$index",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet`"
+    },
+    {
+      "id": "contact_card_number_message",
+      "parent": "ContactCardSheet",
+      "kind": "icon_button",
+      "role": "message_number",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": "contact_action_sms",
+        "contentDescriptionText": null
+      },
+      "states": [
+        "one per number row on the grouped card"
+      ],
+      "actions": [
+        "ACTION_SENDTO smsto:<number> wrapped in runCatching, same as the quick action SMS"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|call:IconButton|onClick={runCatching{}`",
+      "dataSource": "chosen DeviceContact.number",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt#`DeviceContact`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "text button per number reusing the card's existing SMS action; testTag contact_card_number_message_$index",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet`"
+    },
+    {
+      "id": "new_contact_button",
+      "parent": "ContactsTab",
+      "kind": "button",
+      "role": "new_contact",
+      "label": {
+        "text": null,
+        "stringResource": "contacts_new_contact",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "header above the Contacts tab list and in the empty state",
+        "greyed out when no installed app can insert a contact"
+      ],
+      "actions": [
+        "tap hands off to the default contacts app with ContactsContract.Intents.Insert.ACTION, no extras, no setPackage",
+        "runCatching startActivity so a missing contacts app can never crash the tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/NewContactButton.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/NewContactButton.kt#`NewContactButton|call:Button|onClick={valinsert=newContactIntent()}`",
+      "dataSource": "Intent(ContactsContract.Intents.Insert.ACTION) resolved by the system default contacts app; enabled = resolvesInsertContact(context)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/NewContactButton.kt#`NewContactButton`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "return-and-refresh after the hand-off is the caller's lifecycle concern (onResume/observer), not this button's",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/NewContactButton.kt#`NewContactButton|call:Button|onClick={valinsert=newContactIntent()}`"
     }
   ]
 }

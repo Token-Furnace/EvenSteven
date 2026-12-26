@@ -1068,4 +1068,13 @@
     <string name="held_error_name">Android ei antanut syytä.</string>
     <string name="notif_more_info">Lisätietoja</string>
     <string name="messages_mms_picture_too_large">Kuva on liian suuri SIM-kortille; mitään ei lähetetty.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
 </resources>
