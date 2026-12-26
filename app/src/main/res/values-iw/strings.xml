@@ -489,6 +489,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">שיחות נכנסות אינן יכולות להשתמש במסך מלא</string>
     <string name="fsi_explainer_subtitle">אפשרו לשיחות נכנסות להשתמש במסך מלא כדי שמסך השיחה יוכל להופיע מעל מסך הנעילה. בלי אישור זה, ענו מההתראה.</string>
+    <string name="notifications_denied_title">ההתראות כבויות</string>
+    <string name="notifications_denied_subtitle">שיחות נכנסות עלולות שלא להופיע. הפעל התראות.</string>
     <string name="sip_log_copy">העתק יומן</string>
     <string name="sip_log_copied">יומן SIP הועתק</string>
     <plurals name="notif_connecting">

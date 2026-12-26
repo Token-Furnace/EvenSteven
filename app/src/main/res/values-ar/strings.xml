@@ -506,6 +506,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">لا يمكن للمكالمات الواردة استخدام الشاشة الكاملة</string>
     <string name="fsi_explainer_subtitle">اسمح للمكالمات الواردة باستخدام الشاشة الكاملة حتى تتمكن شاشة المكالمة من الظهور فوق شاشة القفل. بدون هذا الإذن، أجب من الإشعار.</string>
+    <string name="notifications_denied_title">الإشعارات متوقفة</string>
+    <string name="notifications_denied_subtitle">قد لا تظهر المكالمات الواردة. شغّل الإشعارات.</string>
     <string name="sip_log_copy">نسخ السجل</string>
     <string name="sip_log_copied">تم نسخ سجل SIP</string>
     <plurals name="notif_connecting">
