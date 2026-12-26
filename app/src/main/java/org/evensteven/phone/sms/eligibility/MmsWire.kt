@@ -57,6 +57,10 @@ internal object MmsWire {
     fun wireCode(type: String): Int = KNOWN.entries.firstOrNull { it.value == type }?.let { 0x80 or it.key } ?: 0x9E
 
     /** Part filename of [type]: image/jpeg keeps image.jpg, others image.<ext> (image/gif -> image.gif); video types keep video.<ext>. */
+    /** Rebuild the sendable part from a stored provider part without changing its type or name. */
+    fun storedPart(type: String, name: String?, data: ByteArray): Part =
+        Part(type, name?.takeIf(String::isNotBlank) ?: fileNameOf(type), null, data)
+
     fun fileNameOf(type: String): String = when {
         type == "image/jpeg" -> "image.jpg"
         type.startsWith("video/") -> "video." + type.substringAfterLast('/')

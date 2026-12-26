@@ -379,6 +379,11 @@
     <string name="msg_status_not_confirmed">Sin confirmar</string>
     <string name="notif_carrier_reply">Responder</string>
     <string name="notif_carrier_not_sent">No enviado: %1$s</string>
+    <string name="notif_sms_role_lost_title">EvenSteven no es tu aplicación de SMS predeterminada</string>
+    <string name="notif_sms_role_lost">Los mensajes nuevos de SIM no se mostrarán aquí. Para que vuelvan a mostrarse aquí, haz que EvenSteven sea la aplicación de SMS predeterminada.</string>
+    <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
+    <string name="notif_sms_not_saved">Tiene un mensaje nuevo que no se ha podido guardar. Solo puede leerlo aquí.</string>
+    <string name="notif_sms_receive_failed">Tiene un mensaje nuevo que no se ha podido recibir. No se indicó ningún motivo.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -1062,6 +1067,14 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
+    <string name="held_text_close">Close</string>
+    <string name="notif_sms_storage_full">Tiene un mensaje nuevo que no se ha podido recibir. El almacenamiento del teléfono está lleno.</string>
+    <string name="sim_full_notice">La tarjeta SIM está llena. Es posible que los mensajes nuevos no se guarden.</string>
+    <string name="notif_android_code">Código de Android %1$d</string>
+    <string name="held_error_name">Android no dio ningún motivo.</string>
+    <string name="notif_more_info">Más información</string>
+    <string name="messages_mms_picture_too_large">La imagen es demasiado grande para la tarjeta SIM; no se envió nada.</string>
 
     <!-- #1382 Contacts & recents -->
     <string name="settings_contacts_recents_title">Contacts &amp; recents</string>

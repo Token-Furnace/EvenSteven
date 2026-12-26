@@ -83,7 +83,15 @@ class DurableSmsDeliveryRoleLossAttributionTest {
 
         // identity exception collapses to null verifiedId -> HELD_UNCERTAIN per existing behavior
         assertEquals(DeliveryStatus.HELD_UNCERTAIN, result.status)
-        assertEquals(listOf("GATE_EXCEPTION category=delivery gate=ProviderIdentityException"), logs)
+        // Plus the always-logged storage-failure category (#1098/#1298): the
+        // reason category survives even with flight recording off.
+        assertEquals(
+            listOf(
+                "GATE_EXCEPTION category=delivery gate=ProviderIdentityException",
+                "STORAGE_FAILURE category=no_provider_row",
+            ),
+            logs,
+        )
         assertNoSensitiveContent(logs)
     }
 
@@ -154,7 +162,10 @@ class DurableSmsDeliveryRoleLossAttributionTest {
         )
         assertEquals(DeliveryStatus.HELD_UNCERTAIN, delivery.deliver(complete).status)
         assertEquals(
-            listOf("DELIVERY_EXCEPTION category=store.saveAssembled error=IllegalStateException"),
+            listOf(
+                "DELIVERY_EXCEPTION category=store.saveAssembled error=IllegalStateException",
+                "STORAGE_FAILURE category=store_save_failed",
+            ),
             logs,
         )
         assertNoSensitiveContent(logs)

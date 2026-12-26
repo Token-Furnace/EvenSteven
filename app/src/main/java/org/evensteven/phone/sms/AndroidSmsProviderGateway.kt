@@ -29,11 +29,71 @@ class AndroidSmsRoleGate(private val context: Context) : SmsRoleGate {
         SnapshotSmsRoleGate(AndroidSmsRoleSnapshotProducer(context)).isSmsRoleHeld()
 }
 
+/** Which kind of insert failure happened, for the retry-once decision. */
+internal enum class InsertFailureKind {
+    NULL_OR_INVALID_URI,
+    PROVIDER_EXCEPTION,
+    VERIFY_MISMATCH,
+    DETERMINISTIC,
+}
+
+/** Pure retry-once decision: only after an empty lookup, only for null-URI/exception failures. */
+internal object InsertRetryLogic {
+    enum class Lookup { EMPTY, FOUND, UNAVAILABLE }
+
+    fun shouldRetry(kind: InsertFailureKind, lookup: Lookup): Boolean =
+        lookup == Lookup.EMPTY &&
+            (kind == InsertFailureKind.NULL_OR_INVALID_URI || kind == InsertFailureKind.PROVIDER_EXCEPTION)
+}
+
 class AndroidSmsProviderGateway(
     private val resolver: ContentResolver,
     private val role: SmsRoleGate,
 ) : SmsProviderGateway {
-    override fun insert(message: StoredMessage): ProviderInsert = try {
+
+    private sealed interface InsertAttempt {
+        data class Inserted(val providerId: Long) : InsertAttempt
+        data class Failed(val reason: String) : InsertAttempt
+        data class Retryable(val kind: InsertFailureKind, val reason: String) : InsertAttempt
+    }
+
+    private sealed interface PostFailureLookup {
+        data class Found(val providerId: Long) : PostFailureLookup
+        data object Empty : PostFailureLookup
+        data object Unavailable : PostFailureLookup
+    }
+
+    override fun insert(message: StoredMessage): ProviderInsert =
+        when (val first = attemptInsert(message)) {
+            is InsertAttempt.Inserted -> ProviderInsert.Inserted(first.providerId)
+            is InsertAttempt.Failed -> ProviderInsert.Failed(first.reason)
+            is InsertAttempt.Retryable -> when (val lookup = lookupAfterFailure(message)) {
+                is PostFailureLookup.Found -> ProviderInsert.Inserted(lookup.providerId)
+                PostFailureLookup.Unavailable -> ProviderInsert.Failed(first.reason)
+                PostFailureLookup.Empty ->
+                    if (!InsertRetryLogic.shouldRetry(first.kind, InsertRetryLogic.Lookup.EMPTY)) {
+                        ProviderInsert.Failed(first.reason)
+                    } else when (val second = attemptInsert(message)) {
+                        is InsertAttempt.Inserted -> ProviderInsert.Inserted(second.providerId)
+                        is InsertAttempt.Failed -> ProviderInsert.Failed(second.reason)
+                        is InsertAttempt.Retryable -> ProviderInsert.Failed(second.reason)
+                    }
+            }
+        }
+
+    /** Look the row up after a retryable failure: found means the insert had in fact committed. */
+    private fun lookupAfterFailure(message: StoredMessage): PostFailureLookup = try {
+        val found = queryInbox(message)
+        if (found == null) PostFailureLookup.Empty else PostFailureLookup.Found(found)
+    } catch (security: SecurityException) {
+        throw security
+    } catch (_: ProviderIdentityException) {
+        PostFailureLookup.Unavailable
+    } catch (_: RuntimeException) {
+        PostFailureLookup.Unavailable
+    }
+
+    private fun attemptInsert(message: StoredMessage): InsertAttempt = try {
         requireSubscription(message)
         requireRole()
         val values = ContentValues().apply {
@@ -44,24 +104,48 @@ class AndroidSmsProviderGateway(
             put(Sms.READ, 0)
         }
         val uri = resolver.insert(Sms.Inbox.CONTENT_URI, values)
-            ?: throw ProviderIdentityException("provider returned no row URI")
+            ?: return InsertAttempt.Retryable(
+                InsertFailureKind.NULL_OR_INVALID_URI, "provider returned no row URI",
+            )
         val id = uri.lastPathSegment?.toLongOrNull()
         if (id == null || id <= 0L ||
             (uri != ContentUris.withAppendedId(Sms.CONTENT_URI, id) &&
                 uri != ContentUris.withAppendedId(Sms.Inbox.CONTENT_URI, id))
         ) {
-            throw ProviderIdentityException("provider returned an invalid inbox row URI")
+            return InsertAttempt.Retryable(
+                InsertFailureKind.NULL_OR_INVALID_URI, "provider returned an invalid inbox row URI",
+            )
         }
-        if (queryInbox(message, id) != id) {
-            throw ProviderIdentityException("inserted inbox row could not be verified")
+        // Verify step: a mismatch or ambiguous/inconsistent row is never
+        // retried — the row's identity is in doubt and a blind retry could
+        // duplicate it.
+        val verified = try {
+            queryInbox(message, id)
+        } catch (security: SecurityException) {
+            throw security
+        } catch (unverified: ProviderIdentityException) {
+            return InsertAttempt.Failed(unverified.message.orEmpty())
+        } catch (e: RuntimeException) {
+            return InsertAttempt.Failed(e.javaClass.simpleName + ": verify " + (e.message?.take(120) ?: "no message"))
         }
-        ProviderInsert.Inserted(id)
+        if (verified != id) {
+            InsertAttempt.Failed("inserted inbox row could not be verified")
+        } else {
+            InsertAttempt.Inserted(id)
+        }
     } catch (security: SecurityException) {
         throw security
     } catch (unverified: ProviderIdentityException) {
-        ProviderInsert.Failed(unverified.message.orEmpty())
-    } catch (_: RuntimeException) {
-        ProviderInsert.Failed("provider insert failed")
+        // Deterministic preconditions (e.g. missing subscription): no retry.
+        InsertAttempt.Failed(unverified.message.orEmpty())
+    } catch (e: RuntimeException) {
+        // Capture the real exception class and its cleaned message: a generic
+        // label would hide why the write failed (emulator repro: locked DB,
+        // thread allocation, provider disabled). Never the row address.
+        InsertAttempt.Retryable(
+            InsertFailureKind.PROVIDER_EXCEPTION,
+            e.javaClass.simpleName + ": " + (e.message?.take(120) ?: "no message"),
+        )
     }
 
     override fun findProviderId(message: StoredMessage): Long? = queryInbox(message)
@@ -102,8 +186,8 @@ class AndroidSmsProviderGateway(
             throw security
         } catch (unverified: ProviderIdentityException) {
             throw unverified
-        } catch (_: RuntimeException) {
-            throw ProviderIdentityException("provider inbox lookup failed")
+        } catch (e: RuntimeException) {
+            throw ProviderIdentityException(e.javaClass.simpleName + ": lookup " + (e.message?.take(120) ?: "no message"))
         }
     }
 

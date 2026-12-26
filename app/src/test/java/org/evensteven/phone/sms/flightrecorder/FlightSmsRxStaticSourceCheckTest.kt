@@ -79,6 +79,19 @@ class FlightSmsRxStaticSourceCheckTest {
         assertTrue("unrecorded catches: $problems", problems.isEmpty())
     }
 
+    /** alertStorageFailure( counts as a record only because it always emits one (PR #1098). */
+    @Test
+    fun alertStorageFailureAlwaysEmits() {
+        val lines = files.first { it.name == "DurableSmsDelivery.kt" }.readLines()
+        val start = lines.indexOfFirst { it.contains("private fun alertStorageFailure(") }
+        assertTrue("alertStorageFailure exists", start >= 0)
+        val body = lines.drop(start + 1).takeWhile { it != "    }" }
+        val emits = body.count { it.contains("FlightSmsRxRecorder.emit(") }
+        assertTrue("alertStorageFailure emits on both outcomes: $body", emits >= 2)
+        assertTrue("posted branch records", body.any { it.contains("SmsRxCode.ALERT_POSTED") })
+        assertTrue("suppressed branch records", body.any { it.contains("SmsRxCode.ALERT_SUPPRESSED") })
+    }
+
     /** deliveryFailed( counts as a record above only because it always emits one. */
     @Test
     fun deliveryFailedAlwaysEmits() {
@@ -135,6 +148,7 @@ class FlightSmsRxStaticSourceCheckTest {
             line.contains("FlightRecorderHooks.record(") ||
             line.contains("finishPending(") ||
             line.contains("noteDeliver(") ||
+            line.contains("alertStorageFailure(") ||
             line.contains("deliveryFailed(")
 
     private fun isRecorderCall(line: String): Boolean = recordProducing(line)

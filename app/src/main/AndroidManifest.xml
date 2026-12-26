@@ -316,6 +316,29 @@
             </intent-filter>
         </receiver>
 
+        <!-- Tells the user when EvenSteven stops being the default SMS app. -->
+        <receiver
+            android:name="org.evensteven.phone.sms.eligibility.SmsRoleLostReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.action.DEFAULT_SMS_PACKAGE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Alerts the user when an incoming SMS is rejected (storage/SIM full). -->
+        <receiver
+            android:name="org.evensteven.phone.sms.eligibility.SmsRejectedReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_REJECTED" />
+                <action android:name="android.provider.Telephony.SIM_FULL" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.mmspdu"

@@ -109,7 +109,7 @@ object FlightSmsRxRecorder {
 
     private fun isTerminal(code: FlightCode): Boolean {
         val name = code.toString()
-        return name.startsWith("EXIT_") || name == "STORED" || name == "PART_PENDING" || name == "REJECTED" || name == "SIM_FULL"
+        return name.startsWith("EXIT_") || name == "STORED" || name == "PART_PENDING" || name == "REJECTED" || name == "SIM_FULL" || name == "FLASH_DISPLAYED"
     }
 
     private val terminalLocal = ThreadLocal<Boolean>()
