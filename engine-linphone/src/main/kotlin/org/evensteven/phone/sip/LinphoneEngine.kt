@@ -20,6 +20,7 @@ import org.linphone.core.AudioDevice
 import org.linphone.core.Call
 import org.linphone.core.CallListener
 import org.linphone.core.CallListenerStub
+import org.linphone.core.CallLog
 import org.linphone.core.CallParams
 import org.linphone.core.CallStats
 import org.linphone.core.ChatMessage
@@ -462,6 +463,36 @@ class LinphoneEngine(
         override fun onMessageReceived(core: Core, chatRoom: ChatRoom, message: ChatMessage) {
             if (closedFlag) return
             handleIncomingSipMessage(chatRoom, message)
+        }
+
+        // #1371: a refused second SIP call (duplicate caller address / max
+        // calls) never creates a Call, so no onCallStateChanged /
+        // onIncomingCall fires. The core still writes an EarlyAborted CallLog
+        // (SIP 486 "Busy - duplicated call") and notifies here. When we hold
+        // a live call and this Call-ID is not already known, forward it so the
+        // coordinator can record a missed call and show a notice.
+        override fun onCallLogUpdated(core: Core, log: CallLog) {
+            if (closedFlag) return
+            val dirName = runCatching { log.dir.name }.getOrDefault("")
+            val statusName = runCatching { log.status.name }.getOrDefault("")
+            val code = runCatching { log.errorInfo?.protocolCode ?: 0 }.getOrDefault(0)
+            if (dirName != "Incoming") return
+            if (statusName != "EarlyAborted") return
+            if (code != 486) return
+            // Only act while the engine holds a live call, and only for a
+            // Call-ID we do not already know (a refused call never creates a
+            // Call object, so its Call-ID is not in [calls]).
+            val callId = runCatching { log.callId }.getOrNull().orEmpty()
+            if (callId.isBlank() || calls.isEmpty() || calls.any { it.value.callLog?.callId == callId }) return
+            val remote = log.remoteAddress
+            val number = remote?.username.orEmpty()
+            val displayName = remote?.displayName.orEmpty()
+            listener.onIncomingEarlyAborted(
+                callId = callId,
+                number = number,
+                name = displayName.ifBlank { number },
+                hasDisplayName = displayName.isNotBlank()
+            )
         }
     }
 

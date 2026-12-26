@@ -38,6 +38,7 @@ class RealInterfaceConformanceTest {
         "onCallVideoStateChanged", "onAudioDevicesChanged", "onAudioRouteReported", "onSipLog",
         "onSipMessageReceived", "onSipMessageStateChanged",
         "onIncomingRejected", // #49 visible refusal
+        "onIncomingEarlyAborted", // #1371 early-aborted incoming (refused duplicate / max calls)
         "onSipVideoUpgradeRejected", // #532 upgrade-rejection surfacing
         "onSipCameraNotWorking", "onSipVideoDisplayError", // media item (b)
         "onSipVideoUnavailable", // #834 audio only, with the reason
@@ -81,8 +82,9 @@ class RealInterfaceConformanceTest {
         // 14 original callbacks + onIncomingRejected (#49)
         // + onSipVideoUpgradeRejected (#532)
         // + onSipCameraNotWorking/onSipVideoDisplayError (media item b)
-        // + onSipVideoUnavailable (#834) = 19.
-        assertEquals(19, callbacks.size)
+        // + onSipVideoUnavailable (#834)
+        // + onIncomingEarlyAborted (#1371) = 20.
+        assertEquals(20, callbacks.size)
         assertEquals(callbacks, names(VoipEngineListener::class.java))
     }
 }

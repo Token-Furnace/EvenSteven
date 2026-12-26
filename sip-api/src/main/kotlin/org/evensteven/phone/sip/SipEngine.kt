@@ -119,6 +119,22 @@ interface VoipEngineListener {
         tier: String,
         candidates: Int
     ) = Unit
+
+    /**
+     * #1371: an incoming SIP call was refused by the core before any Call object
+     * existed (duplicate caller address / max calls), so no [onIncomingCall]
+     * ever fires. The core still wrote an EarlyAborted CallLog (SIP 486
+     * "Busy - duplicated call") and notified [CoreListener.onCallLogUpdated].
+     * This callback makes the refusal visible so the coordinator can record a
+     * missed call and show a missed-call notification. Default no-op: engines
+     * without this hook (e.g. Baresip) are unaffected and compile unchanged.
+     */
+    fun onIncomingEarlyAborted(
+        callId: String,
+        number: String,
+        name: String,
+        hasDisplayName: Boolean
+    ) = Unit
     fun onCallRinging(callKey: String, earlyMedia: Boolean)
     fun onCallConnected(callKey: String, codecName: String)
     fun onCallEnded(callKey: String, reason: String)
