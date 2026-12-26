@@ -7,8 +7,7 @@ published as releases. Steve (the owner) approves and publishes every release.
 
 Related documents: [CHANGELOG.md](../CHANGELOG.md),
 [RELEASE-BUILD-LIST.md](RELEASE-BUILD-LIST.md) (artifact list + account-fix gates),
-[SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md) (non-Play SMS asset,
-added by #471),
+[SMS-ROLE-DUTIES.md](SMS-ROLE-DUTIES.md) (carrier-SMS role duties),
 [FDROID-RECIPE.md](FDROID-RECIPE.md),
 [PLAY-READINESS.md](../PLAY-READINESS.md) (Play is on hold) and
 [PRIVACY.md](../PRIVACY.md).
@@ -69,13 +68,14 @@ which loses the user's data.
 - Published APKs are built with `-PabiSplits=true`. Each output then gets
   `B * 10 + offset` (`app/build.gradle.kts`).
 - Never publish an APK built without `-PabiSplits=true`. Its code is `B`
-  (13), lower than every earlier split code (122 and so on), so Android
+  (15 today), lower than every earlier split code (122 and so on), so Android
   refuses it as an upgrade.
 - If one asset ever needs a respin without a new version, raise `B`
   anyway. The offsets leave no room for a second build of the same version.
 - History: lab builds used 9 to 12 and the split codes 102, 112 and 122
-  (fastlane `changelogs/`). The first published version takes `B = 13`,
-  whether it is `v1.2.0-beta.1` or `v1.2.0`.
+  (fastlane `changelogs/`). The base sits at 15 or higher for everything
+  (carrier SIM texting joined the normal app, #1299); the first published
+  version keeps one base of 15 or higher.
 
 | Build | Package | versionName | versionCode | Status |
 |---|---|---|---|---|
@@ -83,9 +83,7 @@ which loses the user's data.
 | Standard `armeabi-v7a` APK | `org.evensteven.phone` | `X.Y.Z` | `B*10+1` | published |
 | Standard `arm64-v8a` APK | `org.evensteven.phone` | `X.Y.Z` | `B*10+2` | published |
 | Beta or rc | as above | `X.Y.Z-beta.N`, `X.Y.Z-rc.N` | own `B`, same offsets | published as pre-release |
-| Non-Play SMS universal (#471) | `org.evensteven.phone` | `X.Y.Z-smsproof` | needs `B*10+5`, see below | not yet shippable |
 | Build without `-PabiSplits=true` (CI, lab, F-Droid recipe) | `org.evensteven.phone` | `X.Y.Z` | `B` | never published by us |
-| Debug SMS proof build | `org.evensteven.phone.smsroleproof` | `X.Y.Z-smsproof` | `B` | test phones only |
 | F-Droid build (F-Droid's key) | `org.evensteven.phone` | `X.Y.Z` | `B` | F-Droid only (section 10) |
 | Play AAB (on hold) | `org.evensteven.phone` | `X.Y.Z` | `B*10` with `-PabiSplits=true` | Play only, Play App Signing |
 
@@ -95,14 +93,10 @@ Every step upgrades in place. A hotfix `v1.2.1` cut while `main` already
 holds `v1.3.0-beta.1` at `B = 16` takes `B = 17`, and `main` then moves to
 `B = 18` or higher for its next published build.
 
-**SMS asset (#471, offsets implemented).** The non-Play SMS asset installs
-as the same package (`org.evensteven.phone`, one-app rule 2026-12-18).
-Ship builds (`-PsmsProofShip=true`) use reserved offsets `B*10+5`
-(universal), `+6` (`armeabi-v7a`), `+7` (`arm64-v8a`), so any SMS artifact
-upgrades any standard artifact of the same version; moving back needs
-the next version. (Pre-fix staged SMS splits at standard codes
-120/121/122 are test-only and must not be published.) Do not publish an
-SMS asset until `aapt2 dump badging` shows a `+5/+6/+7` code.
+Carrier SIM texting is part of the normal app (one main, #1299 merge), so
+there is exactly one artifact family: the standard offsets above, no
+reserved SMS codes and no `+5/+6/+7` ship scheme. The base `B` is 15 or
+higher for everything (phones carry split codes 122/127; Play needs 150+).
 
 ## 2. Branches
 
@@ -163,7 +157,7 @@ phones have been used daily for a few days without a release-blocking bug:
 4. Solid texting between SIM and SIP lines in both directions: accurate
    multi-part texts, pictures, and failures that are shown (#41, #42, #450,
    #738, #747, #803, #804, #925, #935, #950, #952, #962, #964, #973, #974,
-   #1014; ship gates in [SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md),
+   #1014; ship gates in [SMS-ROLE-DUTIES.md](SMS-ROLE-DUTIES.md),
    which links the test matrix).
 5. SIP call transcription, including the live API stream (#834).
 6. Lines and texts survive app updates (#1002, #1003).
@@ -240,15 +234,17 @@ git checkout --detach vX.Y.Z && git status --porcelain   # must be empty
 # This script fills app/npu-captions (every file is checked against a pinned
 # hash); without it Gradle stops.
 sdkmanager "ndk;30.0.16248370" "cmake;3.31.6"   # once; the script refuses other versions
-bash scripts/build-sherpa-qnn.sh
-gradle clean :app:assembleRelease -PabiSplits=true --no-daemon --console=plain
-# non-Play SMS asset, only when its ship gates pass AND its versionCode
-# offsets are fixed (section 1, "SMS asset"):
-gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true -PabiSplits=true --no-daemon --console=plain
+bash scripts/build-sherpa-qnn.sh "$HOME/npu-captions"
+gradle clean :app:assembleRelease -PabiSplits=true -PnpuCaptions="$HOME/npu-captions" -PlinphoneTapNative --no-daemon --console=plain
+# the same build without live captions (no NPU engine bundled at all) simply
+# omits -PnpuCaptions; engine-free and F-Droid builds must never set it
+# non-Play SMS asset no longer exists: carrier SIM texting is part of the
+# normal release (one main, #1299), so the release APKs above carry it and
+# the standard versionCode offsets apply (section 1).
 ```
 
 - [ ] Rename to `evensteven-X.Y.Z-<abi>.apk` (`universal`, `arm64-v8a`,
-      `armeabi-v7a`) and, for SMS, the name in SMS-NONPLAY-RELEASE.md.
+      `armeabi-v7a`).
 - [ ] `python3 scripts/verify-16k-apk.py --abi arm64-v8a --require-lib libgojni.so --require-lib libmsamr.so --require-lib liblinphone.so --require-lib libsherpa-onnx-jni.so --require-lib libQnnHtp.so --require-lib libQnnSystem.so --require-lib libQnnHtpV79Stub.so --require-lib libevensteven_tap.so --require-lib libevensteven_codecs.so --require-zipalign <apk>`
       on the signed universal and arm64 APKs, the non-Play SMS ones included
       (CI: "Build and verify published release splits" and "Verify non-Play SMS
@@ -258,11 +254,12 @@ gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true 
       APKs (CI runs it after the 16 KiB gate): the four libQnn files and
       libsherpa-onnx-jni.so sit in lib/arm64-v8a with the pinned hashes and
       nowhere else, no libmoonshine*, no libonnxruntime*, and the licence and
-      notice assets are present. Engine-free and F-Droid APKs: `--expect off`.
+      notice assets are present. Builds without the switch run it with
+      `--expect off`.
 - [ ] When built, the engine-free release splits: the same verify-16k command
       without `libsherpa-onnx-jni.so`, `libQnn*`, `libevensteven_tap`,
       `libevensteven_codecs` and `liblinphone.so` (CI: "Build and verify
-      engine-free release splits").
+      engine-free release splits"). Those builds do not carry captions.
 - [ ] `apksigner verify --verbose --print-certs <apk>` on every APK. The
       signer SHA-256 must equal the release certificate digest (section 9).
       Without `keystore.properties` Gradle silently builds an unsigned
@@ -323,8 +320,7 @@ Before publishing, make sure it has:
 - Known issues and honest limits (for example MMS receive only, as
   SMS-NONPLAY-RELEASE.md requires), with issue links.
 - Upgrade notes: migrations, settings that move, permissions newly asked
-  for, which asset to pick (arm64 for current phones, universal if unsure,
-  SMS asset only for the default-SMS-app build).
+  for, which asset to pick (arm64 for current phones, universal if unsure).
 - Verification: the signer certificate SHA-256, how to check `SHA256SUMS`,
   the Android CI run link and the release-evidence manifest.
 - No personal data: no phone numbers, account names, hostnames or logs.

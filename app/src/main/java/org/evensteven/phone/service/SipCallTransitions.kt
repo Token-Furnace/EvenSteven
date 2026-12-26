@@ -1326,6 +1326,54 @@ object SipCallTransitions {
     ): Boolean = info.pinnedAudioOnlyProvider ?: isAudioOnlyProviderDomain(legacyDomain())
 
     /**
+     * #49 fix: the pin fields a #840 slot-loss rebuild carries over from the
+     * INVITE-published snapshot. Extracted as a pure seam (map in, fields
+     * out) so the coordinator's rebuild can be verified host-side without an
+     * Android runtime: it first checks `publishedPins[callKey]` and never
+     * touches the live account repository.
+     */
+    data class RebuiltSipPins(
+        val lineLabel: String,
+        val videoEnabled: Boolean,
+        val pinnedAudioOnlyProvider: Boolean,
+        val mediaEncryption: SipMediaEncryption,
+        val signalingEncrypted: Boolean,
+    )
+
+    /**
+     * #49 fix: pins win when the INVITE record exists. A legacy record whose
+     * `pinnedAudioOnlyProvider` is null also fails closed to true (video
+     * denied) instead of re-reading the repository domain. With no record at
+     * all, fail closed to the most restrictive values: the tracked
+     * connection's account id as label, video off, audio-only provider true,
+     * no encryption claimed.
+     */
+    fun rebuiltSipPins(
+        publishedPins: Map<String, UnifiedCallInfo>,
+        callKey: String,
+        fallbackLabel: String
+    ): RebuiltSipPins {
+        val pinned = publishedPins[callKey]
+        return if (pinned != null) {
+            RebuiltSipPins(
+                lineLabel = pinned.lineLabel,
+                videoEnabled = pinned.videoEnabled,
+                pinnedAudioOnlyProvider = pinned.pinnedAudioOnlyProvider ?: true,
+                mediaEncryption = pinned.mediaEncryption,
+                signalingEncrypted = pinned.signalingEncrypted,
+            )
+        } else {
+            RebuiltSipPins(
+                lineLabel = fallbackLabel,
+                videoEnabled = false,
+                pinnedAudioOnlyProvider = true,
+                mediaEncryption = SipMediaEncryption.NONE,
+                signalingEncrypted = false,
+            )
+        }
+    }
+
+    /**
      * Issue #750 Part B: video is sent only when it was asked for and the
      * account's Video switch is on. Declining or turning video off needs neither.
      */
@@ -1403,6 +1451,34 @@ object SipCallTransitions {
      */
     fun interruptedBadgeLabel(rtpOnlyInterrupt: Boolean, noSoundLabel: String, connectionLostLabel: String): String =
         if (rtpOnlyInterrupt) noSoundLabel else connectionLostLabel
+
+    /**
+     * #1227 F7: may the coordinator hang up immediately on a media-loss end,
+     * or must the BYE be deferred? True only when the account presently
+     * reports REGISTERED and its last transition INTO REGISTERED is fresh
+     * (or was never observed since process start — registered before we
+     * listened, which is no evidence of death). RFC 3261 section 12: the
+     * dialog route set is only usable over a proven-fresh transport; a
+     * stale REGISTERED snapshot over a silently dead socket would release
+     * the dialog locally and the BYE could never be resent (section 15.1).
+     */
+    fun transportCountsAlive(
+        registeredNow: Boolean,
+        answered: Boolean,
+        lastRegisteredTransitionMs: Long?,
+        nowMs: Long,
+        freshWindowMs: Long = REGISTRATION_FRESH_MS,
+    ): Boolean {
+        // #1227: send-time REGISTERED (answered=false) is not server-said;
+        // it must not count the transport alive (BYE into a dead socket).
+        if (!registeredNow || !answered) return false
+        val last = lastRegisteredTransitionMs ?: return true
+        val age = nowMs - last
+        return age in 0..freshWindowMs
+    }
+
+    /** Freshness window for [transportCountsAlive]: 120 s. */
+    const val REGISTRATION_FRESH_MS: Long = 120_000L
 
     fun mediaInterrupted(current: UnifiedCallInfo?, callKey: String, label: String): UnifiedCallInfo? {
         if (current == null || current.callId != callKey) return null

@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.settings
 
+import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +63,7 @@ import org.evensteven.phone.model.ThemeMode
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.evensteven.phone.service.LiveCaptionsSupport
+import org.evensteven.phone.service.NothingDeviceRule
 import org.evensteven.phone.service.npucaption.NpuCaptionConsent
 import org.evensteven.phone.service.npucaption.NpuCaptionModel
 import org.evensteven.phone.service.npucaption.NpuModelPack
@@ -236,6 +238,10 @@ internal data class AppearanceSectionState(
     val transcriptTapEnabled: Boolean = false
 )
 
+// Issue #1332: only Nothing phones have Glyph lights.
+private fun isNothingPhone(): Boolean =
+    NothingDeviceRule.isNothingDevice(Build.MANUFACTURER, Build.BRAND)
+
 @Composable
 internal fun AppearanceSettingsSection(
     state: AppearanceSectionState,
@@ -274,6 +280,9 @@ internal fun AppearanceSettingsSection(
     npuPack: NpuModelPack = NpuModelPacks.selected()
 ) {
     val context = LocalContext.current
+    // Issue #1332: the Glyph row is meaningless (and misleading) on
+    // phones without Glyph lights, so only offer it on Nothing hardware.
+    val showGlyphSetting = remember { isNothingPhone() }
     val liveSupportState by captionsSupportState.collectAsState()
     val captionsSupportedNow =
         captionsSupported?.invoke() ?: (liveSupportState == LiveCaptionsSupport.State.SUPPORTED)
@@ -444,13 +453,15 @@ internal fun AppearanceSettingsSection(
         testTag = "settings_auto_start_switch"
     )
 
-    SettingsSwitchRow(
-        title = stringResource(R.string.glyph_title),
-        subtitle = stringResource(R.string.glyph_subtitle),
-        checked = state.nothingGlyphEnabled,
-        onCheckedChange = onSetGlyphEnabled,
-        testTag = "settings_glyph_switch"
-    )
+    if (showGlyphSetting) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.glyph_title),
+            subtitle = stringResource(R.string.glyph_subtitle),
+            checked = state.nothingGlyphEnabled,
+            onCheckedChange = onSetGlyphEnabled,
+            testTag = "settings_glyph_switch"
+        )
+    }
 
     // Issue #60: persisted recording opt-in producer. Default off; per-call
     // recording additionally requires the in-call consent dialog.

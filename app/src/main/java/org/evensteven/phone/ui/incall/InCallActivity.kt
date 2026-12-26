@@ -423,7 +423,17 @@ class InCallActivity : ComponentActivity() {
                             }
                         },
                         onSwitchCamera = {
-                            if (currentPrimary != null) app.callCoordinator.switchSipCamera()
+                            // #529: switchSipCamera() is a callId-less engine op on
+                            // _sipActiveCall. It must fire only while the rendered call
+                            // IS the SIP call: a cellular-primary swap (or a null
+                            // primary) must not flip a camera on a leg the user is not
+                            // looking at. Same decision class as the video toggle's
+                            // disable branch, with the rendered call's transport made
+                            // explicit; called side, only a SIP call, still reaches it.
+                            val current = currentPrimary
+                            if (current != null && current.transportType == CallTransportType.SIP) {
+                                app.callCoordinator.switchSipCamera()
+                            }
                         },
                         onBindVideoWindows = { remote, preview ->
                             app.callCoordinator.setSipVideoWindows(remote, preview)

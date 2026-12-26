@@ -1,0 +1,810 @@
+package org.evensteven.phone.sms.eligibility
+
+import org.evensteven.phone.sms.isUnconfirmedSend
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.os.Build
+import android.util.Log
+import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.R
+import org.evensteven.phone.sms.AndroidSmsProviderGateway
+import org.evensteven.phone.sms.AndroidSmsRoleGate
+import org.evensteven.smspersistence.SqlDatabase
+import org.evensteven.smspersistence.SqliteSmsStore
+import org.evensteven.phone.screening.CallerCountry
+import org.evensteven.phone.screening.CallerIdentity
+import org.evensteven.phone.screening.CallerPresentation
+import org.evensteven.phone.screening.TextsListAction
+import org.evensteven.phone.screening.TextsListChoice
+import org.evensteven.phone.screening.chooseListName
+import org.evensteven.phone.screening.strongestTextsAction
+import org.evensteven.phone.screening.withSharedCallScreeningLists
+import org.evensteven.phone.data.TextsChoice
+import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
+import org.evensteven.smsprovider.ContactResult
+import org.evensteven.smsinbound.InboundAlertMode
+import org.evensteven.phone.telecom.homeCountry
+
+private const val SMS_ROLE_LOG_TAG = "SmsRoleProof"
+
+/**
+ * Production attribution logger for the SMS role proof paths. Lines stay
+ * category-only, and a logging failure must never escape an instrumented path.
+ */
+internal val smsRoleLogger: (String) -> Unit = { line ->
+    runCatching { Log.w(SMS_ROLE_LOG_TAG, line) }
+}
+
+internal fun deliverOnAndroid(
+    context: Context,
+    complete: IntakeOutcome.Complete,
+    log: (String) -> Unit = smsRoleLogger,
+) {
+    val role = AndroidSmsRoleGate(context)
+    val gate = role.checkHeldWithError("delivery_runtime", log)
+    when (gate.check) {
+        GateCheck.HELD -> Unit
+        GateCheck.ROLE_LOST -> {
+            log.logSafely("ROLE_LOST category=delivery_runtime")
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.SmsRxCode.EXIT_ROLE_LOST, f = mapOf("stage" to "delivery_runtime"))
+            return
+        }
+        GateCheck.EXCEPTION -> {
+            FlightSmsRxRecorder.emit(
+                org.evensteven.flightrecorder.SmsRxCode.EXIT_GATE_EXCEPTION,
+                f = FlightSmsRxRecorder.exceptionFields(gate.error).plus("stage" to "delivery_runtime"),
+            )
+            return // gate_exception already logged
+        }
+    }
+    AndroidSmsProofDatabase(context).use { helper ->
+        val sql = SmsProofSqlDatabase(helper.writableDatabase)
+        val store = SqliteSmsStore(sql)
+        val journal = SqliteDeliveryJournal(sql)
+        val gateway = AndroidSmsProviderGateway(context.contentResolver, role)
+        // #448/#958 intake wiring: screen the assembled message before any
+        // durable storage/provider insert. Blocked messages go to the
+        // blocked folder + audit trail only (never the system inbox,
+        // never an alert); Allow/NoResponse fail open into the existing
+        // durable path unchanged. Texts-list AllowWithWarn delivers to the
+        // inbox and posts exactly one warning notice; the coordinator's
+        // outcome is trusted (no list block is applied after it).
+        val result = screenIncomingSms(context, complete)
+        when (val outcome = result.outcome) {
+            is org.evensteven.phone.screening.ScreeningOutcome.Reject,
+            is org.evensteven.phone.screening.ScreeningOutcome.SilentReject -> {
+                val reason = when (outcome) {
+                    is org.evensteven.phone.screening.ScreeningOutcome.Reject ->
+                        outcome.reason
+                    is org.evensteven.phone.screening.ScreeningOutcome.SilentReject ->
+                        outcome.reason
+                    else -> error("unreachable")
+                }
+                val message = complete.message
+                store.saveBlockedSms(
+                    org.evensteven.smspersistence.StoredMessage(
+                        subscriptionId = message.key.subscriptionId,
+                        sender = message.key.sender,
+                        reference = message.key.reference,
+                        body = message.body,
+                        receivedAt = message.completedAt,
+                        generation = message.firstPartAt,
+                    ),
+                )
+                // Blocked rows live only in our private DB: no provider URI
+                // changes, so the history ContentObserver would never fire.
+                // Nudge it as soon as the row is committed, before anything
+                // later in this branch (audit) can throw and skip the refresh.
+                runCatching {
+                    context.contentResolver.notifyChange(
+                        android.provider.Telephony.Sms.CONTENT_URI, null,
+                    )
+                }
+                store.auditSmsDecision(
+                    org.evensteven.smspersistence.SmsAuditEntry(
+                        messageId = complete.wireIdentity ?: "blocked",
+                        sender = message.key.sender,
+                        decision = org.evensteven.smspersistence.SmsDecision.BLOCKED,
+                        reason = reason.name,
+                        timestampMs = message.completedAt,
+                    ),
+                )
+                log.logSafely("SMS_SCREENED category=blocked reason=${reason.name}")
+                FlightSmsRxRecorder.emit(
+                    org.evensteven.flightrecorder.SmsRxCode.EXIT_SCREENING_BLOCKED,
+                    f = mapOf("reason" to reason.name, "stage" to "delivery_runtime"),
+                )
+                return
+            }
+            is org.evensteven.phone.screening.ScreeningOutcome.AllowWithWarn -> {
+                // Texts-list WARN: deliver to the inbox and post exactly one
+                // warning notice, tagged by thread so repeats replace rather
+                // than duplicate.
+                val threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper
+                    .carrierThreadKey(complete.message.key.subscriptionId, complete.message.key.sender)
+                result.warnListName?.let { listName ->
+                    runCatching { postTextsWarnNotice(context, complete, listName) }
+                        .onFailure { failure ->
+                            log.logSafely("TEXTS_WARN_NOTICE category=failed error=${failure.javaClass.simpleName}")
+                        }
+                }
+            }
+            else -> Unit // Allow / NoResponse: fail open, existing path
+        }
+        // Alert mode from the same persisted setting the intake used
+        // (default OFF = alert all senders; §1-B.5 + missing-notification
+        // fix). Screening suppression still applies upstream via
+        // complete.alertAllowed (blocked/screened senders stay silent).
+        DurableSmsDelivery(
+            store, journal, gateway, role, log = log,
+            alertMode = smsAlertModeFor(context),
+        ) { _tag ->
+            // Pure alert posting; the single ALERT_POSTED/ALERT_SUPPRESSED record is
+            // DurableSmsDelivery's one-per-decision emit (spec B.5).
+            when (role.checkHeld("delivery_runtime", log)) {
+                GateCheck.HELD -> {
+                    val posted = postCarrierSmsAlert(context, complete)
+                    if (posted) AlertOutcome.Posted
+                    else AlertOutcome.Suppressed("notification_permission_off_or_channel_blocked")
+                }
+                GateCheck.ROLE_LOST -> {
+                    log.logSafely("ROLE_LOST category=delivery_runtime")
+                    AlertOutcome.Suppressed("role_lost")
+                }
+                GateCheck.EXCEPTION -> {
+                    AlertOutcome.Suppressed("gate_exception")
+                }
+            }
+        }.deliver(complete)
+    }
+}
+
+/**
+ * Runs the #448 SMS screening coordinator over one assembled inbound
+ * message. Config comes from the `evensteven_sms_screening` prefs via
+ * the persisted codec (defaults fail-open/disabled until a settings
+ * surface writes config — blocked-folder UI is a follow-up slice).
+ * Snapshot mapping: SMS role held + permissions feed the coordinator's
+ * SMS gates; call-screening fields stay neutral (SMS screening is
+ * independent of CALL_SCREENING by design).
+ */
+/**
+ * Result of [screenIncomingSms]: the coordinator's screening outcome plus the
+ * texts-list action that was applied and, for a WARN decision, the list to
+ * name in the single warning notice.
+ */
+internal data class SmsScreeningResult(
+    val outcome: org.evensteven.phone.screening.ScreeningOutcome,
+    val textsAction: TextsListAction? = null,
+    val warnListName: String? = null,
+)
+
+/**
+ * Runs the #448/#958 SMS screening coordinator over one assembled inbound
+ * message. Config comes from the `evensteven_sms_screening` prefs via
+ * the persisted codec (defaults fail-open/disabled until a settings
+ * surface writes config — blocked-folder UI is a follow-up slice).
+ * Snapshot mapping: SMS role held + permissions feed the coordinator's
+ * SMS gates; call-screening fields stay neutral (SMS screening is
+ * independent of CALL_SCREENING by design).
+ *
+ * Texts-list wiring (#958): the sender is matched against the user's spam
+ * lists via [SpamListStore.find]; each match is mapped through the 401
+ * [SettingsRepository.effectiveTextsChoice] to a [TextsListChoice]; the
+ * strongest action via [strongestTextsAction] is passed into
+ * [SmsScreeningCoordinator.onIncomingSms] as `textsListAction` (default OFF
+ * => null). The emergency-callback window and recently-dialled flags are
+ * filled the same way the call path does. The SMS-role membership gate
+ * fails open: no list filtering when ROLE_SMS is not held.
+ */
+private fun screenIncomingSms(
+    context: Context,
+    complete: IntakeOutcome.Complete,
+): SmsScreeningResult {
+    val producer = AndroidSmsRoleSnapshotProducer(context)
+    val coordinator = org.evensteven.phone.screening.SmsScreeningCoordinator(
+        snapshots = org.evensteven.phone.screening.RoleSnapshotSource { nowMs ->
+            val s = producer.snapshot()
+            org.evensteven.phone.screening.RoleSnapshot(
+                takenAtMs = nowMs,
+                sdkInt = Build.VERSION.SDK_INT,
+                roleAvailable = s.roleAvailable,
+                roleHeld = false,
+                ownComponentEligible = s.roleHeld,
+                screeningPermissionGranted = s.permissionsGranted,
+                smsRoleHeld = s.roleHeld && s.permissionsGranted && !s.observationFailed,
+            )
+        },
+        configProvider = {
+            val prefs = context.getSharedPreferences(
+                "evensteven_sms_screening", Context.MODE_PRIVATE,
+            )
+            val sms = org.evensteven.phone.data.SmsScreeningConfigCodec.decode(
+                prefs.all.filterValues { it != null },
+            )
+            // Shared #36 lists (issue #448): union call-screening
+            // explicit deny/allow from the main settings prefs so one
+            // blocked-sender list governs calls and SMS. SMS toggles
+            // stay SMS-specific; deny precedence is unchanged.
+            val callPrefs = context.getSharedPreferences(
+                "evensteven_settings", Context.MODE_PRIVATE,
+            )
+            val call = org.evensteven.phone.data.ScreeningConfigCodec.decode(
+                callPrefs.all.filterValues { it != null },
+            )
+            sms.withSharedCallScreeningLists(call)
+        },
+        clockMs = { android.os.SystemClock.elapsedRealtime() },
+    )
+
+    val message = complete.message
+    val sender = message.key.sender
+    val settings = EvenStevenApp.instance.settingsRepository
+
+    // Fill the emergency-callback window and recently-dialled flags the same
+    // way the call path does (ScreeningCallScreeningService / SpamWarning).
+    // A failed read fails open (false) — never invents a second window.
+    val afterEmergencyCall = runCatching { settings.isAfterEmergencyCall() }.getOrDefault(false)
+    val recentlyDialled =
+        runCatching { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(sender) }
+            .getOrDefault(false)
+
+    // SMS-role membership gate: if ROLE_SMS is not held, fail open (no list
+    // filtering). (deliverOnAndroid already returns early when the role is
+    // lost; this guard makes the list scan itself role-gated as required.)
+    val roleHeld = runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }.getOrDefault(false)
+    val matchingLists = if (roleHeld) {
+        val homeCountryCode = CallerCountry.callingCode(homeCountry(context))
+        EvenStevenApp.instance.spamLists.find(sender, homeCountryCode)
+    } else {
+        emptyList()
+    }
+
+    // Map each matching list through the 401 texts-choice storage to a
+    // TextsListChoice, then take the strongest action. Default OFF => null
+    // action (legacy no-list behaviour).
+    val choices = matchingLists.map { list ->
+        list.id to settings.effectiveTextsChoice(list.id).toTextsListChoice()
+    }
+    val textsAction = strongestTextsAction(choices.map { it.second })
+    // Name the strongest-choice list for the single warning notice (WARN only).
+    val warnListName = when {
+        textsAction == TextsListAction.Warn -> chooseListName(choices)
+        else -> null
+    }
+
+    val outcome = coordinator.onIncomingSms(
+        org.evensteven.phone.screening.IncomingSms(
+            sender = sender,
+            presentation = smsPresentation(sender),
+            identity = complete.contact.toScreeningIdentity(message.displayName),
+            body = message.body,
+            afterEmergencyCall = afterEmergencyCall,
+            recentlyDialled = recentlyDialled,
+        ),
+        textsListAction = textsAction,
+    )
+    return SmsScreeningResult(outcome, textsAction, warnListName)
+}
+
+/**
+ * Sender-attribution mapping mirroring the call side's [callerIdentity]
+ * per call semantics: a resolved saved contact is Saved, a missing contact
+ * is Unsaved, and anything unattributable (contacts access revoked /
+ * lookup timed out) is ContactsUnavailable/LookupError so the rules fail
+ * open exactly as calls do instead of rejecting everyone while contacts
+ * is unreadable. The intake lookup resolves Found without carrying the
+ * contact's display name today; the decision branches on the identity
+ * only, so the display name (when assembly carried one) is passed through.
+ */
+private fun ContactResult.toScreeningIdentity(displayName: String?): CallerIdentity = when (this) {
+    is ContactResult.Found -> CallerIdentity.Saved(displayName.orEmpty())
+    ContactResult.Missing -> CallerIdentity.Unsaved
+    ContactResult.TimedOut -> CallerIdentity.LookupError
+    ContactResult.AccessRevoked -> CallerIdentity.ContactsUnavailable
+}
+
+/**
+ * Presentation carry: a numberless text (blank sender) is presented WITHHELD
+ * so the rejectWithheld toggle is live for it; every attributed sender is
+ * ALLOWED (SMS PDUs carry no caller presentation here).
+ */
+private fun smsPresentation(sender: String?): CallerPresentation =
+    if (sender.isNullOrBlank()) CallerPresentation.WITHHELD else CallerPresentation.ALLOWED
+
+/** 401 stores TextsChoice; screening-core strongestTextsAction takes TextsListChoice. */
+private fun TextsChoice.toTextsListChoice(): TextsListChoice = when (this) {
+    TextsChoice.OFF -> TextsListChoice.OFF
+    TextsChoice.WARN -> TextsListChoice.WARN
+    TextsChoice.MOVE_TO_BLOCKED -> TextsListChoice.MOVE_TO_BLOCKED
+}
+
+/**
+ * Exactly one warning notice for a texts-list WARN decision. Reuses the
+ * carrier-SMS alert channel/permission/role path (no body-text logging) and
+ * tags the notice by thread so repeats replace rather than duplicate.
+ */
+private fun postTextsWarnNotice(context: Context, complete: IntakeOutcome.Complete, listName: String): Boolean {
+    val message = complete.message
+    return postCarrierAlert(
+        context,
+        message.key.subscriptionId,
+        message.key.sender,
+        message.displayName,
+        "Possible spam ($listName)",
+    )
+}
+
+/**
+ * Blocked-folder rows for the Messages UI (issue #448): every blocked
+ * message across subscriptions, oldest first, presented as incoming
+ * read messages under the single blocked pseudo-thread. Role-gated;
+ * empty when the role is not held or the store is unreadable.
+ * Oldest first = arrival order (ascending blocked_sms.id, one global
+ * AUTOINCREMENT space across subscriptions); received_at is display-only
+ * and never the sort key (issue #609).
+ */
+internal fun loadBlockedCarrierMessages(
+    context: Context,
+): List<org.evensteven.phone.model.VoipMessage> {
+    if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return emptyList()
+    return runCatching {
+        AndroidSmsProofDatabase(context).use { helper ->
+            val sql = SmsProofSqlDatabase(helper.readableDatabase)
+            val store = SqliteSmsStore(sql)
+            val subs = sql.query(
+                "SELECT DISTINCT subscription_id FROM blocked_sms ORDER BY subscription_id",
+            ).map { (it.getValue("subscription_id") as Number).toInt() }
+            subs.flatMap { store.blockedMessages(it) }
+                // Cross-subscription merge primary is the insertion id: single
+                // global AUTOINCREMENT space keeps oldest-first = arrival across
+                // subscriptions (issue #609); wall receivedAt display-only.
+                .sortedWith(compareBy({ it.id }))
+                .map { row ->
+                    org.evensteven.phone.model.VoipMessage(
+                        id = "blocked:${row.id}",
+                        threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY,
+                        accountId = org.evensteven.phone.data.CarrierSmsHistoryMapper
+                            .carrierAccountId(row.message.subscriptionId),
+                        remoteAddress = row.message.sender,
+                        remoteDisplayName = row.message.sender,
+                        body = row.message.body,
+                        direction = org.evensteven.phone.model.VoipMessageDirection.INCOMING,
+                        status = org.evensteven.phone.model.VoipMessageStatus.RECEIVED,
+                        transport = org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS,
+                        timestampMs = row.message.receivedAt,
+                        isRead = true,
+                    )
+                }
+        }
+    }.onFailure { failure ->
+        smsRoleLogger.logSafely(
+            "BLOCKED_LOAD category=failed gate=${failure.javaClass.simpleName}",
+        )
+    }.getOrDefault(emptyList())
+}
+
+/** [org.evensteven.phone.sms.PrivateInboundCopies.remove] on the app's own database (issue #1014). */
+internal fun deletePrivateInboundCopies(
+    context: Context,
+    threadKey: String?,
+    smsIds: Set<Long>,
+    texts: Map<Long, org.evensteven.phone.sms.InboxText>,
+): Boolean = AndroidSmsProofDatabase(context).use { helper ->
+    val sql = SmsProofSqlDatabase(helper.writableDatabase)
+    // Both create their tables on a phone that never received a text.
+    SqliteSmsStore(sql)
+    SqliteDeliveryJournal(sql)
+    org.evensteven.phone.sms.PrivateInboundCopies(sql).remove(threadKey, smsIds, texts)
+}
+
+/** Deletes one blocked text, or with a null [id] the whole blocked folder. */
+internal fun deletePrivateBlockedCopies(context: Context, id: Long?) {
+    AndroidSmsProofDatabase(context).use { helper ->
+        val sql = SmsProofSqlDatabase(helper.writableDatabase)
+        SqliteSmsStore(sql)
+        if (id == null) sql.execute("DELETE FROM blocked_sms") else sql.execute("DELETE FROM blocked_sms WHERE id = ?", listOf(id))
+    }
+}
+
+private class AndroidSmsProofDatabase(context: Context) :
+    SQLiteOpenHelper(context, "sms-delivery-proof-v1.db", null, 1) {
+    // Each donor schema runs in a transaction on the same private connection.
+    override fun onCreate(db: SQLiteDatabase) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        error("unexpected SMS proof database version")
+    }
+}
+
+private class SmsProofSqlDatabase(private val database: SQLiteDatabase) : SqlDatabase {
+    override fun execute(sql: String, args: List<Any?>): Int {
+        if (args.isEmpty()) {
+            database.execSQL(sql)
+            return 0
+        }
+        return database.compileStatement(sql).use { statement ->
+            args.forEachIndexed { index, value ->
+                when (value) {
+                    null -> statement.bindNull(index + 1)
+                    is Number -> statement.bindLong(index + 1, value.toLong())
+                    is String -> statement.bindString(index + 1, value)
+                    else -> error("unsupported SMS proof bind value")
+                }
+            }
+            statement.executeUpdateDelete()
+        }
+    }
+
+    override fun query(sql: String, args: List<Any?>): List<Map<String, Any?>> =
+        database.rawQuery(sql, args.map { requireNotNull(it).toString() }.toTypedArray()).use { cursor ->
+            val names = cursor.columnNames
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(names.indices.associate { index ->
+                        names[index] to when (cursor.getType(index)) {
+                            Cursor.FIELD_TYPE_NULL -> null
+                            Cursor.FIELD_TYPE_INTEGER -> cursor.getLong(index)
+                            Cursor.FIELD_TYPE_STRING -> cursor.getString(index)
+                            else -> error("unsupported SMS proof column type")
+                        }
+                    })
+                }
+            }
+        }
+
+    override fun <T> transaction(block: () -> T): T {
+        database.beginTransaction()
+        return try {
+            val result = block()
+            database.setTransactionSuccessful()
+            result
+        } finally {
+            database.endTransaction()
+        }
+    }
+}
+
+/**
+ * Carrier SMS arrival alert (overnight §1-B.5): sender + text, tap
+ * opens the carrier thread, inline reply sends on the same SIM.
+ * Body text stays in the notification only — never logged (the
+ * caller logs categories). VISIBILITY_PRIVATE keeps content off
+ * the secure lockscreen while showing sender+text in the shade.
+ */
+internal const val CARRIER_REPLY_ACTION = "org.evensteven.phone.sms.CARRIER_REPLY"
+internal const val CARRIER_REPLY_INPUT_KEY = "carrier_reply_text"
+internal const val EXTRA_CARRIER_SUBSCRIPTION_ID = "carrier_subscription_id"
+internal const val EXTRA_CARRIER_ADDRESS = "carrier_address"
+internal const val EXTRA_CARRIER_NOTIF_ID = "carrier_notif_id"
+
+private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Complete): Boolean = complete.message.let {
+    postCarrierAlert(context, it.key.subscriptionId, it.key.sender, it.displayName, it.body)
+}
+
+internal fun postCarrierAlert(
+    context: Context,
+    subscriptionId: Int,
+    sender: String,
+    displayName: String?,
+    body: String,
+    failureNotice: Boolean = false,
+): Boolean {
+    // POST_NOTIFICATIONS is API 33, exactly the #851 floor: always checked
+    // (main's `SDK_INT >= 33` gate inlined; identical behaviour on 33+).
+    if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
+    ) return false
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    if (!manager.areNotificationsEnabled()) return false
+    if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return false
+    val channel = "sms_carrier"
+    manager.createNotificationChannel(
+        NotificationChannel(
+            channel,
+            context.getString(R.string.tab_messages),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ),
+    )
+    if (manager.getNotificationChannel(channel)?.importance ==
+        NotificationManager.IMPORTANCE_NONE
+    ) return false
+
+    val threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper
+        .carrierThreadKey(subscriptionId, sender)
+    val notifId = threadKey.hashCode()
+
+    // #1159: a SIM text for the conversation that is on screen is read, not
+    // announced. The coordinator's key is null while the activity is stopped
+    // (#1155), so a text arriving behind Home or the lock screen still posts
+    // its notice and stays unread; anything else (another thread, no activity)
+    // falls through to the normal notification below. Failure notices (an MMS
+    // download that never arrived) always post: they are not a text the user
+    // can already see in the thread.
+    val activeThreadKey = runCatching {
+        (context.applicationContext as? org.evensteven.phone.EvenStevenApp)
+            ?.callCoordinator?.activeMessageThreadKey
+    }.getOrNull()
+    if (!failureNotice && activeThreadKey == threadKey) {
+        runCatching {
+            org.evensteven.phone.sms.CarrierSmsHistoryHolder.markRead(context, threadKey)
+        }
+        return false
+    }
+
+    val openIntent = android.content.Intent(
+        context,
+        org.evensteven.phone.ui.MainActivity::class.java,
+    ).apply {
+        flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+            android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+        putExtra(org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
+    }
+    val openPending = android.app.PendingIntent.getActivity(
+        context, notifId, openIntent,
+        android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+            android.app.PendingIntent.FLAG_IMMUTABLE,
+    )
+    val replyIntent = android.content.Intent(CARRIER_REPLY_ACTION).apply {
+        setClass(context, CarrierSmsReplyReceiver::class.java)
+        putExtra(EXTRA_CARRIER_SUBSCRIPTION_ID, subscriptionId)
+        putExtra(EXTRA_CARRIER_ADDRESS, sender)
+        putExtra(EXTRA_CARRIER_NOTIF_ID, notifId)
+        putExtra(org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
+    }
+    val replyPending = android.app.PendingIntent.getBroadcast(
+        context, notifId, replyIntent,
+        android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+            android.app.PendingIntent.FLAG_MUTABLE,
+    )
+    val replyAction = Notification.Action.Builder(
+        android.R.drawable.ic_menu_send,
+        context.getString(R.string.notif_carrier_reply),
+        replyPending,
+    ).addRemoteInput(
+        android.app.RemoteInput.Builder(CARRIER_REPLY_INPUT_KEY)
+            .setLabel(context.getString(R.string.messages_input_hint))
+            .build(),
+    ).build()
+
+    val notification = Notification.Builder(context, channel)
+        .setSmallIcon(android.R.drawable.stat_notify_chat)
+        .setContentTitle(displayName?.takeIf { it.isNotBlank() } ?: sender)
+        .setContentText(body.take(120))
+        .setStyle(Notification.BigTextStyle().bigText(body))
+        .setContentIntent(openPending)
+        .setAutoCancel(true)
+        .setVisibility(Notification.VISIBILITY_PRIVATE)
+        .addAction(replyAction)
+        .build()
+    manager.notify(threadKey, notifId, notification)
+    return true
+}
+
+/**
+ * A text arrived that the strict inbound decoder refused (#1141): never
+ * silent. Android's own decoder is tried as a fallback for sender and
+ * text (it reads formats the strict adapter refuses, e.g. "3gpp2"); the
+ * notice shows what it could read and says plainly when it could not.
+ * Body text stays in the notification only, never logged. False when it
+ * could not be shown (no permission, notifications off, role not held —
+ * the role-loss notice covers that path).
+ */
+internal fun postRefusedSmsAlert(context: Context, intent: android.content.Intent): Boolean {
+    if (Build.VERSION.SDK_INT >= 33 &&
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
+    ) return false
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    if (!manager.areNotificationsEnabled()) return false
+    if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return false
+    val channel = "sms_carrier"
+    manager.createNotificationChannel(
+        NotificationChannel(channel, context.getString(R.string.tab_messages), NotificationManager.IMPORTANCE_DEFAULT),
+    )
+    if (manager.getNotificationChannel(channel)?.importance ==
+        NotificationManager.IMPORTANCE_NONE
+    ) return false
+
+    val decoded = runCatching {
+        android.provider.Telephony.Sms.Intents.getMessagesFromIntent(intent)
+    }.getOrNull().orEmpty()
+    val sender = decoded.firstOrNull()?.originatingAddress?.takeIf(String::isNotBlank)
+    val body = decoded.joinToString("") { it.messageBody.orEmpty() }
+
+    // Open the sender's thread only when the subscription is known; a wrong
+    // subscription would deep-link to a thread that does not exist.
+    val subscriptionId = runCatching { intent.getIntExtra("subscription", -1) }.getOrDefault(-1)
+    val threadKey = if (sender != null && subscriptionId >= 0) {
+        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, sender)
+    } else {
+        null
+    }
+    val notifTag = threadKey ?: "sms_refused"
+    val notifId = threadKey?.hashCode() ?: ("sms_refused" + body.hashCode()).hashCode()
+    val openIntent = android.content.Intent(
+        context,
+        org.evensteven.phone.ui.MainActivity::class.java,
+    ).apply {
+        flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+            android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+        if (threadKey != null) {
+            putExtra(org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
+        }
+    }
+    val openPending = android.app.PendingIntent.getActivity(
+        context, notifId, openIntent,
+        android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+            android.app.PendingIntent.FLAG_IMMUTABLE,
+    )
+    val notification = Notification.Builder(context, channel)
+        .setSmallIcon(android.R.drawable.stat_notify_chat)
+        .setContentTitle(sender ?: context.getString(R.string.tab_messages))
+        .setContentText(context.getString(R.string.notif_refused_sms))
+        .setContentIntent(openPending)
+        .setAutoCancel(true)
+        .setOnlyAlertOnce(true)
+        .setVisibility(Notification.VISIBILITY_PRIVATE)
+        .apply {
+            if (body.isNotBlank()) setStyle(Notification.BigTextStyle().bigText(body.take(400)))
+        }
+        .build()
+    manager.notify(notifTag, notifId, notification)
+    return true
+}
+
+/**
+ * Inline notification reply (proof flavor): sends on the thread's bound
+ * SIM via the carrier history support send path, then cancels the
+ * notification. Category-only logging; the reply text is never logged.
+ */
+class CarrierSmsReplyReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: android.content.Intent) {
+        val results = android.app.RemoteInput.getResultsFromIntent(intent)
+        val text = results?.getCharSequence(CARRIER_REPLY_INPUT_KEY)
+            ?.toString()?.takeIf { it.isNotBlank() } ?: return
+        val subscriptionId = intent.getIntExtra(EXTRA_CARRIER_SUBSCRIPTION_ID, -1)
+        val address = intent.getStringExtra(EXTRA_CARRIER_ADDRESS).orEmpty()
+        val notifId = intent.getIntExtra(EXTRA_CARRIER_NOTIF_ID, 0)
+        val threadKey = intent.getStringExtra(
+            org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD,
+        )
+        if (subscriptionId < 0 || address.isBlank()) return
+        Thread {
+            val result = org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                .send(context, subscriptionId, address, text)
+            smsRoleLogger.logSafely(
+                "CARRIER_REPLY category=" +
+                    result?.javaClass?.simpleName?.lowercase(),
+            )
+            // The system keeps a notification that was replied to until the app
+            // updates it, so a plain cancel leaves it in the shade. Update it:
+            // sent = goes away by itself, otherwise it stays and says so.
+            if (threadKey != null) postCarrierSendResult(context, threadKey, notifId, address, text, result)
+        }.start()
+    }
+}
+
+/**
+ * Says in the shade how a text sent from outside the app ended. "Not sent" is
+ * only claimed when that is known. False when it could not be shown.
+ */
+internal fun postCarrierSendResult(
+    context: Context,
+    threadKey: String,
+    notifId: Int,
+    address: String,
+    text: String,
+    result: org.evensteven.phone.messaging.VoipMessageSendResult?,
+): Boolean {
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    val channel = "sms_carrier"
+    manager.createNotificationChannel(
+        NotificationChannel(channel, context.getString(R.string.tab_messages), NotificationManager.IMPORTANCE_DEFAULT),
+    )
+    val sent = result is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched
+    val open = android.app.PendingIntent.getActivity(
+        context, notifId,
+        android.content.Intent(context, org.evensteven.phone.ui.MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
+        },
+        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+    )
+    manager.notify(
+        threadKey, notifId,
+        Notification.Builder(context, channel)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(address)
+            .setContentText(if (sent) text else carrierSendProblem(context, text, result))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .apply { if (sent) setTimeoutAfter(1_000) }
+            .build(),
+    )
+    return manager.areNotificationsEnabled() &&
+        manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
+}
+
+internal fun carrierSendProblem(
+    context: Context,
+    text: String,
+    result: org.evensteven.phone.messaging.VoipMessageSendResult?,
+): String = when {
+    result.isUnconfirmedSend() ->
+        context.getString(R.string.msg_status_not_confirmed) + ": " + text
+    // #1103: say the plain reason instead of a bare "Not sent" when the
+    // refusal is the lost SMS role.
+    (result as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed)
+        ?.reason == "sms_role_not_held" ->
+        context.getString(R.string.notif_sms_role_not_held_not_sent, text)
+    // The entry gate reports the lost SMS role under its own category; same
+    // plain words (#1153).
+    (result as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed)
+        ?.reason == "role_lost" ->
+        context.getString(R.string.notif_sms_role_not_held_not_sent, text)
+    // #1153: without the phone role every SIM is invisible (unreadable
+    // phone-account metadata), so the refusal names the cause and the fix
+    // instead of a bare "Not sent".
+    (result as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed)
+        ?.reason == "phone_role_not_held" ->
+        "Not sent (EvenSteven is not the default phone app, so it cannot see the SIM; set EvenSteven as default phone app): " + text
+    else -> context.getString(R.string.notif_carrier_not_sent, text)
+}
+
+/**
+ * Says in the shade that a picture or group message (MMS) failed or is not
+ * confirmed (#1117), the same promise [postCarrierSendResult] makes for
+ * one-to-one texts. Tapping it opens the conversation. False when it could
+ * not be shown. [row] is the provider MMS row id: one notice per failed
+ * picture, never a stack of repeats for the same row.
+ */
+internal fun postMmsSendFailure(
+    context: Context,
+    threadKey: String,
+    row: Long,
+    title: String,
+    unconfirmed: Boolean,
+): Boolean {
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    val channel = "sms_carrier"
+    manager.createNotificationChannel(
+        NotificationChannel(channel, context.getString(R.string.tab_messages), NotificationManager.IMPORTANCE_DEFAULT),
+    )
+    val open = android.app.PendingIntent.getActivity(
+        context, row.toInt(),
+        android.content.Intent(context, org.evensteven.phone.ui.MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
+        },
+        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+    )
+    manager.notify(
+        threadKey, row.toInt(),
+        Notification.Builder(context, channel)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(title)
+            .setContentText(
+                context.getString(
+                    if (unconfirmed) R.string.notif_mms_not_confirmed else R.string.notif_mms_not_sent,
+                ),
+            )
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .build(),
+    )
+    return manager.areNotificationsEnabled() &&
+        manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
+}

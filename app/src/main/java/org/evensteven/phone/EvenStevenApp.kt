@@ -243,7 +243,6 @@ class EvenStevenApp : Application() {
         applicationContext = this,
         debugBuild = BuildConfig.DEBUG,
         fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
-        smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
         isTailscaleAddress = { TailscaleMonitor.isTailscaleAddress(it) },
         sipTrustRoots = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
         diagnostics = sipDiagnostics,
@@ -284,6 +283,13 @@ class EvenStevenApp : Application() {
         for ((kind, discovered) in byKind) {
             if (discovered.size != 1) continue
             val provider = discovered.single()
+            // #1300: a provider whose native library this build does not
+            // carry (or that does not load) is not available — withheld
+            // here so selection, the picker and startup share one truth.
+            if (!runCatching { provider.isConstructible() }.getOrDefault(false)) {
+                Log.w(TAG, "sip engine provider unavailable kind=$kind")
+                continue
+            }
             factories[kind] = { listener: VoipEngineListener ->
                 provider.create(sipEngineContext(listener))
             }
@@ -681,7 +687,6 @@ class EvenStevenApp : Application() {
             createAppFeatureManager(
                 context = this,
                 fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
-                smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
                 embeddedTailscaleBundled = !BuildConfig.WITHOUT_EMBEDDED_TAILSCALE,
                 listener = { model -> featureReadModel.value = model },
             )
@@ -690,7 +695,6 @@ class EvenStevenApp : Application() {
             createAppFeatureManager(
                 context = this,
                 fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
-                smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
                 embeddedTailscaleBundled = !BuildConfig.WITHOUT_EMBEDDED_TAILSCALE,
                 listener = { model -> featureReadModel.value = model },
                 store = MapFeatureStateStore(mutableMapOf()),

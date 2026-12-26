@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">SIP 账户</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">通过 %1$s</string>
     <string name="emergency_override_hint">紧急号码 — 将通过移动网络拨打</string>
@@ -266,6 +268,7 @@
     <string name="sip_video_support_message">您好，%1$s 客服，请为我的账户启用 SIP 视频通话。当提出视频时，您的服务器会回复 %2$s。谢谢。</string>
     <string name="sip_video_open_portal">在 %1$s 客户门户中打开支持工单并粘贴此消息。</string>
     <string name="ts_embedded_sign_in">登录</string>
+    <string name="ts_embedded_ask_new_signin">请求新的登录地址</string>
     <string name="ts_embedded_login_explainer">要登录您的 Tailnet，请打开浏览器或复制下方链接。设备主机名和控制 URL 在配置中设置。</string>
     <string name="ts_embedded_copy">复制</string>
     <string name="ts_embedded_configure">配置</string>
@@ -301,6 +304,9 @@
     <string name="messages_empty_subtitle">向任意 SIP URI 或 PBX 分机号发送 SIP MESSAGE</string>
     <string name="messages_no_sip_hint">请在设置中启用并注册 SIP 账号以收发 SIP 消息</string>
     <string name="messages_new">新建 SIP 消息</string>
+    <string name="messages_all_caught_up">全部已读</string>
+    <string name="messages_state_new">新</string>
+    <string name="messages_state_unread">未读</string>
     <string name="messages_from_account">通过 SIP 账号发送</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>
@@ -363,6 +369,7 @@
     <string name="msg_status_sending">发送中</string>
     <string name="msg_status_sent">已发送</string>
     <string name="msg_status_delivered">已送达</string>
+    <string name="msg_status_rejected">被拒绝</string>
     <string name="msg_status_failed">失败</string>
     <string name="msg_status_not_confirmed">未确认</string>
     <string name="notif_carrier_reply">回复</string>
@@ -467,6 +474,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">来电无法使用全屏显示</string>
     <string name="fsi_explainer_subtitle">允许来电全屏显示，以便通话界面能出现在锁屏之上。否则请从通知中接听。</string>
+    <string name="notifications_denied_title">通知已关闭</string>
+    <string name="notifications_denied_subtitle">来电可能不会显示。请开启通知。</string>
     <string name="sip_log_copy">复制日志</string>
     <string name="sip_log_copied">已复制 SIP 日志</string>
     <plurals name="notif_connecting">
@@ -827,7 +836,7 @@
     <string name="captions_consent_body">在 SIP 通话中，您和对方所说的话会在本手机上转为文字，并随通话保存，直到您删除该通话。对方不会收到通知。请告知对方，在法律有要求的地方，请先征得同意。\n\n文字不会发送给任何人。</string>
     <string name="captions_consent_confirm">开启</string>
     <string name="captions_no_engine">无法显示实时字幕：语音引擎尚未就绪。请在设置中检查“实时字幕”。</string>
-    <string name="captions_in_use_by_held_call">此通话没有字幕：保持中的通话正在使用字幕。</string>
+    <string name="captions_in_use_by_held_call">此通话没有字幕，而另一个通话正在保持中。</string>
     <string name="captions_none_this_call">此通话没有字幕。</string>
     <string name="captions_download_progress">正在下载语音模型：%1$d%%，共 %2$d MB</string>
     <string name="captions_download_failed_network">下载已停止：没有网络连接。请重试，从停止处继续下载。</string>
@@ -1037,4 +1046,13 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
 </resources>
