@@ -18,4 +18,6 @@ data class SeamSpamListRow(
     val termsAcceptedMs: Long = 0L,
     val error: SeamSpamListError? = null,
     val actions: Map<String, String> = emptyMap(),
+    /** Effective Texts-channel choice for this list (per-list over all-lists default), enum name. */
+    val textsChoice: String = "OFF",
 )

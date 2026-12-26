@@ -675,6 +675,10 @@
     <string name="spam_list_not_downloaded">עדיין לא הורד, ולכן אף מתקשר לא מזוהה. יש להקיש על \"עדכון עכשיו\"</string>
     <string name="spam_list_update">עדכון עכשיו</string>
     <string name="spam_list_remove">הסרה</string>
+    <string name="spam_list_texts_default">הודעות מ מספרים ברשימה: ברירת מחדל לכל הרשימות</string>
+    <string name="spam_list_texts_list">הודעות מ מספרים ברשימה</string>
+    <string name="spam_list_texts_warn">אזהרה</string>
+    <string name="spam_list_texts_move_blocked">העברה לחסומים</string>
     <string name="spam_list_error_download">ההורדה האחרונה נכשלה. אם יש עותק קודם, הוא עדיין בשימוש.</string>
     <string name="spam_list_error_large">הרשימה גדולה מדי. אם יש עותק קודם, הוא עדיין בשימוש.</string>
     <string name="spam_list_error_unreadable">הקובץ שהורד אינו רשימת מספרים קריאה. אם יש עותק קודם, הוא עדיין בשימוש.</string>

@@ -320,10 +320,13 @@ class SettingsFamilySeamFakesTest {
         override val adding: StateFlow<Boolean> = MutableStateFlow(false)
         override val addRefusal: StateFlow<SeamSpamListRefusal?> = MutableStateFlow(null)
         override val saveFailed: StateFlow<Boolean> = MutableStateFlow(false)
+        override val allLineDefaultTextsChoice: StateFlow<String> = MutableStateFlow("OFF")
         override fun beginAdd(offer: SeamSpamListOffer): Boolean = offer.url.isNotEmpty()
         override fun confirmAddValid(pending: SeamPendingAdd): Boolean = pending.ref != null
         override fun dismissPendingAdd() {}
         override fun setBlock(id: String, block: Boolean) {}
+        override fun setTextsChoice(id: String, choice: String) {}
+        override fun setAllLineDefaultTextsChoice(choice: String) {}
         override fun refresh(id: String, userAsked: Boolean) {}
         override fun remove(id: String) {}
         override fun schedule(context: Context) {

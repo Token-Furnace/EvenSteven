@@ -691,6 +691,10 @@
     <string name="spam_list_not_downloaded">Ещё не загружен, поэтому ни один абонент не совпадает. Нажмите «Обновить сейчас»</string>
     <string name="spam_list_update">Обновить сейчас</string>
     <string name="spam_list_remove">Удалить</string>
+    <string name="spam_list_texts_default">Сообщения с номеров из списка: по умолчанию для всех списков</string>
+    <string name="spam_list_texts_list">Сообщения с номеров из списка</string>
+    <string name="spam_list_texts_warn">Предупредить</string>
+    <string name="spam_list_texts_move_blocked">Переместить в заблокированные</string>
     <string name="spam_list_error_download">Последняя загрузка не удалась. Прежняя копия, если она есть, по-прежнему используется.</string>
     <string name="spam_list_error_large">Список слишком большой. Прежняя копия, если она есть, по-прежнему используется.</string>
     <string name="spam_list_error_unreadable">Загруженный файл не является читаемым списком номеров. Прежняя копия, если она есть, по-прежнему используется.</string>

@@ -660,6 +660,10 @@
     <string name="spam_list_not_downloaded">تېخى چۈشۈرۈلمىدى، شۇڭا ھېچقانداق چاقىرغۇچى ماسلاشتۇرۇلمايدۇ. «ھازىر يېڭىلا» نى چېكىڭ</string>
     <string name="spam_list_update">ھازىر يېڭىلاش</string>
     <string name="spam_list_remove">چىقىرىۋېتىش</string>
+    <string name="spam_list_texts_default">تىزىملىكتىكى نومۇرلاردىن كەلگەن ئۇچۇرلار: بارلىق تىزىملىكلەرنىڭ سۈكۈتتىكىسى</string>
+    <string name="spam_list_texts_list">تىزىملىكتىكى نومۇرلاردىن كەلگەن ئۇچۇرلار</string>
+    <string name="spam_list_texts_warn">ئاگاھلاندۇرۇش</string>
+    <string name="spam_list_texts_move_blocked">توسۇلغانغا يۆتكەش</string>
     <string name="spam_list_error_download">ئاخىرقى چۈشۈرۈش مەغلۇپ بولدى. ئىلگىرىكى نۇسخا بولسا يەنىلا ئىشلىتىلىدۇ.</string>
     <string name="spam_list_error_large">تىزىملىك بەك چوڭ. ئىلگىرىكى نۇسخا بولسا يەنىلا ئىشلىتىلىدۇ.</string>
     <string name="spam_list_error_unreadable">چۈشۈرۈلگەن ھۆججەت ئوقۇغىلى بولىدىغان نومۇر تىزىملىكى ئەمەس. ئىلگىرىكى نۇسخا بولسا يەنىلا ئىشلىتىلىدۇ.</string>

@@ -669,6 +669,10 @@
     <string name="spam_list_not_downloaded">Vēl nav lejupielādēts, tāpēc neviens zvanītājs netiek atpazīts. Pieskarieties “Atjaunināt tūlīt”</string>
     <string name="spam_list_update">Atjaunināt tagad</string>
     <string name="spam_list_remove">Noņemt</string>
+    <string name="spam_list_texts_default">Sarakstā iekļauto numuru īsziņas: visu sarakstu noklusējums</string>
+    <string name="spam_list_texts_list">Sarakstā iekļauto numuru īsziņas</string>
+    <string name="spam_list_texts_warn">Brīdināt</string>
+    <string name="spam_list_texts_move_blocked">Pārvietot uz bloķētajiem</string>
     <string name="spam_list_error_download">Pēdējā lejupielāde neizdevās. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
     <string name="spam_list_error_large">Saraksts ir pārāk liels. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
     <string name="spam_list_error_unreadable">Lejupielādētais fails nebija lasāms numuru saraksts. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>

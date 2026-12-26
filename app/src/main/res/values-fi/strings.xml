@@ -660,6 +660,10 @@
     <string name="spam_list_not_downloaded">Ei vielä ladattu, joten yhtään soittajaa ei tunnisteta. Napauta Päivitä nyt</string>
     <string name="spam_list_update">Päivitä nyt</string>
     <string name="spam_list_remove">Poista</string>
+    <string name="spam_list_texts_default">Listalla olevien numeroiden viestit: kaikkien listojen oletus</string>
+    <string name="spam_list_texts_list">Listalla olevien numeroiden viestit</string>
+    <string name="spam_list_texts_warn">Varoita</string>
+    <string name="spam_list_texts_move_blocked">Siirrä estettyihin</string>
     <string name="spam_list_error_download">Viimeisin lataus epäonnistui. Mahdollista aiempaa kopiota käytetään edelleen.</string>
     <string name="spam_list_error_large">Lista on liian suuri. Mahdollista aiempaa kopiota käytetään edelleen.</string>
     <string name="spam_list_error_unreadable">Ladattu tiedosto ei ollut luettava numerolista. Mahdollista aiempaa kopiota käytetään edelleen.</string>

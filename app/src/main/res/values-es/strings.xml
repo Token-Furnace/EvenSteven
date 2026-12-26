@@ -660,6 +660,10 @@
     <string name="spam_list_not_downloaded">Aún no se ha descargado, así que no se identifica a ningún llamante. Toca «Actualizar ahora»</string>
     <string name="spam_list_update">Actualizar ahora</string>
     <string name="spam_list_remove">Eliminar</string>
+    <string name="spam_list_texts_default">Textos de números de la lista: predeterminado para todas las listas</string>
+    <string name="spam_list_texts_list">Textos de números de la lista</string>
+    <string name="spam_list_texts_warn">Avisar</string>
+    <string name="spam_list_texts_move_blocked">Mover a Bloqueados</string>
     <string name="spam_list_error_download">La última descarga falló. Se sigue usando la copia anterior, si la hay.</string>
     <string name="spam_list_error_large">La lista es demasiado grande. Se sigue usando la copia anterior, si la hay.</string>
     <string name="spam_list_error_unreadable">La descarga no era una lista de números legible. Se sigue usando la copia anterior, si la hay.</string>

@@ -660,6 +660,10 @@
     <string name="spam_list_not_downloaded">Pole veel alla laaditud, seega ühtegi helistajat ei tuvastata. Puudutage „Värskenda kohe“</string>
     <string name="spam_list_update">Uuenda kohe</string>
     <string name="spam_list_remove">Eemalda</string>
+    <string name="spam_list_texts_default">Loendis olevate numbrite tekstid: kõigi loendite vaikeväärtus</string>
+    <string name="spam_list_texts_list">Loendis olevate numbrite tekstid</string>
+    <string name="spam_list_texts_warn">Hoiata</string>
+    <string name="spam_list_texts_move_blocked">Liiguta blokeeritutesse</string>
     <string name="spam_list_error_download">Viimane allalaadimine ebaõnnestus. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
     <string name="spam_list_error_large">Loend on liiga suur. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
     <string name="spam_list_error_unreadable">Allalaaditu ei olnud loetav numbriloend. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>

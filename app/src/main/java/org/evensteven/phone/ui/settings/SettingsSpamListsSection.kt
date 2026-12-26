@@ -4,14 +4,20 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -42,6 +48,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.concurrent.thread
 import org.evensteven.phone.R
+import org.evensteven.phone.data.TextsChoice
 import org.evensteven.phone.screening.CallerCountry
 import org.evensteven.phone.screening.CountryGroup
 import org.evensteven.phone.spamlist.ContinentPlacements
@@ -98,11 +105,28 @@ internal fun offerPlacementToSeam(p: OfferPlacement): SeamOfferPlacement = SeamO
     limitedCanada = p.limitedCanada,
 )
 
+/** The three Texts-channel choices shown for the all-lists default and each installed list. */
+internal val textsChoices: List<TextsChoice> =
+    listOf(TextsChoice.OFF, TextsChoice.WARN, TextsChoice.MOVE_TO_BLOCKED)
+
+/** Pure parser: stored enum name -> choice; absent/malformed falls back to OFF. */
+internal fun textsChoiceFromName(name: String?): TextsChoice =
+    TextsChoice.entries.firstOrNull { it.name == name } ?: TextsChoice.OFF
+
+@get:StringRes
+internal val TextsChoice.label: Int
+    get() = when (this) {
+        TextsChoice.OFF -> R.string.access_state_off
+        TextsChoice.WARN -> R.string.spam_list_texts_warn
+        TextsChoice.MOVE_TO_BLOCKED -> R.string.spam_list_texts_move_blocked
+    }
+
 /** [SpamListsSection] on the app's own store, through the spam-lists seam. */
 @Composable
 internal fun SpamListsSettings(canAdd: Boolean, spamLists: SpamListsSeam) {
     val context = LocalContext.current.applicationContext
     val lists by spamLists.lists.collectAsState()
+    val allDefaultTexts by spamLists.allLineDefaultTextsChoice.collectAsState()
     val pendingAdd by spamLists.pendingAdd.collectAsState()
     val addError by spamLists.addError.collectAsState()
     val adding by spamLists.adding.collectAsState()
@@ -149,6 +173,9 @@ internal fun SpamListsSettings(canAdd: Boolean, spamLists: SpamListsSeam) {
         },
         onDismissAdd = { spamLists.dismissPendingAdd() },
         onSetBlock = { id, block -> background { spamLists.setBlock(id, block) } },
+        onSetAllDefaultTexts = { choice -> background { spamLists.setAllLineDefaultTextsChoice(choice.name) } },
+        onSetTexts = { id, choice -> background { spamLists.setTextsChoice(id, choice.name) } },
+        allDefaultTextsChoice = allDefaultTexts,
         onUpdateNow = { id -> background { spamLists.refresh(id, userAsked = true) } },
         onRemove = { id ->
             background {
@@ -209,6 +236,9 @@ internal fun SpamListsSection(
     homeCountryCode: String?,
     onAccept: (SeamSpamListOffer) -> Unit,
     onSetBlock: (id: String, block: Boolean) -> Unit,
+    onSetAllDefaultTexts: (TextsChoice) -> Unit = {},
+    onSetTexts: (id: String, choice: TextsChoice) -> Unit = { _, _ -> },
+    allDefaultTextsChoice: String = TextsChoice.OFF.name,
     onUpdateNow: (id: String) -> Unit,
     onRemove: (id: String) -> Unit,
     pendingAdd: SeamPendingAdd? = null,
@@ -262,8 +292,21 @@ internal fun SpamListsSection(
         if (saveFailed && addError != SeamSpamListError.SAVE_FAILED) {
             Text(stringResource(R.string.spam_list_error_save), color = MaterialTheme.colorScheme.error)
         }
+        Text(
+            stringResource(R.string.spam_list_texts_default),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        TextsChoiceChips(
+            selected = textsChoiceFromName(allDefaultTextsChoice),
+            tagPrefix = "spam_list_texts_all",
+            onSelect = onSetAllDefaultTexts,
+        )
         lists.forEach { list ->
-            SubscribedList(list, canAdd, canReadContacts, onSetBlock, onUpdateNow, onRemove)
+            SubscribedList(list, canAdd, canReadContacts, onSetBlock, onUpdateNow, onRemove,
+                selectedTexts = textsChoiceFromName(list.textsChoice),
+                onSetTexts = { choice -> onSetTexts(list.id, choice) },
+            )
         }
         if (canAdd) {
             when (val level = resolved) {
@@ -443,6 +486,8 @@ private fun SubscribedList(
     onSetBlock: (String, Boolean) -> Unit,
     onUpdate: (String) -> Unit,
     onRemove: (String) -> Unit,
+    selectedTexts: TextsChoice,
+    onSetTexts: (TextsChoice) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         SettingsSwitchRow(
@@ -464,6 +509,16 @@ private fun SubscribedList(
         if (list.coveredCount > list.count) {
             Note(stringResource(R.string.spam_list_ranges, NumberFormat.getIntegerInstance().format(list.coveredCount)))
         }
+        Text(
+            stringResource(R.string.spam_list_texts_list),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        TextsChoiceChips(
+            selected = selectedTexts,
+            tagPrefix = "spam_list_texts_${list.id}",
+            onSelect = onSetTexts,
+        )
         Note(list.url)
         if (list.hasCopy && list.updatedMs > 0) {
             val checked = DateUtils.getRelativeTimeSpanString(list.updatedMs).toString()
@@ -507,6 +562,25 @@ private fun errorText(error: SeamSpamListError) = when (error) {
     SeamSpamListError.GREW -> R.string.spam_list_error_grew
     SeamSpamListError.UNSUPPORTED_COUNTRY -> R.string.spam_list_error_unsupported
     SeamSpamListError.SAVE_FAILED -> R.string.spam_list_error_save
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun TextsChoiceChips(
+    selected: TextsChoice,
+    tagPrefix: String,
+    onSelect: (TextsChoice) -> Unit,
+) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        textsChoices.forEach { choice ->
+            FilterChip(
+                selected = choice == selected,
+                onClick = { onSelect(choice) },
+                label = { Text(stringResource(choice.label)) },
+                modifier = Modifier.testTag("${tagPrefix}_${choice.name.lowercase(Locale.ROOT)}"),
+            )
+        }
+    }
 }
 
 @Composable

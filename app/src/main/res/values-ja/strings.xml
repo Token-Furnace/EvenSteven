@@ -651,6 +651,10 @@
     <string name="spam_list_not_downloaded">まだダウンロードされていないため、どの発信者も照合されません。[今すぐ更新] をタップしてください</string>
     <string name="spam_list_update">今すぐ更新</string>
     <string name="spam_list_remove">削除</string>
+    <string name="spam_list_texts_default">リストにある番号からのメッセージ：すべてのリストの既定</string>
+    <string name="spam_list_texts_list">リストにある番号からのメッセージ</string>
+    <string name="spam_list_texts_warn">警告</string>
+    <string name="spam_list_texts_move_blocked">ブロック済みへ移動</string>
     <string name="spam_list_error_download">前回のダウンロードに失敗しました。以前のコピーがある場合は引き続き使用されます。</string>
     <string name="spam_list_error_large">リストが大きすぎます。以前のコピーがある場合は引き続き使用されます。</string>
     <string name="spam_list_error_unreadable">ダウンロードしたファイルは読み取り可能な番号リストではありませんでした。以前のコピーがある場合は引き続き使用されます。</string>
