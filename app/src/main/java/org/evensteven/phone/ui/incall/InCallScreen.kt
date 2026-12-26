@@ -557,7 +557,6 @@ internal fun PixelInCallScreen(
                 onVerifyEncryption = { showZrtpDialog = true },
                 onStats = { showStatsDialog = true },
                 onHangup = onHangup,
-                eventsSink = eventsSink,
                 rotateOffer = rotateOffer,
                 onRotateButtonTap = effectiveOnRotateButtonTap,
                 onRotateYes = effectiveOnRotateYes,
@@ -592,7 +591,6 @@ internal fun PixelInCallScreen(
                     )
                     InCallDtmfKeypad(
                         onDigit = { ch ->
-                            InCallEventSites.pressDtmf(eventsSink)
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             onDtmfDigit(ch)
                         }
@@ -2038,7 +2036,6 @@ private fun ZrtpBanner(call: UnifiedCallInfo, onVerify: () -> Unit) {
                 .clip(RoundedCornerShape(16.dp))
                 .testTag(InCallTags.ZRTP_BANNER)
                 .clickable {
-                    eventsSink.press(InCallTags.ZRTP_BANNER)
                     onVerify()
                 }
         ) {
@@ -2061,7 +2058,6 @@ private fun ZrtpBanner(call: UnifiedCallInfo, onVerify: () -> Unit) {
                 )
                 TextButton(
                     onClick = {
-                        eventsSink.press(InCallTags.ZRTP_VERIFY_ACTION)
                         onVerify()
                     },
                     modifier = Modifier.testTag("incall_zrtp_banner_verify")
@@ -2104,13 +2100,11 @@ private fun VideoUpgradeBanner(call: UnifiedCallInfo, onRespondVideoUpgrade: (Bo
                     modifier = Modifier.weight(1f)
                 )
                 TextButton(onClick = {
-                    eventsSink.press(InCallTags.VIDEO_UPGRADE_DECLINE)
                     onRespondVideoUpgrade(false)
                 }, modifier = Modifier.testTag("incall_video_upgrade_decline")) {
                     Text(stringResource(R.string.decline))
                 }
                 TextButton(onClick = {
-                    eventsSink.press(InCallTags.VIDEO_UPGRADE_ANSWER)
                     onRespondVideoUpgrade(true)
                 }, modifier = Modifier.testTag("incall_video_upgrade_answer")) {
                     Text(stringResource(R.string.answer))
@@ -2135,7 +2129,6 @@ private fun SecondaryCallBanner(secondary: SecondaryCallInfo?, onSwap: () -> Uni
                 .clip(RoundedCornerShape(18.dp))
                 .testTag(InCallTags.SECONDARY_BANNER)
                 .clickable(enabled = canSwapWith(secondaryInfo)) {
-                    eventsSink.press(InCallTags.SECONDARY_BANNER, before = "phase=${secondaryInfo.phase.name}")
                     onSwap()
                 }
         ) {
@@ -2162,7 +2155,6 @@ private fun SecondaryCallBanner(secondary: SecondaryCallInfo?, onSwap: () -> Uni
                     )
                 }
                 TextButton(onClick = {
-                    eventsSink.press(InCallTags.SECONDARY_SWAP, before = "phase=${secondaryInfo.phase.name}")
                     onSwap()
                 }, modifier = Modifier.testTag("incall_secondary_swap_button")) {
                     Icon(Icons.Rounded.SwapCalls, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -2194,7 +2186,6 @@ private fun ConferenceParticipants(
             Spacer(Modifier.width(8.dp))
             TextButton(
                 onClick = {
-                    eventsSink.press(InCallTags.PARTICIPANT_HANGUP, before = "canEnd=${control.canEnd}")
                     onEndParticipant(control.callId)
                 },
                 enabled = control.canEnd,
