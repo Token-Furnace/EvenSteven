@@ -271,6 +271,8 @@ def _signer_for(path):
     ones (matched against EVIDENCE_DISTRIBUTION_CERT_SHA256 when set);
     AABs have no apksigner verdict here and keep the unsigned stub.
     """
+    if Path(path).suffix.lower() == ".aab":
+        return _aab_signer(path)
     if Path(path).suffix.lower() != ".apk":
         return _unsigned_signer()
     exe = _apksigner_path()
@@ -297,6 +299,63 @@ def _signer_for(path):
         "scheme_versions": sorted(set(schemes)),
         "cert_sha256": norm,
         "upload_cert_sha256": None,
+        "app_signing_cert_sha256": None,
+    }
+
+
+def _normalize_cert_sha256(value):
+    return re.sub(r"[^0-9a-fA-F]", "", value or "").lower() or None
+
+
+def _aab_signer(path):
+    """Read the JAR/upload signer of an AAB; never infer Play's app signer."""
+    jarsigner = shutil.which("jarsigner")
+    if not jarsigner:
+        return _unsigned_signer()
+    try:
+        proc = subprocess.run(
+            [jarsigner, "-verify", "-verbose", "-certs", str(path)],
+            capture_output=True, text=True, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return _unsigned_signer()
+    output = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    if proc.returncode != 0 or "jar verified" not in output.lower():
+        return _unsigned_signer()
+    keytool = shutil.which("keytool")
+    if not keytool:
+        return _unsigned_signer()
+    try:
+        cert_proc = subprocess.run(
+            [keytool, "-printcert", "-jarfile", str(path)],
+            capture_output=True, text=True, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return _unsigned_signer()
+    output = (cert_proc.stdout or "") + "\n" + (cert_proc.stderr or "")
+    # keytool renders the JAR signer certificate fingerprint as SHA256: ...
+    match = re.search(r"SHA256:\s*((?:[0-9a-fA-F]{2}:?)+)", output)
+    cert = _normalize_cert_sha256(match.group(1)) if match else None
+    if cert_proc.returncode != 0 or not cert:
+        return _unsigned_signer()
+    pin = _normalize_cert_sha256(os.environ.get("EVIDENCE_UPLOAD_CERT_SHA256"))
+    if pin and pin != cert:
+        return {
+            "kind": "signed",
+            "signed": True,
+            "scheme_versions": [],
+            "cert_sha256": cert,
+            "upload_cert_sha256": cert,
+            "app_signing_cert_sha256": None,
+        }
+    return {
+        "kind": "upload" if pin else "signed",
+        "signed": True,
+        "scheme_versions": [],
+        "cert_sha256": cert,
+        "upload_cert_sha256": cert if pin else None,
+        # AABs are JAR-signed, not APK-signature-block signed; their
+        # permanent Play app-signing identity is not embedded here.
         "app_signing_cert_sha256": None,
     }
 
@@ -730,6 +789,16 @@ def cmd_verify(args):
         for name in sorted(set(in_manifest) & set(recomputed)):
             entry = in_manifest[name]
             fresh = recomputed[name]
+            if name.lower().endswith(".aab"):
+                pin = _normalize_cert_sha256(
+                    os.environ.get("EVIDENCE_UPLOAD_CERT_SHA256")
+                )
+                observed = fresh.get("signer", {}).get("upload_cert_sha256")
+                if pin and observed != pin:
+                    mismatches.append(
+                        f"artifacts[{name}].signer.upload_cert_sha256: "
+                        f"manifest={observed} expected={pin}"
+                    )
             for field in ("sha256", "size", "abis_present"):
                 if field not in entry:
                     mismatches.append(f"artifacts[{name}].{field}: missing in manifest")
