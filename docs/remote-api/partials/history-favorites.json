@@ -517,7 +517,8 @@
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "presentationResource": "R.string.caller_presentation_private | R.string.caller_presentation_payphone | R.string.caller_presentation_unavailable"
+        "presentationResource": "R.string.caller_presentation_private | R.string.caller_presentation_payphone | R.string.caller_presentation_unavailable",
+        "builtInNameResource": "R.string.history_emergency"
       },
       "states": [
         "missed: error color",
@@ -530,7 +531,7 @@
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentRowItem`",
-      "dataSource": "UnifiedCallRecord.remoteName / remoteNumber / direction",
+      "dataSource": "UnifiedCallRecord.remoteName / remoteNumber / direction (built-in emergency-number naming resolves remoteName via BuiltInNumberNames)",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt#`remoteNumber`",
       "enginePaths": {
         "baresip": "shared UI (engine-agnostic)",
