@@ -352,29 +352,35 @@ internal object MmsLive {
      * column), so the conversation can say so, also after a restart. Clearing
      * only touches a row that carries the mark.
      */
-    private fun markDownload(c: Context, row: Long, failed: Boolean) {
+    private fun markDownload(c: Context, row: Long, failed: Boolean, permanent: Boolean = false) {
         runCatching {
             val values = ContentValues().apply {
-                if (failed) put(Telephony.BaseMmsColumns.RESPONSE_STATUS, MmsRules.DOWNLOAD_FAILED_RESP)
+                if (failed) put(Telephony.BaseMmsColumns.RESPONSE_STATUS, if (permanent) MmsRules.DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP else MmsRules.DOWNLOAD_FAILED_RESP)
                 else putNull(Telephony.BaseMmsColumns.RESPONSE_STATUS)
             }
-            val where = if (failed) "m_type=130" else "m_type=130 AND ${Telephony.BaseMmsColumns.RESPONSE_STATUS}=${MmsRules.DOWNLOAD_FAILED_RESP}"
+            val where = if (failed) "m_type=130" else "m_type=130 AND (${Telephony.BaseMmsColumns.RESPONSE_STATUS}=${MmsRules.DOWNLOAD_FAILED_RESP} OR ${Telephony.BaseMmsColumns.RESPONSE_STATUS}=${MmsRules.DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP})"
             c.contentResolver.update(ContentUris.withAppendedId(MMS, row), values, where, null)
         }.onFailure { log("FETCH category=mark_failed ${it.javaClass.simpleName}") }
     }
 
     /** Owner-visible failure alert for a pending (m_type=130) download row. */
-    private fun notifyDownloadFailed(c: Context, row: Long, sub: Int) {
-        markDownload(c, row, failed = true)
+    private fun notifyDownloadFailed(c: Context, row: Long, sub: Int, permanent: Boolean = false) {
+        markDownload(c, row, failed = true, permanent = permanent)
         if (row in quiet) return
         val from = people(c, row).from ?: MmsRules.UNKNOWN_SENDER
-        alert(c, sub, from, listOf(from), c.getString(R.string.messages_mms_download_failed), failureNotice = true)
+        val body = c.getString(if (permanent) R.string.messages_mms_picture_unavailable else R.string.messages_mms_download_failed)
+        alert(c, sub, from, listOf(from), body, failureNotice = true)
     }
+
+
 
     private fun retryKnown(c: Context, tid: String) {
         runCatching {
-            c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "ct_l", "m_type"), "tr_id=? AND m_type=130", arrayOf(tid), null)?.use { q ->
+            c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "ct_l", "m_type", Telephony.BaseMmsColumns.RESPONSE_STATUS), "tr_id=? AND m_type=130", arrayOf(tid), null)?.use { q ->
                 while (q.moveToNext()) {
+                    val respSt = if (q.isNull(4)) null else q.getInt(4)
+                    // Permanent carrier-unavailable (#1394): do not auto-retry.
+                    if (respSt == MmsRules.DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP) continue
                     val loc = q.getString(2).orEmpty()
                     if (loc.isNotBlank()) fetch(c, q.getInt(1), loc, q.getLong(0))
                 }
@@ -420,9 +426,12 @@ internal object MmsLive {
             // keeps the newest-inserted pending rows inside the LIMIT-50 cap
             // under clock jumps (wall date display-only; selection itself is
             // #607-tolerant, only the newest-first heuristic changes).
-            c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "ct_l", "date"), "m_type=130", null, "_id DESC LIMIT 50")?.use { q ->
+            c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "ct_l", "date", Telephony.BaseMmsColumns.RESPONSE_STATUS), "m_type=130", null, "_id DESC LIMIT 50")?.use { q ->
                 buildList {
                     while (q.moveToNext()) {
+                        val respSt = if (q.isNull(4)) null else q.getInt(4)
+                        // Permanent carrier-unavailable (#1394): do not auto-retry.
+                        if (respSt == MmsRules.DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP) continue
                         add(MmsRetryPolicy.Pending(q.getLong(0), q.getInt(1), q.getString(2).orEmpty(), q.getLong(3)))
                     }
                 }
@@ -485,6 +494,28 @@ internal object MmsLive {
                 if (!ok) { log("FETCH category=failed code=$code http=$http"); notifyDownloadFailed(c, row, sub); return }
                 val pdu = MmsWire.readBoundedFile(f, MmsWire.MAX_RECEIVED_BYTES)
                 val r = try { MmsWire.received(pdu ?: throw MmsWire.Bad(0, -5)) } catch (e: MmsWire.Bad) { log("FETCH category=unparsed bytes=${f.length()} ${e.message}"); notifyDownloadFailed(c, row, sub); return }
+                if (MmsWire.isRetrieveFailure(r.retrieveStatus)) {
+                    val transient = MmsWire.isTransientRetrieveFailure(r.retrieveStatus)
+                    log("FETCH category=retrieve_failed status=${r.retrieveStatus} transient=$transient")
+                    if (!transient) {
+                        // Permanent: keep waiting row, mark unavailable, ack so MMSC stops resending.
+                        notifyDownloadFailed(c, row, sub, permanent = true)
+                        val tid = r.transactionId
+                        if (tid != null) {
+                            val a = file(c)
+                            try {
+                                a.writeBytes(MmsWire.retrieved(tid))
+                                val ackManager = AndroidSmsSender.smsManagerFor(c, sub)
+                                if (ackManager == null) a.delete() else ackManager.sendMultimediaMessage(c, uri(c, a), i.getStringExtra("loc"), null, pending(c, "ACKED", a, -1, sub))
+                            } catch (_: Exception) { a.delete() }
+                        }
+                    } else {
+                        // Temporary: mark as failed (retryable) so UI shows download failed and auto/tap retry still work.
+                        // Do NOT ack: acknowledging may consume the content location on the MMSC.
+                        notifyDownloadFailed(c, row, sub, permanent = false)
+                    }
+                    return
+                }
                 val from = r.from ?: MmsRules.UNKNOWN_SENDER
                 val people = MmsRules.participants(from, r.to, r.cc, if (r.to.size + r.cc.size > 1) MmsRules.ownAmong(r.to + r.cc, ownNumbers(c, sub)) else null)
                 val loc = i.getStringExtra("loc").orEmpty()
@@ -661,8 +692,11 @@ internal object MmsLive {
                 if (from != null && MmsRules.groupUnresolved(who.to, who.cc, own)) text = listOf(text, c.getString(R.string.messages_mms_group_reply_sender_only)).filter(String::isNotBlank).joinToString("\n\n")
                 val respSt: Int? = if (q.isNull(6)) null else q.getInt(6)
                 if (q.getInt(4) == 130) text = c.getString(
-                    if (MmsRules.downloadFailed(q.getInt(4), respSt)) R.string.messages_mms_download_failed
-                    else R.string.messages_mms_picture_not_downloaded,
+                    when {
+                        MmsRules.downloadPermanentlyUnavailable(q.getInt(4), respSt) -> R.string.messages_mms_picture_unavailable
+                        MmsRules.downloadFailed(q.getInt(4), respSt) -> R.string.messages_mms_download_failed
+                        else -> R.string.messages_mms_picture_not_downloaded
+                    },
                 )
                 val extId = if (q.getInt(4) == 130) "mms:$id:pending" else "mms:$id:${if (pic != 0L) pic else videoPic}"
                 if (peers.isNotEmpty()) add(CarrierSmsHistoryMapper.CarrierSmsRow(id, sub, peers.joinToString(";") { shown(c, it) }, text, q.getLong(2) * 1000, box, q.getInt(5) != 0, unconfirmed = box == Telephony.Mms.MESSAGE_BOX_FAILED && MmsWire.isUnconfirmedRespStatus(respSt), externalId = extId))

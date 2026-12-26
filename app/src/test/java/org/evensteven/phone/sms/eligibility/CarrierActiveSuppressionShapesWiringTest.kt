@@ -110,7 +110,7 @@ class CarrierActiveSuppressionShapesWiringTest {
         )
         val fetched = mmsLive
             .substringAfter("\"org.evensteven.phone.MMS_FETCHED\" ->")
-            .substringBefore("if (tid != null)")
+            .substringBefore("if (tid != null) {\n                    val a = file(c)")
         assertTrue(
             "MMS picture arrival must alert with the default failureNotice=false",
             fetched.contains(

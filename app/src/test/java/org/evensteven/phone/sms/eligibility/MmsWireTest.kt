@@ -264,6 +264,62 @@ class MmsWireTest {
         assertTrue(!MmsWire.isUnconfirmedRespStatus(null))
     }
 
+    // ---- #1394: retrieve-status failure answer must not become a message ----
+
+    private fun retrieveConfPdu(retrieveStatus: Int?, from: String? = "+15550001111", withParts: Boolean = false, bodyless: Boolean = false): ByteArray {
+        val b = B()
+        b.b(0x8C, 0x84) // M-Retrieve.conf
+        b.b(0x98); b.s("tx-rs-1")
+        b.b(0x8D, 0x92)
+        if (retrieveStatus != null) { b.b(0x99); b.b(retrieveStatus) } // X-Mms-Retrieve-Status
+        if (from != null) { b.b(0x89); b.fromValue(from) }
+        if (!bodyless) {
+            b.b(0x84); val ct = B().b(0xB3).done(); b.len(ct.size); b.bytes(ct)
+            if (withParts) {
+                b.uintvar(1)
+                val th = partHeadersText(); val td = "Hello".toByteArray()
+                b.uintvar(th.size); b.uintvar(td.size); b.bytes(th); b.bytes(td)
+            } else {
+                b.uintvar(0)
+            }
+        }
+        return b.done()
+    }
+
+    @Test
+    fun received_parsesRetrieveStatusPermanentFailure() {
+        // 0xE2 = Error-permanent-message-not-found (OMA WAP-209 / AOSP PduHeaders permanent class).
+        val r = MmsWire.received(retrieveConfPdu(retrieveStatus = 0xE2, from = null, withParts = false, bodyless = true))
+        assertEquals(0xE2, r.retrieveStatus)
+        assertNull(r.from)
+        assertTrue(r.parts.isEmpty())
+        assertTrue(MmsWire.isRetrieveFailure(r.retrieveStatus))
+        assertTrue(!MmsWire.isTransientRetrieveFailure(r.retrieveStatus))
+    }
+
+    @Test
+    fun received_parsesRetrieveStatusTemporaryFailure() {
+        // 0xC1 = Error-transient-message-not-found (OMA WAP-209 / AOSP PduHeaders transient class).
+        val r = MmsWire.received(retrieveConfPdu(retrieveStatus = 0xC1, from = null, withParts = false, bodyless = true))
+        assertEquals(0xC1, r.retrieveStatus)
+        assertTrue(r.parts.isEmpty())
+        assertTrue(MmsWire.isRetrieveFailure(r.retrieveStatus))
+        assertTrue(MmsWire.isTransientRetrieveFailure(r.retrieveStatus))
+    }
+
+    @Test
+    fun received_successRetrieveStatusOrAbsentIsNotFailureAndPartsStoredNormally() {
+        val ok = MmsWire.received(retrieveConfPdu(retrieveStatus = 0x80, from = "+15550001111", withParts = true))
+        assertEquals(0x80, ok.retrieveStatus)
+        assertTrue(!MmsWire.isRetrieveFailure(ok.retrieveStatus))
+        assertEquals("Hello", ok.parts.first { it.type == "text/plain" }.text)
+
+        val absent = MmsWire.received(receivedPdu()) // existing normal retrieve-conf without retrieve-status
+        assertNull(absent.retrieveStatus)
+        assertTrue(!MmsWire.isRetrieveFailure(absent.retrieveStatus))
+        assertEquals("Hello picture", absent.parts.first { it.type == "text/plain" }.text)
+    }
+
     // ---- D3: bounded reads (Refs #42 #450) ----
 
     private class CountingStream(private val byte: Int = 65) : java.io.InputStream() {
