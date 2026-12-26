@@ -57,22 +57,30 @@ class SipConnectionActiveWhileSimRingsWiringTest {
     // -- the refusal leaves the connection exactly as it was -------------------
 
     @Test
-    fun aTelecomHoldWhileTheSimCallOnlyRingsIsRefusedBeforeAnyTelecomStateWrite() {
+    fun aTelecomHoldWhileTheSimCallOnlyRingsIsParkedWithoutEngineHold() {
+        // #1355 shape B: the old refusal (return false, no Telecom state) caused
+        // Telecom to disconnect SIP after 5s when the SIM was answered outside the
+        // app. We now park: report STATE_HELD to Telecom immediately but NEVER hold
+        // the engine while the SIM only rings (#827). The real engine hold is applied
+        // only once the SIM is actually answered.
         val setHold = section(coordinator, "fun setSipHold(callId: String, hold: Boolean, source: VoipConnection? = null): Boolean {", "private fun runHoldIssue(")
-        val refusal = setHold.substringAfter("isTelecomHoldWhileSimRinging(").substringBefore("// #844: a hold that Telecom did not ask for")
-        assertTrue("refusal must read the ringing SIM phase from the snapshot",
-            refusal.contains("telecomRequested = source != null"))
-        assertTrue(refusal.contains("hold = hold"))
-        assertTrue(refusal.contains("cellularPhase = cellularCallManager.snapshot.value.primary?.phase"))
-        assertTrue("refused hold returns false", refusal.contains("return false"))
-        assertFalse("refusal must not publish a Telecom state change", refusal.contains("setOnHold()"))
-        assertFalse("refusal must not publish a Telecom state change", refusal.contains("setActive()"))
-        assertFalse("refusal must not run the hold issue", refusal.contains("runHoldIssue("))
-        assertFalse("refusal must not begin a pending hold", refusal.contains("pendingHolds.begin("))
-        // The user-park bookkeeping comes after the refusal: a refused Telecom
-        // hold must not clear sipParkedByApp.
-        val after = setHold.substringAfter("isTelecomHoldWhileSimRinging(")
-        assertTrue(after.indexOf("return false") < after.indexOf("if (hold && source == null) sipParkedByApp = null"))
+        val park = setHold.substringAfter("isTelecomHoldWhileSimRinging(")
+            .substringBefore("// A real (non-ringing) Telecom hold supersedes")
+        assertTrue("must read the ringing SIM phase from the snapshot",
+            park.contains("telecomRequested = source != null"))
+        assertTrue(park.contains("hold = hold"))
+        assertTrue(park.contains("cellularPhase = cellularCallManager.snapshot.value.primary?.phase"))
+        // Telecom gets HELD so it can proceed to answer the SIM (fixes #1355).
+        assertTrue("park must report STATE_HOLDING to Telecom", park.contains("connection?.setOnHold()"))
+        assertTrue("park accepts the Telecom request at state level", park.contains("return true"))
+        // But the engine must NOT be held while SIM only rings (#827 invariant).
+        assertFalse("park must not run the hold issue (engine untouched)", park.contains("runHoldIssue("))
+        assertFalse("park must not begin a pending engine hold", park.contains("pendingHolds.begin("))
+        assertFalse("park must not schedule engine hold timeout", park.contains("scheduleHoldTimeout("))
+        // The user-park bookkeeping comes after the ringing-park branch: a parked
+        // Telecom hold must not clear sipParkedByApp.
+        val after = setHold.substringAfter("// A real (non-ringing) Telecom hold supersedes")
+        assertTrue(after.contains("if (hold && source == null) sipParkedByApp = null"))
     }
 
     // -- the only hold writer is a confirmed publish ---------------------------
