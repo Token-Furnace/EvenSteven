@@ -1478,7 +1478,7 @@ class CellularCallManager(
 
     /** Built-in lookup runs on IO; completion follows the existing callback-thread cache pattern. */
     private fun builtInNameFor(call: Call, number: String, lineId: CallLineId?): String? =
-        builtInNames.resolve(call, number) { complete ->
+        builtInNames.resolve(call, number, key = lineId) { complete ->
             lookupScope.launch {
                 val name = BuiltInNumberNames(context).nameFor(number, lineId)
                 mainHandler.post { if (complete(name)) refreshState() }

@@ -4,12 +4,13 @@ package org.evensteven.phone.telecom
 class CallContacts<C : Any, T : Any> {
     private class Request<T>(
         val number: String,
+        val key: Any?,
         var contact: T? = null,
         var completed: Boolean = false
     )
     private val requests = mutableMapOf<C, Request<T>>()
 
-    fun resolve(call: C, number: String, start: ((T?) -> Boolean) -> Unit): T? {
+    fun resolve(call: C, number: String, key: Any? = null, start: ((T?) -> Boolean) -> Unit): T? {
         if (number.isBlank()) {
             forget(call)
             return null
@@ -20,9 +21,9 @@ class CallContacts<C : Any, T : Any> {
         // not-found (e.g. deleted). Same-number reads never relaunch for
         // either state; invalidate/forget/clear or a number change does.
         // Falling back from null to CNAP/number is the display layer's job.
-        if (current?.number == number) return current.contact
+        if (current?.number == number && current.key == key) return current.contact
 
-        val request = Request<T>(number)
+        val request = Request<T>(number, key)
         requests[call] = request
         start { contact ->
             // A number can change from A to B and back before the first query
