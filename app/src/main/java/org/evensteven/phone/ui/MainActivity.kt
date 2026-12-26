@@ -2055,6 +2055,8 @@ private fun EvenStevenMainScreen(
                     transcriptRecord = rec
                 }
             } else null,
+            // #1293: personal label write (blank removes); repo republishes.
+            onSetLabel = { label -> app.callLogRepository.setLabel(rec.remoteNumber, label) },
             onDismiss = { selectedCallForCard = null }
         )
     }
