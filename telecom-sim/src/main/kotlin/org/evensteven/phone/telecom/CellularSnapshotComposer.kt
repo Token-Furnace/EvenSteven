@@ -67,4 +67,17 @@ object CellularSnapshotComposer {
             contactPhotoUri = shownPhoto,
         )
     }
+
+    /**
+     * True when the built-in lookup should run for [presentation] when the
+     * cached contact name is [cachedName]. Mirrors the contact-lookup gate
+     * (issue #29/#30): both [CallerPresentationDecision.showName] and
+     * [allowLookup] must hold, and no non-blank cached name may exist.
+     * The manager calls this before starting a lookup; [compose] remains the
+     * second layer and still drops a built-in name when showName is false.
+     */
+    fun shouldRunBuiltInLookup(
+        presentation: CallerPresentationDecision,
+        cachedName: String?,
+    ): Boolean = presentation.showName && presentation.allowLookup && cachedName.isNullOrBlank()
 }

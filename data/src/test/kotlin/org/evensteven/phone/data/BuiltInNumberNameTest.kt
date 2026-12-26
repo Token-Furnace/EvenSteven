@@ -45,6 +45,18 @@ class BuiltInNumberNameTest {
         assertEquals("Emergency service", applyBuiltInName(record("5550102"), lookup).remoteName)
     }
 
+    @Test fun formattedNumberResolvesWhenBothSidesUseCanonicalKey() {
+        // Made-up number in "+1 555-0101" style; never a real subscriber number.
+        val formatted = "+1 555-0101"
+        // Production sequence: the prefetch/resolution key is built from the
+        // same formatted string, and applyBuiltInName re-canonicalizes the
+        // row's remoteNumber, so both sides meet on the digits-only key.
+        val lookup = mapOf(builtInNumberNameKey(LINE_A, formatted) to "SIM A formatted")
+        assertEquals("SIM A formatted", applyBuiltInName(record(formatted, LINE_A), lookup).remoteName)
+        assertEquals("SIM A formatted", applyBuiltInName(record("15550101", LINE_A), lookup).remoteName)
+        assertEquals("SIM A formatted", applyBuiltInName(record("1-555-0101", LINE_A), lookup).remoteName)
+    }
+
     @Test fun nullLineFallbackAppliesAcrossLinesButSpecificEntryWins() {
         val number = "5550102"
         val lookup = mapOf(

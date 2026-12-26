@@ -1217,7 +1217,7 @@ class CellularCallManager(
             simBadgeFallback = context.getString(R.string.sim_badge),
             historyUnknownFallback = noIdentityLabel(details),
             contactPhotoUri = cached?.photoUri,
-            builtInName = if (cached?.name.isNullOrBlank()) {
+            builtInName = if (CellularSnapshotComposer.shouldRunBuiltInLookup(presentation, cached?.name)) {
                 builtInNameFor(call, number, details.accountHandle?.let(::simLineId))
             } else null,
         )
@@ -1331,7 +1331,7 @@ class CellularCallManager(
             simBadgeFallback = context.getString(R.string.sim_badge),
             historyUnknownFallback = noIdentityLabel(call.details),
             contactPhotoUri = cached?.photoUri,
-            builtInName = if (cached?.name.isNullOrBlank()) {
+            builtInName = if (CellularSnapshotComposer.shouldRunBuiltInLookup(presentation, cached?.name)) {
                 builtInNameFor(call, number, call.details.accountHandle?.let(::simLineId))
             } else null,
         )

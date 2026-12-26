@@ -3,11 +3,8 @@ package org.evensteven.phone.telecom
 import android.annotation.SuppressLint
 import android.content.ContentResolver
 import android.content.Context
-import android.database.Cursor
 import android.provider.SimPhonebookContract
-import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
-import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import org.evensteven.phone.R
@@ -18,8 +15,8 @@ import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.routing.EmergencyNumberDetector
 
 /**
- * Issue #1381 slice 1: read-only built-in caller-name source for cellular lines (reader only,
- * no wiring, no UI).
+ * Built-in caller-name source for cellular lines (issue #1381 slice 1),
+ * wired into the Recents join and live cellular snapshots.
  *
  * Resolves a caller name from device-local built-in sources only:
  *   1. SIM/SDN phonebook entry name for that exact line's subscription.
@@ -30,24 +27,28 @@ import org.evensteven.phone.routing.EmergencyNumberDetector
  * Never touches the contacts provider, never writes, never dials, and never
  * hard-codes an emergency-number list (AndroidEmergencyDetector is the
  * predicate). Every Android/telephony/provider call is wrapped in [runCatching];
- * any failure yields an absent entry — [nameFor] never throws out.
+ * any failure yields an absent entry — [nameFor] never throws out. Missing
+ * system services are treated as absent data (nullable service properties).
  *
- * Threading: all telephony/provider access happens on the caller thread, and the
- * SIM/content-provider read happens only on snapshot rebuild. This slice
- * performs no async dispatch itself; wiring must invoke [nameFor] off the main
- * thread. See FINDINGS.md in the feature branch.
+ * Threading: [nameFor] performs no async dispatch itself; callers invoke it
+ * off the main thread (the history refresh runs its lookups on IO, and the
+ * live-call lookup runs on the lookup scope).
  */
 internal class BuiltInNumberNames(private val context: Context) {
 
     private val appContext = context.applicationContext
     private val resolver: ContentResolver = appContext.contentResolver
     private val resources = appContext.resources
-    private val telecom: TelecomManager =
-        appContext.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
-    private val phone: TelephonyManager =
-        appContext.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
-    private val subscriptions: SubscriptionManager =
-        appContext.getSystemService(SubscriptionManager::class.java) as SubscriptionManager
+    private val telecom: TelecomManager? =
+        runCatching { appContext.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager }
+            .getOrNull()
+    private val phone: TelephonyManager? =
+        runCatching { appContext.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager }
+            .getOrNull()
+    private val subscriptions: SubscriptionManager? =
+        runCatching {
+            appContext.getSystemService(SubscriptionManager::class.java) as? SubscriptionManager
+        }.getOrNull()
     private val emergencyDetector: EmergencyNumberDetector = AndroidEmergencyDetector(appContext)
 
     private val lock = Any()
@@ -80,7 +81,20 @@ internal class BuiltInNumberNames(private val context: Context) {
      * voicemail short codes are compared trimmed-exact then digits-only.
      */
     fun nameFor(number: String, lineId: CallLineId?): String? = runCatching {
-        if (number.isBlank() || lineId == null) return@runCatching null
+        if (number.isBlank()) return@runCatching null
+
+        // A null line has no subscription: only the emergency predicate can
+        // answer for it. SIM/SDN and voicemail are per-subscription data and
+        // must never be read through the null path (no cross-subscription or
+        // subscriptionless leak). The blank-number guard is above.
+        if (lineId == null) {
+            return@runCatching if (emergencyDetector.isEmergencyNumber(number)) {
+                resources.getString(R.string.history_emergency)
+            } else {
+                null
+            }
+        }
+
         synchronized(lock) { refreshIfNeeded() }
         val subId = lineIdToSubId[lineId] ?: return@runCatching null
         val entry = snapshot[subId] ?: return@runCatching null
@@ -115,7 +129,7 @@ internal class BuiltInNumberNames(private val context: Context) {
     @SuppressLint("MissingPermission")
     private fun refreshIfNeeded() {
         val current = runCatching {
-            subscriptions.activeSubscriptionInfoList
+            subscriptions?.activeSubscriptionInfoList
                 ?.mapNotNull { it?.subscriptionId }
                 ?.toSet() ?: emptySet()
         }.getOrDefault(emptySet())
@@ -131,9 +145,10 @@ internal class BuiltInNumberNames(private val context: Context) {
     @SuppressLint("MissingPermission")
     private fun buildLineIdToSubId(): Map<CallLineId, Int> {
         val result = LinkedHashMap<CallLineId, Int>()
-        val handles = runCatching { telecom.callCapablePhoneAccounts }.getOrDefault(emptyList())
+        val handles = runCatching { telecom?.callCapablePhoneAccounts }.getOrDefault(emptyList())
+            .orEmpty()
         for (handle in handles) {
-            val subId = runCatching { phone.getSubscriptionId(handle) }.getOrNull() ?: continue
+            val subId = runCatching { phone?.getSubscriptionId(handle) }.getOrNull() ?: continue
             result[handle.lineId()] = subId
         }
         return result
@@ -143,7 +158,7 @@ internal class BuiltInNumberNames(private val context: Context) {
     @SuppressLint("MissingPermission")
     private fun readLineSnapshot(subId: Int): LineSnapshot {
         val voiceMail = runCatching {
-            phone.createForSubscriptionId(subId).let { vm ->
+            phone?.createForSubscriptionId(subId)?.let { vm ->
                 Pair(vm.getVoiceMailNumber(), vm.getVoiceMailAlphaTag())
             }
         }.getOrNull()

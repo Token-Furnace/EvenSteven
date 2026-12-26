@@ -243,16 +243,19 @@ class UnifiedCallLogRepository(
                 // HistoryPublication resolves names on Main; do all platform
                 // built-in lookups here while this refresh is still on IO.
                 val builtInNames = BuiltInNumberNames(appContext)
+                // Keys go through builtInNumberNameKey: applyBuiltInName
+                // canonicalizes the row's remoteNumber, so raw data-class keys
+                // would miss formatted numbers (defect #1381 review).
                 val builtInByKey = buildMap {
                     (labeledSip.orEmpty() + labeledMerged).forEach { record ->
                         val contacted = applyContactName(record, contactLookup)
                         if (contacted.nameSource != CallerNameSource.CONTACT) {
                             val wording = builtInNames.nameFor(contacted.remoteNumber, contacted.lineId)
                             if (wording != null) {
-                                put(BuiltInNumberNameKey(contacted.lineId, contacted.remoteNumber), wording)
+                                put(builtInNumberNameKey(contacted.lineId, contacted.remoteNumber), wording)
                             }
                             builtInNames.nameFor(contacted.remoteNumber, null)?.let { fallback ->
-                                put(BuiltInNumberNameKey(null, contacted.remoteNumber), fallback)
+                                put(builtInNumberNameKey(null, contacted.remoteNumber), fallback)
                             }
                         }
                     }
@@ -272,14 +275,14 @@ class UnifiedCallLogRepository(
                             val contacted = applyContactName(rec, contactLookup)
                             if (contacted.nameSource == CallerNameSource.CONTACT) contacted
                             else {
-                                val wording = builtInByKey[BuiltInNumberNameKey(contacted.lineId, contacted.remoteNumber)]
-                                    ?: builtInByKey[BuiltInNumberNameKey(null, contacted.remoteNumber)]
+                                val wording = builtInByKey[builtInNumberNameKey(contacted.lineId, contacted.remoteNumber)]
+                                    ?: builtInByKey[builtInNumberNameKey(null, contacted.remoteNumber)]
                                     ?: return@visible contacted
                                 applyBuiltInName(
                                     contacted,
                                     mapOf(
-                                        BuiltInNumberNameKey(contacted.lineId, contacted.remoteNumber) to wording,
-                                        BuiltInNumberNameKey(null, contacted.remoteNumber) to wording,
+                                        builtInNumberNameKey(contacted.lineId, contacted.remoteNumber) to wording,
+                                        builtInNumberNameKey(null, contacted.remoteNumber) to wording,
                                     )
                                 )
                             }
