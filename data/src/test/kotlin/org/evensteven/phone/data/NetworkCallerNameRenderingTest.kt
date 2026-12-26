@@ -144,7 +144,7 @@ class NetworkCallerNameRenderingTest {
         // No PERSONAL_LABEL source exists: the taxonomy is the 7 values
         // in CallEnums.kt:19-27, and a personal label is a separate
         // UnifiedCallRecord field (CallRecords.kt:28), never a source.
-        assertEquals(7, CallerNameSource.entries.size)
+        assertEquals(8, CallerNameSource.entries.size)
         assertTrue(CallerNameSource.entries.none { it.name == "PERSONAL_LABEL" })
         assertNotEquals(CallerNameSource.NETWORK, CallerNameSource.CONTACT)
         assertEquals("NETWORK", CallerNameSource.NETWORK.name)

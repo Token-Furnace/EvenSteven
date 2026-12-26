@@ -1,0 +1,65 @@
+package org.evensteven.phone.data
+
+import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.CallerNameSource
+import org.evensteven.phone.model.UnifiedCallRecord
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class BuiltInNumberNameTest {
+    private fun record(
+        number: String,
+        line: CallLineId? = LINE_A,
+        source: CallerNameSource = CallerNameSource.NUMBER,
+        name: String = number,
+        transport: CallTransportType = CallTransportType.CELLULAR,
+        personalLabel: String? = null,
+    ) = UnifiedCallRecord(
+        uniqueKey = "test:${line?.storageKey}:$number", transportType = transport, lineId = line,
+        lineLabel = "SIM", remoteNumber = number, remoteName = name, nameSource = source,
+        direction = CallDirection.INCOMING, timestampMs = 1L, durationSec = 0L,
+        personalLabel = personalLabel,
+    )
+
+    @Test fun contactWinsAndBuiltInRenamesNumberRow() {
+        val key = builtInNumberNameKey(LINE_A, "555-0101")
+        val lookup = mapOf(key to "Voicemail")
+        val number = applyBuiltInName(record("555-0101"), lookup)
+        assertEquals("Voicemail", number.remoteName)
+        assertEquals(CallerNameSource.BUILT_IN, number.nameSource)
+        val contact = applyBuiltInName(record("555-0101", source = CallerNameSource.CONTACT, name = "Alice"), lookup)
+        assertEquals("Alice", contact.remoteName)
+        assertEquals(CallerNameSource.CONTACT, contact.nameSource)
+    }
+
+    @Test fun lookupIsIsolatedByLineAndWordingIsCallerSupplied() {
+        val lookup = mapOf(
+            builtInNumberNameKey(LINE_A, "5550101") to "SIM A voicemail",
+            builtInNumberNameKey(LINE_A, "5550102") to "Emergency service",
+        )
+        assertEquals("SIM A voicemail", applyBuiltInName(record("5550101", LINE_A), lookup).remoteName)
+        assertEquals("5550101", applyBuiltInName(record("5550101", LINE_B), lookup).remoteName)
+        assertEquals("Emergency service", applyBuiltInName(record("5550102"), lookup).remoteName)
+    }
+
+    @Test fun blankSentinelSipAndPersonalLabelArePreserved() {
+        val lookup = mapOf(builtInNumberNameKey(LINE_A, "5550101") to "Built in")
+        for (number in listOf("", "-2")) {
+            val row = record(number, name = "Existing")
+            assertEquals(row, applyBuiltInName(row, lookup))
+        }
+        val sip = record("5550101", transport = CallTransportType.SIP)
+        assertEquals(sip, applyBuiltInName(sip, lookup))
+        val labeled = record("5550101", personalLabel = "My label")
+        val result = applyBuiltInName(labeled, lookup)
+        assertEquals("My label", result.personalLabel)
+        assertEquals("Built in", result.remoteName)
+    }
+
+    companion object {
+        private val LINE_A = CallLineId.Sim("test", "Phone", "a", 0)
+        private val LINE_B = CallLineId.Sim("test", "Phone", "b", 0)
+    }
+}

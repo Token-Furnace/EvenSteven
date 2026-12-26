@@ -26,6 +26,7 @@ val CallDirection.labelKey: String get() = name
 
 enum class CallerNameSource {
     CONTACT,
+    BUILT_IN,
     NETWORK,
     SIP_FROM,
     SYSTEM_CACHED,
