@@ -50,10 +50,11 @@
         "contentDescriptionText": null
       },
       "states": [
-        "visible_when_query_empty"
+        "visible_when_query_empty",
+        "hidden_from_talkback"
       ],
       "actions": [],
-      "codePath": "Placeholder Text rendered behind BasicTextField when searchQuery.isEmpty()",
+      "codePath": "Placeholder Text rendered behind BasicTextField when searchQuery.isEmpty(); cleared from the accessibility tree (#1190) so TalkBack reads the hint once, on the field itself",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "dataSource": "searchQuery.isEmpty()",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
@@ -62,7 +63,7 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "searchQuery empty",
+      "conditions": "searchQuery empty; decorative only (#1190)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
     },
     {
@@ -1280,14 +1281,15 @@
       "role": "TextField",
       "label": {
         "text": null,
-        "stringResource": "R.string.enter_number_or_sip",
-        "contentDescriptionResource": null,
+        "stringResource": null,
+        "contentDescriptionResource": "R.string.enter_number_or_sip",
         "contentDescriptionText": null
       },
       "states": [
         "empty_hint",
         "value",
-        "ime_go_action"
+        "ime_go_action",
+        "contentDescription_enter_number_or_sip_empty_or_filled"
       ],
       "actions": [
         "text_input"
@@ -1301,7 +1303,7 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "keyboardMode (ABC keyboard toggled on)",
+      "conditions": "keyboardMode (ABC keyboard toggled on); #1190 the field carries enter_number_or_sip as contentDescription empty or filled and the decorative hint behind it is cleared from TalkBack",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`"
     },
     {
