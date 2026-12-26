@@ -483,6 +483,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Sissetulevad kõned ei saa kasutada täisekraani</string>
     <string name="fsi_explainer_subtitle">Luba sissetulevate kõnede täisekraan, et kõnekuva saaks ilmuda lukustuskuva kohale. Ilma selleta vasta kõnele teavituse kaudu.</string>
+    <string name="notifications_denied_title">Teavitused on väljas</string>
+    <string name="notifications_denied_subtitle">Sissetulevad kõned ei pruugi kuvada. Lülitage teavitused sisse.</string>
     <string name="sip_log_copy">Kopeeri logi</string>
     <string name="sip_log_copied">SIP-logi kopeeritud</string>
     <plurals name="notif_connecting">

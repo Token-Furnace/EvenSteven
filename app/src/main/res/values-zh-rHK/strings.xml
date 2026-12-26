@@ -476,6 +476,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">來電無法使用全屏顯示</string>
     <string name="fsi_explainer_subtitle">允許來電全屏顯示，讓通話畫面可以出現在鎖定畫面之上。否則請從通知接聽。</string>
+    <string name="notifications_denied_title">通知已關閉</string>
+    <string name="notifications_denied_subtitle">來電可能不會顯示。請開啟通知。</string>
     <string name="sip_log_copy">複製日誌</string>
     <string name="sip_log_copied">已複製 SIP 日誌</string>
     <plurals name="notif_connecting">

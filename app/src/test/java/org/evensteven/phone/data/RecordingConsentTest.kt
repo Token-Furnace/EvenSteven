@@ -60,11 +60,30 @@ class RecordingConsentTest {
         assertEquals("rec-a-1.mp3.partial", recordingPartialName("rec-a-1.mp3"))
     }
 
-    @Test fun publishRenamesNonEmptyPartial() {
+    /** Builds a minimal valid PCM WAV (16-bit mono, 8kHz) with [samples] zero samples. */
+    private fun wavBytes(samples: Int = 8, dataSizeOverride: Int? = null, riffSizeOverride: Int? = null): ByteArray {
+        val dataSize = samples * 2
+        val total = 44 + dataSize
+        val out = ByteArray(total)
+        fun putAscii(off: Int, s: String) { s.toByteArray(Charsets.US_ASCII).copyInto(out, off) }
+        fun putInt(off: Int, v: Int) {
+            out[off] = (v and 0xFF).toByte(); out[off+1] = ((v ushr 8) and 0xFF).toByte()
+            out[off+2] = ((v ushr 16) and 0xFF).toByte(); out[off+3] = ((v ushr 24) and 0xFF).toByte()
+        }
+        fun putShort(off: Int, v: Int) { out[off] = (v and 0xFF).toByte(); out[off+1] = ((v ushr 8) and 0xFF).toByte() }
+        putAscii(0, "RIFF"); putInt(4, riffSizeOverride ?: (36 + dataSize)); putAscii(8, "WAVE")
+        putAscii(12, "fmt "); putInt(16, 16); putShort(20, 1); putShort(22, 1)
+        putInt(24, 8000); putInt(28, 16000); putShort(32, 2); putShort(34, 16)
+        putAscii(36, "data"); putInt(40, dataSizeOverride ?: dataSize)
+        // data bytes already zero
+        return out
+    }
+
+    @Test fun publishRenamesNonEmptyValidWav() {
         val dir = java.nio.file.Files.createTempDirectory("es-rec-publish").toFile()
         try {
             val partial = recordingPartialName("rec-a-1.wav")
-            File(dir, partial).writeBytes(byteArrayOf(1, 2, 3))
+            File(dir, partial).writeBytes(wavBytes(samples = 16))
             assertEquals("rec-a-1.wav", publishRecording(dir, partial))
             assertTrue(File(dir, "rec-a-1.wav").exists())
             assertFalse(File(dir, partial).exists())
@@ -84,6 +103,90 @@ class RecordingConsentTest {
             // Missing partial publishes nothing and creates nothing.
             assertNull(publishRecording(dir, recordingPartialName("rec-b-2.wav")))
             assertFalse(File(dir, "rec-b-2.wav").exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    // fix-60: storage exhaustion mid-recording can leave a non-empty but
+    // truncated WAV (header/data sizes overrun actual bytes). Such files must
+    // NEVER be published as a finished recording.
+
+    @Test fun publishDiscardsTruncatedWavWhenDataDeclaredLargerThanFile() {
+        val dir = java.nio.file.Files.createTempDirectory("es-rec-trunc").toFile()
+        try {
+            val partial = recordingPartialName("rec-a-1.wav")
+            // Header claims 800 bytes of data but only 16 bytes of payload present.
+            val bytes = wavBytes(samples = 8)
+            val truncated = bytes.copyOfRange(0, 44 + 16)
+            // Patch data chunk size to claim the full 800 bytes (simulates a
+            // header written for the intended size but payload cut short).
+            fun putInt(off: Int, v: Int) {
+                truncated[off] = (v and 0xFF).toByte(); truncated[off+1] = ((v ushr 8) and 0xFF).toByte()
+                truncated[off+2] = ((v ushr 16) and 0xFF).toByte(); truncated[off+3] = ((v ushr 24) and 0xFF).toByte()
+            }
+            putInt(40, 800)  // data chunk declares 800 bytes
+            putInt(4, 36 + 800) // RIFF size matches declared data
+            File(dir, partial).writeBytes(truncated)
+            assertTrue("fixture must be non-empty", File(dir, partial).length() > 0)
+            assertNull(publishRecording(dir, partial))
+            assertFalse(File(dir, "rec-a-1.wav").exists())
+            assertFalse("truncated partial must be discarded", File(dir, partial).exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun publishDiscardsWhenRiffSizeOverrunsActualFile() {
+        val dir = java.nio.file.Files.createTempDirectory("es-rec-riff").toFile()
+        try {
+            val partial = recordingPartialName("rec-a-1.wav")
+            // Valid small payload but RIFF container size claims a much bigger file.
+            val bytes = wavBytes(samples = 8)
+            fun putInt(off: Int, v: Int) {
+                bytes[off] = (v and 0xFF).toByte(); bytes[off+1] = ((v ushr 8) and 0xFF).toByte()
+                bytes[off+2] = ((v ushr 16) and 0xFF).toByte(); bytes[off+3] = ((v ushr 24) and 0xFF).toByte()
+            }
+            putInt(4, 36 + 800) // RIFF says 800 bytes of data follow header
+            // but actual data chunk + bytes are only 16
+            File(dir, partial).writeBytes(bytes)
+            assertNull(publishRecording(dir, partial))
+            assertFalse(File(dir, "rec-a-1.wav").exists())
+            assertFalse(File(dir, partial).exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun publishDiscardsRandomNonEmptyGarbage() {
+        val dir = java.nio.file.Files.createTempDirectory("es-rec-garbage").toFile()
+        try {
+            val partial = recordingPartialName("rec-a-1.wav")
+            File(dir, partial).writeBytes(ByteArray(128) { 0x41 })
+            assertNull(publishRecording(dir, partial))
+            assertFalse(File(dir, "rec-a-1.wav").exists())
+            assertFalse(File(dir, partial).exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun isPublishableRecordingWavAcceptsValidAndRejectsTruncated() {
+        val dir = java.nio.file.Files.createTempDirectory("es-rec-valid").toFile()
+        try {
+            val ok = File(dir, "ok.wav").apply { writeBytes(wavBytes(samples = 32)) }
+            assertTrue(isPublishableRecordingWav(ok))
+
+            val truncated = File(dir, "trunc.wav").apply {
+                val b = wavBytes(samples = 32)
+                writeBytes(b.copyOfRange(0, b.size - 10)) // cut mid-payload
+            }
+            assertFalse(isPublishableRecordingWav(truncated))
+
+            val badRiff = File(dir, "bad.wav").apply { writeBytes(wavBytes(samples = 8)) }
+            // corrupt RIFF magic
+            val bb = badRiff.readBytes(); bb[0] = 'X'.code.toByte(); badRiff.writeBytes(bb)
+            assertFalse(isPublishableRecordingWav(badRiff))
         } finally {
             dir.deleteRecursively()
         }

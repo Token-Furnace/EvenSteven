@@ -75,6 +75,7 @@ import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.ThemeMode
+import org.evensteven.phone.ui.MainPermissionDecisions
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.network.EmbeddedTailscaleStatus
 import org.evensteven.phone.network.TailscaleStatus
@@ -251,6 +252,10 @@ fun LinesAndSettingsSheet(
     var canUseFsi by remember {
         mutableStateOf(runCatching { fsiCompat.canUse(context) }.getOrDefault(true))
     }
+    // #1402: refreshed on resume below, like canUseFsi.
+    var notificationsEnabled by remember {
+        mutableStateOf(MainPermissionDecisions.areNotificationsEnabled(context))
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -259,6 +264,7 @@ fun LinesAndSettingsSheet(
                     pm.isIgnoringBatteryOptimizations(context.packageName)
                 }.getOrDefault(true)
                 canUseFsi = runCatching { fsiCompat.canUse(context) }.getOrDefault(true)
+                notificationsEnabled = MainPermissionDecisions.areNotificationsEnabled(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -351,6 +357,14 @@ fun LinesAndSettingsSheet(
                     action = smsRoleAction,
                     onRequestSmsRole = onRequestSmsRole
                 )
+            }
+
+            if (sipAccounts.any { it.enabled } && !notificationsEnabled) {
+                item(key = "notifications_denied_banner", contentType = "banner") {
+                    NotificationsDeniedBanner(
+                        onOpenNotificationSettings = { MainPermissionDecisions.openNotificationSettings(context) }
+                    )
+                }
             }
 
             if (sipAccounts.any { it.enabled } && !isIgnoringBatteryOpt) {
