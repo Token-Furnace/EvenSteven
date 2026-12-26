@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">SIP-Konten</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Über %1$s</string>
     <string name="emergency_override_hint">Notrufnummer — wird über Mobilfunk gewählt</string>
@@ -369,6 +371,7 @@
     <string name="msg_status_sending">Wird gesendet</string>
     <string name="msg_status_sent">Gesendet</string>
     <string name="msg_status_delivered">Zugestellt</string>
+    <string name="msg_status_rejected">Abgelehnt</string>
     <string name="msg_status_failed">Fehlgeschlagen</string>
     <string name="msg_status_not_confirmed">Nicht bestätigt</string>
     <string name="notif_carrier_reply">Antworten</string>
@@ -475,6 +478,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Anrufe können den Vollbildmodus nicht nutzen</string>
     <string name="fsi_explainer_subtitle">Erlauben Sie Vollbild-Anrufe für eingehende Anrufe, damit der Anrufbildschirm über dem Sperrbildschirm erscheinen kann. Ohne diese Erlaubnis antworten Sie über die Benachrichtigung.</string>
+    <string name="notifications_denied_title">Mitteilungen sind aus</string>
+    <string name="notifications_denied_subtitle">Eingehende Anrufe werden möglicherweise nicht angezeigt. Schalten Sie Mitteilungen ein.</string>
     <string name="sip_log_copy">Log kopieren</string>
     <string name="sip_log_copied">SIP-Log kopiert</string>
     <plurals name="notif_connecting">
@@ -848,7 +853,7 @@
     <string name="captions_consent_body">Was du und die andere Person bei SIP-Anrufen sagen, wird auf diesem Telefon in Text umgewandelt und beim Anruf gespeichert, bis du den Anruf löschst. Die andere Person wird nicht informiert. Sag es ihr, und frag vorher, wo das Gesetz es verlangt.\n\nDer Text wird an niemanden gesendet.</string>
     <string name="captions_consent_confirm">Aktivieren</string>
     <string name="captions_no_engine">Keine Live-Untertitel: Die Spracherkennung ist nicht bereit. Prüfe „Live-Untertitel“ in den Einstellungen.</string>
-    <string name="captions_in_use_by_held_call">Keine Untertitel in diesem Anruf: Der gehaltene Anruf nutzt sie.</string>
+    <string name="captions_in_use_by_held_call">Keine Untertitel in diesem Anruf, während ein anderer Anruf gehalten wird.</string>
     <string name="captions_none_this_call">Keine Untertitel in diesem Anruf.</string>
     <string name="captions_download_progress">Sprachmodell wird heruntergeladen: %1$d%% von %2$d MB</string>
     <string name="captions_download_failed_network">Download angehalten: keine Verbindung. Versuche es noch einmal, um dort weiterzumachen, wo er angehalten hat.</string>
@@ -1050,15 +1055,23 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <!-- #864 part 1: SIP sign-in failures behind a refused dial -->
-    <string name="sip_signin_failed_server_said">Anmeldung fehlgeschlagen. Server sagte: \"%1$s\"</string>
-    <string name="sip_signin_failed_no_reason">Anmeldung fehlgeschlagen. Der Server gab keinen Grund an</string>
-    <string name="sip_signin_no_answer">Nicht angemeldet. Der Server hat nicht geantwortet</string>
-    <string name="sip_signin_no_internet">Kein Internet</string>
-    <string name="sip_signin_code">SIP %1$d</string>
-    <string name="sip_signin_meaning_401">SIP 401: Der Server möchte eine gültige Anmeldung. Wenn dies zurückkommt, nachdem die Anmeldung gesendet wurde, hat der Server sie nicht akzeptiert.</string>
-    <string name="sip_signin_meaning_403">SIP 403: Der Server hat die Anfrage verstanden, sie aber abgelehnt.</string>
-    <string name="sip_signin_meaning_404">SIP 404: Dieses Konto existiert auf dem Server nicht, oder der Server verarbeitet seine Domain nicht.</string>
-    <string name="sip_signin_meaning_503">SIP 503: Der Server ist vorübergehend nicht verfügbar.</string>
-    <string name="sip_signin_invalid_address">Die SIP-Adresse dieser Leitung ist nicht gültig.</string>
+
+<string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_new_contact">New contact</string>
+<string name="settings_contact_list_grouped">One row per person</string>
+<string name="settings_contact_list_per_number">One row per number</string>
+<string name="settings_contact_list_title">Contact list</string>
+<string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+<string name="settings_manage_contacts">Manage contacts</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">Anmeldung fehlgeschlagen. Der Server gab keinen Grund an</string>
+<string name="sip_signin_failed_server_said">Anmeldung fehlgeschlagen. Server sagte: \"%1$s\"</string>
+<string name="sip_signin_invalid_address">Die SIP-Adresse dieser Leitung ist nicht gültig.</string>
+<string name="sip_signin_meaning_401">SIP 401: Der Server möchte eine gültige Anmeldung. Wenn dies zurückkommt, nachdem die Anmeldung gesendet wurde, hat der Server sie nicht akzeptiert.</string>
+<string name="sip_signin_meaning_403">SIP 403: Der Server hat die Anfrage verstanden, sie aber abgelehnt.</string>
+<string name="sip_signin_meaning_404">SIP 404: Dieses Konto existiert auf dem Server nicht, oder der Server verarbeitet seine Domain nicht.</string>
+<string name="sip_signin_meaning_503">SIP 503: Der Server ist vorübergehend nicht verfügbar.</string>
+<string name="sip_signin_no_answer">Nicht angemeldet. Der Server hat nicht geantwortet</string>
+<string name="sip_signin_no_internet">Kein Internet</string>
+ origin/main
 </resources>

@@ -31,6 +31,8 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -38,11 +40,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,7 +100,10 @@ fun RecentsCallCardSheet(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
     // #834: opens the stored transcript of this call; null when the call has none.
-    onViewTranscript: (() -> Unit)? = null
+    onViewTranscript: (() -> Unit)? = null,
+    // #1293: sets (blank removes) the personal label for this number; null
+    // hides the label affordance. The host owns the write (repo.setLabel).
+    onSetLabel: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -108,6 +118,11 @@ fun RecentsCallCardSheet(
     val failureLines = record.failureFields?.let {
         CallFailureDisplay.lines(it, record.transportType, failureWords)
     }
+    // #1293: personal label (imported-history annotation) shown in full here
+    // and editable via the restored dialog; eligible numbers only.
+    val personalLabel = recentPersonalLabel(record)
+    val labelEligible = personalLabelEligible(record)
+    var showLabelDialog by remember(record.uniqueKey) { mutableStateOf(false) }
     val contactMatch = remember(record, contacts) { CallIdentityMatcher.contactFor(record, contacts) }
     val existingContact = (contactMatch as? ContactMatch.Unique)?.contact
     val contactName = existingContact?.name?.takeIf { it.isNotBlank() && it != record.remoteName }
@@ -127,7 +142,8 @@ fun RecentsCallCardSheet(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = record.remoteName.ifBlank { record.remoteNumber },
+                text = record.remoteName.ifBlank { record.remoteNumber }
+                    .ifBlank { stringResource(R.string.history_unknown) },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
@@ -144,14 +160,17 @@ fun RecentsCallCardSheet(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = record.remoteNumber.ifBlank { record.remoteName },
-                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            val numberLine = record.remoteNumber.ifBlank { record.remoteName }
+            if (numberLine.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = numberLine,
+                    style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
             Spacer(Modifier.height(16.dp))
             HorizontalDivider()
@@ -162,6 +181,23 @@ fun RecentsCallCardSheet(
                     label = stringResource(R.string.recents_call_card_line),
                     value = record.lineLabel.ifBlank { "-" }
                 )
+                // #1293: the personal label in full (detailRow ellipsizes to
+                // one line; the card is where the whole label belongs).
+                personalLabel?.let { label ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.caller_label_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 detailRow(
                     label = stringResource(R.string.recents_call_card_direction),
                     value = directionWord
@@ -319,6 +355,24 @@ fun RecentsCallCardSheet(
                 }
                 Spacer(Modifier.height(8.dp))
             }
+            // #1293: add/change/remove the personal label from the card
+            // (the row dialog slot #846 removed; card is its home now).
+            if (labelEligible && onSetLabel != null) {
+                FilledTonalButton(
+                    onClick = { showLabelDialog = true },
+                    modifier = Modifier.fillMaxWidth().testTag("recents_call_card_label_action")
+                ) {
+                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stringResource(
+                            if (personalLabel != null) R.string.caller_label_edit_title
+                            else R.string.caller_label_add_title
+                        )
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             OutlinedButton(
                 onClick = {
                     onDelete()
@@ -331,6 +385,81 @@ fun RecentsCallCardSheet(
             }
         }
     }
+
+    // #1293: restored from the pre-#846 row dialog; hosted by the card now.
+    if (showLabelDialog && onSetLabel != null) {
+        CallerLabelDialog(
+            record = record,
+            onSave = { label ->
+                onSetLabel(label)
+                showLabelDialog = false
+            },
+            onRemove = {
+                onSetLabel("")
+                showLabelDialog = false
+            },
+            onDismiss = { showLabelDialog = false }
+        )
+    }
+}
+
+/** Add/change/remove the personal label for [record]'s number (#1293, restored). */
+@Composable
+private fun CallerLabelDialog(
+    record: UnifiedCallRecord,
+    onSave: (String) -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var label by remember(record.uniqueKey) { mutableStateOf(record.personalLabel.orEmpty()) }
+    val hasLabel = !record.personalLabel.isNullOrBlank()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(
+                    if (hasLabel) R.string.caller_label_edit_title else R.string.caller_label_add_title
+                )
+            )
+        },
+        text = {
+            OutlinedTextField(
+                value = label,
+                onValueChange = { label = it },
+                label = { Text(stringResource(R.string.caller_label_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("caller_label_field")
+            )
+        },
+        confirmButton = {
+            Button(
+                enabled = label.isNotBlank(),
+                onClick = { onSave(label.trim()) },
+                modifier = Modifier.testTag("caller_label_save")
+            ) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            Row {
+                if (hasLabel) {
+                    TextButton(
+                        onClick = onRemove,
+                        modifier = Modifier.testTag("caller_label_remove")
+                    ) {
+                        Text(stringResource(R.string.caller_label_remove))
+                    }
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("caller_label_cancel")
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        }
+    )
 }
 
 @Composable

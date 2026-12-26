@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">SIP-акаўнты</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Праз %1$s</string>
     <string name="emergency_override_hint">Экстраны нумар — выклік пойдзе праз сотавую сетку</string>
@@ -379,6 +381,7 @@
     <string name="msg_status_sending">Адпраўка</string>
     <string name="msg_status_sent">Адпраўлена</string>
     <string name="msg_status_delivered">Дастаўлена</string>
+    <string name="msg_status_rejected">Адхілена</string>
     <string name="msg_status_failed">Не ўдалося</string>
     <string name="msg_status_not_confirmed">Не пацверджана</string>
     <string name="notif_carrier_reply">Адказаць</string>
@@ -489,6 +492,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Уваходныя званкі не могуць выкарыстоўваць увесь экран</string>
     <string name="fsi_explainer_subtitle">Дазвольце ўваходныя званкі на ўвесь экран, каб экран званка мог паказвацца паверх экрана блакавання. Без гэтага адказвайце на званок з апавяшчэння.</string>
+    <string name="notifications_denied_title">Апавяшчэнні выключаны</string>
+    <string name="notifications_denied_subtitle">Уваходныя выклікі могуць не паказвацца. Уключыце апавяшчэнні.</string>
     <string name="sip_log_copy">Капіяваць лог</string>
     <string name="sip_log_copied">SIP-лог скапіяваны</string>
     <plurals name="notif_connecting">
@@ -872,7 +877,7 @@
     <string name="captions_consent_body">Тое, што кажаце вы і суразмоўца падчас выклікаў SIP, пераўтвараецца ў тэкст на гэтым тэлефоне і захоўваецца разам з выклікам, пакуль вы не выдаліце выклік. Суразмоўцу пра гэта не паведамляецца. Скажыце яму, а там, дзе гэтага патрабуе закон, спачатку спытайце дазволу.\n\nТэкст нікому не адпраўляецца.</string>
     <string name="captions_consent_confirm">Уключыць</string>
     <string name="captions_no_engine">Жывых субцітраў няма: рухавік распазнавання маўлення не гатовы. Праверце «Жывыя субцітры» у наладах.</string>
-    <string name="captions_in_use_by_held_call">У гэтым выкліку няма субцітраў: іх выкарыстоўвае выклік на ўтрыманні.</string>
+    <string name="captions_in_use_by_held_call">У гэтым выкліку няма субцітраў, пакуль іншы выклік на ўтрыманні.</string>
     <string name="captions_none_this_call">У гэтым выкліку няма субцітраў.</string>
     <string name="captions_download_progress">Спампоўка маўленчай мадэлі: %1$d%% з %2$d MB</string>
     <string name="captions_download_failed_network">Спампоўка спынілася: няма злучэння. Паспрабуйце яшчэ раз, каб працягнуць з таго месца, дзе яна спынілася.</string>
@@ -1074,15 +1079,23 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <!-- #864 part 1: SIP sign-in failures behind a refused dial -->
-    <string name="sip_signin_failed_server_said">Уваход не ўдалося. Сервер сказаў: \"%1$s\"</string>
-    <string name="sip_signin_failed_no_reason">Уваход не ўдалося. Сервер не назваў прычыну</string>
-    <string name="sip_signin_no_answer">Не ўвайшлі. Сервер не адказаў</string>
-    <string name="sip_signin_no_internet">Няма інтэрнэту</string>
-    <string name="sip_signin_code">SIP %1$d</string>
-    <string name="sip_signin_meaning_401">SIP 401: сервер патрабуе сапраўдны ўваход. Калі гэта вяртаецца пасля адпраўкі ўваходу, сервер яго не прыняў.</string>
-    <string name="sip_signin_meaning_403">SIP 403: сервер зразумеў запыт, але адмовіўся ад яго.</string>
-    <string name="sip_signin_meaning_404">SIP 404: гэты ўліковы запіс не існуе на серверы, альбо сервер не апрацоўвае яго дамен.</string>
-    <string name="sip_signin_meaning_503">SIP 503: сервер часова недаступны.</string>
-    <string name="sip_signin_invalid_address">SIP-адрас гэтай лініі недапушчальны.</string>
+
+<string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_new_contact">New contact</string>
+<string name="settings_contact_list_grouped">One row per person</string>
+<string name="settings_contact_list_per_number">One row per number</string>
+<string name="settings_contact_list_title">Contact list</string>
+<string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+<string name="settings_manage_contacts">Manage contacts</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">Уваход не ўдалося. Сервер не назваў прычыну</string>
+<string name="sip_signin_failed_server_said">Уваход не ўдалося. Сервер сказаў: \"%1$s\"</string>
+<string name="sip_signin_invalid_address">SIP-адрас гэтай лініі недапушчальны.</string>
+<string name="sip_signin_meaning_401">SIP 401: сервер патрабуе сапраўдны ўваход. Калі гэта вяртаецца пасля адпраўкі ўваходу, сервер яго не прыняў.</string>
+<string name="sip_signin_meaning_403">SIP 403: сервер зразумеў запыт, але адмовіўся ад яго.</string>
+<string name="sip_signin_meaning_404">SIP 404: гэты ўліковы запіс не існуе на серверы, альбо сервер не апрацоўвае яго дамен.</string>
+<string name="sip_signin_meaning_503">SIP 503: сервер часова недаступны.</string>
+<string name="sip_signin_no_answer">Не ўвайшлі. Сервер не адказаў</string>
+<string name="sip_signin_no_internet">Няма інтэрнэту</string>
+ origin/main
 </resources>

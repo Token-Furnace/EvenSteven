@@ -79,6 +79,8 @@
     <string name="section_sip_accounts">SIP Accounts</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Call via %1$s</string>
     <string name="emergency_override_hint">Emergency number — will dial via cellular</string>
@@ -407,6 +409,7 @@
     <string name="msg_status_sent">Sent</string>
     <string name="msg_status_delivered">Delivered</string>
     <string name="msg_status_failed">Failed</string>
+    <string name="msg_status_rejected">Rejected</string>
     <string name="msg_status_not_confirmed">Not confirmed</string>
     <string name="notif_carrier_reply">Reply</string>
     <string name="notif_carrier_not_sent">Not sent: %1$s</string>
@@ -510,6 +513,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Full-screen calls are not allowed</string>
     <string name="fsi_explainer_subtitle">Allow full-screen incoming calls so the call screen can appear over the lock screen. Without this, answer from the notification.</string>
+    <string name="notifications_denied_title">Notifications are off</string>
+    <string name="notifications_denied_subtitle">Incoming calls may not show. Turn notifications on.</string>
     <string name="sip_log_copy">Copy log</string>
     <string name="sip_log_copied">SIP log copied to clipboard</string>
     <plurals name="notif_connecting">
@@ -904,7 +909,7 @@
     <string name="captions_consent_body">What you and the other person say on SIP calls is turned into text on this phone and kept with the call until you delete the call. The other person is not told. Tell them, and ask first where the law requires it.\n\nThe text is not sent to anyone.</string>
     <string name="captions_consent_confirm">Turn on</string>
     <string name="captions_no_engine">No live captions: the speech engine is not ready. Check Live captions in Settings.</string>
-    <string name="captions_in_use_by_held_call">No captions on this call: the call on hold is using them.</string>
+    <string name="captions_in_use_by_held_call">No captions on this call while another call is on hold.</string>
     <string name="captions_none_this_call">No captions on this call.</string>
     <string name="captions_download_progress">Downloading speech model: %1$d%% of %2$d MB</string>
     <string name="captions_download_failed_network">Download stopped: no connection. Try again to continue where it stopped.</string>
@@ -1086,4 +1091,13 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
 </resources>

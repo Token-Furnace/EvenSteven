@@ -131,27 +131,41 @@ internal class SpamListStore(
 
     private val loaded = CountDownLatch(1)
 
+    /** True after the first successful read of the saved index. Later [load] calls keep that copy. */
+    @Volatile
+    private var ready = false
+
     /** Waits until [load] has finished, at most [timeoutMs]. */
     fun awaitLoaded(timeoutMs: Long): Boolean = loaded.await(timeoutMs, TimeUnit.MILLISECONDS)
 
-    fun load() = try {
-        readSaved()
-    } finally {
-        loaded.countDown()
+    fun load() {
+        if (ready) return
+        try {
+            ready = readSaved()
+        } finally {
+            loaded.countDown()
+        }
     }
 
     @Synchronized
-    private fun readSaved() {
-        val saved = runCatching { JSONArray(index().readText()) }.getOrNull() ?: return
+    private fun readSaved(): Boolean {
+        val kept = numbers
+        val saved = runCatching { JSONArray(index().readText()) }.getOrNull() ?: return false
         val lists = (0 until saved.length()).mapNotNull { runCatching { fromJson(saved.getJSONObject(it)) }.getOrNull() }
         numbers = lists.mapNotNull { list ->
-            val text = runCatching { copyOf(list.id).readText() }.getOrNull() ?: return@mapNotNull null
-            (SpamListParser.parse(text, null) as? SpamListParse.Ok)?.let { list.id to it.list }
+            val text = runCatching { copyOf(list.id).readText() }.getOrNull()
+            val parsed = text?.let { SpamListParser.parse(it, null) as? SpamListParse.Ok }
+            when {
+                parsed != null -> list.id to parsed.list
+                kept[list.id] != null -> list.id to kept.getValue(list.id)
+                else -> null
+            }
         }.toMap()
         _lists.value = lists.map { list ->
             val copy = numbers[list.id]
             list.copy(hasCopy = copy != null, coveredCount = copy?.coveredCount ?: list.coveredCount)
         }
+        return true
     }
 
     /**
@@ -463,9 +477,9 @@ internal class SpamListStore(
         _lists.value.fold(others) { all, list -> all.withRule(list.rule, list.actions) }
 
     /**
-     * [userAsked] is for a refresh the user started: the list may really have
-     * shrunk or grown, so both size guards are off. Unattended refreshes keep
-     * the old copy when the new one looks implausible.
+     * A copy that looks implausibly smaller or larger never replaces the old one unasked.
+     * [userAsked] is for a refresh the user started: it accepts such a copy only when
+     * the list already shows that size warning, so the first "Update now" only warns.
      */
     fun refresh(id: String, userAsked: Boolean = false) {
         val list = _lists.value.firstOrNull { it.id == id } ?: return
@@ -502,8 +516,9 @@ internal class SpamListStore(
         when (val result = SpamListParser.parseValidated(body.toString(Charsets.UTF_8), list.scopeCountries, list.offer.countryCode)) {
             is SpamListValidation.Failed -> return fail(id, errorFor(result.problem))
             is SpamListValidation.Accepted -> {
-                if (!userAsked && result.valid.size * 2 < list.count) return fail(id, SpamListError.SHRANK)
-                if (!userAsked && grew(list, result.valid)) return fail(id, SpamListError.GREW)
+                fun accepted(warning: SpamListError) = userAsked && list.error == warning
+                if (result.valid.size * 2 < list.count && !accepted(SpamListError.SHRANK)) return fail(id, SpamListError.SHRANK)
+                if (grew(list, result.valid) && !accepted(SpamListError.GREW)) return fail(id, SpamListError.GREW)
                 // A refresh installs the readable rows at once; the invalid
                 // ones are only counted for the settings note.
                 store(id, result.valid, response, result.rejectedCount)

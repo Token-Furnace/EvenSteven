@@ -126,7 +126,7 @@ class InCallCaptionsTest {
     @Test
     fun secondCall_saysThatTheHeldCallUsesTheCaptions() {
         setContent(captions = null, locked = false, noCaptions = NoCaptionsReason.USED_BY_HELD_CALL)
-        composeRule.onNodeWithText("No captions on this call: the call on hold is using them.").assertIsDisplayed()
+        composeRule.onNodeWithText("No captions on this call while another call is on hold.").assertIsDisplayed()
     }
 
     @Test

@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">SIP-tilit</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Linjalla %1$s</string>
     <string name="emergency_override_hint">Hätänumero — soitetaan matkapuhelinverkon kautta</string>
@@ -369,6 +371,7 @@
     <string name="msg_status_sending">Lähetetään</string>
     <string name="msg_status_sent">Lähetetty</string>
     <string name="msg_status_delivered">Toimitettu</string>
+    <string name="msg_status_rejected">Hylätty</string>
     <string name="msg_status_failed">Epäonnistui</string>
     <string name="msg_status_not_confirmed">Ei vahvistettu</string>
     <string name="notif_carrier_reply">Vastaa</string>
@@ -475,6 +478,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Saapuvat puhelut eivät voi käyttää koko näyttöä</string>
     <string name="fsi_explainer_subtitle">Salli saapuvien puheluiden koko näytön käyttö, jotta puhelunäkymä voi näkyä lukitusnäytön päällä. Ilman tätä vastaa puheluun ilmoituksesta.</string>
+    <string name="notifications_denied_title">Ilmoitukset ovat pois päältä</string>
+    <string name="notifications_denied_subtitle">Saapuvat puhelut eivät välttämättä näy. Ota ilmoitukset käyttöön.</string>
     <string name="sip_log_copy">Kopioi loki</string>
     <string name="sip_log_copied">SIP-loki kopioitu</string>
     <plurals name="notif_connecting">
@@ -848,7 +853,7 @@
     <string name="captions_consent_body">Se, mitä sinä ja toinen osapuoli sanotte SIP-puheluissa, muunnetaan tekstiksi tässä puhelimessa ja säilytetään puhelun yhteydessä, kunnes poistat puhelun. Toiselle osapuolelle ei ilmoiteta. Kerro hänelle, ja kysy ensin lupa, jos laki sitä vaatii.\n\nTekstiä ei lähetetä kenellekään.</string>
     <string name="captions_consent_confirm">Ota käyttöön</string>
     <string name="captions_no_engine">Ei reaaliaikaisia tekstityksiä: puheentunnistusmoottori ei ole valmis. Tarkista asetuksista ”Reaaliaikaiset tekstitykset”.</string>
-    <string name="captions_in_use_by_held_call">Tässä puhelussa ei ole tekstityksiä: pidossa oleva puhelu käyttää niitä.</string>
+    <string name="captions_in_use_by_held_call">Tässä puhelussa ei ole tekstityksiä, kun toinen puhelu on pidossa.</string>
     <string name="captions_none_this_call">Tässä puhelussa ei ole tekstityksiä.</string>
     <string name="captions_download_progress">Puhemallia ladataan: %1$d%% / %2$d MB</string>
     <string name="captions_download_failed_network">Lataus keskeytyi: ei yhteyttä. Yritä uudelleen jatkaaksesi siitä, mihin se jäi.</string>
@@ -1050,15 +1055,23 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <!-- #864 part 1: SIP sign-in failures behind a refused dial -->
-    <string name="sip_signin_failed_server_said">Sisäänkirjautuminen epäonnistui. Palvelin sanoi: \"%1$s\"</string>
-    <string name="sip_signin_failed_no_reason">Sisäänkirjautuminen epäonnistui. Palvelin ei kertonut syytä</string>
-    <string name="sip_signin_no_answer">Ei kirjautunut sisään. Palvelin ei vastannut</string>
-    <string name="sip_signin_no_internet">Ei internettiä</string>
-    <string name="sip_signin_code">SIP %1$d</string>
-    <string name="sip_signin_meaning_401">SIP 401: Palvelin haluaa voimassa olevan kirjautumisen. Jos tämä tulee takaisin kirjautumisen lähettämisen jälkeen, palvelin ei hyväksynyt sitä.</string>
-    <string name="sip_signin_meaning_403">SIP 403: Palvelin ymmärsi pyynnön mutta kieltäytyi siitä.</string>
-    <string name="sip_signin_meaning_404">SIP 404: Tätä tiliä ei ole palvelimella tai palvelin ei käsittele sen verkkotunnusta.</string>
-    <string name="sip_signin_meaning_503">SIP 503: Palvelin on tilapäisesti pois käytöstä.</string>
-    <string name="sip_signin_invalid_address">Tämän linjan SIP-osoite ei ole kelvollinen.</string>
+
+<string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_new_contact">New contact</string>
+<string name="settings_contact_list_grouped">One row per person</string>
+<string name="settings_contact_list_per_number">One row per number</string>
+<string name="settings_contact_list_title">Contact list</string>
+<string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+<string name="settings_manage_contacts">Manage contacts</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">Sisäänkirjautuminen epäonnistui. Palvelin ei kertonut syytä</string>
+<string name="sip_signin_failed_server_said">Sisäänkirjautuminen epäonnistui. Palvelin sanoi: \"%1$s\"</string>
+<string name="sip_signin_invalid_address">Tämän linjan SIP-osoite ei ole kelvollinen.</string>
+<string name="sip_signin_meaning_401">SIP 401: Palvelin haluaa voimassa olevan kirjautumisen. Jos tämä tulee takaisin kirjautumisen lähettämisen jälkeen, palvelin ei hyväksynyt sitä.</string>
+<string name="sip_signin_meaning_403">SIP 403: Palvelin ymmärsi pyynnön mutta kieltäytyi siitä.</string>
+<string name="sip_signin_meaning_404">SIP 404: Tätä tiliä ei ole palvelimella tai palvelin ei käsittele sen verkkotunnusta.</string>
+<string name="sip_signin_meaning_503">SIP 503: Palvelin on tilapäisesti pois käytöstä.</string>
+<string name="sip_signin_no_answer">Ei kirjautunut sisään. Palvelin ei vastannut</string>
+<string name="sip_signin_no_internet">Ei internettiä</string>
+ origin/main
 </resources>
