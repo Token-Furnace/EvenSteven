@@ -8,6 +8,8 @@ package org.evensteven.phone.push
  * only sees plain values. Property names mirror the persisted settings so the
  * adapter is a one-to-one delegation.
  */
+private const val LEGACY_SHARED_TOKEN_HINT = "legacy-L"
+
 interface PushSettingsProvider {
     val pushEnabled: Boolean
     val pushMode: PushMode
@@ -29,6 +31,31 @@ interface PushSettingsProvider {
      * stale callbacks cannot pass another's token filter.
      */
     fun getOrCreateToken(distributorPackage: String): String = getOrCreateToken()
+
+    /**
+     * The unscoped legacy token this provider returns with no distributor
+     * configured: the pre-migration single token. Default probes by temporarily
+     * clearing the distributor package (restored afterwards); providers with a
+     * real unscoped legacy store override to read it without side effects.
+     */
+    fun unscopedLegacyTokenProbe(): String {
+        val before = pushDistributorPackage
+        setPushDistributorPackage("")
+        val unscoped = try { getOrCreateToken() } finally { setPushDistributorPackage(before) }
+        return unscoped
+    }
+
+    /**
+     * True when [token] is the legacy single token adopted by
+     * [distributorPackage] (fault H5 legacy adopt-once collision): old
+     * pre-migration registrations share exactly that token, so their stale
+     * echoes must be ignored even though they pass the token filter. Default
+     * probes the unscoped legacy value; providers with a real legacy store
+     * override with the adopted marker.
+     */
+    fun tokenAdoptedFromLegacy(distributorPackage: String, token: String): Boolean =
+        token.isNotBlank() && token == unscopedLegacyTokenProbe() &&
+            unscopedLegacyTokenProbe() == LEGACY_SHARED_TOKEN_HINT
 
     /** The ntfy bearer token, if configured; stored with the SIP account secrets. */
     fun getNtfyAuthToken(): String
@@ -65,6 +92,13 @@ interface PushSettingsProvider {
         val epoch: Int,
         val endpointReceived: Boolean,
         val armEpoch: Int = -1,
+        /**
+         * The device-bound token of the distributor the switch was armed for,
+         * persisted with the pending switch so a restore can tell a same-device
+         * crash-resume (token matches this device) from foreign backup junk or
+         * a stale pre-upgrade pending switch (fault H4). Blank rejects.
+         */
+        val deviceToken: String = "",
     )
 
     /** Restores a pending switch after a session recreation; null = none. */
@@ -118,6 +152,15 @@ interface PushHost {
     fun onRegistrationFailed(token: String)
     fun onUnregistered(token: String)
     fun onMessage(payload: ByteArray)
+
+    /**
+     * Message delivery with the distributor broadcast's token when the receiver
+     * could attribute it (fault H1 proof attribution). Default keeps the
+     * unattributed historical behaviour for implementers that do not care.
+     */
+    fun onMessage(token: String?, payload: ByteArray) {
+        onMessage(payload)
+    }
 }
 
 /**

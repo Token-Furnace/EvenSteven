@@ -55,6 +55,9 @@ class SettingsPushSettingsProvider(
     override fun removePushToken(distributorPackage: String) =
         settingsRepository.removePushToken(distributorPackage)
 
+    override fun tokenAdoptedFromLegacy(distributorPackage: String, token: String): Boolean =
+        settingsRepository.tokenAdoptedFromLegacy(distributorPackage, token)
+
     override fun loadSwitchPending(): PushSettingsProvider.SwitchPendingState? =
         settingsRepository.loadSwitchPending()
 
@@ -99,6 +102,9 @@ class PushNotificationHost(
 
     override fun onMessage(payload: ByteArray) =
         manager.handleUnifiedPushMessage(payload)
+
+    override fun onMessage(token: String?, payload: ByteArray) =
+        manager.handleUnifiedPushMessage(payload, token)
 }
 
 /**
