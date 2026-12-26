@@ -568,7 +568,8 @@ internal fun PixelInCallScreen(
                         phase = call.phase,
                         connectedAtMs = call.connectedAtMs,
                         connectedElapsedMs = call.connectedElapsedMs,
-                        textColor = Color.White
+                        textColor = Color.White,
+                        eventsSink = eventsSink
                     )
                 },
                 securityNotice = { ZrtpBanner(call) { showZrtpDialog = true } },
