@@ -2139,6 +2139,7 @@ private fun EvenStevenMainScreen(
                 .ifBlank { stringResource(R.string.history_unknown) },
             lines = availableLines,
             filterKind = pick.filterKind ?: if (SipTarget.looksLikeSipTarget(pick.number)) LineTransportKind.SIP else null,
+            withVideo = pick.withVideo,
             onSelectLine = { chosenLine ->
                 pendingLinePick = null
                 placeCallAndCloseDialpad(
@@ -2452,7 +2453,12 @@ private fun EvenStevenMainScreen(
             onCallAgain = app.callCoordinator.callAgainTarget(chain)?.let { target ->
                 {
                     app.callCoordinator.consumeLastCallFailure()
-                    placeCallAndCloseDialpad(target.number, target.lineId, target.displayName, target.withVideo)
+                    placeCallAndCloseDialpad(
+                        target.number,
+                        target.lineId,
+                        target.displayName,
+                        target.withVideo
+                    )
                 }
             }
         )

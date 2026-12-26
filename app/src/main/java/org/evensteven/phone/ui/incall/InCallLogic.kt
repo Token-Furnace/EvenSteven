@@ -1094,6 +1094,36 @@ class StaleCallGuard(
 object InCallLogic {
 
     /**
+     * Issue #1262/#750 Part B: whether this call's line may be offered video
+     * right now. Account video permission is the INVITE-pinned
+     * [UnifiedCallInfo.videoEnabled] (fail-closed false without a snapshot),
+     * AND the live account read [accountVideoLive]: a persisted refusal
+     * (account videoEnabled=false after ONE media-rejected outgoing video
+     * invite) hides video offers even when the snapshot still says enabled;
+     * the audio-only-provider verdict is [UnifiedCallInfo.pinnedAudioOnlyProvider]
+     * exactly like [answerIsAudioOnlyProvider]: pinned true refuses video
+     * offers, pinned false wins over any live domain edit, and null (legacy
+     * no-snapshot path, outgoing calls) keeps the live repository domain read
+     * through [audioOnlyDomain]. The button must not exist when this is false.
+     */
+    fun videoOfferAllowed(
+        call: UnifiedCallInfo?,
+        accountVideoLive: (() -> Boolean)? = null,
+        audioOnlyDomain: (() -> Boolean)? = null,
+    ): Boolean {
+        if (call == null || !call.videoEnabled) return false
+        // #1262 split-source-of-truth fix: a persisted refusal (account
+        // videoEnabled=false saved after ONE media-rejected outgoing video
+        // invite) must hide video offers even when the INVITE snapshot still
+        // says video-enabled; the line settings switch turns it back on.
+        if (accountVideoLive?.invoke() == false) return false
+        val pinned = call.pinnedAudioOnlyProvider
+        if (pinned == true) return false
+        if (pinned == false) return true
+        return (audioOnlyDomain ?: { false }).invoke() != true
+    }
+
+    /**
      * #833: an unread failed call shows as a banner on the call screen, but not
      * while any call rings here: then only the caller and Answer/Decline show.
      */

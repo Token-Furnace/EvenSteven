@@ -12,7 +12,10 @@ data class SipLineDescriptor(
     val domain: String,
     val enabled: Boolean,
     val registrationState: RegistrationState,
-    val registrationDetail: String = ""
+    val registrationDetail: String = "",
+    // Issue #1262: per-account video permission carried on the line so the UI can
+    // stop offering video on lines that cannot do video (false = hide video).
+    val videoEnabled: Boolean = true
 ) {
     val id: CallLineId.Sip get() = CallLineId.Sip(accountId)
 
@@ -20,6 +23,16 @@ data class SipLineDescriptor(
         get() = displayName.trim().ifBlank {
             domain.trim().ifBlank { username.trim().ifBlank { "SIP" } }
         }
+
+    /**
+     * Issue #1262: whether this line may be offered video at all: the account's
+     * video permission is on (a media-rejected outgoing video invite persists
+     * videoEnabled=false on the account until the line's settings switch turns
+     * it back on or local video connects again), and the provider domain is not
+     * audio-only.
+     */
+    fun canOfferVideo(): Boolean =
+        videoEnabled && !AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(domain)
 }
 
 data class AvailableLinesSnapshot(
