@@ -230,7 +230,7 @@ class BaresipCloseSemanticsTest {
     }
 
     @Test
-    fun shutdownReturnsFalseWhenPortShutdownThrowsAndTrueOnRepeat() {
+    fun shutdownReturnsFalseWhenPortShutdownThrowsAndFalseOnRepeat() {
         startCall()
         port.shutdownException = RuntimeException("boom")
         val sipEngine: SipEngine = engine
@@ -238,25 +238,27 @@ class BaresipCloseSemanticsTest {
         val first = sipEngine.shutdown()
 
         assertFalse("completing shutdown must report failure when port.shutdown() throws", first)
-        // Closed state is private; proven observably by the repeat call below
-        // returning true without re-running teardown (shutdownCount stays 1).
+        // Engine is not closed; repeat shutdown must retry teardown.
         assertEquals(1, port.shutdownCount)
 
+        // Repeat shutdown while exception persists: must retry and still fail.
         val second = sipEngine.shutdown()
-        assertTrue("repeat shutdown after failed port shutdown must be idempotent true", second)
-        assertEquals("repeat shutdown must not re-run teardown", 1, port.shutdownCount)
-        // No success log on the failed completing call; none on the repeat either.
-        assertEquals(
-            0,
-            listener.logs.count { it == "evensteven: engine shutdown engine=baresip category=terminal" },
-        )
+        assertFalse("repeat shutdown while exception persists must still report failure", second)
+        // Retry re-runs teardown: shutdownCount should increase.
+        assertEquals(2, port.shutdownCount)
+
+        // Third repeat while exception still persists: still false.
+        val third = sipEngine.shutdown()
+        assertFalse("third repeat while exception still persists must still report failure", third)
+        assertEquals(3, port.shutdownCount)
     }
 
     // #46 fix A: after a failed shutdown the engine is NOT marked closed, so it
     // remains usable (not held as an unusable current engine). Retry close is still
-    // possible (idempotent, no teardown re-run). Success path unchanged.
+    // possible: repeat shutdown re-runs teardown and returns true only if that
+    // attempt closes.
     @Test
-    fun failedShutdownLeavesEngineUsableAndRetryStillPossible() {
+    fun failedShutdownLeavesEngineUsableAndRetrySucceedsAfterClearingException() {
         startCall()
         port.shutdownException = RuntimeException("boom")
         val sipEngine: SipEngine = engine
@@ -266,17 +268,54 @@ class BaresipCloseSemanticsTest {
         assertEquals(1, port.shutdownCount)
 
         // Engine is NOT marked closed on failure: port-direct ops still work (not
-        // refused by the closed guard). Observable difference vs pre-fix behavior,
-        // where closed=true made the engine unusable.
+        // refused by the closed guard).
         assertFalse("engine must remain usable after failed shutdown", engine.getAudioCodecs().isEmpty())
 
-        // Retry shutdown is idempotent: returns true without re-running teardown.
-        assertTrue("repeat shutdown after failed port shutdown must be idempotent true", sipEngine.shutdown())
-        assertEquals("repeat shutdown must not re-run teardown", 1, port.shutdownCount)
+        // Clear the fake port's shutdown exception so the retry can succeed.
+        port.shutdownException = null
+
+        // Retry shutdown re-runs teardown and succeeds because exception is cleared.
+        assertTrue("repeat shutdown after clearing exception must succeed", sipEngine.shutdown())
+        // Teardown ran again on the retry.
+        assertEquals(2, port.shutdownCount)
+        // Engine is now closed; port-direct ops are refused.
+        assertTrue("engine must be closed after successful retry", engine.getAudioCodecs().isEmpty())
+
+        // Terminal log was emitted once by the successful retry.
         assertEquals(
-            0,
+            1,
             listener.logs.count { it == "evensteven: engine shutdown engine=baresip category=terminal" },
         )
+
+        // Repeat shutdown is now idempotent (engine is closed).
+        assertTrue("repeat shutdown on closed engine must be idempotent true", sipEngine.shutdown())
+        assertEquals(2, port.shutdownCount) // no re-teardown
+    }
+
+    @Test
+    fun repeatShutdownWhileExceptionPersistsReturnsFalseNotTrue() {
+        startCall()
+        port.shutdownException = RuntimeException("boom")
+        val sipEngine: SipEngine = engine
+
+        // First shutdown reports failure.
+        val first = sipEngine.shutdown()
+        assertFalse("first shutdown must report failure when port.shutdown() throws", first)
+        assertEquals(1, port.shutdownCount)
+
+        // Repeat shutdown while exception persists must return false (not true),
+        // and closed must still be false.
+        val second = sipEngine.shutdown()
+        assertFalse("repeat shutdown while exception persists must return false, not true", second)
+        // Engine still usable (closed=false).
+        assertFalse("engine must still be usable (closed=false) after failed repeat", engine.getAudioCodecs().isEmpty())
+        // Retry re-runs teardown.
+        assertEquals(2, port.shutdownCount)
+
+        // Another repeat while exception still persists: still false.
+        val third = sipEngine.shutdown()
+        assertFalse("third repeat while exception persists must still return false", third)
+        assertEquals(3, port.shutdownCount)
     }
 
     @Test

@@ -285,16 +285,14 @@ class BaresipSipEngine(
     // initialization (e.g. library absent at first startup, staged later)
     // must be retried on the next syncAccounts instead of poisoning this
     // engine instance for its whole lifetime.
-    // #46 fix A: set once shutdown() is attempted (success or failure) so a repeat
-    // shutdown() is idempotent and never re-runs teardown after a failed native
-    // shutdown. `closed` itself is only set on success (see close()), so a failed
-    // shutdown leaves the engine usable instead of holding an unusable closed engine
-    // as current.
-    private var shutdownTerminal = false
     // Mirrors [closed] for the poster wrapper; no second source of truth.
     private val closedFlag: Boolean
         get() = closed
     private var initialized = false
+    // #46 honest retry: a port.shutdown() that threw leaves this set, so a
+    // repeat close()/shutdown() re-attempts port.shutdown() instead of the
+    // initialized gate silently skipping it and reporting success.
+    private var portShutdownPending = false
 
     // Newest queued account sync that waits for the old native engine to go.
     private var initRetryToken: Any? = null
@@ -1016,9 +1014,11 @@ class BaresipSipEngine(
             diagnostics?.engineShutdown("baresip")
             removeAll()
         } finally {
-            if (initialized) {
+            if (initialized || portShutdownPending) {
                 initialized = false
+                portShutdownPending = true
                 port.shutdown()
+                portShutdownPending = false
             }
         }
         // Only mark closed on success: if port.shutdown() (or removeAll()) threw,
@@ -1037,16 +1037,19 @@ class BaresipSipEngine(
      * re-run teardown. The success log is category-only (engine token
      * + category, no ids), and is emitted only by the call that
      * actually closes the instance.
+     *
+     * Fix for #46: repeat shutdown() always retries teardown (close()),
+     * and returns true iff closed==true at return. A failed attempt
+     * leaves closed=false so the engine remains usable; a repeat
+     * attempt re-runs close() and returns the real result.
      */
     override fun shutdown(): Boolean {
         if (closed) return true
-        if (shutdownTerminal) return true
-        shutdownTerminal = true
         try {
             close()
         } catch (_: Throwable) {
-            // port.shutdown() failed: closed stays false (engine still usable),
-            // shutdownTerminal prevents re-running teardown on repeat.
+            // close() failed: closed stays false (engine still usable),
+            // repeat shutdown will retry teardown on the next call.
             return false
         }
         listener.onSipLog("evensteven: engine shutdown engine=baresip category=terminal")
