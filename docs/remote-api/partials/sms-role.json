@@ -229,6 +229,31 @@
    },
    "conditions": "Carrier compose-eligibility surface moved into the normal app (#1299 merge).",
    "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`"
+  },
+  {
+   "id": "sms_role_mms_picture_too_large",
+   "parent": "sms_role_compose",
+   "kind": "text",
+   "role": "Label",
+   "label": {
+    "text": null,
+    "stringResource": "R.string.messages_mms_picture_too_large",
+    "contentDescriptionResource": null,
+    "contentDescriptionText": null
+   },
+   "states": [],
+   "actions": [],
+   "codePath": "app/src/main/java/org/evensteven/phone/sms/ProofCarrierSmsHistorySupport.kt",
+   "codeRef": "app/src/main/java/org/evensteven/phone/sms/ProofCarrierSmsHistorySupport.kt#`sendPicture`",
+   "dataSource": "sendPicture refusal reason",
+   "dataRef": "app/src/main/java/org/evensteven/phone/sms/ProofCarrierSmsHistorySupport.kt#`sendPicture`",
+   "enginePaths": {
+    "baresip": "No engine call.",
+    "linphone": "No engine call.",
+    "parity": "engine-neutral"
+   },
+   "conditions": "carrier picture send refused over-cap: the localized picture-too-large text is the Failed reason surfaced as the send failure",
+   "sourceRef": "app/src/main/java/org/evensteven/phone/sms/ProofCarrierSmsHistorySupport.kt#`sendPicture`"
   }
  ]
 }
