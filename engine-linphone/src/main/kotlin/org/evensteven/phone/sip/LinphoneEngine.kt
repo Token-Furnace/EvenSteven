@@ -639,6 +639,10 @@ class LinphoneEngine(
      * Utility payloads (telephone-event / CN) remain untouched so DTMF always works.
      */
     override fun applyAudioCodecPreferences(preferences: List<AudioCodecPreference>) {
+        if (closedFlag) {
+            listener.onSipLog("evensteven: applyAudioCodecPreferences refused: engine closed")
+            return
+        }
         if (preferences.isEmpty()) return
         val allTypes = core.audioPayloadTypes
         if (allTypes.isEmpty()) return
@@ -3241,6 +3245,10 @@ class LinphoneEngine(
     }
 
     override fun sendDtmf(key: String, digit: Char): Boolean {
+        if (closedFlag) {
+            listener.onSipLog("evensteven: sendDtmf refused: engine closed")
+            return false
+        }
         if (key in endedKeys) {
             return listener.sendDtmfOnce(digit, ended = true) { false }
         }
