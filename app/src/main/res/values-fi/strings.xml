@@ -308,6 +308,9 @@
     <string name="messages_empty_subtitle">Lähetä SIP MESSAGE mihin tahansa SIP URI -osoitteeseen tai PBX-numeroon</string>
     <string name="messages_no_sip_hint">Ota käyttöön ja rekisteröi SIP-tili Asetuksissa viestejä varten</string>
     <string name="messages_new">Uusi SIP-viesti</string>
+    <string name="messages_all_caught_up">Kaikki luettu</string>
+    <string name="messages_state_new">Uusi</string>
+    <string name="messages_state_unread">Lukematon</string>
     <string name="messages_from_account">Lähetä SIP-tililtä</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>

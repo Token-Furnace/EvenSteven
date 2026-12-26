@@ -304,6 +304,9 @@
     <string name="messages_empty_subtitle">向任意 SIP URI 或 PBX 分機號碼傳送 SIP MESSAGE</string>
     <string name="messages_no_sip_hint">請在設定中啟用並註冊 SIP 帳號以收發 SIP 訊息</string>
     <string name="messages_new">新增 SIP 訊息</string>
+    <string name="messages_all_caught_up">全部已讀</string>
+    <string name="messages_state_new">新</string>
+    <string name="messages_state_unread">未讀</string>
     <string name="messages_from_account">透過 SIP 帳號傳送</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>
