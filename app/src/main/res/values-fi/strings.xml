@@ -684,7 +684,7 @@
     <string name="spam_list_error_unreadable">Ladattu tiedosto ei ollut luettava numerolista. Mahdollista aiempaa kopiota käytetään edelleen.</string>
     <string name="spam_list_error_shrank">Uusi lista on alle puolet aiemman koosta, joten aiempaa kopiota käytetään edelleen. Hyväksy uusi napauttamalla ”Päivitä nyt”.</string>
     <string name="spam_list_error_grew">Uusi lista on paljon aiempaa suurempi, joten aiempaa kopiota käytetään edelleen. Hyväksy se napauttamalla ”Päivitä nyt”.</string>
-    <string name="spam_list_error_unsupported">Uudessa listassa ei ole tuetun maan (US, CA, CL, CO, PY) numeroita. Aiempaa kopiota käytetään edelleen, jos sellainen on.</string>
+    <string name="spam_list_error_unsupported">Uudessa listassa ei ole tuetun maan (%1$s) numeroita. Aiempaa kopiota käytetään edelleen, jos sellainen on.</string>
     <string name="spam_list_error_save">Luetteloa ei voitu tallentaa tähän puhelimeen. Tarkista vapaa tallennustila ja yritä uudelleen.</string>
     <string name="screening_reason_spam_list">roskapuhelulistalla</string>
     <string name="spam_warning">Mahdollinen roskapuhelu: listalla %1$s</string>
@@ -982,7 +982,7 @@
     <string name="spam_list_install_valid">Asenna vain kelvolliset numerot</string>
     <string name="spam_list_dont_install">Älä asenna</string>
     <string name="spam_list_zero_valid">Tästä listasta ei löytynyt kelvollisia numeroita, joten mitään ei asennettu.</string>
-    <string name="spam_list_unsupported_countries">Tästä listasta ei löytynyt tuetun maan numeroita, joten mitään ei asennettu. Vain maiden US, CA, CL, CO, PY numeroita tuetaan.</string>
+    <string name="spam_list_unsupported_countries">Tästä listasta ei löytynyt tuetun maan numeroita, joten mitään ei asennettu. Vain maiden %1$s numeroita tuetaan.</string>
     <string name="spam_list_add_failed">Listaa ei voitu ladata, joten mitään ei asennettu.</string>
     <string name="spam_list_add_too_large">Lista on liian suuri, joten mitään ei asennettu.</string>
     <string name="spam_list_back">Takaisin</string>

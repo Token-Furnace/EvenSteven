@@ -675,7 +675,7 @@
     <string name="spam_list_error_unreadable">ダウンロードしたファイルは読み取り可能な番号リストではありませんでした。以前のコピーがある場合は引き続き使用されます。</string>
     <string name="spam_list_error_shrank">新しいリストはサイズが半分未満のため、以前のコピーを引き続き使用しています。受け入れるには「今すぐ更新」をタップしてください。</string>
     <string name="spam_list_error_grew">新しいリストは以前よりはるかに大きいため、以前のコピーを引き続き使用しています。受け入れるには「今すぐ更新」をタップしてください。</string>
-    <string name="spam_list_error_unsupported">新しいリストには対応している国（US, CA, CL, CO, PY）の番号がありません。以前のコピーがあれば引き続き使用します。</string>
+    <string name="spam_list_error_unsupported">新しいリストには対応している国（%1$s）の番号がありません。以前のコピーがあれば引き続き使用します。</string>
     <string name="spam_list_error_save">この端末にリストを保存できませんでした。空き容量を確認して、もう一度お試しください。</string>
     <string name="screening_reason_spam_list">迷惑電話リストの番号</string>
     <string name="spam_warning">迷惑電話の可能性: リスト「%1$s」に掲載</string>
@@ -962,7 +962,7 @@
     <string name="spam_list_install_valid">有効な番号のみインストール</string>
     <string name="spam_list_dont_install">インストールしない</string>
     <string name="spam_list_zero_valid">このリストに有効な番号が見つからなかったため、何もインストールされませんでした。</string>
-    <string name="spam_list_unsupported_countries">このリストには対応している国の番号がなかったため、何もインストールされませんでした。対応しているのは US, CA, CL, CO, PY の番号のみです。</string>
+    <string name="spam_list_unsupported_countries">このリストには対応している国の番号がなかったため、何もインストールされませんでした。対応しているのは %1$s の番号のみです。</string>
     <string name="spam_list_add_failed">リストをダウンロードできなかったため、何もインストールされませんでした。</string>
     <string name="spam_list_add_too_large">リストが大きすぎるため、何もインストールされませんでした。</string>
     <string name="spam_list_back">戻る</string>

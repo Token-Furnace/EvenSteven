@@ -684,7 +684,7 @@
     <string name="spam_list_error_unreadable">Allalaaditu ei olnud loetav numbriloend. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
     <string name="spam_list_error_shrank">Uus loend on vähem kui poole väiksema mahuga, seega kasutatakse edasi varasemat koopiat. Selle vastuvõtmiseks puuduta „Uuenda kohe“.</string>
     <string name="spam_list_error_grew">Uus loend on palju suurem kui varasem, seega kasutatakse edasi varasemat koopiat. Selle vastuvõtmiseks puuduta „Uuenda kohe“.</string>
-    <string name="spam_list_error_unsupported">Uues loendis pole toetatud riigi (US, CA, CL, CO, PY) numbreid. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
+    <string name="spam_list_error_unsupported">Uues loendis pole toetatud riigi (%1$s) numbreid. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
     <string name="spam_list_error_save">Loendit ei õnnestunud sellesse telefoni salvestada. Kontrolli vaba salvestusruumi ja proovi uuesti.</string>
     <string name="screening_reason_spam_list">rämpskõnede loendis</string>
     <string name="spam_warning">Võimalik rämpskõne: loendis %1$s</string>
@@ -982,7 +982,7 @@
     <string name="spam_list_install_valid">Paigalda ainult kehtivad numbrid</string>
     <string name="spam_list_dont_install">Ära paigalda</string>
     <string name="spam_list_zero_valid">Sellest loendist ei leitud ühtegi kehtivat numbrit, seega ei paigaldatud midagi.</string>
-    <string name="spam_list_unsupported_countries">Sellest loendist ei leitud toetatud riigi numbreid, seega ei paigaldatud midagi. Toetatud on ainult US, CA, CL, CO, PY numbrid.</string>
+    <string name="spam_list_unsupported_countries">Sellest loendist ei leitud toetatud riigi numbreid, seega ei paigaldatud midagi. Toetatud on ainult %1$s numbrid.</string>
     <string name="spam_list_add_failed">Loendit ei saanud alla laadida, seega ei paigaldatud midagi.</string>
     <string name="spam_list_add_too_large">Loend on liiga suur, seega ei paigaldatud midagi.</string>
     <string name="spam_list_back">Tagasi</string>

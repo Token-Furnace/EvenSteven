@@ -684,7 +684,7 @@
     <string name="spam_list_error_unreadable">پروندهٔ بارگیری‌شده فهرست شمارهٔ خوانایی نبود. نسخهٔ قبلی، در صورت وجود، همچنان استفاده می‌شود.</string>
     <string name="spam_list_error_shrank">اندازهٔ فهرست جدید کمتر از نصف است، بنابراین نسخهٔ قبلی همچنان استفاده می‌شود. برای پذیرفتن آن روی «اکنون به‌روزرسانی شود» بزنید.</string>
     <string name="spam_list_error_grew">فهرست جدید بسیار بزرگ‌تر از فهرست قبلی است، بنابراین نسخهٔ قبلی همچنان استفاده می‌شود. برای پذیرفتن آن روی «اکنون به‌روزرسانی شود» بزنید.</string>
-    <string name="spam_list_error_unsupported">فهرست جدید شماره‌ای از کشورهای پشتیبانی‌شده (US, CA, CL, CO, PY) ندارد. نسخهٔ قبلی، اگر باشد، همچنان استفاده می‌شود.</string>
+    <string name="spam_list_error_unsupported">فهرست جدید شماره‌ای از کشورهای پشتیبانی‌شده (%1$s) ندارد. نسخهٔ قبلی، اگر باشد، همچنان استفاده می‌شود.</string>
     <string name="spam_list_error_save">این تلفن نتوانست فهرست را ذخیره کند. فضای خالی را بررسی کنید و دوباره تلاش کنید.</string>
     <string name="screening_reason_spam_list">در فهرست هرزتماس</string>
     <string name="spam_warning">احتمال هرزتماس: در فهرست %1$s</string>
@@ -982,7 +982,7 @@
     <string name="spam_list_install_valid">فقط شماره‌های معتبر را نصب کنید</string>
     <string name="spam_list_dont_install">نصب نکنید</string>
     <string name="spam_list_zero_valid">در این فهرست هیچ شماره معتبری یافت نشد، بنابراین چیزی نصب نشد.</string>
-    <string name="spam_list_unsupported_countries">در این فهرست شماره‌ای از کشورهای پشتیبانی‌شده یافت نشد، بنابراین چیزی نصب نشد. فقط شماره‌های US, CA, CL, CO, PY پشتیبانی می‌شوند.</string>
+    <string name="spam_list_unsupported_countries">در این فهرست شماره‌ای از کشورهای پشتیبانی‌شده یافت نشد، بنابراین چیزی نصب نشد. فقط شماره‌های %1$s پشتیبانی می‌شوند.</string>
     <string name="spam_list_add_failed">فهرست بارگیری نشد، بنابراین چیزی نصب نشد.</string>
     <string name="spam_list_add_too_large">فهرست بیش از حد بزرگ است، بنابراین چیزی نصب نشد.</string>
     <string name="spam_list_back">بازگشت</string>

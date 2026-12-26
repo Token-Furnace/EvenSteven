@@ -699,7 +699,7 @@
     <string name="spam_list_error_unreadable">הקובץ שהורד אינו רשימת מספרים קריאה. אם יש עותק קודם, הוא עדיין בשימוש.</string>
     <string name="spam_list_error_shrank">הרשימה החדשה קטנה מחצי מהגודל הקודם, ולכן העותק הקודם עדיין בשימוש. יש להקיש על \"עדכון עכשיו\" כדי לקבל אותה.</string>
     <string name="spam_list_error_grew">הרשימה החדשה גדולה בהרבה מהקודמת, ולכן העותק הקודם עדיין בשימוש. יש להקיש על \"עדכון עכשיו\" כדי לקבל אותה.</string>
-    <string name="spam_list_error_unsupported">ברשימה החדשה אין מספרים ממדינה נתמכת (US, CA, CL, CO, PY). העותק הקודם, אם קיים, עדיין בשימוש.</string>
+    <string name="spam_list_error_unsupported">ברשימה החדשה אין מספרים ממדינה נתמכת (%1$s). העותק הקודם, אם קיים, עדיין בשימוש.</string>
     <string name="spam_list_error_save">לא ניתן היה לשמור את הרשימה בטלפון הזה. בדקו את שטח האחסון הפנוי ונסו שוב.</string>
     <string name="screening_reason_spam_list">ברשימת ספאם</string>
     <string name="spam_warning">ייתכן ספאם: ברשימה %1$s</string>
@@ -995,7 +995,7 @@
     <string name="spam_list_install_valid">התקנת מספרים תקינים בלבד</string>
     <string name="spam_list_dont_install">ללא התקנה</string>
     <string name="spam_list_zero_valid">לא נמצאו מספרים תקינים ברשימה זו, ולכן לא הותקן דבר.</string>
-    <string name="spam_list_unsupported_countries">לא נמצאו ברשימה זו מספרים ממדינה נתמכת, ולכן לא הותקן דבר. רק מספרים מ־US, CA, CL, CO, PY נתמכים.</string>
+    <string name="spam_list_unsupported_countries">לא נמצאו ברשימה זו מספרים ממדינה נתמכת, ולכן לא הותקן דבר. רק מספרים מ־%1$s נתמכים.</string>
     <string name="spam_list_add_failed">לא ניתן היה להוריד את הרשימה, ולכן לא הותקן דבר.</string>
     <string name="spam_list_add_too_large">הרשימה גדולה מדי, ולכן לא הותקן דבר.</string>
     <string name="spam_list_back">חזרה</string>
