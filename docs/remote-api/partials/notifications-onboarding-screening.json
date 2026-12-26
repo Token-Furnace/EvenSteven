@@ -2826,7 +2826,7 @@
       "role": "description",
       "label": {
         "text": null,
-        "stringResource": "R.string.spam_list_covers_callshield; R.string.spam_list_covers_colombia; R.string.spam_list_covers_chile; R.string.spam_list_covers_paraguay",
+        "stringResource": "R.string.spam_list_covers_callshield; R.string.spam_list_covers_paraguay",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
@@ -3126,68 +3126,6 @@
         "parityNote": "same"
       },
       "conditions": "CallShield card",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`ChoiceStep`",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`ChoiceStep`"
-    },
-    {
-      "id": "spam_list_license_opencallshield_text",
-      "parent": "SpamListsSection",
-      "kind": "text",
-      "role": "description",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.spam_list_license_opencallshield",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "OpenCallShield card"
-      ],
-      "actions": [
-        "none"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`ChoiceStep`",
-      "dataSource": "SpamListCatalog",
-      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt#`SpamListCatalog`",
-      "enginePaths": {
-        "baresip": "shared",
-        "linphone": "shared",
-        "parity": "identical",
-        "parityNote": "same"
-      },
-      "conditions": "OpenCallShield card",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`ChoiceStep`",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`ChoiceStep`"
-    },
-    {
-      "id": "spam_list_license_spamchile_text",
-      "parent": "SpamListsSection",
-      "kind": "text",
-      "role": "description",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.spam_list_license_spamchile",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "SpamChile card"
-      ],
-      "actions": [
-        "none"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`ChoiceStep`",
-      "dataSource": "SpamListCatalog",
-      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt#`SpamListCatalog`",
-      "enginePaths": {
-        "baresip": "shared",
-        "linphone": "shared",
-        "parity": "identical",
-        "parityNote": "same"
-      },
-      "conditions": "SpamChile card",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`ChoiceStep`",
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`ChoiceStep`"
     },

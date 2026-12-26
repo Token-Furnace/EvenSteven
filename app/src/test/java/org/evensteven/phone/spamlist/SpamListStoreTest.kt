@@ -662,6 +662,7 @@ class SpamListStoreTest {
             assertNull(bad, SpamListCatalog.fromAddress(bad, "1"))
         }
         assertTrue(SpamListCatalog.offers.all { it.url.startsWith("https://") && it.termsUrl.startsWith("https://") })
+        assertEquals(listOf("CallShield", "Lista Hũ"), SpamListCatalog.offers.map { it.name })
     }
 
     private fun actionsOf(store: SpamListStore) = store.lists.value.map { it.actions }

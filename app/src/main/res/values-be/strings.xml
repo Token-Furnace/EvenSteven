@@ -674,8 +674,6 @@
     <string name="screening_reason_number">у вашым спісе блакіроўкі</string>
     <string name="screening_reason_contacts">няма ў кантактах</string>
     <string name="spam_list_covers_callshield">CallShield ад SysAdminDoc спалучае скаргі FTC/FCC ЗША з паведамленнямі супольнасці. Уключае бясплатныя нумары, агульныя для ЗША і Канады.</string>
-    <string name="spam_list_covers_colombia">OpenCallShield ад jhonsu01 выкарыстоўвае матэрыялы супольнасці</string>
-    <string name="spam_list_covers_chile">SpamChile ад racuna (з 2024 года) засяроджваецца пераважна на чылійскіх спам-званках</string>
     <string name="spam_list_covers_paraguay">Lista Hũ ад Marcelo Elizeche Landó збірае паведамленні супольнасці ў Парагваі</string>
     <string name="spam_lists_title">Спісы спам-нумароў</string>
     <string name="spam_lists_intro">Тэлефон спампоўвае выбраныя вамі спісы ад іх выдаўцоў і правярае абанентаў на самім тэлефоне. Кантакты і дазволеныя нумары праходзяць заўсёды.</string>
@@ -995,8 +993,6 @@
     <string name="legacy_history_title">Ранейшы журнал выклікаў не перанесены</string>
     <string name="legacy_history_message">Не ўдалося перанесці ранейшы журнал выклікаў, абранае і подпісы абанентаў у новае зашыфраванае сховішча. Нічога не выдалена: старая копія засталася на гэтым тэлефоне. EvenSteven паўтарае спробу пры кожным запуску.</string>
     <string name="spam_list_license_callshield">Код MIT; правілы зыходных даных залежаць ад крыніцы — гл. README выдаўца</string>
-    <string name="spam_list_license_opencallshield">Праект MIT; захоўвайце тэкст ліцэнзіі пры распаўсюджванні</string>
-    <string name="spam_list_license_spamchile">GPL-2.0 для спіса; захоўвайце звесткі пра ліцэнзію і распаўсюджвайце змены пад GPL</string>
     <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: пазначце Marcelo Elizeche Landó, некамерцыйнае выкарыстанне, распаўсюд на тых жа ўмовах</string>
     <string name="spam_list_freshness">Праверанае абнаўленне станам на %1$s</string>
     <string name="spam_list_terms_govern">Для гэтага спіса дзейнічаюць умовы выдаўца на яго сайце.</string>
