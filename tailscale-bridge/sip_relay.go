@@ -1340,6 +1340,7 @@ type inboundFramedSession struct {
 	orphanCall      bool // answered call active on this orphaned leg
 	byeSeen         bool
 	byeFinalSeen    bool
+	clientsOrphaned bool // engine-side conns closed by orphanInboundSession
 }
 
 func newInboundFramedSession(clientConn, remoteConn net.Conn) *inboundFramedSession {
@@ -1368,7 +1369,28 @@ func (sess *inboundFramedSession) activeClientConn() net.Conn {
 
 // adoptClient switches inbound delivery to a newly arrived loopback
 // connection whose first frame answers a request from this session.
+//
+// #1282 revive: when the session sits orphaned (engine conn ended, leg kept
+// listening), the answering connection takes the dialog back over: direct
+// delivery resumes on it (RFC 3261 section 18.2.2 responses travel on the
+// connection that answered) instead of the orphan window continuing to hijack
+// the dialog's inbound frames onto the instance's current authed registration
+// conn. Without the revive the adopted connection is starved, the INVITE
+// server transaction loses its dialog frames and the SDK ends the call
+// Error [in] with a 503-class transport failure (S20 ringing-loss rounds).
 func (sess *inboundFramedSession) adoptClient(newConn net.Conn) bool {
+	sess.mu.Lock()
+	orphaned := sess.orphaned
+	closed := sess.closed
+	sess.mu.Unlock()
+	if closed {
+		return false
+	}
+	if orphaned {
+		if owner := sess.owner; owner != nil {
+			owner.reviveOrphanedSession(sess, newConn)
+		}
+	}
 	sess.mu.Lock()
 	defer sess.mu.Unlock()
 	if sess.closed {
@@ -1391,7 +1413,15 @@ func (sess *inboundFramedSession) detachClient(c net.Conn) {
 	sess.mu.Lock()
 	delete(sess.adopted, c)
 	if sess.activeClient == c {
-		sess.activeClient = sess.initialClient
+		if sess.clientsOrphaned {
+			// The request's original engine conn was closed when the session
+			// was orphaned: never resurrect delivery onto a closed conn
+			// (#1282 adopted-answer round) — no fallback target until the
+			// engine re-dials one.
+			sess.activeClient = nil
+		} else {
+			sess.activeClient = sess.initialClient
+		}
 	}
 	sess.mu.Unlock()
 }
@@ -1435,6 +1465,7 @@ func (s *sipRelayInstance) orphanInboundSession(sess *inboundFramedSession) bool
 		return false
 	}
 	sess.orphaned = true
+	sess.clientsOrphaned = true
 	clients := []net.Conn{sess.initialClient}
 	for c := range sess.adopted {
 		clients = append(clients, c)
@@ -1507,6 +1538,52 @@ func (s *sipRelayInstance) removeOrphan(sess *inboundFramedSession) {
 	if len(s.orphanSessions) == 0 {
 		s.dupDelivered = nil
 		s.dupLogged = nil
+	}
+}
+
+// reviveOrphanedSession hands an orphaned leg's dialog back to a newly
+// adopted answering connection (#1282): the orphan window (engine conn ended)
+// kept the leg listening and routed inbound frames to the instance's current
+// authed conn; the engine re-dialing an answering connection for the dialog
+// must take direct delivery back — RFC 3261 section 18.2.2 responses travel
+// on the connection that answers, and starving it leaves the INVITE server
+// transaction without its dialog frames (Error [in], 503-class transport
+// failure in the S20 ringing-loss rounds). Leftover held frames flush to the
+// answering conn in order before delivery switches.
+func (s *sipRelayInstance) reviveOrphanedSession(sess *inboundFramedSession, answering net.Conn) {
+	s.removeOrphan(sess)
+	sess.mu.Lock()
+	holds := sess.orphanHold
+	sess.orphanHold = nil
+	sess.orphanHoldBytes = 0
+	sess.mu.Unlock()
+	if len(holds) > 0 {
+		s.flushOrphanHoldsLocked(sess, answering, holds)
+	}
+	sess.mu.Lock()
+	if sess.orphaned {
+		sess.orphaned = false
+	}
+	if sess.orphanTimer != nil {
+		sess.orphanTimer.Stop()
+		sess.orphanTimer = nil
+	}
+	// Delivery target before the orphan flag clears so no inbound frame can
+	// observe orphaned=false with a nil activeClient in between.
+	sess.activeClient = answering
+	sess.mu.Unlock()
+}
+
+// flushOrphanHoldsLocked writes one already-collected hold batch to conn.
+func (s *sipRelayInstance) flushOrphanHoldsLocked(sess *inboundFramedSession, conn net.Conn, batch [][]byte) {
+	s.orphanWriteMu.Lock()
+	defer s.orphanWriteMu.Unlock()
+	for _, f := range batch {
+		if _, err := conn.Write(f); err != nil {
+			return
+		}
+		s.dupNoteRequest(f)
+		emitLog("SIP relay orphan-delivered remote=" + remoteAddrString(sess.remoteConn) + " reason=revive")
 	}
 }
 
