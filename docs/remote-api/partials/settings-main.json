@@ -4051,7 +4051,8 @@
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "stringResourceUnavailable": "R.string.sip_engine_unavailable_option"
+        "stringResourceUnavailable": "R.string.sip_engine_unavailable_option",
+        "stringResourceFallbackNotice": "R.string.sip_engine_baresip_fallback_notice"
       },
       "states": [
         "selected",
@@ -4061,7 +4062,8 @@
       ],
       "actions": [
         "tap row -> onSelect(kind)",
-        "tap radio -> onSelect(kind)"
+        "tap radio -> onSelect(kind)",
+        "tap unavailable baresip row -> unavailable popup dialog, selection unchanged (#1300)"
       ],
       "codePath": "SipEngineKind.entries Row clickable(enabled = available) + RadioButton(onClick)",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection`",
@@ -4077,8 +4079,41 @@
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard|call:TextButton|onClick={showDeleteConfirm=false}~1`",
         "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard|call:TextButton|onClick={showDeleteConfirm=false}~2`",
-        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection|call:selectable|onClick={onSelect(kind)}`"
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection|call:selectable|onClick={if(tappableForPopup){}`"
       ]
+    },
+    {
+      "id": "settings_sip_engine_baresip_popup_dialog",
+      "parent": "settings_sip_engine_section",
+      "kind": "dialog",
+      "role": "alert dialog",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceMessage": "R.string.sip_engine_baresip_unavailable_message"
+      },
+      "states": [
+        "shown_when_baresip_row_tapped_while_unavailable"
+      ],
+      "actions": [
+        "dismiss -> showBaresipUnavailableDialog=false"
+      ],
+      "codePath": "AlertDialog(onDismissRequest = { showBaresipUnavailableDialog = false })",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection|call:TextButton|onClick={showBaresipUnavailableDialog=fal}`"
+      ],
+      "dataSource": "showBaresipUnavailableDialog local state; BARESIP row tapped while unavailable in this build (#1300)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection`",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "BARESIP row tapped while BARESIP not in available kinds (native library not staged/loadable, #1300); selection never changes",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection`"
     },
     {
       "id": "sip_engine_radio_linphone",

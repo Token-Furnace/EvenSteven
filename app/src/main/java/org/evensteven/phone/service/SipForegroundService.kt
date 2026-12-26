@@ -844,7 +844,9 @@ class SipForegroundService : Service() {
                     // through untouched on every version.
                     service.startForeground(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
                 }
-                if (attempt.exceptionOrNull() is SecurityException && FgsTypePolicy.hasMicrophone(fgsType)) {
+                if (FgsTypePolicy.isStartRefused(attempt.exceptionOrNull()?.javaClass?.simpleName) &&
+                    FgsTypePolicy.hasMicrophone(fgsType)
+                ) {
                     // Android 14+ refuses the microphone type while the app is off screen (a call answered
                     // with the screen off). Keep the call's service; onAppVisible asks for it again.
                     Log.w(TAG, "microphone_type_refused state=$fgsState mask=$fgsType running=${service.activeFgsType}")
@@ -859,7 +861,9 @@ class SipForegroundService : Service() {
                         service.startForeground(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
                     }
                 }
-                if (attempt.exceptionOrNull() is SecurityException && FgsTypePolicy.hasCamera(fgsType)) {
+                if (FgsTypePolicy.isStartRefused(attempt.exceptionOrNull()?.javaClass?.simpleName) &&
+                    FgsTypePolicy.hasCamera(fgsType)
+                ) {
                     // Android 14+ refuses the camera type while the app is off screen (a video call
                     // answered with the screen off). Keep the call's service; onAppVisible asks for it again.
                     Log.w(TAG, "camera_type_refused state=$fgsState mask=$fgsType running=${service.activeFgsType}")
