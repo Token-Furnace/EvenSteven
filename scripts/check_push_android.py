@@ -17,7 +17,7 @@ Source checks (always, against ROOT):
      and its <queries> holds only the UnifiedPush distributor REGISTER
      intent.
   2. build shape: com.android.library + kotlin.android, namespace
-     org.evensteven.phone.push, compileSdk 36, minSdk 26, JVM 17, no Compose.
+     org.evensteven.phone.push, compileSdk 36, minSdk 33, JVM 17, no Compose.
   3. dependencies: exactly one project dependency, :feature-push.
   4. wiring: settings.gradle.kts includes :feature-push-android inside the
      !shellOnly guard; app/build.gradle.kts depends on it.
@@ -70,12 +70,9 @@ release assembly):
   no foreground-service type on the raise service, the UnifiedPush REGISTER
   query and the Tailscale package query both surviving the merge, and the
   Linphone Firebase service still removed. Components are filtered by that
-  package prefix so the smsRoleProof flavor's legitimately exported SMS
-  receivers never trip the assertions. CI repeats the same assertions on the
-  smsRoleProofDebug merged manifest after the existing flavor build
-  (app/build/intermediates/merged_manifest/smsRoleProofDebug/
-  processSmsRoleProofDebugMainManifest/AndroidManifest.xml); no build was
-  added for it -- the flavor build already happens in CI (#19 slice 4).
+  package prefix so the app's legitimately exported carrier-SMS receivers
+  never trip the assertions; CI runs it on the merged release manifest,
+  which now carries the carrier-SMS surface (#1299 merge).
 
 Usage: python3 scripts/check_push_android.py [ROOT] [--merged-manifest PATH]
 Exit: 0 = PASS, 1 = VIOLATION(s).
@@ -292,7 +289,7 @@ def _check_build(root):
         "alias(libs.plugins.kotlin.android)",
         'namespace = "org.evensteven.phone.push"',
         "compileSdk = 36",
-        "minSdk = 26",
+        "minSdk = 33",
     ):
         if required not in text:
             out.append(f"{BUILD}: missing {required!r}")

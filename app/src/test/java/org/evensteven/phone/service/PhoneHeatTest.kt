@@ -10,7 +10,7 @@ class PhoneHeatTest {
     fun beforeAndroid10TheBatteryDecides() {
         assertTrue(PhoneHeat.tooHot(null) { PhoneHeat.HOT_BATTERY_TENTHS_C })
         assertFalse(PhoneHeat.tooHot(null) { PhoneHeat.HOT_BATTERY_TENTHS_C - 1 })
-        assertFalse("no reading must not block write-ups for good", PhoneHeat.tooHot(null) { null })
+        assertFalse("no reading must not block the speed check for good", PhoneHeat.tooHot(null) { null })
     }
 
     @Test

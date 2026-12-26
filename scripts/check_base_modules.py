@@ -39,6 +39,12 @@ EMBEDDED = {"libgojni.so"}
 SIP = set("""libZXing.so libbctoolbox.so libevensteven_codecs.so libjpeg.so libjsoncpp.so liblinphone.so
 libmediastreamer2.so libmsaaudio.so libmsamr.so libmsandroidcamera2.so libmsbcg729.so
 libmswebrtc.so libortp.so libsrtp2.so libturbojpeg.so""".split())
+# Live captions (#834): the call audio tap for every phone, the NPU engine and
+# Qualcomm's runtime for 64-bit phones only. scripts/check_npu_captions_apk.py
+# compares the engine's files with their pinned hashes.
+CAPTIONS = {"libevensteven_tap.so"}
+CAPTIONS_ARM64 = {"libsherpa-onnx-jni.so", "libQnnHtp.so", "libQnnSystem.so",
+                  "libQnnHtpV79Skel.so", "libQnnHtpV79Stub.so"}
 
 
 def _cstring(data, start):
@@ -176,7 +182,9 @@ def check(path, require_cellular_base=False, allow_embedded=True):
             if not name.startswith(prefix) or not name.lower().endswith(".so"):
                 continue
             parts = name[len(prefix):].split("/")
-            allowed = BASE | SIP | (EMBEDDED if allow_embedded else set())
+            allowed = BASE | SIP | CAPTIONS | (EMBEDDED if allow_embedded else set())
+            if parts[1:2] == ["arm64-v8a"]:
+                allowed = allowed | CAPTIONS_ARM64
             if (len(parts) != 3 or parts[0] != "lib" or parts[1] not in ABIS
                     or parts[2] not in allowed):
                 raise ValueError(f"Unexpected base library {name}. Isolate optional code in a feature.")

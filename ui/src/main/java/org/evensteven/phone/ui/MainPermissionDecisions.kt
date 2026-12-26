@@ -3,6 +3,8 @@ package org.evensteven.phone.ui
 import android.Manifest
 
 object MainPermissionDecisions {
+    // minSdk 33 (#851): POST_NOTIFICATIONS (33) and BLUETOOTH_CONNECT (31) are
+    // always applicable, so the permission list no longer depends on sdkInt.
 
     /**
      * #981: true when a permission request came back denied without Android
@@ -15,22 +17,19 @@ object MainPermissionDecisions {
         rationaleAfter: Set<String>
     ): Boolean = denied.isNotEmpty() &&
         denied.none { it in rationaleBefore || it in rationaleAfter }
-    fun startupPermissions(sdkInt: Int): List<String> = buildList {
-        // #1105: RECORD_AUDIO is deliberately NOT asked at startup any more —
-        // opening any screen (a conversation included) must never prompt for
-        // the microphone. It is asked at first need (call placement) via
-        // needsMicrophonePermissionForCall. Every other startup permission,
-        // its order and the #982 once-per-task ask stay unchanged.
+
+    // #1105: RECORD_AUDIO is deliberately NOT asked at startup any more —
+    // opening any screen (a conversation included) must never prompt for
+    // the microphone. It is asked at first need (call placement) via
+    // needsMicrophonePermissionForCall. Every other startup permission,
+    // its order and the #982 once-per-task ask stay unchanged.
+    fun startupPermissions(): List<String> = buildList {
         add(Manifest.permission.READ_CONTACTS)
         add(Manifest.permission.READ_PHONE_STATE)
         add(Manifest.permission.CALL_PHONE)
         add(Manifest.permission.ANSWER_PHONE_CALLS)
-        if (sdkInt >= 33) {
-            add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        if (sdkInt >= 31) {
-            add(Manifest.permission.BLUETOOTH_CONNECT)
-        }
+        add(Manifest.permission.POST_NOTIFICATIONS)
+        add(Manifest.permission.BLUETOOTH_CONNECT)
     }
 
     fun missingPermissions(requested: List<String>, granted: Set<String>): List<String> =

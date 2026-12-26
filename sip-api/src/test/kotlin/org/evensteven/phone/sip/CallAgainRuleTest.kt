@@ -47,10 +47,11 @@ class CallAgainRuleTest {
     }
 
     @Test
-    fun refusedVideoIsTreatedLikeBusyButOnlyForAVideoCall() {
-        check(false, sip(488), video = true)
-        check(true, sip(488), video = false)
-        check(true, sip(480), video = true)
+    fun aVideoCallNeverHasTheButton() {
+        for (code in listOf(488, 480, 503, 404)) {
+            check(false, sip(code), video = true)
+            check(true, sip(code), video = false)
+        }
     }
 
     @Test

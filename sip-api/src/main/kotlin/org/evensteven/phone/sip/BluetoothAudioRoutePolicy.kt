@@ -278,4 +278,87 @@ object BluetoothAudioRoutePolicy {
         checkWasPending: Boolean
     ): Boolean = streamsRunning &&
         (checkWasPending || (previousOutput != null && previousOutput != appliedOutput))
+
+    // #831 outgoing earpiece leak: with a headset wanted, the SDK can open
+    // the call's voice path on the handset for a few hundred ms while the
+    // Bluetooth audio link is still coming up (device proof S20 be5a48ecd:
+    // 7/10 outgoing calls, far-end packets already arriving). The engine
+    // silences far-end PLAYBACK only (gain -80 dB; mic/mute untouched)
+    // from INVITE until the headset profile reports audio CONNECTED
+    // (BluetoothHeadset.isAudioConnected — NOT the app's comm-device
+    // "matched" line, which device proof showed firing before the link
+    // was up), bounded by PLAYBACK_HOLD_LIMIT_MS, after which playback
+    // resumes wherever the call is. A route tap, an unmute, call end, or
+    // a lost headset ends the hold at once (engine wiring).
+    /**
+     * How long outgoing playback may stay silenced awaiting the headset
+     * link. Raised from 1250 ms: S25 measured the output moving to
+     * Bluetooth up to 357 ms AFTER profile-connected (7/30 calls), and
+     * the longest connected time on the old release was ~1008 ms, so
+     * 1250 could expire before the route really moved. 1600 ms covers
+     * worst-connected + worst-lag + one poll tick with headroom; the
+     * AND-condition (connected + routed) releases far earlier in the
+     * common case where the output moves first (23/30 calls).
+     */
+    const val PLAYBACK_HOLD_LIMIT_MS: Long = 1600L
+
+    /** Playback-hold release poll cadence. */
+    const val PLAYBACK_HOLD_POLL_MS: Long = 100L
+
+    /**
+     * How long the routed-to-Bluetooth state must hold before release.
+     * S25 on 2216aaf7c6: in 2/30 calls the hold ended 114/127 ms before
+     * Android actually closed the earpiece (silent by luck) — the SDK
+     * output selection flipped before the framework stream really
+     * moved. 200 ms of sustained routed state covers both observed
+     * gaps; the S25 retest measures whether it suffices.
+     */
+    const val PLAYBACK_HOLD_SETTLE_MS: Long = 200L
+
+    /** Headset wanted for the outgoing playback hold: permission granted and an SCO/BLE device available to assert. */
+    fun bluetoothWantedForHold(permissionGranted: Boolean, scoDeviceAvailable: Boolean): Boolean =
+        permissionGranted && scoDeviceAvailable
+
+    /** Arm the outgoing call-start playback hold only when a headset is wanted, its audio link is not yet connected, and the call is not an emergency call. (Incoming measured clean on clean bases: S20 0/10, S25 0/30 — no incoming arm.) */
+    fun shouldHoldPlaybackAtCallStart(
+        bluetoothWanted: Boolean,
+        headsetAudioConnected: Boolean,
+        emergencyCall: Boolean
+    ): Boolean = bluetoothWanted && !headsetAudioConnected && !emergencyCall
+
+    /**
+     * Whether the hold may release early: the headset profile reports
+     * audio CONNECTED *and* the SDK output is really routed to Bluetooth.
+     * Device proof (S25, c7f3fb952b): profile-connected alone released
+     * 122 ms before the output actually moved to Bluetooth, leaking
+     * ~50 ms of far-end sound on the earpiece (1/30 outgoing calls).
+     * Release additionally requires Android's comm device on Bluetooth,
+     * sustained routed for PLAYBACK_HOLD_SETTLE_MS (S25 on 2216aaf7c6:
+     * hold ended 114/127 ms before Android closed the earpiece in 2/30).
+     */
+    fun shouldReleasePlaybackHold(
+        headsetAudioConnected: Boolean,
+        outputIsBluetooth: Boolean,
+        commDeviceIsBleHeadset: Boolean = false,
+        commDeviceIsBluetooth: Boolean = false,
+        routedForMs: Long = PLAYBACK_HOLD_SETTLE_MS
+    ): Boolean = outputIsBluetooth && commDeviceIsBluetooth &&
+        (headsetAudioConnected || commDeviceIsBleHeadset) &&
+        routedForMs >= PLAYBACK_HOLD_SETTLE_MS
+
+    /** Whether the hold has reached its limit and playback resumes wherever the call is. */
+    fun playbackHoldExpired(elapsedMs: Long): Boolean = elapsedMs >= PLAYBACK_HOLD_LIMIT_MS
+
+    /**
+     * Whether the pre-INVITE dial assert should run: permission granted,
+     * comm device not already Bluetooth, and an SCO/BLE comm device
+     * available to assert. Starting the link before the INVITE shortens
+     * the silenced window but cannot replace the hold. Pure decision;
+     * the engine performs the platform calls behind it.
+     */
+    fun shouldAssertBluetoothCommDeviceForDial(
+        permissionGranted: Boolean,
+        commDeviceIsBluetooth: Boolean,
+        scoDeviceAvailable: Boolean
+    ): Boolean = permissionGranted && !commDeviceIsBluetooth && scoDeviceAvailable
 }

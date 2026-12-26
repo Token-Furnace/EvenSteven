@@ -19,7 +19,7 @@ interface HistoryRow {
     fun long(column: Int): Long?
 }
 
-/** One saved own side that still has to be written up (#834). */
+/** One saved own side of an older version, still to be given up (#834, #1280). */
 data class PendingNearAudio(
     val callId: Long,
     val audioId: String,
@@ -34,9 +34,10 @@ data class PendingNearAudio(
 )
 
 /**
- * Transcripts of saved calls and the queue of own sides still to be written up
- * (#834). Text, progress and state change in one transaction, so an app kill can
- * neither lose a written-up part nor add it twice. The caller serializes writes.
+ * Transcripts of saved calls and the queue of own sides an older version saved
+ * (#834, #1280). Text, progress and state change in one transaction, so an app
+ * kill can neither lose a written-up part nor add it twice. The caller
+ * serializes writes.
  */
 class CallTranscriptTables(private val sql: HistorySql) {
 
@@ -79,8 +80,8 @@ class CallTranscriptTables(private val sql: HistorySql) {
     }
 
     /**
-     * Adds the transcript made during the call. The write-up of the own side can
-     * have been faster: its lines are kept.
+     * Adds the transcript made during the call. Lines an older version already
+     * wrote up are kept.
      */
     fun attach(callId: Long, transcript: ClosedTranscript) = sql.transaction {
         if (!callExists(callId)) return@transaction
@@ -153,57 +154,11 @@ class CallTranscriptTables(private val sql: HistorySql) {
 
     private fun pending(callId: Long) = pending().firstOrNull { it.callId == callId }
 
-    /** False when the call row is gone: the audio must be deleted then. */
-    fun bind(callId: Long, audioId: String, startMs: Long, nowMs: Long): Boolean = sql.transaction {
-        if (!callExists(callId)) return@transaction false
-        sql.exec(
-            "INSERT OR IGNORE INTO near_write_up (call_id, state, audio_id, resume_ms, created_ms)" +
-                " VALUES (?, 'PENDING', ?, ?, ?)",
-            callId, audioId, startMs, nowMs,
-        )
-        pending(callId)?.audioId == audioId
-    }
-
-    fun seal(callId: Long, endMs: Long) =
-        sql.exec("UPDATE near_write_up SET end_ms = ? WHERE call_id = ? AND state = 'PENDING'", endMs, callId)
-
-    fun setAttempts(callId: Long, attempts: Int) =
-        sql.exec("UPDATE near_write_up SET attempts = ? WHERE call_id = ? AND state = 'PENDING'", attempts, callId)
-
-    /**
-     * Saves one written-up part. False, and nothing changes, when that part is
-     * already saved or the call or its audio was deleted meanwhile.
-     */
-    fun addPart(
-        from: PendingNearAudio,
-        nextFrame: Int,
-        resumeMs: Long,
-        near: List<CaptionSegment>,
-        last: Boolean,
-    ): Boolean = sql.transaction {
-        val now = pending(from.callId)
-        if (now == null || now.audioId != from.audioId || now.nextFrame != from.nextFrame) return@transaction false
-        merge(from.callId, near)
-        sql.exec(
-            "UPDATE near_write_up SET next_frame = ?, resume_ms = ?, attempts = 0 WHERE call_id = ?",
-            nextFrame, resumeMs, from.callId,
-        )
-        if (last) finish(from.callId, NearWriteUp.DONE)
-        true
-    }
-
     /** The rest cannot be written up: say so in the state and as a GAP where the text is missing. */
     fun giveUp(callId: Long) = sql.transaction {
         val entry = pending(callId) ?: return@transaction
         merge(callId, listOf(missing(entry)))
         finish(callId, NearWriteUp.FAILED)
-    }
-
-    /** Nothing was recorded, or the user deleted the saved audio: no write-up any more. */
-    fun forget(callId: Long) = sql.transaction {
-        val entry = pending(callId) ?: return@transaction
-        if ((entry.endMs ?: 0L) > entry.resumeMs && read(callId) != null) merge(callId, listOf(missing(entry)))
-        sql.exec("DELETE FROM near_write_up WHERE call_id = ?", callId)
     }
 
     private fun missing(entry: PendingNearAudio): CaptionSegment {

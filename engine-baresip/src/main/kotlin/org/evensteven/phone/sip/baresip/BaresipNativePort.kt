@@ -41,6 +41,12 @@ interface BaresipNativePort {
 
         /** Mint the next monotonic dialog-incarnation epoch. Never reset. */
         fun mintCallEpoch(): Long = callEpoch.incrementAndGet()
+
+        /**
+         * [initialize] refused because the previous native engine is still
+         * tearing down in the background. Temporary: try again shortly.
+         */
+        const val ERROR_SHUTDOWN_IN_PROGRESS = -4306
     }
 
     /** What this baresip build actually provides. A missing capability must fail, never degrade. */

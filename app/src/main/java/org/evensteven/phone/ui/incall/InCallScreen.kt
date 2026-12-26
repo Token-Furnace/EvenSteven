@@ -130,6 +130,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CaptionPlan
 import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.model.NearCaptions
+import org.evensteven.phone.model.NoCaptionsReason
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
@@ -143,8 +144,8 @@ import org.evensteven.phone.model.callPhaseLabelRes
 import org.evensteven.phone.ui.CappedFontScale
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.screeningNotice
-import org.evensteven.phone.remote.RegisterRemoteControlHost
-import org.evensteven.remotecontrol.EvenStevenTextDeduper
+import org.evensteven.phone.labcontrol.RegisterLabHost
+import org.evensteven.events.EvenStevenTextDeduper
 
 @Composable
 internal fun PixelInCallScreen(
@@ -223,6 +224,8 @@ internal fun PixelInCallScreen(
      * nothing. Defaulted so non-call hosts and tests stay unchanged.
      */
     captions: LiveCaptions? = null,
+    /** Why this call has no captions (#1302); null when it has them or they are off. */
+    noCaptions: NoCaptionsReason? = null,
     eventsSink: EvenStevenEventSinkSeam,
     /** How this call is captioned (#834); null while captions are off. */
     captionPlan: CaptionPlan? = null,
@@ -234,6 +237,13 @@ internal fun PixelInCallScreen(
     showMicNotice: Boolean = false,
     /** #1221: allow the microphone (request, or App info when Android no longer asks). */
     onAllowMic: () -> Unit = {},
+    /**
+     * #827: answer/reject the SIM call waiting beside this live SIP call.
+     * Defaulted so non-call hosts and tests stay unchanged; InCallActivity
+     * wires them to the secondary cellular call.
+     */
+    onAnswerWaiting: () -> Unit = {},
+    onDeclineWaiting: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -247,7 +257,7 @@ internal fun PixelInCallScreen(
     val eventDeduper = remember { EvenStevenTextDeduper() }
     // #489 W2: top-of-stack seen host with this screen's dialog state;
     // InCallActivity registers the base host underneath.
-    RegisterRemoteControlHost(
+    RegisterLabHost(
         activityName = "org.evensteven.phone.ui.incall.InCallActivity",
         activeTab = { null },
         openDialogs = {
@@ -532,8 +542,9 @@ internal fun PixelInCallScreen(
                     .then(if (transcript || askSlowPhone) Modifier else Modifier.heightIn(min = infoHeight)),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Top Line & Quality Badge (SIM vs SIP clearly distinguished)
-                if (!(transcript && shortWindow)) Row(
+                // Top Line & Quality Badge (SIM vs SIP clearly distinguished).
+                // With the transcript showing, the words take the room (#50 banner included).
+                if (!transcript) Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -779,9 +790,83 @@ internal fun PixelInCallScreen(
                     VideoFailureBanner(call.videoFailure, call.videoFailureDetail)
                 }
 
-                // Secondary / Held Call Banner (Swap / Merge)
+                // #827: SIM call waiting beside the live SIP call: its own card
+                // over the live call (caller, SIM label, Answer/Reject), never
+                // the generic Swap banner. Answering parks SIP; rejecting or
+                // the caller giving up leaves the live call untouched.
                 val secondaryCall = secondary
-                if (InCallLogic.showsSecondaryBanner(secondaryCall)) {
+                if (InCallLogic.showsSimCallWaitingCard(call.transportType, call.phase, secondaryCall)) {
+                    val waitingInfo = secondaryCall!!
+                    Spacer(Modifier.height(12.dp))
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .testTag("incall_call_waiting_card")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SimCard,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = waitingInfo.remoteName.ifBlank { waitingInfo.remoteNumber },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = stringResource(R.string.call_waiting),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.line_status_format,
+                                        stringResource(R.string.sim_badge),
+                                        waitingInfo.lineLabel
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    eventsSink.press(InCallTags.CALL_WAITING_DECLINE)
+                                    onDeclineWaiting()
+                                },
+                                modifier = Modifier.testTag(InCallTags.CALL_WAITING_DECLINE)
+                            ) {
+                                Text(stringResource(R.string.decline))
+                            }
+                            TextButton(
+                                onClick = {
+                                    eventsSink.press(InCallTags.CALL_WAITING_ANSWER)
+                                    onAnswerWaiting()
+                                },
+                                modifier = Modifier.testTag(InCallTags.CALL_WAITING_ANSWER)
+                            ) {
+                                Text(stringResource(R.string.answer))
+                            }
+                        }
+                    }
+                }
+
+                // Secondary / Held Call Banner (Swap / Merge)
+                if (!InCallLogic.showsSimCallWaitingCard(
+                        call.transportType, call.phase, secondaryCall
+                    ) && InCallLogic.showsSecondaryBanner(secondaryCall)) {
                     val secondaryInfo = secondaryCall!!
                     Spacer(Modifier.height(12.dp))
                     Surface(
@@ -1177,7 +1262,7 @@ internal fun PixelInCallScreen(
                 // vertical flow, after the keypad block and before the controls.
                 // Composes nothing when captions are off for this call.
                 if (!transcript && !askSlowPhone) {
-                    InCallCaptions(captions = captions, near = captionPlan?.near ?: NearCaptions.LIVE)
+                    InCallCaptions(captions = captions, near = captionPlan?.near ?: NearCaptions.LIVE, noCaptions = noCaptions)
                 }
             }
             }
@@ -1987,7 +2072,7 @@ private fun TranscriptSlot(onSpareHeight: (Int) -> Unit, content: @Composable ()
     }
 }
 
-private val TRANSCRIPT_MIN_HEIGHT = 72.dp
+private val TRANSCRIPT_MIN_HEIGHT = 160.dp
 private val TRANSCRIPT_GOOD_HEIGHT = 120.dp
 
 @Composable

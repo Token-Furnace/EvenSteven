@@ -40,6 +40,7 @@ fun VoipMessageStatus.toMessageStatusKind(): MessageStatusKind = when (this) {
     VoipMessageStatus.SENT -> MessageStatusKind.SENT
     VoipMessageStatus.DELIVERED -> MessageStatusKind.DELIVERED
     VoipMessageStatus.FAILED -> MessageStatusKind.FAILED
+    VoipMessageStatus.REJECTED -> MessageStatusKind.REJECTED
     VoipMessageStatus.RECEIVED -> MessageStatusKind.RECEIVED
     VoipMessageStatus.UNKNOWN -> MessageStatusKind.UNKNOWN
 }
