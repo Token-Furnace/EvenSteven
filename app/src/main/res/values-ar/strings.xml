@@ -215,6 +215,9 @@
     <string name="show_password">إظهار كلمة المرور</string>
     <string name="hide_password">إخفاء كلمة المرور</string>
     <string name="refresh_button">تحديث</string>
+    <string name="group_repeat_calls_title">تجميع المكالمات المتكررة</string>
+    <string name="group_repeat_calls_subtitle">إظهار المكالمات المتكررة من الرقم نفسه في صف واحد مع العدد</string>
+    <string name="recents_grouped_calls_title">المكالمات في هذه المجموعة</string>
     <string name="access_state_on">مفعّل</string>
     <string name="access_state_off">غير مفعّل</string>
     <string name="server_hint">الخادم / IP</string>

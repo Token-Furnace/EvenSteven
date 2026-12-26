@@ -210,6 +210,9 @@
     <string name="show_password">パスワードを表示</string>
     <string name="hide_password">パスワードを非表示</string>
     <string name="refresh_button">更新</string>
+    <string name="group_repeat_calls_title">繰り返しの通話をグループ化</string>
+    <string name="group_repeat_calls_subtitle">同じ番号からの繰り返しの通話を件数付きの1行で表示</string>
+    <string name="recents_grouped_calls_title">このグループの通話</string>
     <string name="access_state_on">オン</string>
     <string name="access_state_off">オフ</string>
     <string name="server_hint">サーバー / IP</string>

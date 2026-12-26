@@ -211,6 +211,9 @@
     <string name="show_password">پارولنى كۆرسىتىش</string>
     <string name="hide_password">پارولنى يوشۇرۇش</string>
     <string name="refresh_button">يېڭىلاش</string>
+    <string name="group_repeat_calls_title">تەكرار چاقىرىقلارنى گۇرۇپپىلاش</string>
+    <string name="group_repeat_calls_subtitle">ئوخشاش نومۇردىن كەلگەن تەكرار چاقىرىقلارنى سان بىلەن بىر قۇرۇپتا كۆرسىتىش</string>
+    <string name="recents_grouped_calls_title">بۇ گۇرۇپپىدىكى چاقىرىقلار</string>
     <string name="access_state_on">ئېچىلغان</string>
     <string name="access_state_off">تاقالغان</string>
     <string name="server_hint">مۇلازىمېتىر / IP</string>

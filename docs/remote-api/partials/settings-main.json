@@ -925,6 +925,121 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`RoutingSectionState`"
     },
     {
+      "id": "settings_text_group_repeat_calls_title",
+      "parent": "SettingsContactsRecentsSection",
+      "kind": "text",
+      "role": "group label",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.group_repeat_calls_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection`",
+      "dataSource": "static string resource R.string.group_repeat_calls_title",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "always visible in contacts & recents section",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection`"
+    },
+    {
+      "id": "settings_text_group_repeat_calls_subtitle",
+      "parent": "SettingsContactsRecentsSection",
+      "kind": "text",
+      "role": "group subtitle",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.group_repeat_calls_subtitle",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection`",
+      "dataSource": "static string resource R.string.group_repeat_calls_subtitle",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "rendered with group repeat calls setting",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection`"
+    },
+    {
+      "id": "settings_contacts_recents_group_on",
+      "parent": "SettingsContactsRecentsSection",
+      "kind": "radio_row",
+      "role": "radio button row",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.access_state_on",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "selected = groupRepeatCalls == GroupRepeatCalls.ON"
+      ],
+      "actions": [
+        "row click or radio click -> onSetGroupRepeatCalls(GroupRepeatCalls.ON)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection|call:RadioButton|onClick=null~2`",
+      "dataSource": "AppSettings.groupRepeatCalls (section param groupRepeatCalls)",
+      "dataRef": "data/src/main/kotlin/org/evensteven/phone/data/AppSettings.kt#`groupRepeatCalls`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "always visible in contacts & recents section",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection|call:selectable|onClick={onSetGroupRepeatCalls(choice)}`"
+      ]
+    },
+    {
+      "id": "settings_contacts_recents_group_off",
+      "parent": "SettingsContactsRecentsSection",
+      "kind": "radio_row",
+      "role": "radio button row",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.access_state_off",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "selected = groupRepeatCalls == GroupRepeatCalls.OFF"
+      ],
+      "actions": [
+        "row click or radio click -> onSetGroupRepeatCalls(GroupRepeatCalls.OFF)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection`",
+      "dataSource": "AppSettings.groupRepeatCalls (section param groupRepeatCalls)",
+      "dataRef": "data/src/main/kotlin/org/evensteven/phone/data/AppSettings.kt#`groupRepeatCalls`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "always visible in contacts & recents section",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection`"
+    },
+    {
       "id": "settings_appearance_section",
       "parent": "settings_sheet",
       "kind": "section",
@@ -8874,7 +8989,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "for (choice in choices) loop row for ContactListStyle.GROUPED_BY_PERSON; row-selectable RadioButton stop onClick nulled per #1192",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection|call:RadioButton|onClick=null`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection|call:RadioButton|onClick=null~1`"
     },
     {
       "id": "settings_contact_list_per_number_row",
@@ -8906,7 +9021,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "for (choice in choices) loop row for ContactListStyle.ONE_PER_NUMBER; row-selectable RadioButton stop onClick nulled per #1192",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection|call:RadioButton|onClick=null`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection|call:RadioButton|onClick=null~1`"
     },
     {
       "id": "settings_manage_contacts",

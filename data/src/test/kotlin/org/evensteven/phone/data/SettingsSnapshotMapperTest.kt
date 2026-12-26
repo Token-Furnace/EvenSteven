@@ -4,6 +4,7 @@ import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.ContactListStyle
+import org.evensteven.phone.model.GroupRepeatCalls
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -31,6 +32,7 @@ class SettingsSnapshotMapperTest {
         assertTrue(settings.emergencyAllowPathSkip)
         assertEquals(ListTapBehavior.SMART_REMEMBER, settings.listTapBehavior)
         assertEquals(ContactListStyle.GROUPED_BY_PERSON, settings.contactListStyle)
+        assertEquals(GroupRepeatCalls.ON, settings.groupRepeatCalls)
         assertEquals(DialpadCallButtonMode.SELECTED_LINE, settings.dialpadCallButtonMode)
         assertEquals(DialpadSkin.MATERIAL_PILLS, settings.dialpadSkin)
         assertFalse(settings.openDialpadOnStart)
@@ -57,6 +59,23 @@ class SettingsSnapshotMapperTest {
         assertNull(settings.sipEngineChoiceRaw)
         assertFalse(settings.fsiExplainerDismissed)
         assertFalse(settings.debugEventStreamEnabled)
+    }
+
+    @Test
+    fun groupRepeatCalls_absentAndUnknownValuesUseDefaults() {
+        assertEquals(GroupRepeatCalls.ON, SettingsSnapshotMapper.map(emptyMap()).groupRepeatCalls)
+        assertEquals(
+            GroupRepeatCalls.ON,
+            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS to "FUTURE_VALUE")).groupRepeatCalls
+        )
+    }
+
+    @Test
+    fun groupRepeatCalls_storedOffDecodes() {
+        val decoded = SettingsSnapshotMapper.map(
+            mapOf(SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS to GroupRepeatCalls.OFF.name)
+        )
+        assertEquals(GroupRepeatCalls.OFF, decoded.groupRepeatCalls)
     }
 
     @Test
@@ -87,6 +106,7 @@ class SettingsSnapshotMapperTest {
             "force_emergency_via_sim" to false,
             "list_tap_behavior" to alternateListTap.name,
             "contact_list_style" to alternateContactListStyle.storageKey,
+            "contacts_recents_group_repeat_calls" to GroupRepeatCalls.OFF.name,
             "dialpad_call_button_mode" to alternateDialpadMode.name,
             "dialpad_skin" to alternateDialpadSkin.name,
             "open_dialpad_on_start" to true,
@@ -122,6 +142,7 @@ class SettingsSnapshotMapperTest {
         assertFalse(settings.forceEmergencyViaSim)
         assertEquals(alternateListTap, settings.listTapBehavior)
         assertEquals(alternateContactListStyle, settings.contactListStyle)
+        assertEquals(GroupRepeatCalls.OFF, settings.groupRepeatCalls)
         assertEquals(alternateDialpadMode, settings.dialpadCallButtonMode)
         assertEquals(alternateDialpadSkin, settings.dialpadSkin)
         assertTrue(settings.openDialpadOnStart)

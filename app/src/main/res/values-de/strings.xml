@@ -211,6 +211,9 @@
     <string name="show_password">Passwort anzeigen</string>
     <string name="hide_password">Passwort ausblenden</string>
     <string name="refresh_button">Aktualisieren</string>
+    <string name="group_repeat_calls_title">Wiederholte Anrufe gruppieren</string>
+    <string name="group_repeat_calls_subtitle">Wiederholte Anrufe von derselben Nummer als eine Zeile mit Zähler anzeigen</string>
+    <string name="recents_grouped_calls_title">Anrufe in dieser Gruppe</string>
     <string name="access_state_on">Ein</string>
     <string name="access_state_off">Aus</string>
     <string name="server_hint">Server / IP</string>

@@ -213,6 +213,9 @@
     <string name="show_password">Rodyti slaptažodį</string>
     <string name="hide_password">Slėpti slaptažodį</string>
     <string name="refresh_button">Atnaujinti</string>
+    <string name="group_repeat_calls_title">Grupuoti pasikartojančius skambučius</string>
+    <string name="group_repeat_calls_subtitle">Rodyti iš to paties numerio pasikartojančius skambučius viena eilute su skaičiumi</string>
+    <string name="recents_grouped_calls_title">Šios grupės skambučiai</string>
     <string name="access_state_on">Įjungta</string>
     <string name="access_state_off">Išjungta</string>
     <string name="server_hint">Serveris / IP</string>

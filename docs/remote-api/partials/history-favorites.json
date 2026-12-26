@@ -1514,6 +1514,63 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:TextButton|onClick={legacyNoticeClosed=true}`"
     },
     {
+      "id": "recents_filter_missed_chip",
+      "parent": "recents_filter_row",
+      "kind": "chip",
+      "role": "filter_chip",
+      "label": {
+        "text": "Missed",
+        "stringResource": "recents_result_missed",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "selected when filter == MISSED",
+        "unselected otherwise"
+      ],
+      "actions": [
+        "tap -> onFilterChange(RecentsFilter.MISSED)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab|call:FilterChip|onClick={onFilterChange(RecentsFilter.MIS},label={Text(stringResource(R.string.rec}`",
+      "dataSource": "MainNavigationState.recentsFilter",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt#`changeRecentsFilter`",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "identical",
+        "parityNote": "identical; no engine-specific branch"
+      },
+      "conditions": "visible when parent (recents_filter_row) is shown; see sourceRef context",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab|call:FilterChip|onClick={onFilterChange(RecentsFilter.MIS},label={Text(stringResource(R.string.rec}`",
+      "stringRef": "app/src/main/res/values/strings.xml#`recents_result_missed`"
+    },
+    {
+      "id": "recents_grouped_calls_title",
+      "parent": "recents_call_card",
+      "kind": "text",
+      "role": "text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.recents_grouped_calls_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet`",
+      "dataSource": "grouped calls",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet`",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "visible when grouped calls are shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet`"
+    },
+    {
       "id": "recents_call_card_label_action",
       "parent": "recents_call_card",
       "kind": "button",

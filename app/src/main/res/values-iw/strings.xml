@@ -213,6 +213,9 @@
     <string name="show_password">הצג סיסמה</string>
     <string name="hide_password">הסתר סיסמה</string>
     <string name="refresh_button">רענן</string>
+    <string name="group_repeat_calls_title">קיבוץ שיחות חוזרות</string>
+    <string name="group_repeat_calls_subtitle">הצגת שיחות חוזרות מאותו מספר כשורה אחת עם מונה</string>
+    <string name="recents_grouped_calls_title">שיחות בקבוצה זו</string>
     <string name="access_state_on">פעיל</string>
     <string name="access_state_off">לא פעיל</string>
     <string name="server_hint">שרת / IP</string>

@@ -211,6 +211,9 @@
     <string name="show_password">نمایش رمز عبور</string>
     <string name="hide_password">پنهان کردن رمز عبور</string>
     <string name="refresh_button">تازه‌سازی</string>
+    <string name="group_repeat_calls_title">گروه‌بندی تماس‌های تکراری</string>
+    <string name="group_repeat_calls_subtitle">نمایش تماس‌های تکراری از یک شماره به‌صورت یک ردیف با شمارنده</string>
+    <string name="recents_grouped_calls_title">تماس‌های این گروه</string>
     <string name="access_state_on">روشن</string>
     <string name="access_state_off">خاموش</string>
     <string name="server_hint">سرور / IP</string>

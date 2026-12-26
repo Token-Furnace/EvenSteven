@@ -211,6 +211,9 @@
     <string name="show_password">Näita parooli</string>
     <string name="hide_password">Peida parool</string>
     <string name="refresh_button">Värskenda</string>
+    <string name="group_repeat_calls_title">Rühmita korduvad kõned</string>
+    <string name="group_repeat_calls_subtitle">Kuva samalt numbrilt korduvad kõned ühe reana koos loenduriga</string>
+    <string name="recents_grouped_calls_title">Selle rühma kõned</string>
     <string name="access_state_on">Sees</string>
     <string name="access_state_off">Väljas</string>
     <string name="server_hint">Server / IP</string>

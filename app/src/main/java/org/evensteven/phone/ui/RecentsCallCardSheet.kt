@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -86,7 +89,7 @@ import java.util.Locale
  * own fields render as received; a failed call's reason pair (#833 card-reason)
  * comes from the row's own source below Direction.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun RecentsCallCardSheet(
     record: UnifiedCallRecord,
@@ -103,7 +106,10 @@ fun RecentsCallCardSheet(
     onViewTranscript: (() -> Unit)? = null,
     // #1293: sets (blank removes) the personal label for this number; null
     // hides the label affordance. The host owns the write (repo.setLabel).
-    onSetLabel: ((String) -> Unit)? = null
+    onSetLabel: ((String) -> Unit)? = null,
+    // #1383: every call of the collapsed group this card was opened from; empty
+    // (or one) keeps the card exactly as before.
+    groupedCalls: List<UnifiedCallRecord> = emptyList()
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -242,6 +248,51 @@ fun RecentsCallCardSheet(
                 }
             }
 
+            // #1383: the collapsed group this card was opened from lists every
+            // call under the head's own details; one row per call.
+            if (groupedCalls.size > 1) {
+                val bullet = stringResource(R.string.display_separator_bullet)
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.recents_grouped_calls_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                groupedCalls.forEach { call ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = dateTimeFormat.format(Date(call.timestampMs)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val resultWord = context.screenedRowText(call)
+                            ?: callOutcomeLabelRes(call.outcome.labelKey)?.let { stringResource(it) }
+                        val fields = buildList {
+                            add(stringResource(callDirectionLabelRes(call.direction.labelKey)))
+                            resultWord?.takeIf { it.isNotBlank() }?.let { add(it) }
+                            if (call.durationSec > 0) {
+                                add(stringResource(R.string.duration_seconds_short, call.durationSec))
+                            }
+                            call.remoteNumber
+                                .takeIf { it != record.remoteNumber && it.isNotBlank() }
+                                ?.let { add(it) }
+                        }
+                        Text(
+                            text = fields.joinToString(bullet),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+
             Spacer(Modifier.height(20.dp))
             HorizontalDivider()
             Spacer(Modifier.height(16.dp))
@@ -269,9 +320,15 @@ fun RecentsCallCardSheet(
 
             Spacer(Modifier.height(16.dp))
 
-            Row(
+            // #1400 blocker: one adaptive FlowRow replaces the duplicated
+            // single-row/grid branches. Label columns grow with their widest
+            // word up to 200.dp (CardActionCircle widthIn), so long words and
+            // large fonts never clip; items wrap per line, vertically spaced
+            // 12.dp, so nothing is cut at any font scale.
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 CardActionCircle(
                     icon = Icons.Rounded.Call,
@@ -496,7 +553,7 @@ private fun CardActionCircle(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(62.dp)
+        modifier = Modifier.widthIn(min = 62.dp, max = 200.dp)
     ) {
         Surface(
             shape = CircleShape,
@@ -517,8 +574,8 @@ private fun CardActionCircle(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            maxLines = Int.MAX_VALUE,
+            overflow = TextOverflow.Clip
         )
     }
 }

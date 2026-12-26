@@ -92,6 +92,21 @@ class RecentsCallCardWiringTest {
     }
 
     @Test
+    fun hostResolvesOpenCardRecordFromCurrentRecentsList() {
+        // #1399: the open card must render the current record for its key,
+        // not the snapshot it was opened with, so a personal label saved or
+        // removed in the card's dialog shows on the open card at once.
+        assertTrue(
+            "open card record resolves from the current callLogs list",
+            hostSource.contains("openCallCardRecord(selected, callLogs)")
+        )
+        assertFalse(
+            "open card must not keep binding the opened snapshot",
+            hostSource.contains("selectedCallForCard?.let { rec ->")
+        )
+    }
+
+    @Test
     fun hostWiresCallBackThroughCoordinatorLineChoice() {
         assertTrue(
             "card call back reuses the list-tap policy (choose line)",

@@ -70,6 +70,7 @@ import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.GroupRepeatCalls
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
@@ -200,6 +201,7 @@ fun LinesAndSettingsSheet(
     onSetCaptionsEnabled: (Boolean) -> Unit = {}, // #834 live captions toggle
     onSetSlowPhoneCaptions: (SlowPhoneCaptions) -> Unit = {},
     onSetTranscriptTapEnabled: (Boolean) -> Unit = {}, // NPU-transcript spike toggle
+    onSetGroupRepeatCalls: (GroupRepeatCalls) -> Unit = {},
     recordings: List<org.evensteven.phone.data.RecordingFileEntry> = emptyList(),
     onDeleteRecording: (String) -> Unit = {},
     featureReadModelFlow: StateFlow<FeatureReadModel>,
@@ -617,6 +619,8 @@ fun LinesAndSettingsSheet(
                 SettingsContactsRecentsSection(
                     style = settings.contactListStyle,
                     onStyleChange = { settingsRepository.setContactListStyle(it) },
+                    groupRepeatCalls = settings.groupRepeatCalls,
+                    onSetGroupRepeatCalls = onSetGroupRepeatCalls,
                     onManageContacts = {
                         for (spec in manageContactsSpecs()) {
                             val intent = Intent(spec.action).apply {
