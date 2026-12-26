@@ -187,6 +187,12 @@ class VoipConnection(
      */
     var telecomAckedMuted: Boolean = false
 
+    /** #833 capture: provisional response codes (180/183) observed app-side for this call, in order, deduped; null when none observed. Set by the coordinator while the call rings. */
+    var appRingingCodes: List<Int>? = null
+
+    /** #833 capture: true when 180 Ringing or 183 early media was observed app-side for this call. */
+    var appFarSideRang: Boolean = false
+
     /** #1178 Telecom reported muted=true for this connection (ack writer). */
     fun recordTelecomMutedAck() {
         telecomAckedMuted = true
@@ -357,6 +363,11 @@ class VoipConnection(
             // shape (label/description/reason untouched).
             val hidden = readHiddenCauseDetails(disconnectCause)
             val telecomLabel = disconnectCause.label?.toString()
+            // #833 fast-refusal capture: only an outgoing never-connected end carries the
+            // app-side ringing evidence (codes + flag) into the chain; answered/incoming
+            // ends keep null/false so existing verdicts and pins are untouched.
+            val outgoingNeverConnected = !isIncoming &&
+                state != Connection.STATE_ACTIVE && state != Connection.STATE_HOLDING
             val chain = CauseChain(
                 telecomCode = cause,
                 telecomLabel = telecomLabel,
@@ -387,6 +398,8 @@ class VoipConnection(
                 // disconnect says whether it ever connected (ACTIVE/HOLDING).
                 isIncoming = isIncoming,
                 neverConnected = state != Connection.STATE_ACTIVE && state != Connection.STATE_HOLDING,
+                lastProvisionalCodes = appRingingCodes.takeIf { outgoingNeverConnected },
+                farSideRang = appFarSideRang && outgoingNeverConnected,
             )
             // Ownership gate: filtered connections (blank sipCallId) stay
             // silent, mirroring withOwner. The publish is isolated so a seam

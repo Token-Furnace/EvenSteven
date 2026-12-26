@@ -79,4 +79,7 @@ data class CauseChain(
     val isIncoming: Boolean = false,
     /** True when the call never connected (no answer/ringing/failed setup); distinguishes a failed outgoing attempt (REMOTE/MISSED/UNKNOWN) from a normal answered hangup (same codes). */
     val neverConnected: Boolean = false,
+    // #833 fast-refusal capture: additive defaulted field (last, positional compatibility).
+    /** True when 180 Ringing or 183 early media was observed app-side for this attempt. Producers set it only at refusal ends of outgoing never-connected calls; legacy/hand-built chains default false. */
+    val farSideRang: Boolean = false,
 )
