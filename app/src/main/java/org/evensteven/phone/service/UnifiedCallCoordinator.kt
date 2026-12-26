@@ -3832,13 +3832,21 @@ class UnifiedCallCoordinator(
         if (!deferredTelecomRepush) return
         deferredTelecomRepush = false
         val info = _sipActiveCall.value ?: return
-        if (!info.isMuted) return
         val connection = sipConnections[info.callId] ?: return
-        // #1230 D1 ack bookkeeping: the re-push re-establishes Telecom's
-        // mute=true exactly like the toggle's reverse sync (push result AND the
-        // live ack oracle), never a blind ack.
-        val pushAccepted = connection.setMuted(true) == true
-        connection.telecomAckedMuted = pushAccepted && telecomOracleMuted()
+        // #1230 fresh review @f073475f BLOCKER: the deferred direction must
+        // survive the flush — a toggle-OFF while the gate was closed defers
+        // unmute=false, and the old hardcoded setMuted(true) + unmuted early-
+        // return dropped it forever (Telecom mute=true standing beside unmuted
+        // SIP). Deliver the front's current direction (info.isMuted) instead:
+        // app-muted front re-pushes true (re-establish mute=true), unmuted
+        // front pushes false (the deferred unmute reaches Telecom at SIM-end).
+        val muted = info.isMuted
+        val pushAccepted = connection.setMuted(muted) == true
+        // ack rule true-only: only a muted=true push re-arms the mute=true ack
+        // (toggle parity); a muted=false push leaves the ack as applySipMute
+        // reset it (false), never a blind true.
+        connection.telecomAckedMuted =
+            if (muted) pushAccepted && telecomOracleMuted() else false
     }
 
     fun onInCallServiceUnmuteEcho() {
