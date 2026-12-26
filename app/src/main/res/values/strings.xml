@@ -498,7 +498,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Full-screen calls are not allowed</string>
     <string name="fsi_explainer_subtitle">Allow full-screen incoming calls so the call screen can appear over the lock screen. Without this, answer from the notification.</string>
-    <string name="sip_log_copy">Copy log</string>
+    <string name="notifications_denied_title">Notifications are off</string>
+    <string name="notifications_denied_subtitle">Incoming calls may not show. Turn notifications on.</string>    <string name="sip_log_copy">Copy log</string>
     <string name="sip_log_copied">SIP log copied to clipboard</string>
     <plurals name="notif_connecting">
         <item quantity="one">SIP Connecting&#8230; (0/%1$d)</item>

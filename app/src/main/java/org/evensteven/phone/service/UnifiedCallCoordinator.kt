@@ -3089,7 +3089,12 @@ class UnifiedCallCoordinator(
         val isLocked =
             (appContext.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isDeviceLocked == true
         val canFsi = canUseFullScreenIntentCompat(appContext)
-        if (shouldLaunchDirectActivity(info!!.isIncoming, canFsi, isLocked, isScreenOff)) {
+        // #1402: with notifications denied the notice cannot be the surface, so
+        // ask for the direct launch regardless of lock/screen state; the
+        // platform still decides whether the launch is allowed.
+        val notificationsDenied = !org.evensteven.phone.ui.MainPermissionDecisions
+            .areNotificationsEnabled(appContext)
+        if (shouldLaunchDirectActivity(info!!.isIncoming, canFsi, isLocked, isScreenOff, notificationsDenied)) {
             launchInCallActivity()
         } else {
             Log.i(
@@ -5055,8 +5060,17 @@ class UnifiedCallCoordinator(
         // lose the first seconds of speech.
         prepareCaptionPipeline(callKey)
 
-        showSipIncomingCallUi(callKey)
+        // #1402: tell Telecom about the call BEFORE posting the notice or
+        // launching the call screen. The CallStyle exemption from
+        // POST_NOTIFICATIONS and the background-launch exemption both need
+        // Telecom to already hold this app's ringing connection; posting
+        // first got the notice suppressed ("by user request") even on
+        // Android 13 with a self-managed connection. Telecom may answer
+        // with onShowIncomingCallUi, which shows the same UI once (guarded
+        // by incomingSipUiShownForCallId); on failure the call below shows
+        // it directly instead.
         val reported = sipTelecomHelper.reportIncomingSipCall(callKey, number, accountId, callInfo.remoteName)
+        showSipIncomingCallUi(callKey)
         onSipLog("Incoming SIP (video=$hasVideoOffer, telecom=$reported)")
     }
 

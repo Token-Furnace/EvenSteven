@@ -41,8 +41,9 @@ fun shouldLaunchDirectActivity(
     isIncoming: Boolean,
     canFsi: Boolean,
     isLocked: Boolean,
-    isScreenOff: Boolean
-): Boolean = isIncoming && (canFsi || (!isLocked && !isScreenOff))
+    isScreenOff: Boolean,
+    notificationsDenied: Boolean = false
+): Boolean = isIncoming && (notificationsDenied || canFsi || (!isLocked && !isScreenOff))
 
 /** Category-only reason a direct launch was suppressed; logged, never user-facing. */
 fun fsiLaunchSuppressionReason(isLocked: Boolean, isScreenOff: Boolean): String = when {

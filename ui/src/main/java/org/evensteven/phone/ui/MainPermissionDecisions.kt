@@ -1,6 +1,10 @@
 package org.evensteven.phone.ui
 
 import android.Manifest
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 
 object MainPermissionDecisions {
     // minSdk 33 (#851): POST_NOTIFICATIONS (33) and BLUETOOTH_CONNECT (31) are
@@ -76,4 +80,18 @@ object MainPermissionDecisions {
         hasEnabledSip: Boolean,
         embeddedTsEnabled: Boolean
     ): Boolean = hasEnabledSip || embeddedTsEnabled
+
+    /** #1402: true when this app may post notifications; true when the check is unavailable. */
+    fun areNotificationsEnabled(context: Context): Boolean {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return true
+        return runCatching { nm.areNotificationsEnabled() }.getOrDefault(true)
+    }
+
+    /** #1402: open this app's notification settings so the user can turn notifications on. */
+    fun openNotificationSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
 }

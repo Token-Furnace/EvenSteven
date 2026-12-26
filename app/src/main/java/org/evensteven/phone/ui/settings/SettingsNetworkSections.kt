@@ -404,6 +404,49 @@ internal fun BatteryOptimizationBanner(onOpenBatterySettings: () -> Unit) {
     Spacer(Modifier.height(14.dp))
 }
 
+/** #1402: notifications denied means an incoming SIP call may show nowhere; one tap to fix. */
+@Composable
+internal fun NotificationsDeniedBanner(onOpenNotificationSettings: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.NotificationsActive,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.notifications_denied_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                )
+                Text(
+                    text = stringResource(R.string.notifications_denied_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            FilledTonalButton(
+                onClick = onOpenNotificationSettings,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(stringResource(R.string.allow))
+            }
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+}
+
 @Composable
 internal fun FullScreenIntentExplainerBanner(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
     Surface(

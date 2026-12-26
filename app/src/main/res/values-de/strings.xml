@@ -478,7 +478,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Anrufe können den Vollbildmodus nicht nutzen</string>
     <string name="fsi_explainer_subtitle">Erlauben Sie Vollbild-Anrufe für eingehende Anrufe, damit der Anrufbildschirm über dem Sperrbildschirm erscheinen kann. Ohne diese Erlaubnis antworten Sie über die Benachrichtigung.</string>
-    <string name="sip_log_copy">Log kopieren</string>
+    <string name="notifications_denied_title">Mitteilungen sind aus</string>
+    <string name="notifications_denied_subtitle">Eingehende Anrufe werden möglicherweise nicht angezeigt. Schalten Sie Mitteilungen ein.</string>    <string name="sip_log_copy">Log kopieren</string>
     <string name="sip_log_copied">SIP-Log kopiert</string>
     <plurals name="notif_connecting">
         <item quantity="one">SIP verbindet&#8230; (0/%1$d)</item>

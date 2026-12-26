@@ -471,7 +471,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">着信で全画面表示が許可されていません</string>
     <string name="fsi_explainer_subtitle">ロック画面の上に通話画面を表示できるように、着信の全画面表示を許可してください。許可しない場合は通知から応答してください。</string>
-    <string name="sip_log_copy">ログをコピー</string>
+    <string name="notifications_denied_title">通知はオフです</string>
+    <string name="notifications_denied_subtitle">着信が表示されない場合があります。通知をオンにしてください。</string>    <string name="sip_log_copy">ログをコピー</string>
     <string name="sip_log_copied">SIPログをコピーしました</string>
     <plurals name="notif_connecting">
         <item quantity="other">SIP 接続中&#8230; (0/%1$d)</item>

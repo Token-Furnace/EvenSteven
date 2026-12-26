@@ -505,7 +505,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Входящие звонки не могут использовать весь экран</string>
     <string name="fsi_explainer_subtitle">Разрешите входящие звонки на весь экран, чтобы экран звонка мог появляться поверх экрана блокировки. Без этого отвечайте на звонок из уведомления.</string>
-    <string name="sip_log_copy">Копировать лог</string>
+    <string name="notifications_denied_title">Уведомления выключены</string>
+    <string name="notifications_denied_subtitle">Входящие звонки могут не отображаться. Включите уведомления.</string>    <string name="sip_log_copy">Копировать лог</string>
     <string name="sip_log_copied">SIP-лог скопирован в буфер</string>
     <plurals name="notif_connecting">
         <item quantity="one">SIP подключение&#8230; (0/%1$d)</item>
