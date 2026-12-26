@@ -2872,22 +2872,26 @@ class LinphoneEngine(
      * string is "[AAudio Recorder] RECORD_AUDIO permission hasn't been
      * granted!" — with the grant now in place the re-opened reader starts.
      * Wrapper path file:line below ([setHold] -> Call.pause()/Call.resume(),
-     * LinphoneEngine.kt:2985-3006; coordinator setSipHold
+     * LinphoneEngine.kt:3068-3088; coordinator setSipHold
      * UnifiedCallCoordinator.kt:4270 funnels the UI lever through the same
      * engine pair).
      *
-     * So this lever performs the proven rebuild sequence itself: the same
-     * pause()/resume() pair the hold/resume path uses, hold then resume within
-     * the same call, exactly once per reopen ([rebuildCaptureByHoldResume]).
-     * Audible-gap honesty: the hold re-INVITE silences media until the resume
-     * re-INVITE lands and the stream re-opens — two re-INVITE round trips plus
-     * stream re-create, ms to sub-second on a lab PBX; the far side hears a
-     * brief silence. No media-dropping-free rebuild lever exists in the exposed
-     * SDK surface: the device switch does not rebuild (device-proven FAIL), a
-     * bare re-INVITE re-offer (call.update) is unproven on device, and pausing
-     * only the capture stream has no exposed SDK call — so the bounded pair is
-     * the lever, disclosed; the sound-count watch still decides the notice
-     * either way, never Invoked alone.
+     * Lever selection composes with this rebuild through the pure seam
+     * [micReopenLever] (luna-pipe): PAUSE_RESUME — the device-proven lever —
+     * runs the proven rebuild sequence itself: the same pause()/resume() pair
+     * the hold/resume path uses, hold then resume within the same call, exactly
+     * once per reopen ([rebuildCaptureByHoldResume]). Audible-gap honesty: the
+     * hold re-INVITE silences media until the resume re-INVITE lands and the
+     * stream re-opens — two re-INVITE round trips plus stream re-create, ms to
+     * sub-second on a lab PBX; the far side hears a brief silence; pausing only
+     * the capture stream has no exposed SDK call. The seam selects PAUSE_RESUME
+     * at the Android-11 floor (API 30) regardless of an alternate capture device;
+     * on API 31+ DEVICE_SWITCH runs when an alternate record-capable capture
+     * device exists, else the REINVITE re-offer fallback (the switch-and-back
+     * helper branches) — the device switch did not rebuild on device in round 1
+     * (FAIL 3-of-3 then 2-of-2 on S25, 0 packets 2-of-2 on Android 11), so the
+     * sound-count watch still decides the notice either way, never Invoked
+     * alone; disclosed per branch in the seam KDoc.
      *
      * While media has not started yet (pre-StreamsRunning signalling states)
      * the capture opens at stream start with the permission already granted,
@@ -2905,22 +2909,99 @@ class LinphoneEngine(
         if (!streaming) return MicReopenResult.Invoked
         val ok = runCatching {
             core.reloadSoundDevices()
-            val rebuilt = rebuildCaptureByHoldResume(call, key, st)
+            // #1249mic2 lever seam (luna-pipe): alternate record-capable capture
+            // device check against the call's current input (captureInput),
+            // core-level input when the call carries none.
+            val captureInput =
+                runCatching { call.inputAudioDevice }.getOrNull()
+                    ?: runCatching { core.inputAudioDevice }.getOrNull()
+            val hasAlternateCaptureDevice =
+                captureInput != null &&
+                    core.extendedAudioDevices.any {
+                        it.hasCapability(AudioDevice.Capabilities.CapabilityRecord) &&
+                            it.id != captureInput.id
+                    }
+            val lever =
+                micReopenLever(
+                    streaming = streaming,
+                    sdkInt = Build.VERSION.SDK_INT,
+                    hasAlternateCaptureDevice = hasAlternateCaptureDevice,
+                )
+            var pairOk = true
+            when (lever) {
+                MicReopenLever.NONE -> Unit // pre-stream Invoked-noop handled above
+                MicReopenLever.PAUSE_RESUME -> {
+                    // Proven lever: the hold/resume rebuild pair, exactly once.
+                    pairOk = rebuildCaptureByHoldResume(call, key, st)
+                }
+                MicReopenLever.DEVICE_SWITCH, MicReopenLever.REINVITE ->
+                    switchInputDeviceAndBack(call, key)
+            }
             // #1249mic2 old-Android guard: the notify is a precedent hint only —
             // its failure must not turn an already-issued rebuild pair into a
             // refused reopen (the call is resumed by then); log and keep verdict.
             runCatching { core.audioRouteChanged() }
                 .onFailure { log("mic_reopen route notify failed") }
-            rebuilt
+            pairOk
         }.getOrDefault(false)
         return if (ok) MicReopenResult.Invoked
         else MicReopenResult.Refused(MicReopenRefusal.SDK_ERROR)
     }
 
     /**
+     * #1249mic2 lever seam (luna-pipe): the DEVICE_SWITCH / REINVITE branches
+     * route here — REALLY stop and start the mic stream: switch the input device
+     * to another record-capable device and back through the exposed SDK surface
+     * (stop+start #1 on the other device, stop+start #2 back on the original;
+     * a DIFFERENT device id is what forces the SDK's own capture-device-change
+     * restart, equality no-op verified by disassembly). When no alternate
+     * record-capable device exists (the REINVITE branch) the re-INVITE re-offer
+     * the video upgrade already uses (call.update(params)) runs instead —
+     * heavyweight signaling, disclosed as an unproven lever; the sound-count
+     * watch decides the notice either way, never Invoked alone.
+     */
+    private fun switchInputDeviceAndBack(call: Call, key: String) {
+        if (labAudioKey != null) {
+            log("mic_reopen device switch skipped while lab audio is active")
+            return
+        }
+        val callLevel = runCatching { call.inputAudioDevice }.getOrNull()
+        val cur = callLevel ?: runCatching { core.inputAudioDevice }.getOrNull() ?: return
+        val others = core.extendedAudioDevices
+            .filter { it.hasCapability(AudioDevice.Capabilities.CapabilityRecord) && it.id != cur.id }
+        val sameKind = others.firstOrNull { toAudioDeviceKind(it.type) == toAudioDeviceKind(cur.type) }
+        val other = sameKind ?: others.firstOrNull()
+        if (other == null) {
+            // No alternate capture device: the switch-and-back cannot run. Fall
+            // back to the re-INVITE path the video upgrade already uses
+            // (call.update(params)); heavyweight signaling, disclosed as an
+            // unproven lever — the sound-count watch decides the notice.
+            log("mic_reopen no alternate capture device; re-INVITE fallback")
+            val params = runCatching { core.createCallParams(call) }.getOrNull()
+            if (params != null) {
+                requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
+                val rc = runCatching { call.update(params) }.getOrDefault(-1)
+                log("mic_reopen re-INVITE fallback rc=$rc")
+            }
+            return
+        }
+        if (callLevel != null) {
+            call.inputAudioDevice = other
+            call.inputAudioDevice = cur
+        } else {
+            core.inputAudioDevice = other
+            core.inputAudioDevice = cur
+        }
+        log(
+            "mic_reopen device switch recorded stop+start other=${other.type.name} " +
+                "back=${cur.type.name}"
+        )
+    }
+
+    /**
      * #1249mic2: the proven rebuild sequence — hold then resume within the same
      * call, the same pause()/resume() pair the hold/resume path uses
-     * ([setHold] -> Call.pause()/Call.resume(), LinphoneEngine.kt:2985-3006).
+     * ([setHold] -> Call.pause()/Call.resume(), LinphoneEngine.kt:3068-3088).
      * Exactly once per reopen: one hold re-INVITE, one resume re-INVITE, then
      * the capture reader is re-created and the permission check re-runs with
      * the grant in place (device-proven lever: Hold+Resume opens the mic).
@@ -2968,11 +3049,17 @@ class LinphoneEngine(
         }
         val resumeAccepted = setHold(key, false)
         if (!resumeAccepted) {
-            // One immediate restore attempt so the lever does not strand the call
-            // held on a transient refusal; if it too fails the call may stay held
-            // — logged loudly below, and the honest Refused keeps the silent-safe
-            // card instead of claiming Invoked while the mic is not rebuilt.
-            setHold(key, false)
+            // One immediate restore attempt: a transient refusal must not strand
+            // the call held. If the restore completes the pair, the rebuild ran
+            // (hold then resume) and counts Invoked — the mic reader re-created
+            // with the grant either way; only when the restore too fails does
+            // the call possibly stay held (logged) and the honest Refused keep
+            // the silent-safe card instead of claiming Invoked mic-less.
+            val restored = setHold(key, false)
+            if (restored) {
+                log("mic_reopen rebuild resume recovered on restore; pair completed")
+                return true
+            }
             log("mic_reopen rebuild resume failed; restore attempted")
             return false
         }

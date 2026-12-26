@@ -34,8 +34,12 @@ class MicReopenRebuildTest {
             reopen.contains("rebuildCaptureByHoldResume(call, key, st)")
         )
         assertTrue(
-            "device-switch-and-back is gone (it did not rebuild on device)",
-            !engine.contains("private fun switchInputDeviceAndBack")
+            "lever seam wiring drives the branches (luna-pipe)",
+            reopen.contains("micReopenLever(")
+        )
+        assertTrue(
+            "DEVICE_SWITCH/REINVITE branches route the switch-and-back helper",
+            reopen.contains("switchInputDeviceAndBack(call, key)")
         )
         assertTrue(
             "the lever keeps the harmless notify precedents",
