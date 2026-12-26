@@ -2904,19 +2904,29 @@ class LinphoneEngine(
                 // reads an empty record file and no-ops. Call.update stores the
                 // params without that guard (socks-turn rebound pattern), so the
                 // record file reaches the media session.
-                val updateRc = call.update(params)
-                if (updateRc != 0) {
-                    log("Recording params re-INVITE failed rc=$updateRc")
+                // SDK-drift amendment (SDK 5.5.52): CallSessionPrivate::isUpdateAllowed
+                // refuses the re-INVITE on a Connected call with media active until the
+                // session moves into StreamsRunning (call-session.cpp isUpdateAllowed),
+                // so settle to StreamsRunning before the re-INVITE; fail-closed honest
+                // false on null/terminal/timeout, rc!=0 still honest false category log.
+                if (!settleStreamsRunning(call)) {
+                    log("Recording settle before re-INVITE failed: streams not running")
                     false
                 } else {
-                    // Settle the renegotiated streams before the SDK start call
-                    // attaches the recorder to them.
-                    if (!settleStreamsRunning(call)) {
-                        log("Recording start not settled: streams not running")
+                    val updateRc = call.update(params)
+                    if (updateRc != 0) {
+                        log("Recording params re-INVITE failed rc=$updateRc")
                         false
                     } else {
-                        call.startRecording()
-                        call.isRecording && calls[key] === call
+                        // Settle the renegotiated streams before the SDK start call
+                        // attaches the recorder to them.
+                        if (!settleStreamsRunning(call)) {
+                            log("Recording start not settled: streams not running")
+                            false
+                        } else {
+                            call.startRecording()
+                            call.isRecording && calls[key] === call
+                        }
                     }
                 }
             }
