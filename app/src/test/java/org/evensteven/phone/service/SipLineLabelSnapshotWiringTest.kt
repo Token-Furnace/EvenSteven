@@ -135,7 +135,7 @@ class SipLineLabelSnapshotWiringTest {
         // refused with is stored. The busy write (#1057) is labelled the
         // same way. Primary and secondary end-path writes use the published
         // snapshot. An eighth write must be examined rather than silently added.
-        assertEquals(8, Regex("addSipCallRecord\\(").findAll(source).count())
+        assertEquals(9, Regex("addSipCallRecord\\(").findAll(source).count())
         val refused = section("private fun recordLineNotOnline(", "private fun executeDecision(")
         assertTrue(refused.contains("accountLabel = error.accountLabel"))
         assertFalse(refused.contains("sipAccountRepository"))
@@ -145,6 +145,9 @@ class SipLineLabelSnapshotWiringTest {
         // #1227 eighth write: the deferred-end row uses the ending call's snapshot label.
         val deferred = section("private fun writeDeferredEndHistoryRow(", "private fun requestSipEnd(")
         assertTrue(deferred.contains("accountLabel = snap.lineLabel"))
+        // #1330 ninth write: the offline-deferred end row uses the snapshot label too.
+        val offlineRow = section("private fun writeOfflineEndRow(", "private fun requestSipEnd(")
+        assertTrue(offlineRow.contains("accountLabel = snap.lineLabel"))
     }
 
     @Test

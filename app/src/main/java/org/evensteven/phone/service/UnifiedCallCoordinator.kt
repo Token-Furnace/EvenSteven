@@ -4,6 +4,8 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
@@ -3458,6 +3460,23 @@ class UnifiedCallCoordinator(
         eng.setHangUpOnSilence(!dialingEmergency && live.all { mayAppEndCall(it) })
     }
 
+    /**
+     * #1330 shared deferred path: ask the server whether signalling works
+     * (stamps before the refresh send) and pause the call in the engine so
+     * capture/egress stops while the dialog survives until the owed end.
+     * No engine terminate here: the retry sends the real BYE after the line
+     * registers again. One copy, reused by the media-loss defer branch and
+     * offline user/Android ends.
+     */
+    private fun deferOfflineEngineEnd(callId: String, accountId: String?) {
+        accountId?.let { acct ->
+            refreshProofRequestedAtMs[acct] = SystemClock.elapsedRealtime()
+            refreshProofPending[acct] = true
+            engine?.refreshRegistrations()
+        }
+        engine?.setHold(callId, true)
+    }
+
     private fun onSipMediaConnectionLost(info: UnifiedCallInfo) {
         val lostText = appContext.getString(R.string.in_call_connection_lost)
         if (updateSipCallById(info.callId) { current ->
@@ -3491,21 +3510,7 @@ class UnifiedCallCoordinator(
             // far leg persisted). Finish locally now; the owed BYE goes out on
             // re-registration (or at the tracker deadline) via retryPendingByes.
             onSipLog("sip_bye_deferred_offline")
-            // #1227 pt2: ask the server whether signalling still works; any
-            // REGISTER answer after this moment proves it and sends the owed
-            // BYE at once (see onRegistrationChanged proof path).
-            accountId?.let { acct ->
-                // Stamps BEFORE the send: a quick synchronous callback must
-                // not be missed (#1227 review pt ordering).
-                refreshProofRequestedAtMs[acct] = SystemClock.elapsedRealtime()
-                refreshProofPending[acct] = true
-                engine?.refreshRegistrations()
-            }
-            // #1227 pt2: stop capture/egress at once. The dialog survives in
-            // the stack until the deferred BYE, so pause the engine call
-            // locally now (best-effort; offline the hold re-INVITE cannot be
-            // delivered, but the local pause stops transmission regardless).
-            engine?.setHold(info.callId, true)
+            deferOfflineEngineEnd(info.callId, accountId)
             // #1227 F2/pt3: the local pause stops this call's capture and
             // egress; no core-wide mute (core.setMicEnabled would silence a
             // second live call and the next call while the deferred call
@@ -3549,6 +3554,10 @@ class UnifiedCallCoordinator(
     // #1227: BYEs owed for calls the media watchdog ended while the network
     // was gone; retried once the account registers again (see PendingBye).
     private val pendingByes = PendingByeTracker()
+
+    // #1330: attribution stashed by the offline defer branch (sipEnds.request
+    // is skipped), consumed by the late onCallEnded as fallback.
+    private val offlineEndStash = ConcurrentHashMap<String, SipEndRequests.Ended>()
 
     // #1227 F1: history snapshot of a locally finished call whose engine
     // callback has not arrived yet (deferred BYE). Consumed exactly once —
@@ -3684,12 +3693,115 @@ class UnifiedCallCoordinator(
         deferredEndHistory.remove(callId)
     }
 
+    /**
+     * #1330: true when [callId]'s end must defer the engine hangup because
+     * the transport cannot be proven alive (offline user/Android end).
+     * Records the owed end, refreshes registration proof, pauses the call
+     * best-effort, stashes attribution and finishes locally at once - the
+     * UI end is immediate, the BYE goes out on re-registration.
+     */
+    private fun offlineEndDeferred(callId: String, cause: Int, reasonText: String?): Boolean {
+        val info = sipCallById(callId) ?: return false
+        // #1330 spec: answered call (active or held) only; ringing declines
+        // and never-connected outgoing ends stay immediate (not part of fix).
+        val answered = info.phase == CallPhase.ACTIVE || info.phase == CallPhase.ON_HOLD
+        if (!answered) return false
+        if (!mayAppEndCall(info)) return false
+        val accountId = (info.lineId as? CallLineId.Sip)?.accountId ?: return false
+        val status = _accountStatuses.value[accountId]
+        // Real network state first: transportCountsAlive alone can still say
+        // alive up to 120 s after registration while users tap End within
+        // seconds of a cut (#1330 spec item 3).
+        val networkChecks = networkSnapshot()
+        val networkUp = networkAvailable(networkChecks)
+        onSipLog("offline_end_network online=$networkUp networks=" + networkChecks.joinToString(",") {
+            "${if (it.vpn) "VPN" else "non-VPN"}:INTERNET=${it.internet}:VALIDATED=${it.validated}"
+        })
+        val transportAlive = networkUp &&
+            SipCallTransitions.transportCountsAlive(
+                registeredNow = status?.state == RegistrationState.REGISTERED,
+                answered = status?.answered == true,
+                lastRegisteredTransitionMs = lastRegisteredTransitionMs[accountId],
+                nowMs = SystemClock.elapsedRealtime(),
+            )
+        if (transportAlive) return false
+        onSipLog("sip_bye_deferred_offline_user_end")
+        pendingByes.record(callId, accountId, SystemClock.elapsedRealtime(), cause)
+        deferOfflineEngineEnd(callId, accountId)
+        offlineEndStash[callId] = SipEndRequests.Ended(cause, reasonText)
+        deferredEndHistory[callId] = info
+        finishSipEndLocally(callId, cause, reasonText)
+        return true
+    }
+
+    private fun networkSnapshot(): List<OfflineNetworkCheck> {
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return emptyList()
+        return cm.allNetworks.mapNotNull { network ->
+            val caps = cm.getNetworkCapabilities(network) ?: return@mapNotNull null
+            OfflineNetworkCheck(
+                vpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN),
+                internet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+                validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+            )
+        }
+    }
+
+    /** #1369: online only when a non-VPN network advertises Internet. */
+    private fun networkAvailable(): Boolean = hasNonVpnInternetNetwork(networkSnapshot())
+
+    private fun networkAvailable(networks: Iterable<OfflineNetworkCheck>): Boolean =
+        hasNonVpnInternetNetwork(networks)
+
+    /**
+     * #1330: history row for an offline-deferred end whose late engine
+     * callback found no active call (finished locally at tap time).
+     */
+    private fun writeOfflineEndRow(callId: String, ended: SipEndRequests.Ended?) {
+        val snap = deferredEndHistory.remove(callId) ?: return
+        val nowMs = System.currentTimeMillis()
+        val cause = ended?.cause ?: DisconnectCause.REMOTE
+        val reasonText = ended?.reasonText
+        val locallyEnded = cause == DisconnectCause.LOCAL || cause == DisconnectCause.REJECTED
+        val endedLog = SipCallTransitions.classifyEnded(
+            snap,
+            nowMs,
+            SipCallTransitions.EndedCause.OTHER,
+            elapsedEndMs = SystemClock.elapsedRealtime(),
+            endReason = SipEndReason.parse(""),
+            locallyEnded = locallyEnded,
+            disconnectCause = cause,
+            mediaLost = false,
+            localReasonText = reasonText,
+        )
+        val accountId = (snap.lineId as? CallLineId.Sip)?.accountId.orEmpty()
+        callLogRepository.addSipCallRecord(
+            remoteNumber = snap.remoteNumber,
+            remoteName = snap.remoteName,
+            accountId = accountId,
+            accountLabel = snap.lineLabel,
+            direction = endedLog.direction,
+            timestampMs = nowMs,
+            durationSec = endedLog.durationSec,
+            nameSource = snap.nameSource,
+            causeJson = failureSnapshotJson(endedLog.failureFields, endedLog.failureVerbatim),
+        )
+    }
+
     private fun requestSipEnd(callId: String, cause: Int, reasonText: String? = null) {
         val owner = engine ?: return
         // #844: a decline/hangup of a ringing INVITE stops the ring at once;
         // waiting for the engine's end callback would keep it ringing.
         incomingRing.declined(SIP_RING_OWNER_PREFIX + callId)
         val connection = sipConnections[callId]
+        // #1330: tap End (or Android ending the call) while the transport is
+        // dead must still owe the BYE. The immediate engine hangup Releases
+        // the dialog locally on a dead socket before any retry can run
+        // (sip_bye_retry_no_call with no BYE ever sent). Defer the engine
+        // end when the transport cannot be proven alive; the UI end below is
+        // identical and immediate (RFC 3261 section 15.1 BYE owed per dialog).
+        val offlineDefer = runCatching { offlineEndDeferred(callId, cause, reasonText) }
+            .getOrDefault(false)
+        if (offlineDefer) return
         sipEnds.request(
             callId, cause,
             ownsCall = {
@@ -4775,7 +4887,7 @@ class UnifiedCallCoordinator(
     /**
      * #1227: remember that a BYE is still owed for a call the media watchdog
      * ended locally (RFC 3261 section 15.1 BYE over a dead transport cannot
-     * be delivered; section 17.1.1 retransmissions die with the socket). The
+     * be delivered; section 17.1.2 retransmissions die with the socket). The
      * immediate hangup in [requestSipEnd] still runs; if the stack retained
      * the call, [retryPendingByes] re-issues it after re-registration. The
      * tracker window bounds the debt (see PendingByeTracker.WINDOW_MS).
@@ -4818,7 +4930,12 @@ class UnifiedCallCoordinator(
             onSipLog("sip_bye_retry_no_call")
             return true
         }
-        val accepted = runCatching { owner.hangup(callId) }.getOrDefault(false)
+        val owedCause = pendingByes.causeOf(callId)
+        val accepted = if (owedCause == DisconnectCause.REJECTED) {
+            runCatching { owner.decline(callId) }.getOrDefault(false)
+        } else {
+            runCatching { owner.hangup(callId) }.getOrDefault(false)
+        }
         if (accepted) {
             pendingByes.confirmDone(callId)
             onSipLog("sip_bye_retry_sent")
@@ -4845,6 +4962,13 @@ class UnifiedCallCoordinator(
             // Refused at expiry: grant bounded extensions, then give up.
             val failures = pendingByes.failureCount(callId)
             if (failures >= 3) {
+                // #1330: release the deferred dialog best-effort before
+                // discharging, so it cannot linger in the stack forever.
+                val ownerG = engine
+                if (ownerG != null && ownerG.hasCall(callId)) {
+                    runCatching { ownerG.hangup(callId) }
+                    onSipLog("sip_bye_retry_expired_giveup_sent")
+                }
                 pendingByes.confirmDone(callId)
                 onSipLog("sip_bye_retry_expired_giveup")
                 continue
@@ -5460,7 +5584,7 @@ class UnifiedCallCoordinator(
         captionFinalizeFutures.remove(callKey)
         // #754: a pending local end may carry its own user-visible reason
         // ("connection lost") when the engine's ended text is generic.
-        val pendingEnd = sipEnds.ended(callKey)
+        val pendingEnd = sipEnds.ended(callKey) ?: offlineEndStash.remove(callKey)
         val cause = pendingEnd?.cause ?: DisconnectCause.REMOTE
         val localReasonText = pendingEnd?.reasonText
         // #532: structured view of the engine's ended-reason text. Both
@@ -5714,6 +5838,9 @@ class UnifiedCallCoordinator(
         val info = _sipActiveCall.value
         if (info == null || info.callId != callKey) {
             clearProvisional(callKey)
+            // #1330: an offline-deferred end finished locally already; the
+            // late engine callback finds no active call - write its row here.
+            writeOfflineEndRow(callKey, pendingEnd)
             // #851 Telemetry 2: an untracked end still spends any trace of this call.
             callLogRepository.clearSipCallTrace(callKey)
             postPendingEmergencyRetry()
