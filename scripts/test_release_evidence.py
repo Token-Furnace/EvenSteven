@@ -8,6 +8,7 @@ Run from repo root:  python3 -m unittest scripts.test_release_evidence -v
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -479,6 +480,50 @@ class ReleaseEvidenceTest(unittest.TestCase):
         )
         fake.chmod(0o755)
         return fake
+
+    def test_aab_upload_signer_is_recorded(self):
+        keytool = shutil.which("keytool")
+        jarsigner = shutil.which("jarsigner")
+        self.assertTrue(keytool and jarsigner, "JDK keytool/jarsigner required")
+        store = self.root / "upload.p12"
+        password = "throwaway-password"
+        made = subprocess.run(
+            [keytool, "-genkeypair", "-alias", "upload", "-keyalg", "EC",
+             "-validity", "2", "-dname", "CN=Throwaway", "-storetype", "PKCS12",
+             "-keystore", str(store), "-storepass", password, "-keypass", password],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
+        listed = subprocess.run(
+            [keytool, "-list", "-v", "-alias", "upload", "-keystore", str(store),
+             "-storepass", password], capture_output=True, text=True,
+        )
+        self.assertEqual(listed.returncode, 0, listed.stdout + listed.stderr)
+        import re
+        fingerprint = re.search(r"SHA256:\s*((?:[0-9A-Fa-f]{2}:?)+)",
+                                listed.stdout + listed.stderr).group(1)
+        signed = subprocess.run(
+            [jarsigner, "-keystore", str(store), "-storepass", password,
+             "-keypass", password, str(self.aab), "upload"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(signed.returncode, 0, signed.stdout + signed.stderr)
+        pin = re.sub(r"[^0-9a-fA-F]", "", fingerprint).lower()
+        manifest = self.generate(env_extra={"EVIDENCE_UPLOAD_CERT_SHA256": fingerprint})
+        signer = next(a["signer"] for a in manifest["artifacts"]
+                      if a["name"] == self.aab.name)
+        self.assertEqual(signer["kind"], "upload")
+        self.assertEqual(signer["upload_cert_sha256"], pin)
+        self.assertIsNone(signer["app_signing_cert_sha256"])
+
+        wrong = "00" * 32
+        self.generate(env_extra={"EVIDENCE_UPLOAD_CERT_SHA256": fingerprint})
+        result = self.run_cli("verify", self.manifest_file, "--dist", self.dist,
+                              "--test-results", self.results,
+                              env_extra={"EVIDENCE_UPLOAD_CERT_SHA256": wrong})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f"artifacts[{self.aab.name}].signer.upload_cert_sha256: "
+                      f"manifest={pin} expected={wrong}", result.stdout)
 
     def test_signer_classification_test_signed_and_distribution(self):
         fake = self._fake_apksigner()
