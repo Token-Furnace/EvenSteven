@@ -1388,7 +1388,6 @@ object SipCallTransitions {
         if (rtpOnlyInterrupt) noSoundLabel else connectionLostLabel
 
     /**
-<<<<<<< HEAD
      * #1227 F7: may the coordinator hang up immediately on a media-loss end,
      * or must the BYE be deferred? True only when the account presently
      * reports REGISTERED and its last transition INTO REGISTERED is fresh
