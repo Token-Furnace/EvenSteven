@@ -386,6 +386,11 @@
     <string name="msg_status_not_confirmed">Не підтверджено</string>
     <string name="notif_carrier_reply">Відповісти</string>
     <string name="notif_carrier_not_sent">Не надіслано: %1$s</string>
+    <string name="notif_sms_role_lost_title">EvenSteven не є вашим типовим додатком для текстових повідомлень</string>
+    <string name="notif_sms_role_lost">Нові тексти SIM не відображатимуться тут. Щоб вони знову з\'являлися тут, зробіть EvenSteven типовим додатком для текстових повідомлень.</string>
+    <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
+    <string name="notif_sms_not_saved">У вас є нове повідомлення, яке не вдалося зберегти. Прочитати його можна лише тут</string>
+    <string name="notif_sms_receive_failed">У вас є нове повідомлення, яке не вдалося отримати. Причину не вказано</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -1077,4 +1082,11 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
+    <string name="held_text_close">Close</string>
+    <string name="notif_sms_storage_full">У вас є нове повідомлення, яке не вдалося отримати. Сховище телефону заповнене</string>
+    <string name="sim_full_notice">SIM-карта переповнена. Нові повідомлення можуть не зберегтися</string>
+    <string name="notif_android_code">Код Android %1$d</string>
+    <string name="held_error_name">Android не вказав причини</string>
+    <string name="notif_more_info">Докладніше</string>
 </resources>

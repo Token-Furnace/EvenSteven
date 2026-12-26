@@ -47,7 +47,17 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
         }
     }
 
-    data class Receipt(val generation: Long, val receivedAt: Long, val attempted: Boolean, val providerId: Long?)
+    data class Receipt(
+        val generation: Long,
+        val receivedAt: Long,
+        val attempted: Boolean,
+        val providerId: Long?,
+        /** A storage-failure notice (or role-lost suppression) was already recorded for this wire identity. */
+        val alertDecided: Boolean = false,
+    )
+
+    /** One held delivery: attempt begun, no provider row, no storage notice recorded yet. */
+    data class HeldRef(val wireIdentity: String, val generation: Long, val receivedAt: Long)
 
     fun reserve(wireIdentity: String, receivedAt: Long): Receipt = database.transaction {
         // Keep DATE fixed on redelivery. Distinct PDUs decoded in the same
@@ -59,7 +69,7 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
             """.trimIndent(), listOf(wireIdentity, receivedAt)
         )
         val row = database.query(
-            "SELECT generation, received_at, attempted, provider_id FROM sms_delivery_v1 WHERE wire_identity = ?",
+            "SELECT generation, received_at, attempted, provider_id, alert_decided FROM sms_delivery_v1 WHERE wire_identity = ?",
             listOf(wireIdentity)
         ).single()
         val receipt = Receipt(
@@ -67,6 +77,7 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
             (row.getValue("received_at") as Number).toLong(),
             (row.getValue("attempted") as Number).toInt() == 1,
             (row["provider_id"] as? Number)?.toLong(),
+            (row["alert_decided"] as? Number)?.toInt() == 1,
         )
         if (receipt.providerId != null) {
             FlightSmsRxRecorder.emit(
@@ -105,6 +116,24 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
             listOf(wireIdentity))
     }
 
+    /** Record that a storage-failure notice was posted for this wire identity. */
+    fun markAlertAnnounced(wireIdentity: String) = database.transaction {
+        database.execute("UPDATE sms_delivery_v1 SET alert_decided = 1 WHERE wire_identity = ?",
+            listOf(wireIdentity))
+    }
+
+    /** Held deliveries never yet announced: attempted, no provider row, no alert decided. */
+    fun unacknowledgedHeld(): List<HeldRef> = database.query(
+        "SELECT wire_identity, generation, received_at FROM sms_delivery_v1 " +
+            "WHERE attempted = 1 AND provider_id IS NULL AND alert_decided = 0"
+    ).map { row ->
+        HeldRef(
+            wireIdentity = row.getValue("wire_identity") as String,
+            generation = (row.getValue("generation") as Number).toLong(),
+            receivedAt = (row.getValue("received_at") as Number).toLong(),
+        )
+    }
+
     /** Commit the ACK and consume the alert decision before external posting. */
     fun acknowledge(wireIdentity: String, providerId: Long): Acknowledgment = database.transaction {
         require(providerId > 0)
@@ -127,6 +156,9 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
 
 }
 
+/** Reason: EvenSteven itself could not save the text, so no copy exists. */
+internal const val STORE_SAVE_FAILED = "store_save_failed"
+
 internal class DurableSmsDelivery(
     private val store: SmsStore,
     private val journal: SqliteDeliveryJournal,
@@ -136,6 +168,8 @@ internal class DurableSmsDelivery(
     // alertMode precedes postSavedAlert so trailing-lambda call sites keep
     // binding the lambda to postSavedAlert.
     private val alertMode: InboundAlertMode = InboundAlertMode.ALL,
+    // Alerts the user when a received text could not be stored (AUDIT Q9).
+    private val postStorageFailureAlert: (String) -> AlertOutcome = { AlertOutcome.Suppressed("not_configured") },
     private val postSavedAlert: (String) -> AlertOutcome,
 ) {
     fun deliver(complete: IntakeOutcome.Complete): DurableDeliveryResult {
@@ -157,6 +191,8 @@ internal class DurableSmsDelivery(
                     "total_ms_since_deliver_intent" to FlightSmsRxRecorder.totalMsSinceDeliver(),
                 ),
             )
+            // No copy exists anywhere yet: the notice must carry the text itself.
+            alertStorageFailure(STORE_SAVE_FAILED)
             return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
         }
         val identity = complete.wireIdentity.takeIf { !it.isNullOrEmpty() } ?: run {
@@ -168,6 +204,8 @@ internal class DurableSmsDelivery(
                     "total_ms_since_deliver_intent" to FlightSmsRxRecorder.totalMsSinceDeliver(),
                 ),
             )
+            // No copy exists anywhere yet: the notice must carry the text itself.
+            alertStorageFailure(STORE_SAVE_FAILED)
             return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
         }
         val assembled = complete.message
@@ -177,6 +215,8 @@ internal class DurableSmsDelivery(
             // Fail-closed seam guard (spec B.5 row 298): a throwing journal must never escape
             // deliver() without a terminal; no store has happened yet, so refuse uncertain.
             deliveryFailed("journal.reserve", e)
+            // No copy exists anywhere yet: the notice must carry the text itself.
+            alertStorageFailure(STORE_SAVE_FAILED, identity)
             return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
         }
         if (receipt.providerId != null) {
@@ -201,6 +241,8 @@ internal class DurableSmsDelivery(
             // Fail-closed seam guard (spec B.5 row 298): a throwing store must never escape
             // deliver() without a terminal; refuse uncertain, no provider write follows.
             deliveryFailed("store.saveAssembled", e)
+            // A text that cannot be stored must alert the user (AUDIT Q9).
+            alertStorageFailure(STORE_SAVE_FAILED, identity)
             return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
         }
         FlightSmsRxRecorder.emit(
@@ -216,6 +258,8 @@ internal class DurableSmsDelivery(
             ),
         )
 
+        var providerRowExists = false
+        var insertFailureReason: String? = null
         val verifiedId = try {
             val preFindGate = roleGateNow()
             if (preFindGate.check != GateCheck.HELD) {
@@ -229,6 +273,9 @@ internal class DurableSmsDelivery(
                 // Fail-closed seam guard (spec B.5 row 298): a throwing gateway must never
                 // escape deliver() without a terminal.
                 deliveryFailed("gateway.findProviderId", e)
+                // The app's own store already has the text (saved above), so the
+                // provider-failure notice ("has kept it") is true here.
+                alertStorageFailure("find_provider_failed", identity)
                 return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
             }
             when {
@@ -237,6 +284,7 @@ internal class DurableSmsDelivery(
                 // On the initial attempt, an existing row is not ours to adopt.
                 existing != null -> {
                     FlightSmsRxRecorder.emit(SmsRxCode.EXIT_PROVIDER_ROW_EXISTS, f = mapOf("provider_row_id" to existing))
+                    providerRowExists = true
                     null
                 }
                 else -> {
@@ -251,6 +299,7 @@ internal class DurableSmsDelivery(
                         // Fail-closed seam guard (spec B.5 row 298): a throwing journal must
                         // never escape deliver() without a terminal.
                         deliveryFailed("journal.beginAttempt", e)
+                        alertStorageFailure("begin_attempt_failed", identity)
                         return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
                     }
                     if (!began) {
@@ -269,16 +318,19 @@ internal class DurableSmsDelivery(
                             // never escape deliver() without a terminal; the attempt was begun, so
                             // refuse uncertain instead of a silent provider write.
                             deliveryFailed("gateway.insert", e)
+                            alertStorageFailure("provider_insert_exception", identity)
                             return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
                         }
                         when (inserted) {
                             is ProviderInsert.Inserted -> inserted.providerId
                             is ProviderInsert.Duplicate -> {
                                 FlightSmsRxRecorder.emit(SmsRxCode.EXIT_PROVIDER_ROW_EXISTS, f = mapOf("reason" to "duplicate"))
+                                providerRowExists = true
                                 null
                             }
                             is ProviderInsert.Failed -> {
                                 FlightSmsRxRecorder.emit(SmsRxCode.EXIT_PROVIDER_INSERT_FAILED, f = mapOf("reason" to inserted.reason))
+                                insertFailureReason = inserted.reason.takeIf { it.isNotBlank() }
                                 null
                             }
                         }
@@ -303,7 +355,7 @@ internal class DurableSmsDelivery(
             // Every early return gets its own terminal code (spec B.5). Paths that
             // already emitted a terminal get none extra: emit() suppresses a second
             // terminal on this delivery.
-            val reason = when {
+            val reason = insertFailureReason ?: when {
                 receipt.attempted && verifiedId == null -> "attempted_find_null"
                 verifiedId != null && verifiedId <= 0 -> "inserted_id_invalid"
                 else -> "no_provider_row"
@@ -317,6 +369,16 @@ internal class DurableSmsDelivery(
                     "total_ms_since_deliver_intent" to FlightSmsRxRecorder.totalMsSinceDeliver(),
                 ),
             )
+            // A text that cannot be stored must alert the user, not only log
+            // (AUDIT Q9 / DurableSmsDelivery). The message is in the app's own
+            // store; this tells the user the system inbox did not take it.
+            // A provider row that already exists (duplicate) is the exception:
+            // the text is already in the shared list, so it stays quiet, like
+            // main's refused-text policy for duplicates (#1141). Quiet on
+            // redelivery only when the journal proves a notice was posted
+            // (receipt.alertDecided) — never merely because an attempt began:
+            // a process killed before posting must tell the user on redelivery.
+            if (!providerRowExists && !receipt.alertDecided) alertStorageFailure(reason, identity)
             return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
         }
         FlightSmsRxRecorder.emit(
@@ -412,6 +474,41 @@ internal class DurableSmsDelivery(
             ),
         )
         return DurableDeliveryResult(DeliveryStatus.STORED, alerted)
+    }
+
+    /**
+     * One storage-failure notice attempt (AUDIT Q9): the user is told, and a
+     * failing notice itself never escapes or changes the delivery outcome —
+     * the [reason] decides the wording at the Android glue: [STORE_SAVE_FAILED]
+     * (no copy anywhere, notice carries the text) vs any other reason (the
+     * app's own store already saved the text above, so "has kept it" is true).
+     * Callers must only pass a non-[STORE_SAVE_FAILED] reason after
+     * `store.saveAssembled` succeeded.
+     */
+    private fun alertStorageFailure(reason: String, wireIdentity: String? = null) {
+        // Always logged (category only, no payload): the reason must survive
+        // even with flight recording off, so a beta tester can report it.
+        log.logSafely("STORAGE_FAILURE category=${reason.substringBefore(':').substringBefore(' ') }")
+        val outcome = runCatching { postStorageFailureAlert(reason) }
+            .getOrElse { AlertOutcome.Suppressed("alert_post_failed") }
+        when (outcome) {
+            AlertOutcome.Posted -> {
+                // Prove the user was told, so a redelivery stays quiet only
+                // when a notice actually posted — never on assumption.
+                if (wireIdentity != null) {
+                    runCatching { journal.markAlertAnnounced(wireIdentity) }
+                        .onFailure { logDeliveryFailure("journal.markAlertAnnounced", it) }
+                }
+                FlightSmsRxRecorder.emit(
+                    SmsRxCode.ALERT_POSTED,
+                    f = mapOf("storage_alert" to true, "reason" to reason),
+                )
+            }
+            is AlertOutcome.Suppressed -> FlightSmsRxRecorder.emit(
+                SmsRxCode.ALERT_SUPPRESSED,
+                f = mapOf("storage_alert" to true, "reason" to reason),
+            )
+        }
     }
 
     /** A text that could not be stored is never silent: category and error class, no payload. */

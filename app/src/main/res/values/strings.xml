@@ -398,6 +398,13 @@
     <string name="msg_status_not_confirmed">Not confirmed</string>
     <string name="notif_carrier_reply">Reply</string>
     <string name="notif_carrier_not_sent">Not sent: %1$s</string>
+    <string name="notif_sms_role_lost_title">EvenSteven is not your default texting app</string>
+    <string name="notif_sms_role_lost">New SIM texts will not show here. To get them here again, make EvenSteven the default texting app.</string>
+    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
+    <string name="held_text_close">Close</string>
+    <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
+    <string name="notif_sms_not_saved">This text could not be saved. It is only in this notice. Free some storage. The text:</string>
+    <string name="notif_sms_receive_failed">The phone could not receive a text. Its storage or SIM card may be full. Free some space and ask the sender to send it again.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -1074,4 +1081,9 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <string name="notif_sms_storage_full">You have a new message that could not be received. Phone storage is full</string>
+    <string name="sim_full_notice">SIM card is full. New messages may not be saved</string>
+    <string name="notif_android_code">Android code %1$d</string>
+    <string name="held_error_name">Android gave no reason</string>
+    <string name="notif_more_info">More info</string>
 </resources>

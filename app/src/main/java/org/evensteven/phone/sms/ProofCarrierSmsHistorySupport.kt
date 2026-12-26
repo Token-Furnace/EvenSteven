@@ -1,8 +1,12 @@
 package org.evensteven.phone.sms
 
+import android.content.BroadcastReceiver
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.provider.Telephony
+import androidx.core.content.ContextCompat
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
@@ -409,26 +413,53 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // Registration starts a fresh observation window: drop any cache
         // left stale while no observer was registered (dispose window).
         cache = null; blockedCache = null
+        // App-start duty: re-notice held texts never yet announced (their
+        // kept copies are invisible in history). Background, like the
+        // pending-download retry in loadHistory.
+        Thread {
+            runCatching {
+                org.evensteven.phone.sms.eligibility.surfaceHeldQueue(context.applicationContext)
+            }
+            runCatching {
+                org.evensteven.phone.sms.eligibility.notifyHeldTexts(context.applicationContext)
+            }
+        }.start()
+        val state = ProofObservingState(context, onChange)
         val observer = object : android.database.ContentObserver(
             android.os.Handler(android.os.Looper.getMainLooper()),
         ) {
             override fun onChange(selfChange: Boolean) {
                 cache = null; blockedCache = null
+                if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) {
+                    state.detachObserver(this)
+                    state.armRegainWatcher { state.registerObservers(this) }
+                    return
+                }
                 onChange()
             }
         }
-        context.contentResolver.registerContentObserver(
-            Telephony.Sms.CONTENT_URI, true, observer,
-        )
-        context.contentResolver.registerContentObserver(
-            Telephony.Mms.CONTENT_URI, true, observer,
-        )
-        context.contentResolver.registerContentObserver(android.net.Uri.parse("content://mms-sms/"), true, observer)
-        return AutoCloseable {
-            runCatching {
-                context.contentResolver.unregisterContentObserver(observer)
-            }
+        // Provider observers are role-gated (AUDIT Q7): do not watch the SMS/MMS
+        // provider when we are not the default SMS app. Instead of a dead
+        // no-op, watch for the role returning and register then, so texts
+        // arriving after a regain are seen without an activity restart.
+        // Main's three URIs (Sms, Mms, mms-sms) are kept, all gated together.
+        fun registerAll() {
+            context.contentResolver.registerContentObserver(
+                Telephony.Sms.CONTENT_URI, true, observer,
+            )
+            context.contentResolver.registerContentObserver(
+                Telephony.Mms.CONTENT_URI, true, observer,
+            )
+            context.contentResolver.registerContentObserver(android.net.Uri.parse("content://mms-sms/"), true, observer)
+            state.markRegistered()
         }
+        val heldAtStart = runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }.getOrDefault(false)
+        if (heldAtStart) {
+            registerAll()
+        } else {
+            state.armRegainWatcher { registerAll() }
+        }
+        return AutoCloseable { state.close(observer) }
     }
 
     // ------------------------------------------------------------------

@@ -376,6 +376,11 @@
     <string name="msg_status_not_confirmed">جەزملەشتۈرۈلمىدى</string>
     <string name="notif_carrier_reply">جاۋاب</string>
     <string name="notif_carrier_not_sent">ئەۋەتىلمىدى: %1$s</string>
+    <string name="notif_sms_role_lost_title">EvenSteven سىزنىڭ ئۆزلۈكىدىكى تېكىست يوللاش ئەپىڭىز ئەمەس</string>
+    <string name="notif_sms_role_lost">يېڭى SIM تېكىستلەر بۇ يەردە كۆرۈنمەيدۇ. ئۇلارنى يەنە بۇ يەردە كۆرۈش ئۈچۈن EvenSteven نى ئۆزلۈكىدىكى تېكىست يوللاش ئەپى قىلىڭ.</string>
+    <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
+    <string name="notif_sms_not_saved">سىزگە ساقلىغىلى بولمايدىغان يېڭى ئۇچۇر كەلدى. ئۇنى پەقەت بۇ يەردە ئوقۇيالايسىز</string>
+    <string name="notif_sms_receive_failed">سىزگە قوبۇل قىلغىلى بولمايدىغان يېڭى ئۇچۇر كەلدى. سەۋەب كۆرسىتىلمىدى</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -1053,4 +1058,11 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
+    <string name="held_text_close">Close</string>
+    <string name="notif_sms_storage_full">سىزگە قوبۇل قىلغىلى بولمايدىغان يېڭى ئۇچۇر كەلدى. تېلېفوننىڭ ساقلاش بوشلۇقى تولۇپ كەتتى</string>
+    <string name="sim_full_notice">SIM كارتا تولۇپ كەتتى. يېڭى ئۇچۇرلار ساقلىنىشى مۇمكىن ئەمەس</string>
+    <string name="notif_android_code">Android كودى %1$d</string>
+    <string name="held_error_name">Android سەۋەب كۆرسەتمىدى</string>
+    <string name="notif_more_info">تېخىمۇ كۆپ ئۇچۇر</string>
 </resources>

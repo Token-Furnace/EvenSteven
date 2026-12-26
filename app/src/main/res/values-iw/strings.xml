@@ -385,6 +385,11 @@
     <string name="msg_status_not_confirmed">לא אושר</string>
     <string name="notif_carrier_reply">השב</string>
     <string name="notif_carrier_not_sent">לא נשלח: %1$s</string>
+    <string name="notif_sms_role_lost_title">EvenSteven אינה אפליקציית ברירת המחדל שלך להודעות טקסט</string>
+    <string name="notif_sms_role_lost">הודעות SIM חדשות לא יופיעו כאן. כדי שהן יופיעו כאן שוב, הפוך את EvenSteven לאפליקציית ברירת המחדל להודעות טקסט.</string>
+    <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
+    <string name="notif_sms_not_saved">יש לך הודעה חדשה שלא ניתן היה לשמור. אתה יכול לקרוא אותה רק כאן</string>
+    <string name="notif_sms_receive_failed">יש לך הודעה חדשה שלא ניתן היה לקבל. לא ניתנה סיבה</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -1074,4 +1079,11 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
+    <string name="held_text_close">Close</string>
+    <string name="notif_sms_storage_full">יש לך הודעה חדשה שלא ניתן היה לקבל. אחסון הטלפון מלא</string>
+    <string name="sim_full_notice">כרטיס ה-SIM מלא. ייתכן שהודעות חדשות לא יישמרו</string>
+    <string name="notif_android_code">קוד Android %1$d</string>
+    <string name="held_error_name">Android לא נתן סיבה</string>
+    <string name="notif_more_info">מידע נוסף</string>
 </resources>

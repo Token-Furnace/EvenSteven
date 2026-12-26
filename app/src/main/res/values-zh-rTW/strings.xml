@@ -371,6 +371,11 @@
     <string name="msg_status_not_confirmed">未確認</string>
     <string name="notif_carrier_reply">回覆</string>
     <string name="notif_carrier_not_sent">未傳送: %1$s</string>
+    <string name="notif_sms_role_lost_title">EvenSteven 不是您的預設簡訊應用程式</string>
+    <string name="notif_sms_role_lost">新的 SIM 簡訊不會顯示在這裡。要讓它們再次顯示在這裡，請將 EvenSteven 設為預設簡訊應用程式。</string>
+    <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
+    <string name="notif_sms_not_saved">您有一則新簡訊無法儲存。只能在這裡閱讀</string>
+    <string name="notif_sms_receive_failed">您有一則新簡訊無法接收。未給出原因</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -1041,4 +1046,11 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
+    <string name="held_text_close">Close</string>
+    <string name="notif_sms_storage_full">您有一則新簡訊無法接收。手機儲存已滿</string>
+    <string name="sim_full_notice">SIM 卡已滿。新簡訊可能無法儲存</string>
+    <string name="notif_android_code">Android 代碼 %1$d</string>
+    <string name="held_error_name">Android 沒有給出原因</string>
+    <string name="notif_more_info">更多資訊</string>
 </resources>
