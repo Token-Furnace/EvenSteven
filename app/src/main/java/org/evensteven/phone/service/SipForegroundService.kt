@@ -622,11 +622,15 @@ class SipForegroundService : Service() {
                 .setContentText(
                     withScreeningNotice(
                         warning,
-                        context.getString(
-                            R.string.incoming_call_sip_line_number,
-                            call.lineLabel,
-                            call.remoteNumber
-                        )
+                        if (call.remoteNumber.isNotBlank()) {
+                            context.getString(
+                                R.string.incoming_call_sip_line_number,
+                                call.lineLabel,
+                                call.remoteNumber
+                            )
+                        } else {
+                            context.getString(R.string.incoming_call_sip_line, call.lineLabel)
+                        }
                     )
                 )
                 .setStyle(Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent))

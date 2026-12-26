@@ -2062,7 +2062,8 @@ private fun EvenStevenMainScreen(
 
     if (shellPlan.showLinePicker) pendingLinePick?.let { pick ->
         LinePickerDialog(
-            targetDisplay = pick.displayName.ifBlank { pick.number },
+            targetDisplay = pick.displayName.ifBlank { pick.number }
+                .ifBlank { stringResource(R.string.history_unknown) },
             lines = availableLines,
             filterKind = pick.filterKind ?: if (SipTarget.looksLikeSipTarget(pick.number)) LineTransportKind.SIP else null,
             onSelectLine = { chosenLine ->

@@ -5253,7 +5253,8 @@ class UnifiedCallCoordinator(
             onSipLog("Incoming SIP refused: line requires encryption, caller offered none")
             _lastCallError.value = StrictErrorState(
                 message = appContext.getString(
-                    R.string.sip_incoming_unencrypted_refused, name.ifBlank { number }
+                    R.string.sip_incoming_unencrypted_refused,
+                    name.ifBlank { number }.ifBlank { appContext.getString(R.string.history_unknown) }
                 )
             )
         } else {
