@@ -1943,6 +1943,51 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun endedCallKeysBoundEvictsOldestKeepsNewest() {
+        val keys = mutableListOf<String>()
+        repeat(66) { i ->
+            val key = startCall()
+            keys += key
+            // #58: end through the port so the engine records the tombstone.
+            port.emitCallEnded(key, port.epochOf(key), "normal")
+            // The fake port reuses its default native handle; advance it so
+            // each incarnation is a fresh native id (never a live one).
+            port.nextCallId = "call-${i + 2}"
+        }
+        // Cap 64: the two oldest tombstones were evicted, the rest (and the
+        // newest) are still recognized as ended.
+        listener.logs.clear()
+        assertFalse(engine.sendDtmf(keys.first(), '7'))
+        assertEquals("DTMF refused: unknown call", listener.logs.last())
+        assertFalse(engine.sendDtmf(keys[1], '7'))
+        assertEquals("DTMF refused: unknown call", listener.logs.last())
+        listener.logs.clear()
+        assertFalse(engine.sendDtmf(keys[2], '7'))
+        assertEquals("DTMF refused: call ended", listener.logs.last())
+        listener.logs.clear()
+        assertFalse(engine.sendDtmf(keys.last(), '7'))
+        assertEquals("DTMF refused: call ended", listener.logs.last())
+        // The bound does not break new calls: a fresh call starts and DTMF works.
+        val fresh = startCall()
+        assertTrue(engine.hasCall(fresh))
+        port.nextCallId = "call-999"
+        assertTrue(engine.sendDtmf(fresh, '9'))
+        assertEquals(listOf(fresh to '9'), port.dtmf.takeLast(1))
+    }
+
+    @Test
+    fun reusedLiveNativeIdIsRefused() {
+        // A new call must never inherit a native id that is still live; the
+        // fake port reusing "call-1" while the first call is live must be
+        // refused fail-closed rather than silently rebound.
+        val first = startCall()
+        port.nextCallId = "call-1"
+        assertNull(engine.makeCall("acc-1", "sip:carol@example.com"))
+        assertTrue(listener.logs.any { it.contains("call id reused while live") })
+        assertTrue(engine.hasCall(first))
+    }
+
+    @Test
     fun restoredPreferencesCannotDisableMandatoryFallbackCodecs() {
         val saved = listOf(
             AudioCodecPreference("PCMU/8000/1", false),

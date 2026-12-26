@@ -182,6 +182,9 @@ class BaresipSipEngine(
         /** #55 follow-up: cap on remembered seen native ids (checker note on #581: same unbounded-growth class; ids are minted unique per call). */
         const val SEEN_NATIVE_ID_CAP = 256
 
+        /** #58: cap on remembered ended call keys (FIFO tombstone). */
+        const val ENDED_CALL_KEYS_CAP = 64
+
         /** #50: a mandatory connect held pending encryption times out after this grace. */
         const val ENCRYPTION_PENDING_TIMEOUT_MS = 3_000L
 
@@ -261,7 +264,16 @@ class BaresipSipEngine(
     private val calls = LinkedHashMap<String, CallEntry>()
     // #58: keys of genuinely ended calls, so sendDtmf can refuse as "call ended"
     // (not "unknown call") after the entry has been removed from calls.
-    private val endedCallKeys = mutableSetOf<String>()
+    private val endedCallKeys = LinkedHashSet<String>()
+
+    /** #58: record an ended key and evict the oldest once the tombstone is full. */
+    private fun noteEndedCallKey(key: String) {
+        endedCallKeys += key
+        while (endedCallKeys.size > ENDED_CALL_KEYS_CAP) {
+            endedCallKeys.remove(endedCallKeys.first())
+        }
+    }
+
     private val nativeBindings = LinkedHashMap<String, CallBinding>()
     // #834 captions: PCM tap consumers by logical call key (engine thread
     // only). A tap starts when the sink attaches to a live call and stops
@@ -411,6 +423,7 @@ class BaresipSipEngine(
             entry.key !in calls && entry.nativeId !in nativeBindings
         ) {
             endedNativeIds -= pair
+            endedCallKeys -= entry.key
             bind(entry.nativeId, entry.key, entry.epoch)
             calls[entry.key] = entry
             entry.terminating = false
@@ -422,6 +435,7 @@ class BaresipSipEngine(
         }
         // The old incarnation is gone (port accepted, or ended synchronously
         // despite a refusal): deliver the deferred incoming as a fresh one.
+        noteEndedCallKey(entry.key)
         deliverDeferredIncoming(entry.nativeId)
         return TeardownOutcome(portOk = portOk, syncEndReason = syncEndReason, restored = false)
     }
@@ -851,6 +865,7 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: SOCKS+TURN media relay lost; terminating call (no fallback)")
             val removed = calls.remove(entry.key)
             if (removed != null) {
+                noteEndedCallKey(removed.key)
                 removeBinding(removed)
                 markEnded(removed.nativeId, removed.epoch)
             }
@@ -974,6 +989,7 @@ class BaresipSipEngine(
             // A synchronous CallEnded still needs the entry to notify the listener.
             release("hangup") { port.hangup(entry.nativeId, entry.epoch) is BaresipNativePort.Result.Ok }
             if (calls.remove(key) != null) {
+                noteEndedCallKey(key)
                 removeBinding(entry)
                 markEnded(entry.nativeId, entry.epoch)
             }
@@ -1475,6 +1491,7 @@ class BaresipSipEngine(
                     false
                 } else {
                     if (calls.remove(key) != null) {
+                        noteEndedCallKey(key)
                         removeBinding(entry)
                         markEnded(entry.nativeId, entry.epoch)
                     }
@@ -1946,7 +1963,7 @@ class BaresipSipEngine(
                 val entry = translatedLiveEntry(event.callId, event.epoch)
                 if (entry != null) {
                     entry.ended = true
-                    endedCallKeys += entry.key
+                    noteEndedCallKey(entry.key)
                     calls.remove(entry.key)
                     removeBinding(entry)
                     markEnded(entry.nativeId, entry.epoch)
@@ -2096,7 +2113,7 @@ class BaresipSipEngine(
         val removed = calls.remove(entry.key)
         if (removed != null) {
             removed.ended = true
-            endedCallKeys += removed.key
+            noteEndedCallKey(removed.key)
             removeBinding(removed)
             markEnded(removed.nativeId, removed.epoch)
         }
