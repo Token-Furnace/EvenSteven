@@ -379,6 +379,11 @@
     <string name="msg_status_not_confirmed">تأییدنشده</string>
     <string name="notif_carrier_reply">پاسخ</string>
     <string name="notif_carrier_not_sent">ارسال نشد: %1$s</string>
+    <string name="notif_sms_role_lost_title">EvenSteven برنامه پیام‌رسانی پیش‌فرض شما نیست</string>
+    <string name="notif_sms_role_lost">پیام‌های جدید SIM در اینجا نشان داده نمی‌شوند. برای اینکه دوباره در اینجا نشان داده شوند، EvenSteven را به‌عنوان برنامه پیام‌رسانی پیش‌فرض تنظیم کنید.</string>
+    <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
+    <string name="notif_sms_not_saved">شما پیام جدیدی دارید که ذخیره نشد. فقط می‌توانید آن را اینجا بخوانید.</string>
+    <string name="notif_sms_receive_failed">شما پیام جدیدی دارید که دریافت نشد. دلیلی اعلام نشده است.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -1059,6 +1064,14 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
+    <string name="held_text_close">Close</string>
+    <string name="notif_sms_storage_full">شما پیام جدیدی دارید که دریافت نشد. حافظه گوشی پر است.</string>
+    <string name="sim_full_notice">کارت SIM پر است. ممکن است پیام‌های جدید ذخیره نشوند.</string>
+    <string name="notif_android_code">کد Android %1$d</string>
+    <string name="held_error_name">Android هیچ دلیلی اعلام نکرد.</string>
+    <string name="notif_more_info">اطلاعات بیشتر</string>
+    <string name="messages_mms_picture_too_large">تصویر برای سیم‌کارت خیلی بزرگ است؛ چیزی ارسال نشد.</string>
     <!-- #1382 Contacts & recents -->
     <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
     <string name="settings_contact_list_title">Contact list</string>
