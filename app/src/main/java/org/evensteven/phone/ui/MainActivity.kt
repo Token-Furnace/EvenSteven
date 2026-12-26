@@ -188,6 +188,7 @@ import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.telecom.decideScreeningRoleAction
 import org.evensteven.phone.ui.components.CallFailureDialog
+import org.evensteven.phone.ui.components.HeldTextDialog
 import org.evensteven.phone.calls.FailureBlame
 import org.evensteven.phone.calls.FailureVerdict
 import org.evensteven.phone.calls.RetryAdvice
@@ -230,6 +231,9 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
 
     private val intentEvents = MutableStateFlow<IncomingIntentEvent?>(null)
+    private val showHeldTextDialog = MutableStateFlow(false)
+    private val heldTextRow = MutableStateFlow<HeldTextRow?>(null)
+    private val showReportProblemHeld = MutableStateFlow(false)
     private val shareRequest = MutableStateFlow<ShareRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -250,6 +254,16 @@ class MainActivity : ComponentActivity() {
                     EvenStevenMainScreen(
                         incomingEvent = pendingEvent,
                         sharePending = shareRequest.collectAsState().value,
+                        heldRow = heldTextRow.collectAsState().value,
+                        heldDismiss = {
+                            val id = heldTextRow.value?.id ?: -1L
+                            heldTextRow.value = null
+                            showHeldTextDialog.value = false
+                            if (id >= 0) org.evensteven.phone.sms.eligibility.removeHeldTextRow(this@MainActivity, id)
+                        },
+                        onReportHeld = { showReportProblemHeld.value = true },
+                        showReportHeld = showReportProblemHeld.collectAsState().value,
+                        onCloseReportHeld = { showReportProblemHeld.value = false },
                         onConsumeIncomingEvent = { intentEvents.value = null },
                         onShareConsumed = {
                             shareRequest.value?.deliveryId?.let { shareRememberConsumed(it) }
@@ -361,12 +375,26 @@ class MainActivity : ComponentActivity() {
             decodeTel = { Uri.decode(it) }
         )
         MainIntentRouter.toEvent(route)?.let { intentEvents.value = it }
+        // Held-text dialog request from the storage-failure heads-up (PR #1098).
+        // The dialog data rides the intent extras from the flavor notification;
+        // the shared build never reads the proof database here.
+        if (intent?.getBooleanExtra(EXTRA_OPEN_HELD_TEXT, false) == true) {
+            showHeldTextDialog.value = true
+            heldTextRow.value = HeldTextRow(
+                sender = intent.getStringExtra(HeldTextRow.EXTRA_SENDER).orEmpty(),
+                body = intent.getStringExtra(HeldTextRow.EXTRA_BODY).orEmpty(),
+                reason = intent.getStringExtra(HeldTextRow.EXTRA_REASON).orEmpty(),
+                trace = intent.getStringExtra(HeldTextRow.EXTRA_TRACE).orEmpty(),
+                id = intent.getLongExtra(HeldTextRow.EXTRA_ROW_ID, -1L),
+            )
+        }
     }
 
     companion object {
         const val EXTRA_INITIAL_NUMBER = "extra_initial_number"
         const val EXTRA_OPEN_LINE_PICKER = "extra_open_line_picker"
         const val EXTRA_OPEN_MESSAGE_THREAD = "extra_open_message_thread"
+        const val EXTRA_OPEN_HELD_TEXT = "extra_open_held_text"
         /** #1152 share entry: the shared stream uri (string) and its caption words, set by ComposeEligibilityActivity. */
         const val EXTRA_SHARE_STREAM = "evensteven_share_stream"
         const val EXTRA_SHARE_CAPTION = "evensteven_share_caption"
@@ -404,6 +432,11 @@ private const val TAG_MAIN_DISMISS_DEFAULT_BANNER = "main_dismiss_default_banner
 private fun EvenStevenMainScreen(
     incomingEvent: IncomingIntentEvent?,
     sharePending: ShareRequest? = null,
+    heldRow: HeldTextRow? = null,
+    heldDismiss: () -> Unit = {},
+    onReportHeld: () -> Unit = {},
+    showReportHeld: Boolean = false,
+    onCloseReportHeld: () -> Unit = {},
     onConsumeIncomingEvent: () -> Unit,
     onShareConsumed: () -> Unit = {}
 ) {
@@ -2429,6 +2462,23 @@ private fun EvenStevenMainScreen(
                     Text(stringResource(R.string.close))
                 }
             }
+        )
+    }
+
+    heldRow?.let { held ->
+        HeldTextDialog(
+            sender = held.sender,
+            body = held.body,
+            reason = held.reason,
+            trace = held.trace,
+            onReport = onReportHeld,
+            onDismiss = heldDismiss,
+        )
+    }
+    if (showReportHeld) {
+        ReportProblemDialog(
+            startWithReview = false,
+            onDismiss = { onCloseReportHeld() },
         )
     }
 
