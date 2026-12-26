@@ -411,7 +411,7 @@ private fun RecentRowItem(
                         textDirection = if (isNumericTitle) TextDirection.Ltr else TextDirection.Content
                     ),
                     fontWeight = FontWeight.Medium,
-                    color = if (rec.direction == CallDirection.MISSED || rec.direction == CallDirection.FAILED) {
+                    color = if (recentCallIsMissed(rec) || rec.direction == CallDirection.FAILED) {
                         MaterialTheme.colorScheme.error
                     } else {
                         MaterialTheme.colorScheme.onSurface

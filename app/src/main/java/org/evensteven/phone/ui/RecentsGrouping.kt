@@ -55,6 +55,10 @@ private fun canGroup(
 ): Boolean {
     if (a.transportType != b.transportType) return false
     if (a.lineId != b.lineId) return false
+    // Equal ids here means both null (legacy rows) or the same set id;
+    // when both are null never merge across different line labels, so
+    // distinct accounts/SIMs with blank ids stay separate.
+    if (a.lineId == null && a.lineLabel != b.lineLabel) return false
     if (localDay(a.timestampMs, zoneId) != localDay(b.timestampMs, zoneId)) return false
     if (recentCallIsMissed(a) != recentCallIsMissed(b)) return false
     if (!sameIdentity(a, b)) return false
@@ -77,8 +81,8 @@ private fun sameIdentity(a: UnifiedCallRecord, b: UnifiedCallRecord): Boolean {
 private fun isContactNameMatch(a: UnifiedCallRecord, b: UnifiedCallRecord): Boolean =
     a.nameSource == CallerNameSource.CONTACT &&
         b.nameSource == CallerNameSource.CONTACT &&
-        a.remoteName.isNotBlank() &&
-        a.remoteName == b.remoteName
+        a.remoteName.trim().isNotBlank() &&
+        a.remoteName.trim() == b.remoteName.trim()
 
 private fun isSentinelNumber(number: String): Boolean =
     SystemCallLogMapper.isHiddenNumber(number)

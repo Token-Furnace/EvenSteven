@@ -29,12 +29,13 @@ class RecentsGroupingTest {
         outcome: CallOutcome = CallOutcome.ANSWERED,
         transport: CallTransportType = CallTransportType.CELLULAR,
         lineId: CallLineId? = null,
+        lineLabel: String = "SIM 1",
         timestampMs: Long = 1_700_000_000_000L
     ) = UnifiedCallRecord(
         uniqueKey = key,
         transportType = transport,
         lineId = lineId,
-        lineLabel = "SIM 1",
+        lineLabel = lineLabel,
         remoteNumber = number,
         remoteName = name,
         nameSource = nameSource,
@@ -188,5 +189,45 @@ class RecentsGroupingTest {
         assertTrue(recentCallIsMissed(byDirection))
         assertTrue(recentCallIsMissed(byOutcome))
         assertFalse(recentCallIsMissed(answered))
+    }
+
+    @Test
+    fun nullLineIdSameLabelSameNumberSameDayGroups() {
+        val newest = record("a", timestampMs = 1_700_000_200_000L)
+        val oldest = record("b", timestampMs = 1_700_000_100_000L)
+        val groups = groupConsecutiveRecents(listOf(newest, oldest), enabled = true, zoneId = zoneUtc)
+
+        assertEquals(1, groups.size)
+        assertEquals(2, groups.single().count)
+        assertEquals("a", groups.single().head.uniqueKey)
+        assertEquals(listOf("a", "b"), groups.single().allKeys)
+    }
+
+    @Test
+    fun nullLineIdDifferentLabelSameNumberSameDayNotGrouped() {
+        val simOne = record("a", number = "+15550100", lineLabel = "SIM 1", timestampMs = 1_700_000_200_000L)
+        val simTwo = record("b", number = "+15550100", lineLabel = "SIM 2", timestampMs = 1_700_000_100_000L)
+        val groups = groupConsecutiveRecents(listOf(simOne, simTwo), enabled = true, zoneId = zoneUtc)
+
+        assertEquals(2, groups.size)
+        assertEquals(listOf("a", "b"), groups.map { it.head.uniqueKey })
+        assertTrue(groups.all { it.count == 1 })
+    }
+
+    @Test
+    fun contactNamesDifferingOnlyBySpacesGroupViaTrimmedMatch() {
+        val a = record(
+            "a", number = "+15550100111", name = "Alice", nameSource = CallerNameSource.CONTACT,
+            timestampMs = 1_700_000_200_000L
+        )
+        val b = record(
+            "b", number = "+15550100222", name = " Alice ", nameSource = CallerNameSource.CONTACT,
+            timestampMs = 1_700_000_100_000L
+        )
+        val groups = groupConsecutiveRecents(listOf(a, b), enabled = true, zoneId = zoneUtc)
+
+        assertEquals(1, groups.size)
+        assertEquals(2, groups.single().count)
+        assertEquals("a", groups.single().head.uniqueKey)
     }
 }
