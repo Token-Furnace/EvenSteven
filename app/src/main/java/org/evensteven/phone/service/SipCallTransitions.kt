@@ -1326,6 +1326,54 @@ object SipCallTransitions {
     ): Boolean = info.pinnedAudioOnlyProvider ?: isAudioOnlyProviderDomain(legacyDomain())
 
     /**
+     * #49 fix: the pin fields a #840 slot-loss rebuild carries over from the
+     * INVITE-published snapshot. Extracted as a pure seam (map in, fields
+     * out) so the coordinator's rebuild can be verified host-side without an
+     * Android runtime: it first checks `publishedPins[callKey]` and never
+     * touches the live account repository.
+     */
+    data class RebuiltSipPins(
+        val lineLabel: String,
+        val videoEnabled: Boolean,
+        val pinnedAudioOnlyProvider: Boolean,
+        val mediaEncryption: SipMediaEncryption,
+        val signalingEncrypted: Boolean,
+    )
+
+    /**
+     * #49 fix: pins win when the INVITE record exists. A legacy record whose
+     * `pinnedAudioOnlyProvider` is null also fails closed to true (video
+     * denied) instead of re-reading the repository domain. With no record at
+     * all, fail closed to the most restrictive values: the tracked
+     * connection's account id as label, video off, audio-only provider true,
+     * no encryption claimed.
+     */
+    fun rebuiltSipPins(
+        publishedPins: Map<String, UnifiedCallInfo>,
+        callKey: String,
+        fallbackLabel: String
+    ): RebuiltSipPins {
+        val pinned = publishedPins[callKey]
+        return if (pinned != null) {
+            RebuiltSipPins(
+                lineLabel = pinned.lineLabel,
+                videoEnabled = pinned.videoEnabled,
+                pinnedAudioOnlyProvider = pinned.pinnedAudioOnlyProvider ?: true,
+                mediaEncryption = pinned.mediaEncryption,
+                signalingEncrypted = pinned.signalingEncrypted,
+            )
+        } else {
+            RebuiltSipPins(
+                lineLabel = fallbackLabel,
+                videoEnabled = false,
+                pinnedAudioOnlyProvider = true,
+                mediaEncryption = SipMediaEncryption.NONE,
+                signalingEncrypted = false,
+            )
+        }
+    }
+
+    /**
      * Issue #750 Part B: video is sent only when it was asked for and the
      * account's Video switch is on. Declining or turning video off needs neither.
      */

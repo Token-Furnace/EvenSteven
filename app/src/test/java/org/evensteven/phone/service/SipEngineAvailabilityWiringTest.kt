@@ -62,7 +62,7 @@ class SipEngineAvailabilityWiringTest {
 
     @Test
     fun pickerTapShowsPopupWithoutSelecting() {
-        assertTrue(picker.contains("tappableForPopup"))
+        assertTrue(picker.contains("greyedPopup"))
         assertTrue(picker.contains("showBaresipUnavailableDialog = true"))
         assertTrue(picker.contains("R.string.sip_engine_baresip_unavailable_message"))
         assertTrue(picker.contains("AlertDialog("))
