@@ -876,6 +876,64 @@ class InCallRegressionTest {
         assertTrue(canSwapWith(secondary(CallPhase.ON_HOLD)))
     }
 
+    // #827: the call-waiting card shows exactly for a ringing SIM secondary
+    // beside an active SIP primary.
+    @Test
+    fun showsSimCallWaitingCard_onlyForRingingSimBesideActiveSip() {
+        fun secondary(
+            transport: CallTransportType,
+            phase: CallPhase,
+        ) = SecondaryCallInfo(
+            callId = "sec-1",
+            transportType = transport,
+            remoteName = "Remote",
+            remoteNumber = "+1555000100",
+            phase = phase,
+            lineLabel = "Personal SIM"
+        )
+        for (phase in listOf(CallPhase.INCOMING, CallPhase.RINGING)) {
+            assertTrue(
+                showsSimCallWaitingCard(
+                    CallTransportType.SIP, CallPhase.ACTIVE,
+                    secondary(CallTransportType.CELLULAR, phase)
+                )
+            )
+        }
+        // Answered/held SIM secondary: the generic Swap banner takes over.
+        for (phase in listOf(CallPhase.ACTIVE, CallPhase.ON_HOLD, CallPhase.CONNECTING)) {
+            assertFalse(
+                showsSimCallWaitingCard(
+                    CallTransportType.SIP, CallPhase.ACTIVE,
+                    secondary(CallTransportType.CELLULAR, phase)
+                )
+            )
+        }
+        // Not an active SIP primary (held/dialing SIP, or cellular primary).
+        for ((transport, phase) in listOf(
+            CallTransportType.SIP to CallPhase.ON_HOLD,
+            CallTransportType.SIP to CallPhase.DIALING,
+            CallTransportType.SIP to CallPhase.INCOMING,
+            CallTransportType.CELLULAR to CallPhase.ACTIVE,
+            null to CallPhase.ACTIVE,
+            CallTransportType.SIP to null,
+        )) {
+            assertFalse(
+                showsSimCallWaitingCard(
+                    transport, phase,
+                    secondary(CallTransportType.CELLULAR, CallPhase.INCOMING)
+                )
+            )
+        }
+        // A ringing SIP secondary is not a SIM call waiting.
+        assertFalse(
+            showsSimCallWaitingCard(
+                CallTransportType.SIP, CallPhase.ACTIVE,
+                secondary(CallTransportType.SIP, CallPhase.INCOMING)
+            )
+        )
+        assertFalse(showsSimCallWaitingCard(CallTransportType.SIP, CallPhase.ACTIVE, null))
+    }
+
     @Test
     fun audioRouteDialogNeededOnlyWhenMoreThanTwoRoutesAvailable() {
         assertFalse(InCallLogic.needsAudioRouteDialog(0))

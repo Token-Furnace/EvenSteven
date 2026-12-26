@@ -7,6 +7,7 @@ package org.evensteven.phone.sip
  * that backend is considered and its unavailability is reported, never worked
  * around. With [requested] == null (AUTO) the product order applies -
  * [TranscriptionBackendId.MLKIT_ADVANCED] -> [TranscriptionBackendId.MLKIT_BASIC]
+ * -> [TranscriptionBackendId.NEMOTRON] (the only one the app binds, #1299)
  * -> [TranscriptionBackendId.MOONSHINE] - followed by the legacy spike order
  * ([TranscriptionBackendId.LITERT] -> [TranscriptionBackendId.ORT_QNN] ->
  * [TranscriptionBackendId.WHISPER_CPP]); the spike chain is not v1 product
@@ -596,16 +597,18 @@ class TranscriptionEngine(
 
     /**
      * AUTO order (#834): product engines in preference order, then the legacy
-     * spike chain. ADVANCED before BASIC before MOONSHINE per the captions
-     * design; the spike stubs keep their historical relative order.
+     * spike chain. ADVANCED before BASIC before the NPU backend before
+     * MOONSHINE per the captions design; the spike stubs keep their
+     * historical relative order.
      */
     private fun priorityOf(id: TranscriptionBackendId): Int = when (id) {
         TranscriptionBackendId.MLKIT_ADVANCED -> 0
         TranscriptionBackendId.MLKIT_BASIC -> 1
-        TranscriptionBackendId.MOONSHINE -> 2
-        TranscriptionBackendId.LITERT -> 3
-        TranscriptionBackendId.ORT_QNN -> 4
-        TranscriptionBackendId.WHISPER_CPP -> 5
+        TranscriptionBackendId.NEMOTRON -> 2
+        TranscriptionBackendId.MOONSHINE -> 3
+        TranscriptionBackendId.LITERT -> 4
+        TranscriptionBackendId.ORT_QNN -> 5
+        TranscriptionBackendId.WHISPER_CPP -> 6
     }
 
     companion object {

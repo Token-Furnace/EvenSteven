@@ -40,6 +40,7 @@ enum class VoipMessageStatus {
     SENT,
     DELIVERED,
     FAILED,
+    REJECTED,
     RECEIVED,
     UNKNOWN
 }

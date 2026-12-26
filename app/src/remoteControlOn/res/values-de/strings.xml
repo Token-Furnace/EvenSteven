@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug/lab-only strings: see docs/REMOTE-CONTROL.md -->
+<resources>
+    <string name="route_err_remote_emergency">Notrufe sind über die Fernsteuerung gesperrt. Wähle direkt am Gerät.</string>
+    <string name="remote_control_caption_consent_note">Wenn du die Fernsteuerung aktivierst, kann ein gekoppeltes Gerät ihn lesen.</string>
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">Gesteuert über %1$s</string>
+    <string name="remote_control_banner_tap_to_end">Tippen, um Sitzung zu beenden</string>
+    <string name="remote_control_banner_cd">Fernsteuerung ist aktiv. Tippen, um die Sitzung zu beenden.</string>
+    <string name="remote_control_settings_title">Fernsteuerung</string>
+    <string name="remote_control_settings_subtitle">Wenn aktiviert, kann ein gekoppelter Controller diese App lesen und steuern. Sitzungen enden nach 5 Minuten Inaktivität. Ausschalten beendet jede aktive Sitzung.</string>
+    <string name="remote_control_paired_keys">Gekoppelte Controller-Schlüssel: %1$d</string>
+</resources>

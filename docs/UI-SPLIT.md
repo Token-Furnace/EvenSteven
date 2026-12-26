@@ -278,4 +278,126 @@ scripts/test_check_ui_module.py 58 tests green (57 mutation cases + clean,
 7 new slice-5 cases), scripts/test_check_event_stream_gate.py 6 green,
 python3 scripts/check_ui_module.py --root . 0 violations.
 
+## Slice 6 — settings-family EvenStevenApp provider-seam cut (commits ffb782653..92cf30c64)
+
+Audit gate: the settings-sheet family still reached `EvenStevenApp.instance`
+directly (`val app = remember { EvenStevenApp.instance }` plus fully-qualified
+instance reads), the last app-coupling blocker named on the settings row. The
+bounded cut kills every `EvenStevenApp` token in the settings family behind
+narrow provider seams in `:ui` `org.evensteven.phone.ui.seam` mirroring the
+slice-3/4 seam pattern: seam interfaces with pure/primitive signatures (no
+app-only types, `AppSettings` (:data) forbidden — narrow flows/writer funs
+instead), app-side impl objects `AppSeam*` in `appseam` reading
+`EvenStevenApp.instance` inside the impl, screens receive seams as params
+injected at the composition root (MainActivity passes impls at the sheet
+invocation, trailing named args after `eventsSink`), rows receive seams as
+params from the sheet.
+
+Census re-verified on the slice-5 tree before editing (slice-5 ship tip `8a127c230`
+over slice-4 base `b99ab81ce`): every count matched the audit design exactly —
+LinesAndSettingsSheet 32 sites (30 `app.*` + 2 instance), MailboxRow 10,
+VoipMsDidRow 7, MessageServerRow 7, VoipMsTokenRow 7, SettingsBackupUi 7
+instance sites (4x `SettingsBackupManager.forApp` inside) plus the static
+`restartServices` call, LineStoreNotice 5 derefs plus the `app: EvenStevenApp`
+param, SettingsSpamListsSection 1 instance read plus 14 `store.*` ops. Delta:
+the audit names 9 family files but enumerates 8 with sites; the tree census
+found exactly those 8 settings files with EvenStevenApp sites (no ninth),
+counts as above.
+
+Seams (9 interfaces, pure signatures only): SipAccountSeam, ProviderMessagesSeam,
+SettingsSeam (narrow writer funs with primitive args; enum entry names resolved
+app-side), PushUiSeam (pushUiDelegate ops + lifecycle startOrUpdate +
+distributor discovery + WebPush keys + ntfy token, runtime state mirrored as
+SeamPushRuntimeState so the screen keeps reading connected/statusDetail/
+endpointUrl fields verbatim), RingSettingsSeam (state type is the pure ui.ring
+model), CallCoordinatorSeam (bounded: only the sheet's 3 syncSipAccounts ops
+:411/:456/:828; full coordinator seam is a later incall slice),
+RemoteControlKeySeam (single op listKeys().size, runCatching kept inside the
+impl), SpamListsSeam (pure/primitive ops; flows carry field-identical mirrors
+SeamSpamListRow/SeamPendingAdd/SeamSpamListError/SeamSpamListRefusal with same
+enum entry names for valueOf mapping; beginAdd Boolean installed, confirmAddValid
+Boolean forwarding the flow carrier's opaque `ref` so the store's instance-
+identity stale-confirm no-op is preserved app-side; schedule() wraps
+SpamListRefreshJob app-side; refusal mirrors DUPLICATE/FULL byte-same logic),
+BackupSeam. Carriers: SeamRelayConfig, SeamPushRuntimeState, SeamPushDistributor,
+SeamWebPushKeys, SeamBackupInspection, SeamRestoreSummary + SeamSpamRestoreResult,
+SeamSpamListOffer/Row/PendingAdd/Error/Refusal + placement groupings.
+
+BackupSeam return-type decision (one of the two audit options, documented):
+pure mirror carriers inside kotlin.Result with identical field names —
+**not** adapted to primitives/Strings (the screen's when-mappings and
+restoredLines field reads stay byte-identical) and **not** moving the :data
+RestoreSummary/SpamRestoreResult classes down (anti-resurrection name pinning
+would force guard exemptions). Failures stay erased inside kotlin.Result so
+the screen's existing `as? BackupException` casts keep working app-side;
+restartServices wraps SettingsBackupManager.restartServices with the same
+default, sipAccountsPresent/typedSpamListsPresent narrow the two instance reads.
+
+LineStoreNotice starter handling: `SipForegroundService.start(app)` :21 used
+the existing ForegroundServiceStarter seam (already a sheet param, passed down)
+— `startSipForegroundService(context.applicationContext)` matches the previous
+application-context start exactly; the ownership edge stays behind the existing
+seam, no new narrow op swallowed it. Its `app: EvenStevenApp` param :15 retyped
+to seams (storeClosed/storeLost Boolean flows derived app-side).
+
+SpamListsSection UI retyped to the pure carriers where flows cross the seam
+(rows/pendingAdd/errors/groupings); the app-side catalog/grouping internals stay
+app-side screen imports (EvenStevenApp token only is banned), mappers
+offerToSeam/seamToOffer/continentToSeam/countryToSeam/offerPlacementToSeam map
+field-by-field. Screen carrier reads keep field names identical so rendering
+code is byte-unchanged except types.
+
+Guard: check 14 bans the EvenStevenApp token comment-stripped (slice-4 check-13
+scan style) in migrated screens = app ui package, EXCEPT hosts
+{MainActivity.kt, incall/InCallActivity.kt, CallIntentActivity.kt} matched by
+path-exact suffixes (no basename matching, so same-named files elsewhere stay
+scanned). Delta vs
+the audit's host list: messages/MessagesTab.kt:392 keeps an out-of-scope
+`org.evensteven.phone.EvenStevenApp.instance` app use (OUT OF SCOPE this slice),
+so the exemption extends to `messages/MessagesTab.kt` as a documented
+out-of-scope blocker — without it the clean-tree check would fail today.
+Rebase prep onto rebased slice5 ship tip `8a127c230` (base merge `1d2113cef` chain)
+brought main-side app-ui files with direct EvenStevenApp uses outside this
+slice's settings-family cut: `EmergencyFallbackActivity.kt` keeps
+`EvenStevenApp.instance.callCoordinator` as composition-root ownership (host
+exempt path-exact beside the three) and `messages/MessagesConversation.kt`
+keeps import :5 + applicationContext cast :320 as out-of-scope blockers
+exempt beside MessagesTab — without both the clean-tree check fails
+4 violations.
+Ship rebase onto the slice5 ship head `8a127c230` (merged main `3fa619313`
+chain) brought the counter-join #747 `messages/CounterJoinOfferDialog.kt`
+(`rememberCounterJoinOffer(app: EvenStevenApp)` host param + import) outside
+this slice's settings-family cut — exempted path-exact beside MessagesTab/
+MessagesConversation so the clean-tree check passes again (2 violations
+without it); the messages seam slice owns the rewiring.
+SEAM_IFACES gains all 9 new iface names (anti-resurrection app-side);
+SEAM_ALLOWED_IMPORTS needed no additions (seam files import only phone.model/
+phone.ui prefixes already allowlisted); SEAM_PROJECTS unchanged (:data not
+added). 10 new mutation cases in scripts/test_check_ui_module.py (resurrection
+import/FQ/simple/remember/alias fail; comment mention clean; host exemptions
+positive; MessagesTab blocker positive; seam-iface app-side resurrection fail).
+
+Hosts: MainActivity/InCallActivity/CallIntentActivity/EmergencyFallbackActivity keep
+EvenStevenApp.instance (exempt). androidTest SettingsBackupRestoreFlowTest hosts
+SettingsBackupSection(backupSeam = AppSeamBackup) slice-4 precedent; test-side
+app get() setup untouched. Source-pin markers kept verbatim
+(onTurnOnBuiltInTailscale/builtInTailscaleEnabled/embeddedEnabled lines
+unchanged; TailscaleCardOffGuardTest/SipAccountTurnOnGuardTest pins unaffected).
+
+Validation: python3 scripts/check_ui_module.py --root . 0 violations;
+scripts/test_check_ui_module.py full run 68 tests OK in 459.9s (58 pre-existing
++ 10 new check-14 cases; audit expected ~65-67, actual 68 delta reported);
+build_ui_catalog --check errors=0 (two partial anchors repointed token-wise in
+docs/remote-api/partials settings-main/notifications-onboarding-screening;
+generated files uncommitted); check_dep_guard PASS; check_testtags 0 violations;
+check_event_stream_gate clean; check_ui_screens 0 violations.
+
+What stays blocked (next slices): MessagesTab.kt:392 EvenStevenApp app use
+(out-of-scope, exempted in check 14); MessagesConversation.kt:320
+applicationContext cast + :5 import (out-of-scope, exempted beside MessagesTab
+rebase prep); CounterJoinOfferDialog.kt EvenStevenApp host param + import
+(out-of-scope, exempted beside MessagesConversation ship rebase); MainActivity chrome EvenStevenApp sites;
+InCallActivity glue; SipEngineSettingsState flow param; RegisterRemoteControlHost;
+CarrierSmsHistoryHolder chrome; R-resource blockers.
+
 

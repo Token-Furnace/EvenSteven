@@ -113,7 +113,8 @@ def analyze(paths, abis, required_libs=(), forbidden_libs=()):
                 result["errors"].append(f"{display}: invalid unscoped ELF: {elf['error']}")
             abi = abi or inferred
             machine_ok = inferred is not None and inferred == abi
-            in_scope = abi in GRADED_64 and (not abis or abi in abis)
+            in_scope = (abi in GRADED_64 and (not abis or abi in abis)
+                        and not verify16k.is_hexagon_skel(display, elf))
             if in_scope and elf.get("graded_16k") and machine_ok:
                 graded_abis_found.add(abi)
             lib_ok = not unscoped_error

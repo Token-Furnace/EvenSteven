@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -295,7 +296,19 @@ internal fun SipAccountCard(
             .padding(vertical = 4.dp)
     ) {
         Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    // #1192: one toggleable stop per switch row; the label texts merge
+                    // into the row stop, so the Switch below is visual only.
+                    .toggleable(
+                        value = acc.enabled,
+                        enabled = !acc.requiresPolicyReview,
+                        role = Role.Switch,
+                        onValueChange = { onToggle(acc, it) }
+                    ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
                     modifier = Modifier
                         .size(10.dp)
@@ -303,7 +316,6 @@ internal fun SipAccountCard(
                         .background(statusColor)
                 )
                 Spacer(Modifier.width(10.dp))
-                // Hoisted above Column: also the Switch's contentDescription below.
                 val accountTitle = if (acc.requiresPolicyReview) stringResource(R.string.edit_account_title)
                 else "${acc.username}@${acc.domain}:${acc.port} (${acc.transport.label})"
                 Column(Modifier.weight(1f)) {
@@ -356,8 +368,7 @@ internal fun SipAccountCard(
                 Switch(
                     checked = acc.enabled,
                     enabled = !acc.requiresPolicyReview,
-                    onCheckedChange = { onToggle(acc, it) },
-                    modifier = Modifier.semantics { contentDescription = accountTitle }
+                    onCheckedChange = null
                 )
             }
 
@@ -524,17 +535,29 @@ internal fun SipEngineSection(
     // absent default). Mirror its availability gate so a row reads as selected
     // exactly when that default would actually be constructed.
     val defaultKind = sipEngineDefaultKind(state.available.toSet())
+    // #1300: in a build without the Baresip native library the Baresip row
+    // stays visible and tappable, but tapping it only explains (owner
+    // popup text) — the selection never changes. Other unavailable kinds
+    // keep the disabled row.
+    var showBaresipUnavailableDialog by remember { mutableStateOf(false) }
     SipEngineKind.entries.forEach { kind ->
         val available = kind in state.available
+        val tappableForPopup = kind == SipEngineKind.BARESIP && !available
         val selected = (state.requested ?: state.active ?: defaultKind) == kind
         Row(
             modifier = Modifier
                 .fillMaxWidth().heightIn(min = 48.dp)
                 .selectable(
                     selected = selected,
-                    enabled = available,
+                    enabled = available || tappableForPopup,
                     role = Role.RadioButton,
-                    onClick = { onSelect(kind) }
+                    onClick = {
+                        if (tappableForPopup) {
+                            showBaresipUnavailableDialog = true
+                        } else {
+                            onSelect(kind)
+                        }
+                    }
                 )
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -542,7 +565,7 @@ internal fun SipEngineSection(
             RadioButton(
                 selected = selected,
                 onClick = null,
-                enabled = available,
+                enabled = available || tappableForPopup,
                 modifier = Modifier.padding(12.dp).testTag(if (kind == SipEngineKind.LINPHONE) "sip_engine_radio_linphone" else "sip_engine_radio_baresip")
             )
             Column(Modifier.weight(1f)) {
@@ -560,6 +583,17 @@ internal fun SipEngineSection(
                 }
             }
         }
+    }
+    if (showBaresipUnavailableDialog) {
+        AlertDialog(
+            onDismissRequest = { showBaresipUnavailableDialog = false },
+            confirmButton = {
+                TextButton(onClick = { showBaresipUnavailableDialog = false }) {
+                    Text(stringResource(R.string.close))
+                }
+            },
+            text = { Text(stringResource(R.string.sip_engine_baresip_unavailable_message)) }
+        )
     }
     val active = state.active
     if (state.switchPending && active != null) {

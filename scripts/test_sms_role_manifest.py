@@ -1,0 +1,131 @@
+"""Manifest gate for the carrier-SMS surface (#38/#39/#41 activation slice).
+
+Carrier SIM texting is part of the normal app now: app/src/main/
+AndroidManifest.xml must declare the full RoleManager-eligible SMS/MMS
+permission set and the role-guarded components (exported,
+permission-guarded, intent-filtered) — the shape the smsRoleProof flavor
+manifest carried before the split was merged. The guards stay: sender
+permissions on the delivery receivers, SEND_RESPOND_VIA_MESSAGE on the
+respond service, no video share claim before the #1151 pipeline.
+"""
+
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+NS = {"android": "http://schemas.android.com/apk/res/android"}
+
+
+def components(manifest):
+    out = {}
+    for tag in ("receiver", "activity", "service"):
+        for el in manifest.iter(tag):
+            name = el.get(f"{{{NS['android']}}}name")
+            actions = [a.get(f"{{{NS['android']}}}name") for a in el.iter("action")]
+            schemes = [d.get(f"{{{NS['android']}}}scheme") for d in el.iter("data")]
+            out[name] = {
+                "enabled": el.get(f"{{{NS['android']}}}enabled"),
+                "exported": el.get(f"{{{NS['android']}}}exported"),
+                "permission": el.get(f"{{{NS['android']}}}permission"),
+                "actions": actions,
+                "schemes": schemes,
+                "mime": [d.get(f"{{{NS['android']}}}mimeType") for d in el.iter("data")],
+            }
+    return out
+
+
+def permissions(manifest):
+    return {
+        el.get(f"{{{NS['android']}}}name")
+        for el in manifest.iter("uses-permission")
+    }
+
+
+class SmsRoleManifest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.release = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
+
+    def test_declares_sms_permission_set(self):
+        perms = permissions(self.release)
+        for perm in (
+            "android.permission.RECEIVE_SMS",
+            "android.permission.READ_SMS",
+            "android.permission.SEND_SMS",
+            "android.permission.RECEIVE_MMS",
+            "android.permission.RECEIVE_WAP_PUSH",
+        ):
+            self.assertIn(perm, perms)
+
+    def test_components_are_role_eligible_shape(self):
+        comps = components(self.release)
+        sms = comps["org.evensteven.phone.sms.eligibility.SmsDeliveryEligibilityReceiver"]
+        self.assertEqual(sms["enabled"], "true")
+        self.assertEqual(sms["exported"], "true")
+        self.assertEqual(sms["permission"], "android.permission.BROADCAST_SMS")
+        self.assertIn("android.provider.Telephony.SMS_DELIVER", sms["actions"])
+
+        mms = comps["org.evensteven.phone.sms.eligibility.MmsDeliveryEligibilityReceiver"]
+        self.assertEqual(mms["permission"], "android.permission.BROADCAST_WAP_PUSH")
+        self.assertIn("android.provider.Telephony.WAP_PUSH_DELIVER", mms["actions"])
+        self.assertIn("application/vnd.wap.mms-message", mms["mime"])
+
+        compose = comps["org.evensteven.phone.sms.eligibility.ComposeEligibilityActivity"]
+        self.assertEqual(compose["exported"], "true")
+        self.assertIn("android.intent.action.SENDTO", compose["actions"])
+        self.assertIn("android.intent.action.VIEW", compose["actions"])
+        for scheme in ("sms", "smsto", "mms", "mmsto"):
+            self.assertIn(scheme, compose["schemes"])
+        # #1152: the share entry declares the supported picture types; video waits
+        # for the #1151 video send pipeline, so it must not be claimed here.
+        self.assertIn("android.intent.action.SEND", compose["actions"])
+        for mime in ("image/jpeg", "image/gif"):
+            self.assertIn(mime, compose["mime"])
+        self.assertNotIn("video/mp4", compose["mime"])
+
+        respond = comps["org.evensteven.phone.sms.eligibility.RespondEligibilityService"]
+        self.assertEqual(respond["permission"], "android.permission.SEND_RESPOND_VIA_MESSAGE")
+        self.assertIn("android.intent.action.RESPOND_VIA_MESSAGE", respond["actions"])
+
+    def test_share_filter_has_default_category_and_picture_types(self):
+        release = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
+        activity = None
+        for el in release.iter("activity"):
+            if el.get(f"{{{NS['android']}}}name") == "org.evensteven.phone.sms.eligibility.ComposeEligibilityActivity":
+                activity = el
+        self.assertIsNotNone(activity)
+        send_filters = []
+        sendto_filters = []
+        for f in activity.iter("intent-filter"):
+            actions = [a.get(f"{{{NS['android']}}}name") for a in f.iter("action")]
+            if "android.intent.action.SEND" in actions:
+                send_filters.append(f)
+            if "android.intent.action.SENDTO" in actions:
+                sendto_filters.append(f)
+        self.assertEqual(len(send_filters), 1)
+        send = send_filters[0]
+        categories = [c.get(f"{{{NS['android']}}}name") for c in send.iter("category")]
+        self.assertIn("android.intent.category.DEFAULT", categories)
+        mimes = [d.get(f"{{{NS['android']}}}mimeType") for d in send.iter("data")]
+        self.assertIn("image/jpeg", mimes)
+        self.assertIn("image/gif", mimes)
+        self.assertNotIn("video/mp4", mimes)
+        self.assertNotIn("android.intent.category.BROWSABLE", categories)
+        # SENDTO/VIEW filter unchanged: its schemes and actions stay in its own filter.
+        self.assertEqual(len(sendto_filters), 1)
+        sendto = sendto_filters[0]
+        schemes = [d.get(f"{{{NS['android']}}}scheme") for d in sendto.iter("data")]
+        for scheme in ("sms", "smsto", "mms", "mmsto"):
+            self.assertIn(scheme, schemes)
+        view_actions = [a.get(f"{{{NS['android']}}}name") for a in sendto.iter("action")]
+        self.assertIn("android.intent.action.VIEW", view_actions)
+
+    def test_no_flavor_leftovers_in_manifest(self):
+        text = (ROOT / "app/src/main/AndroidManifest.xml").read_text()
+        self.assertNotIn("smsRoleProof", text)
+        self.assertNotIn(".smsroleproof", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
