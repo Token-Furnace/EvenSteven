@@ -3609,6 +3609,12 @@ class UnifiedCallCoordinator(
         if (!t.provisionalCodes.contains(code)) t.provisionalCodes.add(code)
         if (t.firstProvisionalAtMs == 0L) t.firstProvisionalAtMs = SystemClock.elapsedRealtime()
         trimProvisional()
+        // #833 fast-refusal capture: the connection learns the ringing evidence while it
+        // rings so the refusal-end chain carries it even after the map entry is gone.
+        sipConnections[callKey]?.let { c ->
+            c.appRingingCodes = t.provisionalCodes.toList()
+            c.appFarSideRang = t.ringing180 || t.earlyMedia183
+        }
     }
 
     private fun clearProvisional(callKey: String) {
@@ -5574,7 +5580,14 @@ class UnifiedCallCoordinator(
                 endedAtMs = System.currentTimeMillis(),
                 // B2: direction/connected facts from the tracked call.
                 isIncoming = endedInfo.isIncoming,
-                neverConnected = endedInfo.connectedAtMs == 0L
+                neverConnected = endedInfo.connectedAtMs == 0L,
+                // #833 fast-refusal capture: ringing evidence for an outgoing
+                // never-connected refusal end (conn==null never-registered paths).
+                lastProvisionalCodes = sipProvisional[callKey]?.provisionalCodes
+                    ?.takeIf { !endedInfo.isIncoming && endedInfo.connectedAtMs == 0L }?.toList(),
+                farSideRang = (sipProvisional[callKey]?.provisionalCodes
+                    ?.any { it == 180 || it == 183 } == true) &&
+                    !endedInfo.isIncoming && endedInfo.connectedAtMs == 0L
             )
             // Emergency later-failure: an outgoing, never-connected emergency
             // SIP call that was never tracked in sipConnections gets one retry
