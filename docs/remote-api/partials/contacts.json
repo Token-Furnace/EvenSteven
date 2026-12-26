@@ -1023,6 +1023,37 @@
       },
       "conditions": "text button per number reusing the card's existing SMS action; testTag contact_card_number_message_$index",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet`"
+    },
+    {
+      "id": "new_contact_button",
+      "parent": "ContactsTab",
+      "kind": "button",
+      "role": "new_contact",
+      "label": {
+        "text": null,
+        "stringResource": "contacts_new_contact",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "header above the Contacts tab list and in the empty state",
+        "greyed out when no installed app can insert a contact"
+      ],
+      "actions": [
+        "tap hands off to the default contacts app with ContactsContract.Intents.Insert.ACTION, no extras, no setPackage",
+        "runCatching startActivity so a missing contacts app can never crash the tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/NewContactButton.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/NewContactButton.kt#`NewContactButton|call:Button|onClick={valinsert=newContactIntent()}`",
+      "dataSource": "Intent(ContactsContract.Intents.Insert.ACTION) resolved by the system default contacts app; enabled = resolvesInsertContact(context)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/NewContactButton.kt#`NewContactButton`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "return-and-refresh after the hand-off is the caller's lifecycle concern (onResume/observer), not this button's",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/NewContactButton.kt#`NewContactButton|call:Button|onClick={valinsert=newContactIntent()}`"
     }
   ]
 }
