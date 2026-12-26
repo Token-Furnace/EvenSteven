@@ -295,6 +295,15 @@ class UnifiedCallCoordinator(
 
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // #1314 settle (A): a registration refresh deferred while an in-dialog call
+    // update was unanswered is OWED once the gate opens again - run ONCE when the
+    // last call update settles, when a call ends, or at the SIP-Timer-F cap
+    // (32 s), whichever first; several deferred ones coalesce into one run.
+    private var appRefreshOwed = false
+    private var networkReturnOwed = false
+    private var owedRefreshCapArmed = false
+    private val owedRefreshCap = Runnable { fireOwedRefresh(forceAtCap = true) }
+    private val owedRefreshHandler = Handler(Looper.getMainLooper())
     private val telecomManager = appContext.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
     val emergencyDetector = AndroidEmergencyDetector(appContext)
     val sipTelecomHelper = SipTelecomHelper(appContext)
@@ -2714,6 +2723,28 @@ class UnifiedCallCoordinator(
     fun refreshSipRegistrations() {
         val eng = ensureEngine() ?: return
         eng.syncAccounts(sipAccountRepository.getAccounts())
+        // #1314 dedupe/guard seam (right after syncAccounts, both trigger
+        // paths): while an in-dialog call update is unanswered and no line is
+        // really broken, the refresh must not reconnect a freshly registered
+        // line under the open re-INVITE. RFC 3261 section 14.2 UAS Behavior:
+        // "A UAS that receives a second INVITE before it sends the final
+        // response to a first INVITE with a lower CSeq sequence number on the
+        // same dialog MUST return a 500 (Server Internal Error) response to
+        // the second INVITE and MUST include a Retry-After header field with a
+        // randomly chosen value of between 0 and 10 seconds." Stranding the
+        // dialog also hides the far side's hang-up: RFC 3261 section 15:
+        // "However, the callee's UA MUST NOT send a BYE on a confirmed dialog
+        // until it has received an ACK for its 2xx response or until the
+        // server transaction times out." - so the missed-hang-up symptom follows
+        // the torn connection. Really broken lines still recover (gate true).
+        if (!eng.refreshGate()) {
+            onSipLog("SIP registration refresh deferred while call update open")
+            // #1314 settle (A): the refresh is OWED once the gate opens again
+            // (last call update settles, a call ends, or the SIP-Timer-F cap) -
+            // several deferred ones coalesce into one run.
+            armOwedRefresh(networkReturn = false)
+            return
+        }
         eng.refreshRegistrations()
     }
 
@@ -2728,7 +2759,81 @@ class UnifiedCallCoordinator(
         if (accounts.none { it.enabled }) return
         val eng = ensureEngine() ?: return
         eng.syncAccounts(accounts)
+        // #1314 dedupe/guard seam (right after syncAccounts, both trigger
+        // paths): same gate as refreshSipRegistrations - while an in-dialog
+        // call update is unanswered and no line is really broken, do not
+        // reconnect a freshly registered line under the open re-INVITE
+        // (RFC 3261 section 14.2 500 rule). Really broken lines recover.
+        if (!eng.refreshGate()) {
+            onSipLog("Network refresh deferred while call update open")
+            // #1314 settle (A): the network-return refresh is OWED once the gate
+            // opens again - same coalesced owed refresh as refreshSipRegistrations.
+            armOwedRefresh(networkReturn = true)
+            return
+        }
         eng.onNetworkAvailable()
+    }
+
+    // ------------------------------------------------- #1314 settle (A): owed refresh
+
+    /** #1314 settle (A): arm the owed refresh (coalesced: one cap, one fire). */
+    private fun armOwedRefresh(networkReturn: Boolean) {
+        if (networkReturn) networkReturnOwed = true else appRefreshOwed = true
+        if (!owedRefreshCapArmed) {
+            owedRefreshCapArmed = true
+            owedRefreshHandler.postDelayed(owedRefreshCap, OWED_REFRESH_CAP_MS)
+        }
+    }
+
+    /**
+     * #1314 settle (A): run the owed refresh ONCE - whichever-first triggers
+     * (last call update settles via [VoipEngineListener.onCallTransactionsIdle],
+     * a call ends via onCallEnded, or the SIP-Timer-F cap) all land here; the
+     * flags coalesce several deferred refreshes into this single run. The
+     * deferred path re-checks the gate, so a refresh still owed re-defers once
+     * more (bounded by the cap).
+     */
+    private fun fireOwedRefresh(forceAtCap: Boolean = false) {
+        owedRefreshHandler.removeCallbacks(owedRefreshCap)
+        owedRefreshCapArmed = false
+        val appOwed = appRefreshOwed
+        val netOwed = networkReturnOwed
+        if (!appOwed && !netOwed) return
+        val eng = ensureEngine()
+        if (eng == null) {
+            appRefreshOwed = false
+            networkReturnOwed = false
+            return
+        }
+        if (!forceAtCap && !eng.refreshGate()) {
+            // still owed (a new update opened in between): re-arm exactly what
+            // was owed, bounded by the cap
+            appRefreshOwed = appOwed
+            networkReturnOwed = netOwed
+            if (!owedRefreshCapArmed) {
+                owedRefreshCapArmed = true
+                owedRefreshHandler.postDelayed(owedRefreshCap, OWED_REFRESH_CAP_MS)
+            }
+            return
+        }
+        appRefreshOwed = false
+        networkReturnOwed = false
+        if (forceAtCap) {
+            // SIP Timer F (32 s) has elapsed since the deferral: the unanswered
+            // transaction is dead per RFC 3261 17.1.1.2, so the owed refresh runs
+            // even if the gate still reports open - ungated engine calls, once.
+            val accounts = sipAccountRepository.getAccounts()
+            eng.syncAccounts(accounts)
+            if (netOwed) eng.onNetworkAvailable()
+            eng.refreshRegistrations()
+            return
+        }
+        if (netOwed) onNetworkAvailable()
+        // the app-refresh half re-dials every account unconditionally
+        // (refreshRegistrations), which is what re-registers a line that still
+        // looks Ok on the dead connection; the network half above recovers the
+        // really broken lines. One owed run covers both deferred paths.
+        refreshSipRegistrations()
     }
 
     /**
@@ -2740,6 +2845,19 @@ class UnifiedCallCoordinator(
     fun onSocksTurnRelayRebound(relayKey: String) {
         onSipLog("SOCKS+TURN relay rebound — refreshing active calls")
         val eng = engine ?: return
+        // #1314 fix shape (c): on relay rebound neither the re-INVITE sweep nor
+        // the registration refresh may fire while a call update is unanswered
+        // (early-dialog setup states included) - RFC 3261 section 14.2 UAS
+        // Behavior: a second INVITE before the final response to a first INVITE
+        // with a lower CSeq sequence number on the same dialog MUST be answered
+        // with a 500 and a Retry-After. Really broken lines still recover
+        // (gate true). The rebound refresh is OWED once the gate opens again
+        // (armOwedRefresh).
+        if (!eng.refreshGate()) {
+            onSipLog("SOCKS+TURN relay rebound deferred while call update open")
+            armOwedRefresh(networkReturn = false)
+            return
+        }
         eng.reinviteActiveRelayCalls(relayKey)
         eng.refreshRegistrations()
     }
@@ -4893,6 +5011,13 @@ class UnifiedCallCoordinator(
         }
     }
 
+    // #1314 settle (A): the last in-dialog call update settled (or the
+    // SIP-Timer-F cap released it) - a refresh deferred while one was open is
+    // owed now. Posted: the settle signal unwinds inside engine callbacks.
+    override fun onCallTransactionsIdle() {
+        owedRefreshHandler.post { fireOwedRefresh() }
+    }
+
     // #754 F8a: interrupted-badge slot keyed by callId (SipCallTransitions.kt);
     // reset on watchdog stop, cleared on recovery and on hold-pause.
     private val mediaInterruptedBadge = MediaInterruptedBadgeSlot()
@@ -5480,6 +5605,10 @@ class UnifiedCallCoordinator(
     }
 
     override fun onCallEnded(callKey: String, reason: String) {
+        // #1314 settle (A): a call ended - if a registration refresh was deferred
+        // while a call update was open, it is owed now (whichever-first trigger;
+        // posted so it runs after this callback unwinds).
+        owedRefreshHandler.post { fireOwedRefresh() }
         // #833 G2c repair E4: capture whether this key was already ended BEFORE
         // the tombstone add below, so a late/duplicate onCallEnded for an
         // already-cleared call stays silent (base :3117 null-safe skip). The
@@ -6678,5 +6807,8 @@ class UnifiedCallCoordinator(
          */
         const val SIP_MESSAGE_CONFIRM_TIMEOUT_MS = 90_000L
         private const val COUNTER_JOIN_WAKE_MARGIN_MS = 5_000L
+
+        /** #1314 settle (A): SIP Timer F (32 s) bounds how long a deferred refresh may wait; the owed refresh runs at the cap at the latest. */
+        const val OWED_REFRESH_CAP_MS = 32_000L
     }
 }

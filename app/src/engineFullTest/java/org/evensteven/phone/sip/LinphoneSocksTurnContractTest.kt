@@ -161,7 +161,7 @@ class LinphoneSocksTurnContractTest {
         // Re-INVITE on network change and fail-closed termination on TURN refresh loss.
         val reinviteIdx = linphone.indexOf("override fun reinviteActiveRelayCalls(relayKey: String)")
         assertTrue("missing reinviteActiveRelayCalls", reinviteIdx >= 0)
-        val reinviteWindow = linphone.substring(reinviteIdx, minOf(linphone.length, reinviteIdx + 1200))
+        val reinviteWindow = linphone.substring(reinviteIdx, minOf(linphone.length, reinviteIdx + 1600))
         assertTrue(reinviteWindow.contains("call.update(params)"))
 
         val terminateIdx = linphone.indexOf("override fun terminateRelayCallsOnFailure(relayKey: String, reason: String)")

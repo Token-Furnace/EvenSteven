@@ -157,6 +157,14 @@ interface VoipEngineListener {
     ) = Unit
     fun onSipLog(line: String)
     /**
+     * #1314 settle: every in-dialog INVITE/UPDATE transaction on this engine's
+     * calls has settled (or auto-released past SIP Timer F) - no unanswered call
+     * update remains anywhere on this engine. A registration refresh that was
+     * deferred while one was open is owed now. Default no-op: engines without
+     * transaction tracking never defer a refresh, so nothing is owed.
+     */
+    fun onCallTransactionsIdle() = Unit
+    /**
      * A mid-call audio->video upgrade re-INVITE was rejected (issue #532):
      * the existing audio call stays up; [reason] carries the SIP code +
      * phrase when the engine parsed one (e.g. "SIP 488 Not Acceptable
@@ -270,6 +278,26 @@ interface SipEngine {
     fun decline(key: String, busy: Boolean = false): Boolean
     fun hangup(key: String): Boolean
     fun hasCall(key: String): Boolean
+
+    /**
+     * #1330 marker (sip-net settle ask on #1330, agreed by silence): true while
+     * [key]'s call owes its hang-up - its end was deferred because the
+     * transport could not be proven alive (offline End, media-loss defer), and
+     * the BYE is owed until the line registers again (#1330 spec item 5). Such
+     * a call must hang up first: it is never repaired or resumed meanwhile.
+     * Default off: engines without deferred-end debt report false, so baresip
+     * and the fakes are unchanged.
+     */
+    fun owesHangup(key: String): Boolean = false
+
+    /**
+     * #1330 push seam (sip-net settle ask on #1330, agreed by silence): record
+     * ([owed]=true) or discharge ([owed]=false) the deferred-end debt for
+     * [key]'s call. The coordinator calls true when it records the debt for the
+     * deferred end (PendingByeTracker.record site) and false when discharged
+     * (confirmDone / dialog gone). Default no-op.
+     */
+    fun noteOwedHangup(key: String, owed: Boolean) {}
 
     /**
      * Issue #55: true only when [key] is a live, not-yet-answered incoming
@@ -404,6 +432,15 @@ interface SipEngine {
      * Default no-op for engines/fakes without plugin-relayed calls.
      */
     fun reinviteActiveRelayCalls(relayKey: String = "") = Unit
+
+    /**
+     * #1314: whether a registration refresh may run right now. False only
+     * while an in-dialog call update is unanswered AND no line is really
+     * broken: the refresh must not reconnect a freshly registered line under
+     * an open re-INVITE (RFC 3261 section 14.2). Default true: engines without
+     * the guard never block a refresh.
+     */
+    fun refreshGate(): Boolean = true
 
     /**
      * Issue #52/#53: fail-closed termination of live calls bound to the
