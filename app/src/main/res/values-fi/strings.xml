@@ -687,6 +687,17 @@
         <item quantity="one">Ohitettuja lukukelvottomia rivejä: %1$d</item>
         <item quantity="other">Ohitettuja lukukelvottomia rivejä: %1$d</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock on vapaaehtoinen yhteisön roskapuhunumeroiden hakemisto. Luo ilmainen PhoneBlock-tili ja kopioi sitten henkilökohtainen API-avain tilin asetuksista.</string>
+    <string name="phoneblock_attribution">Käyttää phoneblock.netin PhoneBlock-palvelua. EvenSteven ei ole sidoksissa PhoneBlockiin.</string>
+    <string name="phoneblock_token_label">PhoneBlockin API-avain</string>
+    <string name="phoneblock_paste">Liitä avain</string>
+    <string name="phoneblock_open_settings">Avaa PhoneBlockin asetukset</string>
+    <string name="phoneblock_check">Tarkista avain</string>
+    <string name="phoneblock_clear">Tyhjennä avain</string>
+    <string name="phoneblock_check_ok">PhoneBlockin avain hyväksytty.</string>
+    <string name="phoneblock_check_invalid">PhoneBlockin avainta ei hyväksytty. Tarkista avain ja yritä uudelleen.</string>
+    <string name="phoneblock_check_cleared">PhoneBlockin avain tyhjennetty.</string>
 
     <string name="sms_screening_section_title">SMS-seulonta</string>
     <string name="sms_screening_enable_title">Seuloa saapuvat tekstit</string>

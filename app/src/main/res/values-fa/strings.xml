@@ -687,6 +687,17 @@
         <item quantity="one">%1$d ردیف ناخوانا نادیده گرفته شد</item>
         <item quantity="other">%1$d ردیف ناخوانا نادیده گرفته شد</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock فهرست اجتماعی اختیاری از شماره‌های هرزتماس است. یک حساب رایگان PhoneBlock بسازید، سپس کلید API شخصی خود را از تنظیمات حساب کپی کنید.</string>
+    <string name="phoneblock_attribution">از سرویس PhoneBlock متعلق به phoneblock.net استفاده می‌کند. EvenSteven وابسته به PhoneBlock نیست.</string>
+    <string name="phoneblock_token_label">کلید API PhoneBlock</string>
+    <string name="phoneblock_paste">چسباندن کلید</string>
+    <string name="phoneblock_open_settings">باز کردن تنظیمات PhoneBlock</string>
+    <string name="phoneblock_check">بررسی کلید</string>
+    <string name="phoneblock_clear">پاک کردن کلید</string>
+    <string name="phoneblock_check_ok">کلید PhoneBlock پذیرفته شد.</string>
+    <string name="phoneblock_check_invalid">کلید PhoneBlock پذیرفته نشد. کلید را بررسی کنید و دوباره امتحان کنید.</string>
+    <string name="phoneblock_check_cleared">کلید PhoneBlock پاک شد.</string>
 
     <string name="sms_screening_section_title">غربال پیامک‌ها</string>
     <string name="sms_screening_enable_title">غربال پیامک‌های ورودی</string>

@@ -735,6 +735,17 @@
         <item quantity="many">الصفوف غير المقروءة التي تم تخطيها: %1$d</item>
         <item quantity="other">الصفوف غير المقروءة التي تم تخطيها: %1$d</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock هو دليل مجتمعي اختياري لأرقام المكالمات المزعجة. أنشئ حساب PhoneBlock مجانيًا، ثم انسخ مفتاح API الشخصي الخاص بك من إعدادات الحساب.</string>
+    <string name="phoneblock_attribution">يستخدم خدمة PhoneBlock من phoneblock.net. EvenSteven ليس تابعًا لـ PhoneBlock.</string>
+    <string name="phoneblock_token_label">مفتاح PhoneBlock API</string>
+    <string name="phoneblock_paste">لصق المفتاح</string>
+    <string name="phoneblock_open_settings">فتح إعدادات PhoneBlock</string>
+    <string name="phoneblock_check">التحقق من المفتاح</string>
+    <string name="phoneblock_clear">مسح المفتاح</string>
+    <string name="phoneblock_check_ok">تم قبول مفتاح PhoneBlock.</string>
+    <string name="phoneblock_check_invalid">لم يُقبل مفتاح PhoneBlock. تحقق من المفتاح وحاول مرة أخرى.</string>
+    <string name="phoneblock_check_cleared">تم مسح مفتاح PhoneBlock.</string>
 
     <string name="sms_screening_section_title">فحص الرسائل النصية</string>
     <string name="sms_screening_enable_title">فحص الرسائل النصية الواردة</string>

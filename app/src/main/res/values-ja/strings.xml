@@ -675,6 +675,17 @@
     <plurals name="spam_list_skipped">
         <item quantity="other">読み取れない行を %1$d 行スキップしました</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlockは、オプションのコミュニティ迷惑電話番号リストです。無料のPhoneBlockアカウントを作成し、アカウント設定から個人のAPIキーをコピーしてください。</string>
+    <string name="phoneblock_attribution">phoneblock.netによるPhoneBlockサービスを使用しています。EvenStevenはPhoneBlockとは提携していません。</string>
+    <string name="phoneblock_token_label">PhoneBlock APIキー</string>
+    <string name="phoneblock_paste">キーを貼り付け</string>
+    <string name="phoneblock_open_settings">PhoneBlockの設定を開く</string>
+    <string name="phoneblock_check">キーを確認</string>
+    <string name="phoneblock_clear">キーをクリア</string>
+    <string name="phoneblock_check_ok">PhoneBlockのキーを受け付けました。</string>
+    <string name="phoneblock_check_invalid">PhoneBlockのキーは受け付けられませんでした。キーを確認してもう一度お試しください。</string>
+    <string name="phoneblock_check_cleared">PhoneBlockのキーをクリアしました。</string>
 
     <string name="sms_screening_section_title">SMS選別</string>
     <string name="sms_screening_enable_title">受信テキストを選別</string>

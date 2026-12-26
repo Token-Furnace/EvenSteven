@@ -699,6 +699,17 @@
         <item quantity="one">Izlaistas nelasāmas rindas: %1$d</item>
         <item quantity="other">Izlaistas nelasāmas rindas: %1$d</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock ir izvēles kopienas surogātzvanu numuru katalogs. Izveidojiet bezmaksas PhoneBlock kontu, pēc tam kopējiet savu personisko API atslēgu no konta iestatījumiem.</string>
+    <string name="phoneblock_attribution">Izmanto PhoneBlock pakalpojumu no phoneblock.net. EvenSteven nav saistīts ar PhoneBlock.</string>
+    <string name="phoneblock_token_label">PhoneBlock API atslēga</string>
+    <string name="phoneblock_paste">Ielīmēt atslēgu</string>
+    <string name="phoneblock_open_settings">Atvērt PhoneBlock iestatījumus</string>
+    <string name="phoneblock_check">Pārbaudīt atslēgu</string>
+    <string name="phoneblock_clear">Notīrīt atslēgu</string>
+    <string name="phoneblock_check_ok">PhoneBlock atslēga pieņemta.</string>
+    <string name="phoneblock_check_invalid">PhoneBlock atslēga netika pieņemta. Pārbaudiet atslēgu un mēģiniet vēlreiz.</string>
+    <string name="phoneblock_check_cleared">PhoneBlock atslēga notīrīta.</string>
 
     <string name="sms_screening_section_title">SMS filtrēšana</string>
     <string name="sms_screening_enable_title">Filtrēt ienākošos tekstus</string>

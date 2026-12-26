@@ -711,6 +711,17 @@
         <item quantity="many">Прапушчана нечытэльных радкоў: %1$d</item>
         <item quantity="other">Прапушчана нечытэльных радкоў: %1$d</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock — неабавязковы грамадскі даведнік спам-нумароў. Стварыце бясплатны акаунт PhoneBlock, затым скапіюйце свой асабісты API-ключ з налад акаунта.</string>
+    <string name="phoneblock_attribution">Выкарыстоўвае сэрвіс PhoneBlock ад phoneblock.net. EvenSteven не звязаны з PhoneBlock.</string>
+    <string name="phoneblock_token_label">API-ключ PhoneBlock</string>
+    <string name="phoneblock_paste">Уставіць ключ</string>
+    <string name="phoneblock_open_settings">Адкрыць налады PhoneBlock</string>
+    <string name="phoneblock_check">Праверыць ключ</string>
+    <string name="phoneblock_clear">Ачысціць ключ</string>
+    <string name="phoneblock_check_ok">Ключ PhoneBlock прыняты.</string>
+    <string name="phoneblock_check_invalid">Ключ PhoneBlock не быў прыняты. Праверце ключ і паспрабуйце зноў.</string>
+    <string name="phoneblock_check_cleared">Ключ PhoneBlock ачышчаны.</string>
 
     <string name="sms_screening_section_title">Фільтрацыя SMS</string>
     <string name="sms_screening_enable_title">Фільтраваць уваходныя SMS</string>

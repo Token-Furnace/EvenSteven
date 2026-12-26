@@ -711,6 +711,17 @@
         <item quantity="many">Praleista neįskaitomų eilučių: %1$d</item>
         <item quantity="other">Praleista neįskaitomų eilučių: %1$d</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock yra pasirenkamas bendruomenės brukalų numerių katalogas. Susikurkite nemokamą PhoneBlock paskyrą, tada nukopijuokite savo asmeninį API raktą iš paskyros nustatymų.</string>
+    <string name="phoneblock_attribution">Naudoja PhoneBlock paslaugą iš phoneblock.net. EvenSteven nėra susijęs su PhoneBlock.</string>
+    <string name="phoneblock_token_label">PhoneBlock API raktas</string>
+    <string name="phoneblock_paste">Įklijuoti raktą</string>
+    <string name="phoneblock_open_settings">Atidaryti PhoneBlock nustatymus</string>
+    <string name="phoneblock_check">Patikrinti raktą</string>
+    <string name="phoneblock_clear">Išvalyti raktą</string>
+    <string name="phoneblock_check_ok">PhoneBlock raktas priimtas.</string>
+    <string name="phoneblock_check_invalid">PhoneBlock raktas nebuvo priimtas. Patikrinkite raktą ir bandykite dar kartą.</string>
+    <string name="phoneblock_check_cleared">PhoneBlock raktas išvalytas.</string>
 
     <string name="sms_screening_section_title">SMS filtravimas</string>
     <string name="sms_screening_enable_title">Filtruoti gaunamus tekstus</string>
