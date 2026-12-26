@@ -3635,7 +3635,11 @@ class UnifiedCallCoordinator(
         // Real network state first: transportCountsAlive alone can still say
         // alive up to 120 s after registration while users tap End within
         // seconds of a cut (#1330 spec item 3).
-        val networkUp = networkAvailable()
+        val networkChecks = networkSnapshot()
+        val networkUp = networkAvailable(networkChecks)
+        onSipLog("offline_end_network online=$networkUp networks=" + networkChecks.joinToString(",") {
+            "${if (it.vpn) "VPN" else "non-VPN"}:INTERNET=${it.internet}:VALIDATED=${it.validated}"
+        })
         val transportAlive = networkUp &&
             SipCallTransitions.transportCountsAlive(
                 registeredNow = status?.state == RegistrationState.REGISTERED,
@@ -3653,19 +3657,23 @@ class UnifiedCallCoordinator(
         return true
     }
 
-    /** #1330: real network state - any active network interface. */
-    private fun networkAvailable(): Boolean {
-        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
-        val network = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(network) ?: return false
-        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return false
-        // #1369 Biscuit: a VPN tunnel (Tailscale) can stay the active network
-        // while its underlying link is down; only count it when validated.
-        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-        ) return false
-        return true
+    private fun networkSnapshot(): List<OfflineNetworkCheck> {
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return emptyList()
+        return cm.allNetworks.mapNotNull { network ->
+            val caps = cm.getNetworkCapabilities(network) ?: return@mapNotNull null
+            OfflineNetworkCheck(
+                vpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN),
+                internet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+                validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+            )
+        }
     }
+
+    /** #1369: online only when a non-VPN network advertises Internet. */
+    private fun networkAvailable(): Boolean = hasNonVpnInternetNetwork(networkSnapshot())
+
+    private fun networkAvailable(networks: Iterable<OfflineNetworkCheck>): Boolean =
+        hasNonVpnInternetNetwork(networks)
 
     /**
      * #1330: history row for an offline-deferred end whose late engine
