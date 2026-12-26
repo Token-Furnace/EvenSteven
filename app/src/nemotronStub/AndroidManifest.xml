@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Issue #834: engine-free and F-Droid builds have no live captions. -->
+    <application>
+        <service
+            android:name="org.evensteven.phone.service.npu.NpuCaptionsService"
+            tools:node="remove" />
+    </application>
+</manifest>

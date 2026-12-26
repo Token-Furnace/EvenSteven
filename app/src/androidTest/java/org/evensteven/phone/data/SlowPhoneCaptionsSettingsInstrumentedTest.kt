@@ -1,15 +1,13 @@
 package org.evensteven.phone.data
 
 import androidx.test.platform.app.InstrumentationRegistry
-import org.evensteven.phone.model.CaptionSpeed
-import org.evensteven.phone.model.CaptionSpeedRecord
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
-/** #834: the choice and the speed result survive a restart and stay on this phone. */
+/** #834: the choice survives a restart and stays on this phone. */
 class SlowPhoneCaptionsSettingsInstrumentedTest {
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -19,28 +17,19 @@ class SlowPhoneCaptionsSettingsInstrumentedTest {
     fun restore() = before()
 
     @Test
-    fun choiceAndSpeed_roundTrip_andAnotherEngineIsCheckedAgain() {
+    fun choice_roundTrip() {
         SettingsRepository(context).run {
-            setSlowPhoneCaptions(SlowPhoneCaptions.MY_SIDE_LATER)
-            setCaptionSpeed(CaptionSpeedRecord(CaptionSpeed.SLOW, callsBehind = 3), "engine-1")
+            setSlowPhoneCaptions(SlowPhoneCaptions.OTHER_PERSON_ONLY)
         }
         val reopened = SettingsRepository(context)
-        assertEquals(SlowPhoneCaptions.MY_SIDE_LATER, reopened.slowPhoneCaptions())
-        assertEquals(CaptionSpeedRecord(CaptionSpeed.SLOW, callsBehind = 3), reopened.captionSpeed("engine-1"))
-        assertEquals(CaptionSpeedRecord(), reopened.captionSpeed("engine-2"))
+        assertEquals(SlowPhoneCaptions.OTHER_PERSON_ONLY, reopened.slowPhoneCaptions())
     }
 
     @Test
-    fun backup_carriesNeitherConsentNorSpeed() {
+    fun backup_doesNotCarryTheChoice() {
         val repository = SettingsRepository(context)
-        repository.setSlowPhoneCaptions(SlowPhoneCaptions.MY_SIDE_LATER)
-        repository.setCaptionSpeed(CaptionSpeedRecord(CaptionSpeed.FAST), "engine-1")
+        repository.setSlowPhoneCaptions(SlowPhoneCaptions.OTHER_PERSON_ONLY)
         val exported = repository.exportPrefs(includeSimHandles = true).getJSONObject("settings")
-        listOf(
-            SettingsSnapshotMapper.KEY_SLOW_PHONE_CAPTIONS,
-            SettingsSnapshotMapper.KEY_CAPTION_SPEED,
-            SettingsSnapshotMapper.KEY_CAPTION_SPEED_KEY,
-            SettingsSnapshotMapper.KEY_CAPTION_CALLS_BEHIND,
-        ).forEach { assertFalse(it, exported.has(it)) }
+        assertFalse(exported.has(SettingsSnapshotMapper.KEY_SLOW_PHONE_CAPTIONS))
     }
 }

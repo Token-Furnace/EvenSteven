@@ -398,7 +398,8 @@
       "conditions": "Bottom navigation bar; default tab (MainNavigationDefaults.DEFAULT_TAB)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=0},label={Text(stringResource(R.string.tab}`"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=0},label={Text(stringResource(R.string.tab}`",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=1},label={Text(stringResource(R.string.tab}`"
       ]
     },
     {
@@ -467,7 +468,8 @@
       "conditions": "Bottom navigation bar",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=2},label={Text(stringResource(R.string.tab}`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=2},label={Text(stringResource(R.string.tab}`"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=2},label={Text(stringResource(R.string.tab}`",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=3},label={Text(stringResource(R.string.tab}`"
       ]
     },
     {
@@ -2267,10 +2269,10 @@
       "actions": [
         "tap -> onTapToEnd() ends the remote-control session"
       ],
-      "codePath": "RemoteControlIndicatorBanner Surface clickable { onTapToEnd() } in MainActivity topBar",
-      "codeRef": "app/src/main/java/org/evensteven/phone/remote/RemoteControlIndicator.kt#`RemoteControlIndicatorBanner|mod:clickable|onTapToEnd()`",
-      "dataSource": "RemoteControlSessionManager.state (indicatorRequired, activeSessionCount, activeTransports)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt#`expireSession`",
+      "codePath": "RemoteControlIndicatorBanner Surface clickable { onTapToEnd() } in MainActivity topBar (switch-on builds; via LabBanner seam)",
+      "codeRef": "app/src/remoteControlOn/java/org/evensteven/phone/remote/RemoteControlIndicator.kt#`RemoteControlIndicatorBanner|mod:clickable|onTapToEnd()`",
+      "dataSource": "RemoteControlSessionManager.state via LabControlHolder (indicatorRequired, activeSessionCount, activeTransports)",
+      "dataRef": "app/src/remoteControlOn/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt#`expireSession`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
@@ -2348,14 +2350,19 @@
       "role": "call_failure",
       "label": {
         "text": null,
-        "stringResource": "R.string.call_fail_title_failed",
+        "stringResource": "R.string.call_not_connected",
+        "alternativeStringResources": [
+          "R.string.call_declined",
+          "R.string.call_number_not_found",
+          "R.string.video_call_not_connected",
+          "R.string.video_call_not_connected_server_said"
+        ],
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [
-        "title: neutral failed-call title, R.string.call_fail_title_failed",
-        "main line: reason exactly as reported",
-        "small line: exact code, hidden when blank",
+        "main line: reason exactly as reported; R.string.call_not_connected when it is missing or vague; R.string.call_declined for SIP 603",
+        "small line: exact code; for a vague or declined reason the reported text goes before it, for a number that certainly does not exist (SIP 604, 410, Q.850 1) R.string.call_number_not_found",
         "stays until closed"
       ],
       "actions": [],
@@ -2387,7 +2394,7 @@
         "click: closes the message; never redials"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CallFailureDialog|call:TextButton|onClick=onDismiss`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CloseButton|call:TextButton|onClick=onDismiss`",
       "dataSource": "onDismiss",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CallFailureDialog`",
       "enginePaths": {
@@ -2396,7 +2403,7 @@
         "parity": "identical"
       },
       "conditions": "call_failure_dialog is shown",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CallFailureDialog|call:TextButton|onClick=onDismiss`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CloseButton|call:TextButton|onClick=onDismiss`"
     },
     {
       "id": "dialpad_reason_line",
@@ -2494,6 +2501,72 @@
       },
       "conditions": "shellPlan.showStrictError (strict call routing refused a placement)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
+    },
+    {
+      "id": "call_failure_call_again",
+      "parent": "call_failure_dialog",
+      "kind": "button",
+      "role": "confirm",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.call_again",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click: closes the message and calls the same number on the same line"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CallFailureDialog|call:TextButton|onClick=onCallAgain`",
+      "dataSource": "onCallAgain",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CallFailureDialog`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "call_failure_dialog is shown and trying again is not certainly pointless (offersCallAgain, #833)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CallFailureDialog|call:TextButton|onClick=onCallAgain`"
+    },
+    {
+      "id": "call_failure_more_info",
+      "parent": "call_failure_dialog",
+      "kind": "button",
+      "role": "expand",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.call_failure_more_info",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "alternativeStringResources": [
+          "R.string.call_failure_network_said",
+          "R.string.call_failure_android_said",
+          "R.string.call_failure_server_said",
+          "R.string.call_failure_server",
+          "R.string.call_failure_connection",
+          "R.string.connection_wifi",
+          "R.string.connection_mobile_data"
+        ]
+      },
+      "states": [
+        "button",
+        "after a tap: what the network, Android or the server said, then line, server, time and connection, each only when known"
+      ],
+      "actions": [
+        "click: shows the received texts in place of the button"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`MoreInfo|call:TextButton|onClick={shown=true}`",
+      "dataSource": "verdict.networkSaid, verdict.androidSaid",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`MoreInfo`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "call_failure_dialog is shown and there is more to show than its two lines (#833)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`MoreInfo|call:TextButton|onClick={shown=true}`"
     }
   ]
 }

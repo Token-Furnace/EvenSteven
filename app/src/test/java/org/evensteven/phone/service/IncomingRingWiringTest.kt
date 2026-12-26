@@ -34,13 +34,38 @@ class IncomingRingWiringTest {
         assertOrder(promotion, "_sipActiveCall.value = promoted", "_sipSecondaryLeg.value = null")
     }
 
+    // #827: a ringing SIM call never parks the active SIP call. The ring
+    // decision still runs for the incoming call (so it gets the call-waiting
+    // tone beside the live SIP call), but no hold is requested at ring time.
     @Test
-    fun theRingIsDecidedBeforeTheAppParksTheActiveSipCall() {
-        assertOrder(
-            cellular.substringAfter("if (isIncoming) {"),
-            "incomingRing.sync()",
-            "onCellularIncomingWhileSipActive()",
-        )
+    fun ringingSimCallDoesNotParkTheActiveSipCall() {
+        val onAdded = cellular
+            .substringAfter("val isIncoming = call.stateCompat() == Call.STATE_RINGING")
+            .substringBefore("refreshState()")
+        assertTrue("incomingRing.sync()" in onAdded)
+        assertFalse("onCellularAnsweredWhileSipActive()" in onAdded)
+        // The answer callback survives only for a quiet call answered outside
+        // the app (refreshState), where parking at answer time is correct.
+        val answeredQuietly = cellular.substringAfter("val answeredQuietly = calls.filter {")
+            .substringBefore("onCellularAnsweredWhileSipActive()")
+        assertTrue("screened.onAnswered(it)" in answeredQuietly)
+    }
+
+    // #827: SIP is parked when the SIM call is answered — in the app's own
+    // answer dispatch (before the cellular answer) and on the snapshot
+    // ringing -> ACTIVE transition (answers made outside the app).
+    @Test
+    fun sipIsParkedOnlyWhenTheSimCallIsAnswered() {
+        val answer = coordinator.substringAfter("fun answerCurrentOrById(")
+            .substringBefore("fun declineCurrentOrById(")
+        assertOrder(answer, "pauseActiveSipCallIfAny()", "cellularCallManager.answer(callId)")
+        val snapshots = coordinator.substringAfter("var lastCellularPhase").substringBefore("crossTransportHolds.onCellularSnapshot(")
+        assertOrder(snapshots, "isCellularAnswerTransition(lastCellularPhase, cell.phase)", "lastCellularPhase = cell?.phase")
+        assertTrue("pauseActiveSipCallIfAny()" in snapshots)
+        // A Telecom-requested hold while the SIM call only rings is refused
+        // in setSipHold, before any app-park bookkeeping.
+        val setHold = coordinator.substringAfter("fun setSipHold(")
+        assertOrder(setHold, "isTelecomHoldWhileSimRinging(", "sipParkedByApp = null")
     }
 
     @Test

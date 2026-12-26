@@ -393,7 +393,8 @@ class VoipConnection(
             // failure can never skip setDisconnected/destroy below.
             if (!sipCallId.isNullOrBlank()) {
                 runCatching {
-                    EvenStevenApp.instance.callCoordinator.reportCallFailure(chain)
+                    val coordinator = EvenStevenApp.instance.callCoordinator
+                    coordinator.reportCallFailure(chain, sipCallId?.let(coordinator::failedSipCallTarget))
                 }.onFailure {
                     Log.w(TAG, "voip_disconnect_cause publish refused: ${it.javaClass.simpleName}")
                 }

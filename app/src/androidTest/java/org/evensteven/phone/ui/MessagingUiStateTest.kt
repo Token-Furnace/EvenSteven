@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.content.ComponentName
 import android.telecom.PhoneAccountHandle
 import org.evensteven.phone.R
+import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.data.BoundSimLine
 import org.evensteven.phone.data.SimInventory
 import org.evensteven.phone.data.SimStatus
@@ -98,7 +99,8 @@ class MessagingUiStateTest {
         onDeleteThread = {},
         onActiveThreadChanged = onActiveThreadChanged,
         onDismiss = {},
-        store = store
+        store = store,
+        eventsSink = AppSeamEvenStevenEventSink
     )
 
     /** #1155: left open behind Home or the lock screen, a conversation is not on screen. */

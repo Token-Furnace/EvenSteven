@@ -179,7 +179,7 @@ class NtfyMailboxPortTest {
     }
 
     @Test
-    fun `forged posts of every class are skipped while a genuine one is delivered and cursor passes all`() {
+    fun `forged posts are skipped or shown unreadable while a genuine one is delivered and cursor passes all`() {
         val forged = mutableListOf<String>()
 
         val wrongEvent = webhook()
@@ -216,7 +216,19 @@ class NtfyMailboxPortTest {
         server.page = pageOf(*lines.toTypedArray())
         val port = NtfyMailboxPort(server.topicUrl, line)
         val page = port.fetch("") as ProviderFetch.Page
-        assertEquals(listOf("mailbox:1160000099"), page.incoming.map { it.providerId })
+        // #1142: posts that look like texts for this line but cannot be read
+        // (bad id, no sender, wrong shape, not JSON, a non-JSON ntfy line)
+        // are shown as unreadable rows; wrong-event and other-number posts
+        // stay skipped silently. The genuine text is delivered as before.
+        assertEquals(
+            listOf(true, false, true, true, true, true, true),
+            page.incoming.map { it.unreadable },
+        )
+        assertEquals("mailbox:1160000099", page.incoming[1].providerId)
+        assertEquals(
+            listOf("mailbox-unreadable:f3", "mailbox-unreadable:f4", "mailbox-unreadable:f5", "mailbox-unreadable:f6", "mailbox-unreadable:f7"),
+            page.incoming.drop(2).map { it.providerId },
+        )
         assertEquals("f${forged.size}", page.cursor)
         assertEquals(forged.size + 1, port.skipCounts().values.sum())
         assertEquals(1, port.skipCounts()["rejected_wrong_event"])
@@ -226,6 +238,19 @@ class NtfyMailboxPortTest {
         assertEquals(1, port.skipCounts()["rejected_wrong_shape"])
         assertEquals(1, port.skipCounts()["line_not_json"])
         assertEquals(2, port.skipCounts()["rejected_not_json"])
+    }
+
+    @Test
+    fun `a message event without a text field is shown unreadable, not skipped`() {
+        // #1142: a renamed field in the server format must not make texts vanish.
+        val server = server()
+        server.page = pageOf(ntfyLine("n1"), ntfyLine("n2", body = webhook(2L).toString()))
+        val port = NtfyMailboxPort(server.topicUrl, line)
+        val page = port.fetch("") as ProviderFetch.Page
+        assertEquals(listOf("mailbox-unreadable:n1", "mailbox:2"), page.incoming.map { it.providerId })
+        assertEquals(listOf(true, false), page.incoming.map { it.unreadable })
+        assertEquals("n2", page.cursor)
+        assertEquals(1, port.skipCounts()["message_missing"])
     }
 
     @Test

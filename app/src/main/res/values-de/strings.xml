@@ -34,6 +34,7 @@
     <string name="remove">Entfernen</string>
     <string name="favorites_empty">Häufige Nummern oder Nebenstellen\nfür Schnellwahl hinzufügen</string>
     <string name="recents_empty">Anrufliste ist leer</string>
+    <string name="recents_truncated_footer">Nur die neuesten %1$s Anrufe werden angezeigt — ältere Anrufe bleiben gespeichert</string>
     <string name="clear_sip_logs">SIP leeren</string>
     <string name="add_to_favorites">Zu Favoriten</string>
     <string name="call">Anrufen</string>
@@ -65,6 +66,8 @@
     <string name="section_sip_accounts">SIP-Konten</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Über %1$s</string>
     <string name="emergency_override_hint">Notrufnummer — wird über Mobilfunk gewählt</string>
@@ -89,6 +92,7 @@
     <string name="in_call_video_no_hardware">Nur Ton - die Videohardware dieses Telefons ist nicht verfügbar</string>
     <string name="in_call_video_no_shared_codec">Nur Ton - die beiden Telefone haben kein gemeinsames nutzbares Videoformat</string>
     <string name="in_call_connection_lost">Verbindung unterbrochen</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="incall_rotate">Rotate screen</string>
     <string name="incall_rotate_question">Would you like to rotate?</string>
@@ -101,8 +105,20 @@
     <string name="sip_call_rejected">Anruf abgelehnt: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Anruf von %1$s abgelehnt: Diese Leitung verlangt Verschlüsselung, der Anrufer hat keine angeboten.</string>
     <string name="route_err_cellular_failed">SIM-Anruf über Android Telecom fehlgeschlagen.</string>
-    <string name="call_fail_title_failed">Anruf fehlgeschlagen</string>
-    <string name="route_err_remote_emergency">Notrufe sind über die Fernsteuerung gesperrt. Wähle direkt am Gerät.</string>
+    <string name="call_not_connected">Anruf nicht verbunden</string>
+    <string name="call_declined">Anruf abgelehnt</string>
+    <string name="call_number_not_found">Nummer nicht gefunden</string>
+    <string name="call_failure_more_info">Mehr Infos</string>
+    <string name="call_failure_network_said">Netz meldet: %1$s</string>
+    <string name="call_failure_android_said">Android meldet: %1$s</string>
+    <string name="call_failure_server_said">Server meldet: %1$s</string>
+    <string name="video_call_not_connected">Videoanruf nicht verbunden</string>
+    <string name="video_call_not_connected_server_said">Videoanruf nicht verbunden. Server meldet: \"%1$s\"</string>
+    <string name="call_failure_server">Server</string>
+    <string name="call_failure_connection">Verbindung</string>
+    <string name="connection_wifi">WLAN</string>
+    <string name="connection_mobile_data">Mobile Daten</string>
+    <string name="call_again">Erneut anrufen</string>
     <string name="dialpad_line_offline">%1$s ist offline</string>
     <string name="dialpad_sim_no_service">%1$s hat kein Netz</string>
     <string name="dialpad_sim_airplane">%1$s: Flugmodus ist eingeschaltet</string>
@@ -134,6 +150,7 @@
     <string name="phase_dialing">Wählt…</string>
     <string name="phase_ringing">Klingelt…</string>
     <string name="phase_incoming">Eingehender Anruf</string>
+    <string name="call_waiting">Anruf wartet</string>
     <string name="phase_connecting">Verbindet…</string>
     <string name="phase_active">Im Gespräch</string>
     <string name="phase_on_hold">Gehalten</string>
@@ -145,6 +162,7 @@
     <string name="reg_registered">Online</string>
     <string name="reg_error">Fehler</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Deaktiviert</string>
 
@@ -258,6 +276,7 @@
     <string name="sip_video_support_message">Hallo %1$s-Support, bitte aktivieren Sie SIP-Videoanrufe für mein Konto. Bei einem Videoangebot antworten Ihre Server mit %2$s. Danke.</string>
     <string name="sip_video_open_portal">Öffnen Sie ein Supportticket in Ihrem %1$s-Kundenportal und fügen Sie diese Nachricht ein.</string>
     <string name="ts_embedded_sign_in">Anmelden</string>
+    <string name="ts_embedded_ask_new_signin">Neue Anmeldeadresse anfordern</string>
     <string name="ts_embedded_login_explainer">Um dich bei deinem Tailnet anzumelden, öffne den Browser oder kopiere den Link unten. Gerätehostname und Steuerungs-URL werden in Konfigurieren festgelegt.</string>
     <string name="ts_embedded_copy">Kopieren</string>
     <string name="ts_embedded_configure">Konfigurieren</string>
@@ -294,6 +313,8 @@
     <string name="messages_no_sip_hint">Aktiviere und registriere ein SIP-Konto in den Einstellungen für SIP-Nachrichten</string>
     <string name="messages_new">Neue SIP-Nachricht</string>
     <string name="messages_from_account">Über SIP-Konto senden</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP-URI oder Nummer (z.B. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Nachricht</string>
     <string name="messages_send">Senden</string>
@@ -308,6 +329,7 @@
     <string name="messages_composer_picture">wird als eine Bildnachricht gesendet</string>
     <string name="msg_err_invalid_target">Gültige SIP-URI oder Nummer eingeben</string>
     <string name="msg_err_empty_body">Nachricht darf nicht leer sein</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -337,6 +359,8 @@
     <string name="msgserver_failed">Kopplung fehlgeschlagen. Zeige einen neuen Code und versuche es noch einmal.</string>
     <string name="mailbox_no_number">Hier können noch keine Texte ankommen: Trage oben die 10-stellige Rufnummer (DID) dieser Leitung ein.</string>
     <string name="mailbox_other_number">Texte für eine andere Nummer sind eingegangen und wurden nicht angezeigt. Prüfe oben die 10-stellige Rufnummer (DID).</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -351,10 +375,12 @@
     <string name="msg_status_sending">Wird gesendet</string>
     <string name="msg_status_sent">Gesendet</string>
     <string name="msg_status_delivered">Zugestellt</string>
+    <string name="msg_status_rejected">Abgelehnt</string>
     <string name="msg_status_failed">Fehlgeschlagen</string>
     <string name="msg_status_not_confirmed">Nicht bestätigt</string>
     <string name="notif_carrier_reply">Antworten</string>
     <string name="notif_carrier_not_sent">Nicht gesendet: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -451,6 +477,9 @@
     <string name="battery_opt_title">Akkuoptimierung aktiv</string>
     <string name="battery_opt_subtitle">EvenSteven von der Akkuoptimierung ausschließen für zuverlässige SIP-Anrufe</string>
     <string name="battery_opt_action">Einstellungen</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Anrufe können den Vollbildmodus nicht nutzen</string>
     <string name="fsi_explainer_subtitle">Erlauben Sie Vollbild-Anrufe für eingehende Anrufe, damit der Anrufbildschirm über dem Sperrbildschirm erscheinen kann. Ohne diese Erlaubnis antworten Sie über die Benachrichtigung.</string>
     <string name="sip_log_copy">Log kopieren</string>
@@ -709,6 +738,7 @@
     <string name="messages_mms_tap_to_retry">Tippen, um erneut herunterzuladen</string>
     <string name="messages_mms_picture_not_sent">Bild konnte nicht gesendet werden</string>
     <string name="messages_mms_gif_still_notice">Das animierte Bild ist zu groß für die SIM; es wird nur ein Standbild gesendet.</string>
+    <string name="messages_mms_video_too_large">Das Video ist zu groß für die SIM; es wurde nichts gesendet.</string>
     <string name="messages_mms_group_reply_sender_only">Gruppennachricht, aber deine eigene Nummer ist unbekannt. Eine Antwort geht nur an den Absender.</string>
     <string name="messages_mms_picture_unavailable">Bild nicht verfügbar</string>
     <string name="messages_mms_picture_message">Bildnachricht</string>
@@ -766,13 +796,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Gesteuert über %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tippen, um Sitzung zu beenden</string>
-    <string name="remote_control_banner_cd">Fernsteuerung ist aktiv. Tippen, um die Sitzung zu beenden.</string>
-    <string name="remote_control_settings_title">Fernsteuerung</string>
-    <string name="remote_control_settings_subtitle">Wenn aktiviert, kann ein gekoppelter Controller diese App lesen und steuern. Sitzungen enden nach 5 Minuten Inaktivität. Ausschalten beendet jede aktive Sitzung.</string>
-    <string name="remote_control_paired_keys">Gekoppelte Controller-Schlüssel: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Sichern und wiederherstellen</string>
     <string name="backup_action_title">Einstellungen sichern</string>
@@ -831,10 +854,11 @@
     <string name="captions_title">Live-Untertitel</string>
     <string name="captions_subtitle">SIP-Anrufe beim Sprechen in Text umwandeln und den Text beim Anruf speichern</string>
     <string name="captions_consent_title">Live-Untertitel aktivieren?</string>
-    <string name="captions_consent_body">Was du und die andere Person bei SIP-Anrufen sagen, wird auf diesem Telefon in Text umgewandelt und beim Anruf gespeichert, bis du den Anruf löschst. Die andere Person wird nicht informiert. Sag es ihr, und frag vorher, wo das Gesetz es verlangt.\n\nDer Text wird an niemanden gesendet. Wenn du die Fernsteuerung aktivierst, kann ein gekoppeltes Gerät ihn lesen.</string>
+    <string name="captions_consent_body">Was du und die andere Person bei SIP-Anrufen sagen, wird auf diesem Telefon in Text umgewandelt und beim Anruf gespeichert, bis du den Anruf löschst. Die andere Person wird nicht informiert. Sag es ihr, und frag vorher, wo das Gesetz es verlangt.\n\nDer Text wird an niemanden gesendet.</string>
     <string name="captions_consent_confirm">Aktivieren</string>
-    <string name="captions_no_engine">Keine Live-Untertitel: Die Spracherkennung ist nicht bereit. Prüfe „Untertitel-Engine“ in den Einstellungen.</string>
-    <string name="captions_download_size">Einmaliger Download von %1$d MB von moonshine.ai. Nur Englisch.</string>
+    <string name="captions_no_engine">Keine Live-Untertitel: Die Spracherkennung ist nicht bereit. Prüfe „Live-Untertitel“ in den Einstellungen.</string>
+    <string name="captions_in_use_by_held_call">Keine Untertitel in diesem Anruf, während ein anderer Anruf gehalten wird.</string>
+    <string name="captions_none_this_call">Keine Untertitel in diesem Anruf.</string>
     <string name="captions_download_progress">Sprachmodell wird heruntergeladen: %1$d%% von %2$d MB</string>
     <string name="captions_download_failed_network">Download angehalten: keine Verbindung. Versuche es noch einmal, um dort weiterzumachen, wo er angehalten hat.</string>
     <string name="captions_download_failed_space">Nicht genug freier Speicher für das Sprachmodell.</string>
@@ -843,9 +867,12 @@
     <string name="captions_sim_unavailable">Für Mobilfunkanrufe (SIM) nicht verfügbar</string>
     <string name="captions_sim_info_body">Android lässt Apps wie diese den Ton von Mobilfunkanrufen (SIM) nicht hören. Das kann nur Software, die ins Telefon eingebaut ist. SIP-Anrufe laufen durch diese App, deshalb können sie in Text umgewandelt werden.</string>
     <string name="captions_sim_info_description">Warum Untertitel für %1$s nicht verfügbar sind</string>
-    <string name="captions_engine_title">Untertitel-Engine</string>
-    <string name="captions_engine_subtitle">Engine auf dem Gerät, die den Ton von Anrufen in Text umwandelt</string>
-    <string name="captions_engine_auto">Automatisch</string>
+    <string name="captions_unavailable_subtitle">Nicht auf diesem Telefon verfügbar</string>
+    <string name="captions_npu_title">NPU erforderlich</string>
+    <string name="captions_npu_body">Live-Untertitel brauchen ein Telefon mit unterstützter NPU, einen Chip für Sprach- und KI-Arbeit. Dieses Telefon hat keine, die EvenSteven bisher unterstützt, deshalb bleiben die Untertitel aus.</string>
+    <string name="captions_npu_why">Warum Untertitel nicht verfügbar sind</string>
+    <string name="captions_old_model_title">Das alte Sprachmodell wird nicht mehr verwendet.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_unavailable">In diesem Build nicht verfügbar</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">Untertitel bei gesperrtem Bildschirm ausgeblendet</string>
@@ -865,36 +892,50 @@
     <string name="transcript_this_call">Dieser Anruf</string>
     <string name="transcript_engine_fallback_line">Engine: %1$s (angefordert: %2$s, nicht verfügbar)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">ML Kit ist in diesem Build nicht verfügbar</string>
-    <string name="captions_engine_none_available">In diesem Build ist keine Untertitel-Engine verfügbar</string>
-    <string name="captions_engine_auto_resolved">Automatisch: %1$s</string>
     <string name="captions_engine_download_model">Modell herunterladen</string>
-    <string name="captions_engine_download_needed">Einmaliger Download des Modells auf das Gerät</string>
+    <string name="npu_licence_title">Before you download Nemotron</string>
+    <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
+    <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
+    <string name="npu_licence_indemnity_body">If someone makes a claim against NVIDIA because of how you use Nemotron, or the text it produces, you agree to cover NVIDIA. The licence sets no upper limit.</string>
+    <string name="npu_licence_between_heading">This agreement is between you and NVIDIA</string>
+    <string name="npu_licence_between_body">EvenSteven did not write these terms and cannot change them.</string>
+    <string name="npu_licence_download">Download: %1$d MB from %2$s.</string>
+    <string name="npu_licence_english_only">English only.</string>
+    <string name="npu_licence_read_summary">Read what you agree to</string>
+    <string name="npu_licence_read_full">Read NVIDIA\'s full licence</string>
+    <string name="npu_licence_box_label">I have read this, and I agree to NVIDIA\'s licence, including covering NVIDIA\'s costs.</string>
+    <string name="npu_licence_agree">Agree and download</string>
+    <string name="npu_licence_no_thanks">No thanks</string>
+    <string name="npu_consent_size">One-time download of %1$d MB.</string>
+    <string name="npu_consent_english_only">English only.</string>
+    <string name="npu_summary_title">What you agree to</string>
+    <string name="npu_summary_body" translatable="false">This is a plain summary. NVIDIA\'s full licence is what counts.\n\n1. Who the agreement is with. You accept the NVIDIA Open Model License Agreement (version of 24 October 2025) directly with NVIDIA Corporation. EvenSteven\'s authors are not acting for NVIDIA.\n\n2. You agree to cover NVIDIA. If another person or company makes a claim against NVIDIA that arises out of or relates to your use or sharing of Nemotron, or of the text it produces, you agree to indemnify NVIDIA and hold it harmless. In plain words: you may have to pay NVIDIA\'s legal costs and any money it has to pay out. The licence states no maximum.\n\n3. An example. You publish a transcript with a mistake in it, and the person quoted makes a claim against NVIDIA.\n\n4. No guarantee. NVIDIA provides Nemotron as it is. Transcripts can be wrong. You are responsible for how you use them.\n\n5. Sharing the model. If you pass the model files on, you must include NVIDIA\'s licence and its notice.\n\n6. Where disputes go. The licence names US and Delaware law, and courts in Santa Clara County, California.\n\n7. Changes. NVIDIA can update the licence to meet legal requirements. You then follow the new version or stop using Nemotron. EvenSteven will ask you again when it includes a new version.\n\n8. Stopping. You can remove Nemotron at any time. What you agreed to may still apply to the time you used it.\n\n9. Who can agree. Only agree if you are old enough to make a contract where you live. If the phone belongs to your employer, ask them first.\n\nThe law where you live may limit some of these terms. EvenSteven cannot tell you how they apply to you.</string>
+    <string name="npu_licence_viewer_english" translatable="false">The licence text is English.</string>
+    <string name="npu_settings_title">%1$s (NVIDIA)</string>
+    <string name="npu_settings_installed">Installed, %1$d MB</string>
+    <string name="npu_settings_accepted">You accepted %1$s (version %2$s) on %3$s.</string>
+    <string name="npu_settings_what_you_agreed">What you agreed to</string>
+    <string name="npu_settings_full_licence">NVIDIA\'s full licence</string>
+    <string name="npu_settings_remove">Remove %1$s</string>
+    <string name="npu_remove_title">Remove %1$s?</string>
+    <string name="npu_remove_body">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will use %2$s. What you agreed to may still apply to the time you used %3$s.</string>
+    <string name="npu_remove_body_off">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download another engine. What you agreed to may still apply to the time you used %2$s.</string>
+    <string name="npu_remove_body_open">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download it again.</string>
+    <string name="npu_read_full_licence">Read the full licence</string>
+    <string name="npu_remove_keep">Keep</string>
+    <string name="npu_remove_in_call">Cannot remove the model while a call uses it.</string>
+    <string name="npu_delete_unselected">Delete the unused %1$s speech model</string>
     <string name="transcript_rtf_line">RTF %1$s</string>
     <string name="captions_experimental">Experimentell, Wörter können fehlen</string>
     <string name="captions_restart">Die Untertitel starten von selbst wieder.</string>
     <string name="captions_only_other">Nur die andere Person wird untertitelt</string>
-    <string name="captions_near_later">Deine Seite wird nach dem Anruf aufgeschrieben</string>
     <string name="slow_captions_title">Dieses Telefon ist gerade zu langsam, um beide Seiten live zu untertiteln</string>
-    <string name="slow_captions_later">Andere Person live, meine Seite nach dem Anruf</string>
-    <string name="slow_captions_later_body">Dabei wird deine Seite des Anrufs auf diesem Telefon aufgenommen. Die Aufnahme ist verschlüsselt und wird gelöscht, sobald sie aufgeschrieben ist.</string>
     <string name="slow_captions_other">Nur die andere Person</string>
     <string name="slow_captions_other_body">Es wird nichts aufgenommen.</string>
     <string name="slow_captions_off">Untertitel aus</string>
     <string name="slow_captions_change">Du kannst das in den Einstellungen ändern.</string>
     <string name="slow_captions_setting_title">Wenn dieses Telefon für beide Seiten zu langsam ist</string>
     <string name="slow_captions_ask">Während eines Anrufs fragen</string>
-    <string name="caption_speed_fast">Dieses Telefon kann beide Seiten untertiteln</string>
-    <string name="caption_speed_slow">Dieses Telefon kann nur eine Seite auf einmal untertiteln</string>
-    <string name="caption_speed_unknown">Untertitel-Tempo: noch nicht geprüft</string>
-    <string name="caption_speed_check_again">Erneut prüfen</string>
-    <string name="slow_captions_pending">Anrufe, die noch aufgeschrieben werden: %1$d</string>
-    <string name="slow_captions_delete">Gespeicherten Ton löschen</string>
-    <string name="slow_captions_delete_title">Gespeicherten Ton löschen?</string>
-    <string name="slow_captions_delete_body">Deine Seite der wartenden Anrufe wird nicht aufgeschrieben. Das lässt sich nicht rückgängig machen.</string>
     <string name="transcript_near_pending">Deine Seite wird noch aufgeschrieben</string>
     <string name="transcript_near_failed">Deine Seite konnte nicht aufgeschrieben werden</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->
@@ -982,7 +1023,6 @@
     <string name="exit_prompt_title">EvenSteven wurde unerwartet beendet</string>
     <string name="exit_prompt_body">Ein kurzer Bericht hilft, das zu beheben. Du kannst ihn lesen, bevor etwas gesendet wird.</string>
     <string name="exit_prompt_not_now">Nicht jetzt</string>
-    <string name="call_checking_security">Sicherheit wird geprüft…</string>
     <string name="unencrypted_call_title">UNVERSCHLÜSSELTER ANRUF</string>
     <string name="unencrypted_call_audio">Der Ton dieses Anrufs ist nicht verschlüsselt.</string>
     <string name="unencrypted_call_sip_and_audio">SIP ist nicht verschlüsselt und dieser Anruf auch nicht.</string>

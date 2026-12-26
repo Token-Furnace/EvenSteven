@@ -34,6 +34,7 @@
     <string name="remove">إزالة</string>
     <string name="favorites_empty">أضف الأرقام المتكررة أو التحويلات الداخلية\nللاتصال بلمسة واحدة</string>
     <string name="recents_empty">سجل المكالمات فارغ</string>
+    <string name="recents_truncated_footer">تظهر أحدث %1$s مكالمة فقط — المكالمات الأقدم ما زالت محفوظة</string>
     <string name="clear_sip_logs">مسح SIP</string>
     <string name="add_to_favorites">إضافة للمفضلة</string>
     <string name="call">اتصال</string>
@@ -65,6 +66,8 @@
     <string name="section_sip_accounts">حسابات SIP</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">عبر %1$s</string>
     <string name="emergency_override_hint">رقم طوارئ — سيتم الاتصال عبر الشبكة الخلوية</string>
@@ -89,6 +92,7 @@
     <string name="in_call_video_no_hardware">صوت فقط - مكوّن الفيديو في هذا الهاتف غير متاح</string>
     <string name="in_call_video_no_shared_codec">صوت فقط - لا توجد صيغة فيديو مشتركة صالحة بين الهاتفين</string>
     <string name="in_call_connection_lost">انقطع الاتصال</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="incall_rotate">Rotate screen</string>
     <string name="incall_rotate_question">Would you like to rotate?</string>
@@ -101,8 +105,20 @@
     <string name="sip_call_rejected">تم رفض المكالمة: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">تم رفض المكالمة من %1$s: يتطلب هذا الخط التشفير ولم يعرضه المتصل.</string>
     <string name="route_err_cellular_failed">فشل إجراء مكالمة SIM عبر Android Telecom.</string>
-    <string name="call_fail_title_failed">فشل الاتصال</string>
-    <string name="route_err_remote_emergency">لا يمكن إجراء مكالمات الطوارئ عبر التحكم عن بُعد. اتصل من هذا الجهاز.</string>
+    <string name="call_not_connected">لم يتم توصيل المكالمة</string>
+    <string name="call_declined">تم رفض المكالمة</string>
+    <string name="call_number_not_found">لم يتم العثور على الرقم</string>
+    <string name="call_failure_more_info">مزيد من المعلومات</string>
+    <string name="call_failure_network_said">رد الشبكة: %1$s</string>
+    <string name="call_failure_android_said">رد Android: %1$s</string>
+    <string name="call_failure_server_said">رد الخادم: %1$s</string>
+    <string name="video_call_not_connected">لم يتم توصيل مكالمة الفيديو</string>
+    <string name="video_call_not_connected_server_said">لم يتم توصيل مكالمة الفيديو. رد الخادم: \"%1$s\"</string>
+    <string name="call_failure_server">الخادم</string>
+    <string name="call_failure_connection">الاتصال</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">بيانات الجوّال</string>
+    <string name="call_again">اتصال مرة أخرى</string>
     <string name="dialpad_line_offline">%1$s غير متصل</string>
     <string name="dialpad_sim_no_service">%1$s لا يوجد به خدمة</string>
     <string name="dialpad_sim_airplane">%1$s: وضع الطيران مفعّل</string>
@@ -138,6 +154,7 @@
     <string name="phase_dialing">جارٍ الاتصال…</string>
     <string name="phase_ringing">يرن…</string>
     <string name="phase_incoming">مكالمة واردة</string>
+    <string name="call_waiting">مكالمة بانتظار الرد</string>
     <string name="phase_connecting">جارٍ التوصيل…</string>
     <string name="phase_active">قيد المكالمة</string>
     <string name="phase_on_hold">معلّقة</string>
@@ -149,6 +166,7 @@
     <string name="reg_registered">متصل</string>
     <string name="reg_error">خطأ</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">معطل</string>
 
@@ -274,6 +292,7 @@
     <string name="sip_video_support_message">مرحباً فريق دعم %1$s، يرجى تفعيل مكالمات الفيديو SIP على حسابي. عندما يتم عرض فيديو، ترد خوادمكم بـ%2$s. شكراً لكم.</string>
     <string name="sip_video_open_portal">افتح تذكرة دعم في بوابة عملاء %1$s والصق هذه الرسالة</string>
     <string name="ts_embedded_sign_in">تسجيل الدخول</string>
+    <string name="ts_embedded_ask_new_signin">اطلب عنوان تسجيل دخول جديد</string>
     <string name="ts_embedded_login_explainer">لتسجيل الدخول إلى Tailnet، افتح المتصفح أو انسخ الرابط أدناه. يتم تعيين اسم الجهاز ورابط التحكم في التكوين.</string>
     <string name="ts_embedded_copy">نسخ</string>
     <string name="ts_embedded_configure">إعداد</string>
@@ -310,6 +329,8 @@
     <string name="messages_no_sip_hint">قم بتفعيل وتسجيل حساب SIP في الإعدادات لإرسال واستقبال الرسائل</string>
     <string name="messages_new">رسالة SIP جديدة</string>
     <string name="messages_from_account">الإرسال عبر حساب SIP</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">عنوان SIP URI أو الرقم (مثل sip:100@pbx.local)</string>
     <string name="messages_input_hint">الرسالة</string>
     <string name="messages_send">إرسال</string>
@@ -328,6 +349,7 @@
     <string name="messages_composer_picture">تُرسل كرسالة مصورة واحدة</string>
     <string name="msg_err_invalid_target">أدخل عنوان SIP URI أو رقماً صالحاً</string>
     <string name="msg_err_empty_body">لا يمكن أن تكون الرسالة فارغة</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -357,6 +379,8 @@
     <string name="msgserver_failed">فشل الاقتران. اعرض رمزًا جديدًا وحاول مرة أخرى.</string>
     <string name="mailbox_no_number">لا يمكن أن تصل رسائل إلى هنا بعد: أدخل رقم هاتف هذا الخط المكون من 10 أرقام (DID) أعلاه.</string>
     <string name="mailbox_other_number">وصلت رسائل موجهة إلى رقم آخر ولم تُعرض. تحقق من رقم الهاتف المكون من 10 أرقام (DID) أعلاه.</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -371,10 +395,12 @@
     <string name="msg_status_sending">جارٍ الإرسال</string>
     <string name="msg_status_sent">تم الإرسال</string>
     <string name="msg_status_delivered">تم التسليم</string>
+    <string name="msg_status_rejected">مرفوض</string>
     <string name="msg_status_failed">فشل</string>
     <string name="msg_status_not_confirmed">غير مؤكد</string>
     <string name="notif_carrier_reply">رد</string>
     <string name="notif_carrier_not_sent">لم يُرسل: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -479,6 +505,9 @@
     <string name="battery_opt_title">تحسين البطارية نشط</string>
     <string name="battery_opt_subtitle">استثنِ EvenSteven من تحسين البطارية لمكالمات SIP الواردة الموثوقة</string>
     <string name="battery_opt_action">الإعدادات</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">لا يمكن للمكالمات الواردة استخدام الشاشة الكاملة</string>
     <string name="fsi_explainer_subtitle">اسمح للمكالمات الواردة باستخدام الشاشة الكاملة حتى تتمكن شاشة المكالمة من الظهور فوق شاشة القفل. بدون هذا الإذن، أجب من الإشعار.</string>
     <string name="sip_log_copy">نسخ السجل</string>
@@ -757,6 +786,7 @@
     <string name="messages_mms_tap_to_retry">انقر لإعادة تنزيل الصورة</string>
     <string name="messages_mms_picture_not_sent">تعذّر إرسال الصورة</string>
     <string name="messages_mms_gif_still_notice">الصورة المتحركة كبيرة جدًا لشريحة الاتصال؛ لن يتم إرسال سوى صورة ثابتة.</string>
+    <string name="messages_mms_video_too_large">الفيديو كبير جدًا لشريحة الاتصال؛ لم يتم إرسال أي شيء.</string>
     <string name="messages_mms_group_reply_sender_only">رسالة جماعية، لكن رقمك غير معروف. يصل الرد إلى المرسِل فقط.</string>
     <string name="messages_mms_picture_unavailable">الصورة غير متاحة</string>
     <string name="messages_mms_picture_message">رسالة صورة</string>
@@ -814,13 +844,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">التحكم عبر %1$s</string>
-    <string name="remote_control_banner_tap_to_end">انقر لإنهاء الجلسة</string>
-    <string name="remote_control_banner_cd">التحكم عن بُعد نشط. انقر لإنهاء الجلسة.</string>
-    <string name="remote_control_settings_title">التحكم عن بُعد</string>
-    <string name="remote_control_settings_subtitle">عند التشغيل، يمكن لوحدة تحكم مقترنة قراءة هذا التطبيق والتحكم فيه. تنتهي الجلسات بعد 5 دقائق من الخمول. يؤدي إيقافه إلى إنهاء أي جلسة نشطة.</string>
-    <string name="remote_control_paired_keys">مفاتيح وحدة التحكم المقترنة: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">النسخ الاحتياطي والاستعادة</string>
     <string name="backup_action_title">نسخ الإعدادات احتياطيًا</string>
@@ -879,10 +902,11 @@
     <string name="captions_title">التسميات التوضيحية المباشرة</string>
     <string name="captions_subtitle">حوّل مكالمات SIP إلى نص أثناء التحدث واحتفظ بالنص مع المكالمة</string>
     <string name="captions_consent_title">تشغيل التسميات التوضيحية المباشرة؟</string>
-    <string name="captions_consent_body">ما تقوله أنت والطرف الآخر في مكالمات SIP يُحوَّل إلى نص على هذا الهاتف ويُحفظ مع المكالمة إلى أن تحذف المكالمة. لا يتم إبلاغ الطرف الآخر. أخبره، واطلب موافقته أولاً حيث يشترط القانون ذلك.\n\nلا يُرسَل النص إلى أي أحد. إذا شغّلت التحكم عن بُعد، يمكن لجهاز مقترن قراءته.</string>
+    <string name="captions_consent_body">ما تقوله أنت والطرف الآخر في مكالمات SIP يُحوَّل إلى نص على هذا الهاتف ويُحفظ مع المكالمة إلى أن تحذف المكالمة. لا يتم إبلاغ الطرف الآخر. أخبره، واطلب موافقته أولاً حيث يشترط القانون ذلك.\n\nلا يُرسَل النص إلى أي أحد.</string>
     <string name="captions_consent_confirm">تشغيل</string>
-    <string name="captions_no_engine">لا توجد تسميات توضيحية مباشرة: محرك الكلام غير جاهز. تحقق من \"محرك التسميات التوضيحية\" في الإعدادات.</string>
-    <string name="captions_download_size">تنزيل لمرة واحدة بحجم %1$d MB من moonshine.ai. الإنجليزية فقط.</string>
+    <string name="captions_no_engine">لا توجد تسميات توضيحية مباشرة: محرك الكلام غير جاهز. تحقق من \"التسميات التوضيحية المباشرة\" في الإعدادات.</string>
+    <string name="captions_in_use_by_held_call">لا توجد تسميات توضيحية في هذه المكالمة بينما هناك مكالمة أخرى معلّقة.</string>
+    <string name="captions_none_this_call">لا توجد تسميات توضيحية في هذه المكالمة.</string>
     <string name="captions_download_progress">جارٍ تنزيل نموذج الكلام: %1$d%% من %2$d MB</string>
     <string name="captions_download_failed_network">توقف التنزيل: لا يوجد اتصال. حاول مرة أخرى للمتابعة من حيث توقف.</string>
     <string name="captions_download_failed_space">لا توجد مساحة تخزين فارغة كافية لنموذج الكلام.</string>
@@ -891,9 +915,12 @@
     <string name="captions_sim_unavailable">غير متاحة لمكالمات الجوال (SIM)</string>
     <string name="captions_sim_info_body">لا يسمح Android لتطبيقات مثل هذا التطبيق بسماع صوت مكالمات الجوال (SIM). وحدها البرامج المدمجة في الهاتف تستطيع ذلك. أما مكالمات SIP فتمر عبر هذا التطبيق، ولذلك يمكن تحويلها إلى نص.</string>
     <string name="captions_sim_info_description">لماذا لا تتوفر التسميات التوضيحية لـ %1$s</string>
-    <string name="captions_engine_title">محرك التسميات التوضيحية</string>
-    <string name="captions_engine_subtitle">محرك على الجهاز يُستخدم لتحويل صوت المكالمات إلى نص</string>
-    <string name="captions_engine_auto">تلقائي</string>
+    <string name="captions_unavailable_subtitle">غير متاح على هذا الهاتف</string>
+    <string name="captions_npu_title">NPU مطلوبة</string>
+    <string name="captions_npu_body">التسميات التوضيحية المباشرة تحتاج هاتفًا مزودًا بوحدة NPU مدعومة، وهي شريحة مصممة للكلام والعمل بالذكاء الاصطناعي. هذا الهاتف لا يحتوي على واحدة تدعمها EvenSteven بعد، لذا تبقى التسميات التوضيحية متوقفة.</string>
+    <string name="captions_npu_why">لماذا التسميات التوضيحية غير متاحة</string>
+    <string name="captions_old_model_title">لم يعد نموذج الكلام القديم مستخدمًا.</string>
+    <string name="captions_old_model_size">%1$d ميجابايت</string>
     <string name="captions_engine_unavailable">غير متاح في هذا الإصدار</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">التسميات التوضيحية مخفية أثناء قفل الشاشة</string>
@@ -913,36 +940,50 @@
     <string name="transcript_this_call">هذه المكالمة</string>
     <string name="transcript_engine_fallback_line">المحرك: %1$s (المطلوب %2$s غير متاح)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">ML Kit غير متاح في هذا الإصدار</string>
-    <string name="captions_engine_none_available">لا يتوفر أي محرك للتسميات التوضيحية في هذا الإصدار</string>
-    <string name="captions_engine_auto_resolved">تلقائي: %1$s</string>
     <string name="captions_engine_download_model">تنزيل النموذج</string>
-    <string name="captions_engine_download_needed">تنزيل النموذج على الجهاز لمرة واحدة</string>
+    <string name="npu_licence_title">Before you download Nemotron</string>
+    <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
+    <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
+    <string name="npu_licence_indemnity_body">If someone makes a claim against NVIDIA because of how you use Nemotron, or the text it produces, you agree to cover NVIDIA. The licence sets no upper limit.</string>
+    <string name="npu_licence_between_heading">This agreement is between you and NVIDIA</string>
+    <string name="npu_licence_between_body">EvenSteven did not write these terms and cannot change them.</string>
+    <string name="npu_licence_download">Download: %1$d MB from %2$s.</string>
+    <string name="npu_licence_english_only">English only.</string>
+    <string name="npu_licence_read_summary">Read what you agree to</string>
+    <string name="npu_licence_read_full">Read NVIDIA\'s full licence</string>
+    <string name="npu_licence_box_label">I have read this, and I agree to NVIDIA\'s licence, including covering NVIDIA\'s costs.</string>
+    <string name="npu_licence_agree">Agree and download</string>
+    <string name="npu_licence_no_thanks">No thanks</string>
+    <string name="npu_consent_size">One-time download of %1$d MB.</string>
+    <string name="npu_consent_english_only">English only.</string>
+    <string name="npu_summary_title">What you agree to</string>
+    <string name="npu_summary_body" translatable="false">This is a plain summary. NVIDIA\'s full licence is what counts.\n\n1. Who the agreement is with. You accept the NVIDIA Open Model License Agreement (version of 24 October 2025) directly with NVIDIA Corporation. EvenSteven\'s authors are not acting for NVIDIA.\n\n2. You agree to cover NVIDIA. If another person or company makes a claim against NVIDIA that arises out of or relates to your use or sharing of Nemotron, or of the text it produces, you agree to indemnify NVIDIA and hold it harmless. In plain words: you may have to pay NVIDIA\'s legal costs and any money it has to pay out. The licence states no maximum.\n\n3. An example. You publish a transcript with a mistake in it, and the person quoted makes a claim against NVIDIA.\n\n4. No guarantee. NVIDIA provides Nemotron as it is. Transcripts can be wrong. You are responsible for how you use them.\n\n5. Sharing the model. If you pass the model files on, you must include NVIDIA\'s licence and its notice.\n\n6. Where disputes go. The licence names US and Delaware law, and courts in Santa Clara County, California.\n\n7. Changes. NVIDIA can update the licence to meet legal requirements. You then follow the new version or stop using Nemotron. EvenSteven will ask you again when it includes a new version.\n\n8. Stopping. You can remove Nemotron at any time. What you agreed to may still apply to the time you used it.\n\n9. Who can agree. Only agree if you are old enough to make a contract where you live. If the phone belongs to your employer, ask them first.\n\nThe law where you live may limit some of these terms. EvenSteven cannot tell you how they apply to you.</string>
+    <string name="npu_licence_viewer_english" translatable="false">The licence text is English.</string>
+    <string name="npu_settings_title">%1$s (NVIDIA)</string>
+    <string name="npu_settings_installed">Installed, %1$d MB</string>
+    <string name="npu_settings_accepted">You accepted %1$s (version %2$s) on %3$s.</string>
+    <string name="npu_settings_what_you_agreed">What you agreed to</string>
+    <string name="npu_settings_full_licence">NVIDIA\'s full licence</string>
+    <string name="npu_settings_remove">Remove %1$s</string>
+    <string name="npu_remove_title">Remove %1$s?</string>
+    <string name="npu_remove_body">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will use %2$s. What you agreed to may still apply to the time you used %3$s.</string>
+    <string name="npu_remove_body_off">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download another engine. What you agreed to may still apply to the time you used %2$s.</string>
+    <string name="npu_remove_body_open">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download it again.</string>
+    <string name="npu_read_full_licence">Read the full licence</string>
+    <string name="npu_remove_keep">Keep</string>
+    <string name="npu_remove_in_call">Cannot remove the model while a call uses it.</string>
+    <string name="npu_delete_unselected">Delete the unused %1$s speech model</string>
     <string name="transcript_rtf_line">RTF %1$s</string>
     <string name="captions_experimental">ميزة تجريبية، قد تفوتها بعض الكلمات</string>
     <string name="captions_restart">تعود التسميات التوضيحية تلقائيًا.</string>
     <string name="captions_only_other">تظهر التسميات التوضيحية للشخص الآخر فقط</string>
-    <string name="captions_near_later">يُكتب كلامك بعد المكالمة</string>
     <string name="slow_captions_title">هذا الهاتف أبطأ حاليًا من أن يعرض تسميات توضيحية مباشرة للطرفين</string>
-    <string name="slow_captions_later">الشخص الآخر مباشرةً، وكلامي بعد المكالمة</string>
-    <string name="slow_captions_later_body">يسجّل هذا الخيار كلامك في المكالمة على هذا الهاتف. التسجيل مشفّر ويُحذف بعد تحويله إلى نص.</string>
     <string name="slow_captions_other">الشخص الآخر فقط</string>
     <string name="slow_captions_other_body">لا يُسجَّل أي شيء.</string>
     <string name="slow_captions_off">إيقاف التسميات التوضيحية</string>
     <string name="slow_captions_change">يمكنك تغيير ذلك في الإعدادات.</string>
     <string name="slow_captions_setting_title">إذا كان هذا الهاتف أبطأ من أن يعالج الطرفين</string>
     <string name="slow_captions_ask">اسألني أثناء المكالمة</string>
-    <string name="caption_speed_fast">يمكن لهذا الهاتف عرض تسميات توضيحية للطرفين</string>
-    <string name="caption_speed_slow">يمكن لهذا الهاتف عرض تسميات توضيحية لطرف واحد في كل مرة</string>
-    <string name="caption_speed_unknown">سرعة التسميات التوضيحية: لم تُفحص بعد</string>
-    <string name="caption_speed_check_again">الفحص مرة أخرى</string>
-    <string name="slow_captions_pending">المكالمات التي تنتظر تحويلها إلى نص: %1$d</string>
-    <string name="slow_captions_delete">حذف الصوت المحفوظ</string>
-    <string name="slow_captions_delete_title">هل تريد حذف الصوت المحفوظ؟</string>
-    <string name="slow_captions_delete_body">لن يُحوَّل كلامك في المكالمات المنتظرة إلى نص. لا يمكن التراجع عن ذلك.</string>
     <string name="transcript_near_pending">لا يزال كلامك قيد التحويل إلى نص</string>
     <string name="transcript_near_failed">تعذّر تحويل كلامك إلى نص</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->
@@ -1030,7 +1071,6 @@
     <string name="exit_prompt_title">توقف EvenSteven بشكل غير متوقع</string>
     <string name="exit_prompt_body">يساعد تقرير قصير في إصلاح المشكلة. يمكنك قراءته قبل إرسال أي شيء.</string>
     <string name="exit_prompt_not_now">ليس الآن</string>
-    <string name="call_checking_security">جارٍ التحقق من الأمان…</string>
     <string name="unencrypted_call_title">مكالمة غير مشفرة</string>
     <string name="unencrypted_call_audio">صوت هذه المكالمة غير مشفر.</string>
     <string name="unencrypted_call_sip_and_audio">اتصال SIP غير مشفر، وهذه المكالمة أيضًا غير مشفرة.</string>

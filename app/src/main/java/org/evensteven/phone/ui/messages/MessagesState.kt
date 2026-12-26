@@ -45,6 +45,7 @@ enum class MessageStatusKind {
     SENT,
     DELIVERED,
     FAILED,
+    REJECTED,
     RECEIVED,
     UNKNOWN
 }
@@ -136,7 +137,7 @@ data class MessageItemUi(
      */
     val visibleErrorDetail: String?
         get() = if (isOutgoing && errorDetail.isNotBlank() &&
-            (status == MessageStatusKind.FAILED || status == MessageStatusKind.UNKNOWN)
+            (status == MessageStatusKind.FAILED || status == MessageStatusKind.REJECTED || status == MessageStatusKind.UNKNOWN)
         ) errorDetail else null
 
     /** Plain-words kind of [visibleErrorDetail] for internal category codes; RAW shows the detail as stored. */
@@ -144,13 +145,14 @@ data class MessageItemUi(
         get() = providerDetailKind(visibleErrorDetail)
 
     /**
-     * Retry is offered only for a definitive FAILED outcome. The retry path
+     * Retry is offered only for a definitive FAILED or REJECTED outcome. The retry path
      * resends [body] verbatim over SIP, so an uncertain status
-     * ([MessageStatusKind.UNKNOWN] or any non-FAILED value) must never
-     * expose it: the message may already have reached the peer.
+     * ([MessageStatusKind.UNKNOWN] or any non-FAILED/REJECTED value) must never
+     * expose it: the message may already have reached the peer. REJECTED means
+     * the provider refused it: a resend is a fresh user decision, safe to offer.
      */
-    val canRetry: Boolean get() = isOutgoing && status == MessageStatusKind.FAILED
-    val isFailed: Boolean get() = status == MessageStatusKind.FAILED
+    val canRetry: Boolean get() = isOutgoing && (status == MessageStatusKind.FAILED || status == MessageStatusKind.REJECTED)
+    val isFailed: Boolean get() = status == MessageStatusKind.FAILED || status == MessageStatusKind.REJECTED
 
     val showSendingIndicator: Boolean
         get() = isOutgoing &&
@@ -169,13 +171,14 @@ data class MessageItemUi(
  * shown as localized sentences by the bubble; every other detail —
  * including the token port's already-plain sentences — shows as stored.
  */
-enum class ProviderDetailKind { SEND_ERROR, NO_SOURCE, RELAY_REFUSED, RELAY_AUTH_REFUSED, RAW }
+enum class ProviderDetailKind { SEND_ERROR, NO_SOURCE, RELAY_REFUSED, RELAY_AUTH_REFUSED, PICTURE_NOT_READY, RAW }
 
 fun providerDetailKind(detail: String?): ProviderDetailKind = when (detail) {
     ProviderSendAttempts.SEND_ERROR -> ProviderDetailKind.SEND_ERROR
     ProviderSendAttempts.NO_SOURCE -> ProviderDetailKind.NO_SOURCE
     ProviderSendAttempts.RELAY_REFUSED -> ProviderDetailKind.RELAY_REFUSED
     ProviderSendAttempts.RELAY_AUTH_REFUSED -> ProviderDetailKind.RELAY_AUTH_REFUSED
+    ProviderSendAttempts.PICTURE_NOT_READY -> ProviderDetailKind.PICTURE_NOT_READY
     else -> ProviderDetailKind.RAW
 }
 

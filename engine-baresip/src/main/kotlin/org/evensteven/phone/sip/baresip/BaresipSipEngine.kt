@@ -185,6 +185,9 @@ class BaresipSipEngine(
         /** #50: a mandatory connect held pending encryption times out after this grace. */
         const val ENCRYPTION_PENDING_TIMEOUT_MS = 3_000L
 
+        private const val SHUTDOWN_IN_PROGRESS = "previous engine still shutting down"
+        private const val INIT_RETRY_MS = 500L
+
         private val sharedDelayedExecutor =
             java.util.concurrent.Executors.newSingleThreadScheduledExecutor { runnable ->
                 Thread(runnable, "baresip-enc-timeout").apply { isDaemon = true }
@@ -286,6 +289,9 @@ class BaresipSipEngine(
     private val closedFlag: Boolean
         get() = closed
     private var initialized = false
+
+    // Newest queued account sync that waits for the old native engine to go.
+    private var initRetryToken: Any? = null
     // Issue #755: the keepalive chain arms once (first established
     // registration) and re-arms itself from each tick while not closed.
     private var keepaliveChainArmed = false
@@ -465,6 +471,7 @@ class BaresipSipEngine(
 
     override fun syncAccounts(list: List<SipAccount>) {
         if (closed) return
+        initRetryToken = null // this sync replaces any queued one
         val desired = list.filter { it.enabled }.associateBy { it.id }
 
         accounts.keys.toList().forEach { id ->
@@ -477,6 +484,13 @@ class BaresipSipEngine(
         }
 
         val failure = ensureInitialized()
+        if (failure == SHUTDOWN_IN_PROGRESS) {
+            desired.keys.forEach {
+                listener.onRegistrationChanged(AccountStatus(it, RegistrationState.REGISTERING, failure))
+            }
+            scheduleInitRetry(list)
+            return
+        }
         if (failure != null) {
             desired.keys.forEach {
                 listener.onRegistrationChanged(AccountStatus(it, RegistrationState.ERROR, failure))
@@ -641,6 +655,10 @@ class BaresipSipEngine(
                                 (routeResult.proxy?.type?.name ?: SignalingProxyType.SOCKS5.name) +
                                 " signalingProxyType" +
                                 org.evensteven.phone.sip.CertDateClockSkew.detailSuffix(admission.certDateCause)
+                        SocksTurnRelayPolicy.RefusalKind.TLS_CERT_UNTRUSTED ->
+                            "signaling proxy unavailable in this engine: " +
+                                (routeResult.proxy?.type?.name ?: SignalingProxyType.SOCKS5.name) +
+                                " signalingProxyType (Server certificate not trusted)"
                     }
                 }
             }
@@ -942,6 +960,7 @@ class BaresipSipEngine(
 
     override fun removeAll() {
         cancelAllRegistrationRetries()
+        initRetryToken = null // stopping all lines also drops a queued start
         calls.keys.toList().forEach { key ->
             val entry = calls[key] ?: return@forEach
             // A synchronous CallEnded still needs the entry to notify the listener.
@@ -1759,6 +1778,8 @@ class BaresipSipEngine(
             enabledAtPin = account.enabled,
             // #49: verdict from this captured account, not a later repository read.
             audioOnlyProvider = AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(account.domain),
+            // Issue #750 Part B: pin the account's video permission.
+            videoEnabled = account.videoEnabled,
         )
         listener.onIncomingCall(
             logicalKey, event.accountId, event.number, event.name, event.hasVideoOffer,
@@ -1800,6 +1821,7 @@ class BaresipSipEngine(
                 // E1-held honest status when a dead episode is suppressed.
                 diagnostics?.registrationChanged(
                     "baresip", event.accountId, event.state, event.detail,
+                    answered = event.state == RegistrationState.REGISTERED,
                 )
                 val status = if (
                     entry != null &&
@@ -1809,9 +1831,17 @@ class BaresipSipEngine(
                         event.accountId,
                         RegistrationState.ERROR,
                         TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL,
+                        answered = false,
                     )
                 } else {
-                    AccountStatus(event.accountId, event.state, event.detail)
+                    // #1227: answered=true only for a server-answered
+                    // REGISTERED; sending-time REGISTERING stays false.
+                    AccountStatus(
+                        event.accountId,
+                        event.state,
+                        event.detail,
+                        answered = event.state == RegistrationState.REGISTERED,
+                    )
                 }
                 listener.onRegistrationChanged(status)
             }
@@ -2092,6 +2122,22 @@ class BaresipSipEngine(
         }
     }
 
+    /**
+     * The user switched engines and back before the old native engine was gone
+     * (its teardown runs in the background, never on the main thread). Sync
+     * the same accounts again shortly, unless a newer sync or [close] came
+     * first.
+     */
+    private fun scheduleInitRetry(list: List<SipAccount>) {
+        val token = Any()
+        initRetryToken = token
+        delayedScheduler({
+            eventPoster {
+                if (!closed && initRetryToken === token) syncAccounts(list)
+            }
+        }, INIT_RETRY_MS)
+    }
+
     private fun ensureInitialized(): String? {
         if (initialized) return null
         // No failure caching (issue #43): repeated startup after a failed
@@ -2103,7 +2149,9 @@ class BaresipSipEngine(
                 null
             }
             is BaresipNativePort.Result.Unsupported -> "initialize unsupported: ${result.feature}"
-            is BaresipNativePort.Result.Error -> "initialize failed: ${result.code}"
+            is BaresipNativePort.Result.Error ->
+                if (result.code == BaresipNativePort.ERROR_SHUTDOWN_IN_PROGRESS) SHUTDOWN_IN_PROGRESS
+                else "initialize failed: ${result.code}"
         }
     }
 

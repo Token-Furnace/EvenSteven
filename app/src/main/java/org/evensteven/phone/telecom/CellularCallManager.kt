@@ -40,6 +40,7 @@ import org.evensteven.phone.R
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
+import org.evensteven.phone.model.FailedCallTarget
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallerPresentationDecision
 import org.evensteven.phone.model.callerPresentationLabelRes
@@ -84,6 +85,15 @@ import java.util.UUID
  * Manages cellular (GSM / VoLTE / VoWiFi / CDMA) calls received from Android's InCallService.
  * Strictly ignores EvenSteven's own self-managed SIP calls.
  */
+/** Handle-free projection of one bound SIM line for [ringKeyForSimPure]. */
+data class BindingProjection(
+    val descriptorId: CallLineId.Sim,
+    val handleId: String,
+    val descriptorHandleId: String,
+    val subscriptionId: Int?,
+    val slotIndex: Int,
+)
+
 class CellularCallManager(
     private val context: Context,
     private val simRepository: SimRepository,
@@ -93,7 +103,9 @@ class CellularCallManager(
     private val incomingRing: IncomingRingController,
     private val glyphManager: NothingGlyphManager,
     private val onCallLogDirty: () -> Unit,
-    private val onCellularIncomingWhileSipActive: () -> Unit,
+    // #827: called when a SIM call is answered while a SIP call may be active,
+    // so the coordinator can park SIP at answer time (never at ring time).
+    private val onCellularAnsweredWhileSipActive: () -> Unit,
     // Issue #59 fix 2: a refused cellular merge (no conferenceable leg,
     // no merge capability, or a Telecom call throwing) is silent today;
     // this callback lets the coordinator log that refusal category-only.
@@ -111,7 +123,7 @@ class CellularCallManager(
     // reported here as a CauseChain (primitives only, never raw text). The
     // coordinator publishes it to the shared lastCallFailure slot and logs a
     // category-only line. Defaulted so existing constructions keep compiling.
-    private val onCellularCallFailure: (CauseChain) -> Unit = {},
+    private val onCellularCallFailure: (CauseChain, FailedCallTarget?) -> Unit = { _, _ -> },
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val dtmf = CellularDtmf<Call>(
@@ -327,12 +339,13 @@ class CellularCallManager(
         if (isIncoming) screenRingingCall(call)
         val quiet = screened.isQuiet(call)
         if (isIncoming) {
-            // #844: before the next line puts an active SIP call on hold, so the
-            // ring decision still sees that the user is on a call.
+            // #844/#827: the ring decision sees the live SIP call (it stays
+            // active while this SIM call rings), so the ringing call gets the
+            // call-waiting tone instead of the full ring. SIP is parked only
+            // when the user answers, never here.
             incomingRing.sync()
         }
         if (isIncoming && !quiet) {
-            onCellularIncomingWhileSipActive()
             glyphManager.startIncomingRing(settingsRepository.isNothingGlyphEnabled())
         }
 
@@ -462,8 +475,20 @@ class CellularCallManager(
                 "preciseCause=${preciseDisconnectCause(cause) ?: "null"} " +
                 "imsCode=${imsCodeOf(cause) ?: "null"}"
         )
-        onCellularCallFailure(chain)
+        onCellularCallFailure(chain, failedCallTarget(call, details))
         return true
+    }
+
+    /** #833: the number and SIM that "Call again" repeats; null for a conference. */
+    private fun failedCallTarget(call: Call, details: android.telecom.Call.Details): FailedCallTarget? {
+        if (details.hasProperty(Call.Details.PROPERTY_CONFERENCE)) return null
+        // No name here: Telecom looks the contact up again for the new call.
+        return FailedCallTarget.of(
+            number = extractNumber(call),
+            lineId = details.accountHandle?.let(::simLineId),
+            displayName = "",
+            withVideo = false,
+        )
     }
 
     /**
@@ -964,11 +989,13 @@ class CellularCallManager(
 
     private fun refreshState(removed: Call? = null) {
         // A quiet call answered on a watch or headset shows up now, and only now
-        // must a SIP call make way for it.
+        // must a SIP call make way for it (#827: at answer time, never at ring
+        // time; ordinary answered calls are caught by the coordinator's
+        // snapshot transition, the app's own answers by its answer dispatch).
         val answeredQuietly = calls.filter {
             it.stateCompat() in ANSWERED_STATES && screened.onAnswered(it)
         }
-        if (answeredQuietly.isNotEmpty()) onCellularIncomingWhileSipActive()
+        if (answeredQuietly.isNotEmpty()) onCellularAnsweredWhileSipActive()
 
         // Telecom may report DISCONNECTED before onCallRemoved or skip that state.
         // Release callback and id first, or a later onCallRemoved would return
@@ -1063,8 +1090,7 @@ class CellularCallManager(
      * whoever rings to stay quiet, and with IN_CALL_SERVICE_RINGING that is us.
      */
     private fun silentRingingRequested(call: Call): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            call.details?.extras?.getBoolean(Call.EXTRA_SILENT_RINGING_REQUESTED) == true
+        call.details?.extras?.getBoolean(Call.EXTRA_SILENT_RINGING_REQUESTED) == true
 
     /** Telecom's Do Not Disturb verdict for [call], or null when it gave none. */
     private fun suppressedByDnd(call: Call): Boolean? {
@@ -1077,17 +1103,33 @@ class CellularCallManager(
     /**
      * The key is the subscription id from the bound SIM line, falling back to
      * slot index / handle id when the subscription id is unavailable.
+     *
+     * Two guarantees against cross-line bleed (#844 audit):
+     * 1. the binding is matched by descriptor id FIRST and by handle equality
+     *    SECOND (a handle can be reassigned without changing its id, and the
+     *    inventory may load after the call), so the ring-time key always
+     *    equals the UI/persisted key when the line is identifiable;
+     * 2. an unidentifiable call NEVER resolves to the shared `sim:unknown`
+     *    key: [RingAccountKeys.sim] fallbacks collapse to it when every
+     *    field is null, which would let one SIM's miss write settings under
+     *    a key another SIM's miss reads. Here the fallback is the handle
+     *    quadruple itself (distinct per line even unbindable); when even
+     *    that is absent the caller must treat the decision as DEFAULT policy,
+     *    never a repository lookup under `sim:unknown`.
      */
-    private fun ringAccountKey(simId: CallLineId.Sim?): String {
-        val binding = simId?.let { id ->
-            simRepository.inventory.value.bindings.firstOrNull { it.descriptor.id == id }
-        }
-        return RingAccountKeys.sim(
-            subscriptionId = binding?.subscriptionId,
-            slotIndex = binding?.descriptor?.slotIndex,
-            handleId = simId?.handleId,
+    private fun ringAccountKey(simId: CallLineId.Sim?): String =
+        ringKeyForSimPure(
+            simId = simId,
+            bindings = simRepository.inventory.value.bindings.map { binding ->
+                BindingProjection(
+                    descriptorId = binding.descriptor.id,
+                    handleId = binding.handle.id,
+                    descriptorHandleId = binding.descriptor.id.handleId,
+                    subscriptionId = binding.subscriptionId,
+                    slotIndex = binding.descriptor.slotIndex,
+                )
+            },
         )
-    }
 
     /** #844: the platform asked to silence the ringer (volume-down/system UI). */
     fun onSilenceRingerRequested() =
@@ -1205,8 +1247,7 @@ class CellularCallManager(
             // was allowed to run; manager pre-gating above stays intact.
             contactPhotoUri = composed.contactPhotoUri,
             isIncoming = state == Call.STATE_RINGING ||
-                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                    details.callDirection == Call.Details.DIRECTION_INCOMING),
+                details.callDirection == Call.Details.DIRECTION_INCOMING,
             phase = phase,
             connectedAtMs = details.connectTimeMillis,
             connectedElapsedMs = connectedElapsedStampFor(call),
@@ -1330,9 +1371,7 @@ class CellularCallManager(
 
     private fun isOutgoingEmergencyCall(call: Call): Boolean {
         val details = call.details ?: return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            details.callDirection == Call.Details.DIRECTION_INCOMING
-        ) return false
+        if (details.callDirection == Call.Details.DIRECTION_INCOMING) return false
         if (call.state == Call.STATE_RINGING) return false
         return details.handle?.schemeSpecificPart?.let(emergencyDetector::isEmergencyNumber) == true
     }
@@ -1570,45 +1609,43 @@ class CellularCallManager(
             withScreeningNotice(spamWarning, identity.body)
         )
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val caller = Person.Builder()
-                .setName(identity.title)
-                .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
-                .setImportant(true)
-                .build()
-            val builder = Notification.Builder(context, channelId)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(identity.title)
-                .setContentText(body)
-                .setContentIntent(openIntent)
-                .setCategory(Notification.CATEGORY_CALL)
-                .setOngoing(true)
+        val caller = Person.Builder()
+            .setName(identity.title)
+            .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
+            .setImportant(true)
+            .build()
+        val builder = Notification.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(identity.title)
+            .setContentText(body)
+            .setContentIntent(openIntent)
+            .setCategory(Notification.CATEGORY_CALL)
+            .setOngoing(true)
 
-            if (isIncoming) {
-                builder.setStyle(
-                    Notification.CallStyle.forIncomingCall(caller, declineOrHangupIntent, answerIntent)
-                )
-                if (fullScreen) builder.setFullScreenIntent(openIntent, true)
-            } else {
-                builder.setStyle(Notification.CallStyle.forOngoingCall(caller, declineOrHangupIntent))
-                if (info.connectedAtMs > 0L) {
-                    builder.setWhen(info.connectedAtMs)
-                    builder.setUsesChronometer(true)
-                }
+        if (isIncoming) {
+            builder.setStyle(
+                Notification.CallStyle.forIncomingCall(caller, declineOrHangupIntent, answerIntent)
+            )
+            if (fullScreen) builder.setFullScreenIntent(openIntent, true)
+        } else {
+            builder.setStyle(Notification.CallStyle.forOngoingCall(caller, declineOrHangupIntent))
+            if (info.connectedAtMs > 0L) {
+                builder.setWhen(info.connectedAtMs)
+                builder.setUsesChronometer(true)
             }
-            // Lockscreen defense-in-depth (issue #29 D2): the public version
-            // carries no number/name; actions/contentIntent stay on the
-            // main notification only.
-            val publicVersion = Notification.Builder(context, channelId)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(context.getString(R.string.history_unknown))
-                .build()
-            builder.setPublicVersion(publicVersion)
-            val posted = runCatching { nm.notify(notificationId, builder.build()) }.isSuccess
-            if (posted) return
         }
+        // Lockscreen defense-in-depth (issue #29 D2): the public version
+        // carries no number/name; actions/contentIntent stay on the
+        // main notification only.
+        val publicVersion = Notification.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(context.getString(R.string.history_unknown))
+            .build()
+        builder.setPublicVersion(publicVersion)
+        val posted = runCatching { nm.notify(notificationId, builder.build()) }.isSuccess
+        if (posted) return
 
-        // Fallback if API < 31 or Android 14+ rejects non-FGS CallStyle
+        // Fallback if the CallStyle notification was rejected (e.g. Android 14+ non-FGS)
         val fallbackBuilder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(identity.title)
@@ -1712,16 +1749,46 @@ class CellularCallManager(
 
 
 
-    private fun Call.stateCompat(): Int {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            details.state
-        } else {
-            @Suppress("DEPRECATION")
-            state
-        }
-    }
+    private fun Call.stateCompat(): Int = details.state
 
     companion object {
+    /**
+     * Pure ring-key resolution (#844 audit Gap 1): descriptor-id match first,
+     * handle-equality second pass (a handle can be reassigned without changing
+     * its id; the inventory may load after the call), never the shared
+     * `sim:unknown` collapse for an identifiable line.
+     *
+     * [bindings] is projected to (descriptorId, handleId, subscriptionId,
+     * slotIndex) so the pure function carries no Android types.
+     */
+        fun ringKeyForSimPure(
+            simId: CallLineId.Sim?,
+            bindings: List<BindingProjection>,
+        ): String {
+            val binding = simId?.let { id ->
+                bindings.firstOrNull { it.descriptorId == id }
+                    ?: bindings.firstOrNull { it.handleId == id.handleId }
+            }
+            if (binding != null) {
+                return RingAccountKeys.sim(
+                    subscriptionId = binding.subscriptionId,
+                    slotIndex = binding.slotIndex,
+                    handleId = binding.descriptorHandleId,
+                )
+            }
+            // Unbindable but identifiable line: keep it per-line distinct instead of
+            // collapsing every unbindable SIM onto one shared key.
+            simId?.handleId?.takeIf { it.isNotBlank() }?.let { handleId ->
+                return RingAccountKeys.sim(
+                    subscriptionId = null,
+                    slotIndex = null,
+                    handleId = handleId,
+                )
+            }
+            // Truly unidentifiable: the caller must fail to DEFAULT policy.
+            return RingAccountKeys.SIM_UNKNOWN_REFUSED
+        }
+
         private val ANSWERED_STATES = setOf(Call.STATE_ACTIVE, Call.STATE_HOLDING)
         private const val TAG = "CellularCallManager"
         private const val CHANNEL_CELL_INCOMING = "cellular_incoming_call"

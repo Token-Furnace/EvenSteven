@@ -953,7 +953,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                     Log.w(TAG, "message status update ignored current=${row.status} incoming=$status")
                     false
                 } else {
-                    writeStatusLocked(messageId, next.first, next.second)
+                    // A wordless refusal report must not erase the provider's words already
+                    // stored for this try (#757): keep them, show the refusal, never Sent.
+                    val detail = if (next.first == VoipMessageStatus.REJECTED && next.second.isBlank() && row.errorDetail.isNotEmpty()) {
+                        row.errorDetail
+                    } else next.second
+                    writeStatusLocked(messageId, next.first, detail)
                     true
                 }
             }
@@ -983,6 +988,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 SipMessageOutcomePolicy.Outcome.Accepted
             VoipMessageStatus.FAILED ->
                 SipMessageOutcomePolicy.Outcome.Failed(errorDetail)
+            VoipMessageStatus.REJECTED ->
+                SipMessageOutcomePolicy.Outcome.Refused(errorDetail)
             VoipMessageStatus.UNKNOWN ->
                 SipMessageOutcomePolicy.Outcome.NotConfirmed
             else -> return null
@@ -1106,6 +1113,9 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         cursor = providerCursor(accountId, NtfyMailboxPort.CURSOR_SCOPE),
         passedOverFor = providerPrefs.getString("mailbox-passed-over:$accountId", null),
         resumeAt = providerPrefs.getString("mailbox-resume:$accountId", "").orEmpty(),
+        lastOkMs = providerPrefs.getLong("mailbox-last-ok:$accountId", 0),
+        firstPollMs = providerPrefs.getLong("mailbox-first-poll:$accountId", 0),
+        gapAtMs = providerPrefs.getLong("mailbox-gap-at:$accountId", 0),
     )
 
     /** One edit: a new key with an old cursor would skip texts. */
@@ -1114,6 +1124,9 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         .putString(cursorKey(accountId, NtfyMailboxPort.CURSOR_SCOPE), place.cursor)
         .putString("mailbox-passed-over:$accountId", place.passedOverFor)
         .putString("mailbox-resume:$accountId", place.resumeAt)
+        .putLong("mailbox-last-ok:$accountId", place.lastOkMs)
+        .putLong("mailbox-first-poll:$accountId", place.firstPollMs)
+        .putLong("mailbox-gap-at:$accountId", place.gapAtMs)
         .apply()
 
     fun providerHistoryDone(accountId: String): Boolean = providerPrefs.getBoolean("history:$accountId", false)

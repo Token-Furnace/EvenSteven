@@ -13,7 +13,7 @@ import org.junit.Test
  * #20 service-seam exercises at the :ui boundary, driven ONLY through
  * hand-written fakes (no mocking library): every interface member runs both
  * branches, including the failure branches (start false, canUse false,
- * moonshine stub false / full true, unparseable notification intents).
+ * unparseable notification intents).
  */
 class SeamFakesTest {
 
@@ -32,14 +32,6 @@ class SeamFakesTest {
         override fun canUse(context: Context): Boolean {
             asked += 1
             return allowed
-        }
-    }
-
-    private class FakeMoonshineBundledFlag(var bundled: Boolean) : MoonshineBundledFlag {
-        var asked = 0
-        override fun moonshineEngineBundled(): Boolean {
-            asked += 1
-            return bundled
         }
     }
 
@@ -89,22 +81,6 @@ class SeamFakesTest {
     fun canUseFullScreenIntent_falseBranch() {
         val fake = FakeCanUseFullScreenIntent(allowed = false)
         assertFalse(fake.canUse(stubContext()))
-        assertEquals(1, fake.asked)
-    }
-
-    // ---------- MoonshineBundledFlag ----------
-
-    @Test
-    fun moonshineBundledFlag_stubFlavorBranchIsFalse() {
-        val fake = FakeMoonshineBundledFlag(bundled = false)
-        assertFalse(fake.moonshineEngineBundled())
-        assertEquals(1, fake.asked)
-    }
-
-    @Test
-    fun moonshineBundledFlag_fullFlavorBranchIsTrue() {
-        val fake = FakeMoonshineBundledFlag(bundled = true)
-        assertTrue(fake.moonshineEngineBundled())
         assertEquals(1, fake.asked)
     }
 
