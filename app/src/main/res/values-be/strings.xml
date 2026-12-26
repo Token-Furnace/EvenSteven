@@ -883,6 +883,7 @@
     <string name="captions_in_use_by_held_call">У гэтым выкліку няма субцітраў, пакуль іншы выклік на ўтрыманні.</string>
     <string name="captions_none_this_call">У гэтым выкліку няма субцітраў.</string>
     <string name="captions_download_progress">Спампоўка маўленчай мадэлі: %1$d%% з %2$d MB</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">Спампоўка спынілася: няма злучэння. Паспрабуйце яшчэ раз, каб працягнуць з таго месца, дзе яна спынілася.</string>
     <string name="captions_download_failed_space">Недастаткова вольнага месца для маўленчай мадэлі.</string>
     <string name="captions_download_failed_file">Не ўдалося захаваць маўленчую мадэль. Паспрабуйце яшчэ раз.</string>

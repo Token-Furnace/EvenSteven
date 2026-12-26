@@ -63,6 +63,7 @@ class NpuModelDownloader(
         dir: File,
         isCancelled: () -> Boolean = { false },
         onProgress: (Long) -> Unit = {},
+        onReadying: () -> Unit = {},
     ): Outcome {
         if (NpuCaptionInUse.isInUse(pack.id)) return Outcome.Failed(Reason.IN_CALL)
         if (pack.licence.needsAcceptance && !accepted) return Outcome.Failed(Reason.ACCEPTANCE)
@@ -71,10 +72,11 @@ class NpuModelDownloader(
         // A folder that does not exist yet reports no free space at all.
         if (!parent.mkdirs() && !parent.isDirectory) return Outcome.Failed(Reason.STORAGE)
         if (freeBytes(parent) < FREE_SPACE_BYTES) return Outcome.Failed(Reason.NO_SPACE)
-        val fetch = fetchArchive(archive, isCancelled, onProgress)
+        val fetch = fetchArchive(archive, isCancelled, onProgress, onReadying)
         if (fetch != null) return fetch
         if (isCancelled()) return Outcome.Cancelled
         if (NpuCaptionInUse.isInUse(pack.id)) return Outcome.Failed(Reason.IN_CALL)
+        onReadying()
         val unpacked = unpack(archive, dir, isCancelled)
         if (unpacked != null) return unpacked
         archive.delete()
@@ -85,9 +87,13 @@ class NpuModelDownloader(
         archive: File,
         isCancelled: () -> Boolean,
         onProgress: (Long) -> Unit,
+        onReadying: () -> Unit,
     ): Outcome? {
         // Unpacking failed or was cancelled last time: no second download.
-        if (archive.length() == pack.archiveBytes && sha256(archive) == pack.archiveSha256) return null
+        if (archive.length() == pack.archiveBytes) {
+            onReadying()
+            if (sha256(archive) == pack.archiveSha256) return null
+        }
         val part = partFile(archive)
         if (part.length() > pack.archiveBytes) part.delete()
         if (part.length() < pack.archiveBytes) {
@@ -131,6 +137,7 @@ class NpuModelDownloader(
             }
         }
         // Right size: verify the whole archive before unpacking, resumed or not.
+        onReadying()
         if (sha256(part) != pack.archiveSha256) {
             part.delete()
             return Outcome.Failed(Reason.CORRUPT)

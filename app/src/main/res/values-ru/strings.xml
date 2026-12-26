@@ -888,6 +888,7 @@
     <string name="captions_in_use_by_held_call">В этом вызове нет субтитров, пока другой вызов на удержании.</string>
     <string name="captions_none_this_call">В этом вызове нет субтитров.</string>
     <string name="captions_download_progress">Загрузка речевой модели: %1$d%% из %2$d MB</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">Загрузка остановлена: нет соединения. Повторите попытку, чтобы продолжить с того места, где она остановилась.</string>
     <string name="captions_download_failed_space">Недостаточно свободного места для речевой модели.</string>
     <string name="captions_download_failed_file">Не удалось сохранить речевую модель. Повторите попытку.</string>

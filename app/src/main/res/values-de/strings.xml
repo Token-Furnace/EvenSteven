@@ -859,6 +859,7 @@
     <string name="captions_in_use_by_held_call">Keine Untertitel in diesem Anruf, während ein anderer Anruf gehalten wird.</string>
     <string name="captions_none_this_call">Keine Untertitel in diesem Anruf.</string>
     <string name="captions_download_progress">Sprachmodell wird heruntergeladen: %1$d%% von %2$d MB</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">Download angehalten: keine Verbindung. Versuche es noch einmal, um dort weiterzumachen, wo er angehalten hat.</string>
     <string name="captions_download_failed_space">Nicht genug freier Speicher für das Sprachmodell.</string>
     <string name="captions_download_failed_file">Das Sprachmodell konnte nicht gespeichert werden. Versuche es noch einmal.</string>

@@ -23,7 +23,13 @@ object NpuModelProvisioner {
 
     sealed interface State {
         data object Idle : State
-        data class Running(val packId: String, val doneBytes: Long, val totalBytes: Long) : State
+        data class Running(
+            val packId: String,
+            val doneBytes: Long,
+            val totalBytes: Long,
+            /** True after the archive is fully fetched, while verifying/unpacking. */
+            val readying: Boolean = false,
+        ) : State
         data class Failed(val packId: String, val reason: NpuModelDownloader.Reason) : State
         data class Ready(val packId: String) : State
     }
@@ -78,6 +84,7 @@ object NpuModelProvisioner {
                     dir = dir,
                     isCancelled = { cancelled },
                     onProgress = { done -> _state.value = State.Running(pack.id, done, pack.archiveBytes) },
+                    onReadying = { _state.value = State.Running(pack.id, pack.archiveBytes, pack.archiveBytes, readying = true) },
                 )
             } catch (_: IOException) {
                 NpuModelDownloader.Outcome.Failed(NpuModelDownloader.Reason.STORAGE)

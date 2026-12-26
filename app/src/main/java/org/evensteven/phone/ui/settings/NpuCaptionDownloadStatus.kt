@@ -13,6 +13,19 @@ import org.evensteven.phone.R
 import org.evensteven.phone.service.npucaption.NpuModelDownloader.Reason as NpuModelDownloaderReason
 import org.evensteven.phone.service.npucaption.NpuModelProvisioner.State
 
+/** True when the download finished and the model is being verified/unpacked. */
+internal fun isReadyingPhase(state: State.Running): Boolean = state.readying
+
+/**
+ * Picks the status text for the running download row. The readying phase shows
+ * a fixed placeholder (planner #834) instead of the 100% download text.
+ */
+internal fun npuDownloadStatusText(
+    state: State.Running,
+    gettingReady: String,
+    progressText: String,
+): String = if (isReadyingPhase(state)) gettingReady else progressText
+
 /** Download progress or the reason it stopped; nothing while idle or ready. */
 @Composable
 internal fun NpuCaptionDownloadStatus(state: State, onCancel: () -> Unit, onRetry: () -> Unit) {
@@ -20,7 +33,15 @@ internal fun NpuCaptionDownloadStatus(state: State, onCancel: () -> Unit, onRetr
         is State.Running -> Column(Modifier.fillMaxWidth()) {
             val fraction = state.doneBytes.toFloat() / state.totalBytes.coerceAtLeast(1L)
             Text(
-                stringResource(R.string.captions_download_progress, (fraction * 100).toInt(), (state.totalBytes / 1_000_000L).toInt()),
+                npuDownloadStatusText(
+                    state = state,
+                    gettingReady = stringResource(R.string.captions_download_getting_ready),
+                    progressText = stringResource(
+                        R.string.captions_download_progress,
+                        (fraction * 100).toInt(),
+                        (state.totalBytes / 1_000_000L).toInt(),
+                    ),
+                ),
                 modifier = Modifier.testTag("settings_npu_download_progress"),
             )
             LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
