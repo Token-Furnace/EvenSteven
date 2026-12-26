@@ -213,14 +213,23 @@ class InCallActivity : ComponentActivity() {
                     // Also reached with no prompt when the denial is permanent.
                     // "Answer with video" must not leave the call ringing.
                     val current = currentPrimary
-                    if (current != null &&
-                        pending.answersWithAudioOnDenial(current.callId, current.transportType)
-                    ) {
-                        app.callCoordinator.answerCurrentOrById(
-                            pending.callId,
-                            pending.transport,
-                            withVideo = false
-                        )
+                    when {
+                        current != null &&
+                            pending.answersWithAudioOnDenial(current.callId, current.transportType) ->
+                            app.callCoordinator.answerCurrentOrById(
+                                pending.callId,
+                                pending.transport,
+                                withVideo = false
+                            )
+                        // Issue #750 Part B follow-up (G2): CAMERA refused while
+                        // accepting the remote video upgrade request - the
+                        // request is never answered by the granted branch, so
+                        // the refusal goes out here instead of leaving the
+                        // remote re-INVITE ringing unanswered behind a cleared
+                        // banner. The stale-call guard keeps it on this call.
+                        current != null &&
+                            pending.refusesRemoteUpgradeOnDenial(current.callId, current.transportType) ->
+                            app.callCoordinator.respondToRemoteVideoUpgrade(false)
                     }
                     Toast.makeText(
                         this@InCallActivity,

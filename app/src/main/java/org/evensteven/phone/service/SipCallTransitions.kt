@@ -1387,6 +1387,23 @@ object SipCallTransitions {
     fun shouldDeclineVideoOffer(info: UnifiedCallInfo, incomingVideoOffer: Boolean): Boolean =
         incomingVideoOffer && !info.videoEnabled && info.phase != CallPhase.INCOMING
 
+    /**
+     * Issue #750 Part B follow-up (B2): one auto-decline per incoming video
+     * offer epoch. The engine can re-report the same offer (retransmit) after
+     * the decline was already sent; [report] decides whether THIS report must
+     * send the decline and returns the latch for the next report. The epoch
+     * ends when the offer flag reports false again, so a genuinely new offer
+     * is declined once more.
+     */
+    data class OfferDeclineLatch(val declined: Boolean = false) {
+        fun report(incomingVideoOffer: Boolean, shouldDecline: Boolean): Pair<Boolean, OfferDeclineLatch> =
+            when {
+                !incomingVideoOffer -> false to OfferDeclineLatch(declined = false)
+                shouldDecline && !declined -> true to OfferDeclineLatch(declined = true)
+                else -> false to copy()
+            }
+    }
+
     fun shouldResetIncomingUiShown(shownForCallId: String?, endingCallKey: String?): Boolean =
         shownForCallId != null && shownForCallId == endingCallKey
 
