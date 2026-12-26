@@ -92,6 +92,12 @@ internal fun isCellularAnswerTransition(previousPhase: CallPhase?, phase: CallPh
  * the app's answer dispatch parks SIP itself, and an outside answer reaches
  * [isCellularAnswerTransition] on the next snapshot. App/user holds
  * (telecomRequested = false) and resumes are never refused here.
+ *
+ * #1355: Telecom's sequencing answer flow requests exactly this hold while
+ * answering a SIM call outside the app funnel, before the SIM call reports
+ * ACTIVE, so [UnifiedCallCoordinator.setSipHold] honors it through
+ * [telecomHoldIsAnswerInFlight] and keeps #827's aim with the rollback guard
+ * instead of the refusal.
  */
 internal fun isTelecomHoldWhileSimRinging(
     telecomRequested: Boolean,
@@ -100,6 +106,22 @@ internal fun isTelecomHoldWhileSimRinging(
 ): Boolean =
     telecomRequested && hold &&
         (cellularPhase == CallPhase.INCOMING || cellularPhase == CallPhase.RINGING)
+
+/**
+ * #1355: the Telecom-requested SIP hold of [isTelecomHoldWhileSimRinging]'s
+ * window is Telecom making room for the ringing SIM call it is answering:
+ * Telecom's sequencing answer flow (CallSequencingController.answerCall ->
+ * holdActiveCallForNewCallWithSequencing) requests the SIP hold BEFORE the SIM
+ * call reports ACTIVE - its ANSWERED state maps to STATE_RINGING app-side and
+ * the answer itself waits for the hold to be confirmed - so refusing it makes
+ * Telecom time out and end the SIP call before it answers. Every hold in that
+ * window is answer-in-flight (AOSP Telecom holds the live connection only
+ * while making another call active: answer, swap, emergency dial); #827's aim
+ * for a SIM call that only rings is kept by the rollback guard that resumes
+ * the honored SIP call when no answer follows.
+ */
+internal fun telecomHoldIsAnswerInFlight(telecomRequested: Boolean, hold: Boolean): Boolean =
+    telecomRequested && hold
 
 internal val UnifiedCallInfo.usesScreeningTone: Boolean get() = ringingAction == CallAction.TONE
 

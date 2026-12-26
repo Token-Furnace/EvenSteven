@@ -164,6 +164,7 @@ import org.evensteven.phone.sip.pendingFailureAfter
 import org.evensteven.phone.sip.parseReasonHeader
 import org.evensteven.phone.sip.toMediaActivitySample
 import org.evensteven.phone.telecom.CellularCallManager
+import org.evensteven.phone.telecom.CellularCallsSnapshot
 import org.evensteven.phone.telecom.SipTelecomHelper
 import org.evensteven.phone.telecom.VoipConnection
 import org.evensteven.phone.ui.CallPlacementResult
@@ -438,6 +439,18 @@ class UnifiedCallCoordinator(
     private var sipParkedByApp: String? = null
 
     private val pendingHolds = PendingHoldRequests(SystemClock::elapsedRealtime)
+
+    /**
+     * #1355: Telecom-requested SIP hold honored while a SIM call only rings
+     * (see [setSipHold]): the rollback that keeps #827's aim when that SIM
+     * call never answers. While armed, a ringing SIM call that ends unanswered
+     * (reject/give-up) or never answers within the grace window resumes the
+     * honored SIP call; an answered SIM call clears the arm without touching
+     * SIP. Null while nothing is armed.
+     */
+    private var telecomHoldRollbackCallId: String? = null
+    private var telecomHoldRollbackCellularId: String? = null
+    private var telecomHoldRollbackJob: Job? = null
 
     // #489 T3/#624 HOLD rework: runtime master switch (pref, OFF by default) is
     // the single source of truth, consulted before every emission (see
@@ -822,6 +835,9 @@ class UnifiedCallCoordinator(
                 ) {
                     setSipHold(sip.callId, false)
                 }
+                // #1355: a ringing SIM call that ended unanswered rolls the
+                // honored Telecom hold back at once.
+                telecomHoldRollbackTick(snap)
             }
         }
         // Strictly validate persisted line whenever SIMs or SIP accounts change.
@@ -4005,16 +4021,25 @@ class UnifiedCallCoordinator(
             onSipLog("SIP $operation failed: not accepted")
             return false
         }
-        // #827: Telecom may ask this connection to hold merely because a SIM
-        // call is ringing. That must not silence the live SIP call: refuse it
-        // while the SIM call only rings. Answering the SIM call parks SIP via
-        // the answer dispatch / snapshot transition instead.
-        if (isTelecomHoldWhileSimRinging(
-                telecomRequested = source != null,
-                hold = hold,
-                cellularPhase = cellularCallManager.snapshot.value.primary?.phase
-            )
-        ) {
+        // #827/#1355: Telecom may ask this connection to hold while a SIM call
+        // rings. #827 refused that hold while the SIM call only rings so ringing
+        // alone never silences the live SIP call, but Telecom's sequencing answer
+        // flow holds the live SIP connection BEFORE the SIM call reports ACTIVE
+        // - its ANSWERED state maps to STATE_RINGING app-side and Telecom waits
+        // for the hold to be confirmed before it answers - so the ringing-phase
+        // refusal makes Telecom time out (5 s) and end the SIP call before the
+        // SIM call is answered (headset button / call key / watch; #1355).
+        // A Telecom-requested hold while a SIM call rings is Telecom making room
+        // for that call (answer, swap, emergency); honor it and keep #827's aim
+        // with the rollback guard: a SIM call that only rings and never answers
+        // rolls the honored hold back within the grace window.
+        val snap = cellularCallManager.snapshot.value
+        val telecomHoldWhileSimRinging = isTelecomHoldWhileSimRinging(
+            telecomRequested = source != null,
+            hold = hold,
+            cellularPhase = cellularCallManager.snapshot.value.primary?.phase
+        )
+        if (telecomHoldWhileSimRinging && !telecomHoldIsAnswerInFlight(source != null, hold)) {
             onSipLog("SIP $operation refused: Telecom hold while SIM ringing")
             return false
         }
@@ -4040,6 +4065,12 @@ class UnifiedCallCoordinator(
             phase = current.phase
         )
         val issue = pendingHolds.begin(callId, hold, baseline)
+        // #1355: the Telecom-requested hold is being issued while a SIM call
+        // only rings; arm the rollback unless the app itself parked this call
+        // for the answer already.
+        if (telecomHoldWhileSimRinging && hold && sipParkedByApp != callId && pending == null) {
+            armTelecomHoldRollback(callId, ringingCellIdOf(snap))
+        }
         // Pending is a separate field: isOnHold/phase stay at the confirmed baseline.
         publishSipCall(callId, pendingInfo)
         scheduleHoldTimeout(callId, issue.token)
@@ -4388,6 +4419,81 @@ class UnifiedCallCoordinator(
             )
         }
 
+    // #1355 rollback helpers ------------------------------------------------
+
+    /**
+     * #1355: arm the rollback for a Telecom-requested hold honored in
+     * [setSipHold] while a SIM call only rings. [sipCallId] is the held SIP
+     * call; the arm dies on an answered SIM call, on any app-side answer park
+     * ([pauseActiveSipCallIfAny]) or when the grace window passes with the SIM
+     * call still ringing, which resumes the SIP call so #827's aim holds.
+     */
+    /** #1355: the ringing SIM call behind the honored Telecom hold, by snapshot id. */
+    private fun ringingCellIdOf(snap: CellularCallsSnapshot): String? =
+        cellularLegs(snap).firstOrNull { it.second == CallPhase.INCOMING || it.second == CallPhase.RINGING }?.first
+
+    /** #1355: every cellular leg of the snapshot as id to phase pairs. */
+    private fun cellularLegs(snap: CellularCallsSnapshot): List<Pair<String?, CallPhase?>> =
+        listOfNotNull(
+            snap.primary?.let { it.callId to it.phase },
+            snap.secondary?.let { it.callId to it.phase }
+        )
+
+    private fun armTelecomHoldRollback(sipCallId: String, cellularCallId: String?) {
+        if (telecomHoldRollbackCallId == sipCallId) return
+        clearTelecomHoldRollback()
+        telecomHoldRollbackCallId = sipCallId
+        telecomHoldRollbackCellularId = cellularCallId
+        telecomHoldRollbackJob = scope.launch {
+            delay(TELECOM_HOLD_ROLLBACK_GRACE_MS)
+            rollbackTelecomHonoredHold(sipCallId)
+        }
+    }
+
+    private fun clearTelecomHoldRollback() {
+        telecomHoldRollbackJob?.cancel()
+        telecomHoldRollbackJob = null
+        telecomHoldRollbackCallId = null
+        telecomHoldRollbackCellularId = null
+    }
+
+    /**
+     * #1355: the grace window passed with the SIM call still ringing (or it
+     * ended unanswered): the Telecom-requested hold was not an answer after
+     * all, so resume the honored SIP call to keep it live beside the ringing
+     * SIM call (#827). An answered SIM call clears the arm without resuming.
+     */
+    private fun rollbackTelecomHonoredHold(sipCallId: String) {
+        if (telecomHoldRollbackCallId != sipCallId) return
+        clearTelecomHoldRollback()
+        val snap = cellularCallManager.snapshot.value
+        val answered = cellularLegs(snap).any {
+            it.second == CallPhase.ACTIVE || it.second == CallPhase.ON_HOLD
+        }
+        if (answered) return
+        val sip = sipCallById(sipCallId) ?: return
+        if (!sip.isOnHold) return
+        if (sipParkedByApp == sipCallId) return
+        onSipLog("SIP resume rollback: Telecom hold while SIM ringing never answered")
+        setSipHold(sipCallId, false)
+    }
+
+    /**
+     * #1355: snapshot tick for the rollback arm - a ringing SIM call that ends
+     * unanswered (reject/give-up) must resume the honored SIP call at once,
+     * not at the grace window.
+     */
+    private fun telecomHoldRollbackTick(snap: CellularCallsSnapshot) {
+        val armed = telecomHoldRollbackCallId ?: return
+        val cellularId = telecomHoldRollbackCellularId
+        val legs = cellularLegs(snap)
+        val tracked = cellularId?.let { id -> legs.firstOrNull { it.first == id } }
+        val endedUnanswered =
+            tracked?.second == CallPhase.ENDED || tracked?.second == CallPhase.DISCONNECTING ||
+                (cellularId != null && tracked == null)
+        if (endedUnanswered) rollbackTelecomHonoredHold(armed)
+    }
+
     /**
      * #827: park the active SIP call because a SIM call was answered. Called
      * from the app's answer dispatch, from the snapshot answer transition
@@ -4397,6 +4503,9 @@ class UnifiedCallCoordinator(
      * hears only the call-waiting tone from [IncomingRingController].
      */
     private fun pauseActiveSipCallIfAny() {
+        // #1355: every app-side answer park confirms the SIM call was answered;
+        // a Telecom hold honored for it must not roll back.
+        clearTelecomHoldRollback()
         val sip = _sipActiveCall.value ?: return
         if (UnifiedCallActionPlanner.shouldPauseSipOnCellularAnswer(sip.phase, sip.isOnHold)) {
             // A second SIM call can come in before our own hold for the first is confirmed.
@@ -6625,6 +6734,14 @@ class UnifiedCallCoordinator(
 
         /** #55: ended-call tombstones retained (FIFO) to block resurrection. */
         const val ENDED_SIP_CALL_KEY_CAP = 64
+
+        /**
+         * #1355: how long a Telecom-requested hold honored while a SIM call
+         * only rings may stand before the rollback resumes the SIP call when
+         * that SIM call never answers. Telecom answers within this window in
+         * every real answer flow; a platform hold at ring time rolls back.
+         */
+        const val TELECOM_HOLD_ROLLBACK_GRACE_MS = 1500L
 
         /** Issue #60: refuse recording start below this free-space floor. */
         const val RECORDING_MIN_FREE_BYTES = 1_000_000L
