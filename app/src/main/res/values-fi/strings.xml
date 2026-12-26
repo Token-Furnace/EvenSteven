@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">SIP-tilit</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Linjalla %1$s</string>
     <string name="emergency_override_hint">Hätänumero — soitetaan matkapuhelinverkon kautta</string>
@@ -270,6 +272,7 @@
     <string name="sip_video_support_message">Hei %1$s-tuki, ota käyttöön SIP-videopuhelut tililläni. Kun videota tarjotaan, palvelimesi vastaavat %2$s. Kiitos.</string>
     <string name="sip_video_open_portal">Avaa tukilippu %1$s-asiakasportaalissa ja liitä tämä viesti.</string>
     <string name="ts_embedded_sign_in">Kirjaudu</string>
+    <string name="ts_embedded_ask_new_signin">Pyydä uutta kirjautumisosoitetta</string>
     <string name="ts_embedded_login_explainer">Kirjaudu Tailnetiin avaamalla selain tai kopioimalla alla oleva linkki. Laitteen isäntänimi ja ohjaus-URL määritetään asetuksissa.</string>
     <string name="ts_embedded_copy">Kopioi</string>
     <string name="ts_embedded_configure">Määritä</string>
@@ -368,15 +371,11 @@
     <string name="msg_status_sending">Lähetetään</string>
     <string name="msg_status_sent">Lähetetty</string>
     <string name="msg_status_delivered">Toimitettu</string>
+    <string name="msg_status_rejected">Hylätty</string>
     <string name="msg_status_failed">Epäonnistui</string>
     <string name="msg_status_not_confirmed">Ei vahvistettu</string>
     <string name="notif_carrier_reply">Vastaa</string>
     <string name="notif_carrier_not_sent">Ei lähetetty: %1$s</string>
-    <string name="notif_sms_role_lost_title">EvenSteven ei ole oletustekstiviestisovelluksesi</string>
-    <string name="notif_sms_role_lost">Uudet SIM-tekstiviestit eivät näy täällä. Saadaksesi ne takaisin tänne, tee EvenStevenistä oletustekstiviestisovellus.</string>
-    <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
-    <string name="notif_sms_not_saved">Teillä on uusi viesti, jota ei voitu tallentaa. Voitte lukea sen vain täällä.</string>
-    <string name="notif_sms_receive_failed">Teillä on uusi viesti, jota ei voitu vastaanottaa. Syytä ei ilmoitettu.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -479,6 +478,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Saapuvat puhelut eivät voi käyttää koko näyttöä</string>
     <string name="fsi_explainer_subtitle">Salli saapuvien puheluiden koko näytön käyttö, jotta puhelunäkymä voi näkyä lukitusnäytön päällä. Ilman tätä vastaa puheluun ilmoituksesta.</string>
+    <string name="notifications_denied_title">Ilmoitukset ovat pois päältä</string>
+    <string name="notifications_denied_subtitle">Saapuvat puhelut eivät välttämättä näy. Ota ilmoitukset käyttöön.</string>
     <string name="sip_log_copy">Kopioi loki</string>
     <string name="sip_log_copied">SIP-loki kopioitu</string>
     <plurals name="notif_connecting">
@@ -852,7 +853,7 @@
     <string name="captions_consent_body">Se, mitä sinä ja toinen osapuoli sanotte SIP-puheluissa, muunnetaan tekstiksi tässä puhelimessa ja säilytetään puhelun yhteydessä, kunnes poistat puhelun. Toiselle osapuolelle ei ilmoiteta. Kerro hänelle, ja kysy ensin lupa, jos laki sitä vaatii.\n\nTekstiä ei lähetetä kenellekään.</string>
     <string name="captions_consent_confirm">Ota käyttöön</string>
     <string name="captions_no_engine">Ei reaaliaikaisia tekstityksiä: puheentunnistusmoottori ei ole valmis. Tarkista asetuksista ”Reaaliaikaiset tekstitykset”.</string>
-    <string name="captions_in_use_by_held_call">Tässä puhelussa ei ole tekstityksiä: pidossa oleva puhelu käyttää niitä.</string>
+    <string name="captions_in_use_by_held_call">Tässä puhelussa ei ole tekstityksiä, kun toinen puhelu on pidossa.</string>
     <string name="captions_none_this_call">Tässä puhelussa ei ole tekstityksiä.</string>
     <string name="captions_download_progress">Puhemallia ladataan: %1$d%% / %2$d MB</string>
     <string name="captions_download_failed_network">Lataus keskeytyi: ei yhteyttä. Yritä uudelleen jatkaaksesi siitä, mihin se jäi.</string>
@@ -1054,6 +1055,20 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
+    <string name="notif_sms_role_lost_title">EvenSteven ei ole oletustekstiviestisovelluksesi</string>
+    <string name="notif_sms_role_lost">Uudet SIM-tekstiviestit eivät näy täällä. Saadaksesi ne takaisin tänne, tee EvenStevenistä oletustekstiviestisovellus.</string>
+    <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
+    <string name="notif_sms_not_saved">Teillä on uusi viesti, jota ei voitu tallentaa. Voitte lukea sen vain täällä.</string>
+    <string name="notif_sms_receive_failed">Teillä on uusi viesti, jota ei voitu vastaanottaa. Syytä ei ilmoitettu.</string>
     <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
     <string name="held_text_close">Close</string>
     <string name="notif_sms_storage_full">Teillä on uusi viesti, jota ei voitu vastaanottaa. Puhelimen tallennustila on täynnä.</string>

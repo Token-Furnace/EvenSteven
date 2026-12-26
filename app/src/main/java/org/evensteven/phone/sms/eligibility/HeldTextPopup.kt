@@ -20,7 +20,6 @@ import org.evensteven.phone.ui.MainActivity
  */
 internal object HeldTextPopup {
     const val CHANNEL_ID = "sms_held"
-    private const val NOTIFICATION_ID = 41044
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -41,9 +40,13 @@ internal object HeldTextPopup {
         ensureChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         if (!manager.areNotificationsEnabled()) return false
+        // Unique per-row requestCode so FLAG_UPDATE_CURRENT does not replace
+        // a different row's notification. Uses rowId.hashCode() following the
+        // baseTag.hashCode() pattern from postCarrierStorageFailureAlert.
+        val requestCode = ("sms_held:" + rowId).hashCode()
         val open = PendingIntent.getActivity(
             context,
-            NOTIFICATION_ID,
+            requestCode,
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra(MainActivity.EXTRA_OPEN_HELD_TEXT, true)
@@ -66,7 +69,7 @@ internal object HeldTextPopup {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .build()
-        manager.notify("sms_held:" + System.nanoTime(), NOTIFICATION_ID, notification)
+        manager.notify("sms_held:" + rowId, requestCode, notification)
         true
     }.getOrDefault(false)
 }

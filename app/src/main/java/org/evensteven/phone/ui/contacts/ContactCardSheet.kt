@@ -43,6 +43,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -91,13 +92,13 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContactCardSheet(
-    contact: DeviceContact,
+    contact: GroupedContact,
     lines: AvailableLinesSnapshot,
     recentHistory: List<UnifiedCallRecord>,
-    onCallDefault: () -> Unit,
-    onCallViaLine: (CallLineId) -> Unit,
-    onOpenInDialpad: () -> Unit,
-    onAddToFavorites: () -> Unit,
+    onCallDefault: (DeviceContact) -> Unit,
+    onCallViaLine: (CallLineId, DeviceContact) -> Unit,
+    onOpenInDialpad: (DeviceContact) -> Unit,
+    onAddToFavorites: (DeviceContact) -> Unit,
     onDismiss: () -> Unit,
     // #834 (DESIGN-C 3.4): the exact row that opened this card (fixes the
     // record loss on the matched-contact path), which call ids have a
@@ -112,13 +113,33 @@ fun ContactCardSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val dateFormat = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
 
+    // #1382 grouped card: the presentation layer stays single-number, so the
+    // card resolves its primary (default) number once and drives every existing
+    // single-contact action through it; the per-number rows below carry their
+    // own chosen DeviceContact.
+    val primaryNumber = contact.defaultNumber ?: contact.numbers.firstOrNull()
+    val primary = remember(contact, primaryNumber) {
+        DeviceContact(
+            id = primaryNumber?.id ?: contact.id,
+            name = contact.name.ifBlank { primaryNumber?.name.orEmpty() },
+            number = primaryNumber?.number.orEmpty(),
+            photoUri = contact.photoUri?.takeIf(String::isNotBlank) ?: primaryNumber?.photoUri,
+            contactId = contact.contactId ?: primaryNumber?.contactId,
+            digitsOnly = primaryNumber?.digitsOnly.orEmpty(),
+            t9Name = DeviceContact.toT9Key(contact.name),
+            sourceCall = primaryNumber?.sourceCall,
+            numberTypeLabel = primaryNumber?.numberTypeLabel,
+            isDefaultNumber = true
+        )
+    }
+
     // Pure presentation state: history lookup, line options and edit mode are
     // derived without Android/Compose (see ContactCardPresentation). Platform
     // effects (intents, clipboard, photo IO, toasts) stay below at this boundary.
-    val uiState = remember(contact, lines, recentHistory) {
-        ContactCardPresentation.from(contact, lines, recentHistory)
+    val uiState = remember(primary, lines, recentHistory) {
+        ContactCardPresentation.from(primary, lines, recentHistory)
     }
-    val editAction = remember(contact) { ContactActionMapping.editAction(contact) }
+    val editAction = remember(primary) { ContactActionMapping.editAction(primary) }
 
     // #834: a transcript is offered only for a SIP record with a persisted
     // local row that the repository reports as having transcript data.
@@ -127,9 +148,9 @@ fun ContactCardSheet(
             rec.localDbId?.let { it in transcriptCallIds } == true
     }
 
-    val photoBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = contact.photoUri) {
+    val photoBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = primary.photoUri) {
         value = withContext(Dispatchers.IO) {
-            if (!uiState.hasPhotoUri) null else contact.photoUri?.let { uriStr ->
+            if (!uiState.hasPhotoUri) null else primary.photoUri?.let { uriStr ->
                 runCatching {
                     context.contentResolver.openInputStream(Uri.parse(uriStr))?.use { stream ->
                         BitmapFactory.decodeStream(stream)?.asImageBitmap()
@@ -208,6 +229,9 @@ fun ContactCardSheet(
             Spacer(Modifier.height(10.dp))
 
             val isEdit = uiState.editMode == ContactEditMode.EDIT_EXISTING
+            // #1382: the edit handoff needs a provider contact id; SIM/standalone
+            // rows (null id) hide it instead of guessing an insert target.
+            if (contact.contactId != null) {
             FilledTonalButton(
                 onClick = {
                     val intent = when (val action = editAction) {
@@ -242,6 +266,7 @@ fun ContactCardSheet(
                     )
                 )
             }
+            }
 
             Spacer(Modifier.height(16.dp))
 
@@ -255,14 +280,14 @@ fun ContactCardSheet(
                     label = stringResource(R.string.call),
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                    onClick = onCallDefault
+                    onClick = { onCallDefault(primary) }
                 )
                 ContactActionCircle(
                     icon = Icons.AutoMirrored.Rounded.Message,
                     label = stringResource(R.string.contact_action_sms),
                     onClick = {
                         runCatching {
-                            val sms = ContactActionMapping.smsAction(contact)
+                            val sms = ContactActionMapping.smsAction(primary)
                             val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(sms.number)}"))
                             context.startActivity(smsIntent)
                         }
@@ -271,13 +296,13 @@ fun ContactCardSheet(
                 ContactActionCircle(
                     icon = Icons.Rounded.Dialpad,
                     label = stringResource(R.string.dialpad_desc),
-                    onClick = onOpenInDialpad
+                    onClick = { onOpenInDialpad(primary) }
                 )
                 ContactActionCircle(
                     icon = Icons.Rounded.ContentCopy,
                     label = stringResource(R.string.contact_action_copy),
                     onClick = {
-                        val copy = ContactActionMapping.copyAction(contact)
+                        val copy = ContactActionMapping.copyAction(primary)
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText(copy.label, copy.number))
                         val copied = context.getString(R.string.contact_number_copied)
@@ -289,11 +314,75 @@ fun ContactCardSheet(
                     icon = Icons.Rounded.StarBorder,
                     label = stringResource(R.string.tab_favorites),
                     onClick = {
-                        onAddToFavorites()
+                        onAddToFavorites(primary)
                         val added = context.getString(R.string.add_to_favorites)
                         Toast.makeText(context, added, Toast.LENGTH_SHORT).show()
                         eventsSink.text(kind = "toast", text = added)
                     }
+                )
+            }
+
+            // #1382 grouped card step 1: one row per number, call/text per
+            // chosen DeviceContact reusing the card's existing action patterns.
+            contact.numbers.forEachIndexed { index, number ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp)
+                        .testTag("contact_card_number_row_$index"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = number.numberTypeLabel?.let { "$it · ${number.number}" }
+                                ?: number.number,
+                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = { onCallDefault(number) },
+                        modifier = Modifier.testTag("contact_card_number_call_$index")
+                    ) {
+                        Icon(
+                            Icons.Rounded.Call,
+                            contentDescription = stringResource(R.string.call),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            runCatching {
+                                val sms = ContactActionMapping.smsAction(number)
+                                val smsIntent = Intent(
+                                    Intent.ACTION_SENDTO,
+                                    Uri.parse("smsto:${Uri.encode(sms.number)}")
+                                )
+                                context.startActivity(smsIntent)
+                            }
+                        },
+                        modifier = Modifier.testTag("contact_card_number_message_$index")
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.Message,
+                            contentDescription = stringResource(R.string.contact_action_sms),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+            contact.emails.forEachIndexed { index, email ->
+                Text(
+                    text = email,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .testTag("contact_card_email_$index")
                 )
             }
 
@@ -323,7 +412,8 @@ fun ContactCardSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .clickable { onCallViaLine(sim.lineId) }
+                                .clickable { onCallViaLine(sim.lineId, primary) }
+                                .testTag("contact_card_sim_line")
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -377,7 +467,8 @@ fun ContactCardSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .clickable { onCallViaLine(sip.lineId) }
+                                .clickable { onCallViaLine(sip.lineId, primary) }
+                                .testTag("contact_card_sip_line")
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -454,7 +545,8 @@ fun ContactCardSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = pinnedRecord.remoteName.ifBlank { pinnedRecord.remoteNumber },
+                            text = pinnedRecord.remoteName.ifBlank { pinnedRecord.remoteNumber }
+                                .ifBlank { stringResource(R.string.history_unknown) },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
@@ -527,7 +619,11 @@ fun ContactCardSheet(
             // #833 raw cause chain section for a failed source call (details):
             // main reason line exactly as reported + small code line under it,
             // then labelled raw chain fields for every received field.
-            contact.sourceCall?.takeIf { it.failureFields != null }?.let { failed ->
+            // #1382 grouped card: the failed source call rides one of the
+            // person's numbers; the first number carrying failure fields wins.
+            contact.numbers
+                .firstNotNullOfOrNull { it.sourceCall?.takeIf { rec -> rec.failureFields != null } }
+                ?.let { failed ->
                 val fields = failed.failureFields
                 val transport = failed.transportType
                 Spacer(Modifier.height(18.dp))
