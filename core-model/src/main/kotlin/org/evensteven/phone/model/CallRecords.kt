@@ -72,7 +72,9 @@ data class DeviceContact(
     val contactId: Long? = null,
     val digitsOnly: String = numberIndex(number),
     val t9Name: String = toT9Key(name),
-    val sourceCall: UnifiedCallRecord? = null
+    val sourceCall: UnifiedCallRecord? = null,
+    val numberTypeLabel: String? = null,
+    val isDefaultNumber: Boolean = false
 ) {
     val initialChar: String = name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "?"
 
