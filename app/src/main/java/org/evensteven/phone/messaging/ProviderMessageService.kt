@@ -67,6 +67,9 @@ class ProviderMessageService(
     /** Texts for another number were passed over since the line has its mailbox and number. */
     fun mailboxSawOtherNumber(accountId: String): Boolean = repository.mailboxPlace(accountId).passedOverFor != null
 
+    /** The mailbox was silent longer than its retention once (#1142): texts may be missing. */
+    fun mailboxGap(accountId: String): Boolean = repository.mailboxPlace(accountId).gapAtMs > 0
+
     fun start() {
         worker.scheduleWithFixedDelay(::syncAll, 2, IDLE_SECONDS, TimeUnit.SECONDS)
     }
@@ -160,7 +163,7 @@ class ProviderMessageService(
     fun retry(messageId: String) {
         onWorker {
             val message = repository.getMessage(messageId) ?: return@onWorker
-            if (!isOutgoing(messageId) || message.status != VoipMessageStatus.FAILED) return@onWorker
+            if (!isOutgoing(messageId) || (message.status != VoipMessageStatus.FAILED && message.status != VoipMessageStatus.REJECTED)) return@onWorker
             // A user resend is a fresh attempt: drop any durable mark first.
             sendAttemptLog.finished(messageId)
             // A cached port answers a repeat clientRef from its outcomes cache
@@ -212,6 +215,14 @@ class ProviderMessageService(
             log("provider send failed category=no_source")
             return
         }
+        // #13: a queued picture that still cannot be read must never let
+        // the text leave alone silently — refuse visibly (retryable FAILED)
+        // until the picture is readable.
+        if (media.items(message.id).any { !it.isReady }) {
+            repository.updateStatus(message.id, VoipMessageStatus.FAILED, ProviderSendAttempts.PICTURE_NOT_READY)
+            log("provider send failed category=picture_not_ready")
+            return
+        }
         var port: ProviderMessagePort = initialPort
         // voip.ms' direct address takes 160 characters without a picture only;
         // a longer text goes to the line's relay when there is one.
@@ -230,7 +241,7 @@ class ProviderMessageService(
         text = message.body,
         media = media.outgoing(message.id),
         // retry() hands over the row as it was read: still failed.
-        retry = message.status == VoipMessageStatus.FAILED,
+        retry = message.status == VoipMessageStatus.FAILED || message.status == VoipMessageStatus.REJECTED,
     )
 
     /**
@@ -280,6 +291,20 @@ class ProviderMessageService(
         }
         val result = ProviderMessageSync(port, Store(accountId, port.cursorScope, port.mailbox), sendAttemptLog).run()
         result.unavailable?.let { log("provider messages unavailable: $it") }
+        // #1142: remember when this mailbox last answered, and warn (once,
+        // persistently) when the silence passes the server's retention —
+        // entries that expired meanwhile are gone and must be said. Read
+        // the place again here: its cursor has moved during the pass, and
+        // saving the pre-pass place would rewind it.
+        if (port.mailbox != null) {
+            val now = System.currentTimeMillis()
+            val fresh = repository.mailboxPlace(accountId)
+            val updated = if (result.unavailable != null) fresh.pollFailed(now) else fresh.polledOk(now)
+            if (updated != fresh) {
+                repository.saveMailboxPlace(accountId, updated)
+                _mailboxRevision.update { it + 1 }
+            }
+        }
     }
 
     private inner class Store(

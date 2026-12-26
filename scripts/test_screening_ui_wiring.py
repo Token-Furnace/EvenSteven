@@ -75,7 +75,9 @@ class ScreeningUiWiring(unittest.TestCase):
 
     def test_role_offer_banner_gating(self):
         self.assertIn("fun CallScreeningBanner", NETWORK)
-        self.assertIn("ScreeningRoleAction.UNAVAILABLE", NETWORK)
+        # Floor 33 (#851): the unsupported-SDK branch is gone; pinned absent
+        # so it cannot be reintroduced.
+        self.assertNotIn("ScreeningRoleAction.UNAVAILABLE", NETWORK)
         self.assertIn("ScreeningRoleAction.ALREADY_HELD", NETWORK)
         # Button shows for both request paths; same reused CTA string.
         self.assertIn("ScreeningRoleAction.REQUEST_SCREENING", NETWORK)
@@ -215,7 +217,7 @@ class ScreeningUiWiring(unittest.TestCase):
                     if ".push." in name or name.endswith(
                             ("UnifiedPushReceiver", "RaiseToForegroundService",
                              # #958 daily refresh of the user's spam lists.
-                             "SpamListRefreshJob")):
+                             "SpamListRefreshJob")) or name == ".service.NearWriteUpJobService":
                         app.remove(node)
             for activity in app.findall("activity"):
                 if activity.get(ANDROID + "name") == ".ui.incall.InCallActivity":
@@ -230,6 +232,24 @@ class ScreeningUiWiring(unittest.TestCase):
                     for a in intent.findall("action")
                 ):
                     queries.remove(intent)
+        # #1299 merge: carrier SIM texting joined the normal app, so its
+        # role-eligible permissions and sms.* components moved into this
+        # manifest; the screening guard keeps ignoring exactly that surface.
+        for node in list(root):
+            if node.tag == "uses-permission":
+                short = (node.get(ANDROID + "name") or "").rsplit(".", 1)[-1]
+                if short in ("RECEIVE_SMS", "READ_SMS", "SEND_SMS",
+                             "RECEIVE_MMS", "RECEIVE_WAP_PUSH"):
+                    root.remove(node)
+        for app in root.findall("application"):
+            for tag in ("receiver", "service", "activity", "provider"):
+                for node in list(app.findall(tag)):
+                    name = node.get(ANDROID + "name") or ""
+                    if name.startswith("org.evensteven.phone.sms."):
+                        app.remove(node)
+                    if tag == "provider" and "mmspdu" in (
+                            node.get(ANDROID + "authorities") or ""):
+                        app.remove(node)
         for node in root.iter():
             if node.text is not None and not node.text.strip():
                 node.text = None

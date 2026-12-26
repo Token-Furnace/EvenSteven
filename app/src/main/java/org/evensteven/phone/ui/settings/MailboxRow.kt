@@ -23,13 +23,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
-import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.messaging.LinePorts
 import org.evensteven.phone.messaging.MailboxTopic
 import org.evensteven.phone.messaging.NanpNumber
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
+import org.evensteven.phone.ui.seam.ProviderMessagesSeam
+import org.evensteven.phone.ui.seam.SettingsSeam
+import org.evensteven.phone.ui.seam.SipAccountSeam
 import java.net.URI
 import java.security.SecureRandom
 
@@ -45,21 +47,34 @@ import java.security.SecureRandom
  * The topic is a secret: it is shown only here, never logged.
  */
 @Composable
-internal fun MailboxRow(account: SipAccount) {
-    val app = EvenStevenApp.instance
+internal fun MailboxRow(
+    account: SipAccount,
+    eventsSink: EvenStevenEventSinkSeam,
+    sipAccounts: SipAccountSeam,
+    providerMessages: ProviderMessagesSeam,
+    settings: SettingsSeam,
+) {
     val context = LocalContext.current
-    var topicUrl by remember(account.id) { mutableStateOf(app.sipAccountRepository.getNtfyTopicUrl(account.id)) }
+    var topicUrl by remember(account.id) { mutableStateOf(sipAccounts.getNtfyTopicUrl(account.id)) }
     val title = stringResource(R.string.msgserver_title)
     val offText = stringResource(R.string.msgserver_off)
     val copyLabel = stringResource(R.string.ts_embedded_copy)
     val host = topicUrl?.let { runCatching { URI(it).host }.getOrNull().orEmpty() } ?: ""
-    val revision by app.providerMessages.mailboxRevision.collectAsState()
+    val revision by providerMessages.mailboxRevision.collectAsState()
     val problem = remember(account, revision) {
         mailboxProblem(
-            did = app.sipAccountRepository.getVoipMsDid(account.id),
+            did = sipAccounts.getVoipMsDid(account.id),
             user = account.cleanUser,
-            sawOtherNumber = app.providerMessages.mailboxSawOtherNumber(account.id),
+            sawOtherNumber = providerMessages.mailboxSawOtherNumber(account.id),
+            mailboxGap = providerMessages.mailboxGap(account.id),
         )
+    }
+    val hasRelay = remember(account.id, revision) {
+        // Mirror the service's own relay filter (EvenStevenApp relayOf): a
+        // stored-but-unusable relay delivers nothing, so it must not
+        // suppress the off warning (review D1).
+        sipAccounts.getMessageRelays()[account.id]
+            ?.takeIf { it.isUsable && account.enabled } != null
     }
     val onText = stringResource(R.string.msgserver_on, host)
     if (!isVoipMs(account.domain)) return
@@ -67,23 +82,23 @@ internal fun MailboxRow(account: SipAccount) {
     fun say(text: Int) {
         val message = context.getString(text)
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-        EvenStevenEvents.text(kind = "toast", text = message)
+        eventsSink.text(kind = "toast", text = message)
     }
 
     fun enable() {
         if (problem == R.string.mailbox_no_number) return say(problem)
-        val server = app.settingsRepository.current.pushNtfyServerUrl
+        val server = settings.ntfyServerUrl()
         val address = MailboxTopic.url(server, MailboxTopic.newTopic(SecureRandom()))
             ?: return say(R.string.push_ntfy_server_hint) // not https
-        if (!app.sipAccountRepository.setNtfyTopicUrl(account.id, address)) return
+        if (!sipAccounts.setNtfyTopicUrl(account.id, address)) return
         topicUrl = address
-        app.providerMessages.sourceChanged(account.id)
+        providerMessages.sourceChanged(account.id)
     }
 
     fun disable() {
-        if (!app.sipAccountRepository.setNtfyTopicUrl(account.id, null)) return
+        if (!sipAccounts.setNtfyTopicUrl(account.id, null)) return
         topicUrl = null
-        app.providerMessages.sourceChanged(account.id)
+        providerMessages.sourceChanged(account.id)
     }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
@@ -94,6 +109,17 @@ internal fun MailboxRow(account: SipAccount) {
             onCheckedChange = { on -> if (on) enable() else disable() },
             testTag = "mailbox_switch",
         )
+        if (mailboxOffWarning(topicUrl, hasRelay)) {
+            // #1125: voip.ms files long texts and pictures as MMS and does
+            // not send them over SIP; without the mailbox (or a relay) they
+            // never arrive, so say so next to the switch that fixes it.
+            Text(
+                text = stringResource(R.string.mailbox_off_long_texts),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("mailbox_off_warning"),
+            )
+        }
         if (topicUrl != null) {
             SelectionContainer {
                 Text(
@@ -116,8 +142,18 @@ internal fun MailboxRow(account: SipAccount) {
 
 /** Why texts cannot arrive in the mailbox of this line, or did not; null when nothing is known to be wrong. */
 @StringRes
-internal fun mailboxProblem(did: String, user: String, sawOtherNumber: Boolean): Int? = when {
+internal fun mailboxProblem(
+    did: String,
+    user: String,
+    sawOtherNumber: Boolean,
+    mailboxGap: Boolean = false,
+): Int? = when {
     NanpNumber.digits(LinePorts.lineNumber(did, user)) == null -> R.string.mailbox_no_number
     sawOtherNumber -> R.string.mailbox_other_number
+    mailboxGap -> R.string.mailbox_gap_warning
     else -> null
 }
+
+/** True when the line has neither the mailbox nor a relay for its long texts and pictures (#1125). */
+internal fun mailboxOffWarning(topicUrl: String?, hasRelay: Boolean): Boolean =
+    topicUrl == null && !hasRelay

@@ -34,6 +34,7 @@
     <string name="remove">ئۆچۈرۈش</string>
     <string name="favorites_empty">كۆپ ئىشلىتىدىغان نومۇر ياكى ئىچكى PBX نومۇرلىرىنى\nبىر بېسىش بىلەن ئۇرۇش ئۈچۈن قوشۇڭ</string>
     <string name="recents_empty">تېلېفون خاتىرىسى بوش</string>
+    <string name="recents_truncated_footer">ئەڭ يېڭى %1$s چاقىرىقلا كۆرسىتىلىدۇ — كونىراق چاقىرىقلار ساقلىنىۋاتىدۇ</string>
     <string name="clear_sip_logs">SIP تازىلاش</string>
     <string name="add_to_favorites">ساقلانغانلارغا قوشۇش</string>
     <string name="call">تېلېفون قىلىش</string>
@@ -65,6 +66,8 @@
     <string name="section_sip_accounts">SIP ھېساباتلىرى</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">%1$s ئارقىلىق</string>
     <string name="emergency_override_hint">جىددىي نومۇر — كۆچمە تور ئارقىلىق ئۇلىنىدۇ</string>
@@ -89,6 +92,7 @@
     <string name="in_call_video_no_hardware">پەقەت ئاۋاز - بۇ تېلېفوننىڭ سىن قاتتىق دېتالىنى ئىشلەتكىلى بولمايدۇ</string>
     <string name="in_call_video_no_shared_codec">پەقەت ئاۋاز - ئىككى تېلېفوندا ئورتاق ئىشلەتكىلى بولىدىغان سىن فورماتى يوق</string>
     <string name="in_call_connection_lost">ئۇلىنىش ئۈزۈلدى</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="incall_rotate">Rotate screen</string>
     <string name="incall_rotate_question">Would you like to rotate?</string>
@@ -101,8 +105,20 @@
     <string name="sip_call_rejected">چاقىرىق رەت قىلىندى: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">%1$s نىڭ چاقىرىقى رەت قىلىندى: بۇ لىنىيە شىفىرلاشنى تەلەپ قىلىدۇ، چاقىرغۇچى ئۇنى تەمىنلىمىدى.</string>
     <string name="route_err_cellular_failed">Android Telecom ئارقىلىق SIM تېلېفونى ئۇرالمىدى.</string>
-    <string name="call_fail_title_failed">تېلېفون مەغلۇپ بولدى</string>
-    <string name="route_err_remote_emergency">جىددىي قۇتقۇزۇش تېلېفونى يىراقتىن كونتروللاش ئارقىلىق چەكلەنگەن. بۇ ئۈسكۈنىدە تېلېفون قىلىڭ.</string>
+    <string name="call_not_connected">تېلېفون ئۇلانمىدى</string>
+    <string name="call_declined">تېلېفون رەت قىلىندى</string>
+    <string name="call_number_not_found">نومۇر تېپىلمىدى</string>
+    <string name="call_failure_more_info">تېخىمۇ كۆپ ئۇچۇر</string>
+    <string name="call_failure_network_said">تور جاۋابى: %1$s</string>
+    <string name="call_failure_android_said">Android جاۋابى: %1$s</string>
+    <string name="call_failure_server_said">مۇلازىمېتىر جاۋابى: %1$s</string>
+    <string name="video_call_not_connected">سىنلىق تېلېفون ئۇلانمىدى</string>
+    <string name="video_call_not_connected_server_said">سىنلىق تېلېفون ئۇلانمىدى. مۇلازىمېتىر جاۋابى: \"%1$s\"</string>
+    <string name="call_failure_server">مۇلازىمېتىر</string>
+    <string name="call_failure_connection">ئۇلىنىش</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">كۆچمە سانلىق مەلۇمات</string>
+    <string name="call_again">قايتا تېلېفون قىلىش</string>
     <string name="dialpad_line_offline">%1$s توردا ئەمەس</string>
     <string name="dialpad_sim_no_service">%1$s دا مۇلازىمەت يوق</string>
     <string name="dialpad_sim_airplane">%1$s: ئايروپىلان ئۇچۇش ھالىتى ئوچۇق</string>
@@ -134,6 +150,7 @@
     <string name="phase_dialing">ئۇرۇۋاتىدۇ…</string>
     <string name="phase_ringing">سايراۋاتىدۇ…</string>
     <string name="phase_incoming">كەلگەن تېلېفون</string>
+    <string name="call_waiting">كۆتۈۋاتقان چاقىرىق</string>
     <string name="phase_connecting">ئۇلىنىۋاتىدۇ…</string>
     <string name="phase_active">سۆزلىشىۋاتىدۇ</string>
     <string name="phase_on_hold">كۈتۈش ھالىتىدە</string>
@@ -145,6 +162,7 @@
     <string name="reg_registered">توردا</string>
     <string name="reg_error">خاتالىق</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">ئۆچۈك</string>
 
@@ -258,6 +276,7 @@
     <string name="sip_video_support_message">سالام %1$s قوللاش گۇرۇپپىسى، ھېساباتىمدا SIP سىنلىق چاقىرىشنى قوزغىتىڭ. سىن تەكلىپ قىلىنغاندا سېرۋېرلىرىڭىز %2$s دەپ جاۋاب بېرىدۇ. رەھمەت.</string>
     <string name="sip_video_open_portal">%1$s خېرىدار پورتالىدا قوللاش بېلىتى ئېچىپ بۇ ئۇچۇرنى چاپلاڭ.</string>
     <string name="ts_embedded_sign_in">كىرىش</string>
+    <string name="ts_embedded_ask_new_signin">يېڭى كىرىش ئادىرسىنى تەلەپ قىلىش</string>
     <string name="ts_embedded_login_explainer">Tailnet ىڭىزغا كىرىش ئۈچۈن توركۆرگۈنى ئېچىڭ ياكى تۆۋەندىكى ئۇلانمىنى كۆچۈرۈڭ. ئۈسكۈنە ھوسىت نامى ۋە كونترول URL ى تەڭشەكتە بەلگىلىنىدۇ.</string>
     <string name="ts_embedded_copy">كۆچۈرۈش</string>
     <string name="ts_embedded_configure">تەڭشەش</string>
@@ -294,6 +313,8 @@
     <string name="messages_no_sip_hint">ئۇچۇر ئەۋەتىش ئۈچۈن تەڭشەكتىن SIP ھېساباتىنى قوزغىتىڭ</string>
     <string name="messages_new">يېڭى SIP ئۇچۇرى</string>
     <string name="messages_from_account">SIP ھېساباتىدىن ئەۋەتىش</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI ياكى نومۇر (مەسىلەن sip:100@pbx.local)</string>
     <string name="messages_input_hint">ئۇچۇر</string>
     <string name="messages_send">ئەۋەتىش</string>
@@ -308,6 +329,7 @@
     <string name="messages_composer_picture">بىر رەسىملىك ئۇچۇر سۈپىتىدە ئەۋەتىلىدۇ</string>
     <string name="msg_err_invalid_target">ئىناۋەتلىك SIP URI ياكى نومۇر كىرگۈزۈڭ</string>
     <string name="msg_err_empty_body">ئۇچۇر بوش بولسا بولمايدۇ</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -337,6 +359,8 @@
     <string name="msgserver_failed">جۈپلەش مەغلۇپ بولدى. يېڭى كود كۆرسىتىپ قايتا سىناڭ.</string>
     <string name="mailbox_no_number">بۇ يەرگە تېخى ئۇچۇر كېلەلمەيدۇ: يۇقىرىغا بۇ لىنىيەنىڭ 10 خانىلىق تېلېفون نومۇرىنى (DID) كىرگۈزۈڭ.</string>
     <string name="mailbox_other_number">باشقا نومۇرغا ئەۋەتىلگەن ئۇچۇرلار كەلدى، ئۇلار كۆرسىتىلمىدى. يۇقىرىدىكى 10 خانىلىق تېلېفون نومۇرىنى (DID) تەكشۈرۈڭ.</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -351,10 +375,12 @@
     <string name="msg_status_sending">ئەۋەتىۋاتىدۇ</string>
     <string name="msg_status_sent">ئەۋەتىلدى</string>
     <string name="msg_status_delivered">يەتكۈزۈلدى</string>
+    <string name="msg_status_rejected">رەت قىلىندى</string>
     <string name="msg_status_failed">مەغلۇپ بولدى</string>
     <string name="msg_status_not_confirmed">جەزملەشتۈرۈلمىدى</string>
     <string name="notif_carrier_reply">جاۋاب</string>
     <string name="notif_carrier_not_sent">ئەۋەتىلمىدى: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -451,6 +477,9 @@
     <string name="battery_opt_title">باتارېيە ئەلالاشتۇرۇش ئاكتىپ</string>
     <string name="battery_opt_subtitle">ئىشەنچلىك SIP چاقىرىشلىرى ئۈچۈن EvenSteven نى باتارېيە ئەلالاشتۇرۇشتىن چىقىرىۋېتىڭ</string>
     <string name="battery_opt_action">تەڭشەكلەر</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">كەلگەن تېلېفونلار تولۇق ئېكراننى ئىشلىتەلمەيدۇ</string>
     <string name="fsi_explainer_subtitle">تېلېفون ئېكرانى قۇلۇپلاش ئېكرانىنىڭ ئۈستىدە كۆرۈنۈشى ئۈچۈن كەلگەن تېلېفونلارنىڭ تولۇق ئېكران ئىشلىتىشىگە رۇخسەت قىلىڭ. رۇخسەت بولمىسا ئۇقتۇرۇشتىن جاۋاب بېرىڭ.</string>
     <string name="sip_log_copy">خاتىرىنى كۆچۈرۈش</string>
@@ -707,6 +736,7 @@
     <string name="messages_mms_tap_to_retry">چۈشۈرۈشنى قايتا سىناش ئۈچۈن چېكىڭ</string>
     <string name="messages_mms_picture_not_sent">رەسىم ئەۋەتىلمىدى</string>
     <string name="messages_mms_gif_still_notice">ھەرىكەتلىك سۈرەت SIM كارتىسى ئۈچۈن بەك چوڭ؛ پەقەت مۇقىم سۈرەت ئەۋەتىلىدۇ.</string>
+    <string name="messages_mms_video_too_large">سىن SIM كارتىسى ئۈچۈن بەك چوڭ؛ ھېچ نەرسە ئەۋەتىلمىدى.</string>
     <string name="messages_mms_group_reply_sender_only">گۇرۇپپا ئۇچۇرى، لېكىن ئۆزىڭىزنىڭ نومۇرى نامەلۇم. جاۋاب پەقەت ئەۋەتكۈچىگىلا بارىدۇ.</string>
     <string name="messages_mms_picture_unavailable">رەسىم بار ئەمەس</string>
     <string name="messages_mms_picture_message">رەسىم ئۇچۇرى</string>
@@ -756,13 +786,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tap to end session</string>
-    <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control</string>
-    <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
-    <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">زاپاسلاش ۋە ئەسلىگە قايتۇرۇش</string>
     <string name="backup_action_title">تەڭشەكلەرنى زاپاسلاش</string>
@@ -821,10 +844,11 @@
     <string name="captions_title">نەق مەيدان خەت ئاستى</string>
     <string name="captions_subtitle">سۆزلىشىۋاتقاندا SIP چاقىرىقلىرىنى تېكىستكە ئايلاندۇرۇپ، تېكىستنى چاقىرىق بىلەن بىللە ساقلايدۇ</string>
     <string name="captions_consent_title">نەق مەيدان خەت ئاستى ئېچىلسۇنمۇ؟</string>
-    <string name="captions_consent_body">SIP چاقىرىقلىرىدا سىز ۋە قارشى تەرەپ دېگەن سۆزلەر بۇ تېلېفوندا تېكىستكە ئايلاندۇرۇلۇپ، چاقىرىقنى ئۆچۈرگۈچە چاقىرىق بىلەن بىللە ساقلىنىدۇ. قارشى تەرەپكە ئۇقتۇرۇلمايدۇ. ئۇنىڭغا ئېيتىڭ، قانۇن تەلەپ قىلغان جايلاردا ئاۋۋال رۇخسەت سوراڭ.\n\nتېكىست ھېچكىمگە ئەۋەتىلمەيدۇ. ئەگەر يىراقتىن تىزگىنلەشنى ئاچسىڭىز، جۈپلەنگەن ئۈسكۈنە ئۇنى ئوقۇيالايدۇ.</string>
+    <string name="captions_consent_body">SIP چاقىرىقلىرىدا سىز ۋە قارشى تەرەپ دېگەن سۆزلەر بۇ تېلېفوندا تېكىستكە ئايلاندۇرۇلۇپ، چاقىرىقنى ئۆچۈرگۈچە چاقىرىق بىلەن بىللە ساقلىنىدۇ. قارشى تەرەپكە ئۇقتۇرۇلمايدۇ. ئۇنىڭغا ئېيتىڭ، قانۇن تەلەپ قىلغان جايلاردا ئاۋۋال رۇخسەت سوراڭ.\n\nتېكىست ھېچكىمگە ئەۋەتىلمەيدۇ.</string>
     <string name="captions_consent_confirm">ئېچىش</string>
-    <string name="captions_no_engine">نەق مەيدان خەت ئاستى يوق: ئاۋاز ماتورى تەييار ئەمەس. تەڭشەكلەردىن «خەت ئاستى ماتورى» نى تەكشۈرۈڭ.</string>
-    <string name="captions_download_size">moonshine.ai دىن %1$d MB بىر قېتىملىق چۈشۈرۈش. پەقەت ئىنگلىزچە.</string>
+    <string name="captions_no_engine">نەق مەيدان خەت ئاستى يوق: ئاۋاز ماتورى تەييار ئەمەس. تەڭشەكلەردىن «نەق مەيدان خەت ئاستى» نى تەكشۈرۈڭ.</string>
+    <string name="captions_in_use_by_held_call">بۇ چاقىرىقتا خەت ئاستى يوق، باشقا بىر چاقىرىق كۈتۈش ھالىتىدە تۇرغاندا.</string>
+    <string name="captions_none_this_call">بۇ چاقىرىقتا خەت ئاستى يوق.</string>
     <string name="captions_download_progress">ئاۋاز مودېلى چۈشۈرۈلۈۋاتىدۇ: %1$d%% / %2$d MB</string>
     <string name="captions_download_failed_network">چۈشۈرۈش توختاپ قالدى: ئۇلىنىش يوق. توختىغان يېرىدىن داۋاملاشتۇرۇش ئۈچۈن قايتا سىناڭ.</string>
     <string name="captions_download_failed_space">ئاۋاز مودېلى ئۈچۈن يېتەرلىك بوش ساقلاش بوشلۇقى يوق.</string>
@@ -833,9 +857,12 @@
     <string name="captions_sim_unavailable">كۆچمە (SIM) چاقىرىقلىرىدا ئىشلەتكىلى بولمايدۇ</string>
     <string name="captions_sim_info_body">Android بۇنىڭغا ئوخشاش ئەپلەرنىڭ كۆچمە (SIM) چاقىرىقلىرىنىڭ ئاۋازىنى ئاڭلىشىغا يول قويمايدۇ. پەقەت تېلېفونغا ئىچىگە ئورنىتىلغان يۇمشاق دېتاللا ئاڭلىيالايدۇ. SIP چاقىرىقلىرى بۇ ئەپ ئارقىلىق ئۆتىدۇ، شۇڭا ئۇلارنى تېكىستكە ئايلاندۇرغىلى بولىدۇ.</string>
     <string name="captions_sim_info_description">%1$s ئۈچۈن خەت ئاستىنى نېمىشقا ئىشلەتكىلى بولمايدۇ</string>
-    <string name="captions_engine_title">خەت ئاستى ماتورى</string>
-    <string name="captions_engine_subtitle">چاقىرىق ئاۋازىنى تېكىستكە ئايلاندۇرىدىغان ئۈسكۈنىدىكى ماتور</string>
-    <string name="captions_engine_auto">ئاپتوماتىك</string>
+    <string name="captions_unavailable_subtitle">بۇ تېلېفوندا ئىشلىتىلمەيدۇ</string>
+    <string name="captions_npu_title">NPU تەلەپ قىلىنىدۇ</string>
+    <string name="captions_npu_body">نۇقتىلىق تېكىستلەر قوللىنىدىغان NPU بار تېلېفونغا ئېھتىياجلىق، سۆز ۋە AI خىزمىتى ئۈچۈن ياسالغان چىپ. بۇ تېلېفوندا EvenSteven قوللايدىغىنى يوق، شۇڭا تېكىستلەر ئۆچۈرۈلگەن پېتى قالىدۇ.</string>
+    <string name="captions_npu_why">نېمە ئۈچۈن تېكىستلەر ئىشلىتىلمەيدۇ</string>
+    <string name="captions_old_model_title">كۆنە سۆز مودېلى ئەمدى ئىشلىتىلمەيدۇ.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_unavailable">بۇ نەشردە ئىشلەتكىلى بولمايدۇ</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">ئېكران قۇلۇپلانغاندا خەت ئاستى يوشۇرۇلىدۇ</string>
@@ -855,36 +882,50 @@
     <string name="transcript_this_call">بۇ چاقىرىق</string>
     <string name="transcript_engine_fallback_line">ماتور: %1$s (تەلەپ قىلىنغان %2$s نى ئىشلەتكىلى بولمايدۇ)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">بۇ نەشردە ML Kit نى ئىشلەتكىلى بولمايدۇ</string>
-    <string name="captions_engine_none_available">بۇ نەشردە ئىشلەتكىلى بولىدىغان خەت ئاستى ماتورى يوق</string>
-    <string name="captions_engine_auto_resolved">ئاپتوماتىك: %1$s</string>
     <string name="captions_engine_download_model">مودېلنى چۈشۈرۈش</string>
-    <string name="captions_engine_download_needed">مودېلنى ئۈسكۈنىگە بىر قېتىم چۈشۈرۈش</string>
+    <string name="npu_licence_title">Before you download Nemotron</string>
+    <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
+    <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
+    <string name="npu_licence_indemnity_body">If someone makes a claim against NVIDIA because of how you use Nemotron, or the text it produces, you agree to cover NVIDIA. The licence sets no upper limit.</string>
+    <string name="npu_licence_between_heading">This agreement is between you and NVIDIA</string>
+    <string name="npu_licence_between_body">EvenSteven did not write these terms and cannot change them.</string>
+    <string name="npu_licence_download">Download: %1$d MB from %2$s.</string>
+    <string name="npu_licence_english_only">English only.</string>
+    <string name="npu_licence_read_summary">Read what you agree to</string>
+    <string name="npu_licence_read_full">Read NVIDIA\'s full licence</string>
+    <string name="npu_licence_box_label">I have read this, and I agree to NVIDIA\'s licence, including covering NVIDIA\'s costs.</string>
+    <string name="npu_licence_agree">Agree and download</string>
+    <string name="npu_licence_no_thanks">No thanks</string>
+    <string name="npu_consent_size">One-time download of %1$d MB.</string>
+    <string name="npu_consent_english_only">English only.</string>
+    <string name="npu_summary_title">What you agree to</string>
+    <string name="npu_summary_body" translatable="false">This is a plain summary. NVIDIA\'s full licence is what counts.\n\n1. Who the agreement is with. You accept the NVIDIA Open Model License Agreement (version of 24 October 2025) directly with NVIDIA Corporation. EvenSteven\'s authors are not acting for NVIDIA.\n\n2. You agree to cover NVIDIA. If another person or company makes a claim against NVIDIA that arises out of or relates to your use or sharing of Nemotron, or of the text it produces, you agree to indemnify NVIDIA and hold it harmless. In plain words: you may have to pay NVIDIA\'s legal costs and any money it has to pay out. The licence states no maximum.\n\n3. An example. You publish a transcript with a mistake in it, and the person quoted makes a claim against NVIDIA.\n\n4. No guarantee. NVIDIA provides Nemotron as it is. Transcripts can be wrong. You are responsible for how you use them.\n\n5. Sharing the model. If you pass the model files on, you must include NVIDIA\'s licence and its notice.\n\n6. Where disputes go. The licence names US and Delaware law, and courts in Santa Clara County, California.\n\n7. Changes. NVIDIA can update the licence to meet legal requirements. You then follow the new version or stop using Nemotron. EvenSteven will ask you again when it includes a new version.\n\n8. Stopping. You can remove Nemotron at any time. What you agreed to may still apply to the time you used it.\n\n9. Who can agree. Only agree if you are old enough to make a contract where you live. If the phone belongs to your employer, ask them first.\n\nThe law where you live may limit some of these terms. EvenSteven cannot tell you how they apply to you.</string>
+    <string name="npu_licence_viewer_english" translatable="false">The licence text is English.</string>
+    <string name="npu_settings_title">%1$s (NVIDIA)</string>
+    <string name="npu_settings_installed">Installed, %1$d MB</string>
+    <string name="npu_settings_accepted">You accepted %1$s (version %2$s) on %3$s.</string>
+    <string name="npu_settings_what_you_agreed">What you agreed to</string>
+    <string name="npu_settings_full_licence">NVIDIA\'s full licence</string>
+    <string name="npu_settings_remove">Remove %1$s</string>
+    <string name="npu_remove_title">Remove %1$s?</string>
+    <string name="npu_remove_body">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will use %2$s. What you agreed to may still apply to the time you used %3$s.</string>
+    <string name="npu_remove_body_off">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download another engine. What you agreed to may still apply to the time you used %2$s.</string>
+    <string name="npu_remove_body_open">This deletes the model and frees %1$d MB. Your saved transcripts stay. Captions will be off until you download it again.</string>
+    <string name="npu_read_full_licence">Read the full licence</string>
+    <string name="npu_remove_keep">Keep</string>
+    <string name="npu_remove_in_call">Cannot remove the model while a call uses it.</string>
+    <string name="npu_delete_unselected">Delete the unused %1$s speech model</string>
     <string name="transcript_rtf_line">RTF %1$s</string>
     <string name="captions_experimental">سىناق ئىقتىدارى، بەزى سۆزلەر چۈشۈپ قېلىشى مۇمكىن</string>
     <string name="captions_restart">خەت ئاستى ئۆزلۈكىدىن قايتا باشلىنىدۇ.</string>
     <string name="captions_only_other">پەقەت قارشى تەرەپنىڭ سۆزىگە خەت ئاستى چىقىدۇ</string>
-    <string name="captions_near_later">سىزنىڭ سۆزىڭىز چاقىرىقتىن كېيىن تېكىستكە ئايلىنىدۇ</string>
     <string name="slow_captions_title">بۇ تېلېفون ھازىر ئىككى تەرەپكە نەق مەيدان خەت ئاستى چىقىرىشقا بەك ئاستا</string>
-    <string name="slow_captions_later">قارشى تەرەپ نەق مەيدان، مېنىڭ سۆزۈم چاقىرىقتىن كېيىن</string>
-    <string name="slow_captions_later_body">بۇ تاللاش چاقىرىقتىكى سىزنىڭ ئاۋازىڭىزنى مۇشۇ تېلېفونغا ئۈنگە ئالىدۇ. ئۈنئالغۇ شىفىرلىنىدۇ ۋە تېكىستكە ئايلانغاندىن كېيىن ئۆچۈرۈلىدۇ.</string>
     <string name="slow_captions_other">پەقەت قارشى تەرەپ</string>
     <string name="slow_captions_other_body">ھېچنېمە ئۈنگە ئېلىنمايدۇ.</string>
     <string name="slow_captions_off">خەت ئاستى تاقاق</string>
     <string name="slow_captions_change">بۇنى تەڭشەكلەردە ئۆزگەرتەلەيسىز.</string>
     <string name="slow_captions_setting_title">ئەگەر بۇ تېلېفون ئىككى تەرەپكە بەك ئاستا بولسا</string>
     <string name="slow_captions_ask">چاقىرىق جەريانىدا مەندىن سورا</string>
-    <string name="caption_speed_fast">بۇ تېلېفون ئىككى تەرەپكە خەت ئاستى چىقىرالايدۇ</string>
-    <string name="caption_speed_slow">بۇ تېلېفون بىر قېتىمدا پەقەت بىر تەرەپكە خەت ئاستى چىقىرالايدۇ</string>
-    <string name="caption_speed_unknown">خەت ئاستى سۈرئىتى: تېخى تەكشۈرۈلمىدى</string>
-    <string name="caption_speed_check_again">قايتا تەكشۈرۈش</string>
-    <string name="slow_captions_pending">تېكىستكە ئايلىنىشنى كۈتۈۋاتقان چاقىرىقلار: %1$d</string>
-    <string name="slow_captions_delete">ساقلانغان ئاۋازنى ئۆچۈرۈش</string>
-    <string name="slow_captions_delete_title">ساقلانغان ئاۋاز ئۆچۈرۈلسۇنمۇ؟</string>
-    <string name="slow_captions_delete_body">كۈتۈۋاتقان چاقىرىقلاردىكى سۆزىڭىز تېكىستكە ئايلانمايدۇ. بۇنى ئەسلىگە قايتۇرغىلى بولمايدۇ.</string>
     <string name="transcript_near_pending">سىزنىڭ سۆزىڭىز تېخى تېكىستكە ئايلىنىۋاتىدۇ</string>
     <string name="transcript_near_failed">سىزنىڭ سۆزىڭىزنى تېكىستكە ئايلاندۇرغىلى بولمىدى</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->
@@ -980,7 +1021,6 @@
     <string name="counterjoin_offer_original">ئەسلى</string>
     <string name="counterjoin_offer_replacement">ئالماشتۇرۇلغان</string>
     <string name="counterjoin_show_parts">ئەسلى بۆلەكلەرنى كۆرسەت</string>
-    <string name="call_checking_security">بىخەتەرلىك تەكشۈرۈلۈۋاتىدۇ…</string>
     <string name="unencrypted_call_title">شىفىرلانمىغان چاقىرىق</string>
     <string name="unencrypted_call_audio">بۇ چاقىرىقنىڭ ئاۋازى شىفىرلانمىغان.</string>
     <string name="unencrypted_call_sip_and_audio">SIP شىفىرلانمىغان، بۇ چاقىرىقمۇ شىفىرلانمىغان.</string>

@@ -61,7 +61,7 @@ class B833BusyCarryPinsTest {
     fun voip_markDisconnected_ownershipGateBeforePublishAndPatternExtracts486() {
         val vcs = read("app/src/main/java/org/evensteven/phone/telecom/VoipConnectionService.kt")
         val gateIdx = vcs.indexOf("if (!sipCallId.isNullOrBlank())")
-        val publishIdx = vcs.indexOf("reportCallFailure(chain)")
+        val publishIdx = vcs.indexOf("reportCallFailure(chain, ")
         assertTrue("ownership gate precedes publish in markDisconnected", gateIdx >= 0 && publishIdx > gateIdx)
         assertTrue("publish refused guard logged",
             vcs.contains("voip_disconnect_cause publish refused"))
@@ -79,15 +79,15 @@ class B833BusyCarryPinsTest {
     fun coordinator_writesTheFailureSlotOnlyThroughTheFailureGate() {
         val ucc = read("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
         assertTrue("reportCallFailure goes through the gate",
-            Regex("""fun reportCallFailure\(chain: CauseChain\) \{\s*_lastCallFailure\.update \{ pending -> pendingFailureAfter\(pending, chain\) \}\s*\}""")
+            Regex("""fun reportCallFailure\(chain: CauseChain, target: FailedCallTarget\? = null\) \{\s*(?://[^\n]*\s*)?if \(isFailureClass\(chain\)\) \{\s*failedCallTarget = target\?\.let \{ chain to it \}\s*failedCallFacts = chain to failedCallFactsFor\(target\?\.lineId\)\s*\}\s*_lastCallFailure\.update \{ pending -> pendingFailureAfter\(pending, chain\) \}\s*\}""")
                 .containsMatchIn(ucc))
         // A direct write would let a normal end close an unread failure dialog.
         val writes = Regex("""_lastCallFailure\.(?:value = .*|update|getAndUpdate|updateAndGet|tryEmit|emit|compareAndSet).*""")
             .findAll(ucc).map { it.value }.toList()
         assertTrue("only the gate and consume write the slot, found $writes",
             writes.size == 2 && writes.count { it == "_lastCallFailure.value = null" } == 1)
-        val cellular = ucc.substringAfter("onCellularCallFailure = { chain ->").substringBefore("callLogRepository.noteCallFailure(chain)")
-        assertTrue("SIM ends report through the gate", cellular.contains("reportCallFailure(chain)"))
+        val cellular = ucc.substringAfter("onCellularCallFailure = { chain, target ->").substringBefore("callLogRepository.noteCallFailure(chain)")
+        assertTrue("SIM ends report through the gate", cellular.contains("reportCallFailure(chain, target)"))
         val noFinal = ucc.substringAfter("private fun publishNoFinalResponseClass(").substringBefore("override fun onCallEnded(")
         assertTrue("no-answer-from-server ends report through the gate", noFinal.contains("reportCallFailure("))
     }
@@ -128,13 +128,27 @@ class B833BusyCarryPinsTest {
         val ucc = read("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
         val writes = Regex("addSipCallRecord\\((.*?)\\n\\s*\\)\\n", RegexOption.DOT_MATCHES_ALL)
             .findAll(ucc).map { it.groupValues[1] }
-            .filter { it.contains("durationSec = ended.durationSec") }.toList()
+            .filter { it.contains("durationSec = ended.durationSec") }
+            .filterNot { it.contains("nameSource = snap.nameSource") }
+            .toList()
         assertTrue("secondary and primary leg each write a row, found ${writes.size}", writes.size == 2)
         writes.forEach {
             assertTrue("row carries the cause",
                 it.contains("causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim)"))
             assertTrue("row carries the transcript", it.contains("transcriptFuture = transcriptFuture"))
         }
+    }
+
+    /** #1227: the deferred-end row is a third ended-row write; it must carry the cause. */
+    @Test
+    fun deferredEndRowCarriesCause() {
+        val ucc = read("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
+        val region = ucc.substringAfter("private fun writeDeferredEndHistoryRow(")
+            .substringBefore("\n    }\n")
+        assertTrue("deferred row carries the cause",
+            region.contains("causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim)"))
+        assertTrue("deferred row carries the snapshot label",
+            region.contains("accountLabel = snap.lineLabel"))
     }
 
     /** #833 + #957: our own 486 to a blocked or busy incoming call must not open the failure dialog. */
@@ -147,7 +161,7 @@ class B833BusyCarryPinsTest {
         // chain for never-connected emergency calls (one dialog only).
         val gate = ended.substringAfter("} else if (pendingEnd == null").substringBefore(") {")
         assertTrue("only a tracked call reports a failure, gate: $gate", gate.contains("endedInfo != null"))
-        assertTrue(ended.contains("reportCallFailure(failureChain)"))
+        assertTrue(ended.contains("reportCallFailure(failureChain, failedCallTargetOf(endedInfo))"))
     }
 
     /** #833 + #957: a busy or failed call was still dialled, so the call back must ring. */

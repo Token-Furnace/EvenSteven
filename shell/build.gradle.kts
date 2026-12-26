@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "org.evensteven.phone"
-        minSdk = 26
+        minSdk = 33
         targetSdk = 36
         versionCode = 12
         versionName = "1.1.9-dev"

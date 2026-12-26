@@ -17,6 +17,7 @@ class ProviderDetailKindTest {
         assertEquals(ProviderDetailKind.NO_SOURCE, providerDetailKind(ProviderSendAttempts.NO_SOURCE))
         assertEquals(ProviderDetailKind.RELAY_REFUSED, providerDetailKind(ProviderSendAttempts.RELAY_REFUSED))
         assertEquals(ProviderDetailKind.RELAY_AUTH_REFUSED, providerDetailKind(ProviderSendAttempts.RELAY_AUTH_REFUSED))
+        assertEquals(ProviderDetailKind.PICTURE_NOT_READY, providerDetailKind(ProviderSendAttempts.PICTURE_NOT_READY))
     }
 
     @Test

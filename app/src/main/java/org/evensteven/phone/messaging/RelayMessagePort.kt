@@ -73,14 +73,15 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
                 ProviderSendOutcome.Answered(RelayMessageJson.status(it.getString("status")), RelayMessageJson.reason(it))
             }
             // The relay looked at it and did not take it: nothing was sent.
-            400, 409, 413, 422 -> ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_REFUSED)
-            // Definitively refused before the message was looked at (bad or
-            // expired token, forbidden line): nothing was sent downstream,
-            // so this is a refusal to surface, not an uncertain no-answer.
-            // 5xx stays NoAnswer: a gateway/relay crash after handing the
-            // message on cannot rule out acceptance, and a REFUSED there
-            // would invite a duplicate resend.
-            401, 403 -> ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_AUTH_REFUSED)
+            // Its error field says why: the provider's/relay's own words (#757),
+            // byte for byte, never replaced by a fixed category sentence. With
+            // no error words the category reason stays so the bubble still says
+            // why in plain words (#1145 signature 4).
+            400, 401, 403, 409, 413, 422 -> ProviderSendOutcome.Answered(
+                ProviderStatus.REFUSED,
+                runCatching { JSONObject(String(answer.body)).optString("error") }.getOrNull().orEmpty()
+                    .ifEmpty { if (answer.code == 401 || answer.code == 403) ProviderSendAttempts.RELAY_AUTH_REFUSED else ProviderSendAttempts.RELAY_REFUSED }
+            )
             else -> ProviderSendOutcome.NoAnswer
         }
     } catch (_: IOException) {
@@ -205,8 +206,8 @@ internal object RelayMessageJson {
         )
         .toString()
 
-    /** The carrier's words, or its error name ("limit_reached") made readable. */
-    fun reason(answer: JSONObject): String = answer.optString("reason").replace('_', ' ').trim().take(120)
+    /** The carrier's words exactly as received: never trimmed, rewritten or cut (#757). */
+    fun reason(answer: JSONObject): String = if (answer.isNull("reason")) "" else answer.optString("reason")
 
     fun status(name: String): ProviderStatus = when (name) {
         "accepted" -> ProviderStatus.ACCEPTED

@@ -30,4 +30,3 @@ touch-target app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:t
 
 clickable-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:providerMenuExpanded # invisible overlay over labeled underlying field; TalkBack label follow-up pending
 clickable-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:encryptionMenuExpanded # invisible overlay over labeled underlying field; TalkBack label follow-up pending
-clickable-unlabeled app/src/main/java/org/evensteven/phone/remote/RemoteControlIntegration.kt:node.clickable # DTO property read during seen-JSON serialization, not a UI clickable modifier (checker false positive)

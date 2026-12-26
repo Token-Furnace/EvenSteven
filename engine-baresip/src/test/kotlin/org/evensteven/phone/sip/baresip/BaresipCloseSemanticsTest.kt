@@ -62,6 +62,52 @@ class BaresipCloseSemanticsTest {
         return key!!
     }
 
+    private val scheduled = mutableListOf<Runnable>()
+
+    private fun engineWhilePreviousShutsDown(): BaresipSipEngine {
+        port.initResult = BaresipNativePort.Result.Error(
+            BaresipNativePort.ERROR_SHUTDOWN_IN_PROGRESS, "busy",
+        )
+        return BaresipSipEngine(port, listener, delayedScheduler = { task, _ -> scheduled += task })
+    }
+
+    @Test
+    fun startDuringPreviousShutdownRetriesTheSameAccounts() {
+        engine = engineWhilePreviousShutsDown()
+        engine.syncAccounts(listOf(account()))
+        assertEquals(RegistrationState.REGISTERING, listener.registrations.last().state)
+        assertTrue(port.added.isEmpty())
+        scheduled.removeAt(0).run() // still busy: tries again
+        port.initResult = BaresipNativePort.Result.Ok()
+        scheduled.removeAt(0).run()
+        assertEquals(listOf("acc-1"), port.added.map { it.id })
+    }
+
+    @Test
+    fun queuedStartRetryIsDroppedByNewerSyncAndByClose() {
+        engine = engineWhilePreviousShutsDown()
+        engine.syncAccounts(listOf(account()))
+        val stale = scheduled.removeAt(0)
+        engine.syncAccounts(listOf(account("acc-2", username = "bob")))
+        val current = scheduled.removeAt(0)
+        port.initResult = BaresipNativePort.Result.Ok()
+        stale.run()
+        assertTrue(port.added.isEmpty())
+        engine.close()
+        current.run()
+        assertTrue(port.added.isEmpty())
+    }
+
+    @Test
+    fun queuedStartRetryIsDroppedByRemoveAll() {
+        engine = engineWhilePreviousShutsDown()
+        engine.syncAccounts(listOf(account()))
+        engine.removeAll()
+        port.initResult = BaresipNativePort.Result.Ok()
+        scheduled.removeAt(0).run()
+        assertTrue(port.added.isEmpty())
+    }
+
     @Test
     fun closeContinuesAfterNativeReleaseFailures() {
         val native = object : BaresipNativePort by port {

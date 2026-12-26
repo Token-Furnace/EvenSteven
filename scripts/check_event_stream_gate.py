@@ -12,7 +12,7 @@ Gate files scanned (the enable decision lives here):
   app/.../diagnostics/EvenStevenEvents.kt           (gateProvider / setEnabled seam)
   app/.../service/UnifiedCallCoordinator.kt         (per-emission gate consults)
   app/.../data/SettingsRepository.kt               (master-switch setter seam)
-  app/.../remote/RemoteControlSessionManager.kt     (session auto-enable/auto-off)
+  app/src/remoteControlOn/.../remote/RemoteControlSessionManager.kt (session auto-enable/auto-off)
 
 Findings: path:line: rule: message
 Exit: 0 clean, 1 findings, 2 usage/error.
@@ -28,9 +28,9 @@ GATE_FILES = (
     "app/src/main/java/org/evensteven/phone/diagnostics/EvenStevenEvents.kt",
     "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt",
     "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt",
-    "app/src/main/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt",
-    "app/src/main/java/org/evensteven/phone/diagnostics/InCallEventSites.kt",
-    "feature-api/src/main/kotlin/org/evensteven/remotecontrol/EvenStevenEventRingBuffer.kt",
+    "app/src/remoteControlOn/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt",
+    "ui/src/main/java/org/evensteven/phone/ui/incall/InCallEventSites.kt",
+    "feature-api/src/main/kotlin/org/evensteven/events/EvenStevenEventRingBuffer.kt",
 )
 
 BUILD_TYPE_TOKENS = ("BuildConfig", "debugBuild", "isDebugBuild", "DEBUG_BUILD")

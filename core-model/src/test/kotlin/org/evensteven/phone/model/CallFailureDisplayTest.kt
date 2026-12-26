@@ -191,4 +191,72 @@ class CallFailureDisplayTest {
         assertEquals("code 0",
             CallFailureDisplay.codeLine(CallFailureFields(), CallTransportType.CELLULAR))
     }
+
+    // ------------------------------------- vague list (Steve OK 13:59Z) pins
+
+    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+
+    @Test
+    fun vague403_mainCallNotConnected_smallReportedTextPlusCode() {
+        val fields = CallFailureFields(sipStatus = 403, sipPhrase = "Forbidden")
+        assertEquals("Call not connected", CallFailureDisplay.lines(fields, CallTransportType.SIP, words).main)
+        assertEquals("Forbidden · SIP 403", CallFailureDisplay.lines(fields, CallTransportType.SIP, words).small)
+    }
+
+    @Test
+    fun vagueNoReason_mainCallNotConnected_codesOnlySmall() {
+        val fields = CallFailureFields(telecomCode = 7)
+        assertEquals("Call not connected", CallFailureDisplay.lines(fields, CallTransportType.CELLULAR, words).main)
+        assertEquals("code 7", CallFailureDisplay.lines(fields, CallTransportType.CELLULAR, words).small)
+    }
+
+    private fun lines(transport: CallTransportType, fields: CallFailureFields) =
+        CallFailureDisplay.lines(fields, transport, words).let { it.main to it.small }
+
+    @Test
+    fun sip404_reportedTextUnderneath_numberNotFoundOnlyWhenCertain() {
+        val sip404 = CallFailureFields(sipStatus = 404, sipPhrase = "Not Found")
+        assertEquals("Call not connected" to "Not Found · SIP 404", lines(CallTransportType.SIP, sip404))
+        assertEquals("Call not connected" to "Number not found · SIP 404 · Q.850 1",
+            lines(CallTransportType.SIP, sip404.copy(sipReasonProtocol = "Q.850", sipReasonCause = 1)))
+        assertEquals("Call not connected" to "Number not found · SIP 604",
+            lines(CallTransportType.SIP, CallFailureFields(sipStatus = 604, sipPhrase = "Does Not Exist Anywhere")))
+    }
+
+    @Test
+    fun declined_onSipAndSim() {
+        assertEquals("Call declined" to "Decline · SIP 603",
+            lines(CallTransportType.SIP, CallFailureFields(sipStatus = 603, sipPhrase = "Decline")))
+        assertEquals("Call declined" to "Decline · SIP 603",
+            lines(CallTransportType.CELLULAR, CallFailureFields(imsCode = 361, imsExtra = 603, imsExtraText = "Decline")))
+    }
+
+    @Test
+    fun sim404_imsNotFound_vagueOnSimCalls() {
+        val fields = CallFailureFields(imsCode = 333, telecomLabel = "Not Found", telecomCode = 5)
+        assertEquals("Call not connected", CallFailureDisplay.lines(fields, CallTransportType.CELLULAR, words).main)
+        assertEquals("Not Found · code 5", CallFailureDisplay.lines(fields, CallTransportType.CELLULAR, words).small)
+    }
+
+    @Test
+    fun clear503_unchangedVerbatimMainCodeUnder() {
+        val fields = CallFailureFields(
+            sipStatus = 503, sipPhrase = "Service Unavailable",
+            sipReasonProtocol = "Q.850", sipReasonCause = 34
+        )
+        assertEquals("Service Unavailable", CallFailureDisplay.lines(fields, CallTransportType.SIP, words).main)
+        assertEquals("SIP 503 · Q.850 34", CallFailureDisplay.lines(fields, CallTransportType.SIP, words).small)
+    }
+
+    @Test
+    fun simRow_showsTheNetworksSipCode_likeTheDialog() {
+        val fields = CallFailureFields(
+            telecomCode = 1, telecomLabel = "Number not valid", imsCode = 1515, imsExtra = 404,
+        )
+        assertEquals("Number not valid · SIP 404", CallFailureDisplay.lines(fields, CallTransportType.CELLULAR, words).small)
+        assertEquals("SIP 500", CallFailureDisplay.codeLine(
+            fields.copy(imsCode = 351, imsExtra = 500), CallTransportType.CELLULAR))
+        assertEquals("code 1", CallFailureDisplay.codeLine(
+            fields.copy(imsCode = 510, imsExtra = 404), CallTransportType.CELLULAR))
+    }
 }

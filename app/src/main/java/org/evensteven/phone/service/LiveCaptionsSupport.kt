@@ -1,0 +1,109 @@
+package org.evensteven.phone.service
+
+import android.content.Context
+import android.os.Build
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.evensteven.phone.service.npucaption.NpuModelPacks
+
+/**
+ * Whether this phone can run live captions (#834): only phones with a
+ * supported NPU, a chip made for speech and AI work. No CPU speech
+ * engine may ever run live captions.
+ *
+ * [supported] is cheap, main-thread safe and never loads native code
+ * itself: it only reads the current [State]. The state starts
+ * [State.UNKNOWN] in a build with the NPU engine (false until the
+ * hardware check finishes) and [State.UNSUPPORTED] at once in a build
+ * without one - such a build can never become supported. [startCheck],
+ * called at app start, confirms the cheap gates
+ * (arm64, chip in the table) and only then runs the `:npu` driver
+ * probe on a background thread; the cached verdict is keyed by
+ * `Build.FINGERPRINT` + versionCode inside the probe (see
+ * `DeviceNpuCaptionsCheck`). The model files are NOT part of this
+ * state - a supported phone without the model shows the normal
+ * switch and offers the download.
+ *
+ * [state] is exposed so an open settings page and the settings
+ * repository follow the verdict when it lands.
+ */
+object LiveCaptionsSupport {
+
+    enum class State { UNKNOWN, SUPPORTED, UNSUPPORTED }
+
+    private val holder = Holder(initialState(npuEngineBundled()))
+
+    /** The hardware verdict, followed by settings and the repository. */
+    val state: StateFlow<State> = holder.state
+
+    fun supported(): Boolean = holder.supported()
+
+    /**
+     * Starts the hardware check at app start. Cheap gates first: a
+     * build without the NPU engine, a non-arm64 device or a chip
+     * outside the pack table is known unsupported at once and no
+     * probe thread (and no native code) is started. Otherwise the
+     * probe runs off the main thread and publishes its verdict.
+     */
+    fun startCheck(context: Context) {
+        val appContext = context.applicationContext
+        holder.startCheck(
+            engineBundled = npuEngineBundled(),
+            arm64 = "arm64-v8a" in Build.SUPPORTED_ABIS.orEmpty(),
+            chipInTable = socModelInTable(),
+            starter = { work -> Thread(work, "npu-hardware-check").apply { isDaemon = true }.start() },
+            check = { runNpuHardwareCheck(appContext) },
+        )
+    }
+
+    private fun socModelInTable(): Boolean {
+        val soc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else null
+        return soc != null && NpuModelPacks.forChip(soc) != null
+    }
+
+    /** A build without the NPU engine is known unsupported at once; the rest start unknown. */
+    internal fun initialState(engineBundled: Boolean): State =
+        if (engineBundled) State.UNKNOWN else State.UNSUPPORTED
+
+    /**
+     * The pure state machine behind [LiveCaptionsSupport], JVM-testable
+     * without Android facts: transitions, double-start guard and the
+     * cheap-gate short circuits live here.
+     */
+    class Holder(initial: State) {
+        private val _state = MutableStateFlow(initial)
+        val state: StateFlow<State> = _state.asStateFlow()
+        private val started = AtomicBoolean(false)
+
+        fun supported(): Boolean = _state.value == State.SUPPORTED
+
+        fun publish(next: State) {
+            _state.value = next
+        }
+
+        /**
+         * Known-unsupported facts publish [State.UNSUPPORTED] at once
+         * and never invoke [check] (no probe thread, no native load).
+         * Otherwise [check] runs via [starter] exactly once and its
+         * verdict is published; the state stays as it was (unknown)
+         * until then.
+         */
+        fun startCheck(
+            engineBundled: Boolean,
+            arm64: Boolean,
+            chipInTable: Boolean,
+            starter: (() -> Unit) -> Unit,
+            check: () -> State,
+        ) {
+            if (!engineBundled || !arm64 || !chipInTable) {
+                publish(State.UNSUPPORTED)
+                return
+            }
+            if (!started.compareAndSet(false, true)) return
+            // A check that broke proves nothing: stay unknown, so the stored choice is kept.
+            starter { publish(runCatching { check() }.getOrDefault(State.UNKNOWN)) }
+        }
+    }
+}
