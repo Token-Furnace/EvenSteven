@@ -1049,7 +1049,6 @@
     <string name="in_call_more">More</string>
     <string name="video_self_view">Your video</string>
     <string name="video_move_self_view">Move your video</string>
-    <string name="call_checking_security">Checking security…</string>
     <string name="unencrypted_call_title">UNENCRYPTED CALL</string>
     <string name="unencrypted_call_audio">The sound of this call is not encrypted.</string>
     <string name="unencrypted_call_sip_and_audio">SIP is not encrypted, and neither is this call.</string>
