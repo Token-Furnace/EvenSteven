@@ -94,6 +94,10 @@
     <string name="in_call_connection_lost">ئۇلىنىش ئۈزۈلدى</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">كامېرا ئىجازىتى رەت قىلىندى - سىن باشلانمىدى</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -496,6 +500,8 @@
     <string name="sip_log_toggle">خاتىرە يېزىش</string>
     <string name="sip_log_clear">تازىلاش</string>
     <string name="call_stats_title">تېلېفون سىتاتىستىكىسى</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">RTP مېدىيا ئېقىمىنى كۈتۈۋاتىدۇ&#8230;</string>
     <string name="call_stats_peer">قارشى تەرەپ</string>
     <string name="call_stats_audio">ئۈن</string>
@@ -924,6 +930,8 @@
     <string name="slow_captions_other">پەقەت قارشى تەرەپ</string>
     <string name="slow_captions_other_body">ھېچنېمە ئۈنگە ئېلىنمايدۇ.</string>
     <string name="slow_captions_off">خەت ئاستى تاقاق</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">بۇنى تەڭشەكلەردە ئۆزگەرتەلەيسىز.</string>
     <string name="slow_captions_setting_title">ئەگەر بۇ تېلېفون ئىككى تەرەپكە بەك ئاستا بولسا</string>
     <string name="slow_captions_ask">چاقىرىق جەريانىدا مەندىن سورا</string>
@@ -1029,6 +1037,9 @@
     <string name="notif_incoming_off_title">تور تېلېفونىنى قوبۇل قىلالمايسىز</string>
     <string name="notif_incoming_off_start_blocked">Android EvenSteven نىڭ ئارقا سۇپىدا ئىجرا بولۇشىغا يول قويمىدى. قايتا ئۇلىنىش ئۈچۈن ئەپنى ئېچىڭ.</string>
     <string name="notif_incoming_off_time_limit">Android ئارقا سۇپا ۋاقىت چېكىگە يەتتى. قايتا ئۇلىنىش ئۈچۈن ئەپنى ئېچىڭ.</string>
+    <string name="in_call_more">تېخىمۇ كۆپ</string>
+    <string name="video_self_view">سىزنىڭ سىنىڭىز</string>
+    <string name="video_move_self_view">سىنىڭىزنى يۆتكەش</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

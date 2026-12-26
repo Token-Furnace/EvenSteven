@@ -94,6 +94,10 @@
     <string name="in_call_connection_lost">Verbindung unterbrochen</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Kameraerlaubnis verweigert - Video nicht gestartet</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -496,6 +500,8 @@
     <string name="sip_log_toggle">Protokoll aufzeichnen</string>
     <string name="sip_log_clear">Leeren</string>
     <string name="call_stats_title">Anrufstatistik</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">Warte auf RTP-Medienstrom&#8230;</string>
     <string name="call_stats_peer">Gegenstelle</string>
     <string name="call_stats_audio">Audio</string>
@@ -932,6 +938,8 @@
     <string name="slow_captions_other">Nur die andere Person</string>
     <string name="slow_captions_other_body">Es wird nichts aufgenommen.</string>
     <string name="slow_captions_off">Untertitel aus</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">Du kannst das in den Einstellungen ändern.</string>
     <string name="slow_captions_setting_title">Wenn dieses Telefon für beide Seiten zu langsam ist</string>
     <string name="slow_captions_ask">Während eines Anrufs fragen</string>
@@ -1029,6 +1037,9 @@
     <string name="notif_incoming_off_title">Du kannst keine Internetanrufe empfangen</string>
     <string name="notif_incoming_off_start_blocked">Android hat EvenSteven nicht im Hintergrund weiterlaufen lassen. Öffne die App, um die Verbindung wiederherzustellen.</string>
     <string name="notif_incoming_off_time_limit">Das Android-Zeitlimit für den Hintergrund wurde erreicht. Öffne die App, um die Verbindung wiederherzustellen.</string>
+    <string name="in_call_more">Mehr</string>
+    <string name="video_self_view">Ihr Video</string>
+    <string name="video_move_self_view">Ihr Video verschieben</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

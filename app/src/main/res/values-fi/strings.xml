@@ -94,6 +94,10 @@
     <string name="in_call_connection_lost">Yhteys katkesi</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Kameralupa evätty - video ei käynnistynyt</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -496,6 +500,8 @@
     <string name="sip_log_toggle">Tallenna loki</string>
     <string name="sip_log_clear">Tyhjennä</string>
     <string name="call_stats_title">Puhelutilastot</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">Odotetaan RTP-mediavirtaa&#8230;</string>
     <string name="call_stats_peer">Vastapää</string>
     <string name="call_stats_audio">Ääni</string>
@@ -932,6 +938,8 @@
     <string name="slow_captions_other">Vain toinen henkilö</string>
     <string name="slow_captions_other_body">Mitään ei tallenneta.</string>
     <string name="slow_captions_off">Ei tekstityksiä</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">Voit muuttaa tätä asetuksissa.</string>
     <string name="slow_captions_setting_title">Jos tämä puhelin on liian hidas molemmille osapuolille</string>
     <string name="slow_captions_ask">Kysy puhelun aikana</string>
@@ -1029,6 +1037,9 @@
     <string name="notif_incoming_off_title">Et voi vastaanottaa internetpuheluita</string>
     <string name="notif_incoming_off_start_blocked">Android ei antanut EvenStevenin toimia taustalla. Avaa sovellus yhdistääksesi uudelleen.</string>
     <string name="notif_incoming_off_time_limit">Androidin taustatoiminnan aikaraja täyttyi. Avaa sovellus yhdistääksesi uudelleen.</string>
+    <string name="in_call_more">Lisää</string>
+    <string name="video_self_view">Oma videosi</string>
+    <string name="video_move_self_view">Siirrä omaa videotasi</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

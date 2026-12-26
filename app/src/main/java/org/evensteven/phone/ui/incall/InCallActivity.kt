@@ -406,6 +406,9 @@ class InCallActivity : ComponentActivity() {
                                 runWithCameraPermission(primary, PendingVideoAction.TOGGLE_VIDEO)
                             }
                         },
+                        onToggleSelfView = {
+                            app.callCoordinator.toggleSelfView()
+                        },
                         onRespondVideoUpgrade = { accept ->
                             if (accept) {
                                 runWithCameraPermission(primary, PendingVideoAction.ACCEPT_REMOTE_UPGRADE)

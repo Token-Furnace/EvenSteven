@@ -94,6 +94,10 @@
     <string name="in_call_connection_lost">Savienojums zaudēts</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Kameras atļauja noraidīta - video netika sākts</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -505,6 +509,8 @@
     <string name="sip_log_toggle">Ierakstīt žurnālu</string>
     <string name="sip_log_clear">Notīrīt</string>
     <string name="call_stats_title">Zvana statistika</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">Gaida RTP multivides straumi&#8230;</string>
     <string name="call_stats_peer">Sarunas biedrs</string>
     <string name="call_stats_audio">Audio</string>
@@ -936,6 +942,8 @@
     <string name="slow_captions_other">Tikai otra persona</string>
     <string name="slow_captions_other_body">Nekas netiek ierakstīts.</string>
     <string name="slow_captions_off">Bez subtitriem</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">To var mainīt iestatījumos.</string>
     <string name="slow_captions_setting_title">Ja šis tālrunis ir pārāk lēns abām pusēm</string>
     <string name="slow_captions_ask">Jautāt man zvana laikā</string>
@@ -1041,6 +1049,9 @@
     <string name="notif_incoming_off_title">Jūs nevarat saņemt interneta zvanus</string>
     <string name="notif_incoming_off_start_blocked">Android neļāva EvenSteven darboties fonā. Atveriet lietotni, lai atjaunotu savienojumu.</string>
     <string name="notif_incoming_off_time_limit">Sasniegts Android fona darbības laika ierobežojums. Atveriet lietotni, lai atjaunotu savienojumu.</string>
+    <string name="in_call_more">Vairāk</string>
+    <string name="video_self_view">Jūsu video</string>
+    <string name="video_move_self_view">Pārvietot jūsu video</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

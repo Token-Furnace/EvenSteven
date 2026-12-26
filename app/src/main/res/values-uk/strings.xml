@@ -94,6 +94,10 @@
     <string name="in_call_connection_lost">З\'єднання втрачено</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Доступ до камери заборонено — відео не розпочалося</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -514,6 +518,8 @@
     <string name="sip_log_toggle">Запис логів</string>
     <string name="sip_log_clear">Очистити</string>
     <string name="call_stats_title">Статистика дзвінка</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">Очікування RTP медіапотоку&#8230;</string>
     <string name="call_stats_peer">Співрозмовник</string>
     <string name="call_stats_audio">Аудіо</string>
@@ -948,6 +954,8 @@
     <string name="slow_captions_other">Лише співрозмовник</string>
     <string name="slow_captions_other_body">Нічого не записується.</string>
     <string name="slow_captions_off">Без субтитрів</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">Це можна змінити в налаштуваннях.</string>
     <string name="slow_captions_setting_title">Якщо цей телефон надто повільний для обох сторін</string>
     <string name="slow_captions_ask">Запитувати під час виклику</string>
@@ -1053,6 +1061,9 @@
     <string name="notif_incoming_off_title">Ви не можете приймати інтернет-виклики</string>
     <string name="notif_incoming_off_start_blocked">Android не дозволив EvenSteven працювати у фоні. Відкрийте застосунок, щоб підключитися знову.</string>
     <string name="notif_incoming_off_time_limit">Досягнуто ліміту часу фонової роботи Android. Відкрийте застосунок, щоб підключитися знову.</string>
+    <string name="in_call_more">Більше</string>
+    <string name="video_self_view">Ваше відео</string>
+    <string name="video_move_self_view">Перемістити ваше відео</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

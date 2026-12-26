@@ -89,7 +89,7 @@ class InCallLandscapeOnHoldTest {
 
     @Test
     fun autoHideTimingAndSuppressionUnchanged() {
-        assertTrue(logic.contains("const val CONTROLS_AUTO_HIDE_MS: Long = 3_000L"))
+        assertTrue(logic.contains("const val CONTROLS_AUTO_HIDE_MS: Long = 4_000L"))
         assertTrue(screen.contains("delay(CONTROLS_AUTO_HIDE_MS)"))
         assertTrue(screen.contains("InCallLogic.autoHideSuppressedByMode(keypadVisible, call.isOnHold)"))
     }

@@ -186,7 +186,7 @@ class ScreeningUiWiring(unittest.TestCase):
             # #19 slice 2 moved the UnifiedPush receiver/service and the
             # distributor REGISTER query to :feature-push-android; #643
             # owns InCallActivity's rotation attrs (configChanges added,
-            # screenOrientation portrait -> fullSensor); every other
+            # screenOrientation portrait -> fullUser); every other
             # manifest change since BASE is still a screening-guard failure.
             self.assertEqual(
                 self._without_push(base_text),

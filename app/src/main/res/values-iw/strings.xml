@@ -94,6 +94,10 @@
     <string name="in_call_connection_lost">החיבור אבד</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">הרשאת המצלמה נדחתה - הווידאו לא התחיל</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -511,6 +515,8 @@
     <string name="sip_log_toggle">הקלטת יומן</string>
     <string name="sip_log_clear">נקה</string>
     <string name="call_stats_title">סטטיסטיקת שיחה</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">ממתין לזרם מדיה RTP&#8230;</string>
     <string name="call_stats_peer">הצד השני</string>
     <string name="call_stats_audio">שמע</string>
@@ -945,6 +951,8 @@
     <string name="slow_captions_other">רק הצד השני</string>
     <string name="slow_captions_other_body">שום דבר לא מוקלט.</string>
     <string name="slow_captions_off">ללא כתוביות</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">אפשר לשנות זאת בהגדרות.</string>
     <string name="slow_captions_setting_title">אם הטלפון הזה איטי מדי לשני הצדדים</string>
     <string name="slow_captions_ask">לשאול אותי במהלך שיחה</string>
@@ -1050,6 +1058,9 @@
     <string name="notif_incoming_off_title">אי אפשר לקבל שיחות אינטרנט</string>
     <string name="notif_incoming_off_start_blocked">Android לא אפשר ל-EvenSteven להמשיך לפעול ברקע. כדי להתחבר מחדש, יש לפתוח את האפליקציה.</string>
     <string name="notif_incoming_off_time_limit">הגעת למגבלת הזמן של Android לפעולה ברקע. כדי להתחבר מחדש, יש לפתוח את האפליקציה.</string>
+    <string name="in_call_more">עוד</string>
+    <string name="video_self_view">הווידאו שלך</string>
+    <string name="video_move_self_view">הזזת הווידאו שלך</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

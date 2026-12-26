@@ -94,6 +94,10 @@
     <string name="in_call_connection_lost">اتصال قطع شد</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">دسترسی دوربین رد شد - ویدیو شروع نشد</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -496,6 +500,8 @@
     <string name="sip_log_toggle">ثبت گزارش‌ها</string>
     <string name="sip_log_clear">پاک کردن</string>
     <string name="call_stats_title">آمار تماس</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">در انتظار جریان رسانه RTP&#8230;</string>
     <string name="call_stats_peer">طرف مقابل</string>
     <string name="call_stats_audio">صدا</string>
@@ -932,6 +938,8 @@
     <string name="slow_captions_other">فقط طرف مقابل</string>
     <string name="slow_captions_other_body">چیزی ضبط نمی‌شود.</string>
     <string name="slow_captions_off">بدون زیرنویس</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">می‌توانید این را در تنظیمات تغییر دهید.</string>
     <string name="slow_captions_setting_title">اگر این تلفن برای هر دو طرف خیلی کند باشد</string>
     <string name="slow_captions_ask">هنگام تماس از من بپرس</string>
@@ -1029,6 +1037,9 @@
     <string name="notif_incoming_off_title">نمی‌توانید تماس اینترنتی دریافت کنید</string>
     <string name="notif_incoming_off_start_blocked">Android اجازه نداد EvenSteven در پس‌زمینه فعال بماند. برای اتصال دوباره، برنامه را باز کنید.</string>
     <string name="notif_incoming_off_time_limit">به محدودیت زمانی پس‌زمینه Android رسیدید. برای اتصال دوباره، برنامه را باز کنید.</string>
+    <string name="in_call_more">بیشتر</string>
+    <string name="video_self_view">ویدیوی شما</string>
+    <string name="video_move_self_view">جابه‌جایی ویدیوی شما</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

@@ -94,6 +94,10 @@
     <string name="in_call_connection_lost">接続が失われました</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">カメラの許可が拒否されました - 映像は開始されていません</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -487,6 +491,8 @@
     <string name="sip_log_toggle">ログを記録</string>
     <string name="sip_log_clear">クリア</string>
     <string name="call_stats_title">通話統計</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">RTP メディアストリーム待機中&#8230;</string>
     <string name="call_stats_peer">通話相手</string>
     <string name="call_stats_audio">音声</string>
@@ -912,6 +918,8 @@
     <string name="slow_captions_other">相手のみ</string>
     <string name="slow_captions_other_body">何も録音しません。</string>
     <string name="slow_captions_off">字幕オフ</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">設定で変更できます。</string>
     <string name="slow_captions_setting_title">この電話の処理速度が双方の字幕に足りない場合</string>
     <string name="slow_captions_ask">通話中に確認する</string>
@@ -1017,6 +1025,9 @@
     <string name="notif_incoming_off_title">インターネット通話を受けられません</string>
     <string name="notif_incoming_off_start_blocked">Android により EvenSteven のバックグラウンド実行が許可されませんでした。アプリを開いて再接続してください。</string>
     <string name="notif_incoming_off_time_limit">Android のバックグラウンド実行時間の上限に達しました。アプリを開いて再接続してください。</string>
+    <string name="in_call_more">その他</string>
+    <string name="video_self_view">自分の映像</string>
+    <string name="video_move_self_view">自分の映像を移動</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

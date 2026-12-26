@@ -1,13 +1,11 @@
 package org.evensteven.phone.ui.incall
 
-import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.SurfaceTexture
 import android.net.Uri
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.TextureView
-import android.view.accessibility.AccessibilityManager
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -82,6 +80,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,7 +89,11 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -161,6 +164,7 @@ internal fun PixelInCallScreen(
     onToggleMute: () -> Unit,
     onToggleHold: () -> Unit,
     onToggleVideo: () -> Unit,
+    onToggleSelfView: () -> Unit = {},
     onRespondVideoUpgrade: (Boolean) -> Unit,
     onSwitchCamera: () -> Unit,
     onBindVideoWindows: (remote: Any?, preview: Any?) -> Unit,
@@ -224,6 +228,18 @@ internal fun PixelInCallScreen(
      * nothing. Defaulted so non-call hosts and tests stay unchanged.
      */
     captions: LiveCaptions? = null,
+    /** Test seam: UI tests themselves count as an accessibility service. Null = real state. */
+    accessibilityAidOverride: Boolean? = null,
+    /**
+     * Test seam: a fixed rotation-offer state for the video stage. Null = the
+     * sensor-driven offer (VideoRotateOffer.kt); the three callbacks below are
+     * then unused, and with an override they are where the test records and
+     * applies its own machine transitions.
+     */
+    rotateOfferOverride: RotateOfferState? = null,
+    onRotateButtonTap: () -> Unit = {},
+    onRotateYes: () -> Unit = {},
+    onRotateNo: () -> Unit = {},
     /** Why this call has no captions (#1302); null when it has them or they are off. */
     noCaptions: NoCaptionsReason? = null,
     eventsSink: EvenStevenEventSinkSeam,
@@ -345,13 +361,11 @@ internal fun PixelInCallScreen(
     // auto-hides after a few idle seconds. Any accessibility aid disables
     // auto-hide: a deck that vanishes for a screen-reader user is a trap.
     val onVideoScrim = InCallLogic.headerOnVideoScrim(showVideoStage)
-    val accessibilityManager = remember(context) {
-        context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
-    }
-    val a11yEnabled = InCallLogic.accessibilityEnabledForAutoHide(
-        touchExplorationEnabled = accessibilityManager?.isTouchExplorationEnabled == true,
-        accessibilityServiceEnabled = accessibilityManager?.isEnabled == true
-    )
+    val observedAid = rememberAccessibilityAid()
+    val a11yEnabled = accessibilityAidOverride ?: observedAid
+    var videoMoreOpen by remember(call.callId) { mutableStateOf(false) }
+    var captionsEnabled by remember(call.callId) { mutableStateOf(true) }
+    var selfViewCorner by rememberSaveable { mutableStateOf(SelfViewCorner.TOP_RIGHT) }
     var controlsVisible by remember { mutableStateOf(true) }
     var controlsInteraction by remember { mutableLongStateOf(0L) }
     val noteControlsInteraction = {
@@ -371,13 +385,33 @@ internal fun PixelInCallScreen(
     // and whatever is only decoration gives its room to the text.
     val transcript = InCallCaptionsLogic.hasTranscript(captions) && !rememberKeyguardLocked() &&
         !keypadVisible && call.phase != CallPhase.INCOMING && !askSlowPhone
-    val controlsShown = transcript || InCallLogic.controlsPanelVisible(
-        showVideoStage, a11yEnabled, controlsVisible,
+    // Only a connected call fades: while it dials or rings, the progress must stay in view.
+    val fadingStage = showVideoStage && call.phase == CallPhase.ACTIVE
+    val controlsShown = InCallLogic.controlsPanelVisible(
+        fadingStage, a11yEnabled, controlsVisible,
         keypadVisible = keypadVisible, callOnHold = call.isOnHold
     )
-    LaunchedEffect(showVideoStage, a11yEnabled, controlsInteraction, keypadVisible, call.isOnHold) {
-        if (InCallLogic.autoHideEligible(showVideoStage, a11yEnabled) &&
-            !InCallLogic.autoHideSuppressedByMode(keypadVisible, call.isOnHold)
+    // Rotation offer (video stage only): the screen is held at the shown
+    // orientation and the floating offer reacts to the physical one. The
+    // sensor glue is disabled when a test fixes the offer state instead.
+    val rotateOfferHandle = rememberVideoRotateOffer(
+        callId = call.callId, enabled = showVideoStage && !call.isOnHold && rotateOfferOverride == null,
+        accessibilityAid = a11yEnabled,
+    )
+    val rotateOffer = rotateOfferOverride ?: rotateOfferHandle.state
+    val effectiveOnRotateButtonTap =
+        if (rotateOfferOverride != null) onRotateButtonTap else rotateOfferHandle.onButtonTap
+    val effectiveOnRotateYes =
+        if (rotateOfferOverride != null) onRotateYes else rotateOfferHandle.onYes
+    val effectiveOnRotateNo =
+        if (rotateOfferOverride != null) onRotateNo else rotateOfferHandle.onNo
+    // The ZRTP code is a key: a new code to compare brings the controls back.
+    LaunchedEffect(
+        fadingStage, a11yEnabled, controlsInteraction, keypadVisible, call.isOnHold, videoMoreOpen, call.zrtpSasToken
+    ) {
+        if (InCallLogic.autoHideEligible(fadingStage, a11yEnabled) &&
+            !InCallLogic.autoHideSuppressedByMode(keypadVisible, call.isOnHold) &&
+            !videoMoreOpen
         ) {
             controlsVisible = true
             delay(CONTROLS_AUTO_HIDE_MS)
@@ -421,6 +455,23 @@ internal fun PixelInCallScreen(
         modifier = Modifier
             .fillMaxSize()
             .then(backgroundModifier)
+            // A touch anywhere on the video stage (picture, own preview,
+            // captions, status, empty space) brings the controls back and
+            // restarts their fade timer. Observed on the way down in the
+            // Initial pass and never consumed, so children keep their events;
+            // showing always wins over hiding, so a tap while shown only
+            // restarts the timer and never makes the controls vanish.
+            .pointerInput(showVideoStage) {
+                if (!showVideoStage) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.any { it.changedToDown() }) {
+                            noteControlsInteraction()
+                        }
+                    }
+                }
+            }
     ) {
         if (showVideoStage) {
             if (showRemoteVideoSurface) {
@@ -452,10 +503,10 @@ internal fun PixelInCallScreen(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                Color.Black.copy(alpha = 0.55f),
+                                Color.Black.copy(alpha = if (controlsShown) 0.35f else 0f),
                                 Color.Transparent,
                                 Color.Transparent,
-                                Color.Black.copy(alpha = 0.65f)
+                                Color.Black.copy(alpha = if (controlsShown) 0.35f else 0f)
                             )
                         )
                     )
@@ -465,12 +516,96 @@ internal fun PixelInCallScreen(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
-                    ) { noteControlsInteraction() }
+                    ) {
+                        videoMoreOpen = false
+                        noteControlsInteraction()
+                    }
                     .semantics { contentDescription = videoStageLabel }
             )
         }
 
-        BoxWithConstraints(
+        if (showVideoStage) {
+            VideoCallOverlay(
+                call = call,
+                controlsShown = controlsShown,
+                remoteVideoLive = remoteVideoLive,
+                routeDisplay = routeDisplay,
+                captions = captions,
+                keypadVisible = keypadVisible,
+                moreOpen = videoMoreOpen,
+                selfViewCorner = selfViewCorner,
+                recordingEnabled = recordingEnabled,
+                recordingActive = recordingActive,
+                canSwap = secondary?.let(::canSwapWith) == true,
+                onMoreOpen = { videoMoreOpen = it },
+                onCaptionsToggle = { captionsEnabled = it },
+                onSelfViewCorner = { selfViewCorner = it },
+                captionsEnabled = captionsEnabled,
+                onPreviewView = { previewTextureView = it },
+                onInteraction = noteControlsInteraction,
+                onToggleMute = onToggleMute,
+                onAudioRoute = {
+                    if (InCallLogic.needsAudioRouteDialog(call.availableRoutes.size)) {
+                        showAudioDialog = true
+                    } else {
+                        onSelectAudioRoute(InCallLogic.nextAudioRoute(routeDisplay.primary))
+                    }
+                },
+                onToggleVideo = onToggleVideo,
+                onToggleSelfView = onToggleSelfView,
+                selfViewVisible = call.selfViewVisible,
+                eventsSink = eventsSink,
+                onSwitchCamera = onSwitchCamera,
+                onToggleHold = onToggleHold,
+                onToggleKeypad = onToggleKeypad,
+                onMerge = onMerge,
+                onSwap = onSwap,
+                onToggleRecording = onToggleRecording,
+                onVerifyEncryption = { showZrtpDialog = true },
+                onStats = { showStatsDialog = true },
+                onHangup = onHangup,
+                rotateOffer = rotateOffer,
+                onRotateButtonTap = effectiveOnRotateButtonTap,
+                onRotateYes = effectiveOnRotateYes,
+                onRotateNo = effectiveOnRotateNo,
+                onSpareHeight = onSpareHeight,
+                status = {
+                    CallStatusTimerText(
+                        callId = call.callId,
+                        phase = call.phase,
+                        connectedAtMs = call.connectedAtMs,
+                        connectedElapsedMs = call.connectedElapsedMs,
+                        textColor = Color.White,
+                        eventsSink = eventsSink
+                    )
+                },
+                securityNotice = { ZrtpBanner(call) { showZrtpDialog = true } },
+                notices = {
+                    VideoUpgradeBanner(call, onRespondVideoUpgrade)
+                    if (InCallLogic.shouldShowVideoFailureBanner(call)) {
+                        VideoFailureBanner(call.videoFailure, call.videoFailureDetail)
+                    }
+                    SecondaryCallBanner(secondary, onSwap)
+                },
+                participants = { ConferenceParticipants(call, secondary, onEndParticipant) },
+                keypad = {
+                    Text(
+                        text = dtmfTyped,
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        minLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    InCallDtmfKeypad(
+                        onDigit = { ch ->
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onDtmfDigit(ch)
+                        }
+                    )
+                },
+            )
+        } else BoxWithConstraints(
             modifier = Modifier.fillMaxSize()
         ) {
             // #678 landscape incoming: the full-screen Answer/Decline controls
@@ -1613,34 +1748,6 @@ internal fun PixelInCallScreen(
             }
         }
         }
-
-        // Local camera PiP preview overlay (top-end) when local video is active
-        if (showVideoStage && call.localVideoEnabled) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = Color.Black,
-                shadowElevation = 8.dp,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = 64.dp, end = 16.dp)
-                    .size(width = 104.dp, height = 148.dp)
-                    .clip(RoundedCornerShape(18.dp)).testTag("incall_local_video_pip")
-                    .clickable(enabled = InCallLogic.shouldShowSwitchCameraTile(call)) {
-                        eventsSink.press(InCallTags.CAMERA_PIP, before = "canSwitch=${call.canSwitchCamera}")
-                        onSwitchCamera()
-                    }
-            ) {
-                AndroidView(
-                    factory = { ctx ->
-                        TextureView(ctx).also {
-                            previewTextureView = it
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
     }
 
     if (showZrtpDialog && call.zrtpSasToken.isNotBlank()) {
@@ -1891,6 +1998,186 @@ internal fun PixelInCallScreen(
                 }
             }
         )
+    }
+}
+
+/** The ZRTP code nobody has compared yet, with Verify. */
+@Composable
+private fun ZrtpBanner(call: UnifiedCallInfo, onVerify: () -> Unit) {
+    if (call.transportType == CallTransportType.SIP &&
+        call.mediaEncryption == SipMediaEncryption.ZRTP &&
+        call.zrtpSasToken.isNotBlank() &&
+        !call.encryptionVerified &&
+        call.phase == CallPhase.ACTIVE
+    ) {
+        Spacer(Modifier.height(10.dp))
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = Color(0xFFE37400).copy(alpha = 0.20f)
+                .compositeOver(MaterialTheme.colorScheme.background),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .testTag(InCallTags.ZRTP_BANNER)
+                .clickable {
+                    onVerify()
+                }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Rounded.LockOpen,
+                    contentDescription = null,
+                    tint = Color(0xFFE37400),
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.zrtp_sas_banner, call.zrtpSasToken),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = {
+                        onVerify()
+                    },
+                    modifier = Modifier.testTag("incall_zrtp_banner_verify")
+                ) {
+                    Text(stringResource(R.string.zrtp_verify_action))
+                }
+            }
+        }
+    }
+}
+
+/** Request of the other side to turn the running call into a video call. */
+@Composable
+private fun VideoUpgradeBanner(call: UnifiedCallInfo, onRespondVideoUpgrade: (Boolean) -> Unit) {
+    if (call.transportType == CallTransportType.SIP &&
+        call.phase == CallPhase.ACTIVE &&
+        call.incomingVideoOffer
+    ) {
+        Spacer(Modifier.height(10.dp))
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Rounded.Videocam,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.video_upgrade_request),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = {
+                    onRespondVideoUpgrade(false)
+                }, modifier = Modifier.testTag("incall_video_upgrade_decline")) {
+                    Text(stringResource(R.string.decline))
+                }
+                TextButton(onClick = {
+                    onRespondVideoUpgrade(true)
+                }, modifier = Modifier.testTag("incall_video_upgrade_answer")) {
+                    Text(stringResource(R.string.answer))
+                }
+            }
+        }
+    }
+}
+
+/** The other call of two, with Swap. */
+@Composable
+private fun SecondaryCallBanner(secondary: SecondaryCallInfo?, onSwap: () -> Unit) {
+    val secondaryCall = secondary
+    if (InCallLogic.showsSecondaryBanner(secondaryCall)) {
+        val secondaryInfo = secondaryCall!!
+        Spacer(Modifier.height(12.dp))
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .testTag(InCallTags.SECONDARY_BANNER)
+                .clickable(enabled = canSwapWith(secondaryInfo)) {
+                    onSwap()
+                }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = secondaryInfo.remoteName.ifBlank { secondaryInfo.remoteNumber },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.line_status_format,
+                            stringResource(callPhaseLabelRes(secondaryInfo.phase.labelKey)),
+                            secondaryInfo.lineLabel
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(onClick = {
+                    onSwap()
+                }, modifier = Modifier.testTag("incall_secondary_swap_button")) {
+                    Icon(Icons.Rounded.SwapCalls, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.swap))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConferenceParticipants(
+    call: UnifiedCallInfo,
+    secondary: SecondaryCallInfo?,
+    onEndParticipant: (String) -> Unit
+) {
+    conferenceParticipantControls(call, secondary).forEach { control ->
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = control.label ?: stringResource(R.string.history_unknown),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            TextButton(
+                onClick = {
+                    onEndParticipant(control.callId)
+                },
+                enabled = control.canEnd,
+                modifier = Modifier.testTag("incall_conference_participant_end")
+            ) {
+                Text(stringResource(R.string.hangup))
+            }
+        }
     }
 }
 
@@ -2152,7 +2439,7 @@ private fun CallStatRow(label: String, value: String) {
     }
 }
 
-private fun audioRouteIcon(route: AudioRoute): ImageVector = when (route) {
+internal fun audioRouteIcon(route: AudioRoute): ImageVector = when (route) {
     AudioRoute.EARPIECE -> Icons.Rounded.PhoneInTalk
     AudioRoute.SPEAKER -> Icons.AutoMirrored.Rounded.VolumeUp
     AudioRoute.BLUETOOTH -> Icons.Rounded.BluetoothAudio

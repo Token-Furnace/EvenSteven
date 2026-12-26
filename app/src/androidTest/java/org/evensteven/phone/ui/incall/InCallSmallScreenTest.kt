@@ -255,7 +255,12 @@ class InCallSmallScreenTest {
         assertPressable("incall_hangup_button", "hangup", 60)
     }
 
-    /** The picture lies under the call info; a tap there must bring the hidden controls back. */
+    /**
+     * The picture lies under the call info; a tap there must bring the hidden controls back.
+     * Since PR #1084 a video call shows the full-screen VideoCallScreen instead of the
+     * voice deck, so the hidden state is the faded bar (incall_mute gone), not the
+     * voice-only incall_controls_hidden marker.
+     */
     @Test fun tapOnVideoBringsControlsBack() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assumeFalse(context.getSystemService(AccessibilityManager::class.java).isEnabled)
@@ -263,9 +268,9 @@ class InCallSmallScreenTest {
             it.copy(localVideoEnabled = true, remoteVideoEnabled = true)
         }
         composeRule.mainClock.advanceTimeBy(10_000)
-        composeRule.onNodeWithTag("incall_controls_hidden").assertExists()
+        composeRule.onNodeWithTag("incall_mute").assertDoesNotExist()
         composeRule.onNodeWithTag("window").performTouchInput { click(center) }
-        composeRule.onNodeWithTag("incall_controls_hidden").assertDoesNotExist()
+        composeRule.onNodeWithTag("incall_mute").assertIsDisplayed()
         composeRule.onNodeWithTag("incall_audio_route").assertIsDisplayed()
     }
 

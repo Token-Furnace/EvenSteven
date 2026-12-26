@@ -1557,8 +1557,8 @@ class InCallRegressionTest {
         assertFalse(InCallLogic.autoHideEligible(showVideoStage = true, a11yEnabled = true))
         assertFalse(InCallLogic.autoHideEligible(showVideoStage = false, a11yEnabled = false))
         assertFalse(InCallLogic.autoHideEligible(showVideoStage = false, a11yEnabled = true))
-        // The idle delay is the 3s from the spec.
-        assertEquals(3_000L, CONTROLS_AUTO_HIDE_MS)
+        // The idle delay: about 4 s, then a slow fade (owner design, v2).
+        assertEquals(4_000L, CONTROLS_AUTO_HIDE_MS)
     }
 
     @Test

@@ -119,7 +119,14 @@ object InCallTags {
     const val CALL_WAITING_DECLINE = "incall_call_waiting_decline"
     const val PARTICIPANT_HANGUP = "incall_participant_hangup"
     const val RECORDING = "incall_recording_button"
+    const val CAPTIONS = "incall_captions_toggle"
     const val CAMERA_PIP = "incall_camera_pip"
+    const val HIDE_SELF_VIEW = "incall_hide_self_view"
+
+    const val ROTATE_BUTTON = "incall_rotate_button"
+    const val ROTATE_POPUP = "incall_rotate_popup"
+    const val ROTATE_YES = "incall_rotate_yes"
+    const val ROTATE_NO = "incall_rotate_no"
 
     const val ZRTP_DIALOG_CONFIRM = "incall_zrtp_dialog_confirm"
     const val ZRTP_DIALOG_REJECT = "incall_zrtp_dialog_reject"
@@ -144,7 +151,8 @@ object InCallTags {
         VIDEO_UPGRADE_DECLINE, VIDEO_UPGRADE_ANSWER,
         SECONDARY_BANNER, SECONDARY_SWAP, CALL_WAITING_ANSWER, CALL_WAITING_DECLINE,
         PARTICIPANT_HANGUP,
-        RECORDING, CAMERA_PIP,
+        RECORDING, CAMERA_PIP, HIDE_SELF_VIEW,
+        ROTATE_BUTTON, ROTATE_YES, ROTATE_NO,
         ZRTP_DIALOG_CONFIRM, ZRTP_DIALOG_REJECT, STATS_DIALOG_CLOSE,
         AUDIO_ROUTE_ROW, AUDIO_DIALOG_CLOSE,
         RECORDING_CONSENT_START, RECORDING_CONSENT_CANCEL,

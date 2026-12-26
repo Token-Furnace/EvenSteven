@@ -94,6 +94,10 @@
     <string name="in_call_connection_lost">انقطع الاتصال</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">تم رفض إذن الكاميرا - لم يبدأ الفيديو</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -532,6 +536,8 @@
     <string name="sip_log_toggle">تسجيل السجل</string>
     <string name="sip_log_clear">مسح</string>
     <string name="call_stats_title">إحصائيات المكالمة</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">في انتظار تدفق وسائط RTP&#8230;</string>
     <string name="call_stats_peer">الطرف الآخر</string>
     <string name="call_stats_audio">الصوت</string>
@@ -980,6 +986,8 @@
     <string name="slow_captions_other">الشخص الآخر فقط</string>
     <string name="slow_captions_other_body">لا يُسجَّل أي شيء.</string>
     <string name="slow_captions_off">إيقاف التسميات التوضيحية</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">يمكنك تغيير ذلك في الإعدادات.</string>
     <string name="slow_captions_setting_title">إذا كان هذا الهاتف أبطأ من أن يعالج الطرفين</string>
     <string name="slow_captions_ask">اسألني أثناء المكالمة</string>
@@ -1077,6 +1085,9 @@
     <string name="notif_incoming_off_title">لا يمكنك استقبال مكالمات الإنترنت</string>
     <string name="notif_incoming_off_start_blocked">لم يسمح Android لتطبيق EvenSteven بالاستمرار في العمل في الخلفية. افتح التطبيق لإعادة الاتصال.</string>
     <string name="notif_incoming_off_time_limit">تم بلوغ الحد الزمني للعمل في الخلفية في Android. افتح التطبيق لإعادة الاتصال.</string>
+    <string name="in_call_more">المزيد</string>
+    <string name="video_self_view">الفيديو الخاص بك</string>
+    <string name="video_move_self_view">نقل الفيديو الخاص بك</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

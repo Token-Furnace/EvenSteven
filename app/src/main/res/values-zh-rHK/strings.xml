@@ -94,6 +94,10 @@
     <string name="in_call_connection_lost">連線已中斷</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">相機權限被拒絕 - 視訊未啟動</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -487,6 +491,8 @@
     <string name="sip_log_toggle">記錄日誌</string>
     <string name="sip_log_clear">清除</string>
     <string name="call_stats_title">通話統計</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">正在等待 RTP 媒體串流&#8230;</string>
     <string name="call_stats_peer">對方</string>
     <string name="call_stats_audio">音訊</string>
@@ -912,6 +918,8 @@
     <string name="slow_captions_other">僅對方</string>
     <string name="slow_captions_other_body">不會錄音。</string>
     <string name="slow_captions_off">關閉字幕</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">您可以在設定中變更。</string>
     <string name="slow_captions_setting_title">如果這部手機速度太慢，無法處理雙方</string>
     <string name="slow_captions_ask">通話時詢問我</string>
@@ -1017,6 +1025,9 @@
     <string name="notif_incoming_off_title">你無法接收網絡通話</string>
     <string name="notif_incoming_off_start_blocked">Android 不允許 EvenSteven 繼續在背景執行。請開啟應用程式以重新連線。</string>
     <string name="notif_incoming_off_time_limit">已達到 Android 背景執行時間上限。請開啟應用程式以重新連線。</string>
+    <string name="in_call_more">更多</string>
+    <string name="video_self_view">你的視訊</string>
+    <string name="video_move_self_view">移動你的視訊</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

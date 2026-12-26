@@ -94,6 +94,10 @@
     <string name="in_call_connection_lost">Ühendus katkes</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Kaamera luba keelatud - videot ei alustatud</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -496,6 +500,8 @@
     <string name="sip_log_toggle">Salvesta logid</string>
     <string name="sip_log_clear">Tühjenda</string>
     <string name="call_stats_title">Kõne statistika</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">RTP meediavoo ootamine&#8230;</string>
     <string name="call_stats_peer">Vestluspartner</string>
     <string name="call_stats_audio">Heli</string>
@@ -932,6 +938,8 @@
     <string name="slow_captions_other">Ainult teine inimene</string>
     <string name="slow_captions_other_body">Midagi ei salvestata.</string>
     <string name="slow_captions_off">Subtiitrid väljas</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">Seda saad muuta seadetes.</string>
     <string name="slow_captions_setting_title">Kui see telefon on mõlema poole jaoks liiga aeglane</string>
     <string name="slow_captions_ask">Küsi minult kõne ajal</string>
@@ -1029,6 +1037,9 @@
     <string name="notif_incoming_off_title">Sa ei saa internetikõnesid vastu võtta</string>
     <string name="notif_incoming_off_start_blocked">Android ei lubanud EvenStevenil taustal edasi töötada. Ühenduse taastamiseks ava rakendus.</string>
     <string name="notif_incoming_off_time_limit">Androidi taustatöö ajapiirang sai täis. Ühenduse taastamiseks ava rakendus.</string>
+    <string name="in_call_more">Rohkem</string>
+    <string name="video_self_view">Sinu video</string>
+    <string name="video_move_self_view">Teisalda oma video</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>
