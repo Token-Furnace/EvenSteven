@@ -1082,4 +1082,5 @@
     <string name="notif_android_code">Android code %1$d</string>
     <string name="held_error_name">Android gave no reason</string>
     <string name="notif_more_info">More info</string>
+    <string name="messages_mms_picture_too_large">The picture is too large for the SIM; nothing was sent.</string>
 </resources>

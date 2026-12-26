@@ -375,7 +375,8 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             // category so the refusal names it instead of a generic failure.
             return VoipMessageSendResult.Failed("sms_role_not_held")
         }
-        val started = MmsLive.send(context.applicationContext, subscriptionId, MmsRules.recipients(address), picture, text)
+        var refusal: String? = null
+        val started = MmsLive.send(context.applicationContext, subscriptionId, MmsRules.recipients(address), picture, text) { refusal = it }
         cache = null; blockedCache = null
         return if (started) {
             VoipMessageSendResult.Dispatched(
@@ -383,7 +384,10 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address),
             )
         } else {
-            VoipMessageSendResult.Failed("picture_not_sent")
+            VoipMessageSendResult.Failed(
+                if (refusal == "picture_too_large") context.getString(org.evensteven.phone.R.string.messages_mms_picture_too_large)
+                else "picture_not_sent",
+            )
         }
     }
 

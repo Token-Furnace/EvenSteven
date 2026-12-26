@@ -59,7 +59,7 @@ internal object MmsLive {
      * start is still stored, as FAILED, so it never disappears; a picture that
      * cannot start is reported by the caller.
      */
-    fun send(c: Context, sub: Int, to: List<String>, image: Uri?, text: String?): Boolean {
+    fun send(c: Context, sub: Int, to: List<String>, image: Uri?, text: String?, onRefusal: ((String) -> Unit)? = null): Boolean {
         if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
             // #1153 honesty: the closed role gate is the cause, logged by
             // category instead of vanishing into a bare false.
@@ -93,7 +93,16 @@ internal object MmsLive {
             if (bytes == null) { log("SEND category=video_too_large"); return false }
             Shrunk(bytes, declared)
         } else {
-            image?.let { shrink(c, it, room, declared) ?: run { log("SEND category=unreadable_picture"); return false } }
+            image?.let {
+                var tooLarge = false
+                shrink(c, it, room, declared) { tooLarge = true } ?: run {
+                    if (tooLarge) {
+                        log("SEND category=picture_too_large")
+                        onRefusal?.invoke("picture_too_large")
+                    } else log("SEND category=unreadable_picture")
+                    return false
+                }
+            }
         }
         val picture = shrunk?.let { MmsWire.Part(it.type, MmsWire.fileNameOf(it.type), null, it.bytes) }
         // Role check right before the provider write and before network hand-over (AUDIT Q7).
@@ -193,7 +202,7 @@ internal object MmsLive {
                         ctRow == "image/jpeg" || ctRow == "image/gif" || ctRow.orEmpty().startsWith("video/") -> {
                             val ct = ctRow
                             val bytes = c.contentResolver.openInputStream(Uri.parse("content://mms/part/${p.getLong(0)}"))!!.use { MmsWire.readBounded(it, MmsWire.MAX_RECEIVED_BYTES) }!!
-                            picture = MmsWire.Part(ct, p.getString(3)?.takeIf(String::isNotBlank) ?: MmsWire.fileNameOf(ct), null, bytes)
+                            picture = MmsWire.storedPart(ct, p.getString(3), bytes)
                         }
                     }
                 }
@@ -236,7 +245,7 @@ internal object MmsLive {
 
     private class Shrunk(val bytes: ByteArray, val type: String)
 
-    private fun shrink(c: Context, u: Uri, cap: Int, declared: String): Shrunk? = runCatching {
+    private fun shrink(c: Context, u: Uri, cap: Int, declared: String, onTooLarge: (() -> Unit)? = null): Shrunk? = runCatching {
         fun open() = c.contentResolver.openInputStream(u)!!
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; open().use { BitmapFactory.decodeStream(it, null, o) }
         // A small enough JPEG goes out byte-identical; the read stops at the cap.
@@ -245,8 +254,11 @@ internal object MmsLive {
         // (#1150): re-encoding it would keep only its first still frame, as JPEG.
         // The picker's declared type must not disagree with what the bounds
         // decode found, so a mislabelled pick cannot slip through as GIF.
-        if (o.outMimeType == "image/gif" && cap > 0 && declared.takeIf { it.isNotBlank() }?.let { it == "image/gif" } ?: true)
-            open().use { MmsWire.readBounded(it, cap) }?.let { return Shrunk(it, "image/gif") }
+        if (o.outMimeType == "image/gif" && cap > 0 && declared.takeIf { it.isNotBlank() }?.let { it == "image/gif" } ?: true) {
+            val gif = open().use { MmsWire.readBounded(it, cap) }
+            if (gif == null) { onTooLarge?.invoke(); return null }
+            return Shrunk(gif, "image/gif")
+        }
         // Anything else is decoded from the stream at reduced size: the source
         // may be of any size, memory stays bounded by the decoded picture.
         // ImageDecoder also turns the picture upright: the new JPEG has no EXIF
