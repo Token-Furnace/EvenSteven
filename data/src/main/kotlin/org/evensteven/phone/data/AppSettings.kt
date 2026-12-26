@@ -3,6 +3,7 @@ package org.evensteven.phone.data
 import org.evensteven.phone.screening.ScreeningActions
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.ContactsRecentsDisplaySettings
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -95,5 +96,6 @@ data class AppSettings(
     // source of truth in every build (one app, one build); the stream emits
     // nothing until turned on.
     val debugEventStreamEnabled: Boolean = false,
+    val contactsRecentsDisplay: ContactsRecentsDisplaySettings = ContactsRecentsDisplaySettings(),
 ) {
 }

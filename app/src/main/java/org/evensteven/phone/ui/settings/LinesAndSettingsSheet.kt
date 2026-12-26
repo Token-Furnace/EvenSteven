@@ -67,6 +67,7 @@ import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.GroupRepeatCalls
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
@@ -196,6 +197,7 @@ fun LinesAndSettingsSheet(
     onSetCaptionsEnabled: (Boolean) -> Unit = {}, // #834 live captions toggle
     onSetSlowPhoneCaptions: (SlowPhoneCaptions) -> Unit = {},
     onSetTranscriptTapEnabled: (Boolean) -> Unit = {}, // NPU-transcript spike toggle
+    onSetGroupRepeatCalls: (GroupRepeatCalls) -> Unit = {},
     recordings: List<org.evensteven.phone.data.RecordingFileEntry> = emptyList(),
     onDeleteRecording: (String) -> Unit = {},
     featureReadModelFlow: StateFlow<FeatureReadModel>,
@@ -592,6 +594,13 @@ fun LinesAndSettingsSheet(
                     onSetSmsScreeningRejectUnknown = onSetSmsScreeningRejectUnknown,
                     onSetSmsScreeningRejectWithheld = onSetSmsScreeningRejectWithheld,
                     onSetSmsSavedSendersOnly = onSetSmsSavedSendersOnly
+                )
+            }
+
+            item(key = "contacts_recents", contentType = "settings_block") {
+                ContactsRecentsSettingsSection(
+                    state = ContactsRecentsSectionState(settings.contactsRecentsDisplay),
+                    onSetGroupRepeatCalls = onSetGroupRepeatCalls
                 )
             }
 

@@ -3,6 +3,10 @@ package org.evensteven.phone.data
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.ContactListStyle
+import org.evensteven.phone.model.ContactSortBy
+import org.evensteven.phone.model.ContactNameFormat
+import org.evensteven.phone.model.GroupRepeatCalls
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -53,6 +57,10 @@ object SettingsValueEncoder {
     const val KEY_EMERGENCY_LINE_FAIL_LINE = SettingsSnapshotMapper.KEY_EMERGENCY_LINE_FAIL_LINE
     const val KEY_EMERGENCY_ALLOW_UNENCRYPTED = SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_UNENCRYPTED
     const val KEY_EMERGENCY_ALLOW_PATH_SKIP = SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_PATH_SKIP
+    const val KEY_CONTACTS_RECENTS_CONTACT_LIST = SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_CONTACT_LIST
+    const val KEY_CONTACTS_RECENTS_SORT_BY = SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_SORT_BY
+    const val KEY_CONTACTS_RECENTS_NAME_FORMAT = SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_NAME_FORMAT
+    const val KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS = SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS
 
     fun encodeBoolean(value: Boolean): Boolean = value
 
@@ -95,4 +103,9 @@ object SettingsValueEncoder {
     fun encodeSmsSavedSendersOnly(value: Boolean): Boolean = value
 
     fun encodeEmergencyLineKey(lineId: CallLineId?): String? = lineId?.storageKey
+
+    fun encodeContactListStyle(style: ContactListStyle): String = style.name
+    fun encodeContactSortBy(sortBy: ContactSortBy): String = sortBy.name
+    fun encodeContactNameFormat(format: ContactNameFormat): String = format.name
+    fun encodeGroupRepeatCalls(groupRepeatCalls: GroupRepeatCalls): String = groupRepeatCalls.name
 }

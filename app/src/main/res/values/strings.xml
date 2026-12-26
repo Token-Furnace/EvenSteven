@@ -222,6 +222,10 @@
     <string name="refresh_button">Refresh</string>
     <string name="access_state_on">On</string>
     <string name="access_state_off">Off</string>
+    <string name="contacts_recents_section_title">Contacts &amp; recents</string>
+    <string name="group_repeat_calls_title">Group repeat calls</string>
+    <string name="group_repeat_calls_subtitle">Show repeated calls from the same number as one row with a count</string>
+    <string name="recents_grouped_calls_title">Calls in this group</string>
     <string name="server_hint">Server / IP</string>
     <string name="port_hint">Port</string>
     <string name="transport_label">Transport</string>

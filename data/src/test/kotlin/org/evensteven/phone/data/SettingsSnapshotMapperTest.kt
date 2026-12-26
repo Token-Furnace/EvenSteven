@@ -3,6 +3,11 @@ package org.evensteven.phone.data
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.ContactListStyle
+import org.evensteven.phone.model.ContactSortBy
+import org.evensteven.phone.model.ContactNameFormat
+import org.evensteven.phone.model.ContactsRecentsDisplaySettings
+import org.evensteven.phone.model.GroupRepeatCalls
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -55,6 +60,36 @@ class SettingsSnapshotMapperTest {
         assertNull(settings.sipEngineChoiceRaw)
         assertFalse(settings.fsiExplainerDismissed)
         assertFalse(settings.debugEventStreamEnabled)
+        assertEquals(ContactsRecentsDisplaySettings(), settings.contactsRecentsDisplay)
+        assertEquals(GroupRepeatCalls.ON, settings.contactsRecentsDisplay.groupRepeatCalls)
+    }
+
+    @Test
+    fun contactsRecentsDisplay_absentAndUnknownValuesUseDefaults() {
+        val defaults = ContactsRecentsDisplaySettings()
+        assertEquals(defaults, SettingsSnapshotMapper.map(emptyMap()).contactsRecentsDisplay)
+        assertEquals(
+            GroupRepeatCalls.ON,
+            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS to "FUTURE_VALUE"))
+                .contactsRecentsDisplay.groupRepeatCalls
+        )
+    }
+
+    @Test
+    fun contactsRecentsDisplay_decodesAllKeysAndStoredOff() {
+        val decoded = SettingsSnapshotMapper.map(
+            mapOf(
+                SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_CONTACT_LIST to ContactListStyle.NUMBER.name,
+                SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_SORT_BY to ContactSortBy.LAST_NAME.name,
+                SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_NAME_FORMAT to ContactNameFormat.LAST_NAME_FIRST.name,
+                SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS to GroupRepeatCalls.OFF.name
+            )
+        ).contactsRecentsDisplay
+
+        assertEquals(ContactListStyle.NUMBER, decoded.contactListStyle)
+        assertEquals(ContactSortBy.LAST_NAME, decoded.sortContactsBy)
+        assertEquals(ContactNameFormat.LAST_NAME_FIRST, decoded.nameFormat)
+        assertEquals(GroupRepeatCalls.OFF, decoded.groupRepeatCalls)
     }
 
     @Test

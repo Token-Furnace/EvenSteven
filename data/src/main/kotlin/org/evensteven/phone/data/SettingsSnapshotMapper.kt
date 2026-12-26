@@ -2,6 +2,11 @@ package org.evensteven.phone.data
 
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.ContactListStyle
+import org.evensteven.phone.model.ContactSortBy
+import org.evensteven.phone.model.ContactNameFormat
+import org.evensteven.phone.model.ContactsRecentsDisplaySettings
+import org.evensteven.phone.model.GroupRepeatCalls
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -88,7 +93,13 @@ object SettingsSnapshotMapper {
         fsiExplainerDismissed = values.boolean(KEY_FSI_EXPLAINER_DISMISSED, false),
         transcriptTapEnabled = values.boolean(KEY_TRANSCRIPT_TAP, false),
         pushWakeChoice = pushWakeChoice,
-        debugEventStreamEnabled = values.boolean(KEY_DEBUG_EVENT_STREAM, false)
+        debugEventStreamEnabled = values.boolean(KEY_DEBUG_EVENT_STREAM, false),
+        contactsRecentsDisplay = ContactsRecentsDisplaySettings(
+            contactListStyle = values.enum(KEY_CONTACTS_RECENTS_CONTACT_LIST, ContactListStyle.PERSON),
+            sortContactsBy = values.enum(KEY_CONTACTS_RECENTS_SORT_BY, ContactSortBy.FIRST_NAME),
+            nameFormat = values.enum(KEY_CONTACTS_RECENTS_NAME_FORMAT, ContactNameFormat.FIRST_NAME_FIRST),
+            groupRepeatCalls = values.enum(KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS, GroupRepeatCalls.ON)
+        )
         )
     }
 
@@ -168,4 +179,8 @@ object SettingsSnapshotMapper {
     const val KEY_FSI_EXPLAINER_DISMISSED = "fsi_explainer_dismissed"
     const val KEY_TRANSCRIPT_TAP = "transcript_tap_enabled"
     const val KEY_DEBUG_EVENT_STREAM = "debug_event_stream_enabled"
+    const val KEY_CONTACTS_RECENTS_CONTACT_LIST = "contacts_recents_contact_list"
+    const val KEY_CONTACTS_RECENTS_SORT_BY = "contacts_recents_sort_by"
+    const val KEY_CONTACTS_RECENTS_NAME_FORMAT = "contacts_recents_name_format"
+    const val KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS = "contacts_recents_group_repeat_calls"
 }

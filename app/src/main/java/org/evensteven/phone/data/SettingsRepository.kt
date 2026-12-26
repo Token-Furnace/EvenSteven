@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.ContactsRecentsDisplaySettings
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
@@ -208,6 +209,16 @@ class SettingsRepository(
     fun setListTapBehavior(behavior: ListTapBehavior) {
         prefs.edit().putString(KEY_LIST_TAP_BEHAVIOR, SettingsValueEncoder.encodeListTapBehavior(behavior)).apply()
         _settings.value = _settings.value.copy(listTapBehavior = behavior)
+    }
+
+    fun setContactsRecentsDisplay(display: ContactsRecentsDisplaySettings) {
+        prefs.edit()
+            .putString(KEY_CONTACTS_RECENTS_CONTACT_LIST, SettingsValueEncoder.encodeContactListStyle(display.contactListStyle))
+            .putString(KEY_CONTACTS_RECENTS_SORT_BY, SettingsValueEncoder.encodeContactSortBy(display.sortContactsBy))
+            .putString(KEY_CONTACTS_RECENTS_NAME_FORMAT, SettingsValueEncoder.encodeContactNameFormat(display.nameFormat))
+            .putString(KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS, SettingsValueEncoder.encodeGroupRepeatCalls(display.groupRepeatCalls))
+            .apply()
+        _settings.value = _settings.value.copy(contactsRecentsDisplay = display)
     }
 
     fun setDialpadCallButtonMode(mode: DialpadCallButtonMode) {
@@ -738,6 +749,10 @@ class SettingsRepository(
         private const val KEY_SMS_SAVED_SENDERS_ONLY = SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY
         private const val KEY_FSI_EXPLAINER_DISMISSED = SettingsSnapshotMapper.KEY_FSI_EXPLAINER_DISMISSED
         private const val KEY_DEBUG_EVENT_STREAM = SettingsSnapshotMapper.KEY_DEBUG_EVENT_STREAM
+        private const val KEY_CONTACTS_RECENTS_CONTACT_LIST = SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_CONTACT_LIST
+        private const val KEY_CONTACTS_RECENTS_SORT_BY = SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_SORT_BY
+        private const val KEY_CONTACTS_RECENTS_NAME_FORMAT = SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_NAME_FORMAT
+        private const val KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS = SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS
         private const val KEY_SIP_ENGINE_CHOICE = SettingsSnapshotMapper.KEY_SIP_ENGINE_CHOICE
         private const val KEY_PUSH_UP_TOKEN = "push_up_token"
         private const val KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING = "embedded_ts_restored_signin_pending"
