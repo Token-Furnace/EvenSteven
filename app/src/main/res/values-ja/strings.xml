@@ -304,6 +304,9 @@
     <string name="messages_empty_subtitle">任意のSIP URIまたは内線番号にSIP MESSAGEを送信できます</string>
     <string name="messages_no_sip_hint">SIPメッセージを送受信するには設定でSIPアカウントを有効にして登録してください</string>
     <string name="messages_new">新規SIPメッセージ</string>
+    <string name="messages_all_caught_up">すべて既読</string>
+    <string name="messages_state_new">新規</string>
+    <string name="messages_state_unread">未読</string>
     <string name="messages_from_account">送信元のSIPアカウント</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>
