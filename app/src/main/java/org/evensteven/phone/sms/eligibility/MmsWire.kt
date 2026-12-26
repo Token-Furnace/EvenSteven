@@ -140,7 +140,7 @@ internal object MmsWire {
     }
     private fun charset(c: Int): Charset = when (c) { 4 -> Charsets.ISO_8859_1; 1000 -> Charsets.UTF_16BE; 1015 -> Charsets.UTF_16; else -> Charsets.UTF_8 }
 
-    private class Head { var tid: String? = null; var messageId: String? = null; var loc: String? = null; var from: String? = null; var retrieveStatus: Int? = null; val to = mutableListOf<String>(); val cc = mutableListOf<String>() }
+    private class Head { var tid: String? = null; var messageId: String? = null; var loc: String? = null; var from: String? = null; var retrieveStatus: Int? = null; var responseStatus: Int? = null; val to = mutableListOf<String>(); val cc = mutableListOf<String>() }
     private fun head(i: In, type: Int): Head {
         val h = Head(); if (i.byte() != 0x8C) throw Bad(0, 0x8C); i.byte().let { if (it != type) throw Bad(1, it) }
         while (i.more()) {
@@ -152,6 +152,7 @@ internal object MmsWire {
                 0x98 -> h.tid = i.text(); 0x8B -> h.messageId = i.text(); 0x83 -> h.loc = i.text()
                 0x89 -> h.from = i.from(); 0x97 -> h.to += i.address(); 0x82 -> h.cc += i.address()
                 0x99 -> h.retrieveStatus = i.byte() // X-Mms-Retrieve-Status (octet)
+                0x92 -> h.responseStatus = i.byte() // X-Mms-Response-Status (OK=0x80); fallback when 0x99 is absent
                 else -> i.skip()
             } } catch (e: Bad) { throw Bad(at, f) }
         }
@@ -160,10 +161,12 @@ internal object MmsWire {
     fun notice(d: ByteArray): Notice { val h = head(In(d), 0x82); return Notice(h.tid ?: throw Bad(0, 0x98), h.loc ?: throw Bad(0, 0x83), h.from) }
     fun received(d: ByteArray): Received {
         val i = In(d); val h = head(i, 0x84)
+        // Compute effective status: 0x99 wins, else 0x92, else null.
         // A carrier error response (X-Mms-Retrieve-Status != Ok) may omit a valid body.
         // Parse status-bearing header first; skip body parsing when it is a failure.
-        if (isRetrieveFailure(h.retrieveStatus)) {
-            return Received(h.tid, h.from, h.to, h.cc, emptyList(), h.messageId?.takeIf(String::isNotBlank), h.retrieveStatus)
+        val effectiveStatus = if (h.retrieveStatus != null) h.retrieveStatus else if (h.responseStatus != null) h.responseStatus else null
+        if (isRetrieveFailure(effectiveStatus)) {
+            return Received(h.tid, h.from, h.to, h.cc, emptyList(), h.messageId?.takeIf(String::isNotBlank), effectiveStatus)
         }
         if (i.peek() < 32) i.take(i.length()) else i.media()
         val n = i.uintvar(); if (n > 60) throw Bad(i.p, n)
@@ -177,7 +180,7 @@ internal object MmsWire {
             val data = i.take(dl)
             Part(type, name, if (type == "text/plain") String(data, charset(cs)) else null, data)
         }
-        return Received(h.tid, h.from, h.to, h.cc, parts, h.messageId?.takeIf(String::isNotBlank), h.retrieveStatus)
+        return Received(h.tid, h.from, h.to, h.cc, parts, h.messageId?.takeIf(String::isNotBlank), effectiveStatus)
     }
 
     /**

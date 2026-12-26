@@ -81,4 +81,36 @@ class MmsDownloadFailureTest {
         // waiting row is never deleted on this path
         assertTrue(deleteWaiting > store)
     }
+
+    @Test
+    fun transientBranchLeavesCtLUntouched() {
+        // The transient segment (notifyDownloadFailed with permanent = false)
+        // does not clear ct_l; markDownload puts only RESPONSE_STATUS, not ct_l.
+        val transientSegment = notify // notify = substringAfter("private fun notifyDownloadFailed(").substringBefore("private fun retryKnown(")
+        assertTrue("transient branch has no putNull on ct_l", !transientSegment.contains("putNull(\"ct_l\")"))
+        // Permanent segment does put RESPONSE_STATUS but also does not touch ct_l
+        val permanentSegment = live.substringAfter("private fun notifyDownloadFailed(c, row, sub, permanent: Boolean = false) {").substringBefore("if (row in quiet) return")
+        assertTrue("permanent branch has no putNull on ct_l", !permanentSegment.contains("putNull(\"ct_l\")"))
+    }
+
+    @Test
+    fun permanentBranchKeepsCtLandHasAck() {
+        // Permanent branch in MMS_FETCHED keep ct_l (no putNull) and acks
+        val permanentBody = live.substringAfter("\"org.evensteven.phone.MMS_FETCHED\" -> {").substringBefore("if (stored < 0) { log(\"FETCH category=store_failed\")")
+        // ACKED sendMultimediaMessage present in permanent segment
+        assertTrue("permanent segment acks via sendMultimediaMessage with ACKED pending", permanentBody.contains("sendMultimediaMessage") && permanentBody.contains("\"ACKED\""))
+        // ct_l is kept (no putNull) in the markDownload path for permanent failures
+        assertTrue("permanent markDownload has no putNull on ct_l", !live.contains("putNull(\"ct_l\")"))
+    }
+
+    @Test
+    fun rePushDedupeClausePresent() {
+        // The re-push dedupe clause extended with OR branch for permanently-unavailable rows.
+        // The source stores the OR-branch clause: m_type=130 AND (ct_l=? OR (m_type=130 AND RESPONSE_STATUS=-2)),
+        // where -2 = MmsRules.DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP.
+        // Verify the OR branch is present in the full source (pin matches source file bytes).
+        val clause = "m_type=130 AND RESPONSE_STATUS=\${MmsRules.DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP}"
+        assertTrue("re-push dedupe clause contains OR branch for permanent unavailable",
+            live.contains(clause))
+    }
 }

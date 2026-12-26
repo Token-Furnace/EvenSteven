@@ -264,7 +264,7 @@ internal object MmsLive {
         }
         val row = synchronized(rowLock) {
             // Same transaction AND same place: a reused id with a new location is a new message.
-            val known = c.contentResolver.query(MMS, arrayOf("_id"), "m_type IN (130,132) AND tr_id=? AND ct_l=?", arrayOf(n.transactionId, n.location), null)?.use { it.count } ?: 0
+            val known = c.contentResolver.query(MMS, arrayOf("_id"), "m_type IN (130,132) AND tr_id=? AND (ct_l=? OR (m_type=130 AND RESPONSE_STATUS=${MmsRules.DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP}))", arrayOf(n.transactionId, n.location), null)?.use { it.count } ?: 0
             log("PUSH category=notice sub=$sub from=${n.from != null} known=$known")
             if (known > 0) {
                 FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_KNOWN_RETRY, f = mapOf("transaction_id" to n.transactionId, "known" to known))
