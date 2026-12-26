@@ -21,6 +21,7 @@ import org.evensteven.counterjoin.CounterJoinSplitSeamAdapter
 import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.sip.MediaRelayGuard
+import org.evensteven.phone.sip.SignalingProxySpec
 import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineFactoryContext
@@ -51,6 +52,8 @@ import org.evensteven.phone.messaging.SipTextKept
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
+import org.evensteven.phone.network.TurnLoginSource
+import org.evensteven.phone.network.turnLoginService
 import org.evensteven.phone.push.AppPushWakeCallbacks
 import org.evensteven.phone.push.AndroidPushDistributorProvider
 import org.evensteven.phone.push.ManagerPushUiDelegate
@@ -334,22 +337,47 @@ class EvenStevenApp : Application() {
         if (!MediaRelayGuard.requiredRelay(account.mediaRelayPolicy)) return null
         val turn = (MediaRelayGuard.resolveTurn(account) as? MediaRelayGuard.TurnResult.Spec)?.turn
             ?: return null
-        return embeddedTailscaleManager.ensureSocksTurnSipRelay(
-            proxyHost = proxy.hostBare,
-            proxyPort = proxy.port,
-            proxyUser = proxy.username,
-            proxyPass = account.signalingProxyPassword,
-            proxyTls = proxy.tls,
-            remoteHost = route.routeHostBare,
-            remotePort = route.routePort ?: account.transport.defaultPort,
-            turnHost = turn.hostBare,
-            turnPort = turn.port,
-            turnUser = turn.username,
-            turnPass = account.turnRelayPassword,
-            turnRealm = turn.realm,
-            turnTransport = turn.transport.name,
-        )
+        if (account.turnLoginService == null) {
+            return ensureSocksTurnRelay(account, route, proxy, turn, turn.username, account.turnRelayPassword)
+        }
+        // Without a login yet the line still registers; audio waits for the login, which the
+        // bridge takes over in place (#598). The device token never goes to the TURN server.
+        val login = turnLogins.current(account)
+        val port = ensureSocksTurnRelay(account, route, proxy, turn, login?.username.orEmpty(), login?.credential.orEmpty())
+        val newer = turnLogins.current(account)
+        if (newer == null || newer == login) return port
+        return ensureSocksTurnRelay(account, route, proxy, turn, newer.username, newer.credential)
     }
+
+    private fun ensureSocksTurnRelay(
+        account: SipAccount,
+        route: SignalingRoute.Spec,
+        proxy: SignalingProxySpec,
+        turn: MediaRelayGuard.TurnRelaySpec,
+        turnUser: String,
+        turnPass: String,
+    ): Int? = embeddedTailscaleManager.ensureSocksTurnSipRelay(
+        proxyHost = proxy.hostBare,
+        proxyPort = proxy.port,
+        proxyUser = proxy.username,
+        proxyPass = account.signalingProxyPassword,
+        proxyTls = proxy.tls,
+        remoteHost = route.routeHostBare,
+        remotePort = route.routePort ?: account.transport.defaultPort,
+        turnHost = turn.hostBare,
+        turnPort = turn.port,
+        turnUser = turnUser,
+        turnPass = turnPass,
+        turnRealm = turn.realm,
+        turnTransport = turn.transport.name,
+    )
+
+    /** Issue #53: logins from a line's login service; a new one goes to the relays of its lines. */
+    private val turnLogins = TurnLoginSource(onNewLogin = { service ->
+        sipAccountRepository.getAccounts()
+            .filter { it.enabled && it.turnLoginService == service }
+            .forEach { socksTurnPluginRelayPort(it) }
+    })
 
     /**
      * Issue #491: relay auth token for LinphoneEngine's Contact params.
@@ -604,6 +632,8 @@ class EvenStevenApp : Application() {
             glyphManager = glyphManager,
             voipMessageRepository = voipMessageRepository,
             providerMessages = providerMessages,
+            // A line re-registers every few minutes, also in Doze: the moment to renew its TURN login.
+            onLineRegistered = { id -> sipAccountRepository.getAccount(id)?.let(turnLogins::current) },
             /**
              * SIP engine factory map (issues #47/#44, #25): discovered from
              * SipEngineFactoryProvider service registrations instead of

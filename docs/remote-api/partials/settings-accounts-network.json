@@ -2395,6 +2395,7 @@
       "label": {
         "text": null,
         "stringResource": "R.string.turn_relay_username_hint",
+        "helperText": "R.string.turn_login_service_help",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },

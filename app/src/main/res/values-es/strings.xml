@@ -778,6 +778,7 @@
     <string name="turn_relay_section_title">TURN relay</string>
     <string name="turn_relay_host_hint">TURN server host</string>
     <string name="turn_relay_username_hint">TURN username (optional)</string>
+    <string name="turn_login_service_help">An https:// address here is a login service: the app gets fresh TURN logins from it. Enter this phone\'s device token as the password.</string>
     <string name="turn_relay_password_hint">TURN password</string>
     <string name="turn_relay_password_show">Show TURN password</string>
     <string name="turn_relay_password_hide">Hide TURN password</string>

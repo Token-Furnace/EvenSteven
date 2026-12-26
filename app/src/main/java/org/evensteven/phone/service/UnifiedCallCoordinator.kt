@@ -289,6 +289,7 @@ class UnifiedCallCoordinator(
     private val counterJoinSplitSeam: CounterJoinSplitSeam? = null,
     /** #834 NPU gate: live captions only on phones with a supported NPU. */
     private val captionsSupported: () -> Boolean = LiveCaptionsSupport::supported,
+    private val onLineRegistered: (accountId: String) -> Unit = {},
 ) : VoipEngineListener {
 
     private val engineFactoryRegistry = SipEngineFactoryRegistry(sipEngineFactories)
@@ -4744,6 +4745,7 @@ class UnifiedCallCoordinator(
         val previousAnswered = previousStatus?.answered == true
         _accountStatuses.value = _accountStatuses.value + (status.accountId to status)
         SipForegroundService.updateStatusNotification(appContext)
+        if (status.state == RegistrationState.REGISTERED) onLineRegistered(status.accountId)
         // #1227: only a transition INTO REGISTERED proves a fresh connection;
         // a refresh also reports REGISTERED and must not flush the debt early.
         // (The #755 branch's onRegistrationAnswered is the sharper signal once
