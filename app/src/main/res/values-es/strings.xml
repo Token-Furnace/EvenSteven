@@ -1068,4 +1068,5 @@
     <string name="notif_android_code">Código de Android %1$d</string>
     <string name="held_error_name">Android no dio ningún motivo.</string>
     <string name="notif_more_info">Más información</string>
+    <string name="messages_mms_picture_too_large">La imagen es demasiado grande para la tarjeta SIM; no se envió nada.</string>
 </resources>

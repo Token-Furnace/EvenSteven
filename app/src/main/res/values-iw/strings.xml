@@ -1086,4 +1086,5 @@
     <string name="notif_android_code">קוד Android %1$d</string>
     <string name="held_error_name">Android לא נתן סיבה</string>
     <string name="notif_more_info">מידע נוסף</string>
+    <string name="messages_mms_picture_too_large">התמונה גדולה מדי עבור כרטיס ה-SIM; שום דבר לא נשלח.</string>
 </resources>

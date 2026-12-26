@@ -1089,4 +1089,5 @@
     <string name="notif_android_code">Android kodas %1$d</string>
     <string name="held_error_name">Android nenurodė priežasties.</string>
     <string name="notif_more_info">Daugiau informacijos</string>
+    <string name="messages_mms_picture_too_large">Paveikslėlis per didelis SIM kortelei; nieko neišsiųsta.</string>
 </resources>

@@ -1077,4 +1077,5 @@
     <string name="notif_android_code">Android kods %1$d</string>
     <string name="held_error_name">Android nesniedza iemeslu.</string>
     <string name="notif_more_info">Vairāk informācijas</string>
+    <string name="messages_mms_picture_too_large">Attēls ir pārāk liels SIM kartei; nekas netika nosūtīts.</string>
 </resources>

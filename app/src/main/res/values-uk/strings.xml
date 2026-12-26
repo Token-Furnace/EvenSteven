@@ -1089,4 +1089,5 @@
     <string name="notif_android_code">Код Android %1$d</string>
     <string name="held_error_name">Android не вказав причини</string>
     <string name="notif_more_info">Докладніше</string>
+    <string name="messages_mms_picture_too_large">Зображення завелике для SIM-картки; нічого не надіслано.</string>
 </resources>

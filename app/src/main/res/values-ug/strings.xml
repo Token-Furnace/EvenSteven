@@ -1065,4 +1065,5 @@
     <string name="notif_android_code">Android كودى %1$d</string>
     <string name="held_error_name">Android سەۋەب كۆرسەتمىدى</string>
     <string name="notif_more_info">تېخىمۇ كۆپ ئۇچۇر</string>
+    <string name="messages_mms_picture_too_large">رەسىم SIM كارتىسى ئۈچۈن بەك چوڭ؛ ھېچنېمە ئەۋەتىلمىدى.</string>
 </resources>

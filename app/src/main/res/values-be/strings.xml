@@ -1089,4 +1089,5 @@
     <string name="notif_android_code">Код Android %1$d</string>
     <string name="held_error_name">Android не назваў прычыны.</string>
     <string name="notif_more_info">Падрабязней</string>
+    <string name="messages_mms_picture_too_large">Выява занадта вялікая для SIM-карты; нічога не адпраўлена.</string>
 </resources>

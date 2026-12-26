@@ -1065,4 +1065,5 @@
     <string name="notif_android_code">Android-koodi %1$d</string>
     <string name="held_error_name">Android ei antanut syytä.</string>
     <string name="notif_more_info">Lisätietoja</string>
+    <string name="messages_mms_picture_too_large">Kuva on liian suuri SIM-kortille; mitään ei lähetetty.</string>
 </resources>
