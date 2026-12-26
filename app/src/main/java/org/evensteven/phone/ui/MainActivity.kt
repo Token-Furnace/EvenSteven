@@ -2526,6 +2526,12 @@ internal fun callFailureDetails(context: Context, facts: FailedCallFacts, endedA
  * shape and falls through to the no-reason main line above.
  */
 internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.Words): FailureVerdict {
+    val localIoError = chain.telecomDescription?.contains("io error", ignoreCase = true) == true ||
+        chain.telecomDescription?.contains("i/o error", ignoreCase = true) == true ||
+        chain.telecomReason?.contains("io error", ignoreCase = true) == true ||
+        chain.telecomReason?.contains("i/o error", ignoreCase = true) == true
+    val farSideRangNoAnswer = !chain.isIncoming && chain.neverConnected &&
+        chain.waitDurationMs >= 120_000L && chain.lastProvisionalCodes?.contains(180) == true
     // Q.850 cause only for a Q.850-protocol Reason (or the legacy shape
     // where the protocol was not recorded); a SIP-protocol cause is a SIP
     // status code and is never relabelled Q.850.
@@ -2556,7 +2562,7 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
         // Android's (Shri, 24 December 2026).
         networkText ?: androidText
     }
-    val (main, codeLine) = CallFailureDisplay.lines(
+    val (ordinaryMain, ordinaryCodeLine) = CallFailureDisplay.lines(
         reported = phrase,
         code = reportedCodeLine,
         sipStatus = chain.sipStatus,
@@ -2566,6 +2572,16 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
         q850Causes = listOfNotNull(q850Cause, chain.preciseCause?.takeIf { !chain.preciseCauseDefaulted }),
         words = words,
     )
+    val main = when {
+        localIoError -> "Call not connected. This phone lost its network connection."
+        farSideRangNoAnswer -> "No answer"
+        else -> ordinaryMain
+    }
+    val codeLine = when {
+        localIoError -> chain.sipStatus?.let { "SIP $it" }
+        farSideRangNoAnswer -> chain.sipStatus?.takeIf { it == 480 }?.let { "SIP $it" }
+        else -> ordinaryCodeLine
+    }
     val retryAdvice = when (chain.retryAdvice) {
         "retry-now" -> RetryAdvice.retryNow
         "retry-later" -> RetryAdvice.retryLater
@@ -2589,13 +2605,14 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
     }
     return FailureVerdict(
         plainMessage = main,
-        exactCode = codeLine ?: reportedCodeLine,
+        exactCode = codeLine ?: if (farSideRangNoAnswer || localIoError) "" else reportedCodeLine,
         retryAdvice = retryAdvice,
         blame = blame,
         rawChainEcho = rawEcho,
         networkSaid = networkText.takeIf { chain.sipStatus == null },
-        serverSaid = phrase.takeIf { chain.sipStatus != null },
-        androidSaid = androidText.takeIf { chain.sipStatus == null },
+        serverSaid = phrase.takeIf { chain.sipStatus != null && !localIoError },
+        androidSaid = androidText.takeIf { chain.sipStatus == null && !localIoError },
+        details = if (localIoError) listOf("Reported by the app: I/O error") else emptyList(),
     )
 }
 
