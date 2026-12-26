@@ -195,16 +195,21 @@ class SimRepository(context: Context) {
      * missing legacy values are left stored intact and yield no name.
      *
      * First-load seeding: when no custom name exists yet, the carrier name
-     * from the subscription is stored as this SIM's name. A blank/unavailable
-     * carrier name yields no stored name, so [SimLineDescriptor.effectiveLabel]
+     * from the subscription is stored as this SIM's name and persisted by
+     * slot too (slot-seed persistence), so the slot's first label survives
+     * SIM identity changes in that slot. A blank/unavailable carrier name
+     * yields no stored name, so [SimLineDescriptor.effectiveLabel]
      * falls back to the localized "SIM N" slot label.
      *
      * Slot inheritance: when a SIM is replaced in the same slot (different
-     * handleId, same slotIndex), the new SIM inherits the previous SIM's
-     * user-set name. Carrier-name seeds are NOT inherited - only names the
-     * user explicitly set. This implements "no inheritance by replacement"
-     * for carrier seeding while keeping per-SIM user names across slot moves
-     * and replacement.
+     * handleId, same slotIndex), the new SIM inherits the slot's persisted
+     * label for same-slot display continuity: the first-setup carrier seed
+     * (persisted by slot at first load) or the user's manual edit - never
+     * the new carrier. A deliberate clear (slotClearedKey) or an unseeded
+     * slot (blank first carrier) inherits nothing, so the replacement falls
+     * back to the localized "SIM N" slot label. Per-SIM user names keep
+     * following their identity across slot moves and replacement (the old
+     * SIM's stored label is untouched by a replacement).
      *
      * The seed happens once per SIM identity and is never auto-updated
      * afterwards (no renaming on replacement, roaming, refresh, restart, or
@@ -228,9 +233,13 @@ class SimRepository(context: Context) {
         // 2. Already seeded on first load - never auto-rename afterwards
         if (isSeeded(id)) return ""
 
-        // 3. Slot inheritance: if same slot had previous SIM with user name,
-        //    inherit it instead of seeding with carrier name. Carrier-name
-        //    seeds are never inherited (userSetKey is false for seeded names).
+        // 3. Slot inheritance: same-slot display continuity - a replacement SIM
+        //    in the same slot inherits the slot's persisted label instead of
+        //    seeding with the new carrier: the first-setup carrier seed
+        //    (persisted by slot at first load) or the user's manual edit.
+        //    Lead residual: Bell seeded on slot 1 then swap to Rogers must
+        //    still show Bell. Deliberate clears (slotClearedKey) inherit
+        //    nothing, so the replacement falls back to "SIM N".
         if (prefs.getBoolean(slotClearedKey(slotIndex), false)) return ""
         val inherited = getInheritedSlotName(slotIndex)
         if (inherited.isNotBlank()) {
@@ -267,7 +276,13 @@ class SimRepository(context: Context) {
         prefs.edit().putBoolean(slotInitializedKey(slotIndex), true).apply()
         val seed = carrierName.trim()
         if (seed.isNotBlank()) {
-            prefs.edit().putString(customNameKey(id), seed).apply()
+            val edit = prefs.edit().putString(customNameKey(id), seed)
+            // Persist the slot's first label BY SLOT too (SIM-NAME26 persistence):
+            // the first-setup carrier seed survives SIM identity changes in this
+            // slot, so a replacement in the same slot keeps displaying it (lead
+            // residual: Bell seeded on slot 1 then swap to Rogers still shows Bell).
+            if (slotIndex >= 0) edit.putString(slotNameKey(slotIndex), seed)
+            edit.apply()
             return seed
         }
         return ""

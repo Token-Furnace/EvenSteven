@@ -40,6 +40,22 @@ class SimSubtitleTest {
     }
 
     @Test
+    fun replacedSeededCarrierShowsSystemCarrierAndSlot() {
+        // Bell seeded on slot 1, SIM replaced by Rogers: title stays Bell
+        // (effectiveLabel), Settings card secondary exactly "Rogers • SIM 1"
+        // (bullet U+2022, phoneNumber empty, slotIndex 0) - ES120-1440 E2.
+        assertEquals(
+            "Rogers • SIM 1",
+            simSubtitle(
+                effectiveLabel = "Bell",
+                systemLabel = "Rogers",
+                phoneNumber = "",
+                slotIndex = 0
+            )
+        )
+    }
+
+    @Test
     fun phoneNumberIncludedWithCarrier() {
         assertEquals(
             "Rogers • +1 555 0100 • SIM 1",
