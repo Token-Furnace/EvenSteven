@@ -28,6 +28,7 @@ MANIFEST_TOKEN_TO_CONSTANT = {
     "dataSync": "FOREGROUND_SERVICE_TYPE_DATA_SYNC",
     "camera": "FOREGROUND_SERVICE_TYPE_CAMERA",
     "microphone": "FOREGROUND_SERVICE_TYPE_MICROPHONE",
+    "specialUse": "FOREGROUND_SERVICE_TYPE_SPECIAL_USE",
     "location": "FOREGROUND_SERVICE_TYPE_LOCATION",
     "connectedDevice": "FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE",
     "mediaPlayback": "FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK",
@@ -83,27 +84,27 @@ class FgsTypeDocs(unittest.TestCase):
     def test_zero_type_sites_point_at_the_checker_allowlist(self):
         self.assertIn("ZERO_TYPE_ALLOWLIST", self.doc)
         self.assertIn("check_foreground_service_types.py", self.doc)
-        # The microphone type is documented as intentionally unused.
+        # The microphone type is documented: calls only, with RECORD_AUDIO.
         self.assertIn("FOREGROUND_SERVICE_TYPE_MICROPHONE", self.doc)
 
     def test_no_failure_driven_silent_type_switching(self):
         # Issue #2: no failure-driven mask switching anywhere — the pure
-        # policy decides every mask upfront. dataSync is the upfront
-        # REGISTRATION_IDLE mask (boot-originated start, coldboot fix);
+        # policy decides every mask upfront. specialUse is the idle
+        # mask (no boot restriction or time limit on Android 15+);
         # it must never appear in the service (no retry-with-different-type
-        # path) and only in the policy's idle branch.
-        self.assertNotIn("FOREGROUND_SERVICE_TYPE_DATA_SYNC", self.kt)
+        # path) and only in the policy's idle branches.
+        self.assertNotIn("FOREGROUND_SERVICE_TYPE_SPECIAL_USE", self.kt)
         for source in (self.kt, self.policy_kt):
-            self.assertNotIn("retrying with dataSync", source)
+            self.assertNotIn("retrying with specialUse", source)
             self.assertNotIn("retrying phoneCall-only", source)
         self.assertRegex(
             self.policy_kt,
-            r"REGISTRATION_IDLE ->\s*ServiceInfo\.FOREGROUND_SERVICE_TYPE_DATA_SYNC",
+            r"REGISTRATION_IDLE ->\s*ServiceInfo\.FOREGROUND_SERVICE_TYPE_SPECIAL_USE",
         )
-        for state in ("ACTIVE_AUDIO", "ACTIVE_VIDEO", "TEARDOWN_RESTORE"):
+        for state in ("ACTIVE_AUDIO", "ACTIVE_VIDEO"):
             self.assertNotRegex(
                 self.policy_kt,
-                state + r" ->[^}]*FOREGROUND_SERVICE_TYPE_DATA_SYNC",
+                state + r" ->[^}]*FOREGROUND_SERVICE_TYPE_SPECIAL_USE",
             )
         self.assertIn("FgsTypePolicy.stateMask", self.kt)
         self.assertIn("fgs_start_failed state=", self.kt)
@@ -112,7 +113,14 @@ class FgsTypeDocs(unittest.TestCase):
         self.assertIn("activeFgsType", self.kt)
         self.assertIn("lastFgsFailure", self.kt)
         self.assertNotIn("FOREGROUND_SERVICE_TYPE_MICROPHONE", self.kt)
-        self.assertNotIn("FOREGROUND_SERVICE_TYPE_MICROPHONE", self.policy_kt)
+        # The policy adds the microphone type to active calls only.
+        for state in ("REGISTRATION_IDLE", "TEARDOWN_RESTORE"):
+            self.assertRegex(
+                self.policy_kt,
+                state + r" ->\s*ServiceInfo\.FOREGROUND_SERVICE_TYPE_SPECIAL_USE\n",
+            )
+        self.assertIn("microphone_type_refused", self.kt)
+        self.assertIn("microphone_type_refused", self.doc)
 
     def test_start_returns_boolean_and_callers_log_denied(self):
         self.assertIn("fun start(context: Context): Boolean", self.kt)

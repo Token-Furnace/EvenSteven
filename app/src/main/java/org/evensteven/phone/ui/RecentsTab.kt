@@ -37,8 +37,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
@@ -55,11 +58,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.model.callDirectionLabelRes
+import org.evensteven.phone.model.screenedRowText
+import androidx.compose.ui.platform.LocalContext
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -69,6 +76,7 @@ internal fun RecentsTab(
     logs: List<UnifiedCallRecord>,
     hasVisibleSipLogs: Boolean,
     listState: LazyListState,
+    previousNewestKey: MutableState<String?>,
     filter: RecentsFilter,
     selectedKeys: Set<String>,
     multiLine: Boolean,
@@ -78,7 +86,9 @@ internal fun RecentsTab(
     onClearSelection: () -> Unit,
     onDeleteSelected: () -> Unit,
     onOpenCard: (UnifiedCallRecord) -> Unit,
-    onClearSip: () -> Unit
+    onClearSip: () -> Unit,
+    truncated: Boolean,
+    truncatedCap: Int
 ) {
     val inSelectionMode = selectedKeys.isNotEmpty()
 
@@ -92,24 +102,8 @@ internal fun RecentsTab(
         }
     }
 
-    // Track previous newest key to detect when a new call is prepended (#837).
-    // Only scroll to top if the user is already at the very top (index 0, offset 0).
-    val previousNewestKey = remember { mutableStateOf<String?>(null) }
-    val newestKey = logs.firstOrNull()?.uniqueKey
-    LaunchedEffect(newestKey) {
-        if (newestKey != null && newestKey != previousNewestKey.value) {
-            val shouldScroll = recentsShouldScrollToTop(
-                previousNewestKey = previousNewestKey.value,
-                newestKey = newestKey,
-                firstVisibleItemIndex = listState.firstVisibleItemIndex,
-                firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset
-            )
-            previousNewestKey.value = newestKey
-            if (shouldScroll) {
-                listState.animateScrollToItem(0)
-            }
-        }
-    }
+    // A new call stays visible for a user at the top (#837)
+    KeepNewestRowVisible(logs.firstOrNull()?.uniqueKey, listState, previousNewestKey)
 
     Column(Modifier.fillMaxSize()) {
         if (inSelectionMode) {
@@ -222,12 +216,21 @@ internal fun RecentsTab(
         }
 
         if (logs.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = stringResource(R.string.recents_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Column(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.recents_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                // #1296: the hint survives a filter that hides every row.
+                if (truncated) {
+                    RecentsTruncatedFooter(truncatedCap)
+                }
             }
         } else {
             LazyColumn(
@@ -249,8 +252,42 @@ internal fun RecentsTab(
                         onOpenCard = { onOpenCard(rec) }
                     )
                 }
+                // #1296: the list stopped at a history cap, so say that older
+                // calls exist instead of letting them vanish without a hint.
+                if (truncated) {
+                    item {
+                        RecentsTruncatedFooter(truncatedCap)
+                    }
+                }
             }
         }
+    }
+}
+
+/**
+ * #1296: the one row Recents adds when a history source hit its cap: older
+ * calls are still saved but not shown, and the cap is interpolated with the
+ * locale's own thousands grouping (precedent: spam_list_ranges).
+ */
+@Composable
+private fun RecentsTruncatedFooter(cap: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = stringResource(
+                R.string.recents_truncated_footer,
+                NumberFormat.getIntegerInstance().format(cap)
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -261,11 +298,47 @@ private fun RecentRowItem(
     isSelected: Boolean,
     inSelectionMode: Boolean,
     multiLine: Boolean,
+    compact: Boolean = false,
     nowMs: Long,
     onToggleSelect: () -> Unit,
     onOpenCard: () -> Unit
 ) {
     val view = LocalView.current
+    val dateFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    var showLabelDialog by remember(rec.uniqueKey) { mutableStateOf(false) }
+    val labelEligible = personalLabelEligible(rec)
+    val personalLabel = recentPersonalLabel(rec)
+    val sourceLabel = recentNameSourceLabel(rec.nameSource)
+    val sourceWord = sourceLabel?.let { stringResource(it.stringId) }
+    val numberAppend = remember(rec) { recentNumberToAppend(rec) }
+    val separator = stringResource(R.string.display_separator_bullet)
+    val durationText = if (rec.durationSec > 0) {
+        stringResource(R.string.duration_seconds_short, rec.durationSec)
+    } else {
+        null
+    }
+    // #833: reason segments per layout -- main reason line exactly as reported
+    // plus a small code line under it, derived verbatim-first from the captured
+    // failure cause chain; our own words when that reason is missing, vague or
+    // declined (CallFailureDisplay.lines). Default null keeps non-failed rows unchanged.
+    val failureWords = callFailureWords(LocalContext.current)
+    val failureLines = rec.failureFields?.let { CallFailureDisplay.lines(it, rec.transportType, failureWords) }
+    val reasonMain = failureLines?.main
+    val reasonCode = failureLines?.small
+    val subtitleText = remember(rec.lineLabel, rec.timestampMs, rec.durationSec, sourceWord, numberAppend, personalLabel, separator, durationText, reasonMain, reasonCode) {
+        buildRecentSubtitle(
+            lineLabel = rec.lineLabel,
+            timeText = dateFormat.format(Date(rec.timestampMs)),
+            durationSec = rec.durationSec,
+            sourceLabelWord = sourceWord,
+            numberAppend = numberAppend,
+            personalLabelWord = personalLabel,
+            separator = separator,
+            durationText = durationText,
+            reasonMain = reasonMain,
+            reasonCode = reasonCode
+        )
+    }
     val rowTitle = rec.remoteName.ifBlank { rec.remoteNumber }
     val bucket = recentsTimeBucket(rec.timestampMs, nowMs)
     val timeWord = when (bucket) {
@@ -278,7 +351,8 @@ private fun RecentRowItem(
     }
     val directionWord = stringResource(callDirectionLabelRes(rec.direction.labelKey))
     val resultWordRes = callOutcomeLabelRes(rec.outcome.labelKey)
-    val resultWord = resultWordRes?.let { stringResource(it) }
+    val blockReason = LocalContext.current.screenedRowText(rec)
+    val resultWord = blockReason ?: resultWordRes?.let { stringResource(it) }
     val talkBackDescription = remember(rowTitle, directionWord, resultWord, timeWord) {
         recentRowContentDescription(rowTitle, directionWord, resultWord, timeWord)
     }
@@ -318,20 +392,44 @@ private fun RecentRowItem(
                         textDirection = if (isNumericTitle) TextDirection.Ltr else TextDirection.Content
                     ),
                     fontWeight = FontWeight.Medium,
-                    color = if (rec.direction == CallDirection.MISSED) {
+                    color = if (rec.direction == CallDirection.MISSED || rec.direction == CallDirection.FAILED) {
                         MaterialTheme.colorScheme.error
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     },
-                    maxLines = 1,
+                    maxLines = if (compact) 2 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(2.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // #833 b-fix3 defect 4: Recents FAILED row shows the verbatim
+                    // reason (main line exactly as reported) plus the small code
+                    // line, same layout as the dialog; stays until the user acts
+                    // (rows persist; no auto-dismiss). Non-failed rows keep null.
+                    if (reasonMain != null) {
+                        Text(
+                            text = reasonMain,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    if (reasonCode != null) {
+                        Text(
+                            text = reasonCode,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
                     Text(
-                        text = timeWord,
+                        text = if (blockReason == null) timeWord else "$timeWord · $blockReason",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

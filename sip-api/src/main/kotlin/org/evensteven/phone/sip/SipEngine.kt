@@ -7,6 +7,7 @@ import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.VoipMessageStatus
 
 // Issue #532/#49, #750 Part B: the single AudioOnlyProviderPolicy classifier
@@ -38,6 +39,11 @@ data class IncomingAccountSnapshot(
      * video denied) instead of re-reading the possibly edited account.
      */
     val audioOnlyProvider: Boolean? = null,
+    /**
+     * Issue #750 Part B: per-account video permission at INVITE time.
+     * Fail-closed false when the engine supplies none.
+     */
+    val videoEnabled: Boolean = false,
 )
 
 /**
@@ -101,6 +107,10 @@ interface VoipEngineListener {
      * engine has already declined/will decline the call; this callback
      * makes the refusal visible (log + history) instead of silent. No
      * account was chosen and no default was substituted.
+     *
+     * Issue #50: also used, with [tier] =
+     * [EncryptionGuard.REJECTED_UNPROTECTED_OFFER], when the line requires
+     * encryption and the caller offered unencrypted media.
      */
     fun onIncomingRejected(
         callKey: String,
@@ -167,6 +177,12 @@ interface VoipEngineListener {
      * [callKey]. Same default no-op rule as [onSipCameraNotWorking].
      */
     fun onSipVideoDisplayError(callKey: String) = Unit
+
+    /**
+     * #834: [callKey] runs on audio only although video was wanted, or its
+     * video was just switched off; [failure] says why.
+     */
+    fun onSipVideoUnavailable(callKey: String, failure: VideoFailure) = Unit
     fun onSipMessageReceived(
         accountId: String,
         fromAddress: String,
@@ -228,6 +244,21 @@ interface SipEngine {
         withVideo: Boolean = false,
         onCreated: (String) -> Unit = {}
     ): String?
+    /**
+     * An emergency call goes through even where the line asks for encrypted or
+     * relayed media; the caller is then warned that the call is not encrypted.
+     * RFC 6881 section 3: an emergency call is not blocked by optional settings.
+     * Default implementation ignores [allowUnencrypted] and [allowPathSkip] flags
+     * (Baresip per-account requirements; known gap for default impl).
+     */
+    fun makeEmergencyCall(
+        accountId: String,
+        target: String,
+        withVideo: Boolean = false,
+        allowUnencrypted: Boolean = true,
+        allowPathSkip: Boolean = true,
+        onCreated: (String) -> Unit = {}
+    ): String? = makeCall(accountId, target, withVideo, onCreated)
     fun answer(key: String, withVideo: Boolean = false)
     fun setVideoWindows(remoteView: Any?, previewView: Any?)
     fun setVideoEnabled(key: String, enabled: Boolean)
@@ -286,6 +317,9 @@ interface SipEngine {
      */
     fun canHold(): Boolean = false
 
+    /** #834: false = this phone never does video (no hardware codec); grey the video buttons. */
+    fun canUseVideo(): Boolean = false
+
     /**
      * Issue #60 S2 recording staging, default-off and unconsumed by the UI
      * or coordinator in this change: the defaults fail closed. Implementations
@@ -330,6 +364,14 @@ interface SipEngine {
      */
     fun sendDtmf(key: String, digit: Char): Boolean
     fun setAudioRoute(key: String?, route: AudioRoute)
+
+    /**
+     * #831: first half of leaving Bluetooth. Moves only the call's player to
+     * [route] while the headset link is still up. Returns true when it did;
+     * the caller then waits [BluetoothAudioRoutePolicy.PLAYER_MOVE_WAIT_MS]
+     * before it releases the headset and calls [setAudioRoute].
+     */
+    fun movePlayerOffBluetooth(key: String, route: AudioRoute): Boolean = false
     fun availableRoutes(): Set<AudioRoute>
 
     /**
@@ -371,4 +413,10 @@ interface SipEngine {
      * Default no-op for engines/fakes without plugin-relayed calls.
      */
     fun terminateRelayCallsOnFailure(relayKey: String, reason: String) = Unit
+
+    /**
+     * Whether the engine may end a call by itself because no audio arrives.
+     * Applies to all its calls. Default no-op for engines without such a timer.
+     */
+    fun setHangUpOnSilence(enabled: Boolean) = Unit
 }

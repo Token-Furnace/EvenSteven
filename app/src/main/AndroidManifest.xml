@@ -13,6 +13,11 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Direct battery-exemption dialog (Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).
+         Google's declaration table for this permission accepts calling/UVoIP apps that cannot
+         use FCM: a third-party SIP registrar cannot receive pushes, so incoming calls must be
+         able to ring while the phone sleeps in Doze (registration refresh, RFC 3261 section 10). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -30,9 +35,28 @@
     <!-- Foreground Services (Android 14+) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- A call keeps the microphone while the app is off screen only with this service type (#1128). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- The Linphone AAR asks for this; no service here uses the type. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove" />
+
+    <!-- Carrier SIM texting (issue #38/#39/#41 activation slice): now part of
+         the normal app, one main variant. The permissions below are the
+         RoleManager-eligible surface: Android grants the SMS role only to an
+         app that declares them, and the SMS permissions are granted together
+         with the default-SMS role. Components below are enabled+exported with
+         permission guards so RoleManager deems the app eligible for ROLE_SMS;
+         delivery broadcasts only reach the default SMS holder, and every entry
+         point rechecks the role before any side effect (the role snapshot
+         producer reports not-held, and the offer/activity/provider paths
+         refuse when the role is not held). -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_MMS" />
+    <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" />
 
     <uses-feature
         android:name="android.hardware.microphone"
@@ -66,6 +90,7 @@
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:launchMode="singleTop"
             android:windowSoftInputMode="stateAlwaysHidden|adjustResize">
             <intent-filter>
@@ -108,10 +133,12 @@
             </intent-filter>
         </activity>
 
-        <!-- Handles ACTION_CALL intents with strict routing checks -->
+        <!-- Handles ACTION_CALL intents with strict routing checks. Only callers that hold
+             CALL_PHONE may start it; a start without the permission is denied. -->
         <activity
             android:name=".ui.CallIntentActivity"
             android:exported="true"
+            android:permission="android.permission.CALL_PHONE"
             android:noHistory="true"
             android:excludeFromRecents="true"
             android:theme="@style/Theme.EvenSteven.Transparent">
@@ -134,13 +161,18 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"
-            android:screenOrientation="fullSensor"
+            android:screenOrientation="fullUser"
             android:showOnLockScreen="true"
             android:showWhenLocked="true"
             android:taskAffinity="org.evensteven.phone.incall"
             android:turnScreenOn="true" />
 
         <!-- Default Phone App InCallService (GSM / VoLTE / VoWiFi / CDMA) -->
+        <service
+            android:name=".spamlist.SpamListRefreshJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <service
             android:name=".telecom.EvenStevenInCallService"
             android:enabled="true"
@@ -149,6 +181,14 @@
             <meta-data
                 android:name="android.telecom.IN_CALL_SERVICE_UI"
                 android:value="true" />
+            <!-- #844 S25 SIM-ring fix: this InCallService implements ringing,
+                 so Telecom must not run its own ringer for SIM calls; the app
+                 rings every SIM policy (default included) and retries silencing
+                 any OEM ringer that starts anyway. True from Android 13 only:
+                 older versions cannot tell the app who Do Not Disturb lets through. -->
+            <meta-data
+                android:name="android.telecom.IN_CALL_SERVICE_RINGING"
+                android:value="@bool/in_call_service_ringing" />
             <intent-filter>
                 <action android:name="android.telecom.InCallService" />
             </intent-filter>
@@ -181,7 +221,11 @@
             android:name=".service.SipForegroundService"
             android:exported="false"
             android:stopWithTask="false"
-            android:foregroundServiceType="phoneCall|dataSync|camera" />
+            android:foregroundServiceType="phoneCall|specialUse|camera|microphone">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the user's SIP account registered with their own provider so incoming VoIP calls ring." />
+        </service>
 
         <receiver
             android:name=".service.BootReceiver"
@@ -214,5 +258,119 @@
         <service
             android:name="org.linphone.core.tools.firebase.FirebaseMessaging"
             tools:node="remove" />
+
+        <!-- Emergency fallback activity -->
+        <activity
+            android:name=".ui.EmergencyFallbackActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:finishOnTaskLaunch="false"
+            android:theme="@style/Theme.EvenSteven.Transparent"
+        />
+
+        <!-- Carrier SIM texting surface (issue #38/#39/#41 activation slice).
+             Components are enabled+exported with permission guards so
+             RoleManager deems the app eligible for ROLE_SMS; delivery only
+             ever reaches the default SMS holder, and the role snapshot
+             producer reports not-held while every entry point rechecks the
+             role before any side effect (receivers, compose, respond all
+             refuse when not held). -->
+        <receiver
+            android:name="org.evensteven.phone.sms.eligibility.SmsDeliveryEligibilityReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_DELIVER" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name="org.evensteven.phone.sms.eligibility.MmsDeliveryEligibilityReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_WAP_PUSH">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.WAP_PUSH_DELIVER" />
+                <data android:mimeType="application/vnd.wap.mms-message" />
+            </intent-filter>
+        </receiver>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.mmspdu"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/mms_pdu_paths" />
+        </provider>
+        <receiver android:name="org.evensteven.phone.sms.eligibility.MmsResultReceiver" android:exported="false" />
+        <!-- SENT/DELIVERED reports of carrier texts, by explicit intent only (#41). -->
+        <receiver android:name="org.evensteven.phone.sms.SmsReportReceiver" android:exported="false" />
+
+        <receiver
+            android:name="org.evensteven.phone.sms.eligibility.CarrierSmsReplyReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.evensteven.phone.sms.CARRIER_REPLY" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name="org.evensteven.phone.sms.eligibility.ComposeEligibilityActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SENDTO" />
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsto" />
+            </intent-filter>
+            <!-- #1152: sharing a picture (or GIF) from another app offers EvenSteven
+                 and opens new-message compose with it attached; nothing leaves
+                 before Send. video/mp4 waits for the #1151 video send pipeline. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/gif" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name="org.evensteven.phone.sms.eligibility.RespondEligibilityService"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.RESPOND_VIA_MESSAGE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsto" />
+            </intent-filter>
+        </service>
+        <!-- #834: the live-caption engine, in its own :npu process of this app
+             (same signing identity, so no permission is needed); EvenStevenApp
+             returns early there. Engine-free and F-Droid builds have no such
+             class and remove the entry (src/nemotronStub), hence the ignore. -->
+        <service
+            android:name="org.evensteven.phone.service.npu.NpuCaptionsService"
+            android:exported="false"
+            android:process=":npu"
+            tools:ignore="MissingClass" />
+        <!-- libQnnHtpV79Stub.so needs libcdsprpc.so. Undeclared, the linker hides
+             it (targetSdk 36) and the :npu process dies at its start. The manifest
+             merger cannot remove this line; without captions nothing loads it. -->
+        <uses-native-library
+            android:name="libcdsprpc.so"
+            android:required="false" />
     </application>
 </manifest>

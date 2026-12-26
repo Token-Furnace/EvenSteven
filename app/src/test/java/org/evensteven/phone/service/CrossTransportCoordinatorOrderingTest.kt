@@ -255,8 +255,8 @@ class CrossTransportCoordinatorOrderingTest {
         )) {
             val toggle = section(start, end)
             assertBefore(toggle, "val seq = videoToggles.begin", engineCall, start)
-            assertBefore(toggle, engineCall, "_sipActiveCall.value = result.info", start)
-            val commit = toggle.indexOf("_sipActiveCall.value = result.info")
+            assertBefore(toggle, engineCall, "_sipActiveCall.value = SipCallTransitions.commitVideoChoice(_sipActiveCall.value, result.info)", start)
+            val commit = toggle.indexOf("_sipActiveCall.value = SipCallTransitions.commitVideoChoice(_sipActiveCall.value, result.info)")
             assertTrue(
                 "$start: optimistic commit must be gated by the sequence token",
                 toggle.lastIndexOf("if (videoToggles.isCurrent(info.callId, seq))", commit) in 0 until commit
@@ -264,7 +264,7 @@ class CrossTransportCoordinatorOrderingTest {
             // Resolve the attempt after the guarded write (a no-op when a
             // synchronous rejection already consumed it).
             assertBefore(
-                toggle, "_sipActiveCall.value = result.info",
+                toggle, "_sipActiveCall.value = SipCallTransitions.commitVideoChoice(_sipActiveCall.value, result.info)",
                 "videoToggles.commit(info.callId, seq)", start
             )
         }
@@ -283,7 +283,7 @@ class CrossTransportCoordinatorOrderingTest {
         // Issue #595: a mid-call video-upgrade rejection must not drive
         // the Strict-routing dialog; the only user-facing notice is the
         // #532 VideoFailureBanner via videoUpgradeFailed above.
-        assertTrue(Regex("_lastStrictError\\.value =").findAll(reject).count() == 0)
+        assertTrue(Regex("_lastCallError\\.value =").findAll(reject).count() == 0)
     }
 
     @Test

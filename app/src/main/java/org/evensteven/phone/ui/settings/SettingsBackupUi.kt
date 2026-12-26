@@ -1,0 +1,519 @@
+package org.evensteven.phone.ui.settings
+
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.evensteven.phone.R
+import org.evensteven.phone.data.backup.BackupException
+import org.evensteven.phone.data.backup.BackupFailure
+import org.evensteven.phone.data.backup.SettingsBackupCodec
+import org.evensteven.phone.ui.seam.BackupSeam
+import org.evensteven.phone.ui.seam.SeamRestoreSummary
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Test tags for the backup and restore flows (issue #783). */
+object BackupTags {
+    const val BACKUP_ROW = "backup_row"
+    const val RESTORE_ROW = "restore_row"
+    const val PASSPHRASE = "backup_passphrase"
+    const val PASSPHRASE_CONFIRM = "backup_passphrase_confirm"
+    const val SAVE = "backup_save"
+    const val SAVE_WITHOUT = "backup_save_without_passwords"
+    const val RESTORE_PASSPHRASE = "restore_passphrase"
+    const val RESTORE_GO = "restore_go"
+    const val RESTORE_ANYWAY = "restore_anyway"
+    const val DONE = "backup_done"
+    const val CANCEL = "backup_cancel"
+    const val RESULT = "backup_result"
+    const val ERROR = "backup_error"
+    const val OFFER_YES = "restore_offer_yes"
+    const val OFFER_NO = "restore_offer_no"
+}
+
+enum class PassphraseStrength { TOO_SHORT, OK, STRONG }
+
+/** Plain strength hint: length first, then character variety. Not a security gate beyond the 8-character minimum. */
+fun passphraseStrength(p: CharSequence): PassphraseStrength {
+    if (p.length < SettingsBackupCodec.MIN_PASSPHRASE_CHARS) return PassphraseStrength.TOO_SHORT
+    val classes = listOf(
+        p.any { it.isLowerCase() }, p.any { it.isUpperCase() },
+        p.any { it.isDigit() }, p.any { !it.isLetterOrDigit() },
+    ).count { it }
+    return if (p.length >= 16 || (p.length >= 12 && classes >= 3)) PassphraseStrength.STRONG else PassphraseStrength.OK
+}
+
+private sealed interface Stage {
+    data object Idle : Stage
+    data object AskBackup : Stage
+    /** Reading, checking or applying a file. No buttons, so nothing can be cancelled halfway or run twice. */
+    data object Working : Stage
+    data class Saved(val withPasswords: Boolean) : Stage
+    class AskRestorePassphrase(val file: ByteArray, val wrong: Boolean) : Stage
+    /** The file carries a Tailscale sign-in: warn about the identity clash before applying. */
+    class ConfirmNodeState(val file: ByteArray) : Stage
+    /** This phone already has lines: ask before they are replaced. */
+    class ConfirmReplace(val file: ByteArray) : Stage
+    data class Restored(val summary: SeamRestoreSummary) : Stage
+    data class Failed(val messageRes: Int) : Stage
+}
+
+/** Drives both flows. [Dialogs] must be composed once where the flows are used. */
+class BackupRestoreController internal constructor(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val launchSave: (String) -> Unit,
+    private val launchOpen: () -> Unit,
+    private val backup: BackupSeam,
+) {
+    private var stage by mutableStateOf<Stage>(Stage.Idle)
+    private var pendingPassphrase: CharArray? = null
+    /** Passphrase held between the clash warning and the confirmed restore; wiped on any exit. */
+    private var pendingRestorePassphrase: CharArray? = null
+    private var saveRequested = false
+
+    fun startBackup() { stage = Stage.AskBackup }
+    fun startRestore() { stage = Stage.Idle; launchOpen() }
+
+    internal fun onSaveTarget(uri: Uri?) {
+        val pass = pendingPassphrase
+        val requested = saveRequested
+        pendingPassphrase = null
+        saveRequested = false
+        if (uri == null) { stage = Stage.Idle; return }
+        // The screen was rebuilt while the file picker was open: the passphrase is gone.
+        // Fail visibly instead of quietly writing a file without the passwords.
+        if (!requested) { stage = Stage.Failed(R.string.backup_failed); return }
+        stage = Stage.Working
+        workScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = backup.createBackup(pass)
+                    context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
+                }.isSuccess
+            }
+            pass?.fill('\u0000')
+            stage = if (ok) Stage.Saved(withPasswords = pass != null && pass.isNotEmpty()) else Stage.Failed(R.string.backup_failed)
+        }
+    }
+
+    internal fun onOpenSource(uri: Uri?) {
+        if (uri == null) return
+        scope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)!!.use { it.readBounded(MAX_READ) }
+                }.getOrNull()
+            }
+            if (bytes == null) { stage = Stage.Failed(R.string.restore_damaged); return@launch }
+            val needs = runCatching { backup.needsPassphrase(bytes) }
+            val failure = (needs.exceptionOrNull() as? BackupException)?.failure
+            when {
+                failure != null -> stage = Stage.Failed(failureMessage(failure))
+                needs.getOrNull() == true -> stage = Stage.AskRestorePassphrase(bytes, wrong = false)
+                else -> doRestore(bytes, null)
+            }
+        }
+    }
+
+    /**
+     * Step 1: check the file (and passphrase) without applying anything. A file carrying a
+     * Tailscale sign-in stops at the clash warning; any other asks when lines would be replaced.
+     */
+    private fun doRestore(file: ByteArray, pass: CharArray?) {
+        stage = Stage.Working
+        workScope.launch {
+            val inspection = withContext(Dispatchers.IO) {
+                backup.inspectRestore(file, pass)
+            }
+            val failure = (inspection.exceptionOrNull() as? BackupException)?.failure
+            when {
+                failure == BackupFailure.WRONG_PASSPHRASE -> {
+                    pass?.fill('\u0000')
+                    stage = Stage.AskRestorePassphrase(file, wrong = true)
+                }
+                failure != null -> {
+                    pass?.fill('\u0000')
+                    stage = Stage.Failed(failureMessage(failure))
+                }
+                inspection.isFailure -> {
+                    pass?.fill('\u0000')
+                    stage = Stage.Failed(R.string.restore_damaged)
+                }
+                inspection.getOrThrow().tailscaleNodeState -> {
+                    pendingRestorePassphrase = pass
+                    stage = Stage.ConfirmNodeState(file)
+                }
+                backup.sipAccountsPresent() -> {
+                    pendingRestorePassphrase = pass
+                    stage = Stage.ConfirmReplace(file)
+                }
+                else -> applyRestore(file, pass)
+            }
+        }
+    }
+
+    /** Step 2: apply the inspected file. */
+    private fun applyRestore(file: ByteArray, pass: CharArray?) {
+        stage = Stage.Working
+        workScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                backup.restore(file, pass)
+            }
+            pass?.fill('\u0000')
+            val failure = (result.exceptionOrNull() as? BackupException)?.failure
+            stage = when {
+                result.isSuccess -> {
+                    val summary = result.getOrThrow()
+                    backup.restartServices(
+                        context,
+                        restartTailscale = !summary.tailscaleNodeStateIncluded,
+                    )
+                    Stage.Restored(summary)
+                }
+                failure == BackupFailure.WRONG_PASSPHRASE -> Stage.AskRestorePassphrase(file, wrong = true)
+                else -> Stage.Failed(failureMessage(failure ?: BackupFailure.DAMAGED))
+            }
+        }
+    }
+
+    private fun failureMessage(f: BackupFailure): Int = when (f) {
+        BackupFailure.NOT_A_BACKUP -> R.string.restore_not_backup
+        BackupFailure.NEWER_VERSION -> R.string.restore_newer
+        BackupFailure.WRONG_PASSPHRASE, BackupFailure.PASSPHRASE_REQUIRED -> R.string.restore_wrong_passphrase
+        BackupFailure.DAMAGED -> R.string.restore_damaged
+        BackupFailure.WRITE_FAILED -> R.string.restore_write_failed
+    }
+
+    @Composable
+    fun Dialogs() {
+        when (val s = stage) {
+            Stage.Idle -> Unit
+            Stage.Working -> WorkingDialog()
+            Stage.AskBackup -> BackupPassphraseDialog(
+                hasTypedSpamLists = backup.typedSpamListsPresent(),
+                onCancel = { stage = Stage.Idle },
+                onSave = { pass ->
+                    pendingPassphrase = pass
+                    saveRequested = true; launchSave(suggestedName())
+                },
+                onSaveWithoutPasswords = {
+                    pendingPassphrase = null
+                    saveRequested = true; launchSave(suggestedName())
+                },
+            )
+            is Stage.Saved -> MessageDialog(
+                title = stringResource(R.string.backup_saved_title),
+                lines = buildList {
+                    add(stringResource(if (s.withPasswords) R.string.backup_saved_with_passwords else R.string.backup_saved_without_passwords))
+                    if (!s.withPasswords) add(stringResource(R.string.backup_plain_no_tailscale))
+                    if (!s.withPasswords) add(stringResource(R.string.backup_plain_no_messages))
+                    if (!s.withPasswords && backup.typedSpamListsPresent()) add(stringResource(R.string.backup_plain_no_typed_lists))
+                },
+                onDone = { stage = Stage.Idle },
+            )
+            is Stage.AskRestorePassphrase -> RestorePassphraseDialog(
+                wrong = s.wrong,
+                onCancel = { stage = Stage.Idle },
+                onRestore = { pass -> doRestore(s.file, pass) },
+            )
+            is Stage.ConfirmNodeState -> RestoreConfirmDialog(
+                title = stringResource(R.string.restore_clash_title),
+                body = stringResource(R.string.restore_clash_body),
+                onCancel = ::cancelConfirm,
+                onConfirm = { confirmRestore(s.file) },
+            )
+            is Stage.ConfirmReplace -> RestoreConfirmDialog(
+                title = stringResource(R.string.restore_dialog_title),
+                body = stringResource(R.string.restore_replace_body),
+                onCancel = ::cancelConfirm,
+                onConfirm = { confirmRestore(s.file) },
+            )
+            is Stage.Restored -> MessageDialog(
+                title = stringResource(R.string.restore_done_title),
+                lines = restoredLines(s.summary),
+                onDone = { stage = Stage.Idle },
+            )
+            is Stage.Failed -> MessageDialog(
+                title = stringResource(R.string.backup_problem_title),
+                lines = listOf(stringResource(s.messageRes)),
+                onDone = { stage = Stage.Idle },
+                tag = BackupTags.ERROR,
+            )
+        }
+    }
+
+    private fun cancelConfirm() {
+        pendingRestorePassphrase?.fill('\u0000')
+        pendingRestorePassphrase = null
+        stage = Stage.Idle
+    }
+
+    private fun confirmRestore(file: ByteArray) {
+        val pass = pendingRestorePassphrase
+        pendingRestorePassphrase = null
+        applyRestore(file, pass)
+    }
+
+    @Composable
+    private fun restoredLines(s: SeamRestoreSummary): List<String> = buildList {
+        add(stringResource(R.string.restore_done_lines, s.lines))
+        if (s.tailscaleNodeStateIncluded) add(stringResource(R.string.restore_done_tailscale_same_device))
+        else if (s.tailscaleSignIn) add(stringResource(R.string.restore_done_tailscale_signin))
+        else if (s.tailscaleSettings) add(stringResource(R.string.restore_done_tailscale_settings))
+        add(stringResource(R.string.restore_done_prefs, s.preferences))
+        s.spamLists?.let {
+            add(stringResource(R.string.restore_done_spam_lists, it.lists, it.blocking))
+            if (it.addedWithoutBlocking) add(stringResource(R.string.restore_done_spam_unblocked))
+        }
+        s.textsShown?.let { add(stringResource(R.string.restore_done_texts, it)) }
+        s.picturesShown?.let { add(stringResource(R.string.restore_done_pictures, it)) }
+        if (s.historyFailed) add(stringResource(R.string.restore_history_failed))
+        if (!s.credentialsIncluded) add(stringResource(R.string.restore_done_no_passwords))
+    }
+
+    private fun suggestedName(): String =
+        "EvenSteven-backup-" + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) + ".evensteven-backup"
+
+    companion object {
+        private const val MAX_READ = 32 * 1024 * 1024
+
+        /** Outlives the settings sheet: a started restore always finishes and restarts the services. */
+        private val workScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    }
+}
+
+@Composable
+fun rememberBackupRestoreController(backupSeam: BackupSeam): BackupRestoreController {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var holder by remember { mutableStateOf<BackupRestoreController?>(null) }
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { holder?.onSaveTarget(it) }
+    val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { holder?.onOpenSource(it) }
+    return remember(backupSeam) {
+        BackupRestoreController(context, scope, { saver.launch(it) }, { opener.launch(arrayOf("*/*")) }, backupSeam).also { holder = it }
+    }
+}
+
+/** The "Back up and restore" block of the settings sheet. */
+@Composable
+fun SettingsBackupSection(backupSeam: BackupSeam) {
+    val controller = rememberBackupRestoreController(backupSeam)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SettingsSectionHeader(title = stringResource(R.string.backup_section_title))
+        BackupActionRow(R.string.backup_action_title, R.string.backup_action_subtitle, BackupTags.BACKUP_ROW) { controller.startBackup() }
+        BackupActionRow(R.string.restore_action_title, R.string.restore_action_subtitle, BackupTags.RESTORE_ROW) { controller.startRestore() }
+    }
+    controller.Dialogs()
+}
+
+@Composable
+private fun BackupActionRow(title: Int, subtitle: Int, tag: String, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag)) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** First launch of a fresh install: offer to restore. Dismissal is remembered. */
+@Composable
+fun RestoreOfferDialog(controller: BackupRestoreController, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.restore_offer_title)) },
+        text = { Text(stringResource(R.string.restore_offer_body)) },
+        confirmButton = {
+            TextButton(onClick = { onDismiss(); controller.startRestore() }, modifier = Modifier.testTag(BackupTags.OFFER_YES)) {
+                Text(stringResource(R.string.restore_offer_yes))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag(BackupTags.OFFER_NO)) { Text(stringResource(R.string.restore_offer_no)) }
+        },
+    )
+}
+
+/** True once the user has answered the first-launch offer or any line exists. */
+object RestoreOffer {
+    private const val PREFS = "evensteven_restore_offer"
+    fun shouldOffer(context: Context, hasLines: Boolean): Boolean =
+        !hasLines && !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("answered", false)
+
+    fun markAnswered(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("answered", true).apply()
+    }
+}
+
+@Composable
+private fun BackupPassphraseDialog(
+    onCancel: () -> Unit,
+    onSave: (CharArray) -> Unit,
+    onSaveWithoutPasswords: () -> Unit,
+    hasTypedSpamLists: Boolean = false,
+) {
+    var pass by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    val strength = passphraseStrength(pass)
+    val matches = pass == again
+    val canSave = strength != PassphraseStrength.TOO_SHORT && matches
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.backup_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.backup_dialog_explain), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.backup_tailscale_note), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.backup_passphrase_messages_note), style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(
+                    value = pass, onValueChange = { pass = it }, singleLine = true,
+                    label = { Text(stringResource(R.string.backup_passphrase_label)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth().testTag(BackupTags.PASSPHRASE),
+                )
+                if (pass.isNotEmpty()) {
+                    Text(
+                        stringResource(
+                            when (strength) {
+                                PassphraseStrength.TOO_SHORT -> R.string.backup_strength_short
+                                PassphraseStrength.OK -> R.string.backup_strength_ok
+                                PassphraseStrength.STRONG -> R.string.backup_strength_strong
+                            }
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                OutlinedTextField(
+                    value = again, onValueChange = { again = it }, singleLine = true,
+                    label = { Text(stringResource(R.string.backup_passphrase_confirm_label)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth().testTag(BackupTags.PASSPHRASE_CONFIRM),
+                )
+                if (again.isNotEmpty() && !matches) {
+                    Text(stringResource(R.string.backup_mismatch), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(onClick = onSaveWithoutPasswords, modifier = Modifier.testTag(BackupTags.SAVE_WITHOUT)) {
+                    Text(stringResource(R.string.backup_without_passwords))
+                }
+                Text(stringResource(R.string.backup_plain_no_tailscale), style = MaterialTheme.typography.bodySmall)
+                if (hasTypedSpamLists) {
+                    Text(stringResource(R.string.backup_plain_no_typed_lists), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(pass.toCharArray()) }, enabled = canSave, modifier = Modifier.testTag(BackupTags.SAVE)) {
+                Text(stringResource(R.string.backup_save))
+            }
+        },
+        dismissButton = { TextButton(onClick = onCancel, modifier = Modifier.testTag(BackupTags.CANCEL)) { Text(stringResource(R.string.backup_cancel)) } },
+    )
+}
+
+@Composable
+private fun RestorePassphraseDialog(wrong: Boolean, onCancel: () -> Unit, onRestore: (CharArray) -> Unit) {
+    var pass by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.restore_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.restore_passphrase_explain), style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(
+                    value = pass, onValueChange = { pass = it }, singleLine = true,
+                    label = { Text(stringResource(R.string.backup_passphrase_label)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth().testTag(BackupTags.RESTORE_PASSPHRASE),
+                )
+                if (wrong) {
+                    Text(
+                        stringResource(R.string.restore_wrong_passphrase), color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag(BackupTags.ERROR),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onRestore(pass.toCharArray()) }, enabled = pass.isNotEmpty(), modifier = Modifier.testTag(BackupTags.RESTORE_GO)) {
+                Text(stringResource(R.string.restore_button))
+            }
+        },
+        dismissButton = { TextButton(onClick = onCancel, modifier = Modifier.testTag(BackupTags.CANCEL)) { Text(stringResource(R.string.backup_cancel)) } },
+    )
+}
+
+@Composable
+private fun WorkingDialog() {
+    AlertDialog(
+        onDismissRequest = {},
+        text = { LinearProgressIndicator(Modifier.fillMaxWidth()) },
+        confirmButton = {},
+    )
+}
+
+/** Shown before anything is applied: lines get replaced, or two phones would share one Tailscale identity. */
+@Composable
+private fun RestoreConfirmDialog(title: String, body: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag(BackupTags.RESTORE_ANYWAY)) { Text(stringResource(R.string.restore_button)) }
+        },
+        dismissButton = { TextButton(onClick = onCancel, modifier = Modifier.testTag(BackupTags.CANCEL)) { Text(stringResource(R.string.backup_cancel)) } },
+    )
+}
+
+@Composable
+private fun MessageDialog(title: String, lines: List<String>, onDone: () -> Unit, tag: String = BackupTags.RESULT) {
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text(title) },
+        text = { Column(Modifier.testTag(tag), verticalArrangement = Arrangement.spacedBy(4.dp)) { lines.forEach { Text(it) } } },
+        confirmButton = { TextButton(onClick = onDone, modifier = Modifier.testTag(BackupTags.DONE)) { Text(stringResource(R.string.backup_done)) } },
+    )
+}
+
+/** Reads at most [max] bytes (InputStream.readNBytes is API 33, the minSdk floor on this branch). Null when the file is larger: read one extra byte to detect oversize instead of silently truncating. */
+private fun java.io.InputStream.readBounded(max: Int): ByteArray? {
+    val bytes = readNBytes(max + 1)
+    return if (bytes.size > max) null else bytes
+}
+

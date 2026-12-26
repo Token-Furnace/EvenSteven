@@ -1845,14 +1845,14 @@
        },
        "codeRef": {
         "type": "string",
-        "pattern": "\\.(kt|xml):\\d+"
+        "pattern": "\\.(kt|xml)#`[^`]+`"
        },
        "dataSource": {
         "type": "string"
        },
        "dataRef": {
         "type": "string",
-        "pattern": "\\.(kt|xml):\\d+"
+        "pattern": "\\.(kt|xml)#`[^`]+`"
        },
        "enginePaths": {
         "type": "object",
@@ -1885,7 +1885,7 @@
        },
        "sourceRef": {
         "type": "string",
-        "pattern": "\\.(kt|xml):\\d+"
+        "pattern": "\\.(kt|xml)#`[^`]+`"
        }
       },
       "additionalProperties": true
@@ -5164,10 +5164,9 @@
     },
     "resumeToken": {
      "type": [
-      "string",
       "null"
      ],
-     "description": "Opaque token for explicit session.resume; required when state=interrupted and resumable=true; null when ended or non-resumable."
+     "description": "Opaque token for explicit session.resume; NEVER COLLECTED (credential class, Steve ruling 17:48Z (4)): absent-or-null in every answer, never echoed; null when ended or non-resumable; presence is no longer required when state=interrupted and resumable=true (resume binds to the authenticated controller session+operationId, token server-side); a token STRING in any answer is INVALID (leak)."
     },
     "interruptedBy": {
      "anyOf": [
@@ -5552,16 +5551,14 @@
      },
      "then": {
       "required": [
-       "resumeToken",
        "resume"
       ],
       "properties": {
        "resumeToken": {
         "type": [
-         "string",
          "null"
         ],
-        "description": "Opaque token or truthful null (answers are redacted: tokens never echoed; null means no token in this answer) for explicit session.resume; required present when resumable=true, null allowed."
+        "description": "Truthful null (NEVER COLLECTED per Steve ruling 17:48Z (4): credential-class tokens are not captured in any answer and never echoed; null or absent means no token in this answer) for explicit session.resume; absent-or-null allowed when resumable=true, presence no longer required; a token STRING here is INVALID (leak)."
        },
        "resume": {
         "enum": [

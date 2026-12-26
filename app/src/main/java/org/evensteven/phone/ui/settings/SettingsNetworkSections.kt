@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -48,15 +50,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.EmbeddedTailscaleState
-import org.evensteven.phone.sms.SmsRoleAction
+import org.evensteven.phone.ui.sms.SmsRoleAction
 import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.push.PushMode
 
@@ -171,19 +174,18 @@ internal fun DefaultDialerBanner(isDefaultDialer: Boolean, onRequestDefaultDiale
 }
 
 /**
- * Independent CALL_SCREENING role banner (#35). Hidden only when the role
- * is UNAVAILABLE (unsupported SDK). The button shows for REQUEST_SCREENING
- * (in-app role request) and for OPEN_DEFAULT_APPS_SETTINGS (devices whose
- * RoleManager reports the role unavailable, e.g. Samsung: grant from
- * system Default-apps settings instead). Separate from the default-dialer
- * banner: granting screening never changes Phone, SMS or dialer defaults.
+ * Independent CALL_SCREENING role banner (#35). The button shows for
+ * REQUEST_SCREENING (in-app role request) and for OPEN_DEFAULT_APPS_SETTINGS
+ * (devices whose RoleManager reports the role unavailable, e.g. Samsung:
+ * grant from system Default-apps settings instead). Separate from the
+ * default-dialer banner: granting screening never changes Phone, SMS or
+ * dialer defaults.
  */
 @Composable
 internal fun CallScreeningBanner(
     action: ScreeningRoleAction,
     onRequestScreeningRole: () -> Unit
 ) {
-    if (action == ScreeningRoleAction.UNAVAILABLE) return
     val held = action == ScreeningRoleAction.ALREADY_HELD
     val showRequest = action == ScreeningRoleAction.REQUEST_SCREENING ||
         action == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS
@@ -382,13 +384,20 @@ internal fun BatteryOptimizationBanner(onOpenBatterySettings: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
                 )
+                if (BatteryExemption.isSamsung()) {
+                    Text(
+                        text = stringResource(R.string.battery_opt_samsung_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             FilledTonalButton(
                 onClick = onOpenBatterySettings,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                Text(stringResource(R.string.battery_opt_action))
+                Text(stringResource(R.string.allow))
             }
         }
     }
@@ -449,6 +458,10 @@ internal fun FullScreenIntentExplainerBanner(onOpenSettings: () -> Unit, onDismi
 
 /** Immutable snapshot of everything the Tailscale card renders; no settings/repository types. */
 internal data class TailscaleCardState(
+    // Issue #23: false in AAR-less builds (no gomobile bridge compiled in);
+    // the embedded half then renders disabled/unavailable while the
+    // system-Tailscale half stays fully usable.
+    val embeddedAvailable: Boolean = true,
     val embeddedEnabled: Boolean,
     val embeddedState: EmbeddedTailscaleState,
     val embeddedTailscaleIp: String,
@@ -456,7 +469,9 @@ internal data class TailscaleCardState(
     val embeddedLoginUrl: String,
     val systemInstalled: Boolean,
     val systemConnected: Boolean,
-    val systemTailscaleIp: String?
+    val systemTailscaleIp: String?,
+    /** A restored node sign-in is pending and NEEDS_LOGIN means it stopped being valid (#783). */
+    val restoredSignInInvalid: Boolean = false
 )
 
 @Composable
@@ -464,6 +479,7 @@ internal fun TailscaleSettingsCard(
     state: TailscaleCardState,
     onToggleEmbedded: (Boolean) -> Unit,
     onOpenEmbeddedLogin: () -> Unit,
+    onAskNewSignInAddress: () -> Unit,
     onConfigureClick: () -> Unit,
     onRefreshSystem: () -> Unit,
     onOpenSystem: () -> Unit
@@ -475,12 +491,14 @@ internal fun TailscaleSettingsCard(
         embeddedTailscaleIp = state.embeddedTailscaleIp,
         embeddedDetail = state.embeddedDetail,
         systemVpnPresent = state.systemConnected,
-        systemVpnAddress = state.systemTailscaleIp
+        systemVpnAddress = state.systemTailscaleIp,
+        restoredSignInInvalid = state.restoredSignInInvalid
     )
     val tsDotColor = when (derived.kind) {
         EmbeddedTailscaleStatusTextKind.CONNECTED -> Color(0xFF34A853)
         EmbeddedTailscaleStatusTextKind.STARTING -> Color(0xFFFBBC04)
-        EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN -> Color(0xFFFF9800)
+        EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN,
+        EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN_RESTORED -> Color(0xFFFF9800)
         EmbeddedTailscaleStatusTextKind.ERROR -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.outline
     }
@@ -493,7 +511,19 @@ internal fun TailscaleSettingsCard(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    // #1192: one toggleable stop per switch row; the label texts merge
+                    // into the row stop, so the Switch below is visual only.
+                    .toggleable(
+                        value = state.embeddedEnabled,
+                        enabled = state.embeddedAvailable,
+                        role = Role.Switch,
+                        onValueChange = onToggleEmbedded
+                    ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Icon(
                     Icons.Rounded.VpnLock,
                     contentDescription = null,
@@ -522,13 +552,22 @@ internal fun TailscaleSettingsCard(
                                 .background(tsDotColor)
                         )
                     }
-                    val statusText = when (derived.kind) {
+                    // Issue #23: in AAR-less builds the bridge can never start;
+                    // show the existing unavailable detail instead of STOPPED.
+                    val statusText = if (!state.embeddedAvailable) {
+                        stringResource(
+                            R.string.ts_embedded_error,
+                            EmbeddedTailscaleManager.UNAVAILABLE_DETAIL
+                        )
+                    } else when (derived.kind) {
                         EmbeddedTailscaleStatusTextKind.CONNECTED ->
                             stringResource(R.string.ts_embedded_connected, derived.argument.orEmpty())
                         EmbeddedTailscaleStatusTextKind.STARTING ->
                             stringResource(R.string.ts_embedded_starting)
                         EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN ->
                             stringResource(R.string.ts_embedded_needs_login)
+                        EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN_RESTORED ->
+                            stringResource(R.string.ts_restored_signin_invalid)
                         EmbeddedTailscaleStatusTextKind.ERROR ->
                             stringResource(R.string.ts_embedded_error, derived.argument.orEmpty())
                         EmbeddedTailscaleStatusTextKind.OFF_SYSTEM_VPN ->
@@ -541,7 +580,7 @@ internal fun TailscaleSettingsCard(
                     Text(
                         text = statusText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (derived.kind == EmbeddedTailscaleStatusTextKind.ERROR) {
+                        color = if (!state.embeddedAvailable || derived.kind == EmbeddedTailscaleStatusTextKind.ERROR) {
                             MaterialTheme.colorScheme.error
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
@@ -551,21 +590,17 @@ internal fun TailscaleSettingsCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                // Hoisted: stringResource cannot run inside Modifier.semantics.
-                val embeddedTitle = stringResource(R.string.ts_embedded_title)
                 Switch(
                     checked = state.embeddedEnabled,
-                    onCheckedChange = onToggleEmbedded,
-                    modifier = Modifier.semantics {
-                        contentDescription = embeddedTitle
-                    }
+                    onCheckedChange = null,
+                    enabled = state.embeddedAvailable
                 )
             }
 
             // Issue #366: guided sign-in. When the node needs login, explain the
             // browser handoff and show the login URL in-app (selectable, with a
             // copy button) instead of hiding it behind the small Sign in button.
-            if (embState == EmbeddedTailscaleState.NEEDS_LOGIN && state.embeddedLoginUrl.isNotBlank()) {
+            if (state.embeddedAvailable && embState == EmbeddedTailscaleState.NEEDS_LOGIN && state.embeddedLoginUrl.isNotBlank()) {
                 val loginUrl = state.embeddedLoginUrl
                 val context = LocalContext.current
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -608,7 +643,7 @@ internal fun TailscaleSettingsCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (embState == EmbeddedTailscaleState.NEEDS_LOGIN && state.embeddedLoginUrl.isNotBlank()) {
+                if (state.embeddedAvailable && embState == EmbeddedTailscaleState.NEEDS_LOGIN && state.embeddedLoginUrl.isNotBlank()) {
                     Button(
                         onClick = onOpenEmbeddedLogin,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
@@ -616,14 +651,30 @@ internal fun TailscaleSettingsCard(
                         Text(stringResource(R.string.ts_embedded_sign_in))
                     }
                 }
-                OutlinedButton(
-                    onClick = onConfigureClick,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text(stringResource(R.string.ts_embedded_configure))
+                // Issue #366 blank loginUrl: the guided card shows neither the
+                // address nor the Sign in button, and nothing re-asks for a new
+                // address by itself (auto-reconnect skips NEEDS_LOGIN), so offer
+                // the re-request here instead of leaving a dead card: restart the
+                // node so control issues a fresh sign-in address.
+                if (state.embeddedAvailable && embState == EmbeddedTailscaleState.NEEDS_LOGIN && state.embeddedLoginUrl.isBlank()) {
+                    Button(
+                        onClick = onAskNewSignInAddress,
+                        modifier = Modifier.testTag("tailscale_ask_signin_button"),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(stringResource(R.string.ts_embedded_ask_new_signin))
+                    }
+                }
+                if (state.embeddedAvailable) {
+                    OutlinedButton(
+                        onClick = onConfigureClick,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(stringResource(R.string.ts_embedded_configure))
+                    }
                 }
                 Spacer(Modifier.weight(1f))
-                if (state.systemInstalled && !state.embeddedEnabled) {
+                if (state.systemInstalled && (!state.embeddedEnabled || !state.embeddedAvailable)) {
                     IconButton(onClick = onRefreshSystem, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.refresh_button), modifier = Modifier.size(18.dp))
                     }
@@ -675,7 +726,16 @@ internal fun PushSettingsCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    // #1192: one toggleable stop per switch row; the label texts merge
+                    // into the row stop, so the Switch below is visual only.
+                    .toggleable(
+                        value = state.pushEnabled,
+                        role = Role.Switch,
+                        onValueChange = onTogglePush
+                    )
             ) {
                 Icon(
                     imageVector = Icons.Rounded.NotificationsActive,
@@ -714,14 +774,9 @@ internal fun PushSettingsCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                // Hoisted: stringResource cannot run inside Modifier.semantics.
-                val pushTitle = stringResource(R.string.push_card_title)
                 Switch(
                     checked = state.pushEnabled,
-                    onCheckedChange = onTogglePush,
-                    modifier = Modifier.semantics {
-                        contentDescription = pushTitle
-                    }
+                    onCheckedChange = null
                 )
             }
 

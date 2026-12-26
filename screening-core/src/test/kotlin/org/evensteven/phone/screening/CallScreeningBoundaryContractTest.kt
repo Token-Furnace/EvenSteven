@@ -125,13 +125,10 @@ class CallScreeningBoundaryContractTest {
     private fun assertRejectFlags(outcome: ScreeningOutcome?) =
         assertResponseFlags(outcome, ScreeningCallResponse.REJECT, true, true, true, true, false, true)
 
-    private fun assertSilentRejectFlags(outcome: ScreeningOutcome?) =
-        assertResponseFlags(outcome, ScreeningCallResponse.SILENT_REJECT, true, true, true, true, false, true)
-
     private val denyNumber = "+12045550199"
     private val enabled = ScreeningConfig(enabled = true)
     private val denyConfig = enabled.copy(explicitDeny = setOf(denyNumber))
-    private val rejectUnknownConfig = enabled.copy(rejectUnknown = true)
+    private val rejectUnknownConfig = enabled.copy(actions = rejecting(CallRule.NOT_CONTACT))
 
     // ---- delegate / NoResponse boundary (screening-core side of the guard) ----
 
@@ -187,11 +184,10 @@ class CallScreeningBoundaryContractTest {
     }
 
     @Test
-    fun disabled_screening_allows_despite_deny_foreign_withheld_and_unknown_opts() {
+    fun disabled_screening_allows_despite_foreign_withheld_and_unknown_opts() {
         val config = ScreeningConfig(
             enabled = false,
-            rejectUnknown = true,
-            rejectWithheld = true,
+            actions = rejecting(CallRule.NOT_CONTACT, CallRule.HIDDEN),
             foreignPrefixes = setOf("+1"),
             explicitDeny = setOf(denyNumber),
         )
@@ -300,13 +296,13 @@ class CallScreeningBoundaryContractTest {
         assertEquals(ScreeningOutcome.NoResponse, outcome)
     }
 
-    // ---- unsupported OS / SDK boundary ----
+    // ---- sdkInt field is informational at the 33 floor ----
 
     @Test
-    fun unsupported_sdk28_fails_open_allow_even_when_role_not_held() {
-        // SDK gate is checked before the role gate in current code: below
-        // MIN_SDK the coordinator responds ALLOW (fail open) regardless of
-        // the (meaningless below 29) held/eligible/permission fields.
+    fun preFloorSdkField_noLongerGates_roleGateApplies() {
+        // Floor 33 (#851): sdkInt is informational, so a snapshot carrying a
+        // pre-33 value with no role/eligibility/permission responds NO
+        // RESPONSE (Telecom proceeds) instead of the old blanket ALLOW.
         val outcome = boundaryCoordinator(
             snaps = listOf(
                 snap(
@@ -316,24 +312,23 @@ class CallScreeningBoundaryContractTest {
                     screeningPermissionGranted = false,
                 ),
             ),
-            config = denyConfig.copy(rejectUnknown = true),
+            config = denyConfig.copy(actions = rejecting(CallRule.NOT_CONTACT)),
             times = listOf(0L),
         ).onIncomingCall(incoming())
 
-        assertEquals(ScreeningOutcome.Allow, outcome)
-        assertAllowResponse(outcome)
+        assertEquals(ScreeningOutcome.NoResponse, outcome)
     }
 
     @Test
-    fun sdk29_exactly_min_supported_policy_applies() {
+    fun policyAppliesRegardlessOfSdkFieldValue() {
         val outcome = boundaryCoordinator(
-            snaps = listOf(snap(sdkInt = ScreeningRoleOptIn.MIN_SDK), snap(sdkInt = 29)),
+            snaps = listOf(snap(sdkInt = 28), snap(sdkInt = 29)),
             config = rejectUnknownConfig,
             times = listOf(0L, 0L),
         ).onIncomingCall(incoming())
 
-        assertEquals(ScreeningOutcome.SilentReject(RejectReason.UNKNOWN), outcome)
-        assertSilentRejectFlags(outcome)
+        assertEquals(ScreeningOutcome.Reject(RejectReason.UNKNOWN), outcome)
+        assertRejectFlags(outcome)
     }
 
     // ---- Samsung S20/S25 roleAvailable=false quirk (#35/#455) ----
@@ -364,8 +359,8 @@ class CallScreeningBoundaryContractTest {
             times = listOf(0L, 0L),
         ).onIncomingCall(incoming())
 
-        assertEquals(ScreeningOutcome.SilentReject(RejectReason.UNKNOWN), outcome)
-        assertSilentRejectFlags(outcome)
+        assertEquals(ScreeningOutcome.Reject(RejectReason.UNKNOWN), outcome)
+        assertRejectFlags(outcome)
     }
 
     @Test
@@ -476,7 +471,7 @@ class CallScreeningBoundaryContractTest {
             times = listOf(5_000L, 5_000L),
         ).onIncomingCall(incoming())
 
-        assertEquals(ScreeningOutcome.SilentReject(RejectReason.UNKNOWN), outcome)
+        assertEquals(ScreeningOutcome.Reject(RejectReason.UNKNOWN), outcome)
     }
 
     @Test
@@ -612,7 +607,7 @@ class CallScreeningBoundaryContractTest {
     fun withheld_without_opt_in_allows_despite_deny_number() {
         val outcome = boundaryCoordinator(
             snaps = listOf(snap(), snap()),
-            config = denyConfig,
+            config = denyConfig.copy(actions = rejecting()),
             times = listOf(0L, 0L),
         ).onIncomingCall(incoming(presentation = CallerPresentation.WITHHELD))
 
@@ -625,12 +620,12 @@ class CallScreeningBoundaryContractTest {
         // silent-reject as WITHHELD, not as EXPLICIT_DENY.
         val outcome = boundaryCoordinator(
             snaps = listOf(snap(), snap()),
-            config = denyConfig.copy(rejectWithheld = true),
+            config = denyConfig.copy(actions = rejecting(CallRule.HIDDEN)),
             times = listOf(0L, 0L),
         ).onIncomingCall(incoming(presentation = CallerPresentation.WITHHELD))
 
-        assertEquals(ScreeningOutcome.SilentReject(RejectReason.WITHHELD), outcome)
-        assertSilentRejectFlags(outcome)
+        assertEquals(ScreeningOutcome.Reject(RejectReason.WITHHELD), outcome)
+        assertRejectFlags(outcome)
     }
 
     // ---- foreign prefix / saved contact / normalization ----

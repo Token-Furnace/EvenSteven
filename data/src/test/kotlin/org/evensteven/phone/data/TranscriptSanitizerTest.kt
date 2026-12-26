@@ -3,6 +3,7 @@ package org.evensteven.phone.data
 import org.evensteven.phone.model.CaptionDirection
 import org.evensteven.phone.model.CaptionKind
 import org.evensteven.phone.model.CaptionSegment
+import org.evensteven.phone.model.ClosedTranscript
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -161,5 +162,24 @@ class TranscriptSanitizerTest {
         val out = TranscriptSanitizer.sanitize(emptyList())
         assertTrue(out.segments.isEmpty())
         assertFalse(out.truncated)
+    }
+
+    @Test
+    fun ownLinesAddedLaterNeverPushOutSavedOnes() {
+        fun line(direction: CaptionDirection, tMs: Long, text: String) =
+            CaptionSegment(0, direction, CaptionKind.FINAL, text, tMs)
+        val far = List(TranscriptSanitizer.MAX_SEGMENTS - 1) { line(CaptionDirection.FAR, 1000L + it, "f$it") }
+        val near = listOf(line(CaptionDirection.NEAR, 5, "second"), line(CaptionDirection.NEAR, 1, "first"))
+
+        val merged = TranscriptSanitizer.mergeNear(ClosedTranscript(far), near)
+
+        assertEquals(listOf("first") + far.map { it.text }, merged.segments.map { it.text })
+        assertTrue(merged.meta.truncated)
+        assertEquals(TranscriptSanitizer.MAX_SEGMENTS, merged.meta.segmentCount)
+
+        val long = List(256) { line(CaptionDirection.FAR, it.toLong(), "x".repeat(1024)) }
+        val full = TranscriptSanitizer.mergeNear(ClosedTranscript(long), near)
+        assertEquals(256, full.segments.size)
+        assertTrue(full.meta.truncated)
     }
 }

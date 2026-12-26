@@ -1,10 +1,37 @@
 # Non-Play SMS build — packaging plan (owner decision 2026-12-18)
 
+> **SUPERSEDED by #1299 (2026-12-25):** carrier SIM texting is part of the
+> NORMAL app now, one main, no flavor/switch. The Play build includes SIM
+> texting; the `smsRoleProof` flavor, `-PsmsRoleProof=true` /
+> `-PsmsProofShip=true` properties and the `+5/+6/+7` ship offsets are gone.
+> Keep this file only as history of the non-Play-first plan.
+
 Carrier SMS/MMS ships **first in a non-Play build** (GitHub / F-Droid
 channels) at full default-SMS-app quality. The Play build stays SMS-free
 and may only gain an SMS/Call-Log declaration after the non-Play build
 has proven itself as Steve's daily SMS app on the S25. This document
 defines that artifact. It changes no Play-facing configuration.
+
+## What v1.2.0 needs for SIM texting
+
+SIM texting stays in v1.2.0 (owner decision, 2026-12-22). The standard and
+Play builds declare no SMS permission, so **they cannot send or receive SIM
+texts**. v1.2.0 must publish the non-Play SMS APK defined below as well.
+
+1. **Build:** `:app:assembleSmsRoleProofRelease` with `-PsmsRoleProof=true
+   -PsmsProofShip=true -PabiSplits=true`. Leave the main manifest alone:
+   `scripts/test_play_policy.py` and `scripts/check_sms_release_gate.py`
+   fail if SMS permissions appear there.
+2. **Permissions** (`app/src/main/AndroidManifest.xml`):
+   `RECEIVE_SMS`, `READ_SMS`, `SEND_SMS`, `RECEIVE_MMS`, `RECEIVE_WAP_PUSH`
+   (exactly these five; `WRITE_SMS` is not declared).
+3. **Default SMS app:** Android grants the role only to an app that has all
+   four entry points, and this manifest declares them: `SMS_DELIVER`,
+   `WAP_PUSH_DELIVER`, `SENDTO` for `sms/smsto/mms/mmsto`, and
+   `RESPOND_VIA_MESSAGE`. The user must accept Android's prompt. Without the
+   role, SIM texting stays off; SIP texting still works.
+4. **Google Play:** do not upload this APK. SMS permissions there need an
+   approved Play Console declaration first (#696).
 
 ## Artifact definition
 
@@ -76,23 +103,29 @@ above is the first non-Play channel.
 
 ## Ship gates (all must pass before the asset is published)
 
-- [ ] **#41 late-delivery fix landed** (carrier SENT/DELIVERED reports
-  reconciled idempotently; timeout→delivered-with-late-flag, duplicates
-  no-op) — cellular lane, claimed; gate for any release.
-- [ ] **#460 + #466 merged** (activation + live-derived `smsCapable`
-  resolution) — both merged (update at cut time).
-- [ ] **#4 privacy SMS section merged** (PR #468: conditional SMS
-  coverage in `PRIVACY.md` + in-app notice, de-drafted per owner
-  decision) and the hosted page updated to match.
+- [ ] **No false "sent" (#41, #803, #804):** #929, then #932 (saved reports
+  for each part; one refused part makes the text failed) and #933 (texting
+  relay status) merged. S25 proof still owed for a refused text and for a
+  multi-part text with a failed part.
+- [ ] **Texting matrix:** every OPEN and FAIL row of
+  [TEXTING-MATRIX.md](TEXTING-MATRIX.md) is passed, or accepted by the owner
+  and named in the release notes (#41, #42, #450, #747).
+- [ ] **Composer (#973, #974):** #980 merged; Send stays visible above the
+  keyboard and a picture waits for Send.
+- [ ] **Deleting a conversation (#962):** #986 merged. Deleting a SIM
+  conversation must work, or not be offered.
+- [x] **#460 + #466 merged** (activation + live-derived `smsCapable`
+  resolution).
+- [ ] **#4 privacy:** the SMS section in `PRIVACY.md` and the in-app notice
+  matches this build, and the hosted page is updated to the same text.
 - [ ] **Device-sim L1–L4 PASS on the proof build** (role set, re-offer,
   receive, compose/send) on the S25, built from a main that includes
   #466 — earlier legs ran pre-#466 and L1 failed on component sync
   (fixed by #466); rerun owed. S25 must be replugged/unlocked first
   (device lane).
-- [ ] **MMS status stated honestly in the release notes**: receive =
-  descriptor-logged only; no MMS compose/display wiring
-  (`MessagesTab` has no MMS path today — #42 AC2 partial). The release
-  must not claim MMS support it does not have.
+- [ ] **MMS stated honestly in the release notes:** one picture sent and one
+  received passed on the S25 (#450, 2026-12-22). Group MMS, failed send,
+  failed download and retry are not proven on a phone.
 - [ ] 16 KiB verified on the exact ship splits: bundle-split and
   per-APK `verify-bundle-splits.py` / `verify-16k-apk.py` PASS_16K
   (arm64 + universal graded; armeabi zipalign-only, fail-closed
@@ -106,6 +139,5 @@ above is the first non-Play channel.
 ## Out of scope
 
 Play flavor/declaration changes (none), F-Droid recipe SMS enablement,
-MMS media handling, SMS runtime-permission request flow (none exists
-in source today — declared permissions are checked, granting path is
-an open device-proof item under #41/#42).
+and a separate SMS permission prompt: Android grants the SMS permissions
+together with the default-SMS role.

@@ -22,7 +22,7 @@ import org.evensteven.phone.model.UnifiedCallRecord
  * no badge (the digits are the title) and UNKNOWN must not invent a claim,
  * so both -- and every other source -- are unlabeled.
  */
-enum class RecentNameSourceLabel(@StringRes val labelRes: Int) {
+enum class RecentNameSourceLabel(@StringRes val stringId: Int) {
     CONTACT(R.string.history_name_source_contact),
     SYSTEM_CACHED(R.string.history_name_source_cached)
 }
@@ -79,12 +79,18 @@ fun recentNumberToAppend(record: UnifiedCallRecord): String? {
 }
 
 /**
- * Subtitle text: `line • personal label • source • number • time • duration`.
+ * Subtitle text: `line • personal label • source • number • reasonMain • reasonCode • time • duration`.
  * The personal label (when present) is the second segment and the source
  * label the third, so ellipsis truncation drops the tail (time/duration)
  * before both annotations. [numberAppend] is dropped whenever
  * [sourceLabelWord] is shown (source wins over the appended number; see
  * [recentNumberToAppend]); a personal label alone does not suppress it.
+ *
+ * #833: [reasonMain] (the failure reason exactly as reported) and [reasonCode]
+ * (the small code line under it) are additive and default null so every
+ * existing caller and test stays green. When present they render between the
+ * number and the time, per the layout order
+ * `line label source number reasonMain reasonCode time duration`.
  */
 fun buildRecentSubtitle(
     lineLabel: String,
@@ -94,10 +100,12 @@ fun buildRecentSubtitle(
     numberAppend: String?,
     personalLabelWord: String? = null,
     separator: String = " • ",
-    durationText: String? = if (durationSec > 0) "${durationSec}s" else null
+    durationText: String? = if (durationSec > 0) "${durationSec}s" else null,
+    reasonMain: String? = null,
+    reasonCode: String? = null
 ): String {
     val numberSegment = if (sourceLabelWord.isNullOrBlank()) numberAppend else null
-    return listOf(lineLabel, personalLabelWord, sourceLabelWord, numberSegment, timeText, durationText)
+    return listOf(lineLabel, personalLabelWord, sourceLabelWord, numberSegment, reasonMain, reasonCode, timeText, durationText)
         .filter { !it.isNullOrBlank() }
         .joinToString(separator)
 }
@@ -169,31 +177,6 @@ fun recentTimeCountSuffix(count: Int?): String =
 /** Whether the row shows its line/account indicator: only with >1 line (#846). */
 fun recentsShowLineIndicator(sims: Int, enabledSips: Int): Boolean =
     sims + enabledSips > 1
-
-/**
- * Pure scroll decision for Recents (issue #837): when a new call is
- * prepended to the list, scroll to top only if the user is already at the
- * very top (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0).
- * Scrolled-down users must never be yanked.
- *
- * @param previousNewestKey The uniqueKey of the previously-newest row, or null if the list was empty.
- * @param newestKey The uniqueKey of the current newest row (logs.firstOrNull()?.uniqueKey), or null if the list is empty.
- * @param firstVisibleItemIndex The current LazyListState.firstVisibleItemIndex.
- * @param firstVisibleItemScrollOffset The current LazyListState.firstVisibleItemScrollOffset.
- * @return true iff a new distinct row was added at the top AND the viewport is exactly at the top.
- */
-fun recentsShouldScrollToTop(
-    previousNewestKey: String?,
-    newestKey: String?,
-    firstVisibleItemIndex: Int,
-    firstVisibleItemScrollOffset: Int
-): Boolean {
-    return previousNewestKey != null &&
-           newestKey != null &&
-           newestKey != previousNewestKey &&
-           firstVisibleItemIndex == 0 &&
-           firstVisibleItemScrollOffset == 0
-}
 
 /**
  * TalkBack direction word per row kind (#846); every kind stays distinct.

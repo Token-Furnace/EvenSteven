@@ -4,6 +4,7 @@ Hermetic: tempfile copies of the real settings, Gradle and sources are
 mutated only inside the copy; the real tree is also checked read-only.
 """
 
+import re
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,7 @@ ROOT = HERE.parent
 CHK = HERE / "check_engine_linphone.py"
 sys.path.insert(0, str(HERE))
 import check_engine_linphone as eng  # noqa: E402
+import _wiring_mutations as wiring  # noqa: E402
 
 ENGINE = "engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt"
 
@@ -182,8 +184,8 @@ class EngineLinphoneBoundary(unittest.TestCase):
 
     def test_wrong_minsdk_fails(self):
         p = self.root / "engine-linphone/build.gradle.kts"
-        p.write_text(p.read_text().replace("minSdk = 26", "minSdk = 21"))
-        self.assert_problem("minSdk is not 26")
+        p.write_text(p.read_text().replace("minSdk = 33", "minSdk = 21"))
+        self.assert_problem("minSdk is not 33")
 
     def test_android_application_shape_fails(self):
         p = self.root / "engine-linphone/build.gradle.kts"
@@ -267,17 +269,38 @@ class EngineLinphoneBoundary(unittest.TestCase):
         self.assert_problem('no longer declares project(":engine-linphone")')
 
     def test_unguarded_app_dependency_fails(self):
-        p = self.root / "app/build.gradle.kts"
-        p.write_text(
-            p.read_text().replace(
-                "    if (!engineFree) {\n"
-                '        implementation(project(":engine-baresip"))\n'
-                '        implementation(project(":engine-linphone"))\n'
-                "    }",
-                '    implementation(project(":engine-linphone"))',
-            )
-        )
+        self.unwrap_engine_free_guard()
         self.assert_problem("not guarded by if (!engineFree)")
+
+    # --- wiring mutations, structural (#831) -------------------------------
+    # Helpers live in _wiring_mutations.py (shared with test_engine_free.py):
+    # exact-text anchors go stale when the guard body changes, so the guard
+    # and the dependency statements are located by structure instead.
+
+    APP_BUILD = "app/build.gradle.kts"
+    ENGINE_LINPHONE_PROJECT = (
+        r"""project\(\s*(?:path\s*=\s*)?["']:engine-linphone["']"""
+    )
+
+    def app_build_text(self):
+        return (self.root / self.APP_BUILD).read_text()
+
+    def set_app_build(self, text):
+        (self.root / self.APP_BUILD).write_text(text)
+
+    def unwrap_engine_free_guard(self):
+        """Remove the if (!engineFree) wrapper: every dep stays, unguarded."""
+        self.set_app_build(
+            wiring.unwrap_guard(self.app_build_text(), self.ENGINE_LINPHONE_PROJECT)
+        )
+
+    def move_statement_out_of_guard(self, pattern, needle):
+        """Move one dependency statement from inside the guard to just after
+        its closing brace; the statement text (exclude block included) is kept."""
+        self.set_app_build(
+            wiring.move_statement_out_of_guard(self.app_build_text(), pattern)
+        )
+        self.assert_problem(needle)
 
     # --- anti-resurrection -------------------------------------------------
 
@@ -448,21 +471,78 @@ class EngineLinphoneBoundary(unittest.TestCase):
 
     # K2) dep just after the guard closing brace is not contained
     def test_k2_dep_after_guard_closing_brace_fails(self):
+        self.move_statement_out_of_guard(
+            r'implementation\(\s*project\(\s*(?:path\s*=\s*)?["\']:engine-linphone["\']',
+            "not guarded by if (!engineFree)",
+        )
+        self.assert_cli_violation("not guarded by if (!engineFree)")
+
+    # #831: the patched-AAR file dependency is the SDK's classpath entry too
+    def test_k2_patched_aar_dep_after_guard_closing_brace_fails(self):
+        self.move_statement_out_of_guard(
+            r"implementation\(\s*files\(\s*patchLinphoneAar\s*\)\s*\)",
+            "patched Linphone AAR dependency is not guarded",
+        )
+
+    def test_patched_aar_dep_missing_fails(self):
+        text = self.app_build_text()
+        m = re.search(r"^\s*implementation\(files\(patchLinphoneAar\)\)\n", text, re.M)
+        self.assertIsNotNone(m)
+        self.set_app_build(text[:m.start()] + text[m.end():])
+        self.assert_problem("no longer ships the patched Linphone AAR")
+
+    def test_patched_aar_dep_unguarded_fails(self):
+        self.unwrap_engine_free_guard()
+        self.assert_problem("patched Linphone AAR dependency is not guarded")
+
+    def test_patched_aar_dep_provider_get_outside_guard_fails(self):
+        self.append(
+            "app/build.gradle.kts",
+            "\n    implementation(files(linphonePatchedAar.get()))\n",
+        )
+        self.assert_problem("patched Linphone AAR dependency is not guarded")
+
+    def test_literal_linphone_aar_path_outside_guard_fails(self):
+        self.append(
+            "app/build.gradle.kts",
+            '\n    implementation(files("build/patched-linphone/linphone-sdk-android.aar"))\n',
+        )
+        self.assert_problem("patched Linphone AAR dependency is not guarded")
+
+    def test_nonliteral_project_dependency_fails(self):
+        self.append(
+            "app/build.gradle.kts",
+            '\n    val linphoneModule = ":engine-linphone"\n'
+            "    implementation(project(linphoneModule))\n",
+        )
+        self.assert_problem("cannot resolve to a literal path")
+
+    def test_direct_linphone_coordinate_outside_guard_fails(self):
+        self.append(
+            "app/build.gradle.kts",
+            '\n    implementation("org.linphone:linphone-sdk-android:5.4.0")\n',
+        )
+        self.assert_problem("carries the Linphone SDK coordinate")
+
+    def test_upstream_config_coordinate_stays_green(self):
+        # The linphoneUpstream holder is patchLinphoneAar's input, not an app dep.
+        self.assert_clean("carries the Linphone SDK coordinate")
+
+    def test_typesafe_engine_accessor_outside_guard_fails(self):
+        self.append(
+            "app/build.gradle.kts",
+            "\n    implementation(projects.engineLinphone)\n",
+        )
+        self.assert_problem("projects.engineLinphone dependency is not guarded")
+
+    def test_engine_free_binding_tampered_fails(self):
         p = self.root / "app/build.gradle.kts"
         p.write_text(
             p.read_text().replace(
-                "    if (!engineFree) {\n"
-                '        implementation(project(":engine-baresip"))\n'
-                '        implementation(project(":engine-linphone"))\n'
-                "    }",
-                "    if (!engineFree) {\n"
-                '        implementation(project(":engine-baresip"))\n'
-                "    }\n"
-                '    implementation(project(":engine-linphone"))',
+                'providers.gradleProperty("engineFree").isPresent', "false", 1
             )
         )
-        self.assert_problem("not guarded by if (!engineFree)")
-        self.assert_cli_violation("not guarded by if (!engineFree)")
+        self.assert_problem("engineFree is not the trusted")
 
     def test_k2_second_unguarded_dep_fails(self):
         self.append("app/build.gradle.kts", '\n    implementation(project(":engine-linphone"))\n')

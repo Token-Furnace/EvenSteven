@@ -38,12 +38,23 @@ tree ships today:
 | Feature | Standard `:app` (full direct build) | F-Droid `:app` (recipe build) | Standalone `:shell` (cellular base, no engines) |
 |---|---|---|---|
 | Linphone engine | Bundled (Maven SDK) | Bundled, built from source by the recipe | None |
-| AMR codec | Required (`libmsamr.so` vendored) | Removed in recipe prebuild | None |
+| AMR codec | `libmsamr.so` vendored for arm64-v8a/armeabi-v7a, but SDK 5.4.129 does not register it, so AMR/AMR-WB are not offered | Removed in recipe prebuild | None |
+| G.729 codec | Required (`libmsbcg729.so`, from pinned bcg729 source) | Built into the source-built SDK | None |
 | Tailscale bridge | Bundled (local AAR) | Built from source in the recipe build | None |
 | Push (UnifiedPush/ntfy) | UnifiedPush distributor + direct ntfy | Same as standard `:app` | None |
 | Firebase/GMS | Excluded (Gradle + manifest) | Excluded; also stripped from source Linphone | Absent |
-| SMS/carrier | Cellular calls via Telecom; carrier-SMS modules only in the debug `smsRoleProof` flavor | Same as standard `:app` | None shipped (designated base module only) |
+| SMS/carrier | Cellular calls via Telecom; carrier-SMS modules linked in every build | Same as standard `:app` | None shipped (designated base module only) |
 | Screening | Opt-in `CALL_SCREENING` role + in-app policy settings (see below) | Same as standard `:app` | Not included (`-PshellOnly` excludes it) |
+| Remote control (lab) | Switch-on lab builds only (`-PremoteControl=true`); **none in any default/release artifact** (see [docs/REMOTE-CONTROL.md](docs/REMOTE-CONTROL.md)) | None (recipe builds are default builds) | None |
+
+Remote control is excluded at build time: the real implementation is in
+`:app`'s `src/remoteControlOn` source set plus the switch-on-only
+`:feature-remotecontrol` module, default builds compile the no-op
+`LabControl` seam from `src/remoteControlOff`, and
+`scripts/check_no_remote_control.py` fails any default/release APK/AAB
+that contains a remote-control class or string (and must fail on a
+`-PremoteControl=true` APK as a positive control). Pairing and use (`scripts/es-remote`)
+are documented in [docs/REMOTE-CONTROL.md](docs/REMOTE-CONTROL.md).
 
 Evidence: Linphone `org.linphone:linphone-sdk-android:5.4.129`
 (`gradle/libs.versions.toml`, `app/build.gradle.kts`, Maven repository in
@@ -52,15 +63,17 @@ Evidence: Linphone `org.linphone:linphone-sdk-android:5.4.129`
 redirects its Maven repository to `mavenLocal()`, removes `libmsamr.so`,
 strips Firebase from the source Linphone tree, and builds the Tailscale
 bridge via `scripts/build-tailscale-bridge.sh`
-(`fdroid/org.evensteven.phone.yml`); AMR required in the standard variant
-and forbidden in the F-Droid variant, and `libgojni.so`/`liblinphone.so`
-required in both (`scripts/check-distribution.sh`); Firebase/GMS groups
+(`fdroid/org.evensteven.phone.yml`); `libmsamr.so` is packaged (and
+required by the pre-build gate) in the standard variant but is not registered
+by SDK 5.4.129, so AMR/AMR-WB are not offered there; the F-Droid recipe
+removes it and sets `fdroidWithoutAmr`, and the settings filter hides AMR in
+that variant too, and `libgojni.so`/`liblinphone.so` are required in both
+(`scripts/check-distribution.sh`); Firebase/GMS groups
 excluded in `app/build.gradle.kts` and the Firebase service removed at
 manifest merge (`app/src/main/AndroidManifest.xml`); push contracts live in
 `:feature-push` and the Android adapter (`UnifiedPushProtocol`, receiver,
 raise service and notification manager) in `:feature-push-android`; carrier
-SMS modules are linked only by the debug-only `smsRoleProof` flavor
-(`app/build.gradle.kts`); the shell closure is
+SMS modules are linked in every build (`app/build.gradle.kts`); the shell closure is
 `:shell` -> `:shell-ui` -> `:shell-settings` with no permissions, roles or
 services in its manifest (`shell/build.gradle.kts`,
 `shell/src/main/AndroidManifest.xml`, `scripts/check_shell.py`), and
@@ -84,6 +97,20 @@ loading inside the module); both directions, the guarded wiring and the
 baresip opt-in native staging are documented in
 [docs/ENGINE-BARESIP.md](docs/ENGINE-BARESIP.md), and the Linphone module's
 direction both ways in [docs/ENGINE-LINPHONE.md](docs/ENGINE-LINPHONE.md).
+
+The engine-free variant flips that direction. `-PengineFree` (presence, like
+`-PshellOnly`) excludes `:engine-linphone` and `:engine-baresip`
+(`settings.gradle.kts`, behind the engineFree-absence guard) plus the engine
+app sources (`src/engineFull*`, `src/engineFullTest`, added only
+`if (!engineFree)`), so an engine-free `:app` depends on `:feature-api` ports
+only; SIP surfaces report the localized unavailable error while cellular
+calling, the dial pad, contacts and settings keep working. Prerequisites, all
+merged: the variant itself
+[#549](https://github.com/WikiSteve/EvenSteven/pull/549), the boundary checker
+`scripts/check_engine_free.py`
+([#1184](https://github.com/WikiSteve/EvenSteven/pull/1184)), the packaged
+check `scripts/check_engine_free_apk.py` and its CI leg (this PR).
+
 The #13 feature-manager slices landed in
 [#167](https://github.com/WikiSteve/EvenSteven/pull/167),
 [#230](https://github.com/WikiSteve/EvenSteven/pull/230),
@@ -96,24 +123,28 @@ storage, with an in-memory fallback only if durable initialization
 fails — so user data and the one-app upgrade path are unchanged by
 feature disable/enable cycles.
 
-### Call screening (cellular/Telecom incoming only)
+### Call screening (incoming cellular and SIP calls)
 
+Everything is off by default and decided on the phone; only numbers you block
+yourself are blocked even while screening is off. For cellular calls
 Settings offers the independent Android `CALL_SCREENING` role (explicit
 opt-in; granting it leaves the default Phone, SMS and dialer roles
-unchanged) and local policy toggles: screen incoming calls, contacts-only
-(silently reject unsaved callers), reject withheld numbers, plus per-number
-block/allow lists (mutually exclusive; removing an entry reverses it).
-Evaluation order: explicit block > explicit allow > saved contact >
-contacts-only reject for unsaved callers > foreign-prefix reject > allow
-(withheld-number rejection, when enabled, is decided before the number
-rules). A withheld call carries no number to match, so the block/allow
-lists do not apply to it: when screening is enabled, the reject-withheld
-toggle alone decides (silent reject when on, ring when off). Uncertainty fails open: missing role/contacts/caller
-details, a stale or revoked role, or a reached deadline lets the call ring
-instead of rejecting it. Screening covers only incoming cellular calls
-Android delivers to EvenSteven — SIP and outgoing calls are not screened.
-
-Screens incoming cellular calls Android delivers to EvenSteven. Calls may still ring when contacts access, the screening role, or caller details are unavailable. SIP and outgoing calls are not screened.
+unchanged). SIP calls need no role. Policy: screen incoming calls,
+contacts-only (cellular only, silently rejects unsaved callers), reject
+withheld numbers, countries that may ring, one-ring scam codes, plus
+per-number block/allow lists (mutually exclusive; removing an entry reverses it).
+Evaluation order: 48 hours after an emergency call everything rings >
+withheld-number rule > explicit block > explicit allow or a number you dialled
+in the last 7 days > saved contact >
+the remaining rules (contacts-only, scam codes, countries) > allow.
+A withheld call carries no number to match, so the block/allow lists do not
+apply to it. +1 numbers are told apart by area code; toll-free and unknown
+codes ring. The scam codes are the ten area codes in the
+[US FTC warning](https://consumer.ftc.gov/consumer-alerts/2014/02/one-ring-cell-phone-scam-can-ding-your-wallet).
+Uncertainty fails open: missing role/contacts/caller details, a stale or
+revoked role, or a reached deadline lets the call ring instead of rejecting
+it. A blocked SIP call is answered 486, so other phones on the same number keep
+ringing. Blocked calls stay in Recents with the reason. Outgoing calls are not screened.
 
 For call history (#15): `:app` -> `:data` -> `:core-model`, where
 `:data` is a pure-JVM module holding the Android-free `HistorySnapshot`
@@ -131,7 +162,7 @@ The #15 slices landed in
 [#410](https://github.com/WikiSteve/EvenSteven/pull/410).
 Bundled-vs-omitted capability reporting is implemented at runtime
 through `BundledFeatures` (#137/#275): the Gradle flags
-(`fdroidWithoutAmr`, `smsRoleProof`, `shellOnly`, `engineFree`) still decide what the
+(`fdroidWithoutAmr`, `shellOnly`, `engineFree`) still decide what the
 build contains, and the feature manager reports that build-time presence
 without downloading modules — real on-demand delivery remains #23.
 `-PengineFree` (presence, like `-PshellOnly`) drops `:engine-baresip`, the
@@ -200,7 +231,15 @@ Please remove account details, phone numbers and private logs before filing issu
 ### Encrypted SIP Audio, Video & Messaging
 - **End-to-End & Media Encryption:** Per-account media encryption selector supporting **SRTP**, **DTLS-SRTP**, and **ZRTP (E2E)** with an optional *"Require encryption"* strict mode, live lock indicator in `InCallActivity`, interactive **ZRTP SAS 4-character verification dialog**, and **SIP over TLS**.
 - **SIP Video Calls (Direct & Over Tailscale):** Dedicated **Audio** and **Video** dialpad actions for SIP lines (with on-demand `CAMERA` permission), full-screen remote video + draggable/tappable local camera PiP preview, front/rear camera switching, incoming *"Answer with video"* option, mid-call audio-to-video re-INVITE upgrade/accept/decline, and Android 14/15-compliant dynamic `FOREGROUND_SERVICE_CAMERA` handling.
-- **Audio Codec Manager + AMR-NB / AMR-WB:** Reorder and toggle SIP speech codecs (`Opus`, `G.722`, `AMR-WB`, `AMR`, `PCMU`, `PCMA`, `Speex`, `GSM`, `iLBC`) with mandatory `PCMU`/`PCMA` fallback protection. Includes compiled `libmsamr.so` (`msamr` + `opencore-amr` + `vo-amrwbenc`) for `arm64-v8a` and `armeabi-v7a`.
+- **Audio Codec Manager:** Reorder and toggle the SIP speech codecs the
+  Linphone core actually registers (`Opus`, `G.722`, `G.729`, `GSM`, `PCMU`,
+  `PCMA`, `Speex` on shipped builds) with mandatory `PCMU`/`PCMA` fallback
+  protection. `libmsamr.so` (`msamr` + `opencore-amr` + `vo-amrwbenc`) is
+  vendored for `arm64-v8a`/`armeabi-v7a`, but SDK 5.4.129 does not register
+  it (there is no public plugin-load API), so AMR/AMR-WB are not offered;
+  the settings list is filtered per ABI/variant, and the AMR-enable block
+  stays dormant until a build registers the plugin. `G.729` comes from
+  `libmsbcg729.so` (see the variant matrix above).
 - **SIP MESSAGE (RFC 3428 / Asterisk & SIP-SMS):** Dedicated **Messages** tab backed by local SQLite, unified canonical `user@domain` threads, delivery status tracking, long-press Copy / Delete single message, and background notifications.
 
 ### Embedded Tailscale (`tsnet`), UnifiedPush / ntfy & System Tailscale Integration
@@ -265,6 +304,10 @@ Requirements: **JDK 17**, **Android SDK (API 36)**, **Android NDK r27+**, **Grad
 # Build the required AAR before Gradle (also runs Go tests)
 bash scripts/build-tailscale-bridge.sh
 
+# Fill app/npu-captions, the live caption engine (once; Linux, NDK 30.0.16248370,
+# CMake 3.31.6). A build with -PengineFree does without it, and without SIP calls.
+bash scripts/build-sherpa-qnn.sh
+
 # Run Android unit, fuzz, concurrency & 19-locale verification tests
 gradle testDebugUnitTest
 
@@ -281,6 +324,8 @@ gradle assembleRelease
 
 - Built with **Kotlin**, **Jetpack Compose (Material 3)**, **AndroidX**, and **Android Telecom**.
 - SIP/RTP/Video powered by **Linphone SDK (`liblinphone`, GPLv3)** + Belledonne **`msamr`** (`opencore-amr` & `vo-amrwbenc`, Apache 2.0 / GPLv2+).
+- G.729 by Belledonne **`bcg729`** (GPLv3).
+- Live captions (off by default, only on phones with a supported NPU) use **[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)** (Apache 2.0) with **ONNX Runtime** (MIT), the Qualcomm QNN runtime, and an NVIDIA **Nemotron** streaming speech model that is downloaded only after the user agrees. Notices: [`app/src/main/assets/licenses`](app/src/main/assets/licenses).
 - Embedded userspace mesh powered by **Tailscale `tsnet`** (BSD-3-Clause, `logtail` stripped).
 - Combines design and telephony ideas from open-source **Fossify Phone** and **LibreDial**.
 

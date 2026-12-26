@@ -18,6 +18,21 @@
             android:directBootAware="false" />
 
         <!--
+          Debug-only settings backup entry point (issue #783): exported so `am broadcast` can drive
+          export/import on emulators. Not in the release manifest. Files only inside filesDir.
+        -->
+        <receiver
+            android:name=".devfixture.DebugSettingsBackupReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.evensteven.phone.debug.SETTINGS_EXPORT" />
+                <action android:name="org.evensteven.phone.debug.SETTINGS_IMPORT" />
+                <action android:name="org.evensteven.phone.debug.SETTINGS_SEED" />
+                <action android:name="org.evensteven.phone.debug.SETTINGS_STATE" />
+            </intent-filter>
+        </receiver>
+
+        <!--
           Debug-only explicit-handle harness for the #28/#334 device leg. It is a
           non-exported activity in the app process so Instrumentation can launch it
           with ActivityScenario (a test-APK activity would run in the test APK's
@@ -45,6 +60,26 @@
                 <action android:name="org.evensteven.phone.LAB_GET_AUDIO" />
             </intent-filter>
         </receiver>
+        <!-- Issue #828: debug-only death triggers for emulator smoke
+             legs (crash / anr / signal); release builds never merge this
+             manifest. Non-exported: adb shell am start from the shell uid may
+             still reach it (emulator leg verifies; if not, the smoke leg falls
+             back to instrumentation) — debug-only DoS surface kept minimal. -->
+        <activity
+            android:name=".testing.ExitDeathTriggerActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
+        <!--
+          #831 lab tool: `adb shell am broadcast -n` takes or releases the
+          Bluetooth headset's call audio and reports the time. Exported so the
+          adb shell can reach it; the sender must hold DUMP, which an ordinary
+          installed app does not. No intent filter: explicit component only.
+        -->
+        <receiver
+            android:name=".lab.HeadsetSwitchReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 
 </manifest>

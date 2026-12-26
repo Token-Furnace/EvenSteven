@@ -40,6 +40,16 @@ data class PendingVideoRequest(
     fun canRunFor(currentCallId: String?, currentTransport: CallTransportType?): Boolean =
         InCallLogic.isCurrentCall(callId, transport, currentCallId, currentTransport)
 
+    /**
+     * CAMERA was denied: the user still said "answer", so this call is answered
+     * with audio. RFC 3264 section 6 allows that: "To reject an offered stream,
+     * the port number in the corresponding stream in the answer MUST be set to
+     * zero", while the other streams are accepted. A denied in-call toggle or
+     * remote upgrade, or a request for another call, only shows the message.
+     */
+    fun answersWithAudioOnDenial(currentCallId: String?, currentTransport: CallTransportType?): Boolean =
+        action == PendingVideoAction.ANSWER_WITH_VIDEO && canRunFor(currentCallId, currentTransport)
+
     companion object {
         /**
          * Restores an encoded request, or null when nothing valid was saved:

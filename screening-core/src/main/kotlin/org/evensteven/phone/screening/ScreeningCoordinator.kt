@@ -4,7 +4,6 @@ package org.evensteven.phone.screening
  * Coordinates screening policy with the current role and permission state.
  *
  * Fail-open contract for incoming calls:
- *  - unsupported OS (< SDK 29)          -> respond ALLOW
  *  - stale role snapshot               -> respond ALLOW (only while still authorized)
  *  - role reported unavailable but held -> screening still runs: Samsung
  *    reports isRoleAvailable=false even for a held/grantable
@@ -33,9 +32,21 @@ sealed interface ScreeningOutcome {
     /** Do not answer: Telecom proceeds with the call (fail open). */
     data object NoResponse : ScreeningOutcome
 
+    /** The call is not refused; it rings or stays silent as [action] says. */
+    data class Apply(val action: CallAction, val reason: RejectReason) : ScreeningOutcome
+
     data class SilentReject(val reason: RejectReason) : ScreeningOutcome
     data class Reject(val reason: RejectReason) : ScreeningOutcome
 }
+
+/** Why the call was refused or silenced, or null when it rings. */
+val ScreeningOutcome.blockReason: RejectReason?
+    get() = when (this) {
+        is ScreeningOutcome.SilentReject -> reason
+        is ScreeningOutcome.Reject -> reason
+        is ScreeningOutcome.Apply -> reason.takeIf { action.isSilent }
+        ScreeningOutcome.Allow, ScreeningOutcome.NoResponse -> null
+    }
 
 class ScreeningCoordinator(
     private val snapshots: RoleSnapshotSource,
@@ -45,12 +56,18 @@ class ScreeningCoordinator(
     private val budgetMs: Long = ScreeningEvaluator.DEFAULT_BUDGET_MS,
 ) {
 
-    fun onIncomingCall(call: IncomingCall): ScreeningOutcome {
+    /**
+     * [simLines] are the SIMs the call may be on, see [ScreeningActions.possibleSimLines].
+     * [onMatch] gets the matched rules when screening may act on this call, so
+     * the in-call service can apply the choice of the actual SIM.
+     */
+    fun onIncomingCall(
+        call: IncomingCall,
+        simLines: Collection<String> = emptyList(),
+        onMatch: (CallMatch) -> Unit = {},
+    ): ScreeningOutcome {
         val start = clockMs()
         val before = snapshots.snapshot(start)
-
-        // Unsupported OS: fail open.
-        if (before.sdkInt < ScreeningRoleOptIn.MIN_SDK) return ScreeningOutcome.Allow
 
         // Revocation, permission loss or ineligible component: never respond.
         // Role loss outranks staleness: no API call may follow it.
@@ -65,7 +82,9 @@ class ScreeningCoordinator(
         // outdated state.
         if (start - before.takenAtMs > snapshotTtlMs) return ScreeningOutcome.Allow
 
-        val decision = ScreeningRules.decide(call, configProvider())
+        val config = configProvider()
+        val match = ScreeningRules.match(call, config)
+        val decision = ScreeningRules.decide(match, config.actions, config.actions.possibleSimLines(simLines))
 
         // Revocation may happen while the lookup runs: recheck and fail open.
         val afterNow = clockMs()
@@ -87,13 +106,23 @@ class ScreeningCoordinator(
         // Inclusive deadline: reaching the budget fails open.
         if (afterNow - start >= budgetMs) return ScreeningOutcome.Allow
 
+        onMatch(match)
         return when (decision) {
             ScreeningDecision.AllowRing -> ScreeningOutcome.Allow
+            is ScreeningDecision.Apply -> ScreeningOutcome.Apply(decision.action, decision.reason)
             is ScreeningDecision.SilentReject -> ScreeningOutcome.SilentReject(decision.reason)
             is ScreeningDecision.Reject -> ScreeningOutcome.Reject(decision.reason)
             ScreeningDecision.Abandon -> ScreeningOutcome.NoResponse
         }
     }
+
+    /** The SIM of a call became known after [onIncomingCall] found [match]. */
+    fun decideForSim(match: CallMatch, line: String): ScreeningDecision =
+        ScreeningRules.decide(match, configProvider().actions, listOf(line))
+
+    /** Decides about a SIP call. The app answers SIP itself, so Android's screening role plays no part. */
+    fun decideSip(call: IncomingCall, line: String): ScreeningDecision =
+        ScreeningRules.decide(call, configProvider(), listOf(line))
 
     companion object {
         const val DEFAULT_SNAPSHOT_TTL_MS: Long = 5_000L

@@ -304,7 +304,7 @@ def _bgtest_full():
     return {"state": "interrupted", "outcome": "interrupted",
             "sessionMode": "background", "runId": "run-1",
             "testId": "test-1", "resume": "auto", "operationId": OPID,
-            "resumeToken": "tok-1", "interruptedBy": "real-call",
+            "resumeToken": None, "interruptedBy": "real-call",
             "interruption": _rep(), "resourcesHeld": [],
             "resourcesReleased": True, "resumable": True,
             "startedAtMs": TS, "updatedAtMs": TS + 200,
@@ -1224,8 +1224,10 @@ def test_nd70_text_send_payload_invalid():
 
 
 # ---------------------------------------------------------------- OW: owner hard constraints, envelope, E-spec, gaps
-# OW04, OW11, OW35, OW43, OW47 are expected to FAIL against the draft as
-# written (owner/description rule, schema accepts). See FINDINGS.md F-ids.
+# OW04, OW11 are expected to FAIL against the draft as written
+# (by-design deviations; shim asserts exactly this set). OW35/OW43 were
+# closed by hardening; OW47 was re-aimed by the P2-A resumeToken
+# never-collected amendment (absent/null VALID, string INVALID).
 
 def test_ow01_envelope_identical_to_base():
     for name in ["wireRequest", "wireResponse"]:
@@ -1774,11 +1776,21 @@ def test_ow46_capabilities_no_build_flags():
         assert_invalid(bad, _ptr("capabilities"), "capability flag " + field)
 
 
-def test_ow47_background_test_resumable_token_required():
-    bad = _bgtest_full()
-    del bad["resumeToken"]
-    assert_invalid(bad, _ptr("backgroundTest"),
-                   "resumable interrupted without resumeToken")
+def test_ow47_background_test_resume_token_never_collected():
+    # P2-A amendment (Steve ruling (4)): resumeToken is credential class,
+    # NEVER COLLECTED in answers — absent or null both VALID beside
+    # resumable=true; a token STRING is INVALID (leak). Request-side
+    # op=resume token stays string (nd57/nd58 unchanged).
+    absent = _bgtest_full()
+    del absent["resumeToken"]
+    assert_valid(absent, _ptr("backgroundTest"),
+                 "resumable interrupted, resumeToken absent")
+    assert_valid(_bgtest_full(), _ptr("backgroundTest"),
+                 "resumable interrupted, resumeToken null")
+    leaked = _bgtest_full()
+    leaked["resumeToken"] = "tok-1"
+    assert_invalid(leaked, _ptr("backgroundTest"),
+                   "resumable interrupted, resumeToken string leak")
 
 
 def test_ow48_background_test_ended_mode_off():

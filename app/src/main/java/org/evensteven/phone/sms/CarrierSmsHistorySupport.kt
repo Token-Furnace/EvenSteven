@@ -10,10 +10,9 @@ import java.util.ServiceLoader
 /**
  * Main-source seam for carrier-SMS history in the Messages screen
  * (issue #42 overnight §1-B). Mirrors [SmsRoleSupport]: the real
- * implementation lives in the smsRoleProof source set behind this
- * interface and is discovered via [ServiceLoader]; release builds
- * find no implementation and every entry point answers empty/false,
- * so the Messages surface stays SIP-only exactly as before.
+ * implementation is part of the normal app behind this interface and
+ * is discovered via [ServiceLoader]; without it every entry point
+ * answers empty/false, so the Messages surface stays SIP-only.
  *
  * Implementations must fail closed: without the SMS role held, reads
  * return empty and sends are refused — never a partial or
@@ -35,6 +34,22 @@ interface CarrierSmsHistorySupport {
 
     /** Mark a carrier thread's inbox rows read in the provider. */
     fun markRead(context: Context, threadKey: String): Boolean
+
+    /**
+     * Permanently delete one carrier thread (or the blocked folder) from
+     * Android's SMS and MMS store, with the app's private copies. True only
+     * when all of it is gone. Blocking: off the main thread only.
+     */
+    fun deleteThread(context: Context, threadKey: String): Boolean = false
+
+    /** True when Android lets this app delete SIM texts (it is the default texting app). */
+    fun canDelete(context: Context): Boolean = false
+
+    /** Messages [deleteThread] would remove, null when they cannot be counted. Blocking. */
+    fun threadSize(context: Context, threadKey: String): Int? = null
+
+    /** [deleteThread] for one message id of a carrier thread or the blocked folder. */
+    fun deleteMessage(context: Context, messageId: String): Boolean = false
 
     /**
      * Send one carrier SMS on the thread's bound subscription.
@@ -60,8 +75,14 @@ interface CarrierSmsHistorySupport {
      * the Messages screen. Returns a handle whose close() unregisters;
      * null when observation is unavailable (release build).
      */
-    /** Send one picture, with optional text, on the thread's SIM. Off-main-thread only. */
-    fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): Boolean = false
+    /**
+     * Send one picture, with optional text, on the thread's SIM. Off-main-thread only.
+     * The outcome names the cause: a closed SMS-role gate is
+     * [VoipMessageSendResult.Failed] with reason `sms_role_not_held` (#1153),
+     * never a bare false that the caller can only report generically.
+     */
+    fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): VoipMessageSendResult =
+        VoipMessageSendResult.Failed("picture_not_sent")
 
     /**
      * Retry a pending picture download (row kept after a failed fetch;
@@ -69,6 +90,16 @@ interface CarrierSmsHistorySupport {
      * Off-main-thread only.
      */
     fun retryPictureDownload(context: Context, messageId: String): Boolean = false
+
+    /**
+     * Send one FAILED picture or group message (`mms:<row>:...`) again, from its
+     * stored parts and in the same row. Not dispatched when it may already have
+     * gone out (not confirmed) or could not be started; a closed SMS-role gate
+     * is [VoipMessageSendResult.Failed] with reason `sms_role_not_held`
+     * (#1153), never a bare false. Off-main-thread only.
+     */
+    fun retryPictureSend(context: Context, messageId: String): VoipMessageSendResult =
+        VoipMessageSendResult.Failed("picture_not_sent")
 
     fun startObserving(context: Context, onChange: () -> Unit): AutoCloseable? = null
 
@@ -149,6 +180,16 @@ object CarrierSmsHistoryHolder {
     fun markRead(context: Context, threadKey: String): Boolean =
         impl?.markRead(context, threadKey) ?: false
 
+    fun deleteThread(context: Context, threadKey: String): Boolean =
+        impl?.deleteThread(context, threadKey) ?: false
+
+    fun canDelete(context: Context): Boolean = impl?.canDelete(context) ?: false
+
+    fun threadSize(context: Context, threadKey: String): Int? = impl?.threadSize(context, threadKey)
+
+    fun deleteMessage(context: Context, messageId: String): Boolean =
+        impl?.deleteMessage(context, messageId) ?: false
+
     fun send(
         context: Context,
         subscriptionId: Int,
@@ -159,8 +200,13 @@ object CarrierSmsHistoryHolder {
     fun takeFailed(context: Context, messageId: String): Boolean =
         impl?.takeFailed(context, messageId) ?: false
 
-    fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): Boolean =
-        impl?.sendPicture(context, subscriptionId, address, picture, text) ?: false
+    fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): VoipMessageSendResult =
+        impl?.sendPicture(context, subscriptionId, address, picture, text)
+            ?: VoipMessageSendResult.Failed("picture_not_sent")
+
+    fun retryPictureSend(context: Context, messageId: String): VoipMessageSendResult =
+        impl?.retryPictureSend(context, messageId)
+            ?: VoipMessageSendResult.Failed("picture_not_sent")
 
     fun retryPictureDownload(context: Context, messageId: String): Boolean =
         impl?.retryPictureDownload(context, messageId) ?: false

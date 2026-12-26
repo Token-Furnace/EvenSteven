@@ -1,6 +1,7 @@
 package org.evensteven.phone.messaging
 
 import org.evensteven.phone.model.VoipMessageStatus
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -27,6 +28,7 @@ class ProviderMessageSyncTest {
     private class FakeStore(private var saved: String = "c0") : ProviderMessageStore {
         val messages = linkedMapOf<String, ProviderIncoming>()
         val statuses = mutableMapOf<String, VoipMessageStatus>()
+        val errors = mutableMapOf<String, String>()
         val outbox = mutableMapOf<String, ProviderOutgoing>()
         val media = mutableMapOf<String, ByteArray?>()
 
@@ -35,6 +37,7 @@ class ProviderMessageSyncTest {
         private var history = saved.isNotEmpty()
         override fun historyDone() = history
         override fun markHistoryDone() { history = true }
+        override fun hasIncoming(providerId: String) = providerId in messages
         override fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean {
             if (message.providerId in messages) return false
             messages[message.providerId] = message
@@ -42,7 +45,14 @@ class ProviderMessageSyncTest {
             return true
         }
         override fun status(clientRef: String) = statuses[clientRef]
-        override fun setStatus(clientRef: String, status: VoipMessageStatus) { statuses[clientRef] = status }
+        override fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String) {
+            statuses[clientRef] = status
+            errors[clientRef] = errorDetail
+        }
+        val announced = mutableListOf<String>()
+        override fun announce(message: ProviderIncoming) { announced += message.providerId }
+        var otherNumbers = 0
+        override fun otherNumberSeen() { otherNumbers++ }
         override fun unanswered() = outbox.values.filter { statuses[it.clientRef] == VoipMessageStatus.SENDING }
         override fun missingMedia() = media.filterValues { it == null }.keys.map { ProviderMediaRef(it, "image/jpeg") }
         override fun saveMedia(ref: String, bytes: ByteArray) { media[ref] = bytes }
@@ -56,11 +66,64 @@ class ProviderMessageSyncTest {
     private val store = FakeStore()
     private val sync = ProviderMessageSync(port, store)
 
+    @Test
+    fun aTextThatCannotBeStoredDoesNotAdvanceTheCursor() {
+        val kept = FakeStore()
+        val refusing = object : ProviderMessageStore by kept {
+            override fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean = error("not stored")
+        }
+        port.pages += page("c1", incoming("m1"))
+        assertTrue(runCatching { ProviderMessageSync(port, refusing).run() }.isFailure)
+        assertEquals("c0", kept.cursor())
+    }
+
+    @Test
+    fun `a stored text is announced even when the pass breaks off after it`() {
+        val broken = object : FakePort() {
+            override fun fetch(cursor: String): ProviderFetch = if (cursor == "c1") error("gone") else super.fetch(cursor)
+        }
+        broken.pages += page("c1", incoming("m1"), more = true)
+        runCatching { ProviderMessageSync(broken, store).run() }
+        assertEquals(listOf("m1"), store.announced)
+    }
+
+    @Test
+    fun `a text is announced before its pictures are fetched, and only once`() {
+        val slow = object : FakePort() {
+            override fun media(ref: String): ByteArray? = error("no picture before the notice: ${store.announced}")
+        }
+        slow.pages += page("c1", incoming("m1", "p1"))
+        slow.pages += page("c1", incoming("m1", "p1"))
+        val failure = runCatching { ProviderMessageSync(slow, store).run() }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().endsWith("[m1]"))
+        runCatching { ProviderMessageSync(slow, store).run() }
+        assertEquals(listOf("m1"), store.announced)
+    }
+
+    @Test
+    fun `history from before the line was connected is not announced`() {
+        val fresh = FakeStore(saved = "")
+        port.pages += page("c1", incoming("old"))
+        ProviderMessageSync(port, fresh).run()
+        assertEquals(emptyList<String>(), fresh.announced)
+    }
+
     private fun incoming(id: String, vararg media: String) =
         ProviderIncoming(id, "2265550100", 1L, "text $id", media.map { ProviderMediaRef(it, "image/png") })
 
     private fun page(cursor: String, vararg messages: ProviderIncoming, more: Boolean = false) =
         ProviderFetch.Page(messages.toList(), emptyList(), cursor, more)
+
+    @Test
+    fun `a line that changes between mailbox and relay shows no text twice`() {
+        port.pages += page("n1", incoming("mailbox:7"), incoming("mailbox-unreadable:n1"))
+        port.pages += page("ab12-9", incoming("7"), incoming("8"))
+        port.pages += page("n2", incoming("mailbox:8"), incoming("mailbox:9"))
+        assertEquals(listOf("mailbox:7", "mailbox-unreadable:n1"), sync.run().added.map { it.providerId })
+        assertEquals("now the relay", listOf("8"), sync.run().added.map { it.providerId })
+        assertEquals("the mailbox again", listOf("mailbox:9"), sync.run().added.map { it.providerId })
+        assertEquals(4, store.messages.size)
+    }
 
     @Test
     fun `a message delivered twice is stored and announced once`() {
@@ -124,6 +187,25 @@ class ProviderMessageSyncTest {
     }
 
     @Test
+    fun `a port that throws leaves the message not confirmed and the pass goes on`() {
+        var requests = 0
+        val broken = object : ProviderMessagePort {
+            override fun fetch(cursor: String) = page("c1", incoming("1"))
+            override fun media(ref: String): ByteArray? = null
+            override fun send(message: ProviderOutgoing): ProviderSendOutcome {
+                requests++
+                throw IllegalStateException("broken")
+            }
+        }
+        store.queue("r1")
+        ProviderMessageSync(broken, store).run()
+        ProviderMessageSync(broken, store).run()
+        assertEquals(VoipMessageStatus.UNKNOWN, store.status("r1"))
+        assertEquals(1, requests)
+        assertEquals(setOf("1"), store.messages.keys)
+    }
+
+    @Test
     fun `no answer stays sending and is repeated with the same reference`() {
         store.queue("r1")
         port.outcome = ProviderSendOutcome.NoAnswer
@@ -147,8 +229,37 @@ class ProviderMessageSyncTest {
         noRetry.outcome = ProviderSendOutcome.NoAnswer
         sync2.run()
         assertEquals(VoipMessageStatus.UNKNOWN, store2.status("r9"))
+        assertEquals("", store2.errors["r9"])
         sync2.run()
         assertEquals(listOf("r9"), noRetry.sent) // never a second request with the same reference
+    }
+
+    @Test
+    fun `a refused send records its fixed-category reason as rejected`() {
+        store.queue("r1")
+        port.outcome = ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "fixed-category-reason")
+        sync.run()
+        assertEquals(VoipMessageStatus.REJECTED, store.status("r1"))
+        assertEquals("fixed-category-reason", store.errors["r1"])
+    }
+
+    @Test
+    fun `an accepted send keeps the empty reason`() {
+        store.queue("r1")
+        port.outcome = ProviderSendOutcome.Answered(ProviderStatus.ACCEPTED, "")
+        sync.run()
+        assertEquals(VoipMessageStatus.SENT, store.status("r1"))
+        assertEquals("", store.errors["r1"])
+    }
+
+    @Test
+    fun `a provider-network refusal records an empty reason`() {
+        store.queue("r1")
+        port.outcome = ProviderSendOutcome.Answered(ProviderStatus.PENDING)
+        port.pages += ProviderFetch.Page(emptyList(), listOf(ProviderStatusChange("r1", ProviderStatus.REFUSED)), "c1")
+        sync.run()
+        assertEquals(VoipMessageStatus.REJECTED, store.status("r1"))
+        assertEquals("", store.errors["r1"])
     }
 
     @Test
@@ -196,5 +307,145 @@ class ProviderMessageSyncTest {
         assertNull(NanpNumber.digits("bob@h"))
         assertNull(NanpNumber.digits("+442071234567@h"))
         assertFalse(NanpNumber.digits("12265550100") == null)
+    }
+
+    // ── new chooseFor route tests ────────────────────────────────
+
+    private val phone = "+12265550100@toronto.example"
+    private val nonNanp = "6012@pbx.local"
+
+    @Test
+    fun `chooseFor non-NANP address no token no relay = SIP for plain text`() {
+        val line = LineMessaging(token = false, relay = false)
+        val line2 = LineMessaging(token = false, relay = false)
+        assertEquals(ProviderSendPolicy.Way.SIP, ProviderSendPolicy.chooseFor(nonNanp, "hello", emptyList(), line))
+        assertEquals(ProviderSendPolicy.Way.TOO_LARGE, ProviderSendPolicy.chooseFor(nonNanp, "hello", listOf(1000), line2))
+    }
+
+    @Test
+    fun `chooseFor NANP with neither token nor relay = SIP for plain text`() {
+        val line = LineMessaging(token = false, relay = false)
+        assertEquals(ProviderSendPolicy.Way.SIP, ProviderSendPolicy.chooseFor(phone, "hello", emptyList(), line))
+        assertEquals(ProviderSendPolicy.Way.TOO_LARGE, ProviderSendPolicy.chooseFor(phone, "hello", listOf(1000), line))
+    }
+
+    @Test
+    fun `chooseFor picture with token = PROVIDER within limits`() {
+        val line = LineMessaging(token = true, relay = false)
+        val text = "a".repeat(326)
+        assertEquals(ProviderSendPolicy.Way.PROVIDER, ProviderSendPolicy.chooseFor(phone, text, listOf(300_000), line))
+    }
+
+    @Test
+    fun `chooseFor picture with token = TOO_LARGE when over 2048 bytes`() {
+        val line = LineMessaging(token = true, relay = false)
+        val text = "a".repeat(2049)
+        assertEquals(ProviderSendPolicy.Way.TOO_LARGE, ProviderSendPolicy.chooseFor(phone, text, listOf(300_000), line))
+    }
+
+    @Test
+    fun `chooseFor picture with token = TOO_LARGE when over MAX_MEDIA`() {
+        val line = LineMessaging(token = true, relay = false)
+        assertEquals(ProviderSendPolicy.Way.TOO_LARGE, ProviderSendPolicy.chooseFor(phone, "x", listOf(300_000, 300_000, 300_000, 100), line))
+    }
+
+    @Test
+    fun `chooseFor picture with token = TOO_LARGE when over MAX_MEDIA_BYTES`() {
+        val line = LineMessaging(token = true, relay = false)
+        assertEquals(ProviderSendPolicy.Way.TOO_LARGE, ProviderSendPolicy.chooseFor(phone, "x", listOf(700_000, 600_000), line))
+    }
+
+    @Test
+    fun `chooseFor relay text one SMS = SIP`() {
+        val line = LineMessaging(token = true, relay = true)
+        val text = "a".repeat(100)
+        assertEquals(ProviderSendPolicy.Way.SIP, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line, ProviderSendPolicy.DEFAULT_LONG_TEXT))
+    }
+
+    @Test
+    fun `chooseFor relay text longer = PROVIDER`() {
+        val line = LineMessaging(token = true, relay = true)
+        val text = "a".repeat(200)  // > 1 SMS part, but < 2048 bytes
+        assertEquals(ProviderSendPolicy.Way.PROVIDER, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line, ProviderSendPolicy.DEFAULT_LONG_TEXT))
+    }
+
+    @Test
+    fun `chooseFor relay text over 2048 = TOO_LARGE`() {
+        val line = LineMessaging(token = true, relay = true)
+        val text = "a".repeat(2049)
+        assertEquals(ProviderSendPolicy.Way.TOO_LARGE, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line, ProviderSendPolicy.DEFAULT_LONG_TEXT))
+    }
+
+    @Test
+    fun `chooseFor token only short text = SIP (unchanged)`() {
+        val line = LineMessaging(token = true, relay = false)
+        val text = "a".repeat(100)  // <= 160 bytes and 1 part
+        assertEquals(ProviderSendPolicy.Way.SIP, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line, ProviderSendPolicy.DEFAULT_LONG_TEXT))
+    }
+
+    @Test
+    fun `chooseFor token only long text default SIP_SPLIT is SIP always`() {
+        val line = LineMessaging(token = true, relay = false)
+        val text = "a".repeat(200)
+        assertEquals(ProviderSendPolicy.Way.SIP, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line))
+    }
+
+    @Test
+    fun `chooseFor token only 200 chars longText TOKEN_ONE_MESSAGE is PROVIDER`() {
+        val line = LineMessaging(token = true, relay = false)
+        val text = "a".repeat(200)
+        assertEquals(ProviderSendPolicy.Way.PROVIDER, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line, ProviderSendPolicy.LongTextRoute.TOKEN_ONE_MESSAGE))
+    }
+
+    @Test
+    fun `chooseFor token only 2049 bytes TOKEN_ONE_MESSAGE = TOO_LARGE`() {
+        val line = LineMessaging(token = true, relay = false)
+        val text = "a".repeat(2049)
+        assertEquals(ProviderSendPolicy.Way.TOO_LARGE, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line, ProviderSendPolicy.LongTextRoute.TOKEN_ONE_MESSAGE))
+    }
+
+    @Test
+    fun `chooseFor token only 2049 bytes SIP_SPLIT = SIP (never TOO_LARGE here)`() {
+        val line = LineMessaging(token = true, relay = false)
+        val text = "a".repeat(2049)
+        assertEquals(ProviderSendPolicy.Way.SIP, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line, ProviderSendPolicy.LongTextRoute.SIP_SPLIT))
+    }
+
+    @Test
+    fun `a source that only receives leaves the open sends of the line alone`() {
+        val mailbox = object : FakePort() { override val canSend get() = false }
+        mailbox.outcome = ProviderSendOutcome.Answered(ProviderStatus.REFUSED)
+        store.queue("r1")
+        ProviderMessageSync(mailbox, store).run()
+        assertEquals(VoipMessageStatus.SENDING, store.statuses["r1"])
+        assertTrue(mailbox.sent.isEmpty())
+        sync.run()
+        assertEquals(VoipMessageStatus.SENT, store.statuses["r1"])
+    }
+
+    @Test
+    fun `a relay and a mailbox read one after the other store each text once`() {
+        val mailbox = FakePort()
+        val mailboxStore = object : ProviderMessageStore by store {
+            private var own = ""
+            override fun cursor() = own
+            override fun saveCursor(cursor: String) { own = cursor }
+        }
+        port.pages += page("r1", incoming("7"))
+        mailbox.pages += page("n1", incoming("mailbox:7"), incoming("mailbox:8"))
+        assertEquals(listOf("7"), sync.run().added.map { it.providerId })
+        assertEquals(listOf("mailbox:8"), ProviderMessageSync(mailbox, mailboxStore).run().added.map { it.providerId })
+        assertEquals("r1", store.cursor())
+        assertEquals("n1", mailboxStore.cursor())
+    }
+
+    @Test
+    fun `a passed over text for another number reaches the store`() {
+        port.pages += page("c1")
+        sync.run()
+        assertEquals(0, store.otherNumbers)
+        port.pages += ProviderFetch.Page(emptyList(), emptyList(), "c2", otherNumber = true)
+        sync.run()
+        assertEquals(1, store.otherNumbers)
     }
 }

@@ -14,7 +14,7 @@ Checks:
   2. engine/native absence: no System.load(/loadLibrary native loading, no
      com.tutpro, no baresip tokens org.evensteven.phone.sip.baresip
   3. build shape: com.android.library + kotlin.android, namespace
-     org.evensteven.phone.sip, compileSdk 36, minSdk 26; project dependencies
+     org.evensteven.phone.sip, compileSdk 36, minSdk 33; project dependencies
      whitelisted to :sip-api :core-model :core-routing :feature-api plus the
      linphone-sdk-android AAR with firebase/gms excludes; no
      jniLibs.srcDir/externalNativeBuild/ndkBuild/prefab/compose DSL
@@ -59,6 +59,31 @@ ALLOWED_PROJECTS = {":sip-api", ":core-model", ":core-routing", ":feature-api"}
 # match by captured path so neither form evades the whitelist/guard checks
 # (ccpump #813 defect 1).
 PROJECT_DEP = re.compile(r"""project\(\s*(?:path\s*=\s*)?["'](:[^"']+)["']""")
+# #831: :app ships the repackaged SDK AAR as a file dependency on the patch
+# task output; it is the Linphone SDK's real classpath entry for :app now, so
+# it gets the same engineFree-absence guard as the :engine-linphone project
+# dependency (an unguarded file dep would put the SDK and its native libs back
+# into an engine-free build). Provider wrappers (.get(), .map { ... }) and
+# literal linphone .aar paths count too (adversarial round 2).
+PATCHED_AAR_DEP = re.compile(
+    r"files\s*\([^)]*(?:patchLinphoneAar|linphonePatchedAar|linphone[^)]*\.aar)[^)]*\)",
+    re.I,
+)
+# Every project(...) call must be a literal path the guard scan can resolve:
+# project(linphoneModule) would otherwise escape PROJECT_DEP entirely.
+PROJECT_CALL = re.compile(r"\bproject\s*\(")
+# The guard is only trustworthy while engineFree is the Gradle-property
+# binding: a local `val engineFree = false` would always enter the block.
+ENGINE_FREE_BINDING = re.compile(
+    r'\s*val\s+engineFree\s*=\s*providers\s*\.\s*gradleProperty\s*\(\s*"engineFree"\s*\)\s*\.\s*isPresent\s*'
+)
+ENGINE_FREE_ASSIGN = re.compile(r"(?m)^[^\n]*\bengineFree\s*=(?!=)[^\n]*$")
+# The unpatched SDK coordinate is legitimate only in the non-consumed
+# linphoneUpstream holder (input of patchLinphoneAar), never as an app dep.
+LINPHONE_COORDINATE = re.compile(r"org\.linphone\s*:\s*linphone-sdk-android")
+UPSTREAM_CONFIG_DEP = re.compile(r"linphoneUpstream\s*\([^)]*\)")
+# Type-safe project accessors: projects.engineLinphone == project(":engine-linphone").
+TYPESAFE_ENGINE = re.compile(r"projects\s*\.\s*engineLinphone\b")
 # Modifier-prefixed declarations (internal/open class, annotations) must not
 # evade the anti-resurrection scan (ccpump #813 defect 3).
 DECL = re.compile(r"(?m)^[^\n]*\bclass\s+LinphoneEngine\b")
@@ -441,8 +466,8 @@ def problems(root):
             out.append("engine-linphone build namespace is not org.evensteven.phone.sip")
         if not _found_outside(build, "compileSdk = 36", spans):
             out.append("engine-linphone build compileSdk is not 36")
-        if not _found_outside(build, "minSdk = 26", spans):
-            out.append("engine-linphone build minSdk is not 26")
+        if not _found_outside(build, "minSdk = 33", spans):
+            out.append("engine-linphone build minSdk is not 33")
         # Absence checks stay fail-closed on comment-stripped code (string
         # mentions count): a real .aar/compose declaration lives in strings.
         if "android.application" in build_code:
@@ -498,6 +523,58 @@ def problems(root):
         for index in indexes:
             if not _inside_absence_guard(app_code, index):
                 out.append("app/build.gradle.kts :engine-linphone dependency is not guarded by if (!engineFree)")
+        # #831: the patched AAR file dependency is the SDK's real classpath
+        # entry for :app; it must stay inside the same guard. Presence is
+        # required too, so a silent revert to the unpatched SDK wiring fails.
+        aar_indexes = [m.start() for m in PATCHED_AAR_DEP.finditer(app_code)]
+        if not aar_indexes:
+            out.append(
+                "app/build.gradle.kts no longer ships the patched Linphone AAR "
+                "(files(patchLinphoneAar))"
+            )
+        for index in aar_indexes:
+            if not _inside_absence_guard(app_code, index):
+                out.append(
+                    "app/build.gradle.kts patched Linphone AAR dependency is not "
+                    "guarded by if (!engineFree)"
+                )
+        # A project(...) argument the literal scan cannot resolve (a variable
+        # holding ":engine-linphone") would escape the guard check entirely.
+        for m in PROJECT_CALL.finditer(app_code):
+            if not PROJECT_DEP.match(app_code, m.start()):
+                out.append(
+                    "app/build.gradle.kts has a project(...) dependency the checker "
+                    "cannot resolve to a literal path"
+                )
+        # The unpatched SDK coordinate may live only in the non-consumed
+        # linphoneUpstream holder (patchLinphoneAar's input), never as a
+        # dependency of the app itself outside the guard.
+        coordinate_text = list(app_code)
+        for m in UPSTREAM_CONFIG_DEP.finditer(app_code):
+            for k in range(*m.span()):
+                coordinate_text[k] = " "
+        coordinate_text = "".join(coordinate_text)
+        for m in LINPHONE_COORDINATE.finditer(coordinate_text):
+            if not _inside_absence_guard(app_code, m.start()):
+                out.append(
+                    "app/build.gradle.kts carries the Linphone SDK coordinate "
+                    "outside the engineFree guard"
+                )
+        for m in TYPESAFE_ENGINE.finditer(app_code):
+            if not _inside_absence_guard(app_code, m.start()):
+                out.append(
+                    "app/build.gradle.kts projects.engineLinphone dependency is "
+                    "not guarded by if (!engineFree)"
+                )
+        # The guard itself is only trustworthy while engineFree is the
+        # Gradle-property binding; a local `val engineFree = false` would make
+        # every if (!engineFree) block always enter.
+        assignments = ENGINE_FREE_ASSIGN.findall(app_code)
+        if len(assignments) != 1 or not ENGINE_FREE_BINDING.fullmatch(assignments[0]):
+            out.append(
+                "app/build.gradle.kts engineFree is not the trusted "
+                'providers.gradleProperty("engineFree").isPresent binding'
+            )
 
     core_text = "\n".join(texts)
     if not DECL.search(_strip_comments(core_text)):

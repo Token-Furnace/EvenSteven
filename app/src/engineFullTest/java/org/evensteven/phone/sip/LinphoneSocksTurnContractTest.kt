@@ -84,6 +84,7 @@ class LinphoneSocksTurnContractTest {
 
         val cases = listOf(
             Case("valid SOCKS+TURN", sampleSocksTurnAccount(), 5123, true, true),
+            Case("plain RTP is the user's choice (#50)", sampleSocksTurnAccount().copy(mediaEncryption = SipMediaEncryption.NONE, mediaEncryptionMandatory = false), 5123, true, true),
             Case("blank TURN host refuses before provider", sampleSocksTurnAccount(turnHost = ""), 5123, false, false),
             Case("invalid TURN port refuses before provider", sampleSocksTurnAccount(turnPort = 0), 5123, false, false),
             Case("missing plugin refuses fail-closed", sampleSocksTurnAccount(), null, false, true),
@@ -202,9 +203,12 @@ class LinphoneSocksTurnContractTest {
         assertTrue(coordinator.contains("eng.reinviteActiveRelayCalls(relayKey)"))
         assertTrue(coordinator.contains("engine?.terminateRelayCallsOnFailure(relayKey, reason)"))
         // Issue #625 TURN leg: fixed date reason codes are allowlisted
-        // into the coordinator log line (raw reasons never logged).
+        // into the coordinator log line (raw reasons never logged), as is
+        // turn-auth-failed so credential/nonce rejections stay diagnosable.
         assertTrue(coordinator.contains("tls-cert-date-expired"))
         assertTrue(coordinator.contains("tls-cert-date-not-yet-valid"))
+        assertTrue(coordinator.contains("sip-leg-lost"))
+        assertTrue(coordinator.contains("turn-auth-failed"))
         assertTrue(coordinator.contains("reason=\$reason"))
 
         // EmbeddedTailscaleManager rebinds SOCKS+TURN before the embeddedTailscaleEnabled early return.

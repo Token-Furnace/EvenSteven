@@ -4,24 +4,16 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import java.util.ServiceLoader
+import org.evensteven.phone.ui.sms.SmsRoleAction
 import org.evensteven.smsprovider.SmsRoleSnapshot
-
-/** What the SMS-role offer should do (proof flavor only; mirrors screening). */
-enum class SmsRoleAction {
-    UNAVAILABLE,
-    ALREADY_HELD,
-    REQUEST_SMS,
-    OPEN_DEFAULT_APPS_SETTINGS,
-}
 
 /**
  * Main-source seam for the proof flavor's SMS role support (#38/#39).
  *
- * The release build must not reference carrier-role APIs (guarded by
- * scripts/test_play_policy.py), so the real implementation lives in the
- * smsRoleProof source set behind this interface and is discovered via
- * [ServiceLoader]. Release builds find no implementation and every entry
- * point answers UNAVAILABLE/null — no role prompt, no component sync.
+ * Carrier-role APIs stay confined to the carrier-SMS implementation (guarded
+ * by scripts/test_play_policy.py), which lives behind this interface and is
+ * discovered via [ServiceLoader]. Without it every entry point answers
+ * UNAVAILABLE/null — no role prompt, no component sync.
  */
 interface SmsRoleSupport {
     fun snapshot(context: Context): SmsRoleSnapshot

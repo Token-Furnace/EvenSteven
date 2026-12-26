@@ -185,6 +185,9 @@ class BaresipSipEngine(
         /** #50: a mandatory connect held pending encryption times out after this grace. */
         const val ENCRYPTION_PENDING_TIMEOUT_MS = 3_000L
 
+        private const val SHUTDOWN_IN_PROGRESS = "previous engine still shutting down"
+        private const val INIT_RETRY_MS = 500L
+
         private val sharedDelayedExecutor =
             java.util.concurrent.Executors.newSingleThreadScheduledExecutor { runnable ->
                 Thread(runnable, "baresip-enc-timeout").apply { isDaemon = true }
@@ -286,6 +289,9 @@ class BaresipSipEngine(
     private val closedFlag: Boolean
         get() = closed
     private var initialized = false
+
+    // Newest queued account sync that waits for the old native engine to go.
+    private var initRetryToken: Any? = null
     // Issue #755: the keepalive chain arms once (first established
     // registration) and re-arms itself from each tick while not closed.
     private var keepaliveChainArmed = false
@@ -465,6 +471,7 @@ class BaresipSipEngine(
 
     override fun syncAccounts(list: List<SipAccount>) {
         if (closed) return
+        initRetryToken = null // this sync replaces any queued one
         val desired = list.filter { it.enabled }.associateBy { it.id }
 
         accounts.keys.toList().forEach { id ->
@@ -477,6 +484,13 @@ class BaresipSipEngine(
         }
 
         val failure = ensureInitialized()
+        if (failure == SHUTDOWN_IN_PROGRESS) {
+            desired.keys.forEach {
+                listener.onRegistrationChanged(AccountStatus(it, RegistrationState.REGISTERING, failure))
+            }
+            scheduleInitRetry(list)
+            return
+        }
         if (failure != null) {
             desired.keys.forEach {
                 listener.onRegistrationChanged(AccountStatus(it, RegistrationState.ERROR, failure))
@@ -513,29 +527,20 @@ class BaresipSipEngine(
                 is SocksTurnRelayPolicy.Admission.SocksTurnPlugin -> admission.loopbackPort
                 else -> null
             }
-            // Overnight §2: plugin-relayed lines REQUIRE media encryption -
-            // force mandatory semantics (mirrors LinphoneEngine). The
-            // effective copy flows into validation, native account, and
-            // the stored entry so change detection stays stable.
-            val effectiveAccount = if (socksLoopbackPort != null && !account.mediaEncryptionMandatory) {
-                account.copy(mediaEncryptionMandatory = true)
-            } else {
-                account
-            }
             // RFC 8599 Contact params: captured ONCE per account per syncAccounts,
             // before the skip check so a provider change forces re-register even
             // for unchanged accounts (and so toNative never re-calls the provider).
             val currentContactParams = pushContactParamsProvider().orEmpty()
             if (existing != null &&
                 routeResult is SignalingRoute.Spec &&
-                existing.account == effectiveAccount &&
+                existing.account == account &&
                 existing.socksLoopbackPort == socksLoopbackPort &&
                 existing.contactParams == currentContactParams &&
                 admission !is SocksTurnRelayPolicy.Admission.Refused
             ) {
                 continue
             }
-            val rejection = validateAccount(effectiveAccount, routeResult, admission, caps)
+            val rejection = validateAccount(account, routeResult, admission, caps)
             if (rejection != null) {
                 if (existing != null) {
                     removeAccount(id)
@@ -546,9 +551,9 @@ class BaresipSipEngine(
                 listener.onSipLog("evensteven: account rejected: $rejection")
                 continue
             }
-            if (!effectiveAccount.mediaEncryptionMandatory &&
-                (effectiveAccount.transport != SipTransport.TLS ||
-                    effectiveAccount.mediaEncryption == SipMediaEncryption.NONE)
+            if (!account.mediaEncryptionMandatory &&
+                (account.transport != SipTransport.TLS ||
+                    account.mediaEncryption == SipMediaEncryption.NONE)
             ) {
                 listener.onSipLog(
                     "evensteven: WARNING account explicitly configured without encryption",
@@ -561,25 +566,25 @@ class BaresipSipEngine(
             // validateAccount above refused every non-Spec route and Refused admission.
             val routeSpec = (routeResult as SignalingRoute.Spec)
             val resolvedAdmission = admission ?: SocksTurnRelayPolicy.Admission.Standard
-            val native = effectiveAccount.toNative(routeSpec, resolvedAdmission, currentContactParams)
+            val native = account.toNative(routeSpec, resolvedAdmission, currentContactParams)
             val result = if (existing == null) port.addAccount(native) else port.updateAccount(native)
             if (result is BaresipNativePort.Result.Ok) {
                 val socksTurnPlugin = resolvedAdmission as? SocksTurnRelayPolicy.Admission.SocksTurnPlugin
                 accounts[id] = AccountEntry(
-                    account = effectiveAccount,
+                    account = account,
                     socksLoopbackPort = socksLoopbackPort,
                     socksTurnRoute = socksTurnPlugin?.route,
                     socksTurnSpec = socksTurnPlugin?.turn,
                     contactParams = currentContactParams,
                 )
                 val droppedOrClampedFields =
-                    SignalingRoute.droppedOrClampedFields(effectiveAccount, SipEngineKind.BARESIP)
+                    SignalingRoute.droppedOrClampedFields(account, SipEngineKind.BARESIP)
                 if (droppedOrClampedFields.isNotEmpty()) {
                     val fieldNames = droppedOrClampedFields.sorted().joinToString(",")
                     listener.onSipLog("evensteven: account route fields not applied by this engine: $fieldNames")
                 }
                 // Issue #755: per-account route/expiry record for tunnel correlation.
-                diagnostics?.accountApplied("baresip", effectiveAccount)
+                diagnostics?.accountApplied("baresip", account)
                 register(id, refresh = false, announce = true, trigger = if (existing == null) RefreshTrigger.INITIAL else RefreshTrigger.ACCOUNT_UPDATE)
             } else {
                 if (existing != null) removeAccount(id)
@@ -645,13 +650,15 @@ class BaresipSipEngine(
                             "invalid TURN relay fields: " + admission.fields.sorted().joinToString(",")
                         SocksTurnRelayPolicy.RefusalKind.MEDIA_RELAY_UNAVAILABLE ->
                             "baresip build cannot restrict media to relay; refusing direct fallback: mediaRelayPolicy"
-                        SocksTurnRelayPolicy.RefusalKind.MEDIA_ENCRYPTION_REQUIRED ->
-                            "media encryption required for relayed calls in this engine: mediaEncryption"
                         SocksTurnRelayPolicy.RefusalKind.TLS_CERT_DATE ->
                             "signaling proxy unavailable in this engine: " +
                                 (routeResult.proxy?.type?.name ?: SignalingProxyType.SOCKS5.name) +
                                 " signalingProxyType" +
                                 org.evensteven.phone.sip.CertDateClockSkew.detailSuffix(admission.certDateCause)
+                        SocksTurnRelayPolicy.RefusalKind.TLS_CERT_UNTRUSTED ->
+                            "signaling proxy unavailable in this engine: " +
+                                (routeResult.proxy?.type?.name ?: SignalingProxyType.SOCKS5.name) +
+                                " signalingProxyType (Server certificate not trusted)"
                     }
                 }
             }
@@ -953,6 +960,7 @@ class BaresipSipEngine(
 
     override fun removeAll() {
         cancelAllRegistrationRetries()
+        initRetryToken = null // stopping all lines also drops a queued start
         calls.keys.toList().forEach { key ->
             val entry = calls[key] ?: return@forEach
             // A synchronous CallEnded still needs the entry to notify the listener.
@@ -1770,6 +1778,8 @@ class BaresipSipEngine(
             enabledAtPin = account.enabled,
             // #49: verdict from this captured account, not a later repository read.
             audioOnlyProvider = AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(account.domain),
+            // Issue #750 Part B: pin the account's video permission.
+            videoEnabled = account.videoEnabled,
         )
         listener.onIncomingCall(
             logicalKey, event.accountId, event.number, event.name, event.hasVideoOffer,
@@ -1811,6 +1821,7 @@ class BaresipSipEngine(
                 // E1-held honest status when a dead episode is suppressed.
                 diagnostics?.registrationChanged(
                     "baresip", event.accountId, event.state, event.detail,
+                    answered = event.state == RegistrationState.REGISTERED,
                 )
                 val status = if (
                     entry != null &&
@@ -1820,9 +1831,17 @@ class BaresipSipEngine(
                         event.accountId,
                         RegistrationState.ERROR,
                         TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL,
+                        answered = false,
                     )
                 } else {
-                    AccountStatus(event.accountId, event.state, event.detail)
+                    // #1227: answered=true only for a server-answered
+                    // REGISTERED; sending-time REGISTERING stays false.
+                    AccountStatus(
+                        event.accountId,
+                        event.state,
+                        event.detail,
+                        answered = event.state == RegistrationState.REGISTERED,
+                    )
                 }
                 listener.onRegistrationChanged(status)
             }
@@ -2103,6 +2122,22 @@ class BaresipSipEngine(
         }
     }
 
+    /**
+     * The user switched engines and back before the old native engine was gone
+     * (its teardown runs in the background, never on the main thread). Sync
+     * the same accounts again shortly, unless a newer sync or [close] came
+     * first.
+     */
+    private fun scheduleInitRetry(list: List<SipAccount>) {
+        val token = Any()
+        initRetryToken = token
+        delayedScheduler({
+            eventPoster {
+                if (!closed && initRetryToken === token) syncAccounts(list)
+            }
+        }, INIT_RETRY_MS)
+    }
+
     private fun ensureInitialized(): String? {
         if (initialized) return null
         // No failure caching (issue #43): repeated startup after a failed
@@ -2114,7 +2149,9 @@ class BaresipSipEngine(
                 null
             }
             is BaresipNativePort.Result.Unsupported -> "initialize unsupported: ${result.feature}"
-            is BaresipNativePort.Result.Error -> "initialize failed: ${result.code}"
+            is BaresipNativePort.Result.Error ->
+                if (result.code == BaresipNativePort.ERROR_SHUTDOWN_IN_PROGRESS) SHUTDOWN_IN_PROGRESS
+                else "initialize failed: ${result.code}"
         }
     }
 
@@ -2203,6 +2240,7 @@ class BaresipSipEngine(
         roundTripMs = roundTripMs,
         iceState = iceState,
         rtcpRecent = rtcpRecent,
+        farReportAgeMs = farReportAgeMs,
     )
 }
 

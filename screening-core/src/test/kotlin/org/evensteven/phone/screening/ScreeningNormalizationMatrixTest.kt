@@ -147,7 +147,7 @@ class ScreeningNormalizationMatrixTest {
         for (number in listOf("911", "112", "988", "999", "000", "110", "01189998819991197253")) {
             assertEquals("must preserve '$number'", number, ScreeningRules.normalize(number))
             val result = runCatching {
-                decide(number, ScreeningConfig(enabled = true, rejectUnknown = true), identity = CallerIdentity.Unsaved)
+                decide(number, ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT)), identity = CallerIdentity.Unsaved)
             }
             assertTrue("decide must not throw for '$number': ${result.exceptionOrNull()}", result.isSuccess)
             assertNotNull("decision must not be null for '$number'", result.getOrNull())
@@ -158,7 +158,7 @@ class ScreeningNormalizationMatrixTest {
     fun decide_neverThrowsAndAlwaysReturnsADecisionForAdversarialInputs() {
         val configs = listOf(
             ScreeningConfig(enabled = true),
-            ScreeningConfig(enabled = true, rejectUnknown = true, rejectWithheld = true,
+            ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT, CallRule.HIDDEN),
                 foreignPrefixes = setOf("+", "(1)", "")),
             ScreeningConfig(
                 enabled = true,

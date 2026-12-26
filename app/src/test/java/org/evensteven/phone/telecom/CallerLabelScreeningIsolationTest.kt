@@ -1,5 +1,8 @@
 package org.evensteven.phone.telecom
 
+import org.evensteven.phone.screening.CallAction
+import org.evensteven.phone.screening.CallRule
+import org.evensteven.phone.screening.ScreeningActions
 import android.telecom.TelecomManager
 import org.evensteven.phone.data.applyPersonalLabel
 import org.evensteven.phone.data.callerLabelKey
@@ -55,14 +58,12 @@ class CallerLabelScreeningIsolationTest {
         number: String?,
         presentation: Int,
         displayName: String?,
-        sdkInt: Int = 35,
         contactsPermissionGranted: Boolean = true,
     ): IncomingCall = IncomingCall(
         number = number,
         presentation = presentation.toScreeningPresentation(),
         identity = callerIdentity(
             displayName = displayName,
-            sdkInt = sdkInt,
             contactsPermissionGranted = contactsPermissionGranted,
         ),
     )
@@ -110,7 +111,7 @@ class CallerLabelScreeningIsolationTest {
             number = "+12045550199",
             presentation = TelecomManager.PRESENTATION_ALLOWED,
             displayName = "Bug",
-            config = ScreeningConfig(enabled = true, rejectUnknown = true),
+            config = ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT)),
             expected = ScreeningDecision.AllowRing,
         ),
         Scenario(
@@ -118,8 +119,8 @@ class CallerLabelScreeningIsolationTest {
             number = "+12045550199",
             presentation = TelecomManager.PRESENTATION_ALLOWED,
             displayName = null,
-            config = ScreeningConfig(enabled = true, rejectUnknown = true),
-            expected = ScreeningDecision.SilentReject(RejectReason.UNKNOWN),
+            config = ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT)),
+            expected = ScreeningDecision.Reject(RejectReason.UNKNOWN),
         ),
         Scenario(
             name = "explicit allow unsaved",
@@ -128,7 +129,7 @@ class CallerLabelScreeningIsolationTest {
             displayName = null,
             config = ScreeningConfig(
                 enabled = true,
-                rejectUnknown = true,
+                actions = rejecting(CallRule.NOT_CONTACT),
                 explicitAllow = setOf("+12045550199"),
             ),
             expected = ScreeningDecision.AllowRing,
@@ -277,22 +278,19 @@ class CallerLabelScreeningIsolationTest {
 
     @Test
     fun `blank display name never yields a saved identity`() {
-        for (sdkInt in listOf(26, 29, 30, 35)) {
-            for (granted in listOf(false, true)) {
-                for (blank in listOf(null, "", "   ")) {
-                    val identity = callerIdentity(
-                        displayName = blank,
-                        sdkInt = sdkInt,
-                        contactsPermissionGranted = granted,
-                    )
-                    // Saved is only ever produced from a non-blank Telecom
-                    // display name; a blank name can never carry a hidden
-                    // number or name into a saved identity.
-                    assertFalse(
-                        "sdk=$sdkInt granted=$granted blank='$blank'",
-                        identity is CallerIdentity.Saved,
-                    )
-                }
+        for (granted in listOf(false, true)) {
+            for (blank in listOf(null, "", "   ")) {
+                val identity = callerIdentity(
+                    displayName = blank,
+                    contactsPermissionGranted = granted,
+                )
+                // Saved is only ever produced from a non-blank Telecom
+                // display name; a blank name can never carry a hidden
+                // number or name into a saved identity.
+                assertFalse(
+                    "granted=$granted blank='$blank'",
+                    identity is CallerIdentity.Saved,
+                )
             }
         }
         // Only RESTRICTED becomes WITHHELD at the boundary; payphone and
@@ -326,7 +324,7 @@ class CallerLabelScreeningIsolationTest {
 
         val withLists = ScreeningConfig(
             enabled = true,
-            rejectUnknown = true,
+            actions = rejecting(CallRule.NOT_CONTACT),
             explicitDeny = setOf("-1"),
             explicitAllow = setOf("-1"),
         )
@@ -335,14 +333,14 @@ class CallerLabelScreeningIsolationTest {
         assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(withheldCall, withLists))
         assertFalse(ScreeningRules.decide(withheldCall, withLists) is ScreeningDecision.Reject)
 
-        val rejectWithheld = withLists.copy(rejectWithheld = true)
+        val rejectWithheld = withLists.copy(actions = rejecting(CallRule.HIDDEN))
         assertEquals(
-            ScreeningDecision.SilentReject(RejectReason.WITHHELD),
+            ScreeningDecision.Reject(RejectReason.WITHHELD),
             ScreeningRules.decide(withheldCall, rejectWithheld),
         )
         // Allow list is equally unreachable: reject-withheld alone decides.
         assertEquals(
-            ScreeningDecision.SilentReject(RejectReason.WITHHELD),
+            ScreeningDecision.Reject(RejectReason.WITHHELD),
             ScreeningRules.decide(withheldCall, rejectWithheld.copy(explicitAllow = setOf("-1"))),
         )
 
@@ -357,16 +355,24 @@ class CallerLabelScreeningIsolationTest {
                 ScreeningDecision.AllowRing,
                 ScreeningRules.decide(
                     call,
-                    ScreeningConfig(enabled = true, explicitDeny = setOf("")),
+                    ScreeningConfig(enabled = true, actions = rejecting(), explicitDeny = setOf("")),
                 ),
             )
             assertEquals(
-                ScreeningDecision.SilentReject(RejectReason.WITHHELD),
+                ScreeningDecision.Reject(RejectReason.WITHHELD),
                 ScreeningRules.decide(
                     call,
-                    ScreeningConfig(enabled = true, rejectWithheld = true, explicitDeny = setOf("")),
+                    ScreeningConfig(enabled = true, actions = rejecting(CallRule.HIDDEN), explicitDeny = setOf("")),
                 ),
             )
         }
     }
 }
+
+/** Refuses the callers of [rules] on every line; the other rules do nothing. */
+private fun rejecting(vararg rules: CallRule) = ScreeningActions(
+    mapOf(
+        ScreeningActions.ALL_LINES to listOf(CallRule.HIDDEN, CallRule.NOT_CONTACT, CallRule.SCAM_CODE, CallRule.COUNTRY)
+            .associateWith { if (it in rules) CallAction.REJECT else CallAction.OFF }
+    )
+)

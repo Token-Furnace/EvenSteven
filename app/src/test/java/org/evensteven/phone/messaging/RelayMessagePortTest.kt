@@ -90,11 +90,15 @@ class RelayMessagePortTest {
         assertEquals(ProviderSendOutcome.Answered(ProviderStatus.ACCEPTED), port.send(message))
         assertTrue(requests.single().contains("\"data\":\"AQID\""))
         code = 422
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED), port.send(message))
+        body = """{"error":"relay refused it"}""".toByteArray()
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "relay refused it"), port.send(message))
         code = 502
         assertEquals(ProviderSendOutcome.NoAnswer, port.send(message))
         code = 401
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED), port.send(message))
+        body = """{"error":"bad token"}""".toByteArray()
+        // The desktop JDK drops the error body of a 401 to a streamed POST (Android keeps it),
+        // so only the refusal itself can be checked here.
+        assertEquals(ProviderStatus.REFUSED, (port.send(message) as ProviderSendOutcome.Answered).status)
     }
 
     @Test
@@ -107,9 +111,11 @@ class RelayMessagePortTest {
         // ruled out there, and REFUSED would invite a duplicate resend.
         val message = ProviderOutgoing("relay-out:401", "2265550199", "hi", emptyList())
         code = 401
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED), port.send(message))
+        body = """{"error":"bad token"}""".toByteArray()
+        assertEquals(ProviderStatus.REFUSED, (port.send(message) as ProviderSendOutcome.Answered).status)
         code = 403
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED), port.send(message))
+        body = """{"error":"forbidden"}""".toByteArray()
+        assertEquals(ProviderStatus.REFUSED, (port.send(message) as ProviderSendOutcome.Answered).status)
         code = 502
         assertEquals(ProviderSendOutcome.NoAnswer, port.send(message))
         code = 200
@@ -186,5 +192,20 @@ class RelayMessagePortTest {
         assertTrue(requests.single().startsWith("POST /v1/push ") && requests.single().contains("push.example"))
         code = 502
         assertFalse(port.wakeAt(""))
+    }
+
+    @Test
+    fun `the carrier's reason reaches the phone with a status and with an answer`() {
+        body = """{"status": "refused", "reason": "limit_reached"}""".toByteArray()
+        val message = ProviderOutgoing("relay-out:1", "2265550199", "hi", emptyList())
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "limit_reached"), port.send(message))
+        assertFalse(requests.last().contains("retry"))
+        port.send(message.copy(retry = true))
+        assertTrue(requests.last().contains("\"retry\":true"))
+
+        val page = RelayMessageJson.page(
+            """{"messages": [], "statuses": [{"ref": "r", "status": "unknown", "reason": "undelivered"}], "cursor": "a-1", "more": false}""",
+        )
+        assertEquals(listOf(ProviderStatusChange("r", ProviderStatus.UNKNOWN, "undelivered")), page.statuses)
     }
 }

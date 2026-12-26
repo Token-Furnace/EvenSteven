@@ -1,13 +1,19 @@
 package org.evensteven.phone.data
 
 import android.content.Context
+import org.evensteven.phone.data.backup.PrefsCheckpoint
+import org.evensteven.phone.data.backup.putAll
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
-import org.evensteven.phone.model.CaptionsEngine
+import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -15,26 +21,33 @@ import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.push.PushWakeChoice
 import org.evensteven.phone.routing.RoutingPolicy
+import org.evensteven.phone.screening.EmergencyCallbackWindow
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.SmsScreeningConfig
+import org.evensteven.phone.service.LiveCaptionsSupport
+import org.evensteven.phone.service.npuEngineBundled
 import org.evensteven.shell.settings.ShellPreferences
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.UUID
 
 
     val AppSettings.routingPolicy: RoutingPolicy
         get() = RoutingPolicy(
             forceEmergencyViaSim = forceEmergencyViaSim,
-            listTapBehavior = listTapBehavior
+            listTapBehavior = listTapBehavior,
+            emergencyNoSimLine = emergencyNoSimLine
         )
 
     val AppSettings.screeningConfig: ScreeningConfig
         get() = ScreeningConfig(
             enabled = screeningEnabled,
-            rejectUnknown = screeningRejectUnknown,
-            rejectWithheld = screeningRejectWithheld,
+            actions = screeningActions,
             foreignPrefixes = screeningForeignPrefixes,
             explicitDeny = screeningExplicitDeny,
             explicitAllow = screeningExplicitAllow,
+            allowedCountries = screeningAllowedCountries,
+            scamCodeExceptions = screeningScamCodeExceptions,
         )
 
     val AppSettings.smsScreeningConfig: SmsScreeningConfig
@@ -48,7 +61,43 @@ import java.util.UUID
             keywordRules = smsScreeningKeywordRules,
         )
 
-class SettingsRepository(context: Context) {
+class SettingsRepository(
+    context: Context,
+    /**
+     * #834 NPU gate: live captions only on phones with a supported NPU.
+     * A non-null [captionsSupported] lambda (tests) is a known verdict on
+     * every read; without one the [captionsSupportState] flow decides,
+     * so an unknown hardware check is distinguishable from unsupported.
+     */
+    private val captionsSupported: (() -> Boolean)? = null,
+    private val captionsSupportState: StateFlow<LiveCaptionsSupport.State> = LiveCaptionsSupport.state,
+    private val captionsScope: CoroutineScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    // The test recorder writes both sides of a call as plain audio files. A
+    // release build ignores its switch, also one saved by an earlier lab build.
+    // Off unless the caller allows it; EvenStevenApp does so in lab builds only.
+    private val transcriptTapAllowed: Boolean = false,
+    /**
+     * A build without the caption engine says nothing about the phone: captions
+     * are off while it runs, but the stored choice stays for the next build.
+     */
+    private val captionsEngineInBuild: Boolean = npuEngineBundled(),
+) {
+
+    private fun captionsState(): LiveCaptionsSupport.State =
+        captionsSupported?.let { if (it()) LiveCaptionsSupport.State.SUPPORTED else LiveCaptionsSupport.State.UNSUPPORTED }
+            ?: captionsSupportState.value
+
+    private fun captionsSupportedNow(): Boolean =
+        captionsState() == LiveCaptionsSupport.State.SUPPORTED
+
+    /** A known unsupported phone: switch captions off in memory and, if the phone is the reason, on disk. */
+    private fun applyKnownUnsupportedCaptions() {
+        if (_settings.value.captionsEnabled) {
+            if (captionsEngineInBuild) prefs.edit().putBoolean(KEY_CAPTIONS, false).apply()
+            _settings.value = _settings.value.copy(captionsEnabled = false)
+        }
+    }
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -60,6 +109,21 @@ class SettingsRepository(context: Context) {
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
     val current: AppSettings get() = _settings.value
+
+    init {
+        if (captionsSupported == null) {
+            // Follow the hardware verdict: a known unsupported persists
+            // captions off; unknown persisted nothing (see load), and a
+            // supported verdict re-exposes the stored choice as-is.
+            captionsScope.launch {
+                captionsSupportState.collect { state ->
+                    if (state == LiveCaptionsSupport.State.UNSUPPORTED) {
+                        applyKnownUnsupportedCaptions()
+                    }
+                }
+            }
+        }
+    }
 
     private fun load(): AppSettings {
         val base = SettingsSnapshotMapper.map(
@@ -73,13 +137,15 @@ class SettingsRepository(context: Context) {
         // #448 SMS screening policy decodes from its own prefs file via its
         // codec; AppSettings defaults stay fail-open until a writer lands.
         val sms = SmsScreeningConfigCodec.decode(smsPrefs.all.filterValues { it != null })
-        return base.copy(
+        val snapshot = base.copy(
+            transcriptTapEnabled = transcriptTapAllowed && base.transcriptTapEnabled,
             screeningEnabled = screening.enabled,
-            screeningRejectUnknown = screening.rejectUnknown,
-            screeningRejectWithheld = screening.rejectWithheld,
+            screeningActions = screening.actions,
             screeningForeignPrefixes = screening.foreignPrefixes,
             screeningExplicitDeny = screening.explicitDeny,
             screeningExplicitAllow = screening.explicitAllow,
+            screeningAllowedCountries = screening.allowedCountries,
+            screeningScamCodeExceptions = screening.scamCodeExceptions,
             smsScreeningEnabled = sms.enabled,
             smsScreeningRejectUnknown = sms.rejectUnknown,
             smsScreeningRejectWithheld = sms.rejectWithheld,
@@ -88,6 +154,20 @@ class SettingsRepository(context: Context) {
             smsScreeningExplicitAllow = sms.explicitAllow,
             smsScreeningKeywordRules = sms.keywordRules,
         )
+        if (captionsState() == LiveCaptionsSupport.State.UNSUPPORTED) {
+            // Captions stay off without a supported NPU: a stored true (an
+            // earlier version, a restored backup or the lab default) is
+            // persisted false once, so the user is asked again later.
+            // UNKNOWN is different: persist nothing - writing false while
+            // the hardware check is still running would switch a
+            // supported phone's captions off after every app/OS update.
+            // The stored choice stays in memory and on disk until the
+            // verdict lands (applyKnownUnsupportedCaptions then, or the
+            // supported switch reads it back).
+            if (base.captionsEnabled && captionsEngineInBuild) prefs.edit().putBoolean(KEY_CAPTIONS, false).apply()
+            return snapshot.copy(captionsEnabled = false)
+        }
+        return snapshot
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -103,6 +183,26 @@ class SettingsRepository(context: Context) {
     fun setForceEmergencyViaSim(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_FORCE_EMERGENCY_SIM, SettingsValueEncoder.encodeBoolean(enabled)).apply()
         _settings.value = _settings.value.copy(forceEmergencyViaSim = enabled)
+    }
+
+    fun setEmergencyNoSimLine(lineId: CallLineId?) {
+        prefs.edit().putString(KEY_EMERGENCY_NO_SIM_LINE, SettingsValueEncoder.encodeEmergencyLineKey(lineId)).apply()
+        _settings.value = _settings.value.copy(emergencyNoSimLine = lineId)
+    }
+
+    fun setEmergencyLineFailLine(lineId: CallLineId?) {
+        prefs.edit().putString(KEY_EMERGENCY_LINE_FAIL_LINE, SettingsValueEncoder.encodeEmergencyLineKey(lineId)).apply()
+        _settings.value = _settings.value.copy(emergencyLineFailLine = lineId)
+    }
+
+    fun setEmergencyAllowUnencrypted(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_EMERGENCY_ALLOW_UNENCRYPTED, SettingsValueEncoder.encodeBoolean(enabled)).apply()
+        _settings.value = _settings.value.copy(emergencyAllowUnencrypted = enabled)
+    }
+
+    fun setEmergencyAllowPathSkip(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_EMERGENCY_ALLOW_PATH_SKIP, SettingsValueEncoder.encodeBoolean(enabled)).apply()
+        _settings.value = _settings.value.copy(emergencyAllowPathSkip = enabled)
     }
 
     fun setListTapBehavior(behavior: ListTapBehavior) {
@@ -143,6 +243,18 @@ class SettingsRepository(context: Context) {
         )
     }
 
+    /** Remembers that the battery-exemption ask-once prompt was answered (Task B). */
+    fun setBatteryExemptionAsked() {
+        prefs.edit().putBoolean(KEY_BATTERY_EXEMPTION_ASKED, SettingsValueEncoder.encodeBoolean(true)).apply()
+        _settings.value = _settings.value.copy(batteryExemptionAsked = true)
+    }
+
+    /** Remembers the new-message composer's sender across restarts (#820). */
+    fun setLastMessageSender(senderId: String) {
+        prefs.edit().putString(KEY_LAST_MESSAGE_SENDER, SettingsValueEncoder.encodeString(senderId)).apply()
+        _settings.value = _settings.value.copy(lastMessageSenderId = senderId)
+    }
+
     fun setAutoStartSipOnBoot(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_START_BOOT, SettingsValueEncoder.encodeBoolean(enabled)).apply()
         _settings.value = _settings.value.copy(autoStartSipOnBoot = enabled)
@@ -179,6 +291,18 @@ class SettingsRepository(context: Context) {
         prefs.edit().putBoolean(KEY_EMBEDDED_TS_ENABLED, SettingsValueEncoder.encodeBoolean(enabled)).apply()
         _settings.value = _settings.value.copy(embeddedTailscaleEnabled = enabled)
     }
+
+    /**
+     * Issue #783 follow-up: a backup restore brought back a Tailscale node sign-in.
+     * Until the node next reaches RUNNING (or the user signs in/out), a NEEDS_LOGIN
+     * means that saved sign-in is no longer valid and the UI must say so. Device-only:
+     * never exported, kept across restores (see [DEVICE_ONLY_KEYS]).
+     */
+    var embeddedTsRestoredSignInPending: Boolean
+        get() = prefs.getBoolean(KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING, value).commit()
+        }
 
     fun setEmbeddedTailscaleConfig(hostname: String, controlUrl: String) {
         val cleanHost = SettingsValueEncoder.encodeEmbeddedTailscaleHostname(hostname)
@@ -332,20 +456,25 @@ class SettingsRepository(context: Context) {
     fun isRecordingConsentEnabled(): Boolean = _settings.value.recordingConsentEnabled
 
     fun setCaptionsEnabled(enabled: Boolean) {
+        // Without a supported NPU nothing may turn captions on (unknown
+        // counts as not yet); off always works and always persists.
+        if (enabled && !captionsSupportedNow()) return
         prefs.edit().putBoolean(KEY_CAPTIONS, enabled).apply()
         _settings.value = _settings.value.copy(captionsEnabled = enabled)
     }
 
-    fun isCaptionsEnabled(): Boolean = _settings.value.captionsEnabled
+    fun isCaptionsEnabled(): Boolean =
+        _settings.value.captionsEnabled && captionsSupportedNow()
 
-    fun setCaptionsEngine(engine: CaptionsEngine) {
-        prefs.edit().putString(KEY_CAPTIONS_ENGINE, engine.name).apply()
-        _settings.value = _settings.value.copy(captionsEngine = engine)
+    fun setSlowPhoneCaptions(choice: SlowPhoneCaptions) {
+        prefs.edit().putString(KEY_SLOW_PHONE_CAPTIONS, choice.name).apply()
+        _settings.value = _settings.value.copy(slowPhoneCaptions = choice)
     }
 
-    fun captionsEngine(): CaptionsEngine = _settings.value.captionsEngine
+    fun slowPhoneCaptions(): SlowPhoneCaptions = _settings.value.slowPhoneCaptions
 
     fun setTranscriptTapEnabled(enabled: Boolean) {
+        if (!transcriptTapAllowed) return
         prefs.edit().putBoolean(KEY_TRANSCRIPT_TAP, enabled).apply()
         _settings.value = _settings.value.copy(transcriptTapEnabled = enabled)
     }
@@ -386,25 +515,35 @@ class SettingsRepository(context: Context) {
         _settings.value = _settings.value.copy(sipEngineChoiceRaw = raw)
     }
 
+    /** Remembers when an emergency call was made, never its number. */
+    fun noteEmergencyCall(nowMs: Long = System.currentTimeMillis()) {
+        prefs.edit().putLong(KEY_LAST_EMERGENCY_CALL_MS, nowMs).apply()
+    }
+
+    fun isAfterEmergencyCall(nowMs: Long = System.currentTimeMillis()): Boolean =
+        EmergencyCallbackWindow.isOpen(prefs.getLong(KEY_LAST_EMERGENCY_CALL_MS, 0L), nowMs)
+
     fun setScreeningConfig(config: ScreeningConfig) {
         val encoded = ScreeningConfigCodec.encode(config)
         prefs.edit()
             .putBoolean(ScreeningConfigCodec.KEY_ENABLED, encoded[ScreeningConfigCodec.KEY_ENABLED] as Boolean)
-            .putBoolean(ScreeningConfigCodec.KEY_REJECT_UNKNOWN, encoded[ScreeningConfigCodec.KEY_REJECT_UNKNOWN] as Boolean)
-            .putBoolean(ScreeningConfigCodec.KEY_REJECT_WITHHELD, encoded[ScreeningConfigCodec.KEY_REJECT_WITHHELD] as Boolean)
+            .putString(ScreeningConfigCodec.KEY_ACTIONS, encoded[ScreeningConfigCodec.KEY_ACTIONS] as String)
             .putString(ScreeningConfigCodec.KEY_FOREIGN_PREFIXES, encoded[ScreeningConfigCodec.KEY_FOREIGN_PREFIXES] as String)
             .putString(ScreeningConfigCodec.KEY_EXPLICIT_DENY, encoded[ScreeningConfigCodec.KEY_EXPLICIT_DENY] as String)
             .putString(ScreeningConfigCodec.KEY_EXPLICIT_ALLOW, encoded[ScreeningConfigCodec.KEY_EXPLICIT_ALLOW] as String)
+            .putString(ScreeningConfigCodec.KEY_ALLOWED_COUNTRIES, encoded[ScreeningConfigCodec.KEY_ALLOWED_COUNTRIES] as String)
+            .putString(ScreeningConfigCodec.KEY_SCAM_CODE_EXCEPTIONS, encoded[ScreeningConfigCodec.KEY_SCAM_CODE_EXCEPTIONS] as String)
             .apply()
         // Re-decode to normalize (trim/drop blanks) exactly as persisted.
         val normalized = ScreeningConfigCodec.decode(encoded)
         _settings.value = _settings.value.copy(
             screeningEnabled = normalized.enabled,
-            screeningRejectUnknown = normalized.rejectUnknown,
-            screeningRejectWithheld = normalized.rejectWithheld,
+            screeningActions = normalized.actions,
             screeningForeignPrefixes = normalized.foreignPrefixes,
             screeningExplicitDeny = normalized.explicitDeny,
             screeningExplicitAllow = normalized.explicitAllow,
+            screeningAllowedCountries = normalized.allowedCountries,
+            screeningScamCodeExceptions = normalized.scamCodeExceptions,
         )
     }
 
@@ -433,6 +572,95 @@ class SettingsRepository(context: Context) {
             smsScreeningExplicitAllow = normalized.explicitAllow,
             smsScreeningKeywordRules = normalized.keywordRules,
         )
+    }
+
+    /**
+     * Settings backup (issue #783): every preference of the settings and SMS-screening files
+     * as typed entries, minus values that only make sense on this install (push token,
+     * custom ringback file). Secrets never live here (they are in SipAccountRepository).
+     * A line key holding a SIM handle id (can be the ICCID) only goes into a
+     * passphrase-protected file ([includeSimHandles]), as in [RingSettingsRepository.exportBackup].
+     */
+    fun exportPrefs(includeSimHandles: Boolean): JSONObject = JSONObject()
+        .put("settings", typedPrefs(screeningForBackup(prefs.all, includeSimHandles)))
+        .put("smsScreening", typedPrefs(smsPrefs.all))
+
+    /** True when [backup] parses completely; used to validate before any write. */
+    fun canRestorePrefs(backup: JSONObject): Boolean = runCatching {
+        parseTyped(backup.getJSONObject("settings"))
+        parseTyped(backup.optJSONObject("smsScreening") ?: JSONObject())
+    }.isSuccess
+
+    /** Captures both preference files and the theme; the returned action puts them back after a failed restore. */
+    fun checkpoint(): () -> Unit {
+        val main = PrefsCheckpoint(prefs)
+        val sms = PrefsCheckpoint(smsPrefs)
+        val theme = shellPreferences.themeMode
+        return {
+            main.rollback()
+            sms.rollback()
+            shellPreferences.themeMode = theme
+            _settings.value = load()
+        }
+    }
+
+    /**
+     * Replaces both preference files with [backup] (from [exportPrefs]) and reloads state. False
+     * when it is unusable or a write failed; the caller then undoes it with [checkpoint].
+     * A file without a passphrase carries no SIM handles, so with [keepSimHandles] the call
+     * screening choices for the ones on this phone stay. No lookup is turned on, whatever
+     * the file says ([screeningAfterRestore]).
+     */
+    fun restorePrefs(backup: JSONObject, keepSimHandles: Boolean): Boolean {
+        val main = backup.optJSONObject("settings") ?: return false
+        val sms = backup.optJSONObject("smsScreening") ?: JSONObject()
+        val parsed = try { parseTyped(main) } catch (_: Exception) { return false }
+        val mainOps = screeningAfterRestore(parsed, current.screeningActions, keepSimHandles)
+        val smsOps = try { parseTyped(sms) } catch (_: Exception) { return false }
+        val keep = prefs.all.filterKeys(::isDeviceOnlyKey)
+        if (!prefs.edit().clear().putAll(mainOps + keep).commit()) return false
+        if (!smsPrefs.edit().clear().putAll(smsOps).commit()) return false
+        shellPreferences.themeMode = runCatching {
+            ThemeMode.valueOf(mainOps["theme_mode"] as? String ?: "")
+        }.getOrDefault(ThemeMode.SYSTEM)
+        _settings.value = load()
+        return true
+    }
+
+    private fun typedPrefs(all: Map<String, *>): JSONObject {
+        val out = JSONObject()
+        for ((k, v) in all) {
+            if (isDeviceOnlyKey(k)) continue
+            val entry = when (v) {
+                is Boolean -> JSONObject().put("t", "b").put("v", v)
+                is String -> JSONObject().put("t", "s").put("v", v)
+                is Int -> JSONObject().put("t", "i").put("v", v)
+                is Long -> JSONObject().put("t", "l").put("v", v)
+                is Float -> JSONObject().put("t", "f").put("v", v.toDouble())
+                is Set<*> -> JSONObject().put("t", "set").put("v", JSONArray(v.map { it.toString() }))
+                else -> continue
+            }
+            out.put(k, entry)
+        }
+        return out
+    }
+
+    private fun parseTyped(obj: JSONObject): Map<String, Any> {
+        val out = HashMap<String, Any>()
+        for (k in obj.keys()) {
+            if (isDeviceOnlyKey(k)) continue
+            val e = obj.getJSONObject(k)
+            out[k] = when (e.getString("t")) {
+                "b" -> e.getBoolean("v")
+                "s" -> e.getString("v")
+                "i" -> e.getInt("v")
+                "l" -> e.getLong("v")
+                "f" -> e.getDouble("v").toFloat()
+                "set" -> e.getJSONArray("v").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+                else -> throw IllegalArgumentException("type")
+            }
+        }
+        return out
     }
 
     fun getOrCreatePushToken(): String = getOrCreatePushToken(null)
@@ -467,8 +695,13 @@ class SettingsRepository(context: Context) {
     companion object {
         private const val PREFS_NAME = "evensteven_settings"
         private const val SMS_PREFS_NAME = "evensteven_sms_screening"
+        private const val KEY_LAST_EMERGENCY_CALL_MS = "last_emergency_call_ms"
         private const val KEY_DYNAMIC_COLOR = SettingsSnapshotMapper.KEY_DYNAMIC_COLOR
         private const val KEY_FORCE_EMERGENCY_SIM = SettingsSnapshotMapper.KEY_FORCE_EMERGENCY_SIM
+        private const val KEY_EMERGENCY_NO_SIM_LINE = SettingsSnapshotMapper.KEY_EMERGENCY_NO_SIM_LINE
+        private const val KEY_EMERGENCY_LINE_FAIL_LINE = SettingsSnapshotMapper.KEY_EMERGENCY_LINE_FAIL_LINE
+        private const val KEY_EMERGENCY_ALLOW_UNENCRYPTED = SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_UNENCRYPTED
+        private const val KEY_EMERGENCY_ALLOW_PATH_SKIP = SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_PATH_SKIP
         private const val KEY_LIST_TAP_BEHAVIOR = SettingsSnapshotMapper.KEY_LIST_TAP_BEHAVIOR
         private const val KEY_DIALPAD_BUTTON_MODE = SettingsSnapshotMapper.KEY_DIALPAD_BUTTON_MODE
         private const val KEY_DIALPAD_SKIN = SettingsSnapshotMapper.KEY_DIALPAD_SKIN
@@ -476,6 +709,8 @@ class SettingsRepository(context: Context) {
         private const val KEY_AUDIO_CODECS = SettingsSnapshotMapper.KEY_AUDIO_CODECS
         private const val KEY_SELECTED_LINE = SettingsSnapshotMapper.KEY_SELECTED_LINE
         private const val KEY_HAS_EVER_SELECTED = SettingsSnapshotMapper.KEY_HAS_EVER_SELECTED
+        private const val KEY_BATTERY_EXEMPTION_ASKED = SettingsSnapshotMapper.KEY_BATTERY_EXEMPTION_ASKED
+        private const val KEY_LAST_MESSAGE_SENDER = SettingsSnapshotMapper.KEY_LAST_MESSAGE_SENDER
         private const val KEY_AUTO_START_BOOT = SettingsSnapshotMapper.KEY_AUTO_START_BOOT
         private const val KEY_GLYPH_ENABLED = SettingsSnapshotMapper.KEY_GLYPH_ENABLED
         private const val KEY_RINGBACK_ENABLED = SettingsSnapshotMapper.KEY_RINGBACK_ENABLED
@@ -495,14 +730,40 @@ class SettingsRepository(context: Context) {
         private const val KEY_PUSH_WEBPUSH = SettingsSnapshotMapper.KEY_PUSH_WEBPUSH
         private const val KEY_RECORDING_CONSENT = SettingsSnapshotMapper.KEY_RECORDING_CONSENT
         private const val KEY_CAPTIONS = SettingsSnapshotMapper.KEY_CAPTIONS
-        private const val KEY_CAPTIONS_ENGINE = SettingsSnapshotMapper.KEY_CAPTIONS_ENGINE
+        private const val KEY_SLOW_PHONE_CAPTIONS = SettingsSnapshotMapper.KEY_SLOW_PHONE_CAPTIONS
+        private const val KEY_CAPTION_SPEED = SettingsSnapshotMapper.KEY_CAPTION_SPEED
+        private const val KEY_CAPTION_SPEED_KEY = SettingsSnapshotMapper.KEY_CAPTION_SPEED_KEY
+        private const val KEY_CAPTION_CALLS_BEHIND = SettingsSnapshotMapper.KEY_CAPTION_CALLS_BEHIND
         private const val KEY_TRANSCRIPT_TAP = SettingsSnapshotMapper.KEY_TRANSCRIPT_TAP
         private const val KEY_SMS_SAVED_SENDERS_ONLY = SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY
         private const val KEY_FSI_EXPLAINER_DISMISSED = SettingsSnapshotMapper.KEY_FSI_EXPLAINER_DISMISSED
         private const val KEY_DEBUG_EVENT_STREAM = SettingsSnapshotMapper.KEY_DEBUG_EVENT_STREAM
         private const val KEY_SIP_ENGINE_CHOICE = SettingsSnapshotMapper.KEY_SIP_ENGINE_CHOICE
         private const val KEY_PUSH_UP_TOKEN = "push_up_token"
+        private const val KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING = "embedded_ts_restored_signin_pending"
+        /** Not exported and kept across a restore: they describe this install, not the user's choices. */
+        private val DEVICE_ONLY_KEYS = setOf(
+            // Agreed on this phone: a backup must not carry it to another one.
+            // The speed keys are only left behind by older versions.
+            KEY_SLOW_PHONE_CAPTIONS,
+            KEY_CAPTION_SPEED,
+            KEY_CAPTION_SPEED_KEY,
+            KEY_CAPTION_CALLS_BEHIND,
+            KEY_PUSH_UP_TOKEN,
+            KEY_RINGBACK_ENABLED,
+            KEY_RINGBACK_PATH,
+            KEY_RINGBACK_NAME,
+            KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING,
+            // A restore must not close the after-emergency window, nor a backup carry it.
+            KEY_LAST_EMERGENCY_CALL_MS,
+            // Android's battery exemption belongs to this phone: a restored one must still ask.
+            KEY_BATTERY_EXEMPTION_ASKED,
+        )
 
-        private fun KEY_PUSH_UP_TOKEN_PER_DISTRIBUTOR(pkg: String): String = "push_up_token:$pkg"
+        private fun KEY_PUSH_UP_TOKEN_PER_DISTRIBUTOR(pkg: String): String = "$KEY_PUSH_UP_TOKEN:$pkg"
+
+        /** Push tokens exist once per distributor (`push_up_token:<package>`), so match the prefix too. */
+        private fun isDeviceOnlyKey(key: String): Boolean =
+            key in DEVICE_ONLY_KEYS || key.startsWith("$KEY_PUSH_UP_TOKEN:")
     }
 }

@@ -82,8 +82,18 @@ class EngineSwitchSynchronizationTest {
         assertTrue(window.contains("engineFactoryRegistry.availableKinds"))
         assertTrue(window.contains("engineFactoryRegistry.decideSwitch"))
         assertTrue(window.contains("engineFactoryRegistry.createSelected"))
-        assertTrue(window.contains("route_err_sip_engine_unavailable"))
-        assertTrue(window.contains("_lastStrictError.value = StrictErrorState(message = msg)"))
+        assertTrue(window.contains("route_err_sip_engine_unavailable") || window.contains("sip_engine_baresip_fallback_notice"))
+        // #1300: the saved-BARESIP fallback exception is pinned separately
+        // (baresipFallbackNotice path) so this #47 no-fallback assertion
+        // keeps its meaning for every other selection.
+        assertTrue(
+            "baresip fallback latch must be present for the exception",
+            window.contains("baresipFallbackNotice")
+        )
+        assertTrue(
+            "surfacing must publish StrictErrorState (source-level: the #1300 latch block moved the create-path call past the window)",
+            source.contains("_lastCallError.value = StrictErrorState(message = msg)")
+        )
         assertTrue("single-lambda seam must be gone", !source.contains("createSipEngine"))
         assertTrue(
             "availability must not be hardcoded to the default kind",
@@ -131,12 +141,14 @@ class EngineSwitchSynchronizationTest {
     // Issue #47: a FAILED engine construction must surface the localized
     // unavailable message exactly like the Unavailable branch (previously
     // only the throwable simple-name reached logs/account status), and
-    // must never fall through to constructing another engine.
+    // must never fall through to constructing another engine — except the
+    // single saved-BARESIP fallback (#1300), which fires before this
+    // branch and already handled the replacement.
     @Test
     fun failedEngineConstructionSurfacesLocalizedUnavailableMessage() {
         val failedBranch = source.indexOf("CreateResult.Failed ->")
         assertTrue("missing Failed branch", failedBranch >= 0)
-        val window = source.substring(failedBranch, minOf(source.length, failedBranch + 600))
+        val window = source.substring(failedBranch, minOf(source.length, failedBranch + 900))
         assertTrue(
             "Failed branch must surface through the shared sanitized helper",
             window.contains("surfaceEngineUnavailable()"),
@@ -154,7 +166,7 @@ class EngineSwitchSynchronizationTest {
         )
         assertTrue(
             "helper must set the strict-error state",
-            helperWindow.contains("_lastStrictError.value = StrictErrorState(message = msg)"),
+            helperWindow.contains("_lastCallError.value = StrictErrorState(message = msg)"),
         )
         assertTrue(
             "helper must feed the settings-sheet state",
@@ -210,14 +222,23 @@ class EngineSwitchSynchronizationTest {
         val window = ensureWindow()
         val unavailable = window.indexOf("EngineSwitchDecision.UNAVAILABLE")
         assertTrue("switch-unavailable branch missing", unavailable >= 0)
-        val branch = window.substring(unavailable, minOf(window.length, unavailable + 700))
+        val branch = window.substring(unavailable, minOf(window.length, unavailable + 1400))
         assertTrue(
             "running engine must surface the localized unavailable message",
-            branch.contains("surfaceEngineUnavailable")
+            branch.contains("surfaceEngineUnavailable") ||
+                branch.contains("baresipFallbackNotice")
         )
         assertTrue(
             "surfacing must publish the sanitized localized message",
             source.contains("R.string.route_err_sip_engine_unavailable")
+        )
+        assertTrue(
+            "baresip fallback notice string must exist for the #1300 exception",
+            source.contains("R.string.sip_engine_baresip_fallback_notice")
+        )
+        assertTrue(
+            "baresip fallback latch must publish StrictErrorState only via surfaceEngineUnavailable for non-baresip",
+            source.contains("surfaceEngineUnavailable()")
         )
     }
 

@@ -50,10 +50,9 @@ data class SipAccount(
     val preset: ProviderPreset = ProviderPreset.CUSTOM,
     val enabled: Boolean = true,
     // Issue #750 Part B: per-account video permission ("Video enabled").
-    // Non-secret; persisted as "videoEnabled" in SipAccountRecords. Defaults
-    // true in memory (today's behavior); a legacy persisted row without the
-    // key defaults on read to !AudioOnlyProviderPolicy.isAudioOnlyProviderDomain
-    // (voip.ms -> false, every other/blank domain -> true).
+    // Non-secret; persisted as video_enabled in the encrypted accounts store
+    // (#851 step 3). Defaults true in memory; the audio-only classifier
+    // (AudioOnlyProviderPolicy) still governs the engine's video capability.
     val videoEnabled: Boolean = true,
     val useEmbeddedTailscale: Boolean = false,
     val mediaEncryption: SipMediaEncryption = SipMediaEncryption.NONE,
@@ -109,7 +108,14 @@ data class SipAccount(
 data class AccountStatus(
     val accountId: String,
     val state: RegistrationState = RegistrationState.UNREGISTERED,
-    val detail: String = ""
+    val detail: String = "",
+    /**
+     * #1227: true only when the server answered this registration OK
+     * (the engine's Ok registration state; its Ok-equivalent). Refreshing /
+     * send-time REGISTERED stays false so the coordinator never treats a
+     * send-time status as a server answer.
+     */
+    val answered: Boolean = false
 )
 
 /**

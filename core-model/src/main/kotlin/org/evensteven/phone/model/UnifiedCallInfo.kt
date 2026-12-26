@@ -1,5 +1,11 @@
 package org.evensteven.phone.model
 
+/**
+ * The action and reason of call screening for a call that was not refused, by
+ * the names :screening-core gives them (`CallAction.key` and `RejectReason`).
+ */
+data class ScreeningNote(val action: String, val reason: String)
+
 data class UnifiedCallInfo(
     val callId: String,
     val transportType: CallTransportType,
@@ -40,7 +46,13 @@ data class UnifiedCallInfo(
      */
     val availableCaptureRoutes: Set<AudioRoute> = availableRoutes,
     val detailBadge: String = "",
+    /** Spam list naming this caller, for the warning while it rings. */
+    val spamListName: String? = null,
     val mediaEncryption: SipMediaEncryption = SipMediaEncryption.NONE,
+    /** SIP for this call runs over TLS (#50). False also means unknown. */
+    val signalingEncrypted: Boolean = false,
+    /** Merged calls only: how well the other leg is protected (#50). */
+    val mergedLegProtection: CallProtection? = null,
     val encryptionVerified: Boolean = false,
     val zrtpSasToken: String = "",
     val isVideoCall: Boolean = false,
@@ -53,6 +65,14 @@ data class UnifiedCallInfo(
      * request. Reuses [AudioRoute]; there is no parallel route enum.
      */
     val requestedAudioRoute: AudioRoute? = null,
+    /**
+     * #1160: true once the USER picked a route in this call (audio tile /
+     * chooser tap via the coordinator's public selectAudioRoute). Video
+     * upgrade paths must not override a user pick by forcing SPEAKER;
+     * system dispatches (video upgrade itself, preselect, auto BT moves)
+     * never set this. Per-call: a fresh call starts false.
+     */
+    val audioRouteChosenByUser: Boolean = false,
     /**
      * Playback route the engine classified as actually applied. Null means
      * unknown: no engine event has confirmed a route (never inferred from
@@ -99,7 +119,23 @@ data class UnifiedCallInfo(
      * failures and for unparseable or engine-local reasons, so server text
      * never reaches the in-call banner. Cleared together with [videoFailure].
      */
-    val videoFailureDetail: SipFailureText? = null
+    val videoFailureDetail: SipFailureText? = null,
+    /** What call screening decided about this incoming call; null when it rings as usual. */
+    val screening: ScreeningNote? = null,
+    /**
+     * Additive and defaulted, last for positional compatibility: far-end media
+     * flows before the answer (early media - ringback or an announcement while
+     * the call still rings). Once true, the negotiated early-media encryption
+     * replaces CHECKING: plain shows the red UNENCRYPTED banner, protected
+     * shows nothing; CHECKING stays only for the pre-media window.
+     */
+    val earlyMediaFlowing: Boolean = false,
+    /**
+     * Issue #750 Part B: account's video permission pinned from the
+     * INVITE-time snapshot (incoming) — gates answer-with-video/upgrade
+     * offers in UI. Fail-closed false when no snapshot supplied it.
+     */
+    val videoEnabled: Boolean = false
 ) {
     /**
      * Display only. The two sources stay independent: [localHold] is our

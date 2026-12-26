@@ -48,7 +48,6 @@ MOVED_FILES = {
         r"^data class SipCallLogRow\b",
         r"^object SystemCallLogMapper\b",
     ),
-    "CallLogMigration.kt": (r"^fun migrateCallLog\b",),
     "RecordingConsent.kt": (
         r"^fun recordingConsentGiven\b",
         r"^const val RECORDINGS_DIR_NAME\b",
@@ -83,7 +82,6 @@ MOVED_DECLS = {
 MOVED_TESTS = (
     "HistorySnapshotTest.kt",
     "SystemCallLogMapperTest.kt",
-    "CallLogMigrationTest.kt",
     "SimEligibilityTest.kt",
     "SimRevalidationTest.kt",
     "SipAccountRecordsTest.kt",

@@ -58,7 +58,7 @@ class BluetoothRouteDenialWiringTest {
         )
         assertTrue(
             "guard must consult the policy before anything dispatches",
-            fn.contains("bluetoothRoutePermitted(route, sdkAtLeast31, granted)")
+            fn.contains("bluetoothRoutePermitted(route, granted)")
         )
         assertTrue(
             "non-BT routes must short-circuit before any permission read",
@@ -182,9 +182,8 @@ class BluetoothRouteDenialWiringTest {
             "\n    /**"
         )
         assertTrue(
-            "refusal must surface through the strict-error channel under the neutral Bluetooth title",
-            fn.contains("_lastStrictError.value = StrictErrorState(") &&
-                fn.contains("titleRes = R.string.route_error_title_bluetooth")
+            "refusal must surface through the shared notice channel",
+            fn.contains("_lastCallError.value = StrictErrorState(")
         )
         assertTrue(
             "only the permission path may claim permission denied",

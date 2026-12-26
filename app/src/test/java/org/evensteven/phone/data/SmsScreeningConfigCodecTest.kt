@@ -1,5 +1,8 @@
 package org.evensteven.phone.data
 
+import org.evensteven.phone.screening.CallAction
+import org.evensteven.phone.screening.CallRule
+import org.evensteven.phone.screening.ScreeningActions
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.SmsScreeningConfig
 import org.junit.Assert.assertEquals
@@ -113,6 +116,7 @@ class SmsScreeningConfigCodecTest {
         )
         val callOnly = ScreeningConfigCodec.decode(
             mapOf(
+                ScreeningConfigCodec.KEY_ENABLED to true,
                 // Feed the SMS key to the call codec: it must NOT leak.
                 SmsScreeningConfigCodec.KEY_REJECT_UNKNOWN to true,
             )
@@ -121,7 +125,7 @@ class SmsScreeningConfigCodecTest {
         assertEquals(true, smsOnly.rejectUnknown)
         assertEquals(setOf("TEST|silent_reject"), smsOnly.keywordRules)
 
-        assertEquals(false, callOnly.rejectUnknown)  // SMS key didn't leak
+        assertEquals(CallAction.OFF, callOnly.actions.actionFor(null, CallRule.NOT_CONTACT))  // SMS key didn't leak
     }
 
     @Test
@@ -191,7 +195,7 @@ class SmsScreeningConfigCodecTest {
 
         val call = ScreeningConfig(
             enabled = true,
-            rejectUnknown = true,
+            actions = ScreeningActions().with(ScreeningActions.ALL_LINES, CallRule.NOT_CONTACT, CallAction.REJECT),
             explicitDeny = setOf("+15551234567"),
         )
         backing.putAll(ScreeningConfigCodec.encode(call))

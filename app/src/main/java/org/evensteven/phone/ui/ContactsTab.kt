@@ -161,7 +161,7 @@ internal fun loadDeviceContacts(context: Context): List<DeviceContact> {
             ),
             null,
             null,
-            "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
+            "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} COLLATE LOCALIZED ASC"
         )?.use { cursor ->
             while (cursor.moveToNext()) {
                 val name = cursor.getString(0)?.trim().orEmpty()

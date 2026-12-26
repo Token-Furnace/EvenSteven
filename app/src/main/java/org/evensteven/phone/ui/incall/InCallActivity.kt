@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.util.Log
@@ -13,13 +12,30 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import org.evensteven.phone.ui.withRefusedVideo
+import org.evensteven.phone.service.IncomingCallUiVisibility
+import org.evensteven.phone.ui.rememberPermissionOrAppInfo
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,22 +43,25 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.evensteven.phone.R
 import org.evensteven.phone.EvenStevenApp
-import org.evensteven.phone.diagnostics.EvenStevenEvents
-import org.evensteven.phone.diagnostics.InCallEventSites
-import org.evensteven.phone.diagnostics.InCallTags
+import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.notificationTarget
-import org.evensteven.phone.remote.RegisterRemoteControlHost
-import org.evensteven.phone.ui.components.StrictRouteErrorDialog
+import org.evensteven.phone.labcontrol.RegisterLabHost
+import org.evensteven.phone.ui.components.callFailureLine
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 
 /**
@@ -56,7 +75,11 @@ import org.evensteven.phone.ui.theme.EvenStevenTheme
  */
 class InCallActivity : ComponentActivity() {
 
+    private val eventsSink: EvenStevenEventSinkSeam = AppSeamEvenStevenEventSink
+
     private var proximityWakeLock: PowerManager.WakeLock? = null
+    // #1221: set by the call screen; onResume bumps it so the mic notice re-reads RECORD_AUDIO.
+    private var micRecheckBump: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,8 +88,14 @@ class InCallActivity : ComponentActivity() {
         // and captions). FLAG_SECURE blanks every snapshot/thumbnail path the
         // screenshot switch does not cover (measured: the live card of the
         // foreground task still rendered without it).
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+        // Debug builds must allow screenshots, recording and casting of every
+        // screen (Steve, 2026-12-23): skip both capture blocks when DEBUG;
+        // release builds keep them unchanged.
+        if (!org.evensteven.phone.BuildConfig.DEBUG) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            // setRecentsScreenshotEnabled is API 33, exactly the #851 floor.
+            setRecentsScreenshotEnabled(false)
+        }
         enableEdgeToEdge()
         configureLockScreenFlags()
         if (savedInstanceState == null) handleActionIntent(intent)
@@ -79,10 +108,13 @@ class InCallActivity : ComponentActivity() {
             // #834: coordinator-owned live captions (process-scoped, so it
             // survives lock/background/rotation); filtered to the primary call.
             val liveCaptions by app.callCoordinator.liveCaptions.collectAsState()
+            val captionPlans by app.callCoordinator.captionPlans.collectAsState()
+            val noCaptionsReasons by app.callCoordinator.noCaptionsReasons.collectAsState()
             // #56: actual Android audio route sampled while a SIP call exists;
             // null sides keep the engine-confirmed values.
             val actualAudioRoutes by app.callCoordinator.actualAudioRoutes.collectAsState()
-            val strictError by app.callCoordinator.lastStrictError.collectAsState()
+            val callNotice by app.callCoordinator.lastCallError.collectAsState()
+            val callFailure by app.callCoordinator.lastCallFailure.collectAsState()
             val hostContext = androidx.compose.ui.platform.LocalContext.current
             val recordAudioGrantedNow =
                 ContextCompat.checkSelfPermission(hostContext, Manifest.permission.RECORD_AUDIO) ==
@@ -93,10 +125,30 @@ class InCallActivity : ComponentActivity() {
             LaunchedEffect(recordAudioGrantedNow, sipRecordingActive) {
                 app.callCoordinator.reconcileRecordingPermission(recordAudioGrantedNow)
             }
+            // #1221: the mic-missing notice re-reads RECORD_AUDIO on every
+            // permission result and on resume; the tick makes those rechecks
+            // recompose the screen (granted mid-call clears the notice).
+            val micRecheckTick = remember { mutableStateOf(0) }
+            micRecheckBump = { micRecheckTick.value++ }
+            val micAllow = rememberPermissionOrAppInfo(onResult = {
+                micRecheckTick.value++
+                // #1221: granted mid-call while on screen: the existing seam
+                // re-asserts the microphone foreground-service type
+                // ("RECORD_AUDIO granted only now"). No live-upgrade claim:
+                // whether the connected engine capture re-opens is not proven
+                // here; wording promises the permission, never live mic.
+                org.evensteven.phone.service.SipForegroundService.onAppVisible(this@InCallActivity)
+            })
+            // #1221: read at ROOT scope. The screen content lambda is
+            // non-restartable; a tick read inside it subscribes only the
+            // NoticesAboveCall scope and re-uses the lambda's stale captured
+            // permission verdict. Reading here invalidates the root scope, so
+            // a bump re-executes the root checkSelfPermission read fresh.
+            val micRecheckArmed = micRecheckTick.value >= 0
             var showRecordingConsent by remember { mutableStateOf(false) }
             // #489 W2: base seen host (PixelInCallScreen registers the
             // dialog-rich top host while a call is shown).
-            RegisterRemoteControlHost(
+            RegisterLabHost(
                 activityName = "org.evensteven.phone.ui.incall.InCallActivity",
                 activeTab = { null },
                 openDialogs = {
@@ -111,6 +163,9 @@ class InCallActivity : ComponentActivity() {
 
             val primary = callState.primaryCall
             val currentPrimary by rememberUpdatedState(primary)
+            // #827: the SIM call waiting beside a live SIP primary; its
+            // Answer/Reject must target the live secondary, re-read at tap time.
+            val currentSecondary by rememberUpdatedState(callState.secondaryCall)
             // Keyed by call id: replacing the primary call clears the buffer,
             // while activity recreation restores it via rememberSaveable.
             var dtmfText by rememberSaveable(primary?.callId) { mutableStateOf("") }
@@ -155,6 +210,18 @@ class InCallActivity : ComponentActivity() {
                 } else if (!granted && pending != null) {
                     // Media item (b): a denied camera permission used to drop
                     // the video action silently.
+                    // Also reached with no prompt when the denial is permanent.
+                    // "Answer with video" must not leave the call ringing.
+                    val current = currentPrimary
+                    if (current != null &&
+                        pending.answersWithAudioOnDenial(current.callId, current.transportType)
+                    ) {
+                        app.callCoordinator.answerCurrentOrById(
+                            pending.callId,
+                            pending.transport,
+                            withVideo = false
+                        )
+                    }
                     Toast.makeText(
                         this@InCallActivity,
                         R.string.in_call_camera_permission_denied,
@@ -180,21 +247,41 @@ class InCallActivity : ComponentActivity() {
                         )
                     }
                 } else {
+                    // A quick second tap: Android refuses a second prompt at once, which
+                    // would look like a denial before the user has chosen.
+                    if (pendingVideoAction?.canRunFor(call.callId, call.transportType) == true) return
                     pendingVideoAction = PendingVideoRequest(call.callId, call.transportType, action)
                     cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                 }
             }
 
             LaunchedEffect(primary) {
-                if (primary == null) {
-                    if (org.evensteven.phone.BuildConfig.DEBUG) {
-                        Log.i("EvenStevenCallUi", "finishing: primaryCall became null")
-                    }
-                    app.callCoordinator.setSipVideoWindows(null, null)
-                    releaseProximityLock()
+                // #840: a null primaryCall alone never means the call is over -
+                // the outgoing dial/connect path can compose an empty state over
+                // a leg that is still engine-live (quiet-leg displacement, engine
+                // shutdown reentrancy, connect-slot races). Finishing here would
+                // kill the in-call UI for the whole call (nothing relaunches it
+                // on connect) and orphan the leg until an outside hangup. Only
+                // finish when no live leg or pending dial remains anywhere; a
+                // transient null over live legs waits for them to clear (or the
+                // primary to come back) instead of tearing the surface down.
+                if (primary == null && !app.callCoordinator.hasLiveCallLegs()) {
+                    finishInCallUi()
                     finish()
+                } else if (primary == null) {
+                    while (isActive) {
+                        delay(100L)
+                        if (app.callCoordinator.hasLiveCallLegs()) continue
+                        if (callState.primaryCall == null) {
+                            finishInCallUi()
+                            finish()
+                        }
+                        break
+                    }
                 }
             }
+
+            CallOrientationEffect(this@InCallActivity, InCallLogic.showVideoStage(primary))
 
             // Smart proximity sensor lock: active only when on earpiece during live/dialing audio call and keypad closed
             LaunchedEffect(primary?.phase, primary?.audioRoute, primary?.isVideoCall, showKeypad) {
@@ -221,6 +308,27 @@ class InCallActivity : ComponentActivity() {
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor
             ) {
+                var spareHeightPx by remember { mutableStateOf(0) }
+                var bannerUp by remember { mutableStateOf(false) }
+                val room = with(androidx.compose.ui.platform.LocalDensity.current) {
+                    InCallLogic.hasRoomForFailureBanner(
+                        spareDp = spareHeightPx.toDp().value,
+                        // InCallNoticeBanner: two text lines or the Close button, and its paddings.
+                        bannerDp = maxOf(
+                            48f, 2 * MaterialTheme.typography.bodyMedium.lineHeight.toDp().value
+                        ) + 28f,
+                        bannerUp = bannerUp,
+                        showKeypad = showKeypad,
+                        otherNotice = callNotice != null
+                    )
+                }
+                val failureBanner = callFailure?.takeIf { room && InCallLogic.showsFailureBanner(it, callState) }
+                androidx.compose.runtime.DisposableEffect(failureBanner) {
+                    IncomingCallUiVisibility.failureBanner.value = failureBanner
+                    onDispose { IncomingCallUiVisibility.failureBanner.value = null }
+                }
+                androidx.compose.runtime.SideEffect { bannerUp = failureBanner != null }
+                NoticesAboveCall(ownSpace = failureBanner != null, screen = {
                 if (primary != null) {
                     PixelInCallScreen(
                         call = primary,
@@ -306,7 +414,17 @@ class InCallActivity : ComponentActivity() {
                             }
                         },
                         onSwitchCamera = {
-                            if (currentPrimary != null) app.callCoordinator.switchSipCamera()
+                            // #529: switchSipCamera() is a callId-less engine op on
+                            // _sipActiveCall. It must fire only while the rendered call
+                            // IS the SIP call: a cellular-primary swap (or a null
+                            // primary) must not flip a camera on a leg the user is not
+                            // looking at. Same decision class as the video toggle's
+                            // disable branch, with the rendered call's transport made
+                            // explicit; called side, only a SIP call, still reaches it.
+                            val current = currentPrimary
+                            if (current != null && current.transportType == CallTransportType.SIP) {
+                                app.callCoordinator.switchSipCamera()
+                            }
                         },
                         onBindVideoWindows = { remote, preview ->
                             app.callCoordinator.setSipVideoWindows(remote, preview)
@@ -323,6 +441,32 @@ class InCallActivity : ComponentActivity() {
                                 app.callCoordinator.getSipCallStats(callId)
                             } else {
                                 null
+                            }
+                        },
+                        // #827: the waiting-card actions act on the secondary
+                        // SIM call by id+transport, never on the SIP primary.
+                        // Answer holds SIP first (coordinator dispatch); decline
+                        // leaves the SIP call untouched.
+                        onAnswerWaiting = {
+                            val waiting = currentSecondary
+                            if (waiting != null &&
+                                waiting.transportType == CallTransportType.CELLULAR
+                            ) {
+                                app.callCoordinator.answerCurrentOrById(
+                                    waiting.callId,
+                                    waiting.transportType
+                                )
+                            }
+                        },
+                        onDeclineWaiting = {
+                            val waiting = currentSecondary
+                            if (waiting != null &&
+                                waiting.transportType == CallTransportType.CELLULAR
+                            ) {
+                                app.callCoordinator.declineCurrentOrById(
+                                    waiting.callId,
+                                    waiting.transportType
+                                )
                             }
                         },
                         onSwap = {
@@ -346,6 +490,7 @@ class InCallActivity : ComponentActivity() {
                             }
                         },
                         onEndParticipant = { legId -> app.callCoordinator.endConferenceParticipant(legId) },
+                        onSpareHeight = { spareHeightPx = it },
                         recordingEnabled = recordingEnabled,
                         recordingActive = sipRecordingActive,
                         onToggleRecording = {
@@ -412,24 +557,64 @@ class InCallActivity : ComponentActivity() {
                                 }
                             }
                         },
+                        // #833: the question fills the room a failure banner needs, so it
+                        // waits until the user has closed the failure.
+                        captionPlan = captionPlans[primary.callId]?.takeIf { settings.captionsEnabled }?.let {
+                            if (InCallLogic.showsFailureBanner(callFailure, callState)) it.copy(ask = false) else it
+                        },
+                        onSlowPhoneCaptions = { app.settingsRepository.setSlowPhoneCaptions(it) },
+                        // #1221: notice whenever the primary SIP call is
+                        // answered/active without RECORD_AUDIO, regardless of
+                        // direction; micShown re-reads the live permission on
+                        // every recheck tick (grant mid-call clears it).
+                        showMicNotice = MicNoticeDecisions.showsMicNotice(primary, recordAudioGrantedNow) &&
+                            micRecheckArmed,
+                        onAllowMic = {
+                            // #1221 Allow button: the #981 permission-or-app-info
+                            // seam requests RECORD_AUDIO; a denial Android will not
+                            // re-ask (no rationale before/after) opens App info
+                            // itself, rationale-present denials stay in-app for
+                            // another ask. Tap-time shouldShowRationale cannot
+                            // tell first-ask from permanent deny, so the request
+                            // always runs first and the result decides — the same
+                            // flow PermissionOrAppInfo already proves.
+                            micAllow(arrayOf(Manifest.permission.RECORD_AUDIO))
+                        },
+                        // Not when captions are off, for all calls or by the slow-phone choice.
+                        noCaptions = noCaptionsReasons[primary.callId]?.takeIf {
+                            settings.captionsEnabled && captionPlans[primary.callId]?.far != false
+                        },
                         presentationAllowsName = primary.callerNameAllowsName,
-                        captions = liveCaptions?.takeIf { it.callKey == primary.callId }
+                        captions = liveCaptions?.takeIf { it.callKey == primary.callId },
+                        eventsSink = eventsSink
                     )
                 }
 
-            // #532 follow-up: the strict error must surface while the user is
-            // in-call, not only back in MainActivity. Same single coordinator
-            // state and dismiss/consume semantics as MainActivity's
-            // StrictRouteErrorDialog: one error instance shows one dialog, and
-            // dismissing (or the activity tearing down) consumes it once so no
-            // surface re-shows it after rotation or on return.
-            strictError?.let { err ->
-                StrictRouteErrorDialog(
-                    message = err.message,
-                    titleRes = err.titleRes,
-                    onDismiss = { app.callCoordinator.consumeStrictError() }
-                )
-            }
+            }, notices = {
+            // #532 follow-up + #750: in-call notices surface non-modally as an
+            // inline banner instead of a dialog; dismiss still consumes the
+            // shared coordinator flow once so no surface re-shows it.
+            // #833: a failed call is a banner here too, never the dialog, which
+            // would cover Answer/Decline or the controls of the call on screen.
+            // While a call rings, or without room for it beside the controls, the
+            // failure waits in its slot; if it is not closed here, the main screen opens the full dialog after the call.
+                callNotice?.let { err ->
+                    InCallNoticeBanner(
+                        message = err.message,
+                        onDismiss = { app.callCoordinator.consumeCallError() }
+                    )
+                }
+                failureBanner?.let { chain ->
+                    InCallNoticeBanner(
+                        message = callFailureLine(
+                            org.evensteven.phone.ui.chainToFailureVerdict(chain, org.evensteven.phone.ui.callFailureWords(this@InCallActivity))
+                                .withRefusedVideo(this@InCallActivity, chain, app.callCoordinator.placedWithVideo(chain), short = true)
+                        ),
+                        onDismiss = { app.callCoordinator.consumeLastCallFailure() },
+                        kind = "failure"
+                    )
+                }
+            })
             }
 
             // Issue #60 consent flow: explicit per-call agreement, declinable.
@@ -439,7 +624,7 @@ class InCallActivity : ComponentActivity() {
                 val consentTitle = stringResource(R.string.recording_consent_title)
                 val consentBody = stringResource(R.string.recording_consent_body)
                 LaunchedEffect(showRecordingConsent, consentTitle) {
-                    EvenStevenEvents.text(
+                    eventsSink.text(
                         kind = "dialog",
                         text = "$consentTitle: $consentBody",
                         screen = InCallEventSites.SCREEN
@@ -452,7 +637,7 @@ class InCallActivity : ComponentActivity() {
                     confirmButton = {
                         TextButton(
                             onClick = {
-                                EvenStevenEvents.press(InCallTags.RECORDING_CONSENT_START)
+                                eventsSink.press(InCallTags.RECORDING_CONSENT_START)
                                 showRecordingConsent = false
                                 val grantedNow = ContextCompat.checkSelfPermission(
                                     hostContext, Manifest.permission.RECORD_AUDIO
@@ -472,7 +657,7 @@ class InCallActivity : ComponentActivity() {
                     dismissButton = {
                         TextButton(
                             onClick = {
-                                EvenStevenEvents.press(InCallTags.RECORDING_CONSENT_CANCEL)
+                                eventsSink.press(InCallTags.RECORDING_CONSENT_CANCEL)
                                 showRecordingConsent = false
                             },
                             modifier = Modifier.testTag(
@@ -485,6 +670,26 @@ class InCallActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    // #967: while this screen is up the ringing call needs no heads-up banner.
+    override fun onStart() {
+        super.onStart()
+        IncomingCallUiVisibility.visible.value = true
+    }
+
+    override fun onStop() {
+        if (!isChangingConfigurations) IncomingCallUiVisibility.visible.value = false
+        super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        org.evensteven.phone.service.SipForegroundService.onAppVisible(this)
+        // #1221: returning from App info with the microphone granted must
+        // re-read the permission here (notice clears, FGS type re-asserted by
+        // onAppVisible above).
+        micRecheckBump?.invoke()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -512,16 +717,8 @@ class InCallActivity : ComponentActivity() {
     }
 
     private fun configureLockScreenFlags() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
-        } else {
-            @Suppress("DEPRECATION")
-            window.addFlags(
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-            )
-        }
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
@@ -548,5 +745,84 @@ class InCallActivity : ComponentActivity() {
                 proximityWakeLock?.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY)
             }
         }
+    }
+
+    /** #840: window/proximity teardown before the finish guard finishes the activity. */
+    private fun finishInCallUi() {
+        if (org.evensteven.phone.BuildConfig.DEBUG) {
+            Log.i("EvenStevenCallUi", "finishing: primaryCall became null")
+        }
+        EvenStevenApp.instance.callCoordinator.setSipVideoWindows(null, null)
+        releaseProximityLock()
+    }
+}
+
+/**
+ * #750: non-modal in-call notice (replaces the removed blocked-call dialog).
+ * One short inline card with a Close action; never a dialog.
+ */
+@Composable
+private fun InCallNoticeBanner(
+    message: String,
+    onDismiss: () -> Unit,
+    kind: String = "notice"
+) {
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag("in_call_${kind}_banner")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                // The far end chooses the reason text; it must not fill the screen.
+                maxLines = if (kind == "failure") 2 else 4,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("in_call_${kind}_close")
+            ) {
+                Text(stringResource(R.string.close))
+            }
+        }
+    }
+}
+
+/**
+ * #833: with [ownSpace] the notices push the call screen down, so they lie over
+ * none of its buttons. Otherwise they lie on top and leave its size alone.
+ */
+@Composable
+private fun NoticesAboveCall(
+    ownSpace: Boolean,
+    screen: @Composable () -> Unit,
+    notices: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .then(if (ownSpace) Modifier.statusBarsPadding() else Modifier)
+    ) {
+        Column(
+            modifier = Modifier
+                .zIndex(1f)
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, if (ownSpace) placeable.height else 0) { placeable.place(0, 0) }
+                }
+                .statusBarsPadding()
+        ) { notices() }
+        Box(modifier = Modifier.weight(1f)) { screen() }
     }
 }

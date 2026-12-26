@@ -612,15 +612,62 @@ def _adb_try_serial(serial: str, *, timeout_connect: float = 15, timeout_shell: 
     return probe.returncode == 0
 
 
+def _in_call_foreground(serial: str) -> bool:
+    """True iff EvenSteven's in-call activity is the top-resumed foreground activity.
+
+    Reads `adb -s serial shell dumpsys activity activities` and requires the
+    InCallActivity component on the topResumedActivity header line itself;
+    activity records elsewhere in the dump do not count. Fail-open: probe
+    errors, nonzero exit or empty output read as "not in call".
+    """
+    try:
+        proc = _run_cmd(["adb", "-s", serial, "shell", "dumpsys", "activity", "activities"], timeout=10)
+        if proc is None or proc.returncode != 0:
+            return False
+        out = proc.stdout or ""
+        if not out.strip():
+            return False
+        for line in out.splitlines():
+            if "topResumedActivity" not in line:
+                continue
+            # dumpsys prints the component long-form
+            # (pkg/org.evensteven.phone.ui.incall.InCallActivity) or
+            # shorthand (org.evensteven.phone/.ui.incall.InCallActivity)
+            # depending on Android version; accept either.
+            if (
+                "org.evensteven.phone.ui.incall.InCallActivity" in line
+                or "org.evensteven.phone/.ui.incall.InCallActivity" in line
+            ):
+                return True
+        return False
+    except Exception:
+        return False
+
+
 def _repair_tailscale_via(serial: str) -> None:
-    cmd = [
-        "adb", "-s", serial, "shell",
-        "dumpsys deviceidle whitelist +com.tailscale.ipn >/dev/null; "
-        "cmd appops set com.tailscale.ipn RUN_ANY_IN_BACKGROUND allow; "
-        "am start -n com.tailscale.ipn/.MainActivity >/dev/null 2>&1; "
+    segments = [
+        "dumpsys deviceidle whitelist +com.tailscale.ipn >/dev/null; ",
+        "cmd appops set com.tailscale.ipn RUN_ANY_IN_BACKGROUND allow; ",
         "input keyevent KEYCODE_WAKEUP",
     ]
+    am_start = "am start -n com.tailscale.ipn/.MainActivity >/dev/null 2>&1; "
+    if _in_call_foreground(serial):
+        _log_tailnet_failure("es-remote", f"repair skipped Tailscale UI launch (in-call foreground): {serial}")
+    else:
+        segments.insert(2, am_start)
+    cmd = ["adb", "-s", serial, "shell", "".join(segments)]
     _run_cmd(cmd, timeout=15)
+
+
+def _revert_tailscale_grants(serial: str) -> None:
+    cmd = [
+        "adb", "-s", serial, "shell",
+        "cmd appops set com.tailscale.ipn RUN_ANY_IN_BACKGROUND default; "
+        "dumpsys deviceidle whitelist -com.tailscale.ipn",
+    ]
+    proc = _run_cmd(cmd, timeout=10)
+    if proc.returncode != 0:
+        _log_tailnet_failure("es-remote", f"grant revert failed rc={proc.returncode}: {serial}")
 
 
 def resolve_phone_serial(name: str, entry: dict) -> str:
@@ -652,7 +699,9 @@ def resolve_phone_serial(name: str, entry: dict) -> str:
                 _repair_tailscale_via(alt)
                 time.sleep(8)
                 if _adb_try_serial(tailnet):
+                    _revert_tailscale_grants(tailnet)
                     return tailnet
+                # retry failed: route not restored, keep grants for next repair (re-granted idempotently there)
             return alt
     return serial or lan or tailnet
 

@@ -95,7 +95,9 @@ def build_field(text, field):
     return m.group(1) if m else None
 
 
-def validate(root):
+def validate(root, tailscale=None):
+    if tailscale not in (None, "bundled", "aarless"):
+        raise ValueError(f"tailscale must be bundled|aarless|None, got {tailscale!r}")
     root = Path(root)
     checks = []
     warns = []
@@ -214,19 +216,19 @@ def validate(root):
     ok("amr_removed_in_prebuild", rm_pos >= 0)
     ok("fdroid_property_set_in_prebuild", echo_pos >= 0)
     ok("amr_removal_before_property", 0 <= rm_pos < echo_pos)
+    # G.729: the prebuilt plugin goes, the source-built SDK carries the codec.
+    ok(
+        "g729_built_from_source",
+        "rm -f src/main/jniLibs/*/libmsbcg729.so" in recipe and "-DENABLE_G729=ON" in recipe,
+    )
     ok(
         "gradle_reads_fdroid_property",
         'gradleProperty("fdroidWithoutAmr")' in gradle and '== "true"' in gradle,
     )
     ok(
-        "recipe_never_enables_mlkit",
-        "mlkitEngine" not in recipe,
-        "F-Droid builds must never pass -PmlkitEngine (Google ML Kit, #834)",
-    )
-    ok(
-        "recipe_never_enables_moonshine",
-        "moonshineEngine" not in recipe,
-        "F-Droid builds must never pass -PmoonshineEngine (Moonshine AAR, #834)",
+        "fdroid_builds_have_no_npu_captions",
+        re.search(r"(?m)^val npuCaptions = !engineFree && !fdroidWithoutAmr$", gradle) is not None,
+        "F-Droid builds must never bundle the Qualcomm runtime files (#834)",
     )
     ok(
         "gradle_skips_amr_requirement_when_fdroid",
@@ -268,12 +270,34 @@ def validate(root):
         f"{len(maven_recipe_needles)} missing={maven_recipe_missing}; "
         f"settings.gradle.kts url count={maven_url_count} needle={maven_url!r}",
     )
+    # Issue #23: recipe tailscale mode (bundled = bridge built from source;
+    # aarless = -PwithoutEmbeddedTailscale=true baked into gradle.properties
+    # and no bridge build). Auto = inferred from the recipe; explicit
+    # --tailscale must match, and both-present is always inconsistent.
     tailscale_needle = "bash ../scripts/build-tailscale-bridge.sh"
+    build_count = recipe.count(tailscale_needle)
+    prop_needle = "echo withoutEmbeddedTailscale=true >> ../gradle.properties"
+    prop_present = prop_needle in recipe
+    if tailscale is None:
+        mode = "aarless" if prop_present and not build_count else "bundled"
+    else:
+        mode = tailscale
+    ok(
+        "recipe_tailscale_mode_consistent",
+        not (build_count and prop_present),
+        f"bridge_builds={build_count} property={prop_present}",
+    )
+    ok(
+        "recipe_tailscale_mode_matches",
+        (mode == "bundled" and build_count >= 1 and not prop_present)
+        or (mode == "aarless" and prop_present and build_count == 0),
+        f"mode={mode} bridge_builds={build_count} property={prop_present}",
+    )
     ok(
         "recipe_builds_tailscale",
-        tailscale_needle in recipe,
+        build_count >= 1 if mode == "bundled" else not build_count,
         f"fdroid/org.evensteven.phone.yml "
-        f"count={recipe.count(tailscale_needle)} needle={tailscale_needle!r}",
+        f"count={build_count} needle={tailscale_needle!r} mode={mode}",
     )
     gradle_exclude_needles = [
         'exclude(group = "com.google.firebase")',
@@ -304,10 +328,15 @@ def validate(root):
     )
     # no forbidden prebuilt downloads in recipe build/prebuild
     ok("no_download_tools", not re.search(r"\b(curl|wget)\b", recipe))
-    ok("srclibs_pinned", "go@go1.27.4" in recipe and "linphone-sdk@5.4.129" in recipe)
+    ok(
+        "srclibs_pinned",
+        "linphone-sdk@5.5.52" in recipe
+        and (mode == "aarless" or "go@go1.27.4" in recipe),
+        f"mode={mode}",
+    )
     ok(
         "linphone_head_pinned_and_tested",
-        "8121d3ba2e0e00a3a900d2efc5f2d3e2e235d665" in recipe
+        "40a0da77344ad3a25e2d71dd72154239ba4cb4fe" in recipe
         and "git rev-parse HEAD" in recipe,
     )
     # gomobile and gobind pins identical across recipe, CI, bridge script;
@@ -324,6 +353,37 @@ def validate(root):
         ci.count("--require-lib libmsamr.so")
         + ci.count("--require-lib arm64-v8a/libmsamr.so")
         >= 2,
+    )
+    # Issue #5: every engine-full verify block requires liblinphone in the
+    # matching form -- bare for the --abi arm64-v8a APK gates, ABI-qualified
+    # for the bundle-split gates (two bare sites: captionsrelease loop,
+    # verify-release-16k release APK; two qualified sites: apks bundle
+    # splits, verify-release-16k bundle splits). The SMS splits the removed
+    # sms-proof job verified are the normal release artifacts now (#1299
+    # merge), so their gates are these. The engine-free job must require
+    # neither form: engine-free drops Linphone by design, so requiring it
+    # would fail a correct build.
+    linphone_bare = "--require-lib liblinphone.so"
+    linphone_abi = "--require-lib arm64-v8a/liblinphone.so"
+    job_headers = [(m.start(), m.end()) for m in re.finditer(r"(?m)^  [a-zA-Z0-9-]+:\s*$", ci)]
+    ef_span = None
+    for i, (s, e) in enumerate(job_headers):
+        if ci[s:e].strip().startswith("enginefree:"):
+            ef_span = (s, job_headers[i + 1][0] if i + 1 < len(job_headers) else len(ci))
+            break
+    enginefree_block = ci[ef_span[0]:ef_span[1]] if ef_span else ""
+    full_blocks = ci[:ef_span[0]] + ci[ef_span[1]:] if ef_span else ci
+    ok(
+        "ci_release_gate_requires_linphone",
+        full_blocks.count(linphone_bare) >= 2 and full_blocks.count(linphone_abi) >= 2,
+        f"engine-full bare={full_blocks.count(linphone_bare)} abi={full_blocks.count(linphone_abi)}",
+    )
+    ok(
+        "ci_enginefree_requires_no_linphone",
+        ef_span is not None
+        and linphone_bare not in enginefree_block
+        and linphone_abi not in enginefree_block,
+        f"enginefree bare={enginefree_block.count(linphone_bare)} abi={enginefree_block.count(linphone_abi)}",
     )
     ok("ci_fdroid_step_removes_amr", "rm -f app/src/main/jniLibs/*/libmsamr.so" in ci)
     ok(
@@ -342,11 +402,31 @@ def validate(root):
         "warnings": warns,
         "gradle_version": [gradle_name, gradle_code],
         "application_id": app_id,
+        "tailscale_mode": mode,
     }
 
 
 if __name__ == "__main__":
-    root = sys.argv[1] if len(sys.argv) > 1 else "."
-    r = validate(root)
+    argv = sys.argv[1:]
+    tailscale = None
+    positional = []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--tailscale" and i + 1 < len(argv):
+            tailscale = argv[i + 1]
+            i += 2
+            continue
+        if a.startswith("--tailscale="):
+            tailscale = a.split("=", 1)[1]
+            i += 1
+            continue
+        positional.append(a)
+        i += 1
+    if tailscale not in (None, "bundled", "aarless"):
+        print(f"error: --tailscale must be bundled|aarless, got {tailscale!r}", file=sys.stderr)
+        sys.exit(2)
+    root = positional[0] if positional else "."
+    r = validate(root, tailscale=tailscale)
     print(json.dumps(r, indent=1, sort_keys=True))
     sys.exit(0 if r["verdict"] == "READY" else 1)

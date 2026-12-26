@@ -805,6 +805,11 @@ class CallRouterPureExtractionRegressionTest {
         assertEquals("*101#", DialStringNormalizer.extractEmergencyCandidate("*101#"))
         assertEquals("+911", DialStringNormalizer.extractEmergencyCandidate("+911"))
         assertEquals("", DialStringNormalizer.extractEmergencyCandidate("alice@pbx.local"))
+        // Digits inside an alphabetic SIP name are a name, not a dialed number;
+        // a pause/wait character ends the leading dial segment.
+        assertEquals("", DialStringNormalizer.extractEmergencyCandidate("sip:office911@pbx.local"))
+        assertEquals("911", DialStringNormalizer.extractEmergencyCandidate("911,123"))
+        assertEquals("911", DialStringNormalizer.extractEmergencyCandidate("911p123"))
     }
 
     @Test

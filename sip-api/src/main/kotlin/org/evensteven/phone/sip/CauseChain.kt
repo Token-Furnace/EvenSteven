@@ -12,14 +12,16 @@ package org.evensteven.phone.sip
  * pure Kotlin (no android.* imports) and host-testable on the JVM.
  *
  * Privacy rule: [telecomLabel], [telecomDescription], [telecomReason] and
- * [imsExtraText] are label/description/reason free text copied as primitives
- * for the raw-chain debug view ONLY (acceptance 3). They are never logged and
- * never surfaced to the UI. Logcat lines from the capture log cause codes and
+ * [imsExtraText] are label/description/reason free text copied as primitives.
+ * They are never logged. The failure message shows the label, else the
+ * description, else [imsExtraText] (#833); [telecomReason] is never shown as
+ * the message. Logcat lines from the capture log cause codes and
  * labels-as-enum-category only.
  *
  * All fields are nullable and defaulted except [telecomCode], which always
- * has a value (0 = UNKNOWN) so a fallback "Call failed (code N)" can always be
- * rendered even when nothing else is known.
+ * has a value (0 = UNKNOWN) so a fallback "code N" (the reported constant
+ * itself, never an invented sentence) can always be rendered even when
+ * nothing else is known.
  */
 data class CauseChain(
     /** Telecom DisconnectCause.getCode(); 0 = UNKNOWN when no cause is available. Never null. */
@@ -38,7 +40,7 @@ data class CauseChain(
     val imsCode: Int? = null,
     /** ImsReasonInfo.getExtraCode() (Int, reflection). */
     val imsExtra: Int? = null,
-    /** ImsReasonInfo.getExtraMessage() (String, debug view only, never logged). */
+    /** ImsReasonInfo.getExtraMessage() (String; shown only when label and description are empty, never logged). */
     val imsExtraText: String? = null,
     /** SIP final-response status code observed at end, if any. */
     val sipStatus: Int? = null,
@@ -69,4 +71,12 @@ data class CauseChain(
     val retryAdvice: String? = null,
     /** Mapping-row blame vocabulary string ("network", "far-end", ...) when class end. */
     val blame: String? = null,
+    // #833 review B2 additive defaulted fields (last, positional compatibility):
+    // producers that know them set them at the capture boundary; legacy/hand-built
+    // chains default to outgoing-not-yet-connected-unknown (false/false), which
+    // keeps the pre-B2 gate behaviour for chains built without these facts.
+    /** True when the call was incoming; incoming ends never surface a failure message. */
+    val isIncoming: Boolean = false,
+    /** True when the call never connected (no answer/ringing/failed setup); distinguishes a failed outgoing attempt (REMOTE/MISSED/UNKNOWN) from a normal answered hangup (same codes). */
+    val neverConnected: Boolean = false,
 )

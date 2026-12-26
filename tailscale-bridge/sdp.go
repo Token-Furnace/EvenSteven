@@ -3,6 +3,7 @@ package tsbridge
 import (
 	"bytes"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -20,6 +21,25 @@ type sdpEndpoints struct {
 	SessionIP string
 	Audio     *sdpMediaEndpoint
 	Video     *sdpMediaEndpoint
+}
+
+// sdpHasActiveNonAudioVideoMedia reports whether the SDP has any active (port > 0)
+// media sections that are NOT m=audio or m=video. These cannot be relayed via
+// the plain-tailnet path and must be refused to avoid leaking 127.0.0.1.
+func sdpHasActiveNonAudioVideoMedia(sdp []byte) bool {
+	for _, rawLine := range strings.Split(strings.ReplaceAll(string(sdp), "\r\n", "\n"), "\n") {
+		line := strings.TrimSpace(rawLine)
+		if !strings.HasPrefix(line, "m=") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && !strings.HasPrefix(fields[0], "m=audio") && !strings.HasPrefix(fields[0], "m=video") {
+			if port, err := strconv.Atoi(fields[1]); err == nil && port > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // sdpMediaRewrite describes target ports (and optional per-media IP overrides) for rewriting one SDP media section.
@@ -370,6 +390,26 @@ func replaceLoopbackHostPort(s, localClientAddr, localProxyAddr, headerAddr stri
 	return s
 }
 
+var (
+	loopbackReceivedParam = regexp.MustCompile(`(?i);\s*received\s*=\s*127\.0\.0\.1\b`)
+	filledRportParam      = regexp.MustCompile(`(?i);\s*rport\s*=\s*\d+`)
+)
+
+// undoLoopbackReceived takes back what the engine noted in the Via of a request
+// it got from this relay: received=127.0.0.1 and the relay's own port in rport.
+// Both describe the loopback hop, which the remote side must not see.
+// RFC 3261 section 8.2.6.2: "The Via header field values in the response MUST
+// equal the Via header field values in the request and MUST maintain the same
+// ordering". Rewriting received to host:port would also break the grammar,
+// section 25.1: via-received = "received" EQUAL (IPv4address / IPv6address).
+func undoLoopbackReceived(via string) string {
+	if !loopbackReceivedParam.MatchString(via) {
+		return via
+	}
+	via = loopbackReceivedParam.ReplaceAllString(via, "")
+	return filledRportParam.ReplaceAllString(via, ";rport")
+}
+
 // rewriteSocksTurnOutboundHeaders rewrites ONLY Via and Contact headers for SOCKS+TURN
 // SIP-over-TLS mode so raw loopback 127.0.0.1 addresses and TCP transport tokens do not
 // leak onto the remote TLS leg. Top Via gets ";rport" (RFC 3581) so responses return on
@@ -389,22 +429,25 @@ func rewriteSocksTurnOutboundHeaders(headers, localClientAddr, localProxyAddr, h
 		lower := strings.ToLower(trimmed)
 		switch {
 		case strings.HasPrefix(lower, "via:") || strings.HasPrefix(lower, "v:"):
+			if topViaDone {
+				continue // belongs to an earlier hop, such as a proxy beside the PBX
+			}
 			colon := strings.IndexByte(line, ':')
-			prefix, val := line[:colon+1], line[colon+1:]
+			prefix, val, others := line[:colon+1], line[colon+1:], ""
+			// A comma inside a quoted parameter does not end the value
+			// (RFC 3261 section 25.1: quoted-string).
+			if vias := splitHeaderValues(val); len(vias) > 0 {
+				end := strings.Index(val, vias[0]) + len(vias[0])
+				val, others = val[:end], val[end:] // others: earlier hops too
+			}
+			val = undoLoopbackReceived(val)
 			val = replaceLoopbackHostPort(val, localClientAddr, localProxyAddr, headerAddr)
 			val = replaceCaseInsensitiveOnce(val, "SIP/2.0/TCP", "SIP/2.0/TLS")
-			if !topViaDone {
-				topViaDone = true
-				if !strings.Contains(strings.ToLower(val), ";rport") {
-					// Insert ;rport before any comma-separated secondary Via.
-					if comma := strings.IndexByte(val, ','); comma >= 0 {
-						val = val[:comma] + ";rport" + val[comma:]
-					} else {
-						val += ";rport"
-					}
-				}
+			topViaDone = true
+			if !strings.Contains(strings.ToLower(val), ";rport") {
+				val += ";rport"
 			}
-			lines[i] = prefix + val
+			lines[i] = prefix + val + others
 		case strings.HasPrefix(lower, "contact:") || strings.HasPrefix(lower, "m:"):
 			colon := strings.IndexByte(line, ':')
 			prefix, val := line[:colon+1], line[colon+1:]
@@ -1197,6 +1240,24 @@ func isDialogEndMessage(m sipMeta) bool {
 // Via/From/To/Call-ID/CSeq from the failed SIP request headers.
 func synthesizeSip503(reqHeaders string, reason string) []byte {
 	return synthesizeSipResponse(reqHeaders, "SIP/2.0 503 Service Unavailable", reason, true)
+}
+
+// synthesizeLocalSip503 is synthesizeSip503 for a call our own user places: the app shows the
+// status line, so its phrase names the relay fault. RFC 3261 section 7.2: "The Reason-Phrase is
+// intended for the human user. A client is not required to examine or display the Reason-Phrase."
+func synthesizeLocalSip503(reqHeaders string, reason string) []byte {
+	phrase := "Service Unavailable"
+	switch {
+	case reason == "tls-cert-date-expired":
+		phrase = "Audio relay certificate has expired"
+	case reason == "tls-cert-date-not-yet-valid":
+		phrase = "Audio relay certificate is not valid yet"
+	case strings.HasPrefix(reason, "tailnet-"):
+		phrase = "Tailscale is not ready to carry audio"
+	case strings.HasPrefix(reason, "turn-"):
+		phrase = "Audio relay unavailable or refused"
+	}
+	return synthesizeSipResponse(reqHeaders, "SIP/2.0 503 "+phrase, reason, true)
 }
 
 // synthesizeSipResponse builds a minimal RFC 3261 SIP response with

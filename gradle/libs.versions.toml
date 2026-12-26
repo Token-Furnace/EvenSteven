@@ -9,9 +9,9 @@ composeBom = "2026.06.01"
 coroutines = "1.9.0"
 junit = "4.13.2"
 sqliteJdbc = "3.46.0.0"
-linphone = "5.4.129"
+androidxSqlite = "2.7.0"
+linphone = "5.5.52"
 firebaseMessaging = "26.0.3"
-mlkitGenaiSpeechRecognition = "1.0.0-beta1"
 zxingEmbedded = "4.3.0"
 ksp = "2.3.16"
 room = "2.8.5"
@@ -34,10 +34,10 @@ kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqliteJdbc" }
+androidx-sqlite = { group = "androidx.sqlite", name = "sqlite", version.ref = "androidxSqlite" }
 zxing-embedded = { group = "com.journeyapps", name = "zxing-android-embedded", version.ref = "zxingEmbedded" }
 linphone-sdk = { group = "org.linphone", name = "linphone-sdk-android", version.ref = "linphone" }
 firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging", version.ref = "firebaseMessaging" }
-mlkit-genai-speech-recognition = { group = "com.google.mlkit", name = "genai-speech-recognition", version.ref = "mlkitGenaiSpeechRecognition" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 sqlcipher-android = { group = "net.zetetic", name = "sqlcipher-android", version.ref = "sqlcipher" }

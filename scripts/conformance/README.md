@@ -8,9 +8,9 @@ engines it calls. Wheel-building is deliberately not duplicated here.
 - `catalog_parity.py` — test 2: seen ids vs `ui-catalog.json` (missing /
   extra / duplicate), both device DTO-v2 nested trees and wire
   `seenTree` shapes. Catalog resolution: `$ES_UI_CATALOG`, else
-  `docs/remote-api/ui-catalog.json` (PR #502), else
-  `fixtures/mini_catalog.json` (filtered from the real catalog; the
-  3 count-sensitive tests skip without the real file).
+  `docs/remote-api/ui-catalog.json`. That file is generated, not committed:
+  run `python3 scripts/build_ui_catalog.py --root .` first. There is no
+  fallback; the tests fail when the file is missing.
 - `action_equivalence.py` — test 3: same action via API (es-remote CLI
   adapter) and via real finger (`adb input tap` at seen-bounds center,
   `input text` for text fields), verdict on normalized-seen equality +

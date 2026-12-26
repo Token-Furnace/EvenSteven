@@ -5,6 +5,7 @@ import org.evensteven.phone.model.CaptionKind
 import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.LiveCaptions
+import org.evensteven.phone.model.NoCaptionsReason
 
 /**
  * #834 (DESIGN-C 2.4/2.7): pure presentation reducer for the in-call captions
@@ -35,6 +36,12 @@ data class CaptionsUiState(
     val paused: Boolean,
     val stale: Boolean,
     val lines: List<CaptionLine>,
+    /** No speech engine can run: the region says so instead of staying empty. */
+    val unavailable: Boolean = false,
+    /** The one side without captions because the phone cannot keep up; both sides: [paused]. */
+    val pausedSide: CaptionDirection? = null,
+    /** Which sentence [unavailable] shows. */
+    val noCaptions: NoCaptionsReason? = null,
 )
 
 object InCallCaptionsLogic {
@@ -42,7 +49,21 @@ object InCallCaptionsLogic {
     /** Live window bound (DESIGN-C 1.5); the store already bounds, this is a backstop. */
     const val WINDOW = 100
 
-    fun reduce(captions: LiveCaptions?, locked: Boolean): CaptionsUiState {
+    /**
+     * True when the call has transcript text to make room for. Not when only the
+     * one-line "no engine" note shows: then the call screen keeps its normal layout.
+     */
+    fun hasTranscript(captions: LiveCaptions?): Boolean =
+        captions != null &&
+            (captions.state != CaptionsState.UNAVAILABLE || captions.segments.isNotEmpty())
+
+    fun reduce(captions: LiveCaptions?, locked: Boolean, noCaptions: NoCaptionsReason? = null): CaptionsUiState {
+        if (captions == null && noCaptions != null) {
+            return CaptionsUiState(
+                visible = true, locked = locked, paused = false, stale = false, lines = emptyList(),
+                unavailable = !locked, noCaptions = noCaptions.takeIf { !locked },
+            )
+        }
         if (captions == null) {
             return CaptionsUiState(visible = false, locked = false, paused = false, stale = false, lines = emptyList())
         }
@@ -50,7 +71,9 @@ object InCallCaptionsLogic {
             // Privacy mask: placeholder only, never the content underneath.
             return CaptionsUiState(visible = true, locked = true, paused = false, stale = false, lines = emptyList())
         }
-        val paused = captions.state == CaptionsState.PAUSED_CANT_KEEP_UP
+        val live = captions.state == CaptionsState.LIVE
+        val allPaused = captions.state == CaptionsState.PAUSED_CANT_KEEP_UP ||
+            (live && !captions.decoding)
         val lines = ArrayList<CaptionLine>()
         val window = captions.segments.takeLast(WINDOW)
         for (segment in window) {
@@ -84,7 +107,7 @@ object InCallCaptionsLogic {
                 )
             }
         }
-        if (!paused) {
+        if (live) {
             // At most one partial per direction, NEAR then FAR, after the finals.
             for (direction in listOf(CaptionDirection.NEAR, CaptionDirection.FAR)) {
                 val partial = captions.partials[direction] ?: continue
@@ -103,9 +126,12 @@ object InCallCaptionsLogic {
         return CaptionsUiState(
             visible = true,
             locked = false,
-            paused = paused,
-            stale = paused,
+            paused = allPaused,
+            stale = !live,
             lines = lines,
+            unavailable = captions.state == CaptionsState.UNAVAILABLE,
+            pausedSide = if (allPaused || !live) null else captions.pausedSides.singleOrNull(),
+            noCaptions = noCaptions,
         )
     }
 

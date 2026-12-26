@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"tailscale.com/client/local"
 	"tailscale.com/ipn"
 	"tailscale.com/net/netmon"
 	"tailscale.com/tsnet"
@@ -62,6 +64,7 @@ func redactSocksUsername(key string) string {
 	}
 	return prefix + left[:userColon+1] + "<redacted>" + right
 }
+
 // StatusCallback is implemented on the Android/Kotlin side to receive live Tailscale state updates.
 type StatusCallback interface {
 	OnStateChanged(state string, ip string, loginURL string, detail string)
@@ -74,6 +77,25 @@ type StatusCallback interface {
 type RelayEventCallback interface {
 	OnRelayRebound(key string)
 	OnRelayMediaFailed(key string, reason string)
+}
+
+// RelayDateFailureCallback receives the async relay-setup TLS certificate-date
+// verdict (#1209): the test connection runs off the Ensure* caller's thread, so
+// a wrong-date certificate surfaces here as the dedicated clock-skew refusal
+// reason (issue #598 semantics) instead of being swallowed until the next
+// synchronous probe. code is -2 expired / -3 not yet valid.
+type RelayDateFailureCallback interface {
+	OnRelaySetupDateFailure(key string, code int)
+}
+
+// RelayReadyCallback receives the remote-leg readiness warm-dial success
+// (#1209 first-dial follow-up): tsnet can report connected while the peer path
+// is still coming up; the warm dial reports here when the relay's remote leg
+// answers. Consumers must NOT blindly re-register on it (the first loopback
+// connection is already queued on readiness inside the bridge); it exists for
+// diagnostics and for a guarded wake if a ladder rung is already pending.
+type RelayReadyCallback interface {
+	OnRelayReady(key string)
 }
 
 type androidIfaceDTO struct {
@@ -91,10 +113,14 @@ var (
 	ifaceMu            sync.RWMutex
 	cachedIfacesJSON   string
 	registerNetmonOnce sync.Once
+	dateFailureCb      RelayDateFailureCallback
+	relayReadyCb       RelayReadyCallback
 
-	server       *tsnet.Server
-	runCancel    context.CancelFunc
-	runGen       uint64
+	server *tsnet.Server
+	// Closed when the current server's Start has returned.
+	serverStarted chan struct{}
+	runCancel     context.CancelFunc
+	runGen        uint64
 	// relayStopGen increments on every StopAllRelays; Ensure*
 	// creations capturing it before probing abort insertion when it
 	// changes mid-creation (full teardown raced the probe).
@@ -106,6 +132,15 @@ var (
 	curLoginURL  = ""
 	curDetail    = ""
 	relays       = make(map[string]*sipRelayInstance)
+
+	// #366: login-link freshness. loginURLShown is the URL last emitted with
+	// NEEDS_LOGIN, loginURLPendingSince when it was first shown this server
+	// generation (zeroed again by RUNNING), sawRunningSincePending whether the
+	// node reached RUNNING in between, loginURLRefreshedAt the last refresh.
+	loginURLShown          string
+	loginURLPendingSince   time.Time
+	sawRunningSincePending bool
+	loginURLRefreshedAt    time.Time
 )
 
 // UpdateInterfaces caches the current Android network interfaces JSON pushed from ConnectivityManager
@@ -248,6 +283,10 @@ func Start(stateDir, hostname, authKey, controlURL string, cb StatusCallback) er
 	}
 	runGen++
 	myGen := runGen
+	loginURLShown = ""
+	loginURLPendingSince = time.Time{}
+	sawRunningSincePending = false
+	loginURLRefreshedAt = time.Time{}
 	callback = cb
 	curState = "STARTING"
 	curIP = ""
@@ -274,24 +313,101 @@ func Start(stateDir, hostname, authKey, controlURL string, cb StatusCallback) er
 
 	ctx, cancel := context.WithCancel(context.Background())
 	server = srv
+	started := make(chan struct{})
+	serverStarted = started
 	runCancel = cancel
 	mu.Unlock()
+
+	// #366: with the callback current, quarantine an unreadable node state so
+	// this start reaches a fresh NEEDS_LOGIN guided sign-in instead of a
+	// permanent ERROR retry loop (Tailscale FileStore fails Start on it).
+	quarantineUnreadableNodeState(stateDir)
 
 	emitState()
 	emitLog("Starting embedded userspace Tailscale (tsnet)...")
 
-	go runServerLoop(ctx, srv, myGen)
+	go runServerLoop(ctx, srv, myGen, started)
 	return nil
 }
 
-func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64) {
+// nodeStateFileName is Tailscale's FileStore state file inside the state dir
+// (tsnet writes <stateDir>/tailscaled.state).
+const nodeStateFileName = "tailscaled.state"
+
+// #366 login-link freshness windows: how often the pending-URL refresh loop
+// wakes, how long a login URL may sit uncompleted before it is refreshed, and
+// the minimum gap between refreshes (control re-issues an expired link as
+// BrowseToURL; a still-valid one is simply re-notified).
+const (
+	loginURLRefreshTick   = 15 * time.Second
+	loginURLRefreshMinAge = 45 * time.Second
+	loginURLRefreshMinGap = 45 * time.Second
+)
+
+// quarantineUnreadableNodeState moves an unreadable node state aside before a
+// start (#366): Tailscale's FileStore fails the whole tsnet.Server.Start on a
+// state file it cannot load, which left switching built-in Tailscale on in a
+// permanent ERROR retry loop - no guided sign-in until a logout cleared the
+// directory by hand. A file the node cannot load is useless to it anyway;
+// renaming it aside (never deleting it, never logging its content) lets the
+// start proceed as a fresh node and reach the NEEDS_LOGIN guided sign-in.
+//
+// A 0-byte file is quarantined too, not left alone: at pinned tailscale.com
+// v1.106.3 store.New runs its TPM-migration probe (ipn/store/stores.go
+// maybeMigrateLocalStateFile) before NewFileStore's empty-file handling, and
+// the probe unmarshals the file and fails on empty JSON ("unexpected end of
+// JSON input"), dead-ending Start in ERROR exactly like corrupt JSON. Only a
+// file that is absent is left alone; the empty-JSON probe against the module
+// cache confirmed store.New's error before and after this quarantine.
+func quarantineUnreadableNodeState(stateDir string) {
+	if stateDir == "" {
+		return
+	}
+	f := filepath.Join(stateDir, nodeStateFileName)
+	bs, err := os.ReadFile(f)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return
+		}
+		renameNodeStateAside(f)
+		return
+	}
+	if len(bs) == 0 {
+		// #366 E1: not "missing" to Tailscale at v1.106.3 - store.New's
+		// TPM-migration probe fails on empty JSON before NewFileStore would
+		// treat the file as absent, so this start must not hand it over.
+		renameNodeStateAside(f)
+		return
+	}
+	var object map[string]any
+	if err := json.Unmarshal(bs, &object); err != nil {
+		renameNodeStateAside(f)
+		return
+	}
+	var cache map[ipn.StateKey][]byte
+	if err := json.Unmarshal(bs, &cache); err != nil {
+		renameNodeStateAside(f)
+	}
+}
+
+// renameNodeStateAside renames [f] to a .corrupt-<timestamp> sibling so the
+// operator can still find it; the content is never logged or read back.
+func renameNodeStateAside(f string) {
+	aside := f + ".corrupt-" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	_ = os.Rename(f, aside)
+	emitLog("node state unreadable, moved aside before start")
+}
+
+func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64, started chan struct{}) {
 	defer func() {
 		if r := recover(); r != nil {
 			failServer(srv, myGen, fmt.Sprintf("internal panic: %v", r))
 		}
 	}()
 
-	if err := srv.Start(); err != nil {
+	err := srv.Start()
+	close(started)
+	if err != nil {
 		failServer(srv, myGen, err.Error())
 		return
 	}
@@ -308,6 +424,13 @@ func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64) {
 	const maxConsecutiveWatchErrors = 5
 	consecutiveErrors := 0
 	backoff := time.Second
+
+	// #366: while the node sits in NEEDS_LOGIN with a pending login URL, keep
+	// asking control for a fresh one so an expired link is replaced in the
+	// guided sign-in without leaving the screen or restarting the node.
+	refreshStop := make(chan struct{})
+	defer close(refreshStop)
+	go loginURLRefreshLoop(ctx, lc, myGen, refreshStop)
 
 	for {
 		if ctx.Err() != nil || !isCurrentGen(myGen) {
@@ -352,6 +475,7 @@ func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64) {
 				if n.BrowseToURL != nil && *n.BrowseToURL != "" {
 					url := *n.BrowseToURL
 					setStateIfGen(myGen, "NEEDS_LOGIN", "", url, "Sign in to Tailscale in browser")
+					recordShownLoginURL(url)
 					emitLog("Tailscale login required")
 				}
 
@@ -366,12 +490,37 @@ func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64) {
 								loginURL = st.AuthURL
 							}
 						}
+						if loginURL != "" {
+							recordShownLoginURL(loginURL)
+						}
+						// #366: a NeedsLogin without a usable URL must still reach the
+						// guided sign-in. Ask for one whatever auth key is configured:
+						// an expired or spent key already failed its own login, so
+						// interactive is the recovery, not a second dead end (tsnet's
+						// own startup does the same regardless of AuthKey). #783: a
+						// node removed from the tailnet lands here without a URL; ask
+						// for one, it arrives as BrowseToURL. A URL that has sat
+						// uncompleted is refreshed (debounced) so an expired login
+						// link is replaced while the screen is open.
+						if loginURL == "" || needsLoginURLRefresh() {
+							_ = lc.StartLoginInteractive(ctx)
+						}
 						setStateIfGen(myGen, "NEEDS_LOGIN", "", loginURL, "Sign in required")
+					case ipn.NeedsMachineAuth:
+						// #366: surface device approval pending instead of leaving the UI
+						// stuck on a stale STARTING spinner: the node registered but the
+						// admin must approve the device; browser sign-in cannot finish it.
+						mu.Lock()
+						curLoginURL = ""
+						mu.Unlock()
+						setStateIfGen(myGen, "NEEDS_LOGIN", "", "", "Device approval pending")
+						emitLog("Tailscale device approval pending")
 					case ipn.Starting:
 						setStateIfGen(myGen, "STARTING", "", "", "Connecting to Tailnet...")
 					case ipn.Running:
 						ip := fetchTailscaleIPv4(ctx, srv)
 						setStateIfGen(myGen, "RUNNING", ip, "", "Connected (userspace, no VPN slot)")
+						noteLoginURLProgress()
 						emitLog("Tailscale userspace connected: " + ip)
 					case ipn.Stopped:
 						setStateIfGen(myGen, "STOPPED", "", "", "")
@@ -408,6 +557,91 @@ func isCurrentGen(gen uint64) bool {
 	return runGen == gen
 }
 
+// stopHooksLocked run (with mu held) whenever the server stops or fails.
+// Optional, build-tagged files add to it from init.
+var stopHooksLocked []func()
+
+func runStopHooksLocked() {
+	for _, stop := range stopHooksLocked {
+		stop()
+	}
+}
+
+// recordShownLoginURL tracks the login URL last emitted with NEEDS_LOGIN (#366):
+// a fresh URL (different from the one already shown) restarts the freshness
+// window so the guided sign-in is not refreshed the moment it appears; the
+// same URL re-notified keeps the original issue time so an expired link is
+// still replaced while the screen stays open.
+func recordShownLoginURL(url string) {
+	mu.Lock()
+	defer mu.Unlock()
+	if url == loginURLShown {
+		return
+	}
+	loginURLShown = url
+	loginURLPendingSince = time.Now()
+	sawRunningSincePending = false
+	loginURLRefreshedAt = time.Now()
+}
+
+// noteLoginURLProgress marks the node reaching RUNNING while a login URL is
+// pending (#366): the URL did its job or the node re-authenticated, so the
+// freshness window closes until a new URL is shown.
+func noteLoginURLProgress() {
+	mu.Lock()
+	defer mu.Unlock()
+	sawRunningSincePending = true
+	loginURLPendingSince = time.Time{}
+}
+
+// needsLoginURLRefresh reports whether the pending login URL has sat uncompleted
+// long enough (and long enough since the last refresh) to ask control for a
+// fresh one (#366): an expired login link must not dead-end the guided sign-in.
+// The caller holds no mu; the refresh stamp is consumed here, once per window.
+func needsLoginURLRefresh() bool {
+	mu.Lock()
+	defer mu.Unlock()
+	if loginURLPendingSince.IsZero() || sawRunningSincePending {
+		return false
+	}
+	if time.Since(loginURLPendingSince) < loginURLRefreshMinAge {
+		return false
+	}
+	if time.Since(loginURLRefreshedAt) < loginURLRefreshMinGap {
+		return false
+	}
+	loginURLRefreshedAt = time.Now()
+	return true
+}
+
+// loginURLRefreshLoop asks control for a fresh login URL while the node sits in
+// NEEDS_LOGIN with a pending URL (#366): control re-issues an expired link as
+// BrowseToURL, which replaces the stale link in the guided sign-in without
+// leaving the screen or restarting anything.
+func loginURLRefreshLoop(ctx context.Context, lc *local.Client, myGen uint64, stop <-chan struct{}) {
+	t := time.NewTicker(loginURLRefreshTick)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-stop:
+			return
+		case <-t.C:
+		}
+		if !isCurrentGen(myGen) {
+			return
+		}
+		mu.Lock()
+		stale := curState == "NEEDS_LOGIN" && curLoginURL != "" &&
+			!loginURLPendingSince.IsZero() && !sawRunningSincePending &&
+			time.Since(loginURLPendingSince) > loginURLRefreshMinAge
+		mu.Unlock()
+		if stale && needsLoginURLRefresh() {
+			_ = lc.StartLoginInteractive(ctx)
+		}
+	}
+}
 func failServer(srv *tsnet.Server, myGen uint64, errMsg string) {
 	mu.Lock()
 	if runGen != myGen {
@@ -425,7 +659,7 @@ func failServer(srv *tsnet.Server, myGen uint64, errMsg string) {
 		r.close()
 		delete(relays, k)
 	}
-	stopRemoteControlRelayLocked()
+	runStopHooksLocked()
 	curState = "ERROR"
 	curIP = ""
 	curLoginURL = ""
@@ -465,6 +699,7 @@ func Stop() {
 	runGen++
 	cancel := runCancel
 	srv := server
+	started := serverStarted
 	runCancel = nil
 	server = nil
 	for k, r := range relays {
@@ -478,7 +713,7 @@ func Stop() {
 		r.close()
 		delete(relays, k)
 	}
-	stopRemoteControlRelayLocked()
+	runStopHooksLocked()
 	curState = "STOPPED"
 	curIP = ""
 	curLoginURL = ""
@@ -489,6 +724,13 @@ func Stop() {
 		cancel()
 	}
 	if srv != nil {
+		// A node closed while it is still starting would live on and could write its
+		// state file later, over a state restored from a backup (#783).
+		select {
+		case <-started:
+		case <-time.After(15 * time.Second):
+			emitLog("Embedded Tailscale was still starting when stopped")
+		}
 		_ = srv.Close()
 	}
 	emitState()
@@ -511,7 +753,25 @@ func Logout() {
 
 // EnsureSipRelay opens (or reuses) a local loopback SIP+RTP relay on 127.0.0.1:<port>
 // forwarding traffic to remoteHost:remotePort inside the embedded Tailnet.
-// Returns the local port (> 0), or -1 if Tailscale is not running or relay creation fails.
+// Returns the local port (> 0), -2/-3 when the remote TLS setup failed
+// on a certificate date error (expired / not yet valid — see
+// relayTLSDateFailureCode; issue #598 parity with the SOCKS legs,
+// #625), -4 when the remote certificate is not trusted (#1116, see
+// relayTLSSetupFailureCode), or -1 if Tailscale is not running or relay
+// creation fails otherwise (fail-closed: callers must refuse
+// registration).
+//
+// #1209: the caller (main thread) NEVER waits for network here. The TLS
+// test connection (certificate probe) runs off-thread; this call
+// returns the port immediately so registration proceeds without waiting
+// for the test. A wrong-date verdict still surfaces fail-closed: once
+// the async test completes it is cached on the relay, a later EnsureSipRelay
+// returns -2/-3 without waiting (no network), and RelayDateFailureCallback
+// fires so the app renders the dedicated clock-skew refusal (issue #598
+// semantics preserved). A certificate-not-trusted verdict (-4, #1116)
+// rides the same cached-code + callback path. A test still in flight
+// returns the port tentatively; non-cert test failures stay lazy
+// exactly as before.
 //
 // For TLS transport the bridge terminates TLS: liblinphone speaks plaintext
 // to the loopback leg and the bridge dials the remote with verified TLS
@@ -535,10 +795,49 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 	}
 	key := fmt.Sprintf("%s:%d:%s", strings.ToLower(strings.TrimSpace(remoteHost)), remotePort, t)
 
+	// Double-checked insertion, mirroring EnsureSocksRelay: capture
+	// the run/stop generations before creation and re-check them under
+	// mu at insertion below. The TLS test connection (#1209) never runs
+	// on this thread: it is kicked off-thread, coalesced single-flight,
+	// and its completion is discarded when the captured generations moved
+	// (stop/start/StopAllRelays raced the test).
 	mu.Lock()
+	capturedRunGen, capturedStopGen := runGen, relayStopGen
 	if existing, ok := relays[key]; ok {
 		port := existing.localPort
 		mu.Unlock()
+		dateBad := false
+		var cachedCode int
+		if t == "TLS" {
+			// #598 residual reuse test: creation-time probes classify
+			// cert-date failures at relay creation, but this fast path
+			// returns the existing port unconditionally — a certificate
+			// rotated expired on a live reused relay must still surface.
+			// The test connection runs OFF this thread (#1209): the
+			// verdict already cached by an earlier async test is read
+			// first so THIS call returns fail-closed without any network
+			// wait, exactly like the synchronous probe did; the async
+			// retest (coalesced while one is in flight) is kicked after,
+			// preserving retest-on-each-call off the caller's thread.
+			// Issue #1116: a certificate-not-trusted verdict (-4) is
+			// cached and surfaced exactly like the date codes (-2/-3).
+			existing.dateMu.Lock()
+			done, code := existing.dateProbeDone, existing.dateCode
+			existing.dateMu.Unlock()
+			dateBad = done && (code == -2 || code == -3 || code == -4)
+			cachedCode = code
+			kickAsyncDateProbe(existing, capturedRunGen, capturedStopGen)
+		}
+		mu.Lock()
+		if relays[key] != existing {
+			// StopAllRelays raced the fast path: fail closed.
+			mu.Unlock()
+			return -1
+		}
+		mu.Unlock()
+		if dateBad {
+			return cachedCode
+		}
 		return port
 	}
 	mu.Unlock()
@@ -555,18 +854,63 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 	inst, err := startSipRelay(context.Background(), srv, GetTailscaleIP, strings.TrimSpace(remoteHost), remotePort, t, tlsRootCAs)
 	if err != nil {
 		emitLog("SIP relay error for " + key + ": " + err.Error())
-		return -1
+		// Creation still fails closed on listen/setup errors; the TLS
+		// certificate test connection (#1209) is async and never
+		// reaches here — its verdict arrives via RelayDateFailureCallback
+		// and the cached code on later Ensure calls. The setup
+		// classifier keeps the date codes (-2/-3) and also maps a
+		// certificate-not-trusted failure to -4 (issue #1116) if one
+		// ever reaches creation — same contract as EnsureSocks*.
+		return relayTLSSetupFailureCode(err)
 	}
 
 	mu.Lock()
-	if server == nil {
+	if runGen != capturedRunGen || relayStopGen != capturedStopGen || server == nil {
+		// Stop/StopAllRelays raced creation: do not resurrect.
 		mu.Unlock()
 		inst.close()
 		return -1
 	}
+	if existing, ok := relays[key]; ok {
+		port := existing.localPort
+		mu.Unlock()
+		inst.close()
+		dateBad := false
+		var cachedCode int
+		if t == "TLS" {
+			// Reuse test of the winner (same as the fast path above):
+			// cached verdict read first (fail-closed without waiting),
+			// async retest kicked after, off-thread and coalesced.
+			// A trust-bad verdict (-4, issue #1116) surfaces exactly
+			// like the date codes (-2/-3).
+			existing.dateMu.Lock()
+			done, code := existing.dateProbeDone, existing.dateCode
+			existing.dateMu.Unlock()
+			dateBad = done && (code == -2 || code == -3 || code == -4)
+			cachedCode = code
+			kickAsyncDateProbe(existing, capturedRunGen, capturedStopGen)
+		}
+		mu.Lock()
+		if relays[key] != existing {
+			// StopAllRelays raced the reuse test: fail closed.
+			mu.Unlock()
+			return -1
+		}
+		mu.Unlock()
+		if dateBad {
+			return cachedCode
+		}
+		return port
+	}
 	relays[key] = inst
 	port := inst.localPort
 	mu.Unlock()
+
+	if t == "TLS" {
+		// #1209 creation test connection: off-thread, never on the caller's
+		// thread; wrong-date verdict cached + emitted when it completes.
+		kickAsyncDateProbe(inst, capturedRunGen, capturedStopGen)
+	}
 
 	emitLog(fmt.Sprintf("Tailnet SIP relay ready: 127.0.0.1:%d -> %s (%s)", port, remoteHost, t))
 	return port
@@ -684,9 +1028,47 @@ func emitRelayMediaFailed(key, reason string) {
 	}
 }
 
+// SetRelayDateFailureCallback installs the callback notified when an async
+// relay-setup TLS certificate-date test connection (#1209) completes with a
+// wrong-date verdict. Passing nil clears it.
+func SetRelayDateFailureCallback(cb RelayDateFailureCallback) {
+	mu.Lock()
+	dateFailureCb = cb
+	mu.Unlock()
+}
+
+func emitRelayDateFailure(key string, code int) {
+	mu.Lock()
+	cb := dateFailureCb
+	mu.Unlock()
+	if cb != nil {
+		cb.OnRelaySetupDateFailure(key, code)
+	}
+}
+
+// SetRelayReadyCallback installs the callback notified when a relay's remote
+// leg warm dial succeeds. Passing nil clears it.
+func SetRelayReadyCallback(cb RelayReadyCallback) {
+	mu.Lock()
+	relayReadyCb = cb
+	mu.Unlock()
+}
+
+func emitRelayReady(key string) {
+	mu.Lock()
+	cb := relayReadyCb
+	mu.Unlock()
+	if cb != nil {
+		cb.OnRelayReady(key)
+	}
+}
+
 // relayTLSDateFailureCode maps a relay-setup TLS dial failure to the
 // Ensure* return code (issue #625 Go leg): -2 = peer certificate
-// expired, -3 = peer certificate not yet valid, -1 = anything else.
+// expired, -3 = peer certificate not yet valid, -1 = anything else —
+// including a mixed expired+not-yet-valid marker verdict with no time
+// discriminator, mirror-Kotlin contract (classifyText returns null
+// there: stay generic rather than guessing the skew side).
 // Classification only — verification is unchanged and still fails
 // closed; the codes let Kotlin render the dedicated clock-skew reason
 // (CertDateClockSkew) instead of a bare unavailable error. The typed
@@ -715,25 +1097,98 @@ func relayTLSDateFailureCode(err error) int {
 		return -2
 	case strings.Contains(msg, "is before"):
 		return -3
-	case strings.Contains(msg, "certificate has expired") || strings.Contains(msg, "has expired"):
+	}
+	// Bare "has expired"/"expired" without a certificate word is not a
+	// clock-skew hint (#598): non-certificate texts ("password has
+	// expired", "subscription expired") must stay generic. Real x509
+	// verdicts carry the "is after" phrase above or the typed Detail,
+	// so requiring the certificate word here loses no true positive.
+	expiredMarker := strings.Contains(msg, "certificate") &&
+		(strings.Contains(msg, "has expired") || strings.Contains(msg, "expired"))
+	notYetMarker := strings.Contains(msg, "is not yet valid") || strings.Contains(msg, "not valid until")
+	switch {
+	case expiredMarker && notYetMarker:
+		// Mixed expired+not-yet-valid verdict without a time
+		// discriminator: stay generic (Kotlin classifyText null) —
+		// do not guess which side the clock skew is on.
+		return -1
+	case expiredMarker:
 		return -2
-	case strings.Contains(msg, "is not yet valid") || strings.Contains(msg, "not valid until"):
+	case notYetMarker:
 		return -3
 	}
 	return -1
 }
 
+// relayTLSCertTrustFailureCode reports whether err is a certificate-trust
+// failure of the relay setup legs: the peer certificate chain does not
+// verify against the configured roots (issue #1116). Trust verdicts are
+// the typed x509 errors x509.UnknownAuthorityError (self-signed leaf,
+// untrusted or missing CA — no chain reaches a trusted root) and
+// x509.CertificateInvalidError{Reason: NoValidChains} (candidate chains
+// all rejected: distrusted SPKI, policy/key-usage, too many constraints),
+// unwrapped through tls.CertificateVerificationError by errors.As.
+// HostnameError, SystemRootsError and other verify failures (including
+// the zero-Reason NotAuthorizedToSign shape) stay -1 generic; a
+// defensive text fallback keeps wrapped/legacy shapes that lose the
+// typed error. Callers must run date classification FIRST
+// (relayTLSDateFailureCode): date markers never map to trust.
+func relayTLSCertTrustFailureCode(err error) int {
+	if err == nil {
+		return -1
+	}
+	var unknown x509.UnknownAuthorityError
+	if errors.As(err, &unknown) {
+		return -4
+	}
+	var invalid x509.CertificateInvalidError
+	if errors.As(err, &invalid) && invalid.Reason == x509.NoValidChains {
+		return -4
+	}
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "signed by unknown authority"),
+		strings.Contains(msg, "no valid chains"):
+		return -4
+	}
+	return -1
+}
+
+// relayTLSSetupFailureCode maps a relay-setup TLS dial failure to the
+// Ensure* return code (issue #1116): date classification first — the
+// -2/-3 clock-skew codes win, so an expired-root + untrusted-leaf shape
+// (the unknown-authority text embeds the root's date verdict) keeps
+// the date code and date markers never map to trust — then
+// certificate-trust failures map to -4 (SETUP_TLS_CERT_UNTRUSTED),
+// mirroring how -2/-3 already surface; everything else (healthy, or a
+// non-cert failure) stays -1 so lazy per-connection behavior is
+// unchanged. Classification only — verification is unchanged and
+// still fails closed; the codes let Kotlin render the dedicated
+// trust refusal instead of a bare unavailable error.
+func relayTLSSetupFailureCode(err error) int {
+	if code := relayTLSDateFailureCode(err); code != -1 {
+		return code
+	}
+	return relayTLSCertTrustFailureCode(err)
+}
+
 // turnAllocFailureReason maps a TURN allocation failure to the relay
 // media-failure reason code (issue #625 TURN leg): certificate-date
 // dial failures name the date cause so the app log can distinguish a
-// skewed device clock from a dead TURN server; anything else keeps
-// the caller's generic reason. Classification only.
+// skewed device clock from a dead TURN server; credential/nonce
+// rejections (401 Unauthorized / 438 Stale Nonce) name turn-auth-failed
+// so auth failure is distinguishable from transport loss; anything else
+// keeps the caller's generic reason. 403 quota/permission refusals
+// deliberately stay generic. Classification only.
 func turnAllocFailureReason(err error, generic string) string {
 	switch relayTLSDateFailureCode(err) {
 	case -2:
 		return "tls-cert-date-expired"
 	case -3:
 		return "tls-cert-date-not-yet-valid"
+	}
+	if isTurnAuthError(err) {
+		return "turn-auth-failed"
 	}
 	return generic
 }
@@ -746,9 +1201,10 @@ func turnAllocFailureReason(err error, generic string) string {
 // in this mode (media relaying arrives with the TURN slice). Returns
 // the local port (> 0), -2/-3 when the remote TLS setup failed on a
 // certificate date error (expired / not yet valid — see
-// relayTLSDateFailureCode), or -1 on any other failure (fail-closed:
-// callers must refuse registration rather than fall back to direct).
-// The proxy password is never logged.
+// relayTLSDateFailureCode), -4 when the remote certificate is not
+// trusted (#1116, see relayTLSSetupFailureCode), or -1 on any other
+// failure (fail-closed: callers must refuse registration rather than
+// fall back to direct). The proxy password is never logged.
 func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPass string, proxyTls bool, remoteHost string, remotePort int, caCertPath string) int {
 	proxyHost = strings.TrimSpace(proxyHost)
 	remoteHost = strings.TrimSpace(remoteHost)
@@ -782,13 +1238,38 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 	// WITHOUT mu held, and insertion re-checks under mu — a concurrent
 	// creator that loses the race closes its duplicate and returns
 	// the winner's port. A concurrent StopAllRelays either runs
-	// entirely before creation or closes the inserted relay.
+	// entirely before creation or closes the inserted relay. The
+	// hash-match hit additionally re-probes the reused relay's SIP
+	// TLS leg WITHOUT mu held (reuseSocksDateCode) and re-checks
+	// relays[key] under mu before returning, so a StopAllRelays race
+	// during the probe fails closed instead of handing out a dead port.
 	mu.Lock()
 	capturedRunGen, capturedStopGen := runGen, relayStopGen
 	if existing, ok := relays[key]; ok {
 		if existing.socksCredHash == credHash {
 			port := existing.localPort
 			mu.Unlock()
+			// #598 residual reuse probe (parity with the creation probe
+			// in startSocksTunnel via reuseSocksDateCode): a certificate
+			// rotated expired — or rotated untrusted (#1116) — on a live
+			// reused relay must surface as the setup code (-2/-3/-4)
+			// instead of the port, WITHOUT closing or deleting the
+			// relay — every subsequent Ensure re-probes consistently,
+			// closing mid-call stays deferred aggression. Non-cert probe
+			// failure returns the port; the lazy per-connection dial is
+			// unchanged.
+			dateCode := reuseSocksDateCode(existing)
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
 			return port
 		}
 		existing.close()
@@ -817,7 +1298,7 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 	if err := inst.startSocksTunnel(ctx); err != nil {
 		cancel()
 		emitLog("SOCKS SIP relay error for " + redactSocksUsername(key) + ": " + err.Error())
-		return relayTLSDateFailureCode(err)
+		return relayTLSSetupFailureCode(err)
 	}
 	go inst.cleanupLoop(ctx)
 	mu.Lock()
@@ -832,6 +1313,21 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 			port := existing.localPort
 			mu.Unlock()
 			inst.close()
+			// Reuse probe of the winner (same as the fast path above):
+			// a date-bad or trust-bad SIP leg surfaces -2/-3/-4 instead
+			// of the port.
+			dateCode := reuseSocksDateCode(existing)
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
 			return port
 		}
 		existing.close()
@@ -851,9 +1347,22 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 // whose SDP/RTP/RTCP media is strictly relayed through an RFC 5766/8656
 // TURN allocation (default TLS, or TCP/UDP). Returns the local loopback
 // port (> 0), -2/-3 on remote TLS certificate date failures (see
-// relayTLSDateFailureCode), or -1 on any other validation/setup error
-// (fail-closed).
+// relayTLSDateFailureCode), -4 when the remote certificate is not
+// trusted (#1116, see relayTLSSetupFailureCode), or -1 on any other
+// validation/setup error (fail-closed).
 // Credentials are never logged.
+//
+// Reuse normally requires an exact credHash match. A mismatch whose
+// SOCKS-only fingerprint still matches (same proxy creds, CA path and TLS
+// flag; only TURN user/pass/realm rotated, #598) refreshes the existing
+// relay in place instead of close+recreate: rotation reaches future
+// allocations — rebindPair/retryFailedPair and new pairs all copy
+// *s.turnCfg under s.mu, and the pointer itself is stable — without the
+// port churn (new ephemeral loopback port, every session/pair torn down)
+// a recreate would cause; live allocations keep their frozen cfg copies
+// until rebind/retry success replaces them. The SIP leg never reads
+// turnCfg, so it is unaffected. Anything else (SOCKS creds, CA path)
+// still closes and recreates exactly as before.
 func EnsureSocksTurnRelay(
 	proxyHost string, proxyPort int, proxyUser string, proxyPass string, proxyTls bool,
 	remoteHost string, remotePort int,
@@ -890,6 +1399,15 @@ func EnsureSocksTurnRelay(
 	))
 	credHash := hex.EncodeToString(sum[:8])
 
+	// Socks-only fingerprint: the exact EnsureSocksRelay credHash
+	// construction (proxyUser \x00 proxyPass \x00 TrimSpace(caCertPath)
+	// \x00 FormatBool(proxyTls)), deliberately WITHOUT the TURN fields.
+	// Two relays with the same socks-only fingerprint share proxy creds,
+	// CA path and TLS flag, so a TURN-only credential rotation can
+	// refresh the existing relay in place instead of close+recreate.
+	socksSum := sha256.Sum256([]byte(proxyUser + "\x00" + proxyPass + "\x00" + strings.TrimSpace(caCertPath) + "\x00" + strconv.FormatBool(proxyTls)))
+	socksOnlyHash := hex.EncodeToString(socksSum[:8])
+
 	tlsRootCAs, err := loadSipRelayCAPool(caCertPath, true, key)
 	if err != nil {
 		return -1
@@ -901,6 +1419,59 @@ func EnsureSocksTurnRelay(
 		if existing.socksCredHash == credHash {
 			port := existing.localPort
 			mu.Unlock()
+			// #598 residual reuse probe (parity with the creation probe
+			// in startSocksTunnel via reuseSocksDateCode): probe only the
+			// SIP leg — TURN-leg certificate failures already surface
+			// via allocation reasons and are deliberately NOT probed
+			// here. A date (-2/-3) or trust (-4) failure is returned
+			// instead of the port WITHOUT closing or deleting the
+			// relay; non-cert probe failure returns the port (lazy
+			// unchanged).
+			dateCode := reuseSocksDateCode(existing)
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
+			return port
+		}
+		if existing.socksOnlyHash == socksOnlyHash && existing.turnCfg != nil {
+			// TURN credentials rotated but the SOCKS leg, CA path and TLS
+			// flag are unchanged (#598): refresh in place so future
+			// allocations (rebind/retry/new pairs copy *s.turnCfg under
+			// s.mu) pick the new creds without closing the relay — a
+			// close+recreate would churn the loopback port and tear down
+			// every session/pair on it. host/port/transport/rootCAs stay
+			// as constructed: they are pinned by the relay key (or CA-pool
+			// refresh scope), never by this branch.
+			existing.socksCredHash = credHash
+			refreshTurnCredsInPlace(existing, turnUser, turnPass, turnRealm)
+			port := existing.localPort
+			mu.Unlock()
+			// #598 residual reuse probe, same as the hash-match arm
+			// above: a SIP-leg certificate rotated date-bad — or
+			// trust-bad (#1116) — must surface -2/-3/-4 on this
+			// refreshed relay too instead of swallowing per-connection.
+			// The credential refresh and
+			// hash stamp above stand either way.
+			dateCode := reuseSocksDateCode(existing)
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
 			return port
 		}
 		existing.close()
@@ -926,6 +1497,7 @@ func EnsureSocksTurnRelay(
 		socksUser:      proxyUser,
 		socksPassword:  proxyPass,
 		socksCredHash:  credHash,
+		socksOnlyHash:  socksOnlyHash,
 		authToken:      newRelayToken(),
 		turnMode:       true,
 		turnCfg: &turnConfig{
@@ -940,8 +1512,8 @@ func EnsureSocksTurnRelay(
 	}
 	if err := inst.startSocksTunnel(ctx); err != nil {
 		cancel()
-		emitLog("SOCKS+TURN relay error for " + key + ": " + err.Error())
-		return relayTLSDateFailureCode(err)
+		emitLog("SOCKS+TURN relay error for " + redactSocksUsername(key) + ": " + err.Error())
+		return relayTLSSetupFailureCode(err)
 	}
 	go inst.cleanupLoop(ctx)
 	mu.Lock()
@@ -956,6 +1528,47 @@ func EnsureSocksTurnRelay(
 			port := existing.localPort
 			mu.Unlock()
 			inst.close()
+			// Reuse probe of the winner (same as the fast path above):
+			// a date-bad or trust-bad SIP leg surfaces -2/-3/-4 instead
+			// of the port.
+			dateCode := reuseSocksDateCode(existing)
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
+			return port
+		}
+		if existing.socksOnlyHash == socksOnlyHash && existing.turnCfg != nil {
+			// Same in-place refresh as above, for the insertion race: the
+			// winner relay keeps its port and credentials; this duplicate
+			// creation is closed instead of replacing it.
+			existing.socksCredHash = credHash
+			refreshTurnCredsInPlace(existing, turnUser, turnPass, turnRealm)
+			port := existing.localPort
+			mu.Unlock()
+			inst.close()
+			// Reuse probe of the winner (same as the fast-path arms):
+			// a date-bad or trust-bad SIP leg surfaces -2/-3/-4 instead
+			// of the port.
+			dateCode := reuseSocksDateCode(existing)
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
 			return port
 		}
 		existing.close()
@@ -968,6 +1581,23 @@ func EnsureSocksTurnRelay(
 	emitLog(fmt.Sprintf("SOCKS+TURN relay ready: 127.0.0.1:%d -> %s:%d via %s (proxyTls=%t auth=%t turn=%s:%d/%s)",
 		port, remoteHost, remotePort, inst.socksProxy, proxyTls, proxyUser != "", turnHost, turnPort, tt))
 	return port
+}
+
+// refreshTurnCredsInPlace re-points an existing relay's TURN credentials to
+// turnUser/turnPass/turnRealm without recreating the relay (#598). The caller
+// holds the bridge mu and has already stamped existing.socksCredHash with the
+// new full credHash. The instance mu serializes against TURN readers that copy
+// *s.turnCfg under s.mu (rebindPair/retryFailedPair/getOrCreateTurnMediaRelay),
+// so they observe old or new credentials atomically, while the *turnConfig
+// POINTER stays stable for unlocked nil checks (retryFailedPair). Only the
+// credential fields move: host/port/transport are pinned by the relay key and
+// rootCAs by CA-pool refresh scope, so they keep their construction-time values.
+func refreshTurnCredsInPlace(existing *sipRelayInstance, turnUser, turnPass, turnRealm string) {
+	existing.mu.Lock()
+	existing.turnCfg.user = turnUser
+	existing.turnCfg.pass = turnPass
+	existing.turnCfg.realm = turnRealm
+	existing.mu.Unlock()
 }
 
 // RebindSocksTurnRelays tears down stale SOCKS/TURN sockets on network change,

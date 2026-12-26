@@ -3,7 +3,6 @@ package org.evensteven.phone.screening
 /**
  * SMS screening coordinator with role and deadline gates.
  * Fail-open contract mirrors ScreeningCoordinator for calls.
- *  - unsupported OS (< SDK 29)          -> respond ALLOW
  *  - stale role snapshot               -> respond ALLOW
  *  - role revoked mid-lookup           -> respond NO RESPONSE (never reject)
  *  - deadline reached (inclusive)      -> respond ALLOW
@@ -21,9 +20,6 @@ class SmsScreeningCoordinator(
     fun onIncomingSms(sms: IncomingSms): ScreeningOutcome {
         val start = clockMs()
         val before = snapshots.snapshot(start)
-
-        // Unsupported OS: fail open.
-        if (before.sdkInt < ScreeningRoleOptIn.MIN_SDK) return ScreeningOutcome.Allow
 
         // SMS role not held -> fail open (SMS screening independent from call)
         if (!before.isSmsRoleHeld() || !before.ownComponentEligible) {
@@ -50,7 +46,8 @@ class SmsScreeningCoordinator(
         if (afterNow - start >= budgetMs) return ScreeningOutcome.Allow
 
         return when (decision) {
-            ScreeningDecision.AllowRing -> ScreeningOutcome.Allow
+            // Actions such as a tone are for calls; the SMS rules never give one.
+            ScreeningDecision.AllowRing, is ScreeningDecision.Apply -> ScreeningOutcome.Allow
             is ScreeningDecision.SilentReject -> ScreeningOutcome.SilentReject(decision.reason)
             is ScreeningDecision.Reject -> ScreeningOutcome.Reject(decision.reason)
             ScreeningDecision.Abandon -> ScreeningOutcome.NoResponse

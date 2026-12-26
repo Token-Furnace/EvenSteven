@@ -1138,7 +1138,7 @@ class ReportedRouteDisplayTest {
     }
 
     @Test
-    fun `q1 earpiece sample past the confirm grace still wins`() {
+    fun `q1 earpiece sample past the confirm grace never wins (#1344)`() {
         val display = reportedRouteDisplay(
             requested = AudioRoute.BLUETOOTH,
             confirmedPlayback = null,
@@ -1152,8 +1152,9 @@ class ReportedRouteDisplayTest {
             engineReportUnavailable = true,
             actualAtMs = 9_000L
         )
-        assertEquals(AudioRoute.EARPIECE, display.primary)
-        assertTrue(display.mismatch)
+        // #1344: a pre-request sample older than the newest request never
+        // wins, whatever its age — the request itself is shown pending.
+        assertEquals(AudioRoute.BLUETOOTH, display.primary)
         assertTrue(display.pending)
     }
 
@@ -1241,5 +1242,60 @@ class ReportedRouteDisplayTest {
         assertEquals(AudioRoute.BLUETOOTH, display.primary)
         assertFalse(display.mismatch)
         assertFalse(display.pending)
+    }
+
+    // ------------------------------------------------------- #1165 earpiece-less
+
+    @Test
+    fun `earpiece-less device actual earpiece sample never wins over confirmed speaker`() {
+        // #1165: comm device reads earpiece (framework default) while
+        // the SDK stream plays on the loudspeaker; with EARPIECE not
+        // offered the actual sample must be suppressed.
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.SPEAKER,
+            confirmedPlayback = AudioRoute.SPEAKER,
+            confirmedCapture = AudioRoute.SPEAKER,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = AudioRoute.EARPIECE,
+            actualAgeMs = 0L,
+            offeredRoutes = setOf(AudioRoute.SPEAKER)
+        )
+        assertEquals(AudioRoute.SPEAKER, display.primary)
+        assertFalse(display.mismatch)
+    }
+
+    @Test
+    fun `earpiece-less device requested earpiece never shows as primary`() {
+        // #1165: null-null branch — a stuck EARPIECE request (Telecom
+        // echo recorded before the coordinator guard) must display the
+        // offered SPEAKER route, never "Phone".
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.EARPIECE,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = null,
+            actualCapture = null,
+            offeredRoutes = setOf(AudioRoute.SPEAKER)
+        )
+        assertEquals(AudioRoute.SPEAKER, display.primary)
+    }
+
+    @Test
+    fun `earpiece offered device display unchanged by guard`() {
+        // Phones with an earpiece: offered set contains EARPIECE, the
+        // guard is inert and the legacy actual-wins behaviour stands.
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.SPEAKER,
+            confirmedPlayback = AudioRoute.SPEAKER,
+            confirmedCapture = AudioRoute.SPEAKER,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = AudioRoute.EARPIECE,
+            actualAgeMs = 0L,
+            offeredRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
+        )
+        assertEquals(AudioRoute.EARPIECE, display.primary)
     }
 }

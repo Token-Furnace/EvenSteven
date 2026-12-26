@@ -16,6 +16,8 @@ package org.evensteven.phone.screening
  * | [ScreeningOutcome.Allow]       | yes     | no       | no     | no      | no       | no                |
  * | [ScreeningOutcome.Reject]      | yes     | yes      | yes    | yes     | no       | yes               |
  * | [ScreeningOutcome.SilentReject]| yes     | yes      | yes    | yes     | no       | yes               |
+ * | [ScreeningOutcome.Apply] silent | yes    | no       | no     | yes     | no       | no                |
+ * | [ScreeningOutcome.Apply] other | yes     | no       | no     | no      | no       | no                |
  * | [ScreeningOutcome.NoResponse]  | no      | no       | no     | no      | no       | no                |
  * | `null` / unknown (fail open)   | yes     | no       | no     | no      | no       | no                |
  *
@@ -48,6 +50,20 @@ enum class ScreeningCallResponse(
         disallowCall = false,
         rejectCall = false,
         silenceCall = false,
+        skipCallLog = false,
+        skipNotification = false,
+    ),
+
+    /**
+     * The phone does not ring, the caller hears normal ringing and voicemail works.
+     * Android throws on `skipNotification` for a call that is not disallowed
+     * ("Invalid response state for allowed call"), so that flag must stay false.
+     */
+    SILENCE(
+        respond = true,
+        disallowCall = false,
+        rejectCall = false,
+        silenceCall = true,
         skipCallLog = false,
         skipNotification = false,
     ),
@@ -95,6 +111,8 @@ object ScreeningCallResponseMapper {
     fun map(outcome: ScreeningOutcome?): ScreeningCallResponse = when (outcome) {
         null -> ScreeningCallResponse.ALLOW
         ScreeningOutcome.Allow -> ScreeningCallResponse.ALLOW
+        is ScreeningOutcome.Apply ->
+            if (outcome.action.isSilent) ScreeningCallResponse.SILENCE else ScreeningCallResponse.ALLOW
         is ScreeningOutcome.Reject -> ScreeningCallResponse.REJECT
         is ScreeningOutcome.SilentReject -> ScreeningCallResponse.SILENT_REJECT
         ScreeningOutcome.NoResponse -> ScreeningCallResponse.NO_RESPONSE

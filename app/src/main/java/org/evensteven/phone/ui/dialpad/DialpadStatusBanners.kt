@@ -22,13 +22,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
@@ -107,6 +111,31 @@ internal fun DialpadSipNeedsLineBanner(
             )
         }
     }
+}
+
+/**
+ * #750 inline reason line under the dialpad: one short line naming the line
+ * that is down, shown instead of any modal. TalkBack reads the reason via the
+ * merged contentDescription and a polite live region announces live changes.
+ */
+@Composable
+internal fun DialpadReasonLine(
+    reason: String,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = reason,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.error,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("dialpad_reason_line")
+            .semantics(mergeDescendants = true) {
+                contentDescription = reason
+                liveRegion = LiveRegionMode.Polite
+            }
+    )
 }
 
 /** Compact T9 suggestion strip; tapping a row seeds the number field with that contact. */

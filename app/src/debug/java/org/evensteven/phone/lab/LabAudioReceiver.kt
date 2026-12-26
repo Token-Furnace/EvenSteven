@@ -19,9 +19,10 @@ import java.util.Locale
  *   --es src_path /data/user/0/org.evensteven.phone/files/lab-audio/source.wav \
  *   --ez loop true \
  *   --es record_path /data/user/0/org.evensteven.phone/files/lab-audio/downlink.wav \
- *   [--es callee 600] [--es direction outgoing]
- * adb shell am broadcast -a org.evensteven.phone.LAB_GET_AUDIO [--es account_id ...]
- * adb shell am broadcast -a org.evensteven.phone.LAB_CLEAR_AUDIO [--es account_id ...]
+ *   [--es callee 600] [--es direction outgoing] \
+ *   org.evensteven.phone
+ * adb shell am broadcast -a org.evensteven.phone.LAB_GET_AUDIO [--es account_id ...] org.evensteven.phone
+ * adb shell am broadcast -a org.evensteven.phone.LAB_CLEAR_AUDIO [--es account_id ...] org.evensteven.phone
  * adb logcat -s EvenStevenLabAudio
  * ```
  *

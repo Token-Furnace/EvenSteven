@@ -59,7 +59,7 @@ func advSession(t *testing.T, h *adoptAuthHarness, callID string) *inboundFramed
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		h.inst.adoptMu.Lock()
-		sess := h.inst.adoptByCallID[callID]
+		sess, _ := h.inst.adoptByCallID[callID].(*inboundFramedSession)
 		h.inst.adoptMu.Unlock()
 		if sess != nil {
 			return sess

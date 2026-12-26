@@ -52,10 +52,6 @@ fun fsiLaunchSuppressionReason(isLocked: Boolean, isScreenOff: Boolean): String 
     else -> "none"
 }
 
-/** Pure visibility for the one-time FSI explainer in settings (API 34+ only). */
-fun shouldShowFsiExplainer(sdkInt: Int, canUseFsi: Boolean, dismissed: Boolean): Boolean =
-    sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !canUseFsi && !dismissed
-
 fun canUseFullScreenIntentCompat(context: Context, sdkInt: Int = Build.VERSION.SDK_INT): Boolean {
     // The SDK_INT block keeps the API-34 call lint- and runtime-safe; sdkInt drives the decision.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

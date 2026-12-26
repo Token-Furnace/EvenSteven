@@ -30,7 +30,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.ui.KeepNewestRowVisible
 
 /** Empty state shown when there are no conversations. Rendering only: no model/SDK types. */
 @Composable
@@ -92,6 +97,7 @@ fun MessagesEmptyState(hasEnabledSip: Boolean, onComposeNew: () -> Unit) {
 fun ThreadList(
     items: List<ThreadListItemUi>,
     listState: LazyListState,
+    previousNewestKey: MutableState<String?>,
     hasEnabledSip: Boolean,
     onOpen: (Int, ThreadListItemUi) -> Unit,
     onDeleteConversation: (String) -> Unit,
@@ -101,9 +107,14 @@ fun ThreadList(
         MessagesEmptyState(hasEnabledSip = hasEnabledSip, onComposeNew = onComposeNew)
         return
     }
+    // Issue #962: deleting a whole conversation is destructive, so the
+    // list-row trash tap only selects the row; the shared confirmation
+    // dialog runs the existing delete callback on explicit confirm.
+    var pendingDelete by remember { mutableStateOf<ThreadListItemUi?>(null) }
     // First occurrence keeps the bare threadKey (original key); duplicates get a
     // stable suffix so duplicate threads stay visible instead of crashing LazyColumn.
     val keys = remember(items) { stableMessageKeys(items.map { it.threadKey }) }
+    KeepNewestRowVisible(keys.firstOrNull(), listState, previousNewestKey)
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 92.dp),
@@ -114,9 +125,21 @@ fun ThreadList(
             ThreadRow(
                 item = item,
                 onOpen = { onOpen(index, item) },
-                onDelete = { onDeleteConversation(item.threadKey) }
+                onDelete = { pendingDelete = item }
             )
         }
+    }
+
+    pendingDelete?.let { pending ->
+        DeleteConversationConfirmDialog(
+            conversationTitle = pending.title,
+            threadKey = pending.threadKey,
+            onConfirm = {
+                pendingDelete = null
+                onDeleteConversation(pending.threadKey)
+            },
+            onDismiss = { pendingDelete = null }
+        )
     }
 }
 
@@ -179,7 +202,12 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = item.preview.ifBlank { stringResource(R.string.messages_mms_picture_message) },
+                        text = item.preview.ifBlank {
+                            stringResource(
+                                if (item.previewIsCannotShow) R.string.messages_sip_cannot_show
+                                else R.string.messages_mms_picture_message
+                            )
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (item.hasUnread) {
                             MaterialTheme.colorScheme.onSurface
@@ -230,7 +258,7 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
             if (item.threadKey != org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY) {
             IconButton(
                 onClick = onDelete,
-                modifier = Modifier.size(34.dp)
+                modifier = Modifier.size(34.dp).testTag("messages_thread_delete_button")
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Delete,

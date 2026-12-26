@@ -1,5 +1,8 @@
 package org.evensteven.phone.data
 
+import org.evensteven.phone.screening.CallAction
+import org.evensteven.phone.screening.CallRule
+import org.evensteven.phone.screening.ScreeningActions
 import org.evensteven.phone.screening.ScreeningConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,16 +23,15 @@ class ScreeningConfigCodecRuleOrderTest {
     fun codecRoundTripPreservesFlagsAndSets() {
         val cfg = ScreeningConfig(
             enabled = true,
-            rejectUnknown = true,
-            rejectWithheld = false,
+            actions = rejecting(CallRule.NOT_CONTACT),
             foreignPrefixes = setOf("+44", "+49"),
             explicitDeny = setOf("+1555"),
             explicitAllow = setOf("+1666"),
         )
         val decoded = ScreeningConfigCodec.decode(ScreeningConfigCodec.encode(cfg))
         assertEquals(cfg.enabled, decoded.enabled)
-        assertEquals(cfg.rejectUnknown, decoded.rejectUnknown)
-        assertEquals(cfg.rejectWithheld, decoded.rejectWithheld)
+        assertEquals(cfg.actions, decoded.actions)
+        assertEquals(cfg.actions, decoded.actions)
         assertEquals(cfg.foreignPrefixes, decoded.foreignPrefixes)
         assertEquals(cfg.explicitDeny, decoded.explicitDeny)
         assertEquals(cfg.explicitAllow, decoded.explicitAllow)
@@ -39,8 +41,8 @@ class ScreeningConfigCodecRuleOrderTest {
     fun codecDefaultsAreFailOpenOnEmptyOrMissingMap() {
         val d = ScreeningConfigCodec.decode(emptyMap())
         assertFalse(d.enabled)
-        assertFalse(d.rejectUnknown)
-        assertFalse(d.rejectWithheld)
+        assertFalse(d.actions.actionFor(null, CallRule.NOT_CONTACT) == CallAction.REJECT)
+        assertFalse(d.actions.actionFor(null, CallRule.HIDDEN) == CallAction.REJECT)
         assertTrue(d.foreignPrefixes.isEmpty())
         assertTrue(d.explicitDeny.isEmpty())
         assertTrue(d.explicitAllow.isEmpty())
@@ -104,3 +106,11 @@ class ScreeningConfigCodecRuleOrderTest {
     }
 
 }
+
+/** Refuses the callers of [rules] on every line; the other rules do nothing. */
+private fun rejecting(vararg rules: CallRule) = ScreeningActions(
+    mapOf(
+        ScreeningActions.ALL_LINES to listOf(CallRule.HIDDEN, CallRule.NOT_CONTACT, CallRule.SCAM_CODE, CallRule.COUNTRY)
+            .associateWith { if (it in rules) CallAction.REJECT else CallAction.OFF }
+    )
+)

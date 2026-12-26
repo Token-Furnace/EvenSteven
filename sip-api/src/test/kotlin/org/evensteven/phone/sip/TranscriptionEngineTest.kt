@@ -33,24 +33,38 @@ class TranscriptionEngineTest {
 
     private class FakeTranscriber(
         override val id: TranscriptionBackendId,
-        private val available: Boolean = false,
-        private val reason: String? = null,
+        var available: Boolean = false,
+        private var reason: String? = null,
         private val startThrows: Boolean = false,
         private val pushThrows: Boolean = false,
+        var pending: Boolean = false,
     ) : Transcriber {
         var started = 0
         var stopped = 0
         var availabilityChecks = 0
         val pushed = mutableListOf<String>()
+        val decoding = mutableListOf<String>()
+        var onStart: () -> Unit = {}
+
+        override fun setDecoding(direction: PcmTapDirection, on: Boolean) {
+            decoding.add("$direction=$on")
+        }
+
+        var peekVerdict: BackendAvailability? = null
 
         override fun isAvailable(): BackendAvailability {
             availabilityChecks++
-            return BackendAvailability(backend = id, available = available, reason = reason)
+            return BackendAvailability(backend = id, available = available, reason = reason, pending = pending)
         }
+
+        override fun peekAvailability(): BackendAvailability? = peekVerdict
+
+        override val availabilityPeekSupported: Boolean get() = peekVerdict != null
 
         override fun start() {
             if (startThrows) throw IllegalStateException("fake start crash")
             started++
+            onStart()
         }
 
         override fun stop() {
@@ -65,6 +79,7 @@ class TranscriptionEngineTest {
 
     private class RecordingListener : TranscriptionListener {
         val unavailable = mutableListOf<UnavailableReason>()
+        val gaps = mutableListOf<String>()
         var partials = 0
         var finals = 0
         var throwOnUnavailable: Boolean = false
@@ -74,6 +89,10 @@ class TranscriptionEngineTest {
         override fun onUnavailable(reason: UnavailableReason) {
             unavailable.add(reason)
             if (throwOnUnavailable) throw IllegalStateException("fake listener crash")
+        }
+
+        override fun onGap(backend: TranscriptionBackendId, direction: PcmTapDirection, category: String) {
+            gaps.add("$backend/$direction/$category")
         }
     }
 
@@ -193,7 +212,7 @@ class TranscriptionEngineTest {
     }
 
     @Test
-    fun pushBeforeStartIsDroppedSilentlyAndCounted() {
+    fun pushBeforeStartIsRetainedAndDeliveredInOrderOnStart() {
         val backend = FakeTranscriber(TranscriptionBackendId.LITERT, available = true)
         val listener = RecordingListener()
         val engine = engine(listOf(backend), listener)
@@ -202,14 +221,213 @@ class TranscriptionEngineTest {
         engine.pushPcm(chunk(PcmTapDirection.FAR, shortArrayOf(8, 9)))
 
         assertEquals(0, backend.pushed.size)
-        assertEquals(2, engine.droppedBeforeStartCount())
+        assertEquals("both chunks retained for the coming backend", 2, engine.retainedBeforeStartCount())
+        assertEquals(0L, engine.droppedBeforeStartCount())
         assertEquals(0, listener.partials)
         assertEquals(0, listener.finals)
 
         engine.start()
-        engine.pushPcm(chunk(PcmTapDirection.NEAR, shortArrayOf(7)))
-        assertEquals(1, backend.pushed.size)
-        assertTrue(backend.pushed.first().contains("dir=NEAR"))
+        assertEquals(2, backend.pushed.size)
+        assertTrue(backend.pushed[0].contains("dir=NEAR"))
+        assertTrue(backend.pushed[1].contains("dir=FAR"))
+        assertEquals(0, engine.retainedBeforeStartCount())
+    }
+
+    @Test
+    fun preStartAllowanceIsBoundedAndOverflowIsSurfacedAsGap() {
+        val backend = FakeTranscriber(TranscriptionBackendId.LITERT, available = true)
+        val listener = RecordingListener()
+        val engine = TranscriptionEngine(listOf(backend), listener, preStartCapacitySamples = 10)
+        // 5 chunks x 3 samples = 15 samples offered, allowance 10: 5 evicted.
+        repeat(5) { engine.pushPcm(chunk(PcmTapDirection.NEAR, shortArrayOf(1, 2, 3))) }
+        assertEquals(0, backend.pushed.size)
+        engine.start()
+        assertEquals(
+            "evicted pre-start audio is a visible gap, never silent",
+            listOf("LITERT/NEAR/startup_overflow"),
+            listener.gaps,
+        )
+        val pushedSamples = backend.pushed.sumOf { it.substringAfter("frames=").substringBefore(' ').toInt() }
+        assertEquals("retained audio still delivered", 9, pushedSamples)
+    }
+
+    @Test
+    fun aSideThatIsOffIsNeitherKeptNorForwardedNorLost() {
+        val backend = FakeTranscriber(TranscriptionBackendId.MOONSHINE, available = true)
+        val listener = RecordingListener()
+        val engine = TranscriptionEngine(listOf(backend), listener, preStartCapacitySamples = 4)
+        repeat(3) { engine.pushPcm(chunk(PcmTapDirection.NEAR, shortArrayOf(1, 2))) } // one is evicted
+        engine.setDecoding(PcmTapDirection.NEAR, false)
+        repeat(2) { engine.pushPcm(chunk(PcmTapDirection.FAR, shortArrayOf(1, 2))) }
+        engine.pushPcm(chunk(PcmTapDirection.NEAR, shortArrayOf(3)))
+        engine.start()
+        assertEquals("told before it starts", listOf("NEAR=false", "FAR=true"), backend.decoding)
+        assertEquals("the whole allowance is free for the other side", 2, backend.pushed.size)
+        assertTrue(backend.pushed.all { it.contains("dir=FAR") })
+        assertEquals(emptyList<String>(), listener.gaps)
+
+        engine.setDecoding(PcmTapDirection.NEAR, true)
+        engine.pushPcm(chunk(PcmTapDirection.NEAR, shortArrayOf(4)))
+        assertEquals("NEAR=true", backend.decoding.last())
+        assertTrue(backend.pushed.last().contains("dir=NEAR"))
+    }
+
+    @Test
+    fun aSwitchWhileTheBackendStartsReachesIt() {
+        val backend = FakeTranscriber(TranscriptionBackendId.MOONSHINE, available = true)
+        val engine = TranscriptionEngine(listOf(backend), RecordingListener())
+        backend.onStart = { engine.setDecoding(PcmTapDirection.NEAR, false) }
+        engine.start()
+        assertEquals("NEAR=false", backend.decoding.last())
+    }
+
+    @Test
+    fun pendingBackendIsNeverBound() {
+        val advanced = FakeTranscriber(
+            TranscriptionBackendId.MLKIT_ADVANCED,
+            available = false,
+            reason = "checkStatus pending",
+            pending = true,
+        )
+        advanced.peekVerdict = BackendAvailability(
+            TranscriptionBackendId.MLKIT_ADVANCED, false, "checkStatus pending", pending = true
+        )
+        val moonshine = FakeTranscriber(TranscriptionBackendId.MOONSHINE, available = true)
+        val listener = RecordingListener()
+        val engine = engine(listOf(advanced, moonshine), listener)
+
+        engine.start()
+
+        assertEquals("a pending backend must never be bound", 0, advanced.started)
+        assertEquals(1, moonshine.started)
+        assertFalse(listener.unavailable.contains(UnavailableReason.AllBackends))
+    }
+
+    @Test
+    fun pendingThenAvailableBindsOnRetryAndFlushesBufferedAudioInOrder() {
+        val advanced = FakeTranscriber(
+            TranscriptionBackendId.MLKIT_ADVANCED,
+            available = false,
+            reason = "checkStatus pending",
+            pending = true,
+        )
+        advanced.peekVerdict = BackendAvailability(
+            TranscriptionBackendId.MLKIT_ADVANCED, false, "checkStatus pending", pending = true
+        )
+        val listener = RecordingListener()
+        val engine = engine(listOf(advanced), listener)
+
+        engine.start()
+        assertEquals(0, advanced.started)
+        engine.pushPcm(chunk(PcmTapDirection.NEAR, shortArrayOf(1)))
+        engine.pushPcm(chunk(PcmTapDirection.FAR, shortArrayOf(2)))
+
+        // The async probe answers AVAILABLE.
+        advanced.available = true
+        advanced.pending = false
+        advanced.peekVerdict = BackendAvailability(TranscriptionBackendId.MLKIT_ADVANCED, true, null)
+        engine.onBackendAvailabilityChanged(TranscriptionBackendId.MLKIT_ADVANCED)
+
+        assertEquals(1, advanced.started)
+        assertEquals(2, advanced.pushed.size)
+        assertTrue(advanced.pushed[0].contains("dir=NEAR"))
+        assertTrue(advanced.pushed[1].contains("dir=FAR"))
+        assertFalse(listener.unavailable.contains(UnavailableReason.AllBackends))
+    }
+
+    @Test
+    fun pendingThenUnavailableReportsAllBackends() {
+        val advanced = FakeTranscriber(
+            TranscriptionBackendId.MLKIT_ADVANCED,
+            available = false,
+            reason = "checkStatus pending",
+            pending = true,
+        )
+        advanced.peekVerdict = BackendAvailability(
+            TranscriptionBackendId.MLKIT_ADVANCED, false, "checkStatus pending", pending = true
+        )
+        val listener = RecordingListener()
+        val engine = engine(listOf(advanced), listener)
+
+        engine.start()
+        advanced.pending = false
+        advanced.peekVerdict = BackendAvailability(
+            TranscriptionBackendId.MLKIT_ADVANCED, false, "checkStatus=UNAVAILABLE"
+        )
+        engine.onBackendAvailabilityChanged(TranscriptionBackendId.MLKIT_ADVANCED)
+
+        assertEquals(0, advanced.started)
+        assertTrue(listener.unavailable.contains(UnavailableReason.AllBackends))
+    }
+
+    @Test
+    fun boundBackendLaterUnavailableFallsBackToNextInAuto() {
+        val advanced = FakeTranscriber(TranscriptionBackendId.MLKIT_ADVANCED, available = true)
+        val moonshine = FakeTranscriber(TranscriptionBackendId.MOONSHINE, available = true)
+        moonshine.peekVerdict = BackendAvailability(TranscriptionBackendId.MOONSHINE, true, null)
+        val listener = RecordingListener()
+        val engine = engine(listOf(advanced, moonshine), listener)
+
+        engine.start()
+        assertEquals(1, advanced.started)
+        assertEquals(0, moonshine.started)
+
+        engine.onBackendUnavailable(
+            UnavailableReason.Backend(TranscriptionBackendId.MLKIT_ADVANCED, "checkStatus changed")
+        )
+
+        assertEquals("AUTO falls back after a late unavailability", 1, moonshine.started)
+        assertEquals(TranscriptionBackendId.MOONSHINE, engine.activeBackend()?.id)
+    }
+
+    @Test
+    fun manualUnavailableNeverSilentlySwitches() {
+        val advanced = FakeTranscriber(
+            TranscriptionBackendId.MLKIT_ADVANCED,
+            available = false,
+            reason = "checkStatus=UNAVAILABLE",
+        )
+        val moonshine = FakeTranscriber(TranscriptionBackendId.MOONSHINE, available = true)
+        val listener = RecordingListener()
+        val engine = engine(
+            listOf(advanced, moonshine),
+            listener,
+            requested = TranscriptionBackendId.MLKIT_ADVANCED,
+        )
+
+        engine.start()
+
+        assertEquals(0, advanced.started)
+        assertEquals("a manual choice is never replaced", 0, moonshine.started)
+        assertEquals(
+            listOf(
+                UnavailableReason.Backend(TranscriptionBackendId.MLKIT_ADVANCED, "checkStatus=UNAVAILABLE"),
+                UnavailableReason.AllBackends,
+            ),
+            listener.unavailable,
+        )
+    }
+
+    @Test
+    fun autoOrderIsAdvancedThenBasicThenMoonshine() {
+        val advanced = FakeTranscriber(TranscriptionBackendId.MLKIT_ADVANCED, available = false, reason = "no aicore")
+        val basic = FakeTranscriber(TranscriptionBackendId.MLKIT_BASIC, available = false, reason = "downloadable")
+        val moonshine = FakeTranscriber(TranscriptionBackendId.MOONSHINE, available = true)
+
+        val engine1 = engine(listOf(moonshine, basic, advanced), RecordingListener())
+        engine1.start()
+        assertEquals("unavailable Advanced is skipped", 0, advanced.started)
+        assertEquals("unavailable Basic is skipped", 0, basic.started)
+        assertEquals("Moonshine is the last AUTO candidate", 1, moonshine.started)
+
+        val advancedAvailable = FakeTranscriber(TranscriptionBackendId.MLKIT_ADVANCED, available = true)
+        val basicAvailable = FakeTranscriber(TranscriptionBackendId.MLKIT_BASIC, available = true)
+        val moonshineFresh = FakeTranscriber(TranscriptionBackendId.MOONSHINE, available = true)
+        val engine2 = engine(listOf(moonshineFresh, basicAvailable, advancedAvailable), RecordingListener())
+        engine2.start()
+        assertEquals("Advanced wins when available", 1, advancedAvailable.started)
+        assertEquals("Basic is not bound when Advanced is available", 0, basicAvailable.started)
+        assertEquals(0, moonshineFresh.started)
     }
 
     @Test
@@ -397,5 +615,75 @@ class TranscriptionEngineTest {
         assertEquals("prepared resources must be released at call end", 1, stopped)
         engine.stop()
         assertEquals("idempotent", 1, stopped)
+    }
+
+    @Test
+    fun aCallThatEndsDuringTheModelLoadStillReleasesTheModel() {
+        var stopped = 0
+        lateinit var engine: TranscriptionEngine
+        val backend = object : Transcriber {
+            override val id = TranscriptionBackendId.MOONSHINE
+            override fun isAvailable() = BackendAvailability(id, true, null)
+            override fun prepare(): BackendAvailability {
+                engine.stop()
+                return BackendAvailability(id, true, null)
+            }
+            override fun start() {}
+            override fun stop() {
+                stopped++
+            }
+            override fun pushPcm(chunk: PcmChunk) {}
+        }
+        engine = engine(listOf(backend))
+        engine.prepare()
+        assertEquals(1, stopped)
+    }
+
+    @Test
+    fun stopDuringPrepareIsStoppedOnlyOnceOnRepeatedStop() {
+        var stopped = 0
+        lateinit var engine: TranscriptionEngine
+        val backend = object : Transcriber {
+            override val id = TranscriptionBackendId.MOONSHINE
+            override fun isAvailable() = BackendAvailability(id, true, null)
+            override fun prepare(): BackendAvailability {
+                engine.stop() // call ended while load was in flight
+                return BackendAvailability(id, true, null)
+            }
+            override fun start() {}
+            override fun stop() { stopped++ }
+            override fun pushPcm(chunk: PcmChunk) {}
+        }
+        engine = engine(listOf(backend))
+        engine.prepare()
+        engine.stop() // repeated stop must not stop the already-dead prepared candidate again
+        assertEquals("prepare-after-stop must be released exactly once", 1, stopped)
+    }
+
+    @Test
+    fun startAfterStopDuringPrepareDoesNotBindStoppedCandidate() {
+        var stopped = 0
+        var started = 0
+        lateinit var engine: TranscriptionEngine
+        val backend = object : Transcriber {
+            override val id = TranscriptionBackendId.MOONSHINE
+            override fun isAvailable() = BackendAvailability(id, true, null)
+            override fun prepare(): BackendAvailability {
+                engine.stop() // call ended while load was in flight
+                return BackendAvailability(id, true, null)
+            }
+            override fun start() { started++ }
+            override fun stop() { stopped++ }
+            override fun pushPcm(chunk: PcmChunk) {}
+        }
+        engine = engine(listOf(backend))
+        engine.prepare()
+        assertEquals(1, stopped)
+
+        // A new call starts after the failed/stale prepare; must not bind the stopped instance.
+        engine.start()
+        assertEquals("stopped candidate must not be started", 0, started)
+        engine.stop()
+        assertEquals("no extra stop from a never-started dead candidate", 1, stopped)
     }
 }

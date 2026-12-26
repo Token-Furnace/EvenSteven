@@ -31,6 +31,24 @@ class FakeMoonshineDecoder(
     var feeds = 0
     var fedSamples = 0L
 
+    /** Controllable model readiness (#834 slow-load tests): false = still loading. */
+    var ready: Boolean = true
+
+    var failCreate = false
+    var failStart = false
+
+    /** Every call on the first stream fails, as on a handle the library no longer knows. */
+    var firstStreamDead = false
+
+    /** Threads that made engine calls. */
+    val callers = LinkedHashSet<Thread>()
+    var onStop: (FakeMoonshineDecoder) -> Unit = {}
+
+    /** First sample of every fed chunk, in feed order (order-preservation asserts). */
+    val fedFirstValues = mutableListOf<Int>()
+
+    override fun isReady(): Boolean = ready
+
     /** Fake wall cost of one feed; the clock advances by it (RTF driver). */
     var costPerFeedMs: Long = 0L
 
@@ -44,26 +62,36 @@ class FakeMoonshineDecoder(
     }
 
     override fun createStream(): Int {
+        if (failCreate) throw IllegalStateException("create")
+        callers += Thread.currentThread()
         createCount++
-        return HANDLE
+        return HANDLE + createCount - 1
     }
 
     override fun startStream(handle: Int) {
+        callers += Thread.currentThread()
         startCount++
+        if (failStart) throw IllegalStateException("start")
     }
 
     override fun stopStream(handle: Int) {
+        callers += Thread.currentThread()
         stopCount++
+        onStop(this)
     }
 
     override fun freeStream(handle: Int) {
+        callers += Thread.currentThread()
         freeCount++
     }
 
     override fun addAudio(handle: Int, pcm16: ShortArray, sampleRateHz: Int) {
         feeds++
         fedSamples += pcm16.size
+        fedFirstValues.add(pcm16.firstOrNull()?.toInt() ?: Int.MIN_VALUE)
         if (costPerFeedMs > 0) clock.advance(costPerFeedMs)
+        callers += Thread.currentThread()
+        if (firstStreamDead && handle == HANDLE) throw IllegalStateException("dead stream")
         script(this, pcm16)
     }
 
@@ -89,11 +117,17 @@ class FakeMoonshineDecoder(
 class RecordingCaptionSink : CaptionSink {
     data class Partial(val key: CaptionKey, val text: String)
     data class Final(val key: CaptionKey, val text: String)
-    data class Gap(val key: CaptionKey, val category: String)
+    data class Gap(val key: CaptionKey, val category: String, val spanMs: Long = 0L)
 
     val partials = mutableListOf<Partial>()
     val finals = mutableListOf<Final>()
     val gaps = mutableListOf<Gap>()
+    val pauses = mutableListOf<Pair<PcmTapDirection, Boolean>>()
+    var fallingBehind = 0
+
+    override fun onFallingBehind() {
+        fallingBehind++
+    }
 
     override fun onPartial(key: CaptionKey, text: String) {
         partials += Partial(key, text)
@@ -107,10 +141,19 @@ class RecordingCaptionSink : CaptionSink {
         gaps += Gap(key, category)
     }
 
+    override fun onGap(key: CaptionKey, category: String, spanMs: Long) {
+        gaps += Gap(key, category, spanMs)
+    }
+
+    override fun onKeepUpPause(direction: PcmTapDirection, paused: Boolean) {
+        pauses += direction to paused
+    }
+
     fun clear() {
         partials.clear()
         finals.clear()
         gaps.clear()
+        pauses.clear()
     }
 }
 

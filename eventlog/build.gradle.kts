@@ -14,9 +14,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        // Unchanged for this slice: the minSdk 33 bump is a separate PR
-        // (Steve's no-back-compat decision, #851).
-        minSdk = 26
+        // Steve's no-back-compat decision (#851): the whole app is API 33+.
+        minSdk = 33
     }
 
     compileOptions {
@@ -32,10 +31,15 @@ ksp {
 }
 
 dependencies {
-    implementation(libs.androidx.room.runtime)
+    // api: the app adapter uses the generated DAO/database types directly
+    // (one storage layer, no second facade to maintain).
+    api(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
     implementation(libs.sqlcipher.android)
     implementation(libs.kotlinx.coroutines.android)
+    // #851 step 3: the encrypted SIP-accounts store maps core-model's
+    // SipAccount (pure Kotlin, no Android types).
+    implementation(project(":core-model"))
 
     testImplementation(libs.junit)
 }

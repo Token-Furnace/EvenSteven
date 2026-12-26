@@ -4,6 +4,7 @@
 Usage:
   python3 scripts/check_locale_parity.py [--root .]
       [--allowlist scripts/locale_allowlist.txt] [--strict] [--json]
+      [--resolve-conflicts]   (keep-both union resolver for conflicted trees)
 
 Exit codes: 0 = clean or warnings only, 1 = policy violations,
 2 = usage/IO error (missing root/res, unparsable XML, unreadable input).
@@ -275,6 +276,15 @@ def read_lines(path, rel):
         return path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError as e:
         raise CheckerIOError(f"unreadable file: {rel}: {e}") from e
+
+
+# values-v33 and the like select by API level, not by language.
+API_LEVEL_DIR_RE = re.compile(r"values-v\d+$")
+
+
+def is_locale_dir(path):
+    return (path.is_dir() and path.name.startswith("values-")
+            and not API_LEVEL_DIR_RE.match(path.name))
 
 
 def canonical_locale(token, from_dir=False):
@@ -566,7 +576,8 @@ def check_parity(root, res_dirs, strict, findings, stats):
                 base_keys = {e["key"] for e in entries}
                 base_plurals = plurals_entries
 
-        locale_names = [n for n in qualifiers if n != "values"]
+        locale_names = [n for n in qualifiers
+                        if n != "values" and not API_LEVEL_DIR_RE.match(n)]
         severity_extra = "fail" if strict else "warn"
         for qual in sorted(locale_names):
             info = qualifiers[qual]
@@ -762,7 +773,7 @@ def check_parity(root, res_dirs, strict, findings, stats):
                 if k.rsplit("}", 1)[-1] == "name" and v
             }
             for vdir in sorted(shell_ui_res.iterdir()):
-                if not (vdir.is_dir() and vdir.name.startswith("values-")):
+                if not is_locale_dir(vdir):
                     continue
                 canon = canonical_locale(vdir.name[len("values-"):], from_dir=True)
                 if canon not in advertised:
@@ -933,7 +944,7 @@ def check_manifests(root, manifests, findings):
         supports_rtl = "true" in attr_local.get("supportsRtl", set())
         res_dir = mf.parent / "res"
         has_values_star = res_dir.is_dir() and any(
-            d.is_dir() and d.name.startswith("values-")
+            is_locale_dir(d)
             for d in res_dir.iterdir()
         )
         reasons = []
@@ -998,6 +1009,94 @@ def run(root_arg, allowlist_arg, strict):
     return findings, summary, stats
 
 
+
+_STRING_ENTRY_RE = re.compile(
+    r'<string\s[^>]*?name="(?P<name>[^"]+)"[^>]*?(?:/>|>(?P<inner>.*?)</string\s*>)', re.DOTALL)
+_CONFLICT_RE = re.compile(
+    r"^<<<<<<<[^\n]*\n(?P<ours>.*?)^=======\n(?P<theirs>.*?)^>>>>>>>[^\n]*\n",
+    re.DOTALL | re.MULTILINE)
+
+
+def _string_entries(text):
+    """name -> raw element text (first occurrence kept), plus the residue with entries removed."""
+    out = {}
+    for m in _STRING_ENTRY_RE.finditer(text):
+        out.setdefault(m.group("name"), m.group(0))
+    residue = _STRING_ENTRY_RE.sub("", text)
+    return out, residue
+
+
+def _entry_inner(raw):
+    m = _STRING_ENTRY_RE.match(raw.strip())
+    return (m.group("inner") or "").strip() if m else raw.strip()
+
+
+def resolve_conflicts_in_text(text, rel="<text>"):
+    """Keep-both union for one conflicted strings.xml text.
+
+    Returns (new_text, failures). Entries present on one side are kept; the same
+    name with identical text on both sides collapses to one copy; the same name
+    with different text (or differing non-string content) is a failure and the
+    caller must not write the file. Non-conflicted input returns (text, [])."""
+    if "<<<<<<<" not in text:
+        return text, []
+    failures = []
+    parts = []
+    last = 0
+    for m in _CONFLICT_RE.finditer(text):
+        parts.append(text[last:m.start()])
+        ours, res_o = _string_entries(m.group("ours"))
+        theirs, res_t = _string_entries(m.group("theirs"))
+        if res_o.strip() != res_t.strip():
+            failures.append(f"{rel}: non-string conflict content differs")
+            parts.append(m.group(0))
+            last = m.end()
+            continue
+        merged = []
+        seen = set()
+        for name, raw in list(ours.items()) + list(theirs.items()):
+            if name in seen:
+                continue
+            seen.add(name)
+            if name in ours and name in theirs and _entry_inner(ours[name]) != _entry_inner(theirs[name]):
+                failures.append(f"{rel}: string '{name}' differs between conflict sides")
+                continue
+            merged.append(ours.get(name, theirs.get(name)))
+        parts.append("\n".join(merged) + ("\n" if merged else ""))
+        last = m.end()
+    parts.append(text[last:])
+    return "".join(parts), failures
+
+
+def resolve_tree(root):
+    """Resolve every conflicted values*/strings.xml under root. -> (resolved, unresolved, clean)."""
+    root = Path(root)
+    if not root.is_dir():
+        raise CheckerIOError(f"missing root: {root}")
+    resolved = unresolved = clean = 0
+    for path in sorted(root.rglob("strings.xml")):
+        if not path.parent.name.startswith("values"):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as e:
+            raise CheckerIOError(f"unreadable file: {path}: {e}") from e
+        if "<<<<<<<" not in text:
+            clean += 1
+            continue
+        new_text, failures = resolve_conflicts_in_text(text, str(path.relative_to(root)))
+        if failures:
+            unresolved += 1
+            for f in failures:
+                print(f)
+            continue
+        path.write_text(new_text, encoding="utf-8")
+        resolved += 1
+        print(f"resolved {path.relative_to(root)}")
+    print(f"resolve summary: resolved={resolved} unresolved={unresolved} clean={clean}")
+    return resolved, unresolved, clean
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--root", default=".", help="tree root (default: .)")
@@ -1010,7 +1109,17 @@ def main(argv=None):
     ap.add_argument("--strict", action="store_true",
                     help="promote parity-extra warnings to failures")
     ap.add_argument("--json", action="store_true", help="emit JSON")
+    ap.add_argument("--resolve-conflicts", action="store_true",
+                    help="keep-both union resolver for conflicted values*/strings.xml trees "
+                    "(same name with different text fails; resolved files are rewritten in place)")
     a = ap.parse_args(argv)
+    if a.resolve_conflicts:
+        try:
+            _resolved, unresolved, _clean = resolve_tree(a.root)
+        except CheckerIOError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
+        return 1 if unresolved else 0
     try:
         findings, summary, stats = run(a.root, a.allowlist, a.strict)
     except CheckerIOError as e:

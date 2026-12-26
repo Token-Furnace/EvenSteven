@@ -5,12 +5,14 @@ Run from this folder with:
 
     python3 -m unittest -v
 
-Stdlib only; uses the attached ui-catalog-full.json.
+Stdlib only; needs the generated docs/remote-api/ui-catalog.json
+(python3 scripts/build_ui_catalog.py --root .) or $ES_UI_CATALOG.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -24,21 +26,15 @@ BASE_DIR = Path(__file__).resolve().parent
 
 
 def _resolve_catalog() -> Path:
-    # In-repo: docs/remote-api/ui-catalog.json (from #502) when present;
-    # otherwise the hermetic mini fixture filtered from the real catalog.
-    import os
-
+    # ui-catalog.json is generated, not committed. No fallback: a missing file
+    # must fail the run, not silently test a smaller catalog.
     env = os.environ.get("ES_UI_CATALOG")
-    if env:
-        return Path(env)
-    for candidate in (
-        BASE_DIR.parent.parent / "docs" / "remote-api" / "ui-catalog.json",
-        BASE_DIR / "ui-catalog-full.json",
-        BASE_DIR / "fixtures" / "mini_catalog.json",
-    ):
-        if candidate.exists():
-            return candidate
-    return BASE_DIR / "fixtures" / "mini_catalog.json"
+    path = Path(env) if env else BASE_DIR.parent.parent / "docs" / "remote-api" / "ui-catalog.json"
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"{path} is missing. Generate it first: python3 scripts/build_ui_catalog.py --root ."
+        )
+    return path
 
 
 CATALOG_PATH = _resolve_catalog()

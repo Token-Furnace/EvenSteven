@@ -1,5 +1,9 @@
 package org.evensteven.phone.ui.messages
 
+import org.evensteven.counterjoin.JoinItem
+import org.evensteven.counterjoin.JoinRow
+import org.evensteven.counterjoin.JoinedSet
+import org.evensteven.counterjoin.joinPresentation
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.RegistrationState
@@ -36,6 +40,7 @@ fun VoipMessageStatus.toMessageStatusKind(): MessageStatusKind = when (this) {
     VoipMessageStatus.SENT -> MessageStatusKind.SENT
     VoipMessageStatus.DELIVERED -> MessageStatusKind.DELIVERED
     VoipMessageStatus.FAILED -> MessageStatusKind.FAILED
+    VoipMessageStatus.REJECTED -> MessageStatusKind.REJECTED
     VoipMessageStatus.RECEIVED -> MessageStatusKind.RECEIVED
     VoipMessageStatus.UNKNOWN -> MessageStatusKind.UNKNOWN
 }
@@ -99,7 +104,11 @@ fun VoipConversation.toThreadListItemUi(
     unreadCount = unreadCount,
     timestampMs = lastTimestampMs,
     accountLabel = accountLabelOrFallback(accountLabel),
-    registrationKind = registrationKind
+    registrationKind = registrationKind,
+    // #1114: a blank preview on a plain SIP thread is a text-less arrival
+    // stored as a placeholder row, never a picture message.
+    previewIsCannotShow = lastMessagePreview.isBlank() &&
+        transport == org.evensteven.phone.model.VoipMessageTransport.SIP_SIMPLE
 )
 
 /**
@@ -172,7 +181,162 @@ private fun VoipMessage.presentedStatus(): MessageStatusKind {
  */
 fun List<VoipMessage>.toMessageItems(): List<MessageItemUi> {
     val stableKeys = stableMessageKeys(map { it.id })
-    return mapIndexed { index, message -> message.toMessageItemUi(stableKey = stableKeys[index]) }
+    val lostParts = lostPartPlaceholderFlags()
+    return mapIndexed { index, message ->
+        message.toMessageItemUi(stableKey = stableKeys[index])
+            .copy(lostPartPlaceholder = lostParts[index])
+    }
+}
+
+/**
+ * #1145 signature 1 flags, index-aligned with this list: true for a blank
+ * plain-SIP row that sits in the burst of readable incoming text. Both the
+ * plain row mapping and the joiner presentation read the same flags, so the
+ * lost-part notice surfaces identically on every thread kind.
+ */
+internal fun List<VoipMessage>.lostPartPlaceholderFlags(): List<Boolean> =
+    mapIndexed { index, message ->
+        val previous = getOrNull(index - 1)
+        previous != null && message.isLostPartPlaceholderAfter(previous)
+    }
+
+/** Burst window for the 640-cut signature (#1145): the `SmsCopies` pairing window. */
+internal const val LOST_PART_BURST_MS = 10 * 60_000L
+
+/**
+ * True when this blank plain-SIP row sits in the burst of a longer text:
+ * the immediately preceding row in the thread is readable incoming text
+ * stamped at most [LOST_PART_BURST_MS] earlier (thread order is display
+ * order). A standalone blank row stays generic.
+ */
+internal fun VoipMessage.isLostPartPlaceholderAfter(previous: VoipMessage): Boolean =
+    body.isBlank() &&
+        // #1114: a picture or file is not a lost piece of the text before it.
+        ":${org.evensteven.phone.sip.SipIncomingMessagePolicy.NON_TEXT_ID_PREFIX}" !in id &&
+        transport == org.evensteven.phone.model.VoipMessageTransport.SIP_SIMPLE &&
+        direction == org.evensteven.phone.model.VoipMessageDirection.INCOMING &&
+        previous.body.isNotBlank() &&
+        previous.direction == org.evensteven.phone.model.VoipMessageDirection.INCOMING &&
+        previous.transport == org.evensteven.phone.model.VoipMessageTransport.SIP_SIMPLE &&
+        timestampMs - previous.timestampMs in 0..LOST_PART_BURST_MS
+
+// ---------------------------------------------------------------------------
+// Counter-join receive presentation (#747): stored rows -> joiner presentation
+// ---------------------------------------------------------------------------
+
+/**
+ * Joiner row for a stored message. Only incoming SIP_SIMPLE rows participate
+ * in joining (spec: plain SIP MESSAGE line only, never the token/provider
+ * route); every other row is carried through [JoinRow.incoming] == false so
+ * it never opens or joins a set but keeps its individual bubble in order.
+ */
+fun VoipMessage.toJoinRow(): JoinRow = JoinRow(
+    id = id,
+    sender = remoteAddress,
+    line = accountId,
+    body = body,
+    timestampMs = timestampMs,
+    incoming = direction == VoipMessageDirection.INCOMING && transport == VoipMessageTransport.SIP_SIMPLE,
+)
+
+fun List<VoipMessage>.toJoinRows(): List<JoinRow> = map { it.toJoinRow() }
+
+/** Synthetic bubble id for a joined set: `join:` + the piece row ids in n order. */
+fun joinBubbleId(pieceRowIds: List<String>): String =
+    JOIN_BUBBLE_ID_PREFIX + pieceRowIds.joinToString(JOIN_PIECE_ID_DELIMITER)
+
+/**
+ * The stored row ids a delete acts on: the piece rows for a joined bubble,
+ * the raw id itself for every normal bubble.
+ */
+fun resolveDeleteMessageIds(id: String): List<String> =
+    if (id.startsWith(JOIN_BUBBLE_ID_PREFIX)) {
+        id.removePrefix(JOIN_BUBBLE_ID_PREFIX)
+            .split(JOIN_PIECE_ID_DELIMITER)
+            .filter { it.isNotEmpty() }
+    } else {
+        listOf(id)
+    }
+
+/** How far the change from pieces to one text has come on screen (#747). */
+enum class JoinStage {
+    /** The last piece has just arrived; every piece is where it arrived. */
+    AS_RECEIVED,
+
+    /** The pieces stand together in the order 1..m. */
+    ORDERED,
+
+    /** One bubble, still growing to its full size. */
+    JOINED,
+}
+
+/**
+ * Receive presentation of a thread's stored rows: [joinPresentation] over the
+ * rows, mapped to bubbles. A completed joined set replaces its piece bubbles
+ * by one bubble (text = set text, timestamp = piece 1); incomplete sets leave
+ * every piece as an individual bubble with its counter visible. Piece rows
+ * stay stored; the join is a presentation of stored rows, reversible.
+ *
+ * [stages] holds the sets, by bubble id, that are changing on screen now. The
+ * joined bubble keeps the list key of piece 1, so that this bubble grows into
+ * the whole text while the others go away.
+ */
+fun List<VoipMessage>.toJoinPresentedItems(stages: Map<String, JoinStage> = emptyMap()): List<MessageItemUi> {
+    val sets = joinPresentation(toJoinRows()).filterIsInstance<JoinItem.Joined>().map { it.set }
+        .filter { stages[joinBubbleId(it.pieceRowIds)] != JoinStage.AS_RECEIVED }
+    val setByFirstPiece = sets.associateBy { it.pieceRowIds.first() }
+    val otherPieces = sets.flatMapTo(HashSet()) { it.pieceRowIds.drop(1) }
+    val rowById = associateBy { it.id }
+    // #1145 signature 1: the same flags as the plain row mapping, so a blank
+    // plain-SIP row in the burst of readable incoming text says part was lost
+    // on the SIP (joiner) presentation too.
+    val lostParts = lostPartPlaceholderFlags()
+    val lostPartById = buildMap {
+        forEachIndexed { index, message -> putIfAbsent(message.id, lostParts[index]) }
+    }
+    // Bubbles keep the stored (insertion) order of #609: joinPresentation sorts
+    // by wall clock for its time window, which must not reorder the thread.
+    val bubbles = mapIndexedNotNull { index, row ->
+        if (row.id in otherPieces) null else index to row
+    }.flatMap { (index, row) ->
+        val set = setByFirstPiece[row.id]
+        when {
+            set == null -> listOf(
+                row.id to row.toMessageItemUi(stableKey = "")
+                    .copy(lostPartPlaceholder = lostParts[index])
+            )
+            stages[joinBubbleId(set.pieceRowIds)] == JoinStage.ORDERED ->
+                set.pieceRowIds.mapNotNull { rowById[it] }.map {
+                    it.id to it.toMessageItemUi(stableKey = "")
+                        .copy(lostPartPlaceholder = lostPartById[it.id] ?: false)
+                }
+            else -> listOf(row.id to joinedMessageItemUi(set, this))
+        }
+    }
+    val stableKeys = stableMessageKeys(bubbles.map { it.first })
+    return bubbles.mapIndexed { i, (_, bubble) -> bubble.copy(stableKey = stableKeys[i]) }
+}
+
+/** The stored pieces behind a joined bubble, as they arrived; empty for every other bubble. */
+fun List<VoipMessage>.originalPiecesOf(item: MessageItemUi): List<MessageItemUi> {
+    if (!item.id.startsWith(JOIN_BUBBLE_ID_PREFIX)) return emptyList()
+    val ids = resolveDeleteMessageIds(item.id).toSet()
+    return filter { it.id in ids }.toMessageItems()
+}
+
+private fun joinedMessageItemUi(set: JoinedSet, rows: List<VoipMessage>): MessageItemUi {
+    val firstPiece = rows.firstOrNull { it.id == set.pieceRowIds.firstOrNull() }
+    return MessageItemUi(
+        stableKey = "",
+        id = joinBubbleId(set.pieceRowIds),
+        accountId = firstPiece?.accountId ?: "",
+        remoteAddress = firstPiece?.remoteAddress ?: "",
+        body = set.text,
+        isOutgoing = false,
+        status = MessageStatusKind.RECEIVED,
+        errorDetail = "",
+        timestampMs = set.timestampMs,
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -222,7 +386,8 @@ fun initialNewMessageUiState(
 fun VoipMessageSendResult.toSendOutcome(): SendOutcome = when (this) {
     is VoipMessageSendResult.Dispatched ->
         SendOutcome.Dispatched(externalMessageId = externalMessageId, threadKey = threadKey)
-    is VoipMessageSendResult.Failed -> SendOutcome.Failed(reason = reason)
+    is VoipMessageSendResult.Failed ->
+        SendOutcome.Failed(reason = reason, textStaysOut = storedInThread || mayHaveLeft)
 }
 
 /**
@@ -232,3 +397,9 @@ fun VoipMessageSendResult.toSendOutcome(): SendOutcome = when (this) {
  */
 fun formatMessageTime(timestampMs: Long, locale: Locale = Locale.getDefault()): String =
     SimpleDateFormat("HH:mm", locale).format(Date(timestampMs))
+
+/** Synthetic bubble id prefix for a joined counter-join set. */
+const val JOIN_BUBBLE_ID_PREFIX = "join:"
+
+/** Separator inside a joined bubble id: the piece row ids in n order. */
+const val JOIN_PIECE_ID_DELIMITER = ","

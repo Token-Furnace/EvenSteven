@@ -52,18 +52,30 @@ data class CaptionPartial(
 enum class CaptionsState {
     LIVE,
     PAUSED_CANT_KEEP_UP,
+
+    /** No caption engine could be started (or the bound one proved unavailable). */
+    UNAVAILABLE,
 }
 
 /**
  * Coordinator-owned live captions snapshot. [segments] is a bounded window;
- * [partials] holds at most one live partial per direction.
+ * [partials] holds at most one live partial per direction. [pausedSides] are the
+ * sides without captions right now because the phone cannot keep up; the other
+ * side goes on, so [state] stays LIVE.
  */
 data class LiveCaptions(
     val callKey: String,
     val state: CaptionsState,
     val segments: List<CaptionSegment>,
     val partials: Map<CaptionDirection, CaptionPartial>,
-)
+    val pausedSides: Set<CaptionDirection> = emptySet(),
+    /** Order in which the store made the snapshots of one call; a higher number is newer. */
+    val version: Long = 0,
+) {
+    /** At least one side is being captioned. */
+    val decoding: Boolean
+        get() = state == CaptionsState.LIVE && pausedSides.size < CaptionDirection.entries.size
+}
 
 /**
  * Per-call captions metadata persisted next to the transcript (#834,
@@ -71,8 +83,10 @@ data class LiveCaptions(
  * engine/mode that really ran, [fallbackReason] a typed reason when they
  * differ. [evidence] carries opaque actual-mode evidence strings from the
  * backend (for example `checkStatus=AVAILABLE`); it is never parsed for
- * display claims, only recorded. [rtfSummary] is a numeric summary
- * ("p50=0.31 p95=0.72 max=0.98"), never transcript text.
+ * display claims, only recorded. [rtfSummary] is a numeric summary such as
+ * `near:n=42 audio=12.000 wall=4.200 rtf=0.350 p50=0.340 p95=0.720 max=0.980; far:...`
+ * (grammar in CaptionPipeline.formatRtfSummary), never transcript text; null
+ * when the backend measured no RTF.
  */
 data class TranscriptMeta(
     val requested: String? = null,
@@ -83,7 +97,24 @@ data class TranscriptMeta(
     val gapCount: Int = 0,
     val segmentCount: Int = 0,
     val truncated: Boolean = false,
+    /** The user's own side of an older version's saved call. Stored per call, not in this header. */
+    val nearWriteUp: NearWriteUp = NearWriteUp.NONE,
 )
+
+/** The user's own side of one saved call of an older version (#834, #1280). */
+enum class NearWriteUp {
+    /** Nothing was saved for later, or it was deleted before it was written up. */
+    NONE,
+
+    /** Saved encrypted on this phone and still being written up. */
+    PENDING,
+
+    /** Written up; the audio is deleted. */
+    DONE,
+
+    /** Could not be written up; the audio is deleted and the missing part is a GAP. */
+    FAILED,
+}
 
 /**
  * A finished transcript as written to (and read from) the call log: the
@@ -94,25 +125,14 @@ data class ClosedTranscript(
     val meta: TranscriptMeta = TranscriptMeta(),
 )
 
-/**
- * User-selectable captions engine (#834, DESIGN-C 4.2).
- *
- * [AUTO] resolves by availability at call start; the concrete backends are
- * selected explicitly otherwise. This enum is persisted by name; unknown
- * stored names decode to [AUTO].
- */
-enum class CaptionsEngine {
-    AUTO,
-    MOONSHINE,
-    MLKIT_BASIC,
-    MLKIT_ADVANCED,
-    ;
+/** Why a call has no captions although they are switched on (#1302). */
+enum class NoCaptionsReason {
+    /** The speech process serves one call, and the call on hold has it. */
+    USED_BY_HELD_CALL,
 
-    companion object {
-        /** Lenient decode: unknown/blank stored names fall back to [AUTO]. */
-        fun fromStorage(raw: String?): CaptionsEngine {
-            val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return AUTO
-            return entries.firstOrNull { it.name == value } ?: AUTO
-        }
-    }
+    /** The call that had the speech process ended; this one goes on without captions. */
+    NONE_THIS_CALL,
+
+    /** No speech engine could start. */
+    NO_ENGINE,
 }

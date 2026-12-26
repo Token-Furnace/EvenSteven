@@ -109,7 +109,7 @@ class InCallSwitchCameraTileTest {
         assertTrue(
             "shouldShowSwitchCameraTile gate missing",
             screen.contains(
-                "InCallLogic.shouldShowSwitchCameraTile(call.localVideoEnabled, call.canSwitchCamera)"
+                "InCallLogic.shouldShowSwitchCameraTile(call)"
             )
         )
         // ... inside the SIP control deck (controlsShown && SIP), matching the
@@ -145,6 +145,30 @@ class InCallSwitchCameraTileTest {
             coordinator.contains("fun switchSipCamera()") &&
                 coordinator.contains("engine?.switchCamera()")
         )
+    }
+
+    @Test
+    fun flipIsRefusedOnHoldAndAttachesThePreviewAgain() {
+        // #819: hold check, then the flip, then the frame counter goes back on.
+        val flip = coordinator.substringAfter("fun switchSipCamera()").substringBefore("\n    }")
+        assertBefore(flip, "isOnHold == true) return", "engine?.switchCamera()", "hold must be checked before the flip")
+        assertBefore(flip, "engine?.switchCamera()", "reattachRendererWindows()", "the counter goes on after the engine bound the view")
+        assertBefore(
+            switchCameraBody(),
+            "core.videoDevice = next",
+            "videoWindows.rebindPreview()",
+            "the preview must be attached again after the camera changed"
+        )
+    }
+
+    @Test
+    fun aStreamSwitchedOnMidCallGetsItsFrameCounter() {
+        // #819: each enabled tick puts the counter on; it does nothing where one is already on.
+        val tick = listOf(
+            File("src/main/java/org/evensteven/phone/diagnostics/EvenStevenCallEventStream.kt"),
+            File("app/src/main/java/org/evensteven/phone/diagnostics/EvenStevenCallEventStream.kt")
+        ).first { it.exists() }.readText().substringAfter("fun onCallTick(").substringBefore("\n    }")
+        assertBefore(tick, "if (!consultGate()) return", "reattachRendererWindows()", "only while the stream is on")
     }
 
     // ------------------------------------------------- source-presence: per-engine switch mechanism

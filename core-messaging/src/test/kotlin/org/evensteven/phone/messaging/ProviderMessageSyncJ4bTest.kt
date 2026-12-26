@@ -41,6 +41,7 @@ class ProviderMessageSyncJ4bTest {
     }
 
     private class FakeStore(private var saved: String = "c0") : ProviderMessageStore {
+        override fun announce(message: ProviderIncoming) = Unit
         val messages = linkedMapOf<String, ProviderIncoming>()
         val statuses = mutableMapOf<String, VoipMessageStatus>()
         val outbox = mutableMapOf<String, ProviderOutgoing>()
@@ -48,6 +49,7 @@ class ProviderMessageSyncJ4bTest {
         /** Ordered mutating calls, to pin persist-before-cursor-advance. */
         val ops = mutableListOf<String>()
         val setStatusCalls = mutableListOf<Pair<String, VoipMessageStatus>>()
+        val reasons = mutableListOf<String>()
         private var history = saved.isNotEmpty()
 
         override fun cursor() = saved
@@ -70,7 +72,8 @@ class ProviderMessageSyncJ4bTest {
         }
 
         override fun status(clientRef: String) = statuses[clientRef]
-        override fun setStatus(clientRef: String, status: VoipMessageStatus) {
+        override fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String) {
+            if (errorDetail.isNotEmpty()) reasons += errorDetail
             setStatusCalls += clientRef to status
             statuses[clientRef] = status
         }
@@ -101,9 +104,9 @@ class ProviderMessageSyncJ4bTest {
     private fun page(cursor: String, vararg messages: ProviderIncoming, more: Boolean = false) =
         ProviderFetch.Page(messages.toList(), emptyList(), cursor, more)
 
-    private fun reportStatus(ref: String, status: ProviderStatus) {
+    private fun reportStatus(ref: String, status: ProviderStatus, reason: String = "") {
         port.pages += ProviderFetch.Page(
-            emptyList(), listOf(ProviderStatusChange(ref, status)), "c-${status.name.lowercase()}"
+            emptyList(), listOf(ProviderStatusChange(ref, status, reason)), "c-${status.name.lowercase()}"
         )
         sync.run()
     }
@@ -189,15 +192,28 @@ class ProviderMessageSyncJ4bTest {
     fun `stale accepted after an explicit failure does not resurrect the message`() {
         store.queue("r1")
         reportStatus("r1", ProviderStatus.REFUSED)
-        assertEquals(VoipMessageStatus.FAILED, store.status("r1"))
+        assertEquals(VoipMessageStatus.REJECTED, store.status("r1"))
         // Isolate apply() stale-report semantics from run()'s
         // deliver-first pass over the queued row (lead fix, J4b verify).
         store.setStatusCalls.clear()
 
         reportStatus("r1", ProviderStatus.ACCEPTED)
 
-        assertEquals(VoipMessageStatus.FAILED, store.status("r1"))
+        assertEquals(VoipMessageStatus.REJECTED, store.status("r1"))
         assertEquals(emptyList<Pair<String, VoipMessageStatus>>(), store.setStatusCalls)
+    }
+
+    @Test
+    fun `a carrier's undelivered shows as not confirmed, then failed, and a receipt wins`() {
+        store.queue("r1")
+        reportStatus("r1", ProviderStatus.ACCEPTED)
+        reportStatus("r1", ProviderStatus.UNKNOWN, "undelivered")
+        assertEquals(VoipMessageStatus.UNKNOWN, store.status("r1"))
+        reportStatus("r1", ProviderStatus.REFUSED, "undelivered")
+        assertEquals(VoipMessageStatus.REJECTED, store.status("r1"))
+        assertEquals(listOf("undelivered", "undelivered"), store.reasons)
+        reportStatus("r1", ProviderStatus.DELIVERED)
+        assertEquals(VoipMessageStatus.DELIVERED, store.status("r1"))
     }
 
     @Test

@@ -1458,11 +1458,34 @@ def write_outputs(matrix: Dict[str, Any], out_dir: str, legs: Optional[List[str]
 
 # ----------------------------- CLI -----------------------------
 
+def resolve_catalog(path: Optional[str], repo_root: Optional[Path] = None) -> str:
+    """Return an existing ui-catalog.json; never let a missing one pass.
+
+    The catalog is generated, not committed: with no explicit path, build it
+    from the checkout this script sits in.
+    """
+    if path:
+        if not Path(path).is_file():
+            raise RuntimeError(f"catalog {path} does not exist "
+                               "(generate it: python3 scripts/build_ui_catalog.py --root .)")
+        return path
+    root = repo_root or Path(__file__).resolve().parent.parent
+    builder = root / "scripts" / "build_ui_catalog.py"
+    if not builder.is_file():
+        raise RuntimeError("no --catalog given and no EvenSteven checkout to generate it from")
+    proc = subprocess.run([sys.executable, str(builder), "--root", str(root)],
+                          capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"catalog generation failed:\n{proc.stdout}{proc.stderr}")
+    return str(root / "docs" / "remote-api" / "ui-catalog.json")
+
+
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="es-remote conformance matrix runner (#489 W6)")
     p.add_argument("--targets", help="Targets JSON file (list or {targets:[...]})")
     p.add_argument("--schema", default="docs/remote-api/api-schema.json", help="Path to api-schema.json")
-    p.add_argument("--catalog", default="ui-catalog.json", help="Path to ui-catalog.json (optional)")
+    p.add_argument("--catalog", default=None,
+                   help="Path to ui-catalog.json (default: generate it from this checkout's partials)")
     p.add_argument("--es-remote", default=os.environ.get("ES_REMOTE"), help="Path to es-remote CLI (default $ES_REMOTE or scripts/es-remote)")
     p.add_argument("--out-dir", default="out", help="Output directory for matrix.json/matrix.md")
     p.add_argument("--legs", default=",".join(ALL_LEGS), help="Comma-separated legs to run")
@@ -1711,9 +1734,12 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     schema_path = args.schema
     catalog_path = args.catalog
-    if catalog_path and not Path(catalog_path).exists():
-        # non-fatal; catalog leg will SKIP
-        catalog_path = catalog_path  # keep for reporting
+    if "catalog-parity" in legs and not args.mock:
+        try:
+            catalog_path = resolve_catalog(catalog_path)
+        except RuntimeError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
 
     if args.mock:
         matrix, md, exit_code = run_mock_self_test(

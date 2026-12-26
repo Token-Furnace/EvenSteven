@@ -27,6 +27,7 @@ interface MoonshineDecoder {
      */
     fun setEventListener(listener: (MoonshineEvent) -> Unit)
 
+    /** Throws when the engine cannot open a stream; never returns an error code. */
     fun createStream(): Int
     fun startStream(handle: Int)
     fun stopStream(handle: Int)
@@ -37,4 +38,12 @@ interface MoonshineDecoder {
      * passed through to the library (it resamples to 16 kHz itself).
      */
     fun addAudio(handle: Int, pcm16: ShortArray, sampleRateHz: Int)
+
+    /**
+     * True when the underlying model/stream can be opened NOW (#834). The
+     * Moonshine model load takes seconds; a decoder thread must keep the
+     * backlog instead of blocking on [createStream] or dropping audio.
+     * Default true keeps scripted JVM fakes unchanged.
+     */
+    fun isReady(): Boolean = true
 }

@@ -41,7 +41,7 @@ type fakeTurnServer struct {
 	staleNonceOnRefresh  bool
 	staleNonceOnBind     bool
 	staleNonceOnPerm     bool
-	dropOnZeroRefresh    bool // close conn without replying to Refresh(0)
+	dropOnZeroRefresh    bool   // close conn without replying to Refresh(0)
 	rxMode               string // "channel" (default) or "indication"
 	advertisedIP         string // optional fake relayed IP placed in XOR-RELAYED-ADDRESS
 	nextAdvertisedIPIdx  int
@@ -56,6 +56,7 @@ type fakeTurnServer struct {
 	channelDataRxCount   int64
 	dataIndRxCount       int64
 	staleNonceCount      int64
+	seenUser             string // last successfully authenticated USERNAME (harness recording)
 }
 
 func startFakeTurnServer(t *testing.T, cert tls.Certificate, user, pass, realm string) *fakeTurnServer {
@@ -112,6 +113,24 @@ func (s *fakeTurnServer) closeAllClients() {
 	for _, c := range list {
 		_ = c.Close()
 	}
+}
+
+// setTurnCreds rotates the credentials the fake server expects; checkAuth
+// re-reads them under s.mu per message, so a mid-test rotation lands on the
+// next authenticated request (#598 rotation tests).
+func (s *fakeTurnServer) setTurnCreds(user, pass, realm string) {
+	s.mu.Lock()
+	s.user = user
+	s.pass = pass
+	s.realm = realm
+	s.mu.Unlock()
+}
+
+// lastSeenUser returns the last USERNAME attr checkAuth saw (harness recording).
+func (s *fakeTurnServer) lastSeenUser() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.seenUser
 }
 
 func (s *fakeTurnServer) nextRelayedIP() net.IP {
@@ -288,6 +307,13 @@ func (s *fakeTurnServer) serveConn(conn net.Conn) {
 			_ = writePacket(resp)
 			return nil, false
 		}
+		// Record only successfully authenticated usernames: stale-cred
+		// attempts (e.g. pre-rotation allocations refreshing after a
+		// server-side credential rotation) must not overwrite the last
+		// good recording.
+		s.mu.Lock()
+		s.seenUser = string(u)
+		s.mu.Unlock()
 		return key, true
 	}
 

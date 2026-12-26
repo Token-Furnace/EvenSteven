@@ -47,9 +47,9 @@ class ScreeningRegressionTest {
     fun policy_changes_change_outcome_deterministically() {
         val cases = listOf(
             enabled to ScreeningOutcome.Allow,
-            enabled.copy(rejectUnknown = true) to ScreeningOutcome.SilentReject(RejectReason.UNKNOWN),
+            enabled.copy(actions = rejecting(CallRule.NOT_CONTACT)) to ScreeningOutcome.Reject(RejectReason.UNKNOWN),
             enabled.copy(explicitDeny = setOf("+12045550199")) to ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY),
-            enabled.copy(enabled = false, rejectUnknown = true) to ScreeningOutcome.Allow,
+            enabled.copy(enabled = false, actions = rejecting(CallRule.NOT_CONTACT)) to ScreeningOutcome.Allow,
         )
         for ((cfg, expected) in cases) {
             repeat(3) {
@@ -62,8 +62,8 @@ class ScreeningRegressionTest {
     fun policy_change_is_not_cached_between_evaluations() {
         assertEquals(ScreeningOutcome.Allow, coordinator(config = enabled).onIncomingCall(call()))
         assertEquals(
-            ScreeningOutcome.SilentReject(RejectReason.UNKNOWN),
-            coordinator(config = enabled.copy(rejectUnknown = true)).onIncomingCall(call())
+            ScreeningOutcome.Reject(RejectReason.UNKNOWN),
+            coordinator(config = enabled.copy(actions = rejecting(CallRule.NOT_CONTACT))).onIncomingCall(call())
         )
         // switching back must allow again (no sticky policy state)
         assertEquals(ScreeningOutcome.Allow, coordinator(config = enabled).onIncomingCall(call()))
@@ -78,7 +78,7 @@ class ScreeningRegressionTest {
         val times = ArrayDeque(listOf(0L, 6000L, 6000L))
         val out = coordinator(
             FakeSnapshots(queued = queued),
-            enabled.copy(rejectUnknown = true),
+            enabled.copy(actions = rejecting(CallRule.NOT_CONTACT)),
             clock = { times.removeFirst() },
             budget = 10_000
         ).onIncomingCall(call())
@@ -93,7 +93,7 @@ class ScreeningRegressionTest {
         val times = ArrayDeque(listOf(0L, 6000L, 6000L))
         val out = coordinator(
             FakeSnapshots(queued = queued),
-            enabled.copy(rejectUnknown = true),
+            enabled.copy(actions = rejecting(CallRule.NOT_CONTACT)),
             clock = { times.removeFirst() },
             budget = 10_000
         ).onIncomingCall(call())
@@ -106,7 +106,7 @@ class ScreeningRegressionTest {
         val times = ArrayDeque(listOf(0L, 100L, 100L))
         assertEquals(
             ScreeningOutcome.Allow,
-            coordinator(FakeSnapshots(), enabled.copy(rejectUnknown = true), clock = { times.removeFirst() }, budget = 100)
+            coordinator(FakeSnapshots(), enabled.copy(actions = rejecting(CallRule.NOT_CONTACT)), clock = { times.removeFirst() }, budget = 100)
                 .onIncomingCall(call())
         )
     }
@@ -116,7 +116,7 @@ class ScreeningRegressionTest {
     fun locked_contacts_identity_fails_open() {
         assertEquals(
             ScreeningOutcome.Allow,
-            coordinator(config = enabled.copy(rejectUnknown = true))
+            coordinator(config = enabled.copy(actions = rejecting(CallRule.NOT_CONTACT)))
                 .onIncomingCall(call(identity = CallerIdentity.ContactsUnavailable))
         )
     }
@@ -125,7 +125,7 @@ class ScreeningRegressionTest {
     fun unknown_presentation_fails_open() {
         assertEquals(
             ScreeningOutcome.Allow,
-            coordinator(config = enabled.copy(rejectUnknown = true, foreignPrefixes = setOf("+1")))
+            coordinator(config = enabled.copy(actions = rejecting(CallRule.NOT_CONTACT), foreignPrefixes = setOf("+1")))
                 .onIncomingCall(call(presentation = CallerPresentation.UNKNOWN))
         )
     }
@@ -134,7 +134,7 @@ class ScreeningRegressionTest {
     fun null_number_with_unknown_identity_fails_open() {
         assertEquals(
             ScreeningOutcome.Allow,
-            coordinator(config = enabled.copy(rejectUnknown = true))
+            coordinator(config = enabled.copy(actions = rejecting(CallRule.NOT_CONTACT)))
                 .onIncomingCall(call(number = null, presentation = CallerPresentation.UNKNOWN))
         )
     }
@@ -143,7 +143,7 @@ class ScreeningRegressionTest {
     @Test
     fun denied_contacts_permission_never_rejects_unknown() {
         // Permission denial surfaces as ContactsUnavailable: fail open, not unknown-reject.
-        val out = coordinator(config = enabled.copy(rejectUnknown = true))
+        val out = coordinator(config = enabled.copy(actions = rejecting(CallRule.NOT_CONTACT)))
             .onIncomingCall(call(identity = CallerIdentity.ContactsUnavailable))
         assertEquals(ScreeningOutcome.Allow, out)
         assertTrue(out !is ScreeningOutcome.SilentReject)
@@ -151,7 +151,7 @@ class ScreeningRegressionTest {
 
     @Test
     fun denied_screening_role_produces_no_response_not_reject() {
-        val out = coordinator(FakeSnapshots(held = false), enabled.copy(rejectUnknown = true))
+        val out = coordinator(FakeSnapshots(held = false), enabled.copy(actions = rejecting(CallRule.NOT_CONTACT)))
             .onIncomingCall(call())
         assertEquals(ScreeningOutcome.NoResponse, out)
     }

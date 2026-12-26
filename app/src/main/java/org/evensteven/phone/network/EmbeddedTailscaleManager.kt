@@ -6,13 +6,13 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -20,16 +20,19 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.sip.SipTrustStore
+import org.evensteven.phone.sip.SocksTurnRelayPolicy
 import org.evensteven.feature.TailnetBridge
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 enum class EmbeddedTailscaleState {
     STOPPED,
@@ -44,10 +47,48 @@ data class EmbeddedTailscaleStatus(
     val state: EmbeddedTailscaleState = EmbeddedTailscaleState.STOPPED,
     val tailscaleIp: String = "",
     val loginUrl: String = "",
-    val detail: String = ""
+    val detail: String = "",
+    /** True only when a restored node sign-in is pending and the node now NEEDS_LOGIN (issue #783). */
+    val restoredSignInInvalid: Boolean = false
 ) {
     val isRunning: Boolean
         get() = state == EmbeddedTailscaleState.RUNNING
+}
+
+/**
+ * Passes each relay-ready event to [onReady] once, through [post].
+ *
+ * Kept outside the manager on purpose (#1256): written inline, `onRelayReady(key)`
+ * meant the listener's own method, so one event posted itself to the main
+ * thread for ever and kept a processor core busy.
+ */
+internal fun relayReadyListener(
+    post: (() -> Unit) -> Unit,
+    onReady: (String) -> Unit,
+): TailnetBridge.RelayReadyListener = object : TailnetBridge.RelayReadyListener {
+    override fun onRelayReady(key: String) {
+        post { onReady(key) }
+    }
+}
+
+/**
+ * Passes each wrong-certificate-date event to [onFailure] once, through [post],
+ * discarding stale completions via [stale].
+ *
+ * Kept outside the manager on purpose (#1274, same mistake as #1256): written
+ * inline, `onRelaySetupDateFailure(key, code)` meant the listener's own method,
+ * so one event posted itself to the main thread for ever and the app was never
+ * told. One event must lead to exactly one delivery, empty queue afterwards.
+ */
+internal fun relayDateFailureListener(
+    post: (() -> Unit) -> Unit,
+    onFailure: (String, Int) -> Unit,
+    stale: (String) -> Boolean,
+): TailnetBridge.RelayDateFailureListener = object : TailnetBridge.RelayDateFailureListener {
+    override fun onRelaySetupDateFailure(key: String, code: Int) {
+        if (stale(key)) return
+        post { onFailure(key, code) }
+    }
 }
 
 /**
@@ -63,10 +104,20 @@ class EmbeddedTailscaleManager(
     private val onNetworkRecovered: () -> Unit = {},
     private val onSocksTurnRebound: (String) -> Unit = {},
     private val onSocksTurnMediaFailed: (String, String) -> Unit = { _, _ -> },
-    // Null factory or bridgePresent == false means the feature split was not
-    // delivered; only TailscaleDeliveryGate.Decision.START (or explicit
-    // SOCKS/SOCKS+TURN plugin relays) may invoke it.
-    bridgeFactory: (() -> TailnetBridge)? = { BundledTailnetBridge() },
+    // #1209: async relay-setup certificate-date verdict (bridge test connection
+    // runs off-thread); default no-op keeps absent-bridge builds compiling.
+    private val onRelaySetupDateFailure: (String, Int) -> Unit = { _, _ -> },
+    // #1209 first-dial follow-up: remote-leg ready diagnostics only; the bridge
+    // queues the first connection on readiness itself, so no auto re-register
+    // here (double-REGISTER guard).
+    private val onRelayReady: (String) -> Unit = {},
+    // Null factory or bridgePresent == false means the gomobile bridge is
+    // absent (feature split not delivered, or an AAR-less #23 build where
+    // EvenStevenApp discovers no provider); only
+    // TailscaleDeliveryGate.Decision.START (or explicit SOCKS/SOCKS+TURN
+    // plugin relays) may invoke it. Default null: main never names the
+    // gomobile adapter class, which lives in the withTailscale source set.
+    bridgeFactory: (() -> TailnetBridge)? = null,
     bridgePresent: Boolean = bridgeFactory != null
 ) {
     private val appContext = context.applicationContext
@@ -76,8 +127,11 @@ class EmbeddedTailscaleManager(
     }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + lifecycleDispatcher)
     private val bridgeFactory: (() -> TailnetBridge)? = bridgeFactory
-    private val bridgeDelivered: Boolean = bridgePresent && bridgeFactory != null
-    private val nativeBridge: TailnetBridge by lazy {
+    // Internal (not private) so the switch-on lab relay extension in
+    // src/remoteControlOn can read the same bridge-delivered/status state
+    // the removed relay methods used; switch-off code has no relay entry.
+    internal val bridgeDelivered: Boolean = bridgePresent && bridgeFactory != null
+    internal val nativeBridge: TailnetBridge by lazy {
         // Defense in depth: the gate guarantees START before this lazy runs.
         val factory = bridgeFactory
         check(bridgeDelivered && factory != null) { UNAVAILABLE_DETAIL }
@@ -87,6 +141,14 @@ class EmbeddedTailscaleManager(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val stateDir: File = File(appContext.filesDir, "tsnet-state")
     private val relayPorts = ConcurrentHashMap<String, Int>()
+    // #1209: epoch guarding async relay-setup test completions. Bumped on
+    // stop/start/state-loss; per-key last-seen epoch lets a completion that
+    // raced a relay change discard itself as stale.
+    @Volatile
+    private var relayTestEpoch = 0
+    private val relayEnsureEpoch = ConcurrentHashMap<String, Int>()
+    private val dateFailureListenerInstalled = AtomicBoolean(false)
+    private val readyListenerInstalled = AtomicBoolean(false)
     private val socksTurnController = SocksTurnRelayController(
         bridgeDelivered = bridgeDelivered,
         bridgeProvider = { nativeBridge },
@@ -102,7 +164,7 @@ class EmbeddedTailscaleManager(
         rebindExecutor = { action -> scope.launch { action() } },
     )
 
-    private val _status = MutableStateFlow(EmbeddedTailscaleStatus())
+    internal val _status = MutableStateFlow(EmbeddedTailscaleStatus())
     val status: StateFlow<EmbeddedTailscaleStatus> = _status.asStateFlow()
 
     @Volatile
@@ -174,12 +236,18 @@ class EmbeddedTailscaleManager(
                 state = mapped,
                 tailscaleIp = ip.orEmpty(),
                 loginUrl = loginURL.orEmpty(),
-                detail = detail.orEmpty()
+                detail = detail.orEmpty(),
+                restoredSignInInvalid = mapped == EmbeddedTailscaleState.NEEDS_LOGIN &&
+                    settingsRepository.embeddedTsRestoredSignInPending
             )
             _status.value = next
 
             when (mapped) {
                 EmbeddedTailscaleState.RUNNING -> {
+                    // The (possibly restored) sign-in works: no longer pending.
+                    if (settingsRepository.embeddedTsRestoredSignInPending) {
+                        settingsRepository.embeddedTsRestoredSignInPending = false
+                    }
                     reconnectAttempt = 0
                     reconnectJob?.cancel()
                     transientDropJob?.cancel()
@@ -198,6 +266,7 @@ class EmbeddedTailscaleManager(
                             delay(TRANSIENT_GRACE_MS)
                             if (_status.value.state != EmbeddedTailscaleState.RUNNING && lastRunning) {
                                 relayPorts.clear()
+                                bumpRelayTestEpoch()
                                 lastRunning = false
                                 mainHandler.post { onRunningChanged(false) }
                             }
@@ -208,6 +277,7 @@ class EmbeddedTailscaleManager(
                 EmbeddedTailscaleState.ERROR -> {
                     transientDropJob?.cancel()
                     relayPorts.clear()
+                    bumpRelayTestEpoch()
                     if (lastRunning) {
                         lastRunning = false
                         mainHandler.post { onRunningChanged(false) }
@@ -219,6 +289,7 @@ class EmbeddedTailscaleManager(
                 EmbeddedTailscaleState.NEEDS_LOGIN -> {
                     transientDropJob?.cancel()
                     relayPorts.clear()
+                    bumpRelayTestEpoch()
                     if (lastRunning) {
                         lastRunning = false
                         mainHandler.post { onRunningChanged(false) }
@@ -263,10 +334,18 @@ class EmbeddedTailscaleManager(
         }
     }
 
+    /**
+     * While a restored sign-in is unproven, start without the stored auth key (#783): if the
+     * server no longer knows the node, a spent key would leave it on "starting" forever and a
+     * reusable one would silently join as a new device. Without a key it asks for a sign-in.
+     */
+    private fun authKeyForStart(): String =
+        if (settingsRepository.embeddedTsRestoredSignInPending) "" else sipAccountRepository.getTailscaleAuthKey()
+
     private fun startInternal() {
         val cfg = settingsRepository.current
         if (!cfg.embeddedTailscaleEnabled) return
-        val authKey = sipAccountRepository.getTailscaleAuthKey()
+        val authKey = authKeyForStart()
         val hostname = cfg.embeddedTailscaleHostname.trim().ifBlank { "evensteven" }
         val controlUrl = cfg.embeddedTailscaleControlUrl.trim()
         startBlocking(hostname, authKey, controlUrl)
@@ -283,7 +362,8 @@ class EmbeddedTailscaleManager(
         }
     }
 
-    private fun stopBridge(logout: Boolean = false) {
+    /** Returns false when a started bridge could not be shut down. */
+    private fun stopBridge(logout: Boolean = false): Boolean {
         synchronized(this) {
             if (netCallbackRegistered && !socksTurnController.shouldKeepNetworkMonitor(embeddedTailscaleEnabled = false)) {
                 runCatching {
@@ -296,12 +376,12 @@ class EmbeddedTailscaleManager(
         // Absent bridge: nothing was ever started, so there is nothing to
         // shut down — return gracefully instead of touching the lazy bridge
         // (whose check() would throw and surface as a spurious shutdown failure).
-        if (!bridgeDelivered) return
-        runCatching {
+        if (!bridgeDelivered) return true
+        return runCatching {
             bridge.shutdown {
                 if (logout) nativeBridge.logout() else nativeBridge.stop()
             }
-        }.onFailure { mainHandler.post { logSink("[tsnet] shutdown failed") } }
+        }.onFailure { mainHandler.post { logSink("[tsnet] shutdown failed") } }.isSuccess
     }
 
     private fun pushInterfacesSnapshot() {
@@ -332,7 +412,9 @@ class EmbeddedTailscaleManager(
                     val hostAddr = la.address?.hostAddress?.substringBefore('%') ?: return@forEach
                     addrsArr.put("$hostAddr/${la.prefixLength}")
                 }
-                val mtu = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && lp.mtu > 0) lp.mtu else 1500
+                // minSdk 33 (#851): LinkProperties.mtu is API 29+, so only the
+                // "unset" (0) case still needs the 1500 default.
+                val mtu = if (lp.mtu > 0) lp.mtu else 1500
                 arr.put(
                     JSONObject().apply {
                         put("name", ifName)
@@ -399,7 +481,7 @@ class EmbeddedTailscaleManager(
             }
         }
         val cfg = settingsRepository.current
-        val authKey = sipAccountRepository.getTailscaleAuthKey()
+        val authKey = authKeyForStart()
         val hostname = cfg.embeddedTailscaleHostname.trim().ifBlank { "evensteven" }
         val controlUrl = cfg.embeddedTailscaleControlUrl.trim()
 
@@ -458,27 +540,69 @@ class EmbeddedTailscaleManager(
         networkRefreshJob?.cancel()
         reconnectAttempt = 0
         relayPorts.clear()
+        bumpRelayTestEpoch()
         scope.launch {
             stopBridge()
         }
     }
 
     fun logout() {
+        if (settingsRepository.embeddedTsRestoredSignInPending) {
+            settingsRepository.embeddedTsRestoredSignInPending = false
+        }
         reconnectJob?.cancel()
         transientDropJob?.cancel()
         networkRefreshJob?.cancel()
         reconnectAttempt = 0
         relayPorts.clear()
+        bumpRelayTestEpoch()
         scope.launch {
             stopBridge(logout = true)
             runCatching { stateDir.deleteRecursively() }
         }
     }
 
+    private val nodeStateFile: File get() = File(stateDir, TailscaleNodeState.FILE_NAME)
+
+    /**
+     * The node state for a passphrase-protected backup, or null when this install is not signed
+     * in. Throws when the node is connected but its state cannot be read: a backup must not
+     * quietly lack the sign-in. Never logs content.
+     */
+    suspend fun readNodeStateForBackup(): ByteArray? = withContext(lifecycleDispatcher) {
+        val bytes = runCatching { nodeStateFile.takeIf { it.isFile }?.readBytes() }.getOrNull()
+        if (bytes != null && TailscaleNodeState.isSignedInState(bytes)) return@withContext bytes
+        bytes?.fill(0)
+        check(!_status.value.isRunning) { "node state unreadable" }
+        null
+    }
+
+    /**
+     * Restores a saved node state together with the settings written by [applySettings], see
+     * [NodeStateReplacement] for the order and the failure rules. The caller wipes [bytes].
+     */
+    suspend fun <T> replaceNodeState(bytes: ByteArray, applySettings: () -> T): T =
+        withContext(lifecycleDispatcher + NonCancellable) {
+            reconnectJob?.cancel()
+            transientDropJob?.cancel()
+            networkRefreshJob?.cancel()
+            reconnectAttempt = 0
+            relayPorts.clear()
+            bumpRelayTestEpoch()
+            NodeStateReplacement.run(
+                file = nodeStateFile,
+                bytes = bytes,
+                stop = { stopBridge() },
+                applySettings = applySettings,
+                onApplied = { settingsRepository.embeddedTsRestoredSignInPending = true },
+                start = { startInternal() },
+            )
+        }
+
     fun restartIfEnabled() {
         val cfg = settingsRepository.current
         val enabled = cfg.embeddedTailscaleEnabled
-        val authKey = sipAccountRepository.getTailscaleAuthKey()
+        val authKey = authKeyForStart()
         val hostname = cfg.embeddedTailscaleHostname.trim().ifBlank { "evensteven" }
         val controlUrl = cfg.embeddedTailscaleControlUrl.trim()
 
@@ -487,6 +611,7 @@ class EmbeddedTailscaleManager(
         networkRefreshJob?.cancel()
         reconnectAttempt = 0
         relayPorts.clear()
+        bumpRelayTestEpoch()
         scope.launch {
             stopBridge()
             if (enabled) {
@@ -496,11 +621,34 @@ class EmbeddedTailscaleManager(
     }
 
     /**
+     * Issue #366 blank loginUrl recovery: the node reports NEEDS_LOGIN without a
+     * usable sign-in address, so the guided Sign in has no browser URL to open and
+     * nothing re-asks by itself ([scheduleReconnectIfEnabled] skips NEEDS_LOGIN).
+     * Re-start the embedded node the way Configure's save does: startup re-asks
+     * control for a sign-in (the bridge's StartLoginInteractive) and the fresh
+     * BrowseToURL arrives as the loginUrl the guided card shows.
+     */
+    fun askNewSignInAddress() {
+        restartIfEnabled()
+    }
+
+    /**
      * Ensures a local loopback SIP+RTP relay on 127.0.0.1:<port> forwarding to remoteHost:remotePort
      * over the embedded Tailnet. Returns null if tsnet is not currently RUNNING.
+     * Every call delegates to the bridge: its fast path reuses the existing
+     * relay and re-probes it, so a certificate rotated expired on a live
+     * reused relay surfaces fail-closed (#598 residual) instead of a
+     * silently cached port.
+     * On a remote certificate failure the bridge returns the
+     * negative [SocksTurnRelayPolicy] setup codes (-2/-3 date, issue #598
+     * parity with the SOCKS legs; -4 certificate not trusted, issue
+     * #1116); those are passed through verbatim (never usable ports) so
+     * the engine gate renders the dedicated refusal instead of the
+     * generic offline detail.
      */
     fun ensureSipRelay(remoteHost: String, remotePort: Int, transport: String): Int? {
         if (!bridge.isActive) return null
+        installRelayDateFailureListenerOnce()
         val st = _status.value.state
         if (st != EmbeddedTailscaleState.RUNNING && st != EmbeddedTailscaleState.STARTING) return null
         val host = remoteHost.trim()
@@ -511,8 +659,8 @@ class EmbeddedTailscaleManager(
             else -> "UDP"
         }
         val key = "${host.lowercase()}:$remotePort:$normalizedTransport"
-        relayPorts[key]?.let { if (it > 0) return it }
         if (st != EmbeddedTailscaleState.RUNNING) return null
+        relayEnsureEpoch[key] = relayTestEpoch
 
         // Same root list LinphoneEngine trusts (#499): system store + bundled
         // Mozilla roots + supplement, plus the lab CA in debug builds. The
@@ -532,33 +680,66 @@ class EmbeddedTailscaleManager(
             relayPorts[key] = port
             return port
         }
-        return null
+        return when (port) {
+            SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED,
+            SocksTurnRelayPolicy.SETUP_TLS_CERT_NOT_YET_VALID,
+            SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED,
+            -> port
+            else -> null
+        }
+    }
+
+    /** #1209: stop/start or state loss invalidates in-flight test completions. */
+    private fun bumpRelayTestEpoch() {
+        relayTestEpoch++
+        relayEnsureEpoch.clear()
     }
 
     /**
-     * #489 W5: ensures the tsnet-only remote-control listener relaying
-     * tailnetPort -> 127.0.0.1:[localPort]. Returns the bound tailnet
-     * port, or null when the bridge is unavailable or the node is not
-     * RUNNING. The Kotlin loopback transport behind it still enforces
-     * Ed25519 on every request.
+     * #1209: installs the async relay-setup certificate-date listener once.
+     * The bridge's test connection runs off the main thread; a wrong-date
+     * verdict arrives here when the test completes and must still surface as
+     * the dedicated clock-skew refusal (#598 semantics) — unless stop/start
+     * or a relay change raced the completion (epoch guard discards stale).
      */
-    fun ensureRemoteControlRelay(localPort: Int, tailnetPort: Int, requiredTag: String): Int? {
-        if (!bridgeDelivered) return null
-        if (_status.value.state != EmbeddedTailscaleState.RUNNING) return null
-        if (localPort !in 1..65535 || tailnetPort !in 1024..65535) return null
-        val port = runCatching {
-            nativeBridge.ensureRemoteControlRelay(
-                localPort.toLong(), tailnetPort.toLong(), requiredTag
-            ).toInt()
-        }.getOrDefault(-1)
-        return port.takeIf { it > 0 }
+    private fun installRelayDateFailureListenerOnce() {
+        if (!bridgeDelivered) return
+        if (!dateFailureListenerInstalled.compareAndSet(false, true)) return
+        runCatching {
+            nativeBridge.installRelayDateFailureListener(
+                relayDateFailureListener(
+                    post = { mainHandler.post(it) },
+                    onFailure = onRelaySetupDateFailure,
+                    stale = { key -> relayDateFailureStale(relayEnsureEpoch, relayTestEpoch, key) },
+                )
+            )
+        }.onFailure {
+            dateFailureListenerInstalled.set(false)
+        }
+        installRelayReadyListenerOnce()
     }
 
-    /** Stops the #489 remote-control tailnet listener (idempotent). */
-    fun stopRemoteControlRelay() {
+    /**
+     * #1209 first-dial follow-up: remote-leg ready diagnostics listener, once.
+     * Deliberately no auto re-register: the bridge already queues the first
+     * loopback connection on readiness, and a wake here would double REGISTER
+     * with the engine's own retry ladder.
+     */
+    private fun installRelayReadyListenerOnce() {
         if (!bridgeDelivered) return
-        runCatching { nativeBridge.stopRemoteControlRelay() }
+        if (!readyListenerInstalled.compareAndSet(false, true)) return
+        runCatching {
+            nativeBridge.installRelayReadyListener(
+                relayReadyListener({ mainHandler.post(it) }, onRelayReady)
+            )
+        }.onFailure {
+            readyListenerInstalled.set(false)
+        }
     }
+
+    // The lab tailnet relay entry points live only in src/remoteControlOn
+    // (LabTailscaleRelay extensions); switch-off builds have no relay
+    // method here at all. See docs/REMOTE-CONTROL.md.
 
     /**
      * Ensures a loopback SIP relay via the SOCKS5 plugin leg (#52 Slice A):

@@ -66,6 +66,7 @@ MOVED_DECLS = (
     "fun routeCode(",
     "fun selectPrimaryCallIndex(",
     "fun noIdentityLabelPresentation(",
+    "fun decodeNumber(",
 )
 FORBIDDEN_IMPORT_PREFIXES = (
     "android.",

@@ -1,14 +1,14 @@
 # MMS carrier limits — what the code does, what was observed, what is not known
 
 Issue #450 (picture messages). Basis for code facts: main `eb130c60` (files under
-`app/src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/` and
+`app/src/main/java/org/evensteven/phone/sms/eligibility/` and
 `feature-api/src/main/kotlin/org/evensteven/smsprovider/`); line references are to
-that basis. The texting fixes #899/#900/#903 (honest send states, bounded shrink
-reads, bounded wire trim) were in review at writing and are **not** in this basis —
-where they change a statement below, that is said explicitly. Fix scopes here are
-per the PRs as boarded by cellular 2026-12-22 16:25Z, with checker verdicts by
-issues-b (AGREE #899/#900 16:52Z, #903 18:00Z, delta AGREE 18:12Z) and review
-CLEAR-code conditionals stacked #899→#900→#903 (18:48Z).
+that basis unless a statement says otherwise. **Recheck 2026-12-22:** the texting
+fixes #899/#900/#903 have since merged (landed 20:12–20:20Z, present at main
+`880db293`); statements they changed are updated below and marked with the new
+basis. Fix scopes were per the PRs as boarded by cellular 2026-12-22 16:25Z, with
+checker verdicts by issues-b (AGREE #899/#900 16:52Z, #903 18:00Z, delta AGREE
+18:12Z) and review CLEAR-code conditionals stacked #899→#900→#903 (18:48Z).
 
 Anything not listed under "Observed on a phone" is **NOT OBSERVED**. No carrier
 limit in this document is guessed: where the carrier's real limit matters and was
@@ -40,16 +40,22 @@ codebase. They are whatever Android/the carrier subscription provides.
   `[85, 70, 50, 30]`, first result ≤ cap wins. `shrink()` returns null on **any**
   failure (decode or no quality fits), and the send then fails as
   `unreadable_picture`.
-- At this basis `shrink()` reads the whole source stream with unbounded
-  `readBytes()` before any size check (`MmsLive.kt:62`). #900 (in review) bounds
-  that read and cleans temp files on both paths.
+- Source read is bounded since #900: `MmsWire.readBounded(it,
+  MAX_SOURCE_IMAGE_BYTES)` with `MAX_SOURCE_IMAGE_BYTES = 8,000,000`, returning
+  null (→ `unreadable_picture`) when exceeded (`MmsWire.kt:21`, `:28`;
+  `MmsLive.kt:69` at basis `880db293`). At `eb130c60` this read was unbounded
+  `readBytes()` (`MmsLive.kt:62`); #900 also cleans shrink temp files on both
+  paths.
 - PDU codec hard ceilings (`MmsPduCodec.kt`): `MAX_PARSE_BYTES = 2 MiB`,
   `MAX_PARSE_PARTS = 200`; encode rejects non-positive or >2 MiB message budgets
   (`MmsPduCodec.kt:67-68`, `:224-226`). No caller in the attached live send path
   (`MmsLive`/`MmsWire`) references `MmsPduCodec`, so no attached code applies
   these caps on the live send; they bound the codec/proof side.
-- Wire trim (`MmsWire.encoded()` trailing-zero trim) is unbounded-quadratic at
-  this basis; #903 (pending, see §5) replaces it with a bounded single-pass trim.
+- Wire trim (`MmsWire.encoded()` trailing-zero trim) is bounded since #903:
+  whole 16-bit-unit strip for UTF-16 charsets (never half a unit; malformed
+  odd-length values left untrimmed — parity guard) and single-pass O(n)
+  trailing-NUL strip for single-byte charsets (`MmsWire.kt` `encoded()`, basis
+  `880db293`). At `eb130c60` it was an unbounded per-byte trim.
 - Proof-runtime constants (proof flavor only, not production limits):
   `PROOF_MAX_PART_BYTES = 1,000,000`, `PROOF_MAX_MESSAGE_BYTES = 5,000,000`
   (defined `ProofMmsRuntime.kt:67-68`, used `:34-35`).
@@ -62,7 +68,8 @@ shows only the device-side clamp over the platform-reported config value.
 Code performs no explicit mobile-data or APN-type check before sending; the
 platform routes via `SmsManager`. Absence surfaces only after failure as carrier
 error codes: `MMS_ERROR_NO_DATA_NETWORK (8)`, `MMS_ERROR_DATA_DISABLED (11)`,
-`MMS_ERROR_INVALID_APN (2)` (`MmsCarrierErrorPolicy.kt:56-91`).
+`MMS_ERROR_INVALID_APN (2)` (`MmsCarrierErrorPolicy.kt:56-91`; live surfacing of
+these codes is subject to the policy-caller qualifier in Retry below).
 
 ### Retry and duplicate-send behavior
 
@@ -91,10 +98,13 @@ exists in the attached `MmsLive.kt`, whose send is a single
   retryable (`:331-343`; retryable logic `:362-369`). Exception: code 1/unknown
   **with** a retryable HTTP status maps to `SEND_FAILED` and is retryable
   (KDoc `:30-34`; `classify` `:163-174`).
-- Current `MmsLive` honesty baseline is weaker than the policy suggests:
-  `good = ok && (st == 0x80 || st < 0)` (`MmsLive.kt:189`) counts absent (`-1`)
-  and unparseable (`-2`) status as good and boxes the row SENT (`:190`;
-  status decode `MmsWire.kt:102`). #899 (pending, §5) fixes exactly this.
+- Current honesty (since #899): `MmsWire.sendOutcome(ok, st)` maps
+  `st == 0x80` → `ACCEPTED` (boxed SENT), `st < 0` (absent `-1` /
+  unparseable `-2`) → `UNCONFIRMED` (boxed FAILED, never SENT), `!ok`/other →
+  `FAILED` (`MmsWire.kt:160-166`; `MmsLive.kt:201-210` at basis `880db293`).
+  At `eb130c60` the baseline was weaker: `ok && (st == 0x80 || st < 0)` counted
+  absent/unparseable status as good and boxed the row SENT
+  (`MmsLive.kt:189-190`).
 - Download auto-retry is a separate policy for pending notifications:
   7-day window, minimum 5-minute monotonic interval, run at app start /
   history load (`MmsRetryPolicy.kt:7` KDoc; `MmsLive.kt:144`); a manual (tap)
@@ -209,7 +219,7 @@ only, no RID to surface). Nothing is sent on any abort.
 
 | Leg | Command (in booking) | Pass rule | Guard cost | Minutes |
 |---|---|---|---|---|
-| 1 send image — EXISTING | `send-pictures-s25.sh 1pic <LAB10> 450packet` | exit 0; `GUARD_RESULT … verdict=sent`; attached-picture node ≥1 before Send tap; `category=sent` in logcat; recipient webhook copy count == 1 | probe 1 + reserve 1 + result 1 + verify 1 per attempt (exit 3 pre-Send only on: binary unresolvable, probe rc≠0, reserve rc≠0,
+| 1 send image — EXISTING | `bash send-pictures-s25.sh 1pic <LAB10> 450packet` | exit 0; `GUARD_RESULT … verdict=sent`; attached-picture node ≥1 before Send tap; `category=sent` in logcat; recipient webhook copy count == 1 | probe 1 + reserve 1 + result 1 + verify 1 per attempt (exit 3 pre-Send only on: binary unresolvable, probe rc≠0, reserve rc≠0,
 RID/text-file parse fail — refused-cleanup before exit 3 when an ID exists;
 post-reserve aborts exit 5 after surfaced refused) | ~2–3 |
 | 2 receive image — GAP | new `receive-image-s25.sh` (design: intent-open carrier thread, poll bubble + `content://mms` row count) | bubble present **and** exactly 1 inbound image row; timeout ⇒ UNKNOWN, never claim received | probe 1 only (receive sends nothing, no reserve — unless the extension reuses reserve for bookkeeping) | ~1–2 |
@@ -222,14 +232,14 @@ derived — the hardcoded-`SUB=3` caveat in the pre-patch record is resolved;
 picker swipe-retry and attach-desc fallback included and unit-verified
 lead-side; full-flow picker shapes remain fail-closed).
 
-## 5. Related open fixes at writing
+## 5. Related fixes — landed, recheck done
 
-#899 (honest unreadable send status — the §1 `MmsLive.kt:189` SENT-boxing — and
-per-part send reports), #900 (bounded shrink read + temp cleanup on both paths —
-the §1 unbounded `readBytes()`), #903 (bounded single-pass wire trim — the §1
-wire-trim bullet). Scopes per PR titles boarded by cellular 2026-12-22 16:25Z;
-checker AGREE #899/#900 (issues-b, 16:52Z), #903 (18:00Z, delta AGREE 18:12Z);
-review CLEAR-code conditionals stacked #899→#900→#903 (18:48Z) — in review, not
-merged at writing. When they merge, recheck against the new heads: §1 Retry
-honesty + uncertain handling, the unbounded-read and size statements, the
-wire-trim bullet, and the group/per-recipient report-handling statement.
+#899 (honest unreadable send status — the former §1 `MmsLive.kt:189` SENT-boxing —
+and per-part send reports), #900 (bounded shrink read + temp cleanup on both
+paths — the former unbounded `readBytes()`), #903 (bounded single-pass wire trim
+with parity guard — the §1 wire-trim bullet). All three merged 2026-12-22
+(landed 20:12–20:20Z per merge lane). This section and the three statements above
+were rechecked against main `880db293` in the follow-up revision; no other §1
+statement changed under these fixes. Note the scope boundary: #899's per-part
+reports concern SMS sender part outcomes, not MMS group delivery reports — the
+§1 Group statement (no per-recipient report handling found) is unchanged.

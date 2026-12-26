@@ -2,6 +2,7 @@ package org.evensteven.phone.service.moonshine
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -91,11 +92,35 @@ class KeepUpDetectorTest {
         assertFalse(detector.shouldClear())
     }
 
+    // ------------------------------------------------------------------
+    // RTF report (the snapshot half of 6.2; detection stays window-only)
+    // ------------------------------------------------------------------
+
     @Test
-    fun antiFlapAfterTwoDetections() {
-        assertFalse(detector.noteDetection())
-        clock.advance(5_000)
-        assertTrue("second detection inside 10 s locks", detector.noteDetection())
-        assertTrue(detector.isAntiFlapLocked())
+    fun rtfSnapshotIsNullBeforeAnyPass() {
+        assertNull(detector.rtfSnapshot())
+    }
+
+    @Test
+    fun rtfSnapshotReportsWholeCallDistribution() {
+        // 10 passes at RTF 0.5 and 10 at RTF 1.5: aggregate wall/audio = 1.0.
+        repeat(10) { pass(wallSec = 0.04) }
+        repeat(10) { pass(wallSec = 0.12) }
+        val snapshot = detector.rtfSnapshot()!!
+        assertEquals(20L, snapshot.passes)
+        assertEquals(1.6, snapshot.audioSec, 1e-9)
+        assertEquals(1.6, snapshot.wallSec, 1e-9)
+        assertEquals(1.0, snapshot.rtf, 1e-9)
+        assertEquals(1.5, snapshot.max, 1e-9)
+        assertEquals(0.5, snapshot.p50, 1e-9)
+        assertEquals(1.5, snapshot.p95, 1e-9)
+    }
+
+    @Test
+    fun rtfSnapshotSurvivesTheDetectionWindowReset() {
+        repeat(10) { pass(wallSec = 0.12) }
+        detector.noteDetection() // clears the 2 s detection window, not the report
+        assertEquals(0.0, detector.windowRtf(), 1e-9)
+        assertEquals(10L, detector.rtfSnapshot()!!.passes)
     }
 }

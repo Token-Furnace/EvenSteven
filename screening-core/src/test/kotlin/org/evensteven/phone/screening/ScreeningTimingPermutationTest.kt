@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class ScreeningTimingPermutationTest {
 
-    private val enabled = ScreeningConfig(enabled = true, rejectUnknown = true)
+    private val enabled = ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT))
 
     private fun call() = IncomingCall("+12045550199", CallerPresentation.ALLOWED, CallerIdentity.Unsaved)
 
@@ -73,7 +73,7 @@ class ScreeningTimingPermutationTest {
                 !midAuthorized -> ScreeningOutcome.NoResponse
                 afterStale -> ScreeningOutcome.Allow
                 afterNow >= 100 -> ScreeningOutcome.Allow
-                else -> ScreeningOutcome.SilentReject(RejectReason.UNKNOWN)
+                else -> ScreeningOutcome.Reject(RejectReason.UNKNOWN)
             }
             val label = "#$n startHeld=$startHeld startPerm=$startPerm startStale=$startStale " +
                 "mid=$mid afterStale=$afterStale timing=$timing"
@@ -122,7 +122,7 @@ class ScreeningTimingPermutationTest {
         val sent = mutableListOf<ScreeningOutcome>()
         val d = ResponseDispatcher()
         val token = d.beginCall("call-1")!!
-        assertTrue(d.dispatch(token, ScreeningOutcome.SilentReject(RejectReason.UNKNOWN)) { sent += it })
+        assertTrue(d.dispatch(token, ScreeningOutcome.Reject(RejectReason.UNKNOWN)) { sent += it })
         assertFalse("second reply must be refused", d.dispatch(token, ScreeningOutcome.Allow) { sent += it })
         assertEquals(1, sent.size)
     }

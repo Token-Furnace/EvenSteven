@@ -1,23 +1,18 @@
 package org.evensteven.phone.ui
 
 import org.evensteven.phone.R
-import org.evensteven.phone.ui.components.strictRouteErrorDisplay
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * Issue #27 display slice: the strict-route error dialog's title/message model
- * ([strictRouteErrorDisplay]) and the message resources it can display.
- *
- * The RouteError -> string mapping itself lives in
- * UnifiedCallCoordinator.formatRouteError (bound to an Android Context, so not
- * JVM-testable here); this test pins the dialog contract (title + dismiss
- * action + exact message) for the unavailable-line text and proves every
- * RouteError variant has a well-formed English message resource.
+ * #750 Part A: the modal strict-route error dialog and its title string were
+ * removed. The coordinator's RouteError messages still exist for inline /
+ * in-call notices, so every RouteError variant keeps a well-formed English
+ * message resource; the new dialpad inline strings are pinned here too.
  */
 class StrictRouteErrorDisplayTest {
 
@@ -44,50 +39,46 @@ class StrictRouteErrorDisplayTest {
             .toList()
 
     @Test
-    fun unavailableLineMessage_usesStrictRoutingTitle_exactMessage_andCloseAction() {
-        val handle = "sim_sub_1"
-        val template = englishStrings().getValue("route_err_sim_unavailable")
-        val message = String.format(template, handle)
+    fun strictRoutingDialogTitleResource_isGone() {
+        val strings = englishStrings()
+        assertFalse("route_error_title must be removed", strings.containsKey("route_error_title"))
+        assertFalse(
+            "the old popup title must not exist anywhere in base strings",
+            strings.values.any { it.contains("Call blocked (Strict routing)") }
+        )
+    }
 
-        val display = strictRouteErrorDisplay(message)
-
-        assertEquals(R.string.route_error_title, display.titleRes)
-        assertEquals(R.string.close, display.confirmRes)
-        // The dialog must show the coordinator's message verbatim (no truncation/rewording).
-        assertEquals(message, display.message)
-        assertTrue("message must name the vanished line: $message", message.contains(handle))
+    @Test
+    fun inlineDialpadReasonStrings_nameTheLineWithOnePlaceholder() {
+        val strings = englishStrings()
+        val expected = listOf(
+            "dialpad_line_offline",
+            "dialpad_sim_no_service",
+            "dialpad_sim_airplane",
+            "dialpad_sim_absent",
+            "dialpad_call_failed_offline"
+        )
+        for (key in expected) {
+            val value = strings[key]
+            assertTrue("missing string resource $key", value != null && value.isNotBlank())
+            assertEquals("placeholder positions in $key", listOf(1), placeholders(value!!).map { it.first })
+        }
         assertTrue(
-            "message must state no silent line switching: $message",
-            message.contains("instead of switching")
+            "offline reason uses the 'is offline' shape",
+            strings.getValue("dialpad_line_offline").contains("is offline")
+        )
+        assertTrue(
+            "race failure names the line going offline",
+            strings.getValue("dialpad_call_failed_offline").contains("went offline")
         )
     }
 
     @Test
-    fun bluetoothRefusalDisplay_usesNeutralTitle_andBtStringsExist() {
-        // #856: Bluetooth refusals carry their own neutral title, never the
-        // strict-routing "Call blocked" title; the default stays strict.
-        val display = strictRouteErrorDisplay("msg", R.string.route_error_title_bluetooth)
-        assertEquals(R.string.route_error_title_bluetooth, display.titleRes)
-        assertEquals(R.string.route_error_title, strictRouteErrorDisplay("msg").titleRes)
-
-        val strings = englishStrings()
-        val title = strings.getValue("route_error_title_bluetooth")
-        assertTrue(!title.isNullOrBlank())
-        assertNotEquals(title, strings.getValue("route_error_title"))
-        val notConnected = strings.getValue("route_err_bluetooth_not_connected")
-        assertEquals(
-            listOf(1),
-            placeholders(notConnected!!).map { it.first }
-        )
-    }
-
-    @Test
-    fun unavailableLineTitle_isPresentAndDistinctFromMessage() {
-        val strings = englishStrings()
-        val title = strings.getValue("route_error_title")
-        val message = strings.getValue("route_err_sim_unavailable")
-        assertTrue(title.isNotBlank())
-        assertNotEquals(title, message)
+    fun bluetoothRefusalString_hasOnePlaceholder() {
+        // #856: the not-connected message carries the raw reason. The unused
+        // title string went with the dialog.
+        val notConnected = englishStrings().getValue("route_err_bluetooth_not_connected")
+        assertEquals(listOf(1), placeholders(notConnected).map { it.first })
     }
 
     @Test

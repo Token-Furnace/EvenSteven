@@ -17,6 +17,10 @@ app/libs/*.aar
 app/libs/*.jar
 # Staged by scripts/build-baresip.sh; never commit native payloads to base.
 engine-baresip/src/main/jniLibs/
+# #834: the live caption engine, filled by scripts/build-sherpa-qnn.sh. It holds
+# Qualcomm's proprietary libraries: never commit them.
+app/npu-captions/
+libQnn*.so
 .DS_Store
 Thumbs.db
 
@@ -25,3 +29,7 @@ __pycache__/
 
 # #845 lab harness artifacts (downlink recordings pulled to the repo root)
 downlink.wav
+
+# Generated from docs/remote-api/partials/ by scripts/build_ui_catalog.py
+docs/remote-api/ui-catalog.json
+docs/remote-api/ui-catalog.md

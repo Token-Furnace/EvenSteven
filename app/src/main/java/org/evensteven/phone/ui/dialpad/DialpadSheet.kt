@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.dialpad
 
+import org.evensteven.phone.ui.CappedFontScale
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.view.HapticFeedbackConstants
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -66,7 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.R
 import org.evensteven.phone.lab.LabAudioPolicy
 import org.evensteven.phone.lab.LabAudioRegistry
@@ -77,6 +79,7 @@ import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.LineTransportKind
 import org.evensteven.phone.model.ListTapBehavior
+import org.evensteven.phone.model.SimServiceState
 import org.evensteven.phone.routing.EmergencyNumberDetector
 import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.ui.isolateLtr
@@ -106,12 +109,16 @@ fun DialpadSheet(
     lines: AvailableLinesSnapshot,
     selectedLineId: CallLineId?,
     forceEmergencyViaSim: Boolean,
+    emergencyNoSimLine: CallLineId? = null,
     listTapBehavior: ListTapBehavior = ListTapBehavior.SMART_REMEMBER,
     callButtonMode: DialpadCallButtonMode = DialpadCallButtonMode.SELECTED_LINE,
     skin: DialpadSkin = DialpadSkin.MATERIAL_PILLS,
     emergencyDetector: EmergencyNumberDetector,
     contacts: List<DeviceContact>,
     onSelectLine: (CallLineId) -> Unit,
+    dialpadCallFailure: String? = null,
+    refusedLineId: CallLineId? = null,
+    onClearCallFailure: () -> Unit = {},
     onCall: (number: String, lineId: CallLineId?, displayName: String, withVideo: Boolean) -> Unit,
     onAskLine: (
         number: String,
@@ -157,6 +164,11 @@ fun DialpadSheet(
         onDispose { runCatching { toneGen?.release() } }
     }
 
+    // #750: a dial-time refusal is inline only; typing or picking a line clears it.
+    LaunchedEffect(number) {
+        if (dialpadCallFailure != null) onClearCallFailure()
+    }
+
     // --- Pure derived state (DialpadDecision.kt / DialpadState.kt) ---
     val resolved = resolveDialpadLines(lines, selectedLineId)
     val isEmergencyNumber = dialpadIsEmergency(number, emergencyDetector)
@@ -179,6 +191,64 @@ fun DialpadSheet(
         enabledSips = lines.enabledSips,
         isSipLikeInput = isSipLikeInput,
         isEmergencyForced = isEmergencyForced
+    )
+    // #750 live line availability -> grey/disabled buttons + one inline reason.
+    val selectedAvailability = selectedLineAvailability(selectedLineId, lines)
+    val singleButtonState = dialpadSingleButtonState(
+        rawNumber = number,
+        resolved = resolved,
+        callButtonMode = callButtonMode,
+        isSipLikeInput = isSipLikeInput,
+        isEmergencyNumber = isEmergencyNumber,
+        forceEmergencyViaSim = forceEmergencyViaSim,
+        listTapBehavior = listTapBehavior,
+        sessionPickedLine = sessionPickedLine
+    )
+    // The selected line a dual button dials directly; null while it would ask.
+    val dialsSelected = listTapBehavior != ListTapBehavior.ALWAYS_ASK || sessionPickedLine
+    val directSim = resolved.selectedSim.takeIf { dialsSelected }
+    val directSip = resolved.selectedSip.takeIf { dialsSelected }
+    val reasonAvailability = dialpadReasonFor(
+        callButtonMode = callButtonMode,
+        selectedLineId = selectedLineId,
+        selectedAvailability = selectedAvailability.takeUnless {
+            singleButtonState.askOnDial || singleButtonState.sipNeedsLine
+        },
+        dualAvailability = dialpadDualAvailability(lines, directSim, directSip),
+        isSipLikeInput = isSipLikeInput,
+        isEmergencyNumber = isEmergencyNumber
+    )
+    val reasonFallbackLabel = stringResource(R.string.select_line)
+    val reasonText = when {
+        dialpadCallFailure != null -> dialpadCallFailure
+        reasonAvailability == null -> null
+        else -> {
+            val rawLabel = reasonAvailability.label.ifBlank {
+                when (reasonAvailability.cause) {
+                    LineUnavailableCause.SIM_NO_SERVICE,
+                    LineUnavailableCause.SIM_AIRPLANE_MODE,
+                    LineUnavailableCause.SIM_ABSENT -> stringResource(R.string.sim_badge)
+                    else -> stringResource(R.string.sip_badge)
+                }
+            }
+            val template = when (reasonAvailability.cause) {
+                LineUnavailableCause.SIP_NOT_REGISTERED -> R.string.dialpad_line_offline
+                LineUnavailableCause.SIM_NO_SERVICE -> R.string.dialpad_sim_no_service
+                LineUnavailableCause.SIM_AIRPLANE_MODE -> R.string.dialpad_sim_airplane
+                LineUnavailableCause.SIM_ABSENT -> R.string.dialpad_sim_absent
+                null -> R.string.dialpad_line_offline
+            }
+            stringResource(template, isolateLtr(rawLabel.ifBlank { reasonFallbackLabel }))
+        }
+    }
+    val availabilityUsable = dialpadSingleCallEnabled(
+        rawNumber = number,
+        actionKind = singleButtonState.actionKind,
+        selected = selectedAvailability,
+        selectedLineId = selectedLineId,
+        refused = dialpadCallFailure != null,
+        refusedLineId = refusedLineId,
+        isEmergencyNumber = isEmergencyNumber
     )
     // Fast T9 / digits suggestion using pre-indexed fields (zero allocations per contact).
     // Only numeric queries participate; SIP addresses/names are not T9 input.
@@ -232,6 +302,9 @@ fun DialpadSheet(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
+                // #965: in landscape (or at large font) the sheet is shorter than the
+                // keypad; scroll so every key and Call stay reachable.
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -239,7 +312,7 @@ fun DialpadSheet(
             // bg-tests (#489 A): the sheet lives in its own window; register
             // its host on top of MainActivity's so seen/act can reach dialpad
             // nodes while backgrounded. Unregisters on sheet dispose.
-            RegisterRemoteControlHost(
+            RegisterLabHost(
                 activityName = "org.evensteven.phone.ui.MainActivity",
                 activeTab = { "dialer" },
                 openDialogs = { listOf("dialpad_sheet") },
@@ -266,6 +339,7 @@ fun DialpadSheet(
                     },
                     onSelectLine = { pickedLineId ->
                         sessionPickedLine = true
+                        onClearCallFailure()
                         onSelectLine(pickedLineId)
                         showLineMenu = false
                         lineMenuSipOnly = false
@@ -273,21 +347,22 @@ fun DialpadSheet(
                 )
             }
 
-            if (showDialpadEmergencyOverride(isEmergencyNumber, forceEmergencyViaSim, resolved.selectedSip)) {
-                Spacer(Modifier.height(8.dp))
-                DialpadEmergencyOverrideBanner()
-            }
-
-            val singleButtonState = dialpadSingleButtonState(
-                rawNumber = number,
-                resolved = resolved,
-                callButtonMode = callButtonMode,
-                isSipLikeInput = isSipLikeInput,
-                isEmergencyNumber = isEmergencyNumber,
-                forceEmergencyViaSim = forceEmergencyViaSim,
-                listTapBehavior = listTapBehavior,
-                sessionPickedLine = sessionPickedLine
-            )
+        val hasUsableCellular = lines.sims.isNotEmpty() &&
+            lines.sims.any { it.serviceState == SimServiceState.IN_SERVICE || it.serviceState == SimServiceState.UNKNOWN }
+        // noSimLineIsSip: whether the "no SIM" emergency routing uses a SIP account.
+        // Derived from available enabled SIP accounts when there are no usable cellular lines.
+        val noSimLineIsSip = emergencyNoSimLine is CallLineId.Sip
+        val emergencyUsesPickedInternetLine = emergencyWillUsePickedInternetLine(
+            isEmergency = isEmergencyNumber,
+            hasUsableCellular = hasUsableCellular,
+            noSimLineIsSip = noSimLineIsSip
+        )
+        if (showDialpadEmergencyOverride(isEmergencyNumber, forceEmergencyViaSim, resolved.selectedSip) &&
+            !emergencyUsesPickedInternetLine
+        ) {
+            Spacer(Modifier.height(8.dp))
+            DialpadEmergencyOverrideBanner()
+        }
 
             if (singleButtonState.sipNeedsLine) {
                 Spacer(Modifier.height(8.dp))
@@ -318,158 +393,160 @@ fun DialpadSheet(
 
             // Number display & 3x4 T9 Keypad forced LTR so phone digits and 1-2-3 never reverse in RTL locales
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(60.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Balancing spacer keeps dialed digits centered
-                    if (number.isNotEmpty()) {
-                        Spacer(Modifier.width(44.dp))
-                    }
-                    if (keyboardMode) {
-                        BasicTextField(
-                            value = number,
-                            onValueChange = { number = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.displaySmall.copy(
-                                fontSize = if (number.length > 12) 22.sp else 28.sp,
-                                fontWeight = FontWeight.Normal,
-                                textDirection = TextDirection.Ltr,
-                                textAlign = TextAlign.Center,
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Email,
-                                imeAction = ImeAction.Go,
-                                autoCorrectEnabled = false,
-                                capitalization = KeyboardCapitalization.None
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onGo = { execute(decideKeyboardGoCall(currentActionInput())) }
-                            ),
-                            decorationBox = { innerTextField ->
-                                Box(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (number.isEmpty()) {
-                                        Text(
-                                            text = stringResource(R.string.enter_number_or_sip),
-                                            style = MaterialTheme.typography.displaySmall.copy(
-                                                fontSize = 20.sp,
-                                                fontWeight = FontWeight.Normal,
-                                                // Localized hint text itself: follow its own
-                                                // first-strong direction, unlike the digits (#9).
-                                                textDirection = TextDirection.Content
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                CappedFontScale {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(60.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Balancing spacer keeps dialed digits centered
+                        if (number.isNotEmpty()) {
+                            Spacer(Modifier.width(44.dp))
+                        }
+                        if (keyboardMode) {
+                            BasicTextField(
+                                value = number,
+                                onValueChange = { number = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.displaySmall.copy(
+                                    fontSize = if (number.length > 12) 22.sp else 28.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    textDirection = TextDirection.Ltr,
+                                    textAlign = TextAlign.Center,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Email,
+                                    imeAction = ImeAction.Go,
+                                    autoCorrectEnabled = false,
+                                    capitalization = KeyboardCapitalization.None
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onGo = { execute(decideKeyboardGoCall(currentActionInput())) }
+                                ),
+                                decorationBox = { innerTextField ->
                                     Box(
                                         modifier = Modifier.fillMaxWidth(),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        innerTextField()
+                                        if (number.isEmpty()) {
+                                            Text(
+                                                text = stringResource(R.string.enter_number_or_sip),
+                                                style = MaterialTheme.typography.displaySmall.copy(
+                                                    fontSize = 20.sp,
+                                                    fontWeight = FontWeight.Normal,
+                                                    // Localized hint text itself: follow its own
+                                                    // first-strong direction, unlike the digits (#9).
+                                                    textDirection = TextDirection.Content
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            innerTextField()
+                                        }
                                     }
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .focusRequester(focusRequester)
-                                .testTag(TAG_DIALPAD_NUMBER_FIELD)
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .horizontalScroll(numberScrollState),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = number.ifEmpty { stringResource(R.string.enter_number_or_sip) },
-                                style = MaterialTheme.typography.displaySmall.copy(
-                                    fontSize = when {
-                                        number.isEmpty() -> 20.sp
-                                        number.length > 16 -> 24.sp
-                                        number.length > 12 -> 28.sp
-                                        else -> 32.sp
-                                    },
-                                    fontWeight = FontWeight.Normal,
-                                    // Typed digits stay LTR-pinned; the empty
-                                    // localized hint follows its own direction.
-                                    textDirection = if (number.isEmpty()) {
-                                        TextDirection.Content
-                                    } else {
-                                        TextDirection.Ltr
-                                    }
-                                ),
-                                color = if (number.isEmpty()) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
                                 },
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                softWrap = false,
-                                // T9 display is a Text, not the editable field:
-                                // catalog id dialpad_number_display (#505 defect 3).
-                                modifier = Modifier.testTag(TAG_DIALPAD_NUMBER_DISPLAY)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(focusRequester)
+                                    .testTag(TAG_DIALPAD_NUMBER_FIELD)
                             )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .horizontalScroll(numberScrollState),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = number.ifEmpty { stringResource(R.string.enter_number_or_sip) },
+                                    style = MaterialTheme.typography.displaySmall.copy(
+                                        fontSize = when {
+                                            number.isEmpty() -> 20.sp
+                                            number.length > 16 -> 24.sp
+                                            number.length > 12 -> 28.sp
+                                            else -> 32.sp
+                                        },
+                                        fontWeight = FontWeight.Normal,
+                                        // Typed digits stay LTR-pinned; the empty
+                                        // localized hint follows its own direction.
+                                        textDirection = if (number.isEmpty()) {
+                                            TextDirection.Content
+                                        } else {
+                                            TextDirection.Ltr
+                                        }
+                                    ),
+                                    color = if (number.isEmpty()) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    // T9 display is a Text, not the editable field:
+                                    // catalog id dialpad_number_display (#505 defect 3).
+                                    modifier = Modifier.testTag(TAG_DIALPAD_NUMBER_DISPLAY)
+                                )
+                            }
                         }
-                    }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .clickable { keyboardMode = DialpadInput.toggleKeyboardMode(keyboardMode) }
-                            .testTag("dialpad_keyboard_mode_toggle")
-                            // After clickable: merges the Icon's contentDescription
-                            // into this clickable node instead of leaving it unlabeled (#8).
-                            .semantics(mergeDescendants = true) {}
-                    ) {
-                        Icon(
-                            imageVector = if (keyboardMode) Icons.Rounded.Dialpad else Icons.Rounded.Keyboard,
-                            contentDescription = stringResource(
-                                if (keyboardMode) R.string.dialpad_keypad_open
-                                else R.string.dialpad_keyboard_open
-                            ),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    if (number.isNotEmpty()) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
-                                .combinedClickable(
-                                    onClick = {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        number = DialpadInput.backspace(number)
-                                    },
-                                    onLongClick = {
-                                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                        number = ""
-                                    }
-                                )
-                                .testTag("dialpad_backspace")
-                                // Same merge fix as the toggle above (#8): the
-                                // backspace Icon CD must label this clickable node.
+                                .clickable { keyboardMode = DialpadInput.toggleKeyboardMode(keyboardMode) }
+                                .testTag("dialpad_keyboard_mode_toggle")
+                                // After clickable: merges the Icon's contentDescription
+                                // into this clickable node instead of leaving it unlabeled (#8).
                                 .semantics(mergeDescendants = true) {}
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Rounded.Backspace,
-                                contentDescription = stringResource(R.string.backspace),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                imageVector = if (keyboardMode) Icons.Rounded.Dialpad else Icons.Rounded.Keyboard,
+                                contentDescription = stringResource(
+                                    if (keyboardMode) R.string.dialpad_keypad_open
+                                    else R.string.dialpad_keyboard_open
+                                ),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp)
                             )
+                        }
+                        if (number.isNotEmpty()) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .combinedClickable(
+                                        onClick = {
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                            number = DialpadInput.backspace(number)
+                                        },
+                                        onLongClick = {
+                                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                            number = ""
+                                        }
+                                    )
+                                    .testTag("dialpad_backspace")
+                                    // Same merge fix as the toggle above (#8): the
+                                    // backspace Icon CD must label this clickable node.
+                                    .semantics(mergeDescendants = true) {}
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.Backspace,
+                                    contentDescription = stringResource(R.string.backspace),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -514,15 +591,24 @@ fun DialpadSheet(
 
             Spacer(Modifier.height(18.dp))
 
+            if (reasonText != null) {
+                DialpadReasonLine(reason = reasonText)
+                Spacer(Modifier.height(10.dp))
+            }
+
             if (callButtonMode == DialpadCallButtonMode.SIM_AND_SIP) {
+                val dualButtonState = dialpadDualCallButtonState(
+                    rawNumber = number,
+                    lines = lines,
+                    isSipLikeInput = isSipLikeInput,
+                    isEmergencyNumber = isEmergencyNumber,
+                    selectedSim = directSim,
+                    selectedSip = directSip,
+                    refused = dialpadCallFailure != null,
+                    refusedLineId = refusedLineId
+                )
                 DialpadDualCallButtons(
-                    state = dialpadDualCallButtonState(
-                        rawNumber = number,
-                        lines = lines,
-                        isSipLikeInput = isSipLikeInput,
-                        isEmergencyNumber = isEmergencyNumber,
-                        forceEmergencyViaSim = forceEmergencyViaSim
-                    ),
+                    state = dualButtonState,
                     simButtonLabel = dialpadSimButtonLabel(
                         lines = lines,
                         selectedSim = resolved.selectedSim,
@@ -537,7 +623,7 @@ fun DialpadSheet(
                 // An explicitly selected SIP account gets dedicated Audio and Video call buttons
                 DialpadSipAudioVideoButtons(
                     skin = skin,
-                    enabled = number.isNotBlank(),
+                    enabled = availabilityUsable,
                     onAudioClick = { execute(decideSelectedSipCall(currentActionInput(), withVideo = false)) },
                     onVideoClick = { execute(decideSelectedSipCall(currentActionInput(), withVideo = true)) }
                 )
@@ -545,7 +631,7 @@ fun DialpadSheet(
                 // Clean floating circular Call button (OxygenOS / Classic look)
                 DialpadSingleCircularCallButton(
                     buttonState = singleButtonState,
-                    enabled = number.isNotBlank(),
+                    enabled = availabilityUsable,
                     onClick = { execute(decideSingleCall(currentActionInput())) }
                 )
             } else {
@@ -554,7 +640,7 @@ fun DialpadSheet(
                     currentLineLabel = currentLineLabel,
                     selectedSimPresent = resolved.selectedSim != null,
                     selectedSipPresent = resolved.selectedSip != null,
-                    enabled = number.isNotBlank(),
+                    enabled = availabilityUsable,
                     onClick = { execute(decideSingleCall(currentActionInput())) }
                 )
             }

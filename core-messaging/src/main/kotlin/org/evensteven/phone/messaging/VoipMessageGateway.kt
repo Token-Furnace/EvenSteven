@@ -7,7 +7,15 @@ import org.evensteven.phone.model.VoipMessageTransport
  */
 sealed class VoipMessageSendResult {
     data class Dispatched(val externalMessageId: String, val threadKey: String = "") : VoipMessageSendResult()
-    data class Failed(val reason: String) : VoipMessageSendResult()
+    /**
+     * [mayHaveLeft]: no proof that nothing was sent, so the text must not be offered for a resend.
+     * [storedInThread]: the thread has a row with the text and this outcome.
+     */
+    data class Failed(
+        val reason: String,
+        val mayHaveLeft: Boolean = false,
+        val storedInThread: Boolean = false,
+    ) : VoipMessageSendResult()
 }
 
 /**

@@ -11,6 +11,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipLineDescriptor
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.UnifiedCallState
+import org.evensteven.phone.model.protection
 
 /**
  * Pure composition of cellular + SIP calls into a unified call state.
@@ -26,16 +27,52 @@ object UnifiedCallComposer {
      * An incoming SIP call outranks a non-incoming cellular primary; otherwise
      * cellular wins, EXCEPT (#449) when exactly one leg is held: the ACTIVE leg
      * must be primary so the next Swap targets the other leg. Equal hold states
-     * keep the pre-#449 order.
+     * keep the pre-#449 order. A call that rings quietly is never primary over
+     * a call that does not.
+     *
+     * #827: a ringing SIM call beside an active SIP call does not take the
+     * screen: SIP stays primary and the SIM call is the secondary, shown as
+     * the call-waiting card over the live call. Answering it from there parks
+     * SIP (coordinator answer dispatch); rejecting it, or the caller giving
+     * up, leaves the SIP screen untouched. A SIP call that is not yet active
+     * (dialing/connecting) or already held keeps today's composition.
      */
     fun compose(
         cellPrimary: UnifiedCallInfo?,
         cellSecondary: SecondaryCallInfo?,
-        sipCall: UnifiedCallInfo?
+        sipCall: UnifiedCallInfo?,
+        // #1050: callId of the ringing leg the user flipped to front via
+        // Swap; honored only by the both-ringing rule below.
+        ringingFrontCallId: String? = null
     ): UnifiedCallState = when {
         cellPrimary != null && sipCall != null -> {
             when {
+                cellPrimary.ringsQuietly && !sipCall.ringsQuietly ->
+                    UnifiedCallState(primaryCall = sipCall, secondaryCall = cellularAsSecondary(cellPrimary))
+                sipCall.ringsQuietly && !cellPrimary.ringsQuietly ->
+                    UnifiedCallState(primaryCall = cellPrimary, secondaryCall = sipAsSecondary(sipCall))
                 sipCall.phase == CallPhase.INCOMING && cellPrimary.phase != CallPhase.INCOMING ->
+                    UnifiedCallState(primaryCall = sipCall, secondaryCall = cellularAsSecondary(cellPrimary))
+                // #1050: both legs ringing and the user flipped the front
+                // call with Swap — the picked leg is primary so
+                // Answer/Decline act on it. Self-healing: honored only
+                // while both legs still ring and the id matches a live
+                // leg, so stale ids expire on their own.
+                ringingFrontCallId != null &&
+                    (cellPrimary.phase == CallPhase.INCOMING || cellPrimary.phase == CallPhase.RINGING) &&
+                    (sipCall.phase == CallPhase.INCOMING || sipCall.phase == CallPhase.RINGING) &&
+                    (ringingFrontCallId == sipCall.callId || ringingFrontCallId == cellPrimary.callId) ->
+                    if (ringingFrontCallId == sipCall.callId) {
+                        UnifiedCallState(primaryCall = sipCall, secondaryCall = cellularAsSecondary(cellPrimary))
+                    } else {
+                        UnifiedCallState(primaryCall = cellPrimary, secondaryCall = sipAsSecondary(sipCall))
+                    }
+                // #827: SIM call waiting beside a live SIP call. The SIP call
+                // keeps the screen (and its audio); the ringing SIM call is
+                // secondary. A held SIP call does not count as live here: the
+                // #449 rule below keeps the ringing SIM call primary then.
+                (cellPrimary.phase == CallPhase.INCOMING || cellPrimary.phase == CallPhase.RINGING) &&
+                    sipCall.phase == CallPhase.ACTIVE ->
                     UnifiedCallState(primaryCall = sipCall, secondaryCall = cellularAsSecondary(cellPrimary))
                 // #449: after a cellular<->SIP swap the held cellular leg stayed
                 // primary, so a second Swap re-ran the same plan and left both
@@ -92,4 +129,16 @@ object UnifiedCallComposer {
             )
         }
     )
+}
+
+/** After a merge both SIP legs share one screen, so it must know the other leg's protection (#50). */
+internal fun UnifiedCallState.withMergedLegProtection(otherSipLeg: UnifiedCallInfo?): UnifiedCallState {
+    val primary = primaryCall ?: return this
+    if (otherSipLeg == null) {
+        // No live other leg: an earlier composition's stamp must not outlive its leg (#50).
+        if (primary.mergedLegProtection == null) return this
+        return copy(primaryCall = primary.copy(mergedLegProtection = null))
+    }
+    if (primary.transportType != CallTransportType.SIP || !primary.isConference) return this
+    return copy(primaryCall = primary.copy(mergedLegProtection = otherSipLeg.protection))
 }

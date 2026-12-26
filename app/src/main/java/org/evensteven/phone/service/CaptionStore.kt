@@ -5,8 +5,8 @@ import org.evensteven.phone.model.*
 import org.evensteven.phone.sip.CaptionKey
 import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.PcmTapDirection
-import org.evensteven.remotecontrol.EvenStevenEvent
-import org.evensteven.remotecontrol.EvenStevenEventSanitizer
+import org.evensteven.events.EvenStevenEvent
+import org.evensteven.events.EvenStevenEventSanitizer
 
 /**
  * Coordinator-owned caption state machine: engine events -> UI storage model.
@@ -45,6 +45,11 @@ class CaptionStore(
 ) : CaptionSink {
 
     private val lock = Any()
+
+    /** Orders [onUpdate] calls. Never taken while holding [lock]. */
+    private val publishLock = Any()
+    private var lastPublishedVersion = 0L
+    private var nextVersion = 0L
 
     /**
      * tMs origin (K5): the pipeline is created at RINGING for prepare(), but
@@ -234,18 +239,26 @@ class CaptionStore(
     }
 
     /** Gap with an explicit lost-audio span in ms (seam gaps know their span). */
-    fun onGap(key: CaptionKey, category: String, spanMs: Long) = mutate {
+    override fun onGap(key: CaptionKey, category: String, spanMs: Long) = addGap(key, category, spanMs, late = false)
+
+    /**
+     * A gap that is known only later, such as own words that turn out not to be
+     * saved. It keeps its true time and goes in before what came after it.
+     */
+    fun onLateGap(key: CaptionKey, category: String, spanMs: Long) = addGap(key, category, spanMs, late = true)
+
+    private fun addGap(key: CaptionKey, category: String, spanMs: Long, late: Boolean) = mutate {
         if (closed || !accepting) return@mutate null
         if (key.callGeneration != currentGeneration()) return@mutate null
         enterGenerationLocked(key.callGeneration)
 
         val dir = directionFromPcmTap(key.direction)
-        val tMs = clampTMs(key.capturedAtMs)
-        val endMs = tMs + maxOf(0L, spanMs)
-
-        // Enforce per-direction monotonicity of tMs
-        val prevTMs = lastTMs[dir] ?: 0L
-        if (tMs < prevTMs) return@mutate null // malformed: later gap with earlier tMs
+        // Per-direction monotonicity of tMs by clamping, never by dropping: a
+        // seam gap carries live time, so the gap of a decoder that is seconds
+        // behind comes later with an earlier time, and it is still lost audio.
+        val capturedTMs = clampTMs(key.capturedAtMs)
+        val tMs = if (late) capturedTMs else maxOf(capturedTMs, lastTMs[dir] ?: 0L)
+        val endMs = maxOf(tMs, capturedTMs + maxOf(0L, spanMs))
 
         val seq = nextSeq++
         val segment = CaptionSegment(
@@ -256,11 +269,11 @@ class CaptionStore(
             tMs = tMs,
             endMs = endMs,
         )
-        trimWindow(segment)
-        recordPersisted(segment)
+        trimWindow(segment, late)
+        recordPersisted(segment, late)
 
-        lastTMs[dir] = tMs
-        lastGapInfo[dir] = segment
+        lastTMs[dir] = maxOf(tMs, lastTMs[dir] ?: 0L)
+        if (!late) lastGapInfo[dir] = segment
 
         // #834: the same accepted gap is one engine-health event. keep_up /
         // engine_error are decoder stalls; seam gaps (overflow/pause/mute) are
@@ -287,18 +300,34 @@ class CaptionStore(
 
     fun setState(state: CaptionsState) = mutate {
         lastState = state
-        if (state == CaptionsState.PAUSED_CANT_KEEP_UP) {
+        if (state != CaptionsState.LIVE) {
             partials.clear()
-            // Decoder pause is an engine-health fact on the same stream.
+            // Decoder pause / no engine are engine-health facts on the same stream.
             emitCaptionLocked(
                 captionEvent(
                     kind = EvenStevenEvent.Caption.KIND_ENGINE_STALLED,
                     direction = null,
-                    reason = REASON_KEEP_UP,
+                    reason = when (state) {
+                        CaptionsState.UNAVAILABLE -> REASON_ENGINE_UNAVAILABLE
+                        else -> REASON_KEEP_UP
+                    },
                 ),
             )
         }
         snapshotLocked()
+    }
+
+    /**
+     * One side paused or resumed. Kept while captions are switched off too: the
+     * decoder is still paused when they come back on. No stream event here: the
+     * decoder's keep_up gap already is the engine_stalled event of that side.
+     */
+    override fun onKeepUpPause(direction: PcmTapDirection, paused: Boolean) = mutate {
+        if (closed) return@mutate null
+        val dir = directionFromPcmTap(direction)
+        val changed = if (paused) pausedSides.add(dir) else pausedSides.remove(dir)
+        if (paused) partials.remove(dir)
+        if (changed && accepting) snapshotLocked() else null
     }
 
     /** Drops one direction's live partial (mute privacy); finals are kept. */
@@ -313,16 +342,48 @@ class CaptionStore(
      * so no stale line survives. [close] and [setState] keep working - call
      * teardown must never depend on the switch.
      */
-    fun setAccepting(value: Boolean) {
-        synchronized(lock) {
-            accepting = value
-            if (!value) partials.clear()
-        }
+    fun setAccepting(value: Boolean) = mutate {
+        val back = value && !accepting
+        accepting = value
+        if (!value) partials.clear()
+        // A paused side may never send another event: show its notice again now.
+        if (back && !closed && pausedSides.isNotEmpty()) snapshotLocked() else null
     }
 
     fun close() = mutate {
         closed = true
         partials.clear()
+        snapshotLocked()
+    }
+
+    /**
+     * #1041: Finalize any open caption lines before a generation change,
+     * so words spoken just before hold are saved to the transcript.
+     * Must be called before [setGeneration] advances the generation,
+     * so that [onFinal]'s generation acceptance check passes (the key's
+     * callGeneration still equals the current generation at this point).
+     * After this runs, the generation may advance and any results carrying
+     * the old generation will be dropped by the stale-drop gate.
+     */
+    fun finalizeOpenPartials() = mutate {
+        for (dir in CaptionDirection.values()) {
+            partials[dir]?.let { partial ->
+                // Find the engine utterance id that maps to this partial's
+                // local monotonic id, so ensureUtteranceId resolves to the
+                // same local id and closedUtteranceIds tracking stays correct.
+                val engineUtteranceId = engineToUtteranceId.getValue(dir).entries
+                    .firstOrNull { it.value == partial.utteranceId }?.key
+                    ?: 0L
+                val key = CaptionKey(
+                    callGeneration = currentGeneration(),
+                    direction = pcmTapDirection(dir),
+                    engineUtteranceId = engineUtteranceId,
+                    revision = 0,
+                    capturedAtMs = partial.tMs,
+                )
+                onFinal(key, partial.text)
+            }
+        }
         snapshotLocked()
     }
 
@@ -346,6 +407,9 @@ class CaptionStore(
 
     private var lastState = CaptionsState.LIVE
 
+    /** Sides whose decoder is paused for overload. Guarded by [lock]. */
+    private val pausedSides = mutableSetOf<CaptionDirection>()
+
     // ---- mutators ----------------------------------------------------------
 
     /**
@@ -354,7 +418,13 @@ class CaptionStore(
      */
     private inline fun mutate(block: () -> LiveCaptions?) {
         val snapshot = synchronized(lock) { block() } ?: return
-        onUpdate(snapshot)
+        // Two decoder threads can get here in the wrong order; an older snapshot
+        // must not undo a pause notice, since no later event may correct it.
+        synchronized(publishLock) {
+            if (snapshot.version <= lastPublishedVersion) return
+            lastPublishedVersion = snapshot.version
+            onUpdate(snapshot)
+        }
     }
 
     // ---- event stream ------------------------------------------------------
@@ -404,13 +474,20 @@ class CaptionStore(
         state = lastState,
         segments = mergedGaps(segments),
         partials = partials.toMap(),
+        pausedSides = pausedSides.toSet(),
+        version = ++nextVersion,
     )
 
-    private fun trimWindow(segment: CaptionSegment) {
-        segments.add(segment)
+    private fun trimWindow(segment: CaptionSegment, late: Boolean = false) {
+        segments.addInTime(segment, late)
         if (segments.size > 100) {
             segments.removeAt(0)
         }
+    }
+
+    private fun MutableList<CaptionSegment>.addInTime(segment: CaptionSegment, late: Boolean) {
+        val at = if (late) indexOfFirst { it.tMs > segment.tMs } else -1
+        if (at < 0) add(segment) else add(at, segment)
     }
 
     /**
@@ -418,12 +495,12 @@ class CaptionStore(
      * larger; overflow keeps the earliest segments (the sanitizer's policy)
      * and is reported so the persisted metadata can set `truncated`.
      */
-    private fun recordPersisted(segment: CaptionSegment) {
+    private fun recordPersisted(segment: CaptionSegment, late: Boolean = false) {
         if (persistedSegments.size >= TranscriptSanitizer.MAX_SEGMENTS) {
             persistenceOverflowed = true
             return
         }
-        persistedSegments.add(segment)
+        persistedSegments.addInTime(segment, late)
     }
 
     // ---- mapping -----------------------------------------------------------
@@ -462,6 +539,13 @@ class CaptionStore(
         when (pcmDir) {
             PcmTapDirection.NEAR -> CaptionDirection.NEAR
             PcmTapDirection.FAR -> CaptionDirection.FAR
+        }
+
+    /** Reverse of [directionFromPcmTap]: storage direction back to the engine-facing tap direction. */
+    private fun pcmTapDirection(dir: CaptionDirection): PcmTapDirection =
+        when (dir) {
+            CaptionDirection.NEAR -> PcmTapDirection.NEAR
+            CaptionDirection.FAR -> PcmTapDirection.FAR
         }
 
     private fun clampTMs(capturedAtMs: Long): Long =
@@ -506,7 +590,10 @@ class CaptionStore(
         /** Decoder keep-up pause category (LegDecoderCore / CaptionPipeline). */
         const val REASON_KEEP_UP = "keep_up"
 
-        /** Decoder error category (Moonshine Error -> emitGap("engine_error")). */
+        /** Decoder error category (emitGap("engine_error")). */
         const val REASON_ENGINE_ERROR = "engine_error"
+
+        /** No captions engine could be started (AUTO exhausted / manual unavailable). */
+        const val REASON_ENGINE_UNAVAILABLE = "engine_unavailable"
     }
 }

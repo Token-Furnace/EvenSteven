@@ -63,6 +63,31 @@ class LinphoneRegistrationFieldsTest {
         assertEquals(account.fields(), account.copy(callerIdName = "🐰").fields())
     }
 
+    @Test fun callerIdNameRegistrationValueIsTheCappedFromName() {
+        // Issue #516: the value compared here is exactly the From display name
+        // (15-char cap, no quote/backslash), so an over-long stored name must
+        // compare equal to its capped form and never churn registration.
+        assertEquals(
+            account.copy(callerIdName = "Bugs Bunny 1234").fields(),
+            account.copy(callerIdName = "Bugs Bunny 123456789012").fields(),
+        )
+        assertEquals(
+            account.copy(callerIdName = "Bugs").fields(),
+            account.copy(callerIdName = "Bu\"gs\\").fields(),
+        )
+        // Header-breaking / non-ASCII forms normalize like their ASCII result.
+        assertEquals(
+            account.copy(callerIdName = "aB").fields(),
+            account.copy(callerIdName = "a\r\nB").fields(),
+        )
+        assertEquals(account.fields(), account.copy(callerIdName = "١٢٣").fields())
+        // The exact capped value is what the engine hands to the identity.
+        assertTrue(
+            account.copy(callerIdName = "Bugs Bunny 123456789012")
+                .linphoneRegistrationFields(null, "").contains("Bugs Bunny 1234"),
+        )
+    }
+
     @Test fun mediaRelayPolicyChangesRequireRegistration() {
         assertNotEquals(
             account.fields(),

@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.ContactsContract
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -71,15 +72,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.R
 import org.evensteven.phone.model.AvailableLinesSnapshot
+import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.ui.CallHistoryIndicator
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.RegistrationState
-import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.testTag
 import java.text.SimpleDateFormat
@@ -104,6 +106,7 @@ fun ContactCardSheet(
     detailsRecord: UnifiedCallRecord? = null,
     transcriptCallIds: Set<Long> = emptySet(),
     onViewTranscript: (UnifiedCallRecord) -> Unit = {},
+    eventsSink: EvenStevenEventSinkSeam,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -279,7 +282,7 @@ fun ContactCardSheet(
                         cm.setPrimaryClip(ClipData.newPlainText(copy.label, copy.number))
                         val copied = context.getString(R.string.contact_number_copied)
                         Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
-                        EvenStevenEvents.text(kind = "toast", text = copied)
+                        eventsSink.text(kind = "toast", text = copied)
                     }
                 )
                 ContactActionCircle(
@@ -289,7 +292,7 @@ fun ContactCardSheet(
                         onAddToFavorites()
                         val added = context.getString(R.string.add_to_favorites)
                         Toast.makeText(context, added, Toast.LENGTH_SHORT).show()
-                        EvenStevenEvents.text(kind = "toast", text = added)
+                        eventsSink.text(kind = "toast", text = added)
                     }
                 )
             }
@@ -521,6 +524,56 @@ fun ContactCardSheet(
                     }
                 }
             }
+            // #833 raw cause chain section for a failed source call (details):
+            // main reason line exactly as reported + small code line under it,
+            // then labelled raw chain fields for every received field.
+            contact.sourceCall?.takeIf { it.failureFields != null }?.let { failed ->
+                val fields = failed.failureFields
+                val transport = failed.transportType
+                Spacer(Modifier.height(18.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.cause_section_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(6.dp))
+                val (mainReason, smallReason) = CallFailureDisplay.lines(
+                    fields, transport, org.evensteven.phone.ui.callFailureWords(LocalContext.current)
+                )
+                Text(
+                    text = mainReason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+                smallReason?.let { code ->
+                    Text(
+                        text = code,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                FailureCauseRow(R.string.cause_label_telecom_code, fields?.telecomCode?.toString())
+                FailureCauseRow(R.string.cause_label_telecom_label, fields?.telecomLabel)
+                FailureCauseRow(R.string.cause_label_telecom_description, fields?.telecomDescription)
+                FailureCauseRow(R.string.cause_label_telecom_reason, fields?.telecomReason)
+                FailureCauseRow(R.string.cause_label_telephony_cause, fields?.telephonyCause?.toString())
+                FailureCauseRow(R.string.cause_label_precise_cause, fields?.preciseCause?.toString())
+                FailureCauseRow(R.string.cause_label_ims_code, fields?.imsCode?.toString())
+                FailureCauseRow(R.string.cause_label_ims_extra, fields?.imsExtra?.toString())
+                FailureCauseRow(R.string.cause_label_ims_extra_text, fields?.imsExtraText)
+                FailureCauseRow(R.string.cause_label_sip_status, fields?.sipStatus?.toString())
+                FailureCauseRow(R.string.cause_label_sip_phrase, fields?.sipPhrase)
+                FailureCauseRow(R.string.cause_label_reason_protocol, fields?.sipReasonProtocol)
+                FailureCauseRow(R.string.cause_label_reason_cause, fields?.sipReasonCause?.toString())
+                // Peer Reason header text, quoted, labelled as received where received.
+                fields?.sipReasonText?.let { text ->
+                    FailureCauseRow(R.string.cause_label_reason_text, "\"$text\"")
+                }
+            }
         }
     }
 }
@@ -559,4 +612,20 @@ private fun ContactActionCircle(
             overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+/**
+ * #833: one labelled raw cause-chain row ("Label: value"). Emits nothing for
+ * blank values so only received fields are rendered; the section-level main
+ * line with no reported reason text is "Call not connected" with the code
+ * line underneath, never the bare code as main.
+ */
+@Composable
+private fun FailureCauseRow(@StringRes labelRes: Int, value: String?) {
+    if (value.isNullOrBlank()) return
+    Text(
+        text = stringResource(R.string.label_value_format, stringResource(labelRes), value),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }

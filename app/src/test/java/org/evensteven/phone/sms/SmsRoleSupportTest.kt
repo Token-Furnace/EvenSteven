@@ -1,5 +1,6 @@
 package org.evensteven.phone.sms
 
+import org.evensteven.phone.ui.sms.SmsRoleAction
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

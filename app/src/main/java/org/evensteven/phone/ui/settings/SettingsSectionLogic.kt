@@ -18,8 +18,8 @@ import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.VideoCapability
 import org.evensteven.phone.sip.VideoCapabilityPolicy
 import org.evensteven.phone.model.SignalingProxyType
-import org.evensteven.phone.ring.AccountRingSettings
-import org.evensteven.phone.ring.RingTone
+import org.evensteven.phone.ui.ring.AccountRingSettings
+import org.evensteven.phone.ui.ring.RingTone
 
 /**
  * Pure, Compose-free derivations extracted from `LinesAndSettingsSheet.kt`.
@@ -467,6 +467,8 @@ enum class EmbeddedTailscaleStatusTextKind {
     CONNECTED,
     STARTING,
     NEEDS_LOGIN,
+    /** NEEDS_LOGIN right after a backup restore brought the sign-in back (#783): say so plainly. */
+    NEEDS_LOGIN_RESTORED,
     ERROR,
     OFF_SYSTEM_VPN,
     OFF,
@@ -498,7 +500,9 @@ fun embeddedTailscaleStatusText(
     embeddedTailscaleIp: String,
     embeddedDetail: String,
     systemVpnPresent: Boolean,
-    systemVpnAddress: String?
+    systemVpnAddress: String?,
+    /** A restored node sign-in is pending (issue #783): NEEDS_LOGIN then means it stopped being valid. */
+    restoredSignInInvalid: Boolean = false
 ): EmbeddedTailscaleStatusText {
     if (!embeddedEnabled) {
         return if (systemVpnPresent) {
@@ -516,7 +520,11 @@ fun embeddedTailscaleStatusText(
             kind = EmbeddedTailscaleStatusTextKind.STARTING
         )
         EmbeddedTailscaleState.NEEDS_LOGIN -> EmbeddedTailscaleStatusText(
-            kind = EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN
+            kind = if (restoredSignInInvalid) {
+                EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN_RESTORED
+            } else {
+                EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN
+            }
         )
         EmbeddedTailscaleState.ERROR -> EmbeddedTailscaleStatusText(
             kind = EmbeddedTailscaleStatusTextKind.ERROR,
@@ -577,7 +585,7 @@ data class RingSummaryState(val kind: RingSummaryKind, val extraVibrate: Boolean
  * reported as [RingSummaryKind.CUSTOM_MISSING]: the ring resolver falls back to
  * the system default at call time, so the card must not claim a working custom
  * tone. Silent/vibrate-only win over the tone choice exactly like
- * [org.evensteven.phone.ring.RingPolicy] does (silent + vibrate is vibration
+ * [org.evensteven.phone.ui.ring.RingPolicy] does (silent + vibrate is vibration
  * alone, same as vibrate-only).
  */
 fun ringSummaryState(settings: AccountRingSettings, customFileExists: Boolean): RingSummaryState {

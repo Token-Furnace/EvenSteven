@@ -119,6 +119,27 @@ class TestNativeInputChecker(TmpDirCase):
         self.assertTrue(r["errors"])
 
 
+    def test_forbid_lib_present_fails_both_gates(self):
+        abi = "arm64-v8a"
+        apk = self._aar("app.apk", {f"lib/{abi}/libgojni.so": GOOD_ARM,
+                                    f"lib/{abi}/libx.so": GOOD_ARM})
+        for result in (checker.analyze([apk], {abi}, (), ("libgojni.so",)),
+                       verifyapk.analyze_apk(apk, {abi}, (), ("libgojni.so",))):
+            self.assertFalse(result["all_ok"], result)
+            self.assertEqual(result["forbidden_present"], [f"lib/{abi}/libgojni.so"])
+
+    def test_forbid_lib_absent_passes_both_gates(self):
+        abi = "arm64-v8a"
+        apk = self._aar("app.apk", {f"lib/{abi}/libx.so": GOOD_ARM})
+        for result in (checker.analyze([apk], {abi}, (), ("libgojni.so",)),
+                       verifyapk.analyze_apk(apk, {abi}, (), ("libgojni.so",))):
+            self.assertTrue(result["all_ok"], result)
+            self.assertEqual(result["forbidden_present"], [])
+
+    def test_forbid_invalid_name_raises(self):
+        with self.assertRaises(ValueError):
+            checker.analyze([], {"arm64-v8a"}, (), ("bad.exe",))
+
     def test_both_gates_require_the_two_native_dependencies(self):
         abi = "arm64-v8a"
         required = ("libgojni.so", "libmsamr.so")

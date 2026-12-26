@@ -4,14 +4,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.evensteven.phone.service.SipEngineSettingsState
@@ -25,11 +28,12 @@ import org.junit.Test
  * Compose-semantics verification of the SIP engine CHOICE section
  * (issue #47 gap3), modeled on PushWakeChoiceSectionSemanticsTest.
  *
- * Selection/enabled assertions target the RadioButton nodes by testTag
- * ("sip_engine_radio_linphone" / "sip_engine_radio_baresip"): the RadioButton
- * is a self-merging selectable node whose Selected state is excluded from
- * the parent Row's merged semantics, so asserting Selected on the row text
- * node would target the wrong node.
+ * #1192: the click lives on the row via selectable(selected, Role.RadioButton)
+ * and the inner RadioButton is onClick=null (visual only), so one stop per
+ * choice carries name + selected state. Selection/enabled assertions target
+ * that row node by role (RadioButton) plus its merged label text; the inner
+ * radio's testTag nodes are merged into the row and carry no state of their
+ * own.
  *
  * Row labels are the derived engine labels ("Linphone"/"Baresip"); the
  * unavailable label and active hint are the English values of
@@ -73,6 +77,12 @@ class SipEngineSectionSemanticsTest {
         }
     }
 
+    /** The one accessible stop per choice: the selectable row node. */
+    private fun choiceRow(label: String) = composeRule.onNode(
+        hasText(label, substring = true) and
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+    )
+
     // ------------------------------------------------------------------ (a)
 
     @Test
@@ -84,8 +94,8 @@ class SipEngineSectionSemanticsTest {
         composeRule.onNodeWithText("Baresip").assertIsDisplayed()
         composeRule.onNodeWithText("Linphone").assertHasClickAction()
         composeRule.onNodeWithText("Baresip").assertHasClickAction()
-        composeRule.onNodeWithTag("sip_engine_radio_linphone").assertIsEnabled()
-        composeRule.onNodeWithTag("sip_engine_radio_baresip").assertIsEnabled()
+        choiceRow("Linphone").assertIsEnabled()
+        choiceRow("Baresip").assertIsEnabled()
 
         composeRule.onNodeWithText("Baresip").performClick()
         assertEquals(listOf(SipEngineKind.BARESIP), clicks)
@@ -94,21 +104,21 @@ class SipEngineSectionSemanticsTest {
     // ------------------------------------------------------------------ (b)
 
     @Test
-    fun unavailableKind_radioDisabled_showsUnavailableLabel_andClickSelectsNothing() {
+    fun unavailableKind_rowDisabled_showsUnavailableLabel_andClickSelectsNothing() {
         val clicks = mutableListOf<SipEngineKind>()
         setSection(state(available = linphoneOnly), onSelect = { clicks += it })
 
-        // Baresip is not constructible in this build: its radio is disabled,
+        // Baresip is not constructible in this build: its choice row is disabled,
         // the unavailable label shows, and no selection is ever reported.
         composeRule.onNodeWithText("Baresip").assertIsDisplayed()
         composeRule.onNodeWithText("Unavailable in this build").assertIsDisplayed()
         composeRule.onNodeWithText("Linphone").assertIsDisplayed()
-        composeRule.onNodeWithTag("sip_engine_radio_baresip").assertIsNotEnabled()
-        composeRule.onNodeWithTag("sip_engine_radio_linphone").assertIsEnabled()
+        choiceRow("Baresip").assertIsNotEnabled()
+        choiceRow("Linphone").assertIsEnabled()
         // A disabled selectable silently drops the up-event (no click
         // action failure), so performClick is safe to call and must simply
         // never reach onSelect.
-        composeRule.onNodeWithTag("sip_engine_radio_baresip").performClick()
+        choiceRow("Baresip").performClick()
         assertTrue(clicks.isEmpty())
     }
 
@@ -125,9 +135,9 @@ class SipEngineSectionSemanticsTest {
             }
         }
 
-        // Persisted Baresip request: its radio is the selected one.
-        composeRule.onNodeWithTag("sip_engine_radio_baresip").assertIsSelected()
-        composeRule.onNodeWithTag("sip_engine_radio_linphone").assertIsNotSelected()
+        // Persisted Baresip request: its choice row is the selected one.
+        choiceRow("Baresip").assertIsSelected()
+        choiceRow("Linphone").assertIsNotSelected()
         composeRule.onNodeWithText("Baresip").assertIsDisplayed()
         composeRule.onNodeWithText("Linphone").assertIsDisplayed()
         // switchPending (requested != active, both non-null): the hint names
@@ -140,8 +150,8 @@ class SipEngineSectionSemanticsTest {
         composeRule.runOnIdle {
             sectionState = state(active = SipEngineKind.LINPHONE, requested = SipEngineKind.LINPHONE)
         }
-        composeRule.onNodeWithTag("sip_engine_radio_linphone").assertIsSelected()
-        composeRule.onNodeWithTag("sip_engine_radio_baresip").assertIsNotSelected()
+        choiceRow("Linphone").assertIsSelected()
+        choiceRow("Baresip").assertIsNotSelected()
         composeRule.onNodeWithText(
             "Active engine: Linphone. The switch applies when no call is active."
         ).assertDoesNotExist()
@@ -171,8 +181,8 @@ class SipEngineSectionSemanticsTest {
         // Nothing persisted, nothing running yet: the bundled default kind
         // (Linphone, the registry absent default) reads as selected; the other
         // row is listed; no deferral hint, no unavailable label, no error.
-        composeRule.onNodeWithTag("sip_engine_radio_linphone").assertIsSelected()
-        composeRule.onNodeWithTag("sip_engine_radio_baresip").assertIsNotSelected()
+        choiceRow("Linphone").assertIsSelected()
+        choiceRow("Baresip").assertIsNotSelected()
         composeRule.onNodeWithText("Baresip").assertIsDisplayed()
         composeRule.onNodeWithText("Unavailable in this build").assertDoesNotExist()
         composeRule.onNodeWithText(

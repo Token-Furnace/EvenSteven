@@ -169,6 +169,14 @@ class ParityTests(Case):
         self.assertNotIn("parity-stale-locale", r.stdout)
 
 
+    def test_api_level_dir_is_not_a_locale(self):
+        self.write_strings("values-v33", [])
+        self.write_locales_config(("en", "de", "he", "zh-CN"))
+        r = run_checker(self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertNotIn("values-v33", r.stdout)
+
+
 class CrossModuleLocaleTests(Case):
     def write_module_strings(self, module, qual, pairs):
         body = "".join(
@@ -656,6 +664,57 @@ class RealTreeTests(unittest.TestCase):
         self.assertNotIn("hardcoded-pure", r.stdout)
         self.assertNotIn("rtl-attr", r.stdout)
         self.assertNotIn("allowlist-stale", r.stdout)
+
+
+CONFLICTED = """<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keep_me">Keep</string>
+<<<<<<< HEAD
+    <string name="ours_only">Ours</string>
+    <string name="shared_same">Same text</string>
+=======
+    <string name="theirs_only">Theirs</string>
+    <string name="shared_same">Same text</string>
+>>>>>>> feature
+</resources>
+"""
+
+
+class ConflictResolverTests(unittest.TestCase):
+    def setUp(self):
+        self._t = tempfile.TemporaryDirectory()
+        self.root = Path(self._t.name) / "co"
+        (self.root / "app" / "src" / "main" / "res" / "values").mkdir(parents=True)
+        self.strings = self.root / "app" / "src" / "main" / "res" / "values" / "strings.xml"
+
+    def tearDown(self):
+        self._t.cleanup()
+
+    def test_union_of_added_entries(self):
+        self.strings.write_text(CONFLICTED)
+        r = run_checker(self.root, "--resolve-conflicts")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        out = self.strings.read_text()
+        self.assertNotIn("<<<<<<<", out)
+        self.assertEqual(out.count('name="shared_same"'), 1)
+        self.assertIn('name="ours_only"', out)
+        self.assertIn('name="theirs_only"', out)
+        self.assertIn('name="keep_me"', out)
+
+    def test_same_name_different_text_fails_and_writes_nothing(self):
+        bad = CONFLICTED.replace("Same text</string>\n>>>>>>> feature", "DIFFERENT</string>\n>>>>>>> feature")
+        self.strings.write_text(bad)
+        r = run_checker(self.root, "--resolve-conflicts")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("shared_same", r.stdout)
+        self.assertEqual(self.strings.read_text(), bad)
+
+    def test_clean_file_is_untouched(self):
+        clean = CONFLICTED.split("<<<<<<<")[0] + "</resources>\n"
+        self.strings.write_text(clean)
+        r = run_checker(self.root, "--resolve-conflicts")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.strings.read_text(), clean)
 
 
 if __name__ == "__main__":

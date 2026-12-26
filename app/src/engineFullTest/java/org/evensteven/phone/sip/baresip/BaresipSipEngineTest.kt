@@ -1,7 +1,6 @@
 package org.evensteven.phone.sip.baresip
 
 import java.io.File
-import org.evensteven.phone.data.SipAccountRecords
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.AudioRoute
@@ -37,7 +36,10 @@ class BaresipSipEngineTest {
     fun setUp() {
         port = FakeBaresipPort()
         listener = RecordingVoipListener()
-        engine = BaresipSipEngine(port, listener)
+        // The first registration retry has no delay. On the default scheduler it
+        // runs on a second thread and can overtake the attempt under test, so
+        // nothing scheduled runs here; timer tests pass their own scheduler.
+        engine = BaresipSipEngine(port, listener) { _, _ -> }
     }
 
     private fun account(
@@ -249,13 +251,15 @@ class BaresipSipEngineTest {
 
     @Test
     fun damagedStoredLineDoesNotRegisterAlongsideHealthyLine() {
-        val records = SipAccountRecords.decode(
-            """[
-                {"id":"bad","username":"alice","password":"","domain":"example.invalid","transport":"unknown"},
-                {"id":"good","username":"bob","password":"","domain":"example.invalid","transport":"TLS"}
-            ]"""
-        )
-        engine.syncAccounts(records.accounts)
+        // A damaged persisted line (unknown stored transport -> policy review,
+        // disabled) must not register alongside a healthy one.
+        val damaged = account(
+            id = "bad", username = "alice", domain = "example.invalid",
+            transport = SipTransport.UDP, media = SipMediaEncryption.NONE,
+            mandatory = false, enabled = false,
+        ).copy(requiresPolicyReview = true)
+        val good = account(id = "good", username = "bob", domain = "example.invalid")
+        engine.syncAccounts(listOf(damaged, good))
         assertEquals(listOf("good"), port.added.map { it.id })
         assertEquals(listOf("good" to false), port.registered)
     }
@@ -680,16 +684,19 @@ class BaresipSipEngineTest {
         // End to end over the persisted form: a SOCKS5 account restored from
         // the encrypted-store JSON shape must still refuse at sync (issue
         // #51 surface), never reach the native port direct.
-        val records = SipAccountRecords.decode(
-            """[
-                {"id":"acc-1","username":"alice","password":"secret","domain":"example.com",
-                 "port":5061,"transport":"TLS","mediaEncryption":"SRTP","mediaEncryptionMandatory":true,
-                 "signalingProxyType":"SOCKS5","signalingProxyHost":"socks-sentinel.example",
-                 "signalingProxyPort":1080,"signalingProxyUsername":"SOCKS_USER_SENTINEL",
-                 "signalingProxyPassword":"SOCKS_PASS_SENTINEL","signalingProxyAuthRequired":true}
-            ]"""
+        val restored = account(
+            id = "acc-1", username = "alice", domain = "example.com",
+            transport = SipTransport.TLS, media = SipMediaEncryption.SRTP, mandatory = true,
+        ).copy(
+            port = 5061,
+            signalingProxyType = SignalingProxyType.SOCKS5,
+            signalingProxyHost = "socks-sentinel.example",
+            signalingProxyPort = 1080,
+            signalingProxyUsername = "SOCKS_USER_SENTINEL",
+            signalingProxyPassword = "SOCKS_PASS_SENTINEL",
+            signalingProxyAuthRequired = true,
         )
-        engine.syncAccounts(records.accounts)
+        engine.syncAccounts(listOf(restored))
         assertTrue(port.added.isEmpty())
         assertTrue(port.registered.isEmpty())
         val status = listener.registrations.last()
@@ -991,6 +998,35 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun socksTurnTlsCertTrustRefusalPlainWordsWithoutLeaking() {
+        // Issue #1116 Go leg: bridge setup code -4 (certificate not
+        // trusted) must refuse before the port with the plain words.
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksTurnRelayProvider = { SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED },
+        )
+        pluginEngine.syncAccounts(listOf(socksTurnAccount()))
+        assertTrue(port.added.isEmpty())
+        assertTrue(port.registered.isEmpty())
+        val status = listener.registrations.last()
+        assertEquals(RegistrationState.ERROR, status.state)
+        assertTrue(status.detail.contains("Server certificate not trusted"))
+        assertTrue(status.detail.contains("signalingProxyType"))
+        assertFalse(
+            status.detail.contains("SOCKS_PASS_SENTINEL") ||
+                status.detail.contains("TURN_PASS_SENTINEL") ||
+                status.detail.contains("socks-sentinel") ||
+                status.detail.contains("turn-sentinel"),
+        )
+        assertTrue(
+            listener.logs.none {
+                it.contains("SOCKS_PASS_SENTINEL") || it.contains("TURN_PASS_SENTINEL")
+            },
+        )
+    }
+
+    @Test
     fun socksTurnMissingPluginRefusesFailClosedAndRemovesExistingAccount() {
         var portValue: Int? = 5123
         val pluginEngine = BaresipSipEngine(
@@ -1100,20 +1136,26 @@ class BaresipSipEngineTest {
     }
 
     @Test
-    fun socksTurnPluginForcesMandatoryEncryptionOnNativeAccount() {
-        // Overnight §2: relayed lines REQUIRE SRTP - an SRTP account
-        // with mandatory=false still gets mandatory=true at the port.
-        val pluginEngine = BaresipSipEngine(
-            port,
-            listener,
-            socksTurnRelayProvider = { 5123 },
-        )
-        val acc = socksTurnAccount(id = "acc-st-1", proxyUser = "alice")
-            .copy(mediaEncryptionMandatory = false)
-        pluginEngine.syncAccounts(listOf(acc))
-        val native = port.added.single()
-        assertTrue(native.mediaEncryptionMandatory)
-        assertEquals(SipMediaEncryption.SRTP, native.mediaEncryption)
+    fun socksTurnPluginKeepsTheUsersEncryptionChoice() {
+        // Issue #50: a relay never turns "Require encryption" on or off.
+        listOf(
+            SipMediaEncryption.SRTP to true,
+            SipMediaEncryption.SRTP to false,
+            SipMediaEncryption.NONE to false,
+        ).forEachIndexed { index, (encryption, mandatory) ->
+            val pluginEngine = BaresipSipEngine(
+                port,
+                listener,
+                socksTurnRelayProvider = { 5123 },
+            )
+            val acc = socksTurnAccount(id = "acc-st-$index", proxyUser = "alice")
+                .copy(mediaEncryption = encryption, mediaEncryptionMandatory = mandatory)
+            pluginEngine.syncAccounts(listOf(acc))
+            val native = port.added.last()
+            assertEquals("acc-st-$index", native.id)
+            assertEquals(encryption, native.mediaEncryption)
+            assertEquals(mandatory, native.mediaEncryptionMandatory)
+        }
     }
 
     @Test
@@ -2044,7 +2086,7 @@ class BaresipSipEngineTest {
             ),
         )
         assertEquals(
-            AccountStatus("acc-1", RegistrationState.REGISTERED, "ok"),
+            AccountStatus("acc-1", RegistrationState.REGISTERED, "ok", answered = true),
             listener.registrations.last(),
         )
     }
@@ -2073,7 +2115,7 @@ class BaresipSipEngineTest {
         engine.syncAccounts(listOf(account()))
         port.emit(BaresipNativePort.Event.Registration("acc-1", port.attempts.getValue("acc-1"), RegistrationState.REGISTERED, "ok"))
         assertEquals(
-            AccountStatus("acc-1", RegistrationState.REGISTERED, "ok"),
+            AccountStatus("acc-1", RegistrationState.REGISTERED, "ok", answered = true),
             listener.registrations.last(),
         )
         port.emit(BaresipNativePort.Event.AudioDevicesChanged)

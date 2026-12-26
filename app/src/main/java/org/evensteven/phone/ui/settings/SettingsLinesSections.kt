@@ -3,7 +3,6 @@ package org.evensteven.phone.ui.settings
 import android.media.RingtoneManager
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +13,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
@@ -60,8 +64,8 @@ import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.isBuiltInTailscaleOffline
-import org.evensteven.phone.ring.AccountRingSettings
-import org.evensteven.phone.ring.RingTone
+import org.evensteven.phone.ui.ring.AccountRingSettings
+import org.evensteven.phone.ui.ring.RingTone
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.SipEngineKind
@@ -115,7 +119,7 @@ private fun preinstalledToneTitle(uri: String): String? {
 }
 
 @Composable
-internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean) {
+internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean, onAllowAccess: () -> Unit) {
     SettingsSectionHeader(title = stringResource(R.string.section_sim_cards))
     Spacer(Modifier.height(8.dp))
     if (!hasLines) {
@@ -130,6 +134,11 @@ internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 6.dp)
         )
+        if (message == R.string.sim_permission_required) {
+            TextButton(onClick = onAllowAccess, modifier = Modifier.testTag("settings_sim_allow")) {
+                Text(stringResource(R.string.allow))
+            }
+        }
     }
 }
 
@@ -287,7 +296,19 @@ internal fun SipAccountCard(
             .padding(vertical = 4.dp)
     ) {
         Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    // #1192: one toggleable stop per switch row; the label texts merge
+                    // into the row stop, so the Switch below is visual only.
+                    .toggleable(
+                        value = acc.enabled,
+                        enabled = !acc.requiresPolicyReview,
+                        role = Role.Switch,
+                        onValueChange = { onToggle(acc, it) }
+                    ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
                     modifier = Modifier
                         .size(10.dp)
@@ -295,7 +316,6 @@ internal fun SipAccountCard(
                         .background(statusColor)
                 )
                 Spacer(Modifier.width(10.dp))
-                // Hoisted above Column: also the Switch's contentDescription below.
                 val accountTitle = if (acc.requiresPolicyReview) stringResource(R.string.edit_account_title)
                 else "${acc.username}@${acc.domain}:${acc.port} (${acc.transport.label})"
                 Column(Modifier.weight(1f)) {
@@ -348,50 +368,49 @@ internal fun SipAccountCard(
                 Switch(
                     checked = acc.enabled,
                     enabled = !acc.requiresPolicyReview,
-                    onCheckedChange = { onToggle(acc, it) },
-                    modifier = Modifier.semantics { contentDescription = accountTitle }
+                    onCheckedChange = null
                 )
             }
 
             Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // A disabled account (issue #546) never shows Online/Offline registration
-                // wording: it is not a registration failure, and any stale detail is dropped.
-                val detailText = if (!acc.enabled) {
-                    stringResource(R.string.reg_disabled)
-                } else buildString {
-                    append(stringResource(registrationStateLabelRes(state.labelKey)))
-                    if (!status?.detail.isNullOrBlank()) {
-                        append(" • ")
-                        // Issue #625: a date-shaped failure detail renders the
-                        // localized clock-skew hint with the underlying short
-                        // error instead of the bare TLS error.
-                        val detail = status!!.detail
-                        if (CertDateClockSkew.isClockSkewText(detail)) {
-                            append(stringResource(R.string.cert_date_wrong))
-                            append(" (")
-                            append(detail)
-                            append(")")
-                        } else if (showTurnOnBuiltInTailscale) {
-                            // Issue #752: replace the dead-end raw detail
-                            // with the localized one-tap remedy (the
-                            // whole line is the button below).
-                            append(stringResource(R.string.turn_on_builtin_tailscale))
-                        } else {
-                            append(detail)
-                        }
+            // A disabled account (issue #546) never shows Online/Offline registration
+            // wording: it is not a registration failure, and any stale detail is dropped.
+            val detailText = if (!acc.enabled) {
+                stringResource(R.string.reg_disabled)
+            } else buildString {
+                append(stringResource(registrationStateLabelRes(state.labelKey)))
+                if (!status?.detail.isNullOrBlank()) {
+                    append(" • ")
+                    // #625: a date-shaped failure detail renders the localized
+                    // clock-skew hint instead of the bare TLS error (helper
+                    // KDoc carries the rationale).
+                    val detail = status!!.detail
+                    val clockLabel = CertDateClockSkew.clockSkewLabel(
+                        detail,
+                        stringResource(R.string.cert_date_wrong)
+                    )
+                    if (clockLabel != null) {
+                        append(clockLabel)
+                    } else if (showTurnOnBuiltInTailscale) {
+                        // Issue #752: replace the dead-end raw detail
+                        // with the localized one-tap remedy (the
+                        // whole line is the button below).
+                        append(stringResource(R.string.turn_on_builtin_tailscale))
+                    } else {
+                        append(detail)
                     }
                 }
+            }
+            // #983: at large font the status gets its own full width and wraps.
+            val largeFont = LocalDensity.current.fontScale >= 1.3f
+            val statusLines = if (largeFont) Int.MAX_VALUE else 1
+            val statusLine: @Composable (Modifier) -> Unit = { statusModifier ->
                 if (showTurnOnBuiltInTailscale) {
                     // Issue #752: the status line itself is the one-tap
                     // action (same enable path as the Network switch).
                     TextButton(
                         onClick = onTurnOnBuiltInTailscale,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = statusModifier
                             .testTag("settings_sip_turn_on_builtin_tailscale"),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                     ) {
@@ -399,7 +418,7 @@ internal fun SipAccountCard(
                             text = detailText,
                             style = MaterialTheme.typography.labelSmall,
                             color = statusColor,
-                            maxLines = 1,
+                            maxLines = statusLines,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -408,11 +427,18 @@ internal fun SipAccountCard(
                         text = detailText,
                         style = MaterialTheme.typography.labelSmall,
                         color = statusColor,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
+                        modifier = statusModifier,
+                        maxLines = statusLines,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+            if (largeFont) statusLine(Modifier.fillMaxWidth())
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (largeFont) Spacer(Modifier.weight(1f)) else statusLine(Modifier.weight(1f))
                 TextButton(
                     onClick = { onRingClick(acc) },
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
@@ -509,21 +535,38 @@ internal fun SipEngineSection(
     // absent default). Mirror its availability gate so a row reads as selected
     // exactly when that default would actually be constructed.
     val defaultKind = sipEngineDefaultKind(state.available.toSet())
+    // #1300: in a build without the Baresip native library the Baresip row
+    // stays visible and tappable, but tapping it only explains (owner
+    // popup text) — the selection never changes. Other unavailable kinds
+    // keep the disabled row.
+    var showBaresipUnavailableDialog by remember { mutableStateOf(false) }
     SipEngineKind.entries.forEach { kind ->
         val available = kind in state.available
+        val tappableForPopup = kind == SipEngineKind.BARESIP && !available
         val selected = (state.requested ?: state.active ?: defaultKind) == kind
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .clickable(enabled = available) { onSelect(kind) }
+                .fillMaxWidth().heightIn(min = 48.dp)
+                .selectable(
+                    selected = selected,
+                    enabled = available || tappableForPopup,
+                    role = Role.RadioButton,
+                    onClick = {
+                        if (tappableForPopup) {
+                            showBaresipUnavailableDialog = true
+                        } else {
+                            onSelect(kind)
+                        }
+                    }
+                )
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RadioButton(
                 selected = selected,
-                onClick = { onSelect(kind) },
-                enabled = available,
-                modifier = Modifier.testTag(if (kind == SipEngineKind.LINPHONE) "sip_engine_radio_linphone" else "sip_engine_radio_baresip")
+                onClick = null,
+                enabled = available || tappableForPopup,
+                modifier = Modifier.padding(12.dp).testTag(if (kind == SipEngineKind.LINPHONE) "sip_engine_radio_linphone" else "sip_engine_radio_baresip")
             )
             Column(Modifier.weight(1f)) {
                 Text(
@@ -540,6 +583,17 @@ internal fun SipEngineSection(
                 }
             }
         }
+    }
+    if (showBaresipUnavailableDialog) {
+        AlertDialog(
+            onDismissRequest = { showBaresipUnavailableDialog = false },
+            confirmButton = {
+                TextButton(onClick = { showBaresipUnavailableDialog = false }) {
+                    Text(stringResource(R.string.close))
+                }
+            },
+            text = { Text(stringResource(R.string.sip_engine_baresip_unavailable_message)) }
+        )
     }
     val active = state.active
     if (state.switchPending && active != null) {

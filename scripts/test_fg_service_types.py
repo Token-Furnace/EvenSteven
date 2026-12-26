@@ -54,6 +54,16 @@ class ForegroundServiceTypes(unittest.TestCase):
                         f"runtime types {sorted(runtime - declared)} not declared; "
                         f"declared={sorted(declared)}")
 
+    def test_timeout_and_refused_start_tell_the_user(self):
+        kt = SERVICE_KT.read_text()
+        block = kt.split("override fun onTimeout(startId: Int, fgsType: Int)", 1)[1].split("override fun", 1)[0]
+        self.assertIn("IncomingUnavailableNotice.Reason.TIME_LIMIT", block)
+        self.assertIn("stopSelf()", block)
+        block = kt.split("private fun scheduleFgsRetry", 1)[1].split("private fun continueAfterForeground", 1)[0]
+        self.assertIn("IncomingUnavailableNotice.Reason.START_BLOCKED", block)
+        block = kt.split("fun start(context: Context): Boolean", 1)[1].split("fun updateStatusNotification", 1)[0]
+        self.assertIn("IncomingUnavailableNotice.Reason.START_BLOCKED", block)
+
     def test_logging_sites_and_no_retry(self):
         kt = SERVICE_KT.read_text()
         # 1. start() returns Boolean and logs a denied dispatch itself.
@@ -66,18 +76,34 @@ class ForegroundServiceTypes(unittest.TestCase):
         block = kt.split("override fun onCreate()", 1)[1].split("private fun continueAfterForeground()", 1)[0]
         self.assertIn("FgsTypePolicy.stateMask(FgsTypePolicy.State.REGISTRATION_IDLE", block)
         self.assertIn("recordFgsFailure(this, FgsTypePolicy.State.REGISTRATION_IDLE", block)
-        self.assertNotIn("DATA_SYNC", block)
+        self.assertNotIn("SPECIAL_USE", block)
         self.assertNotIn("retrying with", block)
         # 3. Retries exhausted: still stops itself, but loudly and only then.
         self.assertIn("scheduleFgsRetry", kt)
         self.assertIn("startForeground failed after retries, stopping self", kt)
         self.assertIn("stopSelf()", kt.split("scheduleFgsRetry", 1)[1].split("private fun continueAfterForeground", 1)[0])
-        # 4. Ongoing call: intended-mask failure is recorded, never a
-        # phoneCall-only retry; a missing camera permission is only logged.
+        # 4. Ongoing call: intended-mask failure is recorded, never a retry
+        # with a substitute type beyond the refused bit; a missing camera
+        # permission is only logged.
+        # Only the microphone or camera bit may be dropped, on a type
+        # refusal (SecurityException, or on API 36
+        # ForegroundServiceStartNotAllowedException — issue #2), and that
+        # is logged (Android 14+ refuses both to an app off screen).
         ongoing = kt.split("fun showOngoingCallNotification", 1)[1]
         block = ongoing.split("val service = activeInstance", 1)[1].split("val fallback", 1)[0]
         self.assertIn("FgsTypePolicy.stateMask(fgsState", block)
         self.assertIn("camera_type_not_asserted", block)
+        self.assertEqual(
+            block.count("FgsTypePolicy.isStartRefused(attempt.exceptionOrNull()?.javaClass?.simpleName)"), 2
+        )
+        self.assertIn("FgsTypePolicy.hasMicrophone(fgsType)", block)
+        self.assertIn("microphone_type_refused state=", block)
+        self.assertIn("FgsTypePolicy.hasCamera(fgsType)", block)
+        self.assertIn("camera_type_refused state=", block)
+        self.assertEqual(block.count("service.startForeground("), 3)
+        # A running microphone or camera type is never given up by a later update.
+        self.assertIn("if (FgsTypePolicy.hasMicrophone(service.activeFgsType))", block)
+        self.assertIn("if (FgsTypePolicy.hasCamera(service.activeFgsType))", block)
         self.assertIn("recordFgsFailure(service, fgsState", block)
         self.assertNotIn("retrying", block)
         # 5. No activeInstance: plain-notification downgrade in showOngoingCallNotification.

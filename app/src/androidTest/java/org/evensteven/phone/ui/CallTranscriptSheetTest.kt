@@ -1,5 +1,11 @@
 package org.evensteven.phone.ui
 
+import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.assertCountEquals
+import androidx.test.platform.app.InstrumentationRegistry
+import org.evensteven.phone.R
+import org.evensteven.phone.model.NearWriteUp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -50,12 +56,13 @@ class CallTranscriptSheetTest {
     private fun gap(seq: Long, direction: CaptionDirection, tMs: Long, endMs: Long) =
         CaptionSegment(seq = seq, direction = direction, kind = CaptionKind.GAP, text = "", tMs = tMs, endMs = endMs)
 
-    private fun setSheet(transcript: ClosedTranscript?) {
+    private fun setSheet(transcript: ClosedTranscript?, nearWriteUp: NearWriteUp = NearWriteUp.NONE) {
         composeRule.setContent {
             MaterialTheme {
                 CallTranscriptSheet(
                     record = record(),
                     onDismiss = {},
+                    nearWriteUp = nearWriteUp,
                     loadTranscript = { transcript },
                 )
             }
@@ -100,5 +107,46 @@ class CallTranscriptSheetTest {
         }
         composeRule.onNodeWithTag("transcript_empty").assertIsDisplayed()
         composeRule.onNodeWithText("No transcript").assertIsDisplayed()
+    }
+
+    private fun string(id: Int, vararg args: Any) =
+        InstrumentationRegistry.getInstrumentation().targetContext.getString(id, *args)
+
+    private fun farOnly() = ClosedTranscript(
+        segments = listOf(
+            final(0, CaptionDirection.FAR, "hello", tMs = 100),
+            gap(1, CaptionDirection.FAR, tMs = 200, endMs = 300),
+        ),
+        meta = TranscriptMeta(requested = "AUTO", actual = "MOONSHINE"),
+    )
+
+    @Test
+    fun nearPending_isSaidAboveTheWords_withLabelAndSpokenGap() {
+        setSheet(farOnly(), NearWriteUp.PENDING)
+        composeRule.onNodeWithText(string(R.string.transcript_near_pending)).assertIsDisplayed()
+        composeRule.onNodeWithText("hello").assertIsDisplayed()
+        composeRule.onNodeWithTag("transcript_experimental").assertIsDisplayed()
+        composeRule.onNodeWithTag("transcript_gap")
+            .assertContentDescriptionContains(string(R.string.captions_gap_description), substring = true)
+    }
+
+    @Test
+    fun nearPending_withoutWords_doesNotClaimNoTranscript() {
+        setSheet(null, NearWriteUp.PENDING)
+        composeRule.onNodeWithTag("transcript_near_write_up").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("transcript_empty").assertCountEquals(0)
+    }
+
+    @Test
+    fun nearFailed_isSaid() {
+        setSheet(farOnly(), NearWriteUp.FAILED)
+        composeRule.onNodeWithText(string(R.string.transcript_near_failed)).assertIsDisplayed()
+    }
+
+    @Test
+    fun nearDone_isSilent() {
+        setSheet(farOnly(), NearWriteUp.DONE)
+        composeRule.onNodeWithText("hello").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("transcript_near_write_up").assertCountEquals(0)
     }
 }

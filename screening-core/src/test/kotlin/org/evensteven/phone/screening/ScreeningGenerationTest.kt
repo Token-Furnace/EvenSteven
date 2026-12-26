@@ -41,7 +41,7 @@ class ScreeningGenerationTest {
         // The old lookup finishes late with a REJECT decision.
         var newCallSent = 0
         assertFalse("old generation must be refused",
-            d.dispatch(lookupToken, ScreeningOutcome.SilentReject(RejectReason.UNKNOWN)) { })
+            d.dispatch(lookupToken, ScreeningOutcome.Reject(RejectReason.UNKNOWN)) { })
         // The new saved call can still ring.
         assertTrue(d.dispatch(newToken, ScreeningOutcome.Allow) { newCallSent++ })
         assertEquals(1, newCallSent)
@@ -64,7 +64,7 @@ class ScreeningGenerationTest {
         val token = d.beginCall("x")!!
         assertTrue(d.dispatch(token, ScreeningOutcome.Allow) { })
         assertFalse(d.dispatch(token, ScreeningOutcome.Allow) { })
-        assertFalse(d.dispatch(token, ScreeningOutcome.SilentReject(RejectReason.UNKNOWN)) { })
+        assertFalse(d.dispatch(token, ScreeningOutcome.Reject(RejectReason.UNKNOWN)) { })
     }
 
     @Test
@@ -76,9 +76,9 @@ class ScreeningGenerationTest {
         assertTrue("before deadline", d.dispatch(token, ScreeningOutcome.Allow) { })
         val late = d.beginCall("y", deadlineMs = 100)!!
         now = 100
-        assertFalse("equality deadline fails open (no response)", d.dispatch(late, ScreeningOutcome.SilentReject(RejectReason.UNKNOWN)) { })
+        assertFalse("equality deadline fails open (no response)", d.dispatch(late, ScreeningOutcome.Reject(RejectReason.UNKNOWN)) { })
         now = 101
-        assertFalse("after deadline", d.dispatch(late, ScreeningOutcome.SilentReject(RejectReason.UNKNOWN)) { })
+        assertFalse("after deadline", d.dispatch(late, ScreeningOutcome.Reject(RejectReason.UNKNOWN)) { })
     }
 
     @Test
@@ -88,7 +88,7 @@ class ScreeningGenerationTest {
         val token = d.beginCall("slow", deadlineMs = 50)!!
         now = 60                              // timeout passed while lookup ran
         assertFalse("late lookup result must not reach Telecom",
-            d.dispatch(token, ScreeningOutcome.SilentReject(RejectReason.UNKNOWN)) { })
+            d.dispatch(token, ScreeningOutcome.Reject(RejectReason.UNKNOWN)) { })
         assertTrue("call still awaiting within its lifecycle", d.retainedCount() == 1)
         d.endCall(token)
         assertEquals(0, d.retainedCount())

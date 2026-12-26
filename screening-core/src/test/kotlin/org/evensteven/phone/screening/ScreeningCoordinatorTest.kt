@@ -59,8 +59,8 @@ class ScreeningCoordinatorTest {
 
     @Test
     fun eligible_unsaved_silent_reject_only_opt_in() {
-        assertEquals(ScreeningOutcome.SilentReject(RejectReason.UNKNOWN),
-            coordinator(config = enabled.copy(rejectUnknown = true)).onIncomingCall(call()))
+        assertEquals(ScreeningOutcome.Reject(RejectReason.UNKNOWN),
+            coordinator(config = enabled.copy(actions = rejecting(CallRule.NOT_CONTACT))).onIncomingCall(call()))
     }
 
     @Test
@@ -71,15 +71,17 @@ class ScreeningCoordinatorTest {
 
     // ---- unsupported OS ----
     @Test
-    fun unsupported_os_fails_open_allow() {
-        val c = coordinator(FakeSnapshots(sdk = 28), enabled.copy(rejectUnknown = true, explicitDeny = setOf("+12045550199")))
-        assertEquals(ScreeningOutcome.Allow, c.onIncomingCall(call()))
+    fun preFloorSdkField_noLongerForcesAllow() {
+        // Floor 33 (#851): a snapshot carrying sdkInt=28 is still evaluated
+        // by the normal policy; the old blanket ALLOW is gone.
+        val c = coordinator(FakeSnapshots(sdk = 28), enabled.copy(actions = rejecting(CallRule.NOT_CONTACT), explicitDeny = setOf("+12045550199")))
+        assertEquals(ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY), c.onIncomingCall(call()))
     }
 
     // ---- stale snapshot ----
     @Test
     fun stale_snapshot_fails_open_allow_never_reject() {
-        val c = coordinator(FakeSnapshots(stale = true), enabled.copy(rejectUnknown = true))
+        val c = coordinator(FakeSnapshots(stale = true), enabled.copy(actions = rejecting(CallRule.NOT_CONTACT)))
         val out = c.onIncomingCall(call())
         assertEquals(ScreeningOutcome.Allow, out)
         assertFalse(out is ScreeningOutcome.SilentReject || out is ScreeningOutcome.Reject)
@@ -89,7 +91,7 @@ class ScreeningCoordinatorTest {
     @Test
     fun role_revoked_at_start_produces_no_response() {
         assertEquals(ScreeningOutcome.NoResponse,
-            coordinator(FakeSnapshots(held = false), enabled.copy(rejectUnknown = true)).onIncomingCall(call()))
+            coordinator(FakeSnapshots(held = false), enabled.copy(actions = rejecting(CallRule.NOT_CONTACT))).onIncomingCall(call()))
     }
 
     @Test
@@ -114,9 +116,9 @@ class ScreeningCoordinatorTest {
         // screening RUNS and silently rejects (previously NoResponse).
         val out = coordinator(
             FakeSnapshots(available = false, held = true),
-            enabled.copy(rejectUnknown = true),
+            enabled.copy(actions = rejecting(CallRule.NOT_CONTACT)),
         ).onIncomingCall(call())
-        assertEquals(ScreeningOutcome.SilentReject(RejectReason.UNKNOWN), out)
+        assertEquals(ScreeningOutcome.Reject(RejectReason.UNKNOWN), out)
     }
 
     @Test
@@ -125,7 +127,7 @@ class ScreeningCoordinatorTest {
         assertEquals(ScreeningOutcome.NoResponse,
             coordinator(
                 FakeSnapshots(available = false, held = false),
-                enabled.copy(rejectUnknown = true),
+                enabled.copy(actions = rejecting(CallRule.NOT_CONTACT)),
             ).onIncomingCall(call()))
     }
 
@@ -139,11 +141,11 @@ class ScreeningCoordinatorTest {
             queued.add(RoleSnapshot(0, 35, afterAvailable, true, true))
             val out = coordinator(
                 FakeSnapshots(queued = queued),
-                enabled.copy(rejectUnknown = true),
+                enabled.copy(actions = rejecting(CallRule.NOT_CONTACT)),
             ).onIncomingCall(call())
             assertEquals(
                 "startAvailable=$startAvailable afterAvailable=$afterAvailable",
-                ScreeningOutcome.SilentReject(RejectReason.UNKNOWN),
+                ScreeningOutcome.Reject(RejectReason.UNKNOWN),
                 out,
             )
         }
@@ -154,7 +156,7 @@ class ScreeningCoordinatorTest {
         val queued = ArrayDeque<RoleSnapshot>()
         queued.add(RoleSnapshot(0, 35, true, true, true))         // start: eligible
         queued.add(RoleSnapshot(0, 35, true, false, true))        // after lookup: revoked
-        val out = coordinator(FakeSnapshots(queued = queued), enabled.copy(rejectUnknown = true))
+        val out = coordinator(FakeSnapshots(queued = queued), enabled.copy(actions = rejecting(CallRule.NOT_CONTACT)))
             .onIncomingCall(call())
         assertEquals(ScreeningOutcome.NoResponse, out)
         assertFalse(out is ScreeningOutcome.Reject || out is ScreeningOutcome.SilentReject)
@@ -167,7 +169,7 @@ class ScreeningCoordinatorTest {
         val queued = ArrayDeque<RoleSnapshot>()
         queued.add(RoleSnapshot(0, 35, true, true, false))   // start: not eligible
         queued.add(RoleSnapshot(0, 35, true, true, true))    // after: eligible
-        val out = coordinator(FakeSnapshots(queued = queued), enabled.copy(rejectUnknown = true))
+        val out = coordinator(FakeSnapshots(queued = queued), enabled.copy(actions = rejecting(CallRule.NOT_CONTACT)))
             .onIncomingCall(call())
         assertEquals(ScreeningOutcome.NoResponse, out)
         assertFalse(out is ScreeningOutcome.SilentReject)
@@ -184,7 +186,7 @@ class ScreeningCoordinatorTest {
     @Test
     fun equality_deadline_fails_open_allow() {
         val times = ArrayDeque(listOf(0L, 100L, 100L))
-        val c = coordinator(config = enabled.copy(rejectUnknown = true), clock = { times.removeFirst() }, budget = 100)
+        val c = coordinator(config = enabled.copy(actions = rejecting(CallRule.NOT_CONTACT)), clock = { times.removeFirst() }, budget = 100)
         assertEquals(ScreeningOutcome.Allow, c.onIncomingCall(call()))
     }
 
@@ -213,14 +215,14 @@ class ScreeningCoordinatorTest {
     @Test
     fun below_deadline_keeps_policy() {
         val times = ArrayDeque(listOf(0L, 99L, 99L))
-        val c = coordinator(config = enabled.copy(rejectUnknown = true), clock = { times.removeFirst() }, budget = 100)
-        assertEquals(ScreeningOutcome.SilentReject(RejectReason.UNKNOWN), c.onIncomingCall(call()))
+        val c = coordinator(config = enabled.copy(actions = rejecting(CallRule.NOT_CONTACT)), clock = { times.removeFirst() }, budget = 100)
+        assertEquals(ScreeningOutcome.Reject(RejectReason.UNKNOWN), c.onIncomingCall(call()))
     }
 
     // ---- integrated policy fail-opens ----
     @Test
     fun integrated_policy_failopens_preserved() {
-        val cfg = enabled.copy(rejectUnknown = true)
+        val cfg = enabled.copy(actions = rejecting(CallRule.NOT_CONTACT))
         assertEquals(ScreeningOutcome.Allow,
             coordinator(config = cfg).onIncomingCall(call(presentation = CallerPresentation.UNKNOWN)))
         assertEquals(ScreeningOutcome.Allow,
@@ -235,11 +237,13 @@ class ScreeningCoordinatorTest {
 
     // ---- role gateway retained in the integrated module ----
     @Test
-    fun gateway_sdk_gate_and_denied_granted() {
+    fun gateway_sdk_is_informational_denied_granted() {
+        // Floor 33 (#851): the gateway's sdkInt no longer gates; the state is
+        // decided by held/available only.
         val g = FakeRoleGateway(sdkInt = 28)
         val o = ScreeningRoleOptIn(g)
-        assertEquals(ScreeningOptInState.UNSUPPORTED, o.state())
-        assertNull(o.requestIntent())
+        assertEquals(ScreeningOptInState.DENIED, o.state())
+        assertNotNull(o.requestIntent())
         g.sdkInt = 35
         assertEquals(ScreeningOptInState.DENIED, o.state())
         g.held += ScreeningRoleOptIn.ROLE_CALL_SCREENING
@@ -278,7 +282,6 @@ class ScreeningCoordinatorTest {
         val g = FakeRoleGateway()
         g.available.remove(ScreeningRoleOptIn.ROLE_CALL_SCREENING)
         val o = ScreeningRoleOptIn(g)
-        assertTrue(o.isSupported)
         assertEquals(ScreeningOptInState.DENIED_VIA_SETTINGS, o.state())
         assertNull(o.requestIntent())
         assertEquals(0, g.intentCalls)

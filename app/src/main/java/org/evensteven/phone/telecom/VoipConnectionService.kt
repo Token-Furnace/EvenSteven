@@ -17,8 +17,18 @@ import org.evensteven.phone.sip.CauseChain
 
 private const val TAG = "VoipConnection"
 
-/** #532/#595 R4 code-only Telecom label shape: "SIP <3-digit>". */
-private val SIP_STATUS_PATTERN = Regex("^SIP[ ]([1-6]\\d{2})$")
+/**
+ * #532/#595 R4 Telecom label shape: "SIP <3-digit>", optionally followed by
+ * the Q.850 suffix the failure surface emits. Review B1 repair: the Q.850
+ * cause is group 2 and is now carried into the chain instead of discarded,
+ * so the dialog small line can show "SIP 503 · Q.850 34". Accepts the spec
+ * shape ("SIP 503 · Q.850 34"), the older "SIP 603 Q.850 21" family shape,
+ * and a legacy "cause=" spelling. RFC 3326 §2: a Reason header may carry
+ * `Q.850;cause=<n>`; RFC 3398 §7.2.4.1 maps Q.850 causes to SIP codes, but
+ * this only echoes the reported cause in the label - it never derives one.
+ */
+private val SIP_STATUS_PATTERN =
+    Regex("^SIP[ ]([1-6]\\d{2})(?:[ ](?:·[ ])?Q\\.850[ ](?:cause=)?(\\d+))?(?:[ ].*)?$")
 
 /** Values read from the hidden API 34+ getters of the built DisconnectCause. */
 private data class HiddenCauseDetails(
@@ -168,6 +178,20 @@ class VoipConnection(
     val isIncoming: Boolean
 ) : Connection() {
 
+    /**
+     * #1178 Telecom mute ack for this connection: true only while Telecom has
+     * reported muted=true for it after our mute push (reverse sync). Telecom
+     * false while this is false must never forward-unmute a muted call; see
+     * [org.evensteven.phone.service.SipCallTransitions.shouldApplyTelecomMute].
+     * Reset to false when a genuine unmute is applied.
+     */
+    var telecomAckedMuted: Boolean = false
+
+    /** #1178 Telecom reported muted=true for this connection (ack writer). */
+    fun recordTelecomMutedAck() {
+        telecomAckedMuted = true
+    }
+
     init {
         connectionProperties = PROPERTY_SELF_MANAGED
         connectionCapabilities = CAPABILITY_HOLD or CAPABILITY_SUPPORT_HOLD or CAPABILITY_MUTE
@@ -200,12 +224,19 @@ class VoipConnection(
         }.ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
 
         onSipAudioRouteUpdated(currentRoute, available)
+        repeatBluetoothAfterQuickReturn(currentRoute, headsetAvailable = AudioRoute.BLUETOOTH in available)
         // #599: forward Telecom mute (headset/car/system) to engine + UI.
         // withOwner already scoped this to the owning connection's call id.
+        // #1178 ack writer first: this very callback's muted=true is Telecom's
+        // ack, so the forward decision below reads fresh ack state.
+        if (state.isMuted) this@VoipConnection.recordTelecomMutedAck()
         onSipTelecomMuteUpdated(it, state.isMuted)
     }
 
     override fun onMuteStateChanged(muted: Boolean) = withOwner {
+        // #1178 ack writer first: muted=true here is Telecom's ack for this
+        // connection; the forward below reads fresh ack state.
+        if (muted) this@VoipConnection.recordTelecomMutedAck()
         onSipTelecomMuteUpdated(it, muted)
     }
 
@@ -260,24 +291,49 @@ class VoipConnection(
      * [android.telecom.Connection] has no setMuted API (javap android-35/36:
      * CAPABILITY_MUTE plus the onMuteStateChanged callback only), so the
      * bound default-dialer InCallService mute request is used — the same push
-     * the cellular toggle makes (CellularCallManager.toggleMute). Telecom
-     * echoes an honored request through onCallAudioStateChanged /
-     * onMuteStateChanged; the coordinator's equal-state no-op absorbs the
-     * echo so the push cannot toggle-loop.
+     * the cellular toggle makes (CellularCallManager.toggleMute).
+     *
+     * #1178 returns the push result: true only when the bound InCallService
+     * accepted the setMuted call; false when this connection has no call id,
+     * no InCallService is bound, or the platform refused the request — every
+     * refusal logs a loud W (mirroring CellularCallManager.toggleMute's
+     * loud-fail philosophy) but never throws into the toggle path. Acceptance
+     * is NOT an ack: Telecom honors the request asynchronously, so the caller
+     * queries the ack oracle ([telecomAckedMuted] writers) separately. While
+     * the push was refused/unbound, Telecom false re-deliveries must not
+     * forward-unmute a muted call (#1178 privacy); re-push attempts re-arm the
+     * ack path. Telecom echoes an honored request through
+     * onCallAudioStateChanged / onMuteStateChanged, which mark
+     * [telecomAckedMuted] true for muted=true.
      */
-    fun setMuted(muted: Boolean) {
-        if (sipCallId.isNullOrBlank()) return
-        runCatching {
-            EvenStevenApp.instance.cellularCallManager.inCallService?.setMuted(muted)
-        }.onFailure { Log.w(TAG, "setMuted push refused: ${it.message}") }
+    fun setMuted(muted: Boolean): Boolean {
+        if (sipCallId.isNullOrBlank()) {
+            Log.w(TAG, "setMuted refused: no sipCallId")
+            return false
+        }
+        val service = EvenStevenApp.instance.cellularCallManager.inCallService
+        if (service == null) {
+            Log.w(TAG, "setMuted refused: no InCallService bound")
+            return false
+        }
+        val result = runCatching { service.setMuted(muted) }
+        if (result.isFailure) {
+            Log.w(TAG, "setMuted push refused: ${result.exceptionOrNull()?.message}")
+            return false
+        }
+        return true
     }
 
     /**
-     * Issue #532: fills Telecom's disconnect Label/Description/Reason for a
-     * remote SIP rejection so the system call UI and call log show the SIP
-     * code only (per #595 R4 the builder chain emits code-only
-     * "SIP <code>" for label/description/reason, not the phrase) instead of an
-     * empty `(REMOTE)` cause. The four-argument [DisconnectCause] constructor
+     * Issue #532, layout per #833 (Steve+Shri): fills Telecom's disconnect
+     * Label/Description/Reason for a remote SIP rejection instead of an empty
+     * `(REMOTE)` cause: label = the code line (`SIP <code>`, + `Q.850 <n>`
+     * only when the engine's Reason header carried it), description = the
+     * reason phrase exactly as received (bounded; code-only fallback when the
+     * phrase is blank), reason = the code line. The SIP `Server` value is
+     * never copied, and a locally ended call suppresses the SIP text even
+     * when the engine still reports the network's final response for it.
+     * The four-argument [DisconnectCause] constructor
      * is API 23+, below this app's minSdk, so no version guard is needed.
      * Callers without text keep the old single-argument behaviour.
      */
@@ -313,21 +369,32 @@ class VoipConnection(
                 imsExtraText = hidden.imsExtraText,
                 sipStatus = telecomLabel
                     ?.let { SIP_STATUS_PATTERN.matchEntire(it)?.groupValues?.getOrNull(1)?.toIntOrNull() },
-                sipReasonProtocol = null,
-                sipReasonCause = null,
+                // B1: carry the Q.850 cause the label already carries
+                // (RFC 3326 §2 echo; never derived from the SIP code).
+                sipReasonProtocol = telecomLabel
+                    ?.let { SIP_STATUS_PATTERN.matchEntire(it)?.groupValues?.getOrNull(2) }
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { "Q.850" },
+                sipReasonCause = telecomLabel
+                    ?.let { SIP_STATUS_PATTERN.matchEntire(it)?.groupValues?.getOrNull(2)?.toIntOrNull() },
                 sipReasonText = null,
                 provisionalOnly = false,
                 endedAtMs = System.currentTimeMillis(),
                 telephonyCauseDefaulted = true,
                 preciseCauseDefaulted = true,
                 imsAbsent = !hidden.imsPresent,
+                // B2: this connection knows its direction, and its state at
+                // disconnect says whether it ever connected (ACTIVE/HOLDING).
+                isIncoming = isIncoming,
+                neverConnected = state != Connection.STATE_ACTIVE && state != Connection.STATE_HOLDING,
             )
             // Ownership gate: filtered connections (blank sipCallId) stay
             // silent, mirroring withOwner. The publish is isolated so a seam
             // failure can never skip setDisconnected/destroy below.
             if (!sipCallId.isNullOrBlank()) {
                 runCatching {
-                    EvenStevenApp.instance.callCoordinator.reportCallFailure(chain)
+                    val coordinator = EvenStevenApp.instance.callCoordinator
+                    coordinator.reportCallFailure(chain, sipCallId?.let(coordinator::failedSipCallTarget))
                 }.onFailure {
                     Log.w(TAG, "voip_disconnect_cause publish refused: ${it.javaClass.simpleName}")
                 }

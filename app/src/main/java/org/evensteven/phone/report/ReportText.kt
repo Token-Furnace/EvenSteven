@@ -1,0 +1,74 @@
+package org.evensteven.phone.report
+
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import org.evensteven.phone.eventlog.Masking
+
+/** What the user typed. */
+data class ReportInput(val description: String, val steps: String, val expected: String)
+
+/** The build and phone the report is written on. */
+data class ReportEnvironment(val build: String, val androidApi: Int, val phoneModel: String)
+
+/** [text] is shown to the user and is, character for character, what is sent. */
+data class ReportText(val text: String, val removedPrivateDetails: Boolean) {
+
+    companion object {
+        /**
+         * Headings follow .github/ISSUE_TEMPLATE/bug_report.md. They stay in
+         * English because the report is for the maintainers.
+         */
+        fun build(
+            input: ReportInput,
+            environment: ReportEnvironment,
+            crash: CrashRecord?,
+            stoppedCalls: List<StoppedCall>? = null,
+        ): ReportText {
+            var removed = false
+            val text = buildString {
+                listOf(
+                    "Description" to input.description,
+                    "Steps to Reproduce" to input.steps,
+                    "Expected Behavior" to input.expected,
+                ).forEach { (heading, typed) ->
+                    val clean = ReportSanitizer.sanitizeFreeText(typed)
+                    removed = removed || clean.warned
+                    if (clean.text.isNotBlank()) append("### $heading\n${clean.text}\n\n")
+                }
+                append("### Environment\n")
+                append("EvenSteven: ${environment.build}\n")
+                append("Android API: ${environment.androidApi}\n")
+                append("Phone: ${environment.phoneModel}\n")
+                if (crash != null) appendCrash(crash)
+                if (!stoppedCalls.isNullOrEmpty()) appendStoppedCalls(stoppedCalls)
+            }
+            return ReportText(text.trim(), removed)
+        }
+
+        /** #851 Telemetry 2: stopped calls ride along, number masked last-3 like every export. */
+        private fun StringBuilder.appendStoppedCalls(stoppedCalls: List<StoppedCall>) {
+            append("\n### Calls stopped during a call\n")
+            stoppedCalls.forEach { call ->
+                append("Call ${Masking.maskNumber(call.number)} stopped during call (${call.reason})\n")
+            }
+            append("\n")
+        }
+
+        private fun StringBuilder.appendCrash(crash: CrashRecord) {
+            append("\n### Last crash or freeze\n")
+            append("Time: ${utcMinute(crash.timestampMs)}\n")
+            append("Build: ${crash.buildVersion} (${crash.buildCode}), Android API ${crash.apiLevel}\n")
+            append("```\n")
+            append("${crash.errorClassPackage}.${crash.errorClassSimpleName}\n".removePrefix("."))
+            crash.frames.forEach { append("$it\n") }
+            append("```\n")
+        }
+
+        private fun utcMinute(ms: Long): String =
+            SimpleDateFormat("yyyy-MM-dd HH:mm 'UTC'", Locale.ROOT)
+                .apply { timeZone = TimeZone.getTimeZone("UTC") }
+                .format(Date(ms))
+    }
+}

@@ -10,24 +10,34 @@ import org.evensteven.phone.model.SipMediaEncryption
  * fully unit-testable. Callers own the per-call first-mismatch timestamp
  * and all termination/logging plumbing.
  *
- * [EncryptionGuard.decide] semantics are unchanged for settled
- * observations; this policy only adds the pre-settlement window. At
- * `Call.State.Connected` the negotiated params may still report NONE
- * while `acceptWithParams` is still on the stack (VM136 evidence: the
- * Connected callback arrived reentrantly inside accept), so an
- * unsettled NONE observation must hold, never forward-as-protected and
- * never terminate: the caller withholds the encryption-confirmed event
- * until a later observation settles.
+ * [EncryptionGuard.decide] is the settled-snapshot guard (it has no time
+ * or settled flag): it terminates on every mismatch, including NONE, and is
+ * used by the baresip live path and by [shouldExecutePostedTermination] when
+ * a posted runnable re-checks fresh params. This policy is the Linphone
+ * live-path decision and adds two things the guard cannot express: a
+ * pre-settlement grace window, and the #1212 distinction that a settled NONE
+ * means different things for SRTP (SDP-known, terminate at once) and
+ * DTLS/ZRTP (keys are exchanged on the media path after StreamsRunning, so
+ * hold and let the grace re-check decide). At `Call.State.Connected` the
+ * params may still report NONE while `acceptWithParams` is still on the
+ * stack (VM136 evidence: the Connected callback arrived reentrantly inside
+ * accept), so an unsettled NONE observation must hold, never
+ * forward-as-protected and never terminate: the caller withholds the
+ * encryption-confirmed event until a later observation settles.
  *
  * - Not required, or negotiated == required: [Decision.Forward]
  *   (caller clears any recorded first-mismatch timestamp).
  * - Negotiated is a non-NONE mode different from the pin: explicit
- *   mismatch, never params lag -> [Decision.Terminate].
- * - Negotiated NONE while settled: [Decision.Terminate] (mandatory
- *   clear media is a settled refusal, #50).
- * - Negotiated NONE while unsettled: [Decision.Hold] while the
- *   mismatch is younger than [graceMs], [Decision.Terminate] once it
- *   has been sustained for at least [graceMs].
+ *   mismatch, never params lag -> [Decision.Terminate] (even unsettled,
+ *   #50).
+ * - Negotiated NONE, required SRTP, settled: [Decision.Terminate] — the
+ *   SDP proves the mode was never negotiated (#50).
+ * - Negotiated NONE, required DTLS/ZRTP, settled: [Decision.Hold] until the
+ *   mismatch has been sustained for at least [graceMs], then
+ *   [Decision.Terminate] (#1212: the handshake is still pending).
+ * - Negotiated NONE while unsettled: [Decision.Hold] while the mismatch is
+ *   younger than [graceMs], [Decision.Terminate] once it has been sustained
+ *   for at least [graceMs].
  */
 object EncryptionConfirmationPolicy {
 
@@ -47,7 +57,18 @@ object EncryptionConfirmationPolicy {
     ): Decision {
         if (required == null) return Decision.Forward
         if (negotiated == required) return Decision.Forward
-        if (negotiated != SipMediaEncryption.NONE || settled) return Decision.Terminate
+        // #1212: a settled NONE is ambiguous. SRTP is SDP-known, so NONE
+        // there is a settled refusal and terminates at once. DTLS/ZRTP keys
+        // are exchanged on the media path after StreamsRunning, so a settled
+        // NONE is a pending handshake: fall through to the grace branch,
+        // which holds on the first observation (no firstMismatchAtMs yet)
+        // and terminates once the mismatch has been sustained for graceMs.
+        // The engine's Hold branch records firstMismatchAtMs and
+        // scheduleEncryptionSettle re-decides with settled = true, so the
+        // elapsed check below is what terminates a never-confirming handshake.
+        if (negotiated != SipMediaEncryption.NONE || (settled && required == SipMediaEncryption.SRTP)) {
+            return Decision.Terminate
+        }
         val firstSeen = firstMismatchAtMs ?: return Decision.Hold
         return if (nowMs - firstSeen >= graceMs) {
             Decision.Terminate

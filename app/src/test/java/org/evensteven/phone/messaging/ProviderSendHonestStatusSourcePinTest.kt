@@ -18,14 +18,8 @@ import org.junit.Test
  *    SENDING forever. (J4b fix; fails on origin/main.)
  *  - Steve case 4 scoping: the provider inbound id stored by the
  *    service is account-scoped (`relay-in:<accountId>:<providerId>`).
- *  - SIP-MESSAGE intake (RED by design): UnifiedCallCoordinator
- *    .onSipMessageReceived currently records with the bare SIP
- *    message id as the row id and announces unconditionally, so a
- *    redelivered SIP MESSAGE (same messageId) updates one row but
- *    posts a second notification, and the same messageId on another
- *    account collides with the first account's row. The pin below
- *    encodes the required behaviour and is expected to FAIL until
- *    that intake is guarded/scoped; see FINDINGS.md defect D-SIP.
+ *  - SIP-MESSAGE intake: account-scoped row id, and nothing announced for
+ *    a text that is already stored. Behaviour: SipMessageIntakeTest.
  */
 class ProviderSendHonestStatusSourcePinTest {
 
@@ -40,12 +34,12 @@ class ProviderSendHonestStatusSourcePinTest {
     fun deliverWithNoSourceFailsExplicitlyInsteadOfDroppingSilently() {
         val source = readSource("ProviderMessageService.kt")
         val deliver = source
-            .substringAfter("private fun deliver(message: VoipMessage)")
+            .substringAfter("private fun deliver(message: VoipMessage, handOver: () -> Unit)")
             .substringBefore("private fun outgoing(message: VoipMessage)")
 
         assertTrue(
             "deliver must not silently return when the line has no source",
-            !deliver.contains("portOf(message.accountId) ?: return"),
+            !deliver.contains("portOf(message.accountId) ?: return", ignoreCase = true),
         )
         assertTrue(
             "deliver must surface an explicit FAILED status when no source remains",
@@ -55,6 +49,17 @@ class ProviderSendHonestStatusSourcePinTest {
             "the no-source failure must be logged by category, without content",
             deliver.contains("category=no_source"),
         )
+    }
+
+    /** UNKNOWN may have reached the peer: a double tap whose first try ends UNKNOWN must not send again. */
+    @Test
+    fun retryIsForFailedMessagesOnly() {
+        val retry = readSource("ProviderMessageService.kt")
+            .substringAfter("fun retry(messageId: String)")
+            .substringBefore("fun forget(")
+        assertTrue(retry.contains("message.status != VoipMessageStatus.FAILED &&"))
+        assertTrue(retry.contains("VoipMessageStatus.REJECTED"))
+        assertFalse(retry.contains("VoipMessageStatus.UNKNOWN"))
     }
 
     @Test
@@ -67,4 +72,30 @@ class ProviderSendHonestStatusSourcePinTest {
         )
     }
 
+    /** Before that, an old conversation is not found and a delivery report for an old text is dropped. */
+    @Test
+    fun noSyncBeforeTheOldTextsAreCopied() {
+        val sync = readSource("ProviderMessageService.kt").substringAfter("private fun syncAll() {").substringBefore("\n    }")
+        val wait = sync.indexOf("repository.awaitFirstImport()")
+        assertTrue(wait >= 0 && wait < sync.indexOf("for (accountId in accounts())"))
+    }
+
+    @Test
+    fun sipIntakeScopesTheRowIdToTheAccountAndAnnouncesOnce() {
+        val source = readSource("UnifiedCallCoordinator.kt")
+        val intake = source
+            .substringAfter("override fun onSipMessageReceived(")
+            .substringBefore("override fun onSipMessageStateChanged(")
+
+        assertFalse(
+            "SIP intake must not use the bare, unscoped SIP message id as the row id",
+            intake.contains("externalId = messageId"),
+        )
+        assertTrue(intake.contains("repository.receiveSipText("))
+        val keep = readSource("VoipMessageRepository.kt").substringAfter("private fun keepSipTextLocked(")
+        assertTrue(
+            "SIP intake must recognise an already-stored messageId before announcing again",
+            keep.contains("SipMessageIntake.newRowId(text.accountId, text.messageId) { getMessage(it) }"),
+        )
+    }
 }

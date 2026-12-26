@@ -7,11 +7,11 @@ import android.util.Log
 import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.data.RingSettingsRepository
-import org.evensteven.phone.ring.AccountRingSettings
 import org.evensteven.phone.ring.LabRingExpansion
-import org.evensteven.phone.ring.RingAccountKeys
-import org.evensteven.phone.ring.RingSettingsCodec
-import org.evensteven.phone.ring.RingTone
+import org.evensteven.phone.ui.ring.AccountRingSettings
+import org.evensteven.phone.ui.ring.RingAccountKeys
+import org.evensteven.phone.ui.ring.RingSettingsCodec
+import org.evensteven.phone.ui.ring.RingTone
 
 /**
  * Thin lab/adb hook for per-account ring settings (#844), so harnesses can

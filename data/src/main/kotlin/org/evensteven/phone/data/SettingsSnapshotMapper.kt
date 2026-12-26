@@ -2,10 +2,10 @@ package org.evensteven.phone.data
 
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.CallLineId
-import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
+import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.push.PushWakeChoice
@@ -46,6 +46,10 @@ object SettingsSnapshotMapper {
         themeMode = themeMode,
         dynamicColor = values.boolean(KEY_DYNAMIC_COLOR, true),
         forceEmergencyViaSim = values.boolean(KEY_FORCE_EMERGENCY_SIM, true),
+        emergencyNoSimLine = CallLineId.fromStorageKey(values.stringOrNull(KEY_EMERGENCY_NO_SIM_LINE)?.ifBlank{null}),
+        emergencyLineFailLine = CallLineId.fromStorageKey(values.stringOrNull(KEY_EMERGENCY_LINE_FAIL_LINE)?.ifBlank{null}),
+        emergencyAllowUnencrypted = values.boolean(KEY_EMERGENCY_ALLOW_UNENCRYPTED, true),
+        emergencyAllowPathSkip = values.boolean(KEY_EMERGENCY_ALLOW_PATH_SKIP, true),
         listTapBehavior = values.enum(KEY_LIST_TAP_BEHAVIOR, ListTapBehavior.SMART_REMEMBER),
         dialpadCallButtonMode = values.enum(KEY_DIALPAD_BUTTON_MODE, DialpadCallButtonMode.SELECTED_LINE),
         dialpadSkin = values.enum(KEY_DIALPAD_SKIN, DialpadSkin.MATERIAL_PILLS),
@@ -53,6 +57,8 @@ object SettingsSnapshotMapper {
         audioCodecPreferences = AudioCodecInfo.parsePreferences(values.stringOrNull(KEY_AUDIO_CODECS)),
         selectedLineId = CallLineId.fromStorageKey(values.stringOrNull(KEY_SELECTED_LINE)),
         hasEverSelectedLine = values.boolean(KEY_HAS_EVER_SELECTED, false),
+        batteryExemptionAsked = values.boolean(KEY_BATTERY_EXEMPTION_ASKED, false),
+        lastMessageSenderId = values.stringOrNull(KEY_LAST_MESSAGE_SENDER)?.ifBlank { null },
         autoStartSipOnBoot = values.boolean(KEY_AUTO_START_BOOT, true),
         nothingGlyphEnabled = values.boolean(KEY_GLYPH_ENABLED, true),
         customRingbackEnabled = values.boolean(KEY_RINGBACK_ENABLED, false),
@@ -76,7 +82,7 @@ object SettingsSnapshotMapper {
         pushWebPushEncrypted = values.boolean(KEY_PUSH_WEBPUSH, false),
         recordingConsentEnabled = values.boolean(KEY_RECORDING_CONSENT, false),
         captionsEnabled = values.boolean(KEY_CAPTIONS, captionsDefault),
-        captionsEngine = CaptionsEngine.fromStorage(values.stringOrNull(KEY_CAPTIONS_ENGINE)),
+        slowPhoneCaptions = SlowPhoneCaptions.fromStorage(values.stringOrNull(KEY_SLOW_PHONE_CAPTIONS)),
         smsSavedSendersOnly = values.boolean(KEY_SMS_SAVED_SENDERS_ONLY, false),
         sipEngineChoiceRaw = values.stringOrNull(KEY_SIP_ENGINE_CHOICE),
         fsiExplainerDismissed = values.boolean(KEY_FSI_EXPLAINER_DISMISSED, false),
@@ -117,6 +123,10 @@ object SettingsSnapshotMapper {
 
     const val KEY_DYNAMIC_COLOR = "dynamic_color"
     const val KEY_FORCE_EMERGENCY_SIM = "force_emergency_via_sim"
+    const val KEY_EMERGENCY_NO_SIM_LINE = "emergency_no_sim_line_key"
+    const val KEY_EMERGENCY_LINE_FAIL_LINE = "emergency_line_fail_line_key"
+    const val KEY_EMERGENCY_ALLOW_UNENCRYPTED = "emergency_allow_unencrypted"
+    const val KEY_EMERGENCY_ALLOW_PATH_SKIP = "emergency_allow_path_skip"
     const val KEY_LIST_TAP_BEHAVIOR = "list_tap_behavior"
     const val KEY_DIALPAD_BUTTON_MODE = "dialpad_call_button_mode"
     const val KEY_DIALPAD_SKIN = "dialpad_skin"
@@ -124,6 +134,8 @@ object SettingsSnapshotMapper {
     const val KEY_AUDIO_CODECS = "sip_audio_codecs"
     const val KEY_SELECTED_LINE = "selected_line_key"
     const val KEY_HAS_EVER_SELECTED = "has_ever_selected_line"
+    const val KEY_BATTERY_EXEMPTION_ASKED = "battery_exemption_asked"
+    const val KEY_LAST_MESSAGE_SENDER = "last_message_sender_id"
     const val KEY_AUTO_START_BOOT = "auto_start_sip_boot"
     const val KEY_GLYPH_ENABLED = "nothing_glyph_enabled"
     const val KEY_RINGBACK_ENABLED = "custom_ringback_enabled"
@@ -147,7 +159,10 @@ object SettingsSnapshotMapper {
     const val KEY_PUSH_WEBPUSH = "push_webpush_encrypted"
     const val KEY_RECORDING_CONSENT = "recording_consent_enabled"
     const val KEY_CAPTIONS = "captions_enabled"
-    const val KEY_CAPTIONS_ENGINE = "captions_engine"
+    const val KEY_SLOW_PHONE_CAPTIONS = "slow_phone_captions"
+    const val KEY_CAPTION_SPEED = "caption_speed"
+    const val KEY_CAPTION_SPEED_KEY = "caption_speed_engine_key"
+    const val KEY_CAPTION_CALLS_BEHIND = "caption_calls_behind"
     const val KEY_SMS_SAVED_SENDERS_ONLY = "sms_saved_senders_only"
     const val KEY_SIP_ENGINE_CHOICE = "sip_engine_choice"
     const val KEY_FSI_EXPLAINER_DISMISSED = "fsi_explainer_dismissed"

@@ -293,4 +293,70 @@ class Issue51CrossEngineAdapterTableTest {
         assertFalse(refused.detail.contains("ROW_SECRET"))
         assertFalse((refused.log ?: "").contains("ROW_SECRET"))
     }
+
+    @Test
+    fun linphoneTailnetTlsCertDateRefusalNamesDateCauseWithoutLeaking() {
+        // Issue #598: certificate-date failure on the embedded-Tailscale
+        // TLS leg (provider returns the -2/-3 setup codes) renders the
+        // same dedicated clock-skew refusal as the plugin legs — never
+        // the generic "Built-in Tailscale offline" detail, never a
+        // usable port, never a fallback route.
+        val acc = account(domain = "relay.example.com").copy(useEmbeddedTailscale = true)
+        val route = SignalingRoute.resolve(acc.toSignalingRouteInput())
+        val cases = listOf(
+            Triple(
+                SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED,
+                CertDateCause.EXPIRED,
+                "certificate has expired",
+            ),
+            Triple(
+                SocksTurnRelayPolicy.SETUP_TLS_CERT_NOT_YET_VALID,
+                CertDateCause.NOT_YET_VALID,
+                "certificate is not yet valid",
+            ),
+        )
+        for ((code, cause, suffix) in cases) {
+            val verdict = linphoneAccountGate(
+                acc = acc,
+                route = route,
+                admission = { SocksTurnRelayPolicy.Admission.Standard },
+                pushContactParamsProvider = { null },
+                embeddedTailscaleRelayProvider = { code },
+                relayTokenProvider = null,
+            )
+            val refused = verdict as LinphoneAccountGate.Refused
+            assertEquals(RegistrationState.ERROR, refused.state)
+            assertTrue(refused.detail.contains("Signaling proxy unavailable"))
+            assertTrue(refused.detail.contains(suffix))
+            assertFalse(refused.detail.contains("Built-in Tailscale offline"))
+            assertTrue((refused.log ?: "").contains("certDate=$cause"))
+            assertFalse(refused.detail.contains("ROW_SECRET"))
+            assertFalse((refused.log ?: "").contains("ROW_SECRET"))
+        }
+    }
+
+    @Test
+    fun linphoneTailnetTlsCertTrustRefusalPlainWordsWithoutLeaking() {
+        // Issue #1116: certificate-not-trusted on the embedded-Tailscale
+        // TLS leg (provider returns the -4 setup code) renders the
+        // plain-words refusal — never the generic "Built-in Tailscale
+        // offline" detail, never a usable port, never a fallback route.
+        val acc = account(domain = "relay.example.com").copy(useEmbeddedTailscale = true)
+        val route = SignalingRoute.resolve(acc.toSignalingRouteInput())
+        val verdict = linphoneAccountGate(
+            acc = acc,
+            route = route,
+            admission = { SocksTurnRelayPolicy.Admission.Standard },
+            pushContactParamsProvider = { null },
+            embeddedTailscaleRelayProvider = { SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED },
+            relayTokenProvider = null,
+        )
+        val refused = verdict as LinphoneAccountGate.Refused
+        assertEquals(RegistrationState.ERROR, refused.state)
+        assertTrue(refused.detail.contains("Server certificate not trusted"))
+        assertFalse(refused.detail.contains("Built-in Tailscale offline"))
+        assertTrue((refused.log ?: "").contains("certTrust=untrusted"))
+        assertFalse(refused.detail.contains("ROW_SECRET"))
+        assertFalse((refused.log ?: "").contains("ROW_SECRET"))
+    }
 }

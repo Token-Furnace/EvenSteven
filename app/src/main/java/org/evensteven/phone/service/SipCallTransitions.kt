@@ -1,12 +1,17 @@
 package org.evensteven.phone.service
 
+import android.telecom.DisconnectCause
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallFailureDisplay
+import org.evensteven.phone.model.CallFailureFields
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RecordState
+import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
@@ -33,7 +38,27 @@ object SipCallTransitions {
         return RingingResult(info, earlyMedia)
     }
 
-    data class EndedLog(val direction: CallDirection, val durationSec: Long, val isMissed: Boolean)
+    /**
+     * The result of classifying a call end: direction, duration, missed flag,
+     * plus the additive #833 failure-carry fields.
+     *
+     * [failureFields]/[failureVerbatim]/[failed]/[outcome] are defaulted so all
+     * existing callers keep compiling unchanged. When [failed] is true the
+     * direction is [CallDirection.FAILED] and [outcome] is
+     * [CallOutcome.FAILED]; otherwise the pre-#833 direction/outcome is
+     * preserved.
+     */
+    data class EndedLog(
+        val direction: CallDirection,
+        val durationSec: Long,
+        val isMissed: Boolean,
+        val failureFields: CallFailureFields? = null,
+        val failureVerbatim: String? = null,
+        val failureReasonMain: String? = null,
+        val failureCodeLine: String? = null,
+        val failed: Boolean = false,
+        val outcome: CallOutcome? = null,
+    )
 
     /**
      * Why a SIP call ended, as far as history classification cares. Mirrors the
@@ -45,11 +70,56 @@ object SipCallTransitions {
      */
     enum class EndedCause { LOCAL_DECLINE, OTHER }
 
+    /**
+     * Classify how a SIP call ended, with #833 honest failure reporting.
+     *
+     * Steve ruling #833 (20:03:48Z): a failed / ended-early outgoing call is
+     * logged [CallDirection.FAILED], never a normal [CallDirection.OUTGOING];
+     * the row/list shows verbatim-first exactly what the OS/network reported,
+     * never empty.
+     *
+     * Classification (outgoing, [info.isIncoming] == false):
+     *   - a peer final SIP response (endReason.isFinalResponse, 3xx-6xx) that
+     *     is NOT our own locally-initiated end (#532 suppression: our CANCEL
+     *     can still carry the network's 487) -> FAILED;
+     *   - ERROR media-loss ([mediaLost]) -> FAILED, including answered-then
+     *     dropped-early ([connectedAtMs] > 0);
+     *   - no-final-response timeout (an end reason with no final code, never
+     *     connected, not locally ended, not media-lost) -> FAILED;
+     *   - Telecom ERROR/BUSY disconnect cause -> FAILED;
+     *   - otherwise (200 OK answered, normal LOCAL/REMOTE hangup after answer,
+     *     our locally-ended 487 CANCEL) -> OUTGOING, failed=false.
+     *
+     * Incoming calls are unchanged (MISSED / REJECTED / INCOMING as before);
+     * [locallyEnded] with a 487-from-our-CANCEL keeps OUTGOING and
+     * [failureVerbatim] stays null.
+     *
+     * @param endReason the parsed engine ended-reason (SIP code/phrase), or null.
+     * @param locallyEnded true when the end was our own hangup/decline
+     *     (DisconnectCause.LOCAL / REJECTED).
+     * @param disconnectCause the Telecom DisconnectCause code
+     *     (default DisconnectCause.REMOTE).
+     * @param mediaLost true when the end was caused by media loss
+     *     (DisconnectCause.ERROR).
+     * @param provisionalCodes the provisional response codes (180/183)
+     *     observed app-side, if any.
+     * @param waitMs INVITE-start to end wait duration in ms, if tracked.
+     * @param localReasonText this app's own reason, such as "Connection lost".
+     *     Kept only without a final SIP code, as in [telecomDisconnectText], so
+     *     the row says the same as the message.
+     */
     fun classifyEnded(
         info: UnifiedCallInfo,
         nowMs: Long,
         cause: EndedCause = EndedCause.OTHER,
-        elapsedEndMs: Long = 0L
+        elapsedEndMs: Long = 0L,
+        endReason: SipEndReason? = null,
+        locallyEnded: Boolean = false,
+        disconnectCause: Int = DisconnectCause.REMOTE,
+        mediaLost: Boolean = false,
+        provisionalCodes: List<Int>? = null,
+        waitMs: Long = 0L,
+        localReasonText: String? = null,
     ): EndedLog {
         val durationSec = if (info.connectedAtMs > 0L && info.connectedElapsedMs > 0L) {
             // Monotonic stamp present: wall jumps cannot move the recorded duration.
@@ -67,14 +137,89 @@ object SipCallTransitions {
         } else {
             0L
         }
-        val direction = when {
-            cause == EndedCause.LOCAL_DECLINE &&
-                info.isIncoming && info.connectedAtMs == 0L -> CallDirection.REJECTED
-            info.isIncoming && info.connectedAtMs == 0L -> CallDirection.MISSED
-            info.isIncoming -> CallDirection.INCOMING
-            else -> CallDirection.OUTGOING
+
+        val isIncoming = info.isIncoming
+        val connected = info.connectedAtMs > 0L
+        val neverConnected = !connected
+
+        val direction: CallDirection
+        val failed: Boolean
+        var failureFields: CallFailureFields? = null
+        var failureVerbatim: String? = null
+        var failureReasonMain: String? = null
+        var failureCodeLine: String? = null
+        var outcome: CallOutcome? = null
+
+        if (isIncoming) {
+            // Incoming classification is unchanged (#34 / #532).
+            direction = when {
+                cause == EndedCause.LOCAL_DECLINE && !connected -> CallDirection.REJECTED
+                !connected -> CallDirection.MISSED
+                else -> CallDirection.INCOMING
+            }
+            failed = false
+        } else {
+            // Outgoing: failed / ended-early is FAILED, never normal OUTGOING.
+            val isFinalResponse = endReason?.isFinalResponse == true
+            // A peer final response (reject / busy / decline / remote cancel)
+            // that is not our own locally-initiated end (#532 suppression).
+            val peerFinalResponse = isFinalResponse && !locallyEnded
+            // No-final-response timeout: an end reason with no final code on a
+            // never-connected, not-locally-ended, not-media-lost outgoing call.
+            val noFinalResponse = endReason != null && !isFinalResponse &&
+                neverConnected && !locallyEnded && !mediaLost
+            val telecomFailure = disconnectCause == DisconnectCause.ERROR ||
+                disconnectCause == DisconnectCause.BUSY
+
+            failed = peerFinalResponse || mediaLost || noFinalResponse || telecomFailure
+            direction = if (failed) CallDirection.FAILED else CallDirection.OUTGOING
+
+            if (failed) {
+                val reasonHeader = endReason?.raw?.let { parseReasonHeader(it) }
+                failureFields = CallFailureFields(
+                    telecomCode = disconnectCause,
+                    telecomDescription = localReasonText?.let(::boundedSipText)
+                        ?.takeIf { it.isNotBlank() && !isFinalResponse },
+                    sipStatus = endReason?.code,
+                    // Peer text shown in Recents: same bound as the dialog
+                    // (RFC 3261 §7.2: a reason phrase is one line).
+                    sipPhrase = endReason?.phrase?.let(::boundedSipText)?.takeIf { it.isNotBlank() },
+                    sipReasonProtocol = reasonHeader?.protocol?.let(::boundedSipText),
+                    sipReasonCause = reasonHeader?.cause,
+                    sipReasonText = reasonHeader?.text?.let(::boundedSipText),
+                    provisionalOnly = noFinalResponse,
+                    classKey = if (noFinalResponse) {
+                        noFinalResponseClass(provisionalCodes ?: emptyList(), waitMs).classKey
+                    } else null,
+                    endedAtMs = nowMs,
+                    // Outgoing branch only (incoming returned failed=false above).
+                    isIncoming = false,
+                    neverConnected = neverConnected,
+                )
+                failureVerbatim = CallFailureDisplay.verbatimRowText(
+                    failureFields, CallTransportType.SIP
+                )
+                failureReasonMain = CallFailureDisplay.reasonMain(
+                    failureFields, CallTransportType.SIP
+                )
+                failureCodeLine = CallFailureDisplay.codeLine(
+                    failureFields, CallTransportType.SIP
+                )
+                outcome = CallOutcome.FAILED
+            }
         }
-        return EndedLog(direction, durationSec, direction == CallDirection.MISSED)
+
+        return EndedLog(
+            direction = direction,
+            durationSec = durationSec,
+            isMissed = direction == CallDirection.MISSED,
+            failureFields = failureFields,
+            failureVerbatim = failureVerbatim,
+            failureReasonMain = failureReasonMain,
+            failureCodeLine = failureCodeLine,
+            failed = failed,
+            outcome = outcome,
+        )
     }
 
     fun connected(
@@ -148,10 +293,18 @@ object SipCallTransitions {
     ): UnifiedCallInfo? {
         if (current == null) return null
         if (current.callId != callKey) return current
+        // #50 early media: a negotiated-encryption report that arrives before
+        // the answer means far-end media already flows, so the outcome
+        // replaces CHECKING (plain -> CALL_UNENCRYPTED red banner, protected
+        // -> PROTECTED in ownProtection); mark the call pre-answer once,
+        // stickily.
+        val preAnswer = current.connectedAtMs == 0L &&
+            current.phase != CallPhase.ACTIVE && current.phase != CallPhase.ON_HOLD
         return current.copy(
             mediaEncryption = enc,
             encryptionVerified = verified,
-            zrtpSasToken = sas
+            zrtpSasToken = sas,
+            earlyMediaFlowing = current.earlyMediaFlowing || preAnswer
         )
     }
 
@@ -180,6 +333,74 @@ object SipCallTransitions {
         val info = current ?: return null
         if (info.isMuted == muted) return null
         return info.copy(isMuted = muted)
+    }
+
+    /**
+     * #1178 Telecom-mute forward decision for a SIP call: may a Telecom
+     * mute-state delivery ([telecomMuted]) be applied to [info]?
+     *
+     * Acked-state semantics: [telecomAckedMuted] is true only while Telecom has
+     * reported muted=true for this connection after our mute push (the reverse
+     * sync's ack). While it is false, Telecom false is NOT trustworthy as an
+     * unmute for a muted call — our push may have silently no-oped (unbound
+     * InCallService), so applying it would forward-unmute a muted SIP call.
+     *
+     * Decision table:
+     *  - info == null -> false (nothing to forward to).
+     *  - telecomMuted == true -> true: genuine Telecom mute always applies
+     *    (#599 headset/car/system); an echo of our own push is absorbed by
+     *    [setMute]'s equal no-op.
+     *  - telecomMuted == false && info.isMuted && !telecomAckedMuted -> false:
+     *    suppress the forward-unmute (privacy fail-safe); the caller re-pushes
+     *    our mute to re-establish the ack instead.
+     *  - telecomMuted == false && info.isMuted && telecomAckedMuted -> true:
+     *    genuine external unmute while our mute was acked still applies.
+     *  - telecomMuted == false && !info.isMuted -> true: equal no-op path,
+     *    [setMute]'s equal guard in applySipMute handles it (nothing changes).
+     */
+    fun shouldApplyTelecomMute(
+        info: UnifiedCallInfo?,
+        telecomMuted: Boolean,
+        telecomAckedMuted: Boolean
+    ): Boolean {
+        val call = info ?: return false
+        if (telecomMuted) return true
+        if (!call.isMuted) return true
+        // Telecom false while this call is muted: only trustworthy when Telecom
+        // has acked our mute=true for it; otherwise suppress (privacy fail-safe).
+        return telecomAckedMuted
+    }
+
+    /**
+     * #599: window (ms) after an artefact-causing event (hold/resume, dial,
+     * second-call accept, answer, route change) during which a Telecom
+     * false re-delivery is dropped as an artefact. Matches the answer
+     * cooldown backstop ([AnswerFlipCooldown.WINDOW_MS]).
+     */
+    const val TELECOM_UNMUTE_ARTEFACT_WINDOW_MS: Long = 2000L
+
+    /**
+     * #599: whether a Telecom false (unmute) may forward to a currently
+     * muted SIP call. The pre-existing evidence still applies first: a
+     * genuine service-wide transition with Telecom's ack standing
+     * ([telecomAckedMuted]) always applies. Otherwise the artefact-window
+     * path: the last artefact-causing event must be older than the window
+     * (null stamp = none recorded = window passed), AND the mute must be
+     * trustworthy to lift on Telecom's word alone — either Telecom acked
+     * our mute=true, or Telecom itself muted it ([muteOriginTelecom]:
+     * headset/car/system mute, so its unmute is coherent). App-muted +
+     * unacked stays dropped at any age (privacy fail-safe, #1178).
+     */
+    fun shouldApplyTelecomUnmute(
+        telecomAckedMuted: Boolean,
+        genuineServiceTransition: Boolean,
+        muteOriginTelecom: Boolean,
+        msSinceArtefactEvent: Long?,
+        windowMs: Long = TELECOM_UNMUTE_ARTEFACT_WINDOW_MS
+    ): Boolean {
+        if (genuineServiceTransition && telecomAckedMuted) return true
+        val windowPassed = msSinceArtefactEvent == null || msSinceArtefactEvent > windowMs
+        return windowPassed && (telecomAckedMuted || muteOriginTelecom)
     }
 
     /**
@@ -543,9 +764,41 @@ object SipCallTransitions {
             info = updated,
             wasVideo = wasVideo,
             nowVideo = nowVideo,
-            shouldUpgradeToSpeaker = nowVideo && !wasVideo && current.audioRoute == AudioRoute.EARPIECE,
+            // #1160: never override a route the user picked this call.
+            shouldUpgradeToSpeaker = nowVideo && !wasVideo && current.audioRoute == AudioRoute.EARPIECE &&
+                !current.audioRouteChosenByUser,
             shouldNotify = nowVideo != wasVideo
         )
+    }
+
+    /**
+     * Applies the user's video choice to [latest], the call as it is after the
+     * engine was told. The engine can settle the change during that very call and
+     * report the other side's video; writing back [chosen], made before, would
+     * lose that report: the called side then showed "Video is off" for the rest
+     * of the call although the picture was arriving (#819).
+     */
+    fun commitVideoChoice(latest: UnifiedCallInfo?, chosen: UnifiedCallInfo): UnifiedCallInfo? {
+        if (latest == null || latest.callId != chosen.callId) return latest
+        return latest.copy(
+            localVideoEnabled = chosen.localVideoEnabled,
+            isVideoCall = chosen.localVideoEnabled || latest.remoteVideoEnabled,
+            incomingVideoOffer = chosen.incomingVideoOffer,
+            videoFailure = chosen.videoFailure,
+            videoFailureDetail = chosen.videoFailureDetail
+        )
+    }
+
+    /**
+     * #1211: an accepted remote upgrade claims the peer's picture optimistically
+     * (the settled engine report may never re-fire on the answering side), but
+     * the engine's own report stays authoritative once it arrives: never downgrade
+     * a true report, only fill the pre-settle false.
+     */
+    fun acceptRemotePicture(current: UnifiedCallInfo?, callKey: String?, chosenRemote: Boolean): UnifiedCallInfo? {
+        if (current == null || current.callId != callKey) return current
+        if (current.remoteVideoEnabled || !chosenRemote) return current
+        return current.copy(remoteVideoEnabled = true)
     }
 
     data class ToggleVideoResult(
@@ -574,7 +827,9 @@ object SipCallTransitions {
         return ToggleVideoResult(
             info = updated,
             nextEnabled = nextEnabled,
-            shouldUpgradeToSpeaker = nextEnabled && info.audioRoute == AudioRoute.EARPIECE
+            // #1160: never override a route the user picked this call.
+            shouldUpgradeToSpeaker = nextEnabled && info.audioRoute == AudioRoute.EARPIECE &&
+                !info.audioRouteChosenByUser
         )
     }
 
@@ -599,6 +854,13 @@ object SipCallTransitions {
             incomingVideoOffer = false,
             localVideoEnabled = canAccept,
             isVideoCall = canAccept,
+            // #1211: accepting the peer's video expects their picture even
+            // before the engine settles (the settled report may never re-fire
+            // on the answering side), so the optimistic snapshot claims the
+            // remote picture instead of copying the pre-offer audio-only
+            // state. A denied accept (no camera) declines video outright and
+            // keeps the remote flag exactly as the engine left it.
+            remoteVideoEnabled = if (canAccept) true else info.remoteVideoEnabled,
             // Media item (b): responding is a new attempt; the old failure
             // no longer describes it.
             videoFailure = null,
@@ -607,8 +869,31 @@ object SipCallTransitions {
         return VideoUpgradeResult(
             info = updated,
             canAccept = canAccept,
-            shouldUpgradeToSpeaker = canAccept && info.audioRoute == AudioRoute.EARPIECE
+            // #1160: never override a route the user picked this call.
+            shouldUpgradeToSpeaker = canAccept && info.audioRoute == AudioRoute.EARPIECE &&
+                !info.audioRouteChosenByUser
         )
+    }
+
+    /**
+     * #1211: the settled negotiated video chip ("opus / H264") from engine
+     * stats, null while no video codec is negotiated or the audio label is
+     * unavailable. Same expression as the onCallVideoStateChanged fallback so
+     * the chip cannot drift between them (blank audio only skips the rewrite).
+     */
+    fun settledVideoChip(stats: SipCallStatsSnapshot): String? =
+        stats.videoCodec.takeIf { it.isNotBlank() }?.takeIf { stats.audioCodec.isNotBlank() }
+            ?.let { "${stats.audioCodec} / $it" }
+
+    /**
+     * #1211: writes the settled video chip onto [current] without touching any
+     * other field. Null/mismatched call or an equal/blank chip returns the
+     * info unchanged so stale rewrites are no-ops.
+     */
+    fun applySettledVideoChip(current: UnifiedCallInfo?, callKey: String?, chip: String?): UnifiedCallInfo? {
+        if (current == null || current.callId != callKey) return current
+        if (chip.isNullOrBlank() || current.detailBadge == chip) return current
+        return current.copy(detailBadge = chip)
     }
 
     fun shouldShowIncomingUi(
@@ -791,18 +1076,34 @@ object SipCallTransitions {
         val endedAtMs: Long,
         /** Monotonic end time (elapsedRealtime; for duration math). */
         val endedElapsedMs: Long,
+        /**
+         * Request type of the recorded end: "invite" when the rejected request
+         * was the initial INVITE (placement, never connected), "reinvite" for a
+         * mid-call media re-INVITE rejection; null when unknown or not a peer
+         * rejection. Coordinator-side call facts only - never engine free text.
+         */
+        val requestType: String? = null,
+        /**
+         * Media types rejected with this end (SDP m-line media, e.g. ["video"]
+         * when the video offer was refused); null when unknown. Coordinator-side
+         * call facts only - never fabricated when the data is absent.
+         */
+        val rejectedMedia: List<String>? = null,
     )
 
     /**
      * Issue #532: build the single-slot end summary from facts that already
-     * exist at [UnifiedCallCoordinator.onCallEnded]. Request type (initial vs
-     * re-INVITE) and rejected m-lines are NOT reported by either engine, so
-     * they are absent here rather than inferred.
+     * exist at [UnifiedCallCoordinator.onCallEnded]. The engines do not report
+     * request type or rejected m-lines through the ended-reason text, so the
+     * structured fields are filled coordinator-side from the call facts that
+     * are available here (see [seenEndRequestType]/[seenEndRejectedMedia]);
+     * they stay null (absent on the wire) whenever the facts do not say.
      *
      * Privacy: only the numeric response code survives from the engine's
      * reason text. The phrase is peer/network-controlled free text that can
      * embed SIP headers, URIs or credentials, so it is never copied into the
-     * summary (nor is the embedded Server value).
+     * summary (nor is the embedded Server value); the structured fields carry
+     * coordinator-side call facts only, never engine free text.
      */
     fun callEndSummary(
         info: UnifiedCallInfo?,
@@ -812,15 +1113,52 @@ object SipCallTransitions {
         endedElapsedMs: Long,
     ): CallEndSummary {
         val end = SipEndReason.parse(reason)
+        val connected = info?.let { it.connectedAtMs > 0L }
         return CallEndSummary(
             code = end.code,
             locallyEnded = locallyEnded,
-            connected = info?.let { it.connectedAtMs > 0L },
+            connected = connected,
             incoming = info?.isIncoming,
             video = info?.isVideoCall,
             endedAtMs = endedAtMs,
             endedElapsedMs = endedElapsedMs,
+            requestType = seenEndRequestType(end.code, connected, locallyEnded),
+            rejectedMedia = seenEndRejectedMedia(end.code, info?.isVideoCall, locallyEnded),
         )
+    }
+
+    /**
+     * Issue #532 acceptance #2: the request type of the recorded end -
+     * "invite" when the rejected request was the initial INVITE (placement
+     * rejection before the call ever connected), "reinvite" for a mid-call
+     * media re-INVITE rejection on a connected call. Filled only when the
+     * call facts say so: a locally ended call is never attributed (its code
+     * is not a peer rejection), an unknown connected state stays null, and a
+     * connected end outside the media-rejection class stays null rather
+     * than guessed. Pure, coordinator-side call facts only.
+     */
+    fun seenEndRequestType(code: Int?, connected: Boolean?, locallyEnded: Boolean): String? {
+        if (locallyEnded) return null
+        val end = SipEndReason(code = code, phrase = "", server = null, raw = "")
+        if (!end.isFinalResponse) return null
+        return when (connected) {
+            false -> "invite"
+            true -> if (end.isMediaRejection) "reinvite" else null
+            else -> null
+        }
+    }
+
+    /**
+     * Issue #532 acceptance #2: the media types rejected with this end -
+     * ["video"] when the call offered video and the end is a media-negotiation
+     * refusal (488/415/606). Only when the data is available; otherwise null
+     * so the wire omits it - never a fabricated value.
+     */
+    fun seenEndRejectedMedia(code: Int?, video: Boolean?, locallyEnded: Boolean): List<String>? {
+        if (locallyEnded) return null
+        val end = SipEndReason(code = code, phrase = "", server = null, raw = "")
+        if (video == true && end.isMediaRejection) return listOf("video")
+        return null
     }
 
     /**
@@ -940,19 +1278,17 @@ object SipCallTransitions {
      * 488 gets exactly one automatic audio redial (same line/account via
      * the normal placement path, so encryption policy is unchanged).
      * Audio redials have isVideoCall=false and never re-enter this rule.
+     *
+     * b-fix3 disposition correction (Shri recorded, board a0f3468f):
+     * DISABLED pending Steve OK - Shri decided NO automatic audio call after
+     * a refused video (the 488 audio redial included). The gate stays false;
+     * re-enable only with Steve's OK.
      */
     fun shouldRedialAudioAfterVideoReject(
         info: UnifiedCallInfo?,
         reason: String,
         locallyEnded: Boolean = false
-    ): Boolean =
-        info != null &&
-            !locallyEnded &&
-            info.transportType == CallTransportType.SIP &&
-            info.isVideoCall &&
-            !info.isIncoming &&
-            info.connectedAtMs == 0L &&
-            endedSipCode(reason) == 488
+    ): Boolean = false
 
     /**
      * Issue #532: providers that reject video outright (voip.ms serves
@@ -989,6 +1325,20 @@ object SipCallTransitions {
         legacyDomain: () -> String?
     ): Boolean = info.pinnedAudioOnlyProvider ?: isAudioOnlyProviderDomain(legacyDomain())
 
+    /**
+     * Issue #750 Part B: video is sent only when it was asked for and the
+     * account's Video switch is on. Declining or turning video off needs neither.
+     */
+    fun videoAllowed(accountVideoEnabled: Boolean, requested: Boolean): Boolean =
+        requested && accountVideoEnabled
+
+    /**
+     * Issue #750 Part B: a mid-call video request the account's switch forbids.
+     * A ringing call is not included: its offer is answered by answering.
+     */
+    fun shouldDeclineVideoOffer(info: UnifiedCallInfo, incomingVideoOffer: Boolean): Boolean =
+        incomingVideoOffer && !info.videoEnabled && info.phase != CallPhase.INCOMING
+
     fun shouldResetIncomingUiShown(shownForCallId: String?, endingCallKey: String?): Boolean =
         shownForCallId != null && shownForCallId == endingCallKey
 
@@ -1000,11 +1350,17 @@ object SipCallTransitions {
     fun shouldStopGlyphAfterCallEnds(
         endingCallId: String,
         active: UnifiedCallInfo?,
-        secondary: UnifiedCallInfo?
-    ): Boolean =
-        listOfNotNull(active, secondary).none {
+        secondary: UnifiedCallInfo?,
+        cellular: UnifiedCallInfo? = null
+    ): Boolean {
+        val legs = listOfNotNull(active, secondary)
+        // A silenced SIP call has no glyph of its own: it is the ringing SIM call's.
+        val glyphIsCellular = cellular?.ringsAloud == true &&
+            legs.any { it.callId == endingCallId && it.screenedSilent }
+        return !glyphIsCellular && legs.none {
             it.callId != endingCallId && it.phase == CallPhase.INCOMING
         }
+    }
 
     /**
      * Issue #754: media is expected only on a fully active, unheld call.
@@ -1014,6 +1370,56 @@ object SipCallTransitions {
      */
     fun mediaExpected(info: UnifiedCallInfo?): Boolean =
         info != null && info.phase == CallPhase.ACTIVE && !info.isOnHold && !info.holdPending
+
+    /**
+     * #1227 follow-up: badge an ACTIVE call whose media went interrupted
+     * (watchdog MEDIA_INTERRUPTED) with the connection-lost words while the
+     * recovery window runs — previously only a log line, so the user saw a
+     * frozen picture with no hint for up to the confirmation window.
+     * Phase stays ACTIVE (media may still recover); null leaves state alone.
+     */
+    /**
+     * #754 wording split: an RTP-only interruption (RTCP still arriving)
+     * must not say "connection lost" — control packets prove the leg is up,
+     * only the sound stopped. A no-RTP-and-no-RTCP interruption keeps the
+     * connection-lost words. Final wording owned by shri-851 (#833/#864).
+     */
+    fun interruptedBadgeLabel(rtpOnlyInterrupt: Boolean, noSoundLabel: String, connectionLostLabel: String): String =
+        if (rtpOnlyInterrupt) noSoundLabel else connectionLostLabel
+
+    /**
+     * #1227 F7: may the coordinator hang up immediately on a media-loss end,
+     * or must the BYE be deferred? True only when the account presently
+     * reports REGISTERED and its last transition INTO REGISTERED is fresh
+     * (or was never observed since process start — registered before we
+     * listened, which is no evidence of death). RFC 3261 section 12: the
+     * dialog route set is only usable over a proven-fresh transport; a
+     * stale REGISTERED snapshot over a silently dead socket would release
+     * the dialog locally and the BYE could never be resent (section 15.1).
+     */
+    fun transportCountsAlive(
+        registeredNow: Boolean,
+        answered: Boolean,
+        lastRegisteredTransitionMs: Long?,
+        nowMs: Long,
+        freshWindowMs: Long = REGISTRATION_FRESH_MS,
+    ): Boolean {
+        // #1227: send-time REGISTERED (answered=false) is not server-said;
+        // it must not count the transport alive (BYE into a dead socket).
+        if (!registeredNow || !answered) return false
+        val last = lastRegisteredTransitionMs ?: return true
+        val age = nowMs - last
+        return age in 0..freshWindowMs
+    }
+
+    /** Freshness window for [transportCountsAlive]: 120 s. */
+    const val REGISTRATION_FRESH_MS: Long = 120_000L
+
+    fun mediaInterrupted(current: UnifiedCallInfo?, callKey: String, label: String): UnifiedCallInfo? {
+        if (current == null || current.callId != callKey) return null
+        if (current.phase != CallPhase.ACTIVE) return null
+        return current.copy(detailBadge = label)
+    }
 
     /**
      * Issue #754: the call is still up but no RTP/RTCP arrived from the peer
@@ -1028,6 +1434,21 @@ object SipCallTransitions {
         if (current.phase == CallPhase.ENDED || current.phase == CallPhase.DISCONNECTING) return null
         return current.copy(phase = CallPhase.DISCONNECTING, detailBadge = label)
     }
+
+    /**
+     * #1238: should the secondary leg take the front (active) slot?
+     * The slot must always hold the talking call: End call, Hold and Mute
+     * act on the front slot (#1056's swap promotes on confirmed swap; this
+     * covers the other two ways the talking call changes — a second call
+     * connecting while the first is held, and a held call resuming).
+     * True only when the secondary is talking (ACTIVE) and the front call
+     * is genuinely on hold; a conference front never promotes (its legs
+     * are merged, not swapped), and a still-talking front wins ties.
+     */
+    fun shouldPromoteSecondary(primary: UnifiedCallInfo, secondary: UnifiedCallInfo): Boolean =
+        secondary.phase == CallPhase.ACTIVE &&
+            primary.phase == CallPhase.ON_HOLD &&
+            !primary.isConference
 
     // #833 svc-e job 2: SIP no-final-response timeout honest class wiring.
 
@@ -1130,7 +1551,11 @@ object SipCallTransitions {
         klass: NoFinalResponseClass,
         endedAtMs: Long,
     ): CauseChain = CauseChain(
-        sipStatus = klass.lastProvisionalCodes.lastOrNull(),
+        // RFC 3261 §21: 1xx are provisional responses, not final failures -
+        // the last provisional code (e.g. 180 Ringing) is progress, never
+        // presented as the failure code (sipStatus stays null here; the
+        // observed provisionals stay in lastProvisionalCodes only).
+        sipStatus = null,
         provisionalOnly = true,
         endedAtMs = endedAtMs,
         classKey = klass.classKey,
@@ -1138,6 +1563,10 @@ object SipCallTransitions {
         waitDurationMs = klass.waitDurationMs,
         retryAdvice = klass.retryAdvice.rowRetryAdvice(),
         blame = klass.blame.rowBlame(),
+        // isProvisionalOnlyEnd (the only caller path) already requires an
+        // outgoing, never-connected, not-locally-ended call.
+        isIncoming = false,
+        neverConnected = true,
     )
 }
 
@@ -1163,6 +1592,62 @@ private fun SipCallTransitions.Blame.rowBlame(): String = when (this) {
     SipCallTransitions.Blame.phone -> "phone"
     SipCallTransitions.Blame.app -> "app"
     SipCallTransitions.Blame.none -> "none"
+}
+
+/**
+ * #754 F8a: the single interrupted-badge slot, keyed by callId.
+ *
+ * Remembers the badge value a call had before its interrupted badge was
+ * shown (and the exact shown text) so clear can restore it. Keying by
+ * callId is the leak guard: a slot left behind by a watchdog-ended call
+ * must never restore its saved badge into the NEXT call, and a show for a
+ * different call always starts a fresh slot. [reset] is called on
+ * watchdog stop; [clear] on recovery/hold-pause. Pure, host-testable.
+ */
+internal class MediaInterruptedBadgeSlot {
+    private var callId: String? = null
+    private var badgeBefore: String? = null
+    private var badgeShown: String? = null
+
+    /** True while [id]'s interrupted badge is believed on screen. */
+    fun isShownFor(id: String): Boolean = callId == id && badgeShown != null
+
+    /**
+     * Record [label] as shown on call [id] (whose current badge is
+     * [currentBadge]) and return the label to apply. A different call id
+     * starts a fresh slot; the same call re-showing keeps its original
+     * pre-interrupt badge.
+     */
+    fun show(id: String, currentBadge: String, label: String): String {
+        if (callId != id) {
+            callId = id
+            badgeBefore = currentBadge
+        }
+        badgeShown = label
+        return label
+    }
+
+    /**
+     * Badge value to restore on call [id] showing [currentBadge], or null
+     * to leave the badge unchanged. Always resets the slot when it belongs
+     * to [id] (and drops a stale slot belonging to an ended call).
+     */
+    fun clear(id: String, currentBadge: String): String? {
+        val restore = if (callId == id && badgeShown != null && currentBadge == badgeShown) {
+            badgeBefore.orEmpty()
+        } else {
+            null
+        }
+        reset()
+        return restore
+    }
+
+    /** Forget everything (watchdog stopped / call ended). */
+    fun reset() {
+        callId = null
+        badgeBefore = null
+        badgeShown = null
+    }
 }
 
 /** Last-confirmed snapshot captured when a pending local hold request is minted. */

@@ -33,16 +33,16 @@
         "tap opens the per-SIM ring settings dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:188",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SimLineCard|call:TextButton|onClick={onRingClick(sim)}`",
       "dataSource": "RingSettingsRepository keyed by RingAccountKeys.sim(subscriptionId, slotIndex, handleId)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/RingSettingsRepository.kt:25",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/RingSettingsRepository.kt#`RingSettingsRepository`",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Shown for every discovered SIM line; summary text is ringSummaryText(ringSettings[key]) with the same key the ring controller uses at call time. The summary names the actual preinstalled tone title and reports a vanished custom file as missing (ringing falls back to the system default). TalkBack reads ring_button_a11y with the line label and the summary.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:188"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SimLineCard`"
     },
     {
       "id": "sip_ring_button",
@@ -68,16 +68,16 @@
         "tap opens the per-SIP-account ring settings dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:415",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard|call:TextButton|onClick={onRingClick(acc)}`",
       "dataSource": "RingSettingsRepository keyed by RingAccountKeys.sip(account.id)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/RingSettingsRepository.kt:25",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/RingSettingsRepository.kt#`RingSettingsRepository`",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Shown on every SIP account card; the key is the persisted SipAccount id. The summary names the actual preinstalled tone title and reports a vanished custom file as missing (ringing falls back to the system default). TalkBack reads ring_button_a11y with the account label and the summary.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:415"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard`"
     },
     {
       "id": "ring_settings_dialog",
@@ -110,17 +110,20 @@
         "cancel"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:128",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog`",
       "dataSource": "AccountRingSettings",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ring/RingSettings.kt:20",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/ring/RingSettings.kt#`vibrate`",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Opened from a SIM line card or a SIP account card. Tone rows are disabled while silent or vibrate-only is on; the system default row is the initial state for every account. A selected custom file that no longer exists shows ring_tone_custom_missing (ringing falls back to the system default, never silence), and an unreadable pick shows ring_tone_pick_failed. A file imported in the dialog is deleted again on Cancel, and leaving a custom tone deletes the old copy on Save.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:128",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:147"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog`",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:selectable|onClick={tone=RingTone.SystemDefault}`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:RadioButton|onClick=null~tag=ring_tone_system`"
+      ]
     },
     {
       "id": "ring_tone_preinstalled_row",
@@ -142,18 +145,21 @@
         "tap selects that preinstalled tone"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:164",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog`",
       "dataSource": "RingtoneManager TYPE_RINGTONE cursor",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:140",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog`",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "One row per device ringtone, listed in the dialog scroll; titles are localized by the system.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:164",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:179"
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:RadioButton|onClick=null~tag=ring_tone_preinstalled`"
+      ],
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:selectable|onClick={tone=RingTone.Preinstalled(item.}`"
       ]
     },
     {
@@ -183,17 +189,20 @@
         "tap Choose audio file opens the system audio picker"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:186",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:selectable|onClick={if(tone!isRingTone.Custom)picker}`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:RadioButton|onClick=null~tag=ring_tone_custom`"
+      ],
       "dataSource": "RingSettingsRepository.importCustomTone (copied into filesDir/ringtones)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/RingSettingsRepository.kt:54",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/RingSettingsRepository.kt#`importCustomTone`",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Uses ActivityResultContracts.OpenDocument with audio/*; the picked file is copied to app storage and only persisted on Save. Replacing or cancelling the dialog deletes the imported copy; a file that vanished since it was picked is shown as missing and ringing falls back to the system default.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:186",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:228"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog`",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:TextButton|onClick={picker.launch(arrayOf())}`"
     },
     {
       "id": "ring_settings_switches",
@@ -219,16 +228,19 @@
         "toggle vibrate only (clears silent; vibration is forced by the resolver, the saved vibrate choice is kept)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:235",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog`",
       "dataSource": "AccountRingSettings",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ring/RingSettings.kt:20",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/ring/RingSettings.kt#`vibrate`",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Silent and vibrate-only are mutually exclusive in the UI; the resolver still bounds every combination by ringer mode and DND.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:235"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSwitchRow|call:Switch|onCheckedChange=null`"
+      ]
     },
     {
       "id": "ring_settings_save",
@@ -248,16 +260,16 @@
         "persist the edited AccountRingSettings and close"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:268",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:TextButton|onClick={valupdated=toggles.toSettings(to}`",
       "dataSource": "RingSettingsRepository.set",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/RingSettingsRepository.kt:36",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/RingSettingsRepository.kt#`get`",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Writes the account entry under the key the ring controller reads at the next incoming call.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:268"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:TextButton|onClick={valupdated=toggles.toSettings(to}`"
     },
     {
       "id": "ring_settings_cancel",
@@ -277,16 +289,16 @@
         "dismiss without saving"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:281",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:TextButton|onClick=cancel`",
       "dataSource": "local dialog state",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:281",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:TextButton|onClick=cancel`",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "An imported custom file is deleted on Cancel (a previously saved tone file is kept); the stored setting is unchanged.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:281"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:TextButton|onClick=cancel`"
     }
   ]
 }

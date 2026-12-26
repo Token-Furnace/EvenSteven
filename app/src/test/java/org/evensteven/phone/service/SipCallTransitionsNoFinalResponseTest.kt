@@ -174,7 +174,11 @@ class SipCallTransitionsNoFinalResponseTest {
     fun bridgeMergesClassFieldsWithoutIdentity() {
         val klass = SipCallTransitions.noFinalResponseClass(listOf(180, 183), 7000L)
         val chain = SipCallTransitions.causeChainForNoFinalResponse(klass, endedAtMs = 123456L)
-        assertEquals(183, chain.sipStatus?.toInt())
+        // B3: a provisional code (183) is progress, not the failure code -
+        // sipStatus stays null; provisionals are carried separately.
+        assertNull(chain.sipStatus)
+        assertFalse(chain.isIncoming)
+        assertTrue(chain.neverConnected)
         assertTrue(chain.provisionalOnly)
         assertEquals(123456L, chain.endedAtMs)
         assertEquals("noFinal-earlyMedia", chain.classKey)

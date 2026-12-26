@@ -93,8 +93,8 @@ class ScreeningCallResponseTest {
             ScreeningOutcome.NoResponse,
             ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY),
             ScreeningOutcome.Reject(RejectReason.FOREIGN),
-            ScreeningOutcome.SilentReject(RejectReason.UNKNOWN),
-            ScreeningOutcome.SilentReject(RejectReason.WITHHELD),
+            ScreeningOutcome.Reject(RejectReason.UNKNOWN),
+            ScreeningOutcome.Reject(RejectReason.WITHHELD),
         )
         for (outcome in outcomes) {
             assertFalse("outcome=$outcome", map(outcome).skipCallLog)
@@ -190,7 +190,10 @@ class ScreeningCallResponseTest {
     fun blockingFlagsAreConsistent() {
         for (action in ScreeningCallResponse.entries) {
             if (action.rejectCall) assertTrue("action=$action", action.disallowCall)
-            if (action.silenceCall) assertTrue("action=$action", action.rejectCall)
+            // SILENCE is the one answer that keeps the call and mutes the ringer.
+            if (action.silenceCall && action != ScreeningCallResponse.SILENCE) {
+                assertTrue("action=$action", action.rejectCall)
+            }
             if (action.skipCallLog) assertTrue("action=$action", action.rejectCall)
             if (action.skipNotification) assertTrue("action=$action", action.rejectCall)
         }

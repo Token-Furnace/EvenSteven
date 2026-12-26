@@ -63,4 +63,27 @@ class InCallPendingVideoRecreationPinTest {
             incall.contains("in_call_camera_permission_denied")
         )
     }
+
+    /** Without this the call keeps ringing after "Answer with video" + deny. */
+    @Test
+    fun permissionDeniedPath_answersWithAudio() {
+        val denied = incall.substringAfter("} else if (!granted && pending != null) {")
+            .substringBefore("fun runWithCameraPermission")
+        assertTrue(
+            "a denied CAMERA on the video answer must still answer, audio only",
+            denied.contains("pending.answersWithAudioOnDenial(") &&
+                denied.contains("answerCurrentOrById(") &&
+                denied.contains("withVideo = false")
+        )
+    }
+
+    /** Android answers a second request with "denied" while the first prompt is still open. */
+    @Test
+    fun secondTapWhilePromptIsOpen_asksOnlyOnce() {
+        val request = incall.substringAfter("fun runWithCameraPermission")
+            .substringBefore("LaunchedEffect(primary)")
+        val guard = request.indexOf("if (pendingVideoAction?.canRunFor(call.callId, call.transportType) == true) return")
+        assertTrue("a pending request must be checked first", guard >= 0)
+        assertTrue(guard < request.indexOf("cameraPermissionLauncher.launch("))
+    }
 }

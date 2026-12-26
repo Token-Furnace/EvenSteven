@@ -1,11 +1,33 @@
 """Source guardrails. Release review also requires merged artifacts and device tests."""
 from pathlib import Path
+import re
 import unittest
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "app"
 SRC = APP / "src/main/java/org/evensteven/phone"
+
+
+# Carrier SMS access under any spelling (#744): the plain names, the platform's
+# literal values for them, and reflective or assembled access to the same thing.
+# If this fails, move the code to the smsRoleProof source set; do not respell it.
+SMS_ACCESS = (
+    r'ROLE_SMS', r'Telephony\.Sms', r'SmsManager',
+    r'android\.app\.role\.SMS', r'provider\.Telephony', r'getDefaultSmsPackage',
+    r'android\.provider\.(?:action|extra)\.\w*SMS', r'content://(?:sms|mms-sms)\b',
+    # A class loaded by name must be one plain literal, so this check can read it.
+    r'\b(?:forName|loadClass)\((?!\s*"(?:[^"$\\]|\\\$)+"\s*[,)])',
+    # Role calls take the platform constant, never a string value.
+    r'\b(?:isRoleHeld|isRoleAvailable|createRequestRoleIntent)\(\s*"',
+)
+
+
+def sms_access(source):
+    """Patterns of SMS_ACCESS found in source, also after joining split strings."""
+    joined = re.sub(r'\$\{\s*"([^"]*)"\s*\}', r'\1', source)
+    joined = re.sub(r'"\s*\+\s*"', '', joined)
+    return [p for p in SMS_ACCESS if re.search(p, source) or re.search(p, joined)]
 
 
 class PlayPolicy(unittest.TestCase):
@@ -15,56 +37,91 @@ class PlayPolicy(unittest.TestCase):
         self.assertRegex(gradle, r'targetSdk\s*=\s*(?:3[6-9]|[4-9]\d)\b')
         self.assertNotIn('signingConfigs.getByName("debug")', gradle)
         self.assertIn('checkReleaseBuilds = true', gradle)
+        # One base code of 15 or higher for everything (phones carry 122/127;
+        # Play needs 150 or more): the split scheme is B*10+offset.
+        base = re.search(r'versionCode\s*=\s*(\d+)', gradle)
+        self.assertIsNotNone(base)
+        self.assertGreaterEqual(int(base.group(1)), 15)
 
     def test_restricted_permissions(self):
         manifest = ET.parse(APP / "src/main/AndroidManifest.xml")
         names = {p.attrib['{http://schemas.android.com/apk/res/android}name']
                  for p in manifest.getroot() if p.tag.startswith('uses-permission')}
-        self.assertFalse({p for p in names if p.endswith(('_SMS', '_MMS', '_WAP_PUSH',
+        # Carrier SIM texting is part of the normal app: the RoleManager-
+        # eligible permission set is declared on purpose (issue #38/#39/#41
+        # activation slice, merged). Anything else with an SMS/MMS/WAP_PUSH
+        # suffix still fails, as do the always-forbidden declarations.
+        role_eligible = {
+            'android.permission.RECEIVE_SMS', 'android.permission.READ_SMS',
+            'android.permission.SEND_SMS', 'android.permission.RECEIVE_MMS',
+            'android.permission.RECEIVE_WAP_PUSH',
+        }
+        stray = {p for p in names if p.endswith(('_SMS', '_MMS', '_WAP_PUSH',
                           '.PROCESS_OUTGOING_CALLS', '.QUERY_ALL_PACKAGES',
-                          '.MANAGE_EXTERNAL_STORAGE', '.REQUEST_INSTALL_PACKAGES'))})
+                          '.MANAGE_EXTERNAL_STORAGE', '.REQUEST_INSTALL_PACKAGES'))}
+        stray -= role_eligible
+        self.assertFalse(stray)
+        self.assertLessEqual(role_eligible, names)
 
-    def test_sms_role_proof_is_opt_in_only(self):
-        # Issue #38: carrier SMS exists only behind the opt-in smsRoleProof
-        # Gradle property. Release builds must not compile the proof flavor,
-        # link the carrier stack, prompt for the SMS role, or access the
-        # carrier provider.
+    def test_sms_is_always_on(self):
+        # Issue #38: carrier SMS is part of the normal app now (one main,
+        # no flavor, no opt-in property). Release builds compile the carrier
+        # stack, link the carrier modules ungated, and declare the role
+        # surface; carrier provider access stays role-gated in code.
         gradle = (APP / "build.gradle.kts").read_text()
-        self.assertRegex(
-            gradle,
-            r'val smsRoleProof = providers\.gradleProperty\("smsRoleProof"\)\.orNull == "true"')
-        self.assertIn(
-            'buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())', gradle)
-        # Flavor dimension and carrier deps exist only inside the opt-in gate.
-        self.assertRegex(
-            gradle,
-            r'if \(smsRoleProof\) \{\s*flavorDimensions \+= "smsRoleScope"')
+        self.assertNotIn('smsRoleProof', gradle)
+        self.assertNotIn('smsProofShip', gradle)
+        self.assertNotIn('smsRoleScope', gradle)
         for module in (":sms-inbound", ":sms-persistence", ":sms-provider"):
-            dep = f'add("smsRoleProofImplementation", project("{module}"))'
+            dep = f'implementation(project("{module}"))'
             self.assertIn(dep, gradle)
-            self.assertIn("if (smsRoleProof)", gradle[:gradle.index(dep)])
-        # Proof variants are debug-only unless the explicit non-Play ship
-        # property is set (docs/SMS-NONPLAY-RELEASE.md): the Play build
-        # sets neither property, so it still cannot produce any SMS
-        # variant. Shipping requires the proof property (fail-fast).
-        self.assertRegex(
-            gradle,
-            r'if \(smsRoleProof && !smsProofShip && variant\.buildType != "debug"\) \{\s*variant\.enable = false')
-        self.assertIn('if (smsProofShip && !smsRoleProof)', gradle)
-        self.assertIn(
-            'val smsProofShip = providers.gradleProperty("smsProofShip").orNull == "true"',
-            gradle)
-        # Main source set: no SMS role request and no carrier provider access.
+            self.assertNotIn(f'add("smsRoleProofImplementation", project("{module}"))', gradle)
+        # Main source set: carrier SMS access lives in the sms package (and
+        # the one carrier-config cap reader); anywhere else it must move there.
         main_java = APP / "src/main/java"
-        for forbidden in ("ROLE_SMS", "Telephony.Sms", "SmsManager"):
-            hits = [str(p.relative_to(ROOT)) for p in main_java.rglob("*.kt")
-                    if forbidden in p.read_text(errors="ignore")]
-            self.assertEqual([], hits, f"{forbidden} leaked into release sources: {hits}")
-        # Release manifest declares no carrier SMS/MMS delivery components.
+        allowed_prefixes = ("app/src/main/java/org/evensteven/phone/sms/",)
+        allowed_files = {"app/src/main/java/org/evensteven/phone/ui/messages/CarrierMessageSizeCapProof.kt"}
+        hits = {}
+        for p in sorted(main_java.rglob("*")):
+            if p.suffix not in (".kt", ".java"):
+                continue
+            rel = str(p.relative_to(ROOT))
+            if rel in allowed_files or rel.startswith(allowed_prefixes):
+                continue
+            found = sms_access(p.read_text(errors="ignore"))
+            if found:
+                hits[rel] = found
+        self.assertEqual({}, hits, f"carrier SMS access outside the sms package: {hits}")
+        # Release manifest declares the role-eligible delivery surface.
         manifest_text = (APP / "src/main/AndroidManifest.xml").read_text()
-        self.assertNotIn("SMS_DELIVER", manifest_text)
-        self.assertNotIn("WAP_PUSH_DELIVER", manifest_text)
-        self.assertNotIn("RESPOND_VIA_MESSAGE", manifest_text)
+        for declared in ("SMS_DELIVER", "WAP_PUSH_DELIVER", "RESPOND_VIA_MESSAGE"):
+            self.assertIn(declared, manifest_text)
+        for guarded in ("BROADCAST_SMS", "BROADCAST_WAP_PUSH", "SEND_RESPOND_VIA_MESSAGE"):
+            self.assertIn(guarded, manifest_text)
+
+    def test_disguised_sms_access_is_caught(self):
+        for disguised in (
+                'rm.isRoleHeld("android.app.role.SMS")',
+                'rm.isRoleHeld("android.app.role." + suffix)',
+                'Class.forName("android.provider.Telephony." + "Sms")',
+                'Class.forName("android.provider.Telephony\\$Sms")',
+                'Class.forName(prefix + "Sms")',
+                'Class.forName("android.telephony.${name}")',
+                'loader.loadClass(name)',
+                'val n = "android.telephony.Sms" +\n    "Manager"',
+                'val n = "android.telephony.Sms${"Manager"}"',
+                'import android.provider.Telephony as T',
+                'cls.getMethod("getDefaultSmsPackage", Context::class.java)',
+                'Uri.parse("content://sms/raw")',
+                'IntentFilter("android.provider.action.DEFAULT_SMS_PACKAGE_CHANGED")'):
+            self.assertTrue(sms_access(disguised), disguised)
+        for legitimate in (
+                'Class.forName("android.telecom.ImsReasonInfo")',
+                'Class.forName("com.nothing.ketchum.GlyphFrame\\$Builder")',
+                'cause.javaClass.getMethod("getCode").invoke(cause)',
+                'rm.isRoleHeld(RoleManager.ROLE_DIALER)',
+                'SubscriptionManager.getDefaultSmsSubscriptionId()'):
+            self.assertEqual([], sms_access(legitimate), legitimate)
 
     def test_role_checks(self):
         main = (SRC / "ui/MainActivity.kt").read_text()

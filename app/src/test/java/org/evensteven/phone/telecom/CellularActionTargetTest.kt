@@ -2,7 +2,7 @@ package org.evensteven.phone.telecom
 
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
-import org.evensteven.phone.service.notificationTarget
+import org.evensteven.phone.ui.seam.notificationTarget
 import org.evensteven.phone.service.sipActionUri
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals

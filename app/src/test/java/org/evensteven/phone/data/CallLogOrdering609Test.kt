@@ -15,13 +15,13 @@ import org.junit.Test
  * #609 follow-up clock-jump verifier for the call-log ordering surfaces:
  * sip_call_logs SQL cap (S7) and the system CallLog _ID cap (S8).
  *
- * `UnifiedCallLogRepository` is an Android SQLiteOpenHelper this module's JVM
- * tests cannot instantiate, so the live ORDER BY clauses are read from the
- * repository source (precedent: CrossTransportCoordinatorOrderingTest) and
- * executed against a JDBC sqlite mirror of the real schema; the pins follow
- * the code instead of a stale copy. Insertion key PRIMARY (sip `id` /
+ * `UnifiedCallLogRepository` needs an Android runtime (its store is SQLCipher),
+ * so this module's JVM tests cannot instantiate it: the live ORDER BY clauses
+ * are read from the repository source (precedent:
+ * CrossTransportCoordinatorOrderingTest) and executed against a JDBC sqlite
+ * mirror of the real schema; the pins follow the code instead of a stale copy. Insertion key PRIMARY (sip `id` /
  * CallLog `_id`, both persisted at insert), wall display-only secondary:
- * a backward clock jump must not let wall-newest-200 drop just-arrived
+ * a backward clock jump must not let wall-newest-cap drop just-arrived
  * older-stamped rows, and must not reorder Recents by wall.
  */
 class CallLogOrdering609Test {
@@ -31,12 +31,20 @@ class CallLogOrdering609Test {
         File("app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt")
     ).first { it.exists() }.readText()
 
+    /** #1296: the cap both history sources read, pinned from the code, not a stale copy. */
+    private val historyCap: Int by lazy {
+        val m = Regex("RECENTS_HISTORY_CAP = (\\d+)").find(source)
+        checkNotNull(m) { "RECENTS_HISTORY_CAP constant missing" }
+        m.groupValues[1].toInt()
+    }
+
     /** Live `ORDER BY` clause of the sip_call_logs read, e.g. `id DESC, timestamp_ms DESC`. */
     private val sipOrderBy: String by lazy {
         val marker = "FROM sip_call_logs ORDER BY "
         assertTrue("sip read must ORDER BY", source.contains(marker))
-        val clause = source.substringAfter(marker).substringBefore(" LIMIT 200").trim()
-        assertTrue("sip read must keep LIMIT 200 right after ORDER BY", !clause.contains("LIMIT"))
+        val clause = source.substringAfter(marker).substringBefore(" LIMIT ").trim()
+        assertTrue("sip read must keep its LIMIT right after ORDER BY", !clause.contains("LIMIT"))
+        assertTrue("sip read must cap at RECENTS_HISTORY_CAP", source.contains("LIMIT \$RECENTS_HISTORY_CAP"))
         clause
     }
 
@@ -45,7 +53,7 @@ class CallLogOrdering609Test {
         val raw = Regex("\"([^\"\\n]*CallLog\\.Calls\\.(?:DATE|_ID)[^\"\\n]*DESC[^\"\\n]*)\"")
             .find(source)?.groupValues?.get(1)
             ?: error("system CallLog query must order by DATE/_ID DESC")
-        assertTrue("count<200 cap must stay", source.contains("count < 200"))
+        assertTrue("count<RECENTS_HISTORY_CAP cap must stay", source.contains("count < RECENTS_HISTORY_CAP"))
         raw.replace("\${CallLog.Calls.DATE}", "date").replace("\${CallLog.Calls._ID}", "_id")
     }
 
@@ -82,9 +90,9 @@ class CallLogOrdering609Test {
                 )
                 """.trimIndent()
             )
-            // Real v3 -> v4 step from the repository companion (#609 merged
-            // ordering): the mirror table is the shipped schema, not a copy.
-            UnifiedCallLogRepository.CALL_LOG_MIGRATIONS.getValue(3).forEach(stmt::execute)
+            // Real v1 schema from the encrypted store (no migration map: #851
+            // no-backcompat starts empty); the mirror table is the shipped schema.
+            stmt.execute(CallHistorySchema.MERGED_CALL_SEQ)
         }
     }
 
@@ -113,7 +121,7 @@ class CallLogOrdering609Test {
     /** Runs the repository's live sip query (cap included) on the mirror. */
     private fun sipCap(): List<Long> =
         db().createStatement().use { stmt ->
-            stmt.executeQuery("SELECT id FROM sip_call_logs ORDER BY $sipOrderBy LIMIT 200").use { rs ->
+            stmt.executeQuery("SELECT id FROM sip_call_logs ORDER BY $sipOrderBy LIMIT $historyCap").use { rs ->
                 buildList { while (rs.next()) add(rs.getLong(1)) }
             }
         }
@@ -127,10 +135,10 @@ class CallLogOrdering609Test {
         }
     }
 
-    /** Runs the repository's live system sortOrder with the count<200 cap on the mirror. */
+    /** Runs the repository's live system sortOrder with the count<RECENTS_HISTORY_CAP cap on the mirror. */
     private fun systemCap(): List<Long> =
         db().createStatement().use { stmt ->
-            stmt.executeQuery("SELECT _id FROM calls ORDER BY $systemOrderBy LIMIT 200").use { rs ->
+            stmt.executeQuery("SELECT _id FROM calls ORDER BY $systemOrderBy LIMIT $historyCap").use { rs ->
                 buildList { while (rs.next()) add(rs.getLong(1)) }
             }
         }
@@ -142,11 +150,11 @@ class CallLogOrdering609Test {
 
     @Test
     fun sipInMemorySortKeepsInsertionPrimaryBeforeWall() {
-        // The SIP-local take(300) comparator cannot run without the Android
+        // The SIP-local sort comparator cannot run without the Android
         // repository, so its key order is pinned in source: localDbId (insertion)
         // must sort before the wall timestampMs field.
         val block = source.substringAfter("val sipLogs = readLocalSipLogs()")
-            .substringBefore("?.take(300)")
+            .substringBefore("?.let { withBlockReasons")
         val localDbIdAt = block.indexOf("localDbId")
         val wallAt = block.indexOf("timestampMs")
         assertTrue("sip comparator block missing", localDbIdAt >= 0 && wallAt >= 0)
@@ -162,14 +170,14 @@ class CallLogOrdering609Test {
 
     @Test
     fun sipBackwardJumpCapKeepsJustArrivedOlderStampedRows() {
-        insertSip(burst(200, 1000L))
+        insertSip(burst(historyCap, 1000L))
         // Clock steps backward before these five arrive: they are stamped older
         // than every row above although they arrived last.
         insertSip(burst(5, 900L))
         val kept = sipCap()
-        assertEquals(200, kept.size)
-        // Arrival-newest 200 = ids 6..205; the just-arrived 201..205 must survive.
-        assertEquals(descending(205L, 6L), kept)
+        assertEquals(historyCap, kept.size)
+        // Arrival-newest cap = ids 6..cap+5; the just-arrived last five must survive.
+        assertEquals(descending((historyCap + 5).toLong(), 6L), kept)
     }
 
     @Test
@@ -195,14 +203,14 @@ class CallLogOrdering609Test {
     @Test
     fun sipFarFutureJunkCannotCrowdOutArrivalsInsideCap() {
         insertSip(longArrayOf(999999L)) // junk stamped far future, inserted first
-        insertSip(burst(200, 1000L))
+        insertSip(burst(historyCap, 1000L))
         insertSip(burst(5, 900L)) // backward burst, arrived last
         val kept = sipCap()
-        assertEquals(200, kept.size)
-        // Arrival-newest 200 = ids 7..206: junk id 1 is the oldest arrival and
-        // drops first, the just-arrived 202..206 survive; wall-newest would
+        assertEquals(historyCap, kept.size)
+        // Arrival-newest cap = ids 7..cap+6: junk id 1 is the oldest arrival and
+        // drops first, the just-arrived last five survive; wall-newest would
         // keep the far-future junk and drop the whole backward burst.
-        assertEquals(descending(206L, 7L), kept)
+        assertEquals(descending((historyCap + 6).toLong(), 7L), kept)
     }
 
     // ------------------------------------------------------------------
@@ -211,11 +219,11 @@ class CallLogOrdering609Test {
 
     @Test
     fun systemBackwardJumpCapKeepsJustArrivedOlderDatedRows() {
-        insertCalls(burst(200, 1000L))
+        insertCalls(burst(historyCap, 1000L))
         insertCalls(burst(5, 900L))
         val kept = systemCap()
-        assertEquals(200, kept.size)
-        assertEquals(descending(205L, 6L), kept)
+        assertEquals(historyCap, kept.size)
+        assertEquals(descending((historyCap + 5).toLong(), 6L), kept)
     }
 
     @Test
@@ -241,11 +249,11 @@ class CallLogOrdering609Test {
     @Test
     fun systemFarFutureJunkCannotCrowdOutArrivalsInsideCap() {
         insertCalls(longArrayOf(999999L))
-        insertCalls(burst(200, 1000L))
+        insertCalls(burst(historyCap, 1000L))
         insertCalls(burst(5, 900L))
         val kept = systemCap()
-        assertEquals(200, kept.size)
-        assertEquals(descending(206L, 7L), kept)
+        assertEquals(historyCap, kept.size)
+        assertEquals(descending((historyCap + 6).toLong(), 7L), kept)
     }
 
     // ------------------------------------------------------------------
@@ -337,14 +345,12 @@ class CallLogOrdering609Test {
         assertTrue(source.contains("assignMergedCallSeqs(encounter)"))
         assertTrue(source.contains("sortMergedCallRecords(encounter, seqs)"))
         assertTrue(!source.contains(".sortedByDescending { it.timestampMs }"))
-        assertTrue(source.contains("private const val DB_VERSION = 5"))
         assertTrue(source.contains("merged_call_seq"))
-        assertTrue(source.contains("3 to listOf(MERGED_CALL_SEQ_SCHEMA)"))
-        assertTrue(
-            source.contains(
-                "4 to listOf(SIP_CALL_TRANSCRIPT_META_SCHEMA, SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA)"
-            )
-        )
+        // #851 no-backcompat: the migration map and its version pin are gone;
+        // the encrypted store starts empty at v1 (CallHistoryStore).
+        assertTrue(!source.contains("CALL_LOG_MIGRATIONS"))
+        assertTrue(!source.contains("DB_VERSION"))
+        assertTrue(CallHistorySchema.MERGED_CALL_SEQ.contains("seq INTEGER PRIMARY KEY AUTOINCREMENT"))
     }
 
     @Test
@@ -363,18 +369,30 @@ class CallLogOrdering609Test {
                 File("app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt"),
             ).first { it.exists() }.absolutePath
         ).readText()
-        // Storage pin (scripts/check_core_messaging.py): the VoIP DB
-        // name/version must stay stable for reopen compat, so the
-        // additive merged_conv_seq table is created lazily/idempotently
-        // (onCreate + assignMergedConversationSeqs write-path entry)
-        // instead of via a version bump / version-tied onUpgrade step.
-        assertTrue(voipSource.contains("private const val DB_VERSION = 1"))
-        assertTrue(voipSource.contains("merged_conv_seq"))
-        assertTrue(voipSource.contains("CREATE TABLE IF NOT EXISTS"))
-        assertTrue(voipSource.contains("db.execSQL(CONVERSATION_SEQ_SCHEMA)"))
-        assertTrue(!voipSource.contains("oldVersion < 2"))
+        val voipDaoSource = File(
+            listOf(
+                File("../eventlog/src/main/kotlin/org/evensteven/phone/eventlog/messages/VoipMessageDao.kt"),
+                File("eventlog/src/main/kotlin/org/evensteven/phone/eventlog/messages/VoipMessageDao.kt"),
+            ).first { it.exists() }.absolutePath
+        ).readText()
+        val voipSeqEntitySource = File(
+            listOf(
+                File("../eventlog/src/main/kotlin/org/evensteven/phone/eventlog/messages/ConversationSeqRow.kt"),
+                File("eventlog/src/main/kotlin/org/evensteven/phone/eventlog/messages/ConversationSeqRow.kt"),
+            ).first { it.exists() }.absolutePath
+        ).readText()
+        // Storage pin: the VoIP store moved onto the encrypted Room foundation
+        // (#851 Store B). The merged-order logic and the #609 rowid ordering
+        // are still the source of truth, now expressed as DAO SQL.
+        assertTrue(voipSource.contains("assignMergedConversationSeqs("))
+        assertTrue(voipSource.contains("MergedSeqOrdering.newKeysInAssignOrder"))
+        assertTrue(voipDaoSource.contains("merged_conv_seq"))
+        assertTrue(voipSeqEntitySource.contains("@PrimaryKey(autoGenerate = true)"))
+        assertTrue(voipSeqEntitySource.contains("unique = true"))
         // Last-message identity is the latest inserted row, not wall-newest.
-        assertTrue(voipSource.contains("MAX(rowid) AS max_rowid"))
-        assertTrue(voipSource.contains("ORDER BY m.rowid DESC"))
+        assertTrue(voipDaoSource.contains("MAX(rowid) AS max_rowid"))
+        assertTrue(voipDaoSource.contains("ORDER BY m.rowid DESC"))
+        // Display order is insertion order; wall time never reorders.
+        assertTrue(voipDaoSource.contains("ORDER BY rowid DESC LIMIT :limit"))
     }
 }

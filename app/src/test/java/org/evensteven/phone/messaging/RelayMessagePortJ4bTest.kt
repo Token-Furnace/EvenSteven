@@ -77,11 +77,11 @@ class RelayMessagePortJ4bTest {
         )
 
         assertEquals(
-            ProviderSendOutcome.Answered(ProviderStatus.REFUSED),
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_REFUSED),
             cleared.send(message()),
         )
         assertEquals(
-            ProviderSendOutcome.Answered(ProviderStatus.REFUSED),
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_REFUSED),
             short.send(message(ref = "relay-out:j4b-2")),
         )
         assertTrue("nothing may leave the phone", requests.isEmpty())
@@ -100,7 +100,7 @@ class RelayMessagePortJ4bTest {
             MessageRelayConfig("http://127.0.0.1:${server.localPort}/", "")
         )
         assertEquals(
-            ProviderSendOutcome.Answered(ProviderStatus.REFUSED),
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_REFUSED),
             afterRemoval.send(message(ref = "relay-out:j4b-3")),
         )
         assertEquals(1, requests.size)
@@ -136,7 +136,7 @@ class RelayMessagePortJ4bTest {
     // Honest status mapping: only the relay's explicit "delivered"
     // becomes DELIVERED. An "undelivered" or unrecognised name stays
     // uncertain/pending, never a delivered claim. (The relay itself
-    // maps carrier "undelivered" to "accepted"; see the J4b python
+    // reports carrier "undelivered" as "unknown", then "refused"; see the J4b python
     // suite for that path.)
     @Test
     fun `only an explicit delivered name maps to delivered`() {

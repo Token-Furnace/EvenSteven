@@ -50,27 +50,16 @@ abstract class EventLogDatabase : RoomDatabase() {
          * file plus its `-wal` companion.
          */
         fun databaseFile(context: Context): File =
-            File(context.noBackupFilesDir, "eventlog/$FILE_NAME")
-
-        @Volatile
-        private var nativeLibraryLoaded = false
+            databaseFile(context.noBackupFilesDir)
 
         /**
-         * sqlcipher-android README: "prior to using any portion of the
-         * SQLCipher for Android library, the native SQLCipher core library
-         * must be loaded into the running application process ...
-         * System.loadLibrary("sqlcipher")". Loading twice is harmless; the
-         * flag avoids repeated JNI lookups.
+         * The same layout for an explicit root. This overload is the single
+         * source of truth for the database location: [open] and
+         * [EventLogQuarantine] both resolve it here, so they can never drift
+         * apart again (#865 review finding).
          */
-        private fun ensureNativeLibrary() {
-            if (nativeLibraryLoaded) return
-            synchronized(this) {
-                if (!nativeLibraryLoaded) {
-                    System.loadLibrary("sqlcipher")
-                    nativeLibraryLoaded = true
-                }
-            }
-        }
+        internal fun databaseFile(noBackupFilesDir: File): File =
+            File(noBackupFilesDir, "eventlog/$FILE_NAME")
 
         private val OPEN_CALLBACK = object : Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {
@@ -99,7 +88,7 @@ abstract class EventLogDatabase : RoomDatabase() {
          * ownership of the array and clears it after keying.
          */
         fun open(context: Context, passphrase: ByteArray): EventLogDatabase {
-            ensureNativeLibrary()
+            SqlCipherNative.ensure()
             val file = databaseFile(context)
             file.parentFile?.mkdirs()
             return Room.databaseBuilder(

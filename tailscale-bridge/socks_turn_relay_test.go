@@ -310,7 +310,19 @@ func TestEnsureSocksTurnRelayConcurrentAndRotation(t *testing.T) {
 		}
 	}
 
-	// Rotating TURN credentials must replace the relay instead of reusing stale creds.
+	// Rotating TURN credentials (same SOCKS leg) must refresh the relay in
+	// place: same loopback port, same instance, refreshed creds — no
+	// close+recreate, which would churn the port and tear down sessions.
+	mu.Lock()
+	var preRotInst *sipRelayInstance
+	var preRotHash string
+	for _, inst := range relays {
+		if inst.turnMode {
+			preRotInst = inst
+			preRotHash = inst.socksCredHash
+		}
+	}
+	mu.Unlock()
 	rotated := EnsureSocksTurnRelay(
 		"127.0.0.1", 19443, "PROXY_USER_SENTINEL", "PROXY_PASS_SENTINEL", true,
 		"127.0.0.1", 5061,
@@ -320,20 +332,33 @@ func TestEnsureSocksTurnRelayConcurrentAndRotation(t *testing.T) {
 	if rotated <= 0 {
 		t.Fatalf("rotated EnsureSocksTurnRelay returned %d", rotated)
 	}
+	if rotated != first {
+		t.Fatalf("TURN-cred rotation changed the loopback port: got %d, want same %d (in-place refresh, no recreate)", rotated, first)
+	}
 	mu.Lock()
 	var count int
 	var rotatedKey string
 	var gotTurnPass string
+	var postRotInst *sipRelayInstance
+	var postRotHash string
 	for k, inst := range relays {
 		if inst.turnMode {
 			count++
 			rotatedKey = k
 			gotTurnPass = inst.turnCfg.pass
+			postRotInst = inst
+			postRotHash = inst.socksCredHash
 		}
 	}
 	mu.Unlock()
 	if count != 1 {
 		t.Fatalf("expected 1 active SOCKS+TURN relay after rotation, got %d", count)
+	}
+	if postRotInst != preRotInst {
+		t.Fatalf("TURN-cred rotation recreated the relay instance instead of refreshing in place")
+	}
+	if postRotHash == preRotHash {
+		t.Fatalf("socksCredHash not re-stamped after TURN-cred rotation")
 	}
 	if gotTurnPass != "TURN_PASS_ROTATED" {
 		t.Fatalf("TURN credentials did not rotate")
@@ -354,6 +379,382 @@ func TestEnsureSocksTurnRelayConcurrentAndRotation(t *testing.T) {
 	if err == nil {
 		_ = conn.Close()
 		t.Fatal("loopback listener still accepting after StopAllRelays")
+	}
+}
+
+// TestEnsureSocksTurnRelayReuseDateProbe pins the #598 residual reuse
+// probe on the SOCKS+TURN relay: only the SIP leg is re-probed (TURN-leg
+// certificate failures already surface via allocation reasons), so a
+// reused relay whose SIP registrar certificate rotated date-bad behind
+// the same SOCKS listen address must surface the date code instead of
+// the cached port, without closing or deleting the relay.
+func TestEnsureSocksTurnRelayReuseDateProbe(t *testing.T) {
+	cases := []struct {
+		name      string
+		notBefore time.Time
+		notAfter  time.Time
+		want      int
+	}{
+		{"expired", time.Now().Add(-2 * time.Hour), time.Now().Add(-time.Hour), -2},
+		{"not yet valid", time.Now().Add(time.Hour), time.Now().Add(2 * time.Hour), -3},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			installTestCallbacks(t)
+			validCert, badCert, _, caPEM := testCAAndRotatedLeaf(t, tc.notBefore, tc.notAfter)
+			regAddr, _, regStop := testTlsRegistrar(t, "127.0.0.1:0", validCert)
+			socksLn, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			socksAddr := socksLn.Addr().String()
+			serveFakeSocksListener(t, socksLn, regAddr, "accept")
+			proxyHost, proxyPortStr, err := net.SplitHostPort(socksAddr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			proxyPort, err := strconv.Atoi(proxyPortStr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, regPortStr, err := net.SplitHostPort(regAddr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			regPort, err := strconv.Atoi(regPortStr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			caPath := filepath.Join(t.TempDir(), "ca.pem")
+			if err := os.WriteFile(caPath, caPEM, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			first := EnsureSocksTurnRelay(
+				proxyHost, proxyPort, "socks-user", "socks-pass", false,
+				"127.0.0.1", regPort,
+				"127.0.0.1", 19444, "turn-user", "turn-pass", "lab.realm",
+				"", caPath,
+			)
+			if first <= 0 {
+				t.Fatalf("first EnsureSocksTurnRelay = %d, want > 0", first)
+			}
+
+			// Rotate the SIP registrar's certificate behind the same SOCKS
+			// listen address; TURN stays untouched (not probed on reuse).
+			regStop()
+			_ = socksLn.Close()
+			regAddr2, _, regStop2 := testTlsRegistrar(t, regAddr, badCert)
+			if regAddr2 != regAddr {
+				t.Fatalf("registrar rebind address %s, want %s", regAddr2, regAddr)
+			}
+			defer regStop2()
+			socksLn2, err := net.Listen("tcp", socksAddr)
+			if err != nil {
+				t.Fatalf("SOCKS rebind %s: %v", socksAddr, err)
+			}
+			serveFakeSocksListener(t, socksLn2, regAddr2, "accept")
+
+			second := EnsureSocksTurnRelay(
+				proxyHost, proxyPort, "socks-user", "socks-pass", false,
+				"127.0.0.1", regPort,
+				"127.0.0.1", 19444, "turn-user", "turn-pass", "lab.realm",
+				"", caPath,
+			)
+			if second != tc.want {
+				t.Fatalf("reused EnsureSocksTurnRelay = %d, want date code %d", second, tc.want)
+			}
+			mu.Lock()
+			var still int
+			for _, inst := range relays {
+				if inst.turnMode && inst.remoteHost == "127.0.0.1" && inst.remotePort == regPort {
+					still++
+				}
+			}
+			mu.Unlock()
+			if still != 1 {
+				t.Fatalf("SIP+TURN relay for registrar port %d must persist across the date-failed reuse probe, found %d", regPort, still)
+			}
+		})
+	}
+}
+
+// TestEnsureSocksTurnRelayRotationReuseDateProbe pins the #598 residual reuse
+// probe on the TURN-credential-rotation path (PR #1068 socks-only in-place
+// refresh): rotating only the TURN credentials (same SOCKS leg) refreshes the
+// existing relay in place, and that refresh arm carries the same SIP-leg reuse
+// probe as the hash-match arm, so a registrar certificate rotated date-bad
+// behind the same SOCKS listen address must surface the date code (-2/-3)
+// instead of the cached port — with the rotated credentials stamped despite
+// the date refusal and the relay instance kept (same pointer/port, no
+// close+recreate).
+func TestEnsureSocksTurnRelayRotationReuseDateProbe(t *testing.T) {
+	cases := []struct {
+		name      string
+		notBefore time.Time
+		notAfter  time.Time
+		want      int
+	}{
+		{"expired", time.Now().Add(-2 * time.Hour), time.Now().Add(-time.Hour), -2},
+		{"not yet valid", time.Now().Add(time.Hour), time.Now().Add(2 * time.Hour), -3},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			installTestCallbacks(t)
+			validCert, badCert, _, caPEM := testCAAndRotatedLeaf(t, tc.notBefore, tc.notAfter)
+			regAddr, _, regStop := testTlsRegistrar(t, "127.0.0.1:0", validCert)
+			socksLn, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			socksAddr := socksLn.Addr().String()
+			serveFakeSocksListener(t, socksLn, regAddr, "accept")
+			proxyHost, proxyPortStr, err := net.SplitHostPort(socksAddr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			proxyPort, err := strconv.Atoi(proxyPortStr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, regPortStr, err := net.SplitHostPort(regAddr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			regPort, err := strconv.Atoi(regPortStr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			caPath := filepath.Join(t.TempDir(), "ca.pem")
+			if err := os.WriteFile(caPath, caPEM, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			first := EnsureSocksTurnRelay(
+				proxyHost, proxyPort, "socks-user", "socks-pass", false,
+				"127.0.0.1", regPort,
+				"127.0.0.1", 19444, "turn-user", "OLD_TURN_PASS", "lab.realm",
+				"", caPath,
+			)
+			if first <= 0 {
+				t.Fatalf("first EnsureSocksTurnRelay = %d, want > 0", first)
+			}
+			mu.Lock()
+			var preRot *sipRelayInstance
+			for _, inst := range relays {
+				if inst.turnMode && inst.remoteHost == "127.0.0.1" && inst.remotePort == regPort {
+					preRot = inst
+				}
+			}
+			mu.Unlock()
+			if preRot == nil {
+				t.Fatal("SOCKS+TURN relay missing from map after EnsureSocksTurnRelay")
+			}
+			if preRot.localPort != first {
+				t.Fatalf("created relay port %d, map holds %d", first, preRot.localPort)
+			}
+
+			// Rotate the SIP registrar's certificate behind the same SOCKS
+			// listen address; TURN stays untouched (not probed on reuse).
+			regStop()
+			_ = socksLn.Close()
+			regAddr2, _, regStop2 := testTlsRegistrar(t, regAddr, badCert)
+			if regAddr2 != regAddr {
+				t.Fatalf("registrar rebind address %s, want %s", regAddr2, regAddr)
+			}
+			defer regStop2()
+			socksLn2, err := net.Listen("tcp", socksAddr)
+			if err != nil {
+				t.Fatalf("SOCKS rebind %s: %v", socksAddr, err)
+			}
+			serveFakeSocksListener(t, socksLn2, regAddr2, "accept")
+
+			// Same SOCKS creds/hosts, rotated TURN credentials: the
+			// socks-only fingerprint matches, so this refreshes the relay
+			// in place instead of close+recreate.
+			rotated := EnsureSocksTurnRelay(
+				proxyHost, proxyPort, "socks-user", "socks-pass", false,
+				"127.0.0.1", regPort,
+				"127.0.0.1", 19444, "turn-user", "ROTATED_TURN_PASS", "lab.realm",
+				"", caPath,
+			)
+			if rotated != tc.want {
+				t.Fatalf("rotated-cred EnsureSocksTurnRelay = %d, want date code %d, not the cached port %d", rotated, tc.want, first)
+			}
+			mu.Lock()
+			var postRot *sipRelayInstance
+			var still int
+			for _, inst := range relays {
+				if inst.turnMode && inst.remoteHost == "127.0.0.1" && inst.remotePort == regPort {
+					still++
+					postRot = inst
+				}
+			}
+			mu.Unlock()
+			if still != 1 {
+				t.Fatalf("SIP+TURN relay for registrar port %d must persist across the date-failed rotation reuse probe, found %d", regPort, still)
+			}
+			if postRot != preRot {
+				t.Fatal("TURN-cred rotation recreated the relay instance instead of refreshing in place")
+			}
+			if postRot.localPort != first {
+				t.Fatalf("TURN-cred rotation churned the loopback port %d -> %d", first, postRot.localPort)
+			}
+			postRot.mu.Lock()
+			gotPass := postRot.turnCfg.pass
+			postRot.mu.Unlock()
+			if gotPass != "ROTATED_TURN_PASS" {
+				t.Fatalf("inst.turnCfg.pass = %q, want rotated %q (refresh stamped despite date refusal)", gotPass, "ROTATED_TURN_PASS")
+			}
+		})
+	}
+}
+
+// TestSocksTurnCredRotationInPlaceRebindReadsRefreshedCfg pins #598 residual 1:
+// rotating only the TURN credentials (same SOCKS leg) refreshes the existing
+// relay in place — same port, same instance — and the rebind path re-allocates
+// with the rotated credentials: the fake TURN server, rotated to expect them,
+// only accepts the re-allocation after the in-place refresh. A SOCKS-password
+// change still recreates the relay (negative control).
+func TestSocksTurnCredRotationInPlaceRebindReadsRefreshedCfg(t *testing.T) {
+	installTestCallbacks(t)
+	cert, _, caPath := writeTestCAFile(t)
+	turnSrv := startFakeTurnServer(t, cert, "turn-user", "OLD_TURN_PASS", "lab.realm")
+
+	port1 := EnsureSocksTurnRelay(
+		"127.0.0.1", 19443, "proxy-user", "proxy-pass", true,
+		"127.0.0.1", 5061,
+		turnSrv.host, turnSrv.port, "turn-user", "OLD_TURN_PASS", "lab.realm",
+		"TLS", caPath,
+	)
+	if port1 <= 0 {
+		t.Fatalf("EnsureSocksTurnRelay returned %d", port1)
+	}
+	mu.Lock()
+	var inst *sipRelayInstance
+	var preHash string
+	for _, r := range relays {
+		if r.turnMode && r.localPort == port1 {
+			inst = r
+			preHash = r.socksCredHash
+		}
+	}
+	mu.Unlock()
+	if inst == nil {
+		t.Fatal("SOCKS+TURN relay missing from map after EnsureSocksTurnRelay")
+	}
+
+	stubRelay := func() *rtpRelay {
+		t.Helper()
+		lc, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tc, err := net.ListenPacket("udp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &rtpRelay{localConn: lc, tailConn: tc, lastActive: time.Now()}
+	}
+	pair := &mediaRelayPair{callID: "rot-call", rtp: stubRelay(), rtcp: stubRelay()}
+	inst.mu.Lock()
+	inst.audioRelays = append(inst.audioRelays, pair)
+	inst.mu.Unlock()
+
+	// Baseline: pre-rotation rebind allocates against the fake TURN with the
+	// construction-time credentials.
+	baseAllocs := atomic.LoadInt64(&turnSrv.allocCount)
+	inst.rebindSocksTurn()
+	deadline := time.Now().Add(5 * time.Second)
+	for atomic.LoadInt64(&turnSrv.allocCount) < baseAllocs+2 {
+		if time.Now().After(deadline) {
+			allocs := atomic.LoadInt64(&turnSrv.allocCount) - baseAllocs
+			t.Fatalf("baseline rebind allocated %d TURN allocs, want >= 2", allocs)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if u := turnSrv.lastSeenUser(); u != "turn-user" {
+		t.Fatalf("fake TURN saw username %q, want turn-user", u)
+	}
+
+	// Rotate ONLY the TURN credentials; the SOCKS leg is unchanged.
+	rotated := EnsureSocksTurnRelay(
+		"127.0.0.1", 19443, "proxy-user", "proxy-pass", true,
+		"127.0.0.1", 5061,
+		turnSrv.host, turnSrv.port, "turn-user-rotated", "NEW_TURN_PASS", "lab.realm-rotated",
+		"TLS", caPath,
+	)
+	if rotated <= 0 {
+		t.Fatalf("rotated EnsureSocksTurnRelay returned %d", rotated)
+	}
+	if rotated != port1 {
+		t.Fatalf("TURN-cred rotation changed loopback port %d -> %d, want in-place refresh", port1, rotated)
+	}
+	mu.Lock()
+	var postInst *sipRelayInstance
+	var postHash string
+	for _, r := range relays {
+		if r.turnMode && r.localPort == rotated {
+			postInst = r
+			postHash = r.socksCredHash
+		}
+	}
+	mu.Unlock()
+	if postInst != inst {
+		t.Fatal("TURN-cred rotation recreated the relay instance instead of refreshing in place")
+	}
+	if postHash == preHash {
+		t.Fatal("socksCredHash not re-stamped after TURN-cred rotation")
+	}
+	inst.mu.Lock()
+	gotPass := inst.turnCfg.pass
+	gotUser := inst.turnCfg.user
+	gotRealm := inst.turnCfg.realm
+	inst.mu.Unlock()
+	if gotPass != "NEW_TURN_PASS" || gotUser != "turn-user-rotated" || gotRealm != "lab.realm-rotated" {
+		t.Fatalf("inst.turnCfg not refreshed: user=%q pass=%q realm=%q", gotUser, gotPass, gotRealm)
+	}
+
+	// The fake TURN now expects the rotated credentials; the rebind
+	// re-allocation can only succeed if it reads the refreshed inst.turnCfg
+	// (USERNAME attr recorded by the harness, pass/realm proven by the
+	// MESSAGE-INTEGRITY key md5(user:realm:pass) verification).
+	turnSrv.setTurnCreds("turn-user-rotated", "NEW_TURN_PASS", "lab.realm-rotated")
+	before := atomic.LoadInt64(&turnSrv.allocCount)
+	inst.rebindSocksTurn()
+	deadline = time.Now().Add(5 * time.Second)
+	for atomic.LoadInt64(&turnSrv.allocCount) < before+2 {
+		if time.Now().After(deadline) {
+			allocs := atomic.LoadInt64(&turnSrv.allocCount) - before
+			t.Fatalf("rebind after rotation allocated %d new TURN allocs against the rotated-cred server, want >= 2 (stale credentials reused?)", allocs)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if u := turnSrv.lastSeenUser(); u != "turn-user-rotated" {
+		t.Fatalf("fake TURN saw username %q after rotation, want turn-user-rotated", u)
+	}
+
+	// Negative control: a SOCKS-password change still recreates the relay.
+	rotSocks := EnsureSocksTurnRelay(
+		"127.0.0.1", 19443, "proxy-user", "proxy-pass-rotated", true,
+		"127.0.0.1", 5061,
+		turnSrv.host, turnSrv.port, "turn-user-rotated", "NEW_TURN_PASS", "lab.realm-rotated",
+		"TLS", caPath,
+	)
+	if rotSocks <= 0 {
+		t.Fatalf("socks-rotated EnsureSocksTurnRelay returned %d", rotSocks)
+	}
+	mu.Lock()
+	var socksInst *sipRelayInstance
+	for _, r := range relays {
+		if r.turnMode && r.localPort == rotSocks {
+			socksInst = r
+		}
+	}
+	mu.Unlock()
+	if socksInst == nil {
+		t.Fatal("relay missing after SOCKS-cred rotation")
+	}
+	if socksInst == inst {
+		t.Fatal("SOCKS-password change reused the old relay instance; want close+recreate")
 	}
 }
 
@@ -774,7 +1175,7 @@ func TestSocksTurnAllocationFailureSynthesizes503FailClosed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected synthesized 503 response, got err: %v", err)
 	}
-	if !strings.HasPrefix(string(resp), "SIP/2.0 503 Service Unavailable") {
+	if !strings.HasPrefix(string(resp), "SIP/2.0 503 Audio relay unavailable or refused") {
 		t.Fatalf("expected 503, got:\n%s", string(resp))
 	}
 	select {
@@ -856,7 +1257,7 @@ func TestSocksTurnExpiredTurnCertFailsWithDateReason(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected synthesized 503 response, got err: %v", err)
 	}
-	if !strings.HasPrefix(string(resp), "SIP/2.0 503 Service Unavailable") {
+	if !strings.HasPrefix(string(resp), "SIP/2.0 503 Audio relay certificate has expired") {
 		t.Fatalf("expected 503, got:\n%s", string(resp))
 	}
 	select {
@@ -934,8 +1335,13 @@ func TestSocksTurnMidCallRefreshLossEmitsFailureAndClosesPair(t *testing.T) {
 
 	select {
 	case ev := <-rc.failedCh:
-		if !strings.HasPrefix(ev, inst.key+":") {
-			t.Fatalf("unexpected failed event: %q", ev)
+		// Pin the exact reason code, not just event presence or the
+		// key prefix: turn refresh failure surfaces handleTransportDrop's
+		// reason verbatim through the pair's first-loss callback into
+		// OnRelayMediaFailed.
+		want := inst.key + ":turn-refresh-failed"
+		if ev != want {
+			t.Fatalf("failed event = %q, want %q", ev, want)
 		}
 	case <-time.After(4 * time.Second):
 		t.Fatal("timeout waiting for OnRelayMediaFailed on refresh loss")
@@ -956,6 +1362,100 @@ func TestSocksTurnMidCallRefreshLossEmitsFailureAndClosesPair(t *testing.T) {
 	}
 	if after.FailuresTotal-before.FailuresTotal < 1 {
 		t.Fatalf("expected failuresTotal increment on refresh loss")
+	}
+	inst.close()
+}
+
+// TestSocksTurnMidCallAuthRefreshLossEmitsFailureAndClosesPair is the
+// credential-rejection twin of TestSocksTurnMidCallRefreshLossEmitsFailureAndClosesPair
+// (issue #598 TURN auth diagnosability): the fake TURN server refuses the
+// allocation Refresh with 401 Unauthorized, so the fatal refresh drop must
+// surface as turn-auth-failed instead of the generic turn-refresh-failed.
+func TestSocksTurnMidCallAuthRefreshLossEmitsFailureAndClosesPair(t *testing.T) {
+	_, rc := installTestCallbacks(t)
+	cert, pool := testCAAndLeaf(t)
+	sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+	defer closeSip()
+	go func() {
+		conn, err := acceptSip()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		br := bufio.NewReader(conn)
+		for {
+			if _, err := readSipTcpFrame(br); err != nil {
+				return
+			}
+		}
+	}()
+
+	turnSrv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+	turnSrv.lifetimeSec = 1
+	turnSrv.refreshErrCode = 401
+	turnSrv.refreshErrAfter = 0
+	_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "accept")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key:            "socksturn-refresh-auth-loss",
+		transport:      "SOCKS5TURN",
+		remoteHost:     "127.0.0.1",
+		remotePort:     5061,
+		localPort:      5060,
+		ctx:            ctx,
+		cancel:         cancel,
+		tlsRootCAs:     pool,
+		socksMode:      true,
+		socksProxyTls:  true,
+		socksProxyHost: "127.0.0.1",
+		socksProxy:     socksTlsAddr,
+		socksUser:      "socks-user",
+		socksPassword:  "socks-pass",
+		turnMode:       true,
+		turnCfg: &turnConfig{
+			host:      turnSrv.host,
+			port:      turnSrv.port,
+			user:      "turn-user",
+			pass:      "turn-pass",
+			realm:     "lab.realm",
+			transport: "TLS",
+			rootCAs:   pool,
+		},
+	}
+
+	before := readStats(t)
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+
+	_, _ = clientSide.Write([]byte(buildTestInvite("rl-auth-1", 1, 44000, 44001, false)))
+
+	select {
+	case ev := <-rc.failedCh:
+		if ev != inst.key+":turn-auth-failed" {
+			t.Fatalf("relay failure event = %q, want exactly %q", ev, inst.key+":turn-auth-failed")
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("timeout waiting for OnRelayMediaFailed on auth refresh loss")
+	}
+
+	dl := time.Now().Add(3 * time.Second)
+	for time.Now().Before(dl) && readStats(t).AllocationsActive != before.AllocationsActive {
+		time.Sleep(25 * time.Millisecond)
+	}
+	after := readStats(t)
+	if after.AllocationsTotal-before.AllocationsTotal != 2 ||
+		after.WithdrawalsTotal-before.WithdrawalsTotal != 2 ||
+		after.AllocationsActive != before.AllocationsActive {
+		t.Fatalf("auth refresh loss cleanup mismatch: alloc=%d wd=%d active=%d->%d",
+			after.AllocationsTotal-before.AllocationsTotal,
+			after.WithdrawalsTotal-before.WithdrawalsTotal,
+			before.AllocationsActive, after.AllocationsActive)
+	}
+	if after.FailuresTotal-before.FailuresTotal < 1 {
+		t.Fatalf("expected failuresTotal increment on auth refresh loss")
 	}
 	inst.close()
 }
@@ -1356,6 +1856,107 @@ func TestRebindSocksTurnRelaysAllocatesFreshAndRewritesReinvite(t *testing.T) {
 	if atomic.LoadInt64(&turnSrv.zeroRefreshCount) != 4 {
 		t.Fatalf("expected 4 Refresh(0) releases, got %d", atomic.LoadInt64(&turnSrv.zeroRefreshCount))
 	}
+}
+
+// TestRebindSocksTurnAuthRejectionEmitsAuthFailureReason is the
+// credential-rejection twin of TestRebindSocksTurnRelaysAllocatesFreshAndRewritesReinvite
+// (issue #598 TURN auth diagnosability): a live relay against a healthy fake
+// TURN server is established first, then the config password is swapped to a
+// wrong value so the rebind allocate is refused with 401 Unauthorized; the
+// aggregated rebind failure must surface exactly turn-auth-failed instead of
+// the generic turn-rebind-failed.
+func TestRebindSocksTurnAuthRejectionEmitsAuthFailureReason(t *testing.T) {
+	_, rc := installTestCallbacks(t)
+	cert, pool := testCAAndLeaf(t)
+	sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+	defer closeSip()
+
+	turnSrv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+	_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "accept")
+
+	frames := make(chan string, 4)
+	go func() {
+		for {
+			conn, err := acceptSip()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer func() { _ = c.Close() }()
+				br := bufio.NewReader(c)
+				for {
+					f, err := readSipTcpFrame(br)
+					if err != nil {
+						return
+					}
+					frames <- string(f)
+				}
+			}(conn)
+		}
+	}()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key:            "socksturn-rebind-auth",
+		transport:      "SOCKS5TURN",
+		remoteHost:     "127.0.0.1",
+		remotePort:     5061,
+		localPort:      5060,
+		ctx:            ctx,
+		cancel:         cancel,
+		tlsRootCAs:     pool,
+		socksMode:      true,
+		socksProxyTls:  true,
+		socksProxyHost: "127.0.0.1",
+		socksProxy:     socksTlsAddr,
+		socksUser:      "socks-user",
+		socksPassword:  "socks-pass",
+		turnMode:       true,
+		turnCfg: &turnConfig{
+			host:      turnSrv.host,
+			port:      turnSrv.port,
+			user:      "turn-user",
+			pass:      "turn-pass",
+			realm:     "lab.realm",
+			transport: "TLS",
+			rootCAs:   pool,
+		},
+	}
+	mu.Lock()
+	relays[inst.key] = inst
+	mu.Unlock()
+
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+
+	inv1 := buildTestInvite("rebind-auth-1", 1, 43000, 43001, false)
+	_, _ = clientSide.Write([]byte(inv1))
+
+	select {
+	case <-frames:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timeout waiting for initial INVITE")
+	}
+
+	// Swap the credential so the rebind allocate is refused (401), then
+	// drive the rebind; the aggregated failure must name the auth cause.
+	inst.mu.Lock()
+	inst.turnCfg.pass = "turn-pass-wrong"
+	inst.mu.Unlock()
+	inst.rebindSocksTurn()
+
+	select {
+	case ev := <-rc.failedCh:
+		if ev != inst.key+":turn-auth-failed" {
+			t.Fatalf("relay failure event = %q, want exactly %q", ev, inst.key+":turn-auth-failed")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timeout waiting for OnRelayMediaFailed on auth-rejected rebind")
+	}
+
+	StopAllRelays()
 }
 
 // TestRewriteInboundContactLoopback pins the dialog-routing fix from
@@ -1791,12 +2392,15 @@ func TestInboundCallAnsweredOnLoopbackLeg(t *testing.T) {
 	clientSide, relaySide := net.Pipe()
 	defer func() { _ = clientSide.Close() }()
 	go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+	sendSip(t, clientSide, engineRegister)
 	var rc net.Conn
 	select {
 	case rc = <-remote:
 	case <-time.After(5 * time.Second):
 		t.Fatal("no remote leg")
 	}
+	rcIn := bufio.NewReader(rc)
+	readSip(t, rc, rcIn, "REGISTER ")
 	inv := strings.Replace(buildTestInvite("inbound-1", 1, 43000, 43001, false), "SIP/2.0/TCP", "SIP/2.0/TLS", 1)
 	const sentVia = "203.0.113.9:5061"
 	if addr, _ := extractTopVia(inv); addr != "" {
@@ -1823,7 +2427,7 @@ func TestInboundCallAnsweredOnLoopbackLeg(t *testing.T) {
 	_ = body
 	go func() { _, _ = clientSide.Write([]byte(ok)) }()
 	_ = rc.SetDeadline(time.Now().Add(5 * time.Second))
-	back, err := readSipTcpFrame(bufio.NewReader(rc))
+	back, err := readSipTcpFrame(rcIn)
 	if err != nil {
 		t.Fatalf("answer never reached the remote: %v", err)
 	}
@@ -2193,8 +2797,9 @@ func TestReplaceTurnAllocsOnClosedPairReleasesNewAllocs(t *testing.T) {
 // TestCleanupPruneReapsEstablishedOnlyWithoutLiveSessions pins the
 // cleanupLoop wiring (issue #53 watchdog): pruneIdlePairs reaps an
 // idle established pair only when the turnMode instance has no live
-// framed sessions; with a live session it is kept, and a non-turnMode
-// instance never reaps established pairs.
+// framed sessions; with a live session it is kept. A plain Tailscale
+// instance registers no sessions, so there idleness alone decides (#377):
+// a call whose BYE was lost must not hold its sockets forever.
 func TestCleanupPruneReapsEstablishedOnlyWithoutLiveSessions(t *testing.T) {
 	mkEstablishedIdle := func(callID string) *mediaRelayPair {
 		p := stubRelayPair(t, callID)
@@ -2228,14 +2833,12 @@ func TestCleanupPruneReapsEstablishedOnlyWithoutLiveSessions(t *testing.T) {
 		t.Fatal("held pair was closed")
 	}
 
-	// Non-turnMode instance: established pairs are never reaped by
-	// this path (plain instances do not register in s.sessions).
 	plain := &sipRelayInstance{key: "plain-test"}
 	plainPair := mkEstablishedIdle("plain-established")
 	plain.audioRelays = []*mediaRelayPair{plainPair}
 	plain.pruneIdlePairs()
-	if len(plain.audioRelays) != 1 || plain.audioRelays[0] != plainPair {
-		t.Fatalf("audioRelays = %v, want [plain-established] kept", plain.audioRelays)
+	if len(plain.audioRelays) != 0 || !plainPair.isClosed() {
+		t.Fatalf("audioRelays = %v, want the idle pair reaped and closed", plain.audioRelays)
 	}
 }
 
@@ -2297,9 +2900,13 @@ type gatedConn struct {
 	deadline time.Time
 	dead     chan struct{}
 	deadHit  chan struct{}
-	deadOnce sync.Once
 }
 
+func newGatedConn(c net.Conn) *gatedConn {
+	return &gatedConn{Conn: c, gate: make(chan struct{}), dead: make(chan struct{}), deadHit: make(chan struct{}, 1)}
+}
+
+// SetReadDeadline wakes a Read that is already waiting, as net.Conn does.
 func (g *gatedConn) SetReadDeadline(t time.Time) error {
 	g.mu.Lock()
 	g.deadline = t
@@ -2309,7 +2916,10 @@ func (g *gatedConn) SetReadDeadline(t time.Time) error {
 			close(g.dead)
 			g.dead = nil
 		}
-		g.deadOnce.Do(func() { close(g.deadHit) })
+		select {
+		case g.deadHit <- struct{}{}:
+		default:
+		}
 	} else if g.dead == nil {
 		g.dead = make(chan struct{})
 	}
@@ -2322,6 +2932,9 @@ func (g *gatedConn) Read(b []byte) (int, error) {
 	dead := g.dead
 	dl := g.deadline
 	g.mu.Unlock()
+	if dead == nil {
+		return 0, os.ErrDeadlineExceeded
+	}
 	select {
 	case <-g.gate:
 	case <-dead:
@@ -2342,6 +2955,9 @@ func (g *gatedConn) Read(b []byte) (int, error) {
 // still be parsed so the call's media/TURN allocation is released.
 func TestByeAfterSocksDialFailureReleasesMedia(t *testing.T) {
 	_, _ = installTestCallbacks(t)
+	oldGrace := adoptPeekGrace
+	adoptPeekGrace = 30 * time.Millisecond // nothing is sent before the dial here
+	defer func() { adoptPeekGrace = oldGrace }()
 	dialStarted := make(chan struct{})
 	failDial := make(chan error, 1)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -2377,7 +2993,7 @@ func TestByeAfterSocksDialFailureReleasesMedia(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	relaySide := &gatedConn{Conn: relayRaw, gate: make(chan struct{}), deadHit: make(chan struct{})}
+	relaySide := newGatedConn(relayRaw)
 
 	handleDone := make(chan struct{})
 	go func() {
@@ -2386,6 +3002,10 @@ func TestByeAfterSocksDialFailureReleasesMedia(t *testing.T) {
 	}()
 
 	<-dialStarted
+	select { // the relay looked for a first message before it dialled; that deadline is not the one below
+	case <-relaySide.deadHit:
+	default:
+	}
 	bye := "BYE sip:echo@example.invalid SIP/2.0\r\nVia: SIP/2.0/TCP 127.0.0.1:40000;branch=z9hG4bK-bye\r\n" +
 		"Call-ID: ended-call\r\nCSeq: 3 BYE\r\nContent-Length: 0\r\n\r\n"
 	if _, err := engine.Write([]byte(bye)); err != nil {
@@ -2401,6 +3021,53 @@ func TestByeAfterSocksDialFailureReleasesMedia(t *testing.T) {
 	<-handleDone
 	if !ended.isClosed() {
 		t.Fatal("#573 race: BYE after the failed SOCKS dial never parsed, media of the ended call still allocated")
+	}
+	if other.isClosed() {
+		t.Fatal("media of another call released")
+	}
+}
+
+// TestByeAsFirstMessageReleasesMediaWhenSocksDialFails: the relay reads the
+// engine's first message before it dials (#1020). A BYE in that message must
+// still end the media of its call when the proxy is down (#573).
+func TestByeAsFirstMessageReleasesMediaWhenSocksDialFails(t *testing.T) {
+	_, _ = installTestCallbacks(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key: "bye-first", transport: "SOCKS5TURN",
+		remoteHost: "127.0.0.1", remotePort: 5061,
+		ctx: ctx, cancel: cancel, socksMode: true, turnMode: true, turnCfg: &turnConfig{},
+		dialSocksRemoteFn: func(context.Context) (net.Conn, error) { return nil, io.EOF },
+	}
+	ended, other := stubRelayPair(t, "ended-call"), stubRelayPair(t, "other-call")
+	defer other.close()
+	ended.markEstablished()
+	other.markEstablished()
+	inst.audioRelays = []*mediaRelayPair{ended, other}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	engine, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+	relaySide, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engine.Write([]byte("BYE sip:echo@example.invalid SIP/2.0\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:40000;branch=z9hG4bK-bye\r\n" +
+		"Call-ID: ended-call\r\nCSeq: 3 BYE\r\nContent-Length: 0\r\n\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+	if !ended.isClosed() {
+		t.Fatal("BYE read before the failed dial did not release the media of its call")
 	}
 	if other.isClosed() {
 		t.Fatal("media of another call released")
@@ -2933,5 +3600,124 @@ func TestProxyFailureSingleTerminalOutcomeNoDuplicateCall(t *testing.T) {
 	}
 	if n := acceptCount.Load(); n != 1 {
 		t.Fatalf("registrar accepted %d connections, want exactly 1 (no direct signaling or duplicate leg)", n)
+	}
+}
+
+// TestRebindSocksTurnDateCertAggregatesDateReason pins the rebind
+// date-cause aggregation (issue #598 audit residuals, #625 TURN leg):
+// rebindSocksTurn captures the first certificate-date-classified cause
+// across pairs/SIP-leg redial and emits the media-failed event with
+// exactly that reason instead of the generic turn-rebind-failed. Each
+// case brings up a live SOCKS+TURN relay/pair, swaps the instance's TURN
+// listener to a certificate-date-bad one (existing seam: turnCfg/roots,
+// no production test hooks), then drives the rebind entry point.
+func TestRebindSocksTurnDateCertAggregatesDateReason(t *testing.T) {
+	cases := []struct {
+		name       string
+		notBefore  time.Time
+		notAfter   time.Time
+		wantReason string
+	}{
+		{"expired-turn-cert", time.Now().Add(-2 * time.Hour), time.Now().Add(-time.Hour), "tls-cert-date-expired"},
+		{"not-yet-valid-turn-cert", time.Now().Add(time.Hour), time.Now().Add(2 * time.Hour), "tls-cert-date-not-yet-valid"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, rc := installTestCallbacks(t)
+			cert, pool := testCAAndLeaf(t)
+			sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+			defer closeSip()
+			frames := make(chan string, 8)
+			go func() {
+				for {
+					conn, err := acceptSip()
+					if err != nil {
+						return
+					}
+					go func(c net.Conn) {
+						defer func() { _ = c.Close() }()
+						br := bufio.NewReader(c)
+						for {
+							if _, err := readSipTcpFrame(br); err != nil {
+								return
+							}
+							select {
+							case frames <- "invite":
+							default:
+							}
+						}
+					}(conn)
+				}
+			}()
+
+			turnSrv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+			_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "accept")
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			inst := &sipRelayInstance{
+				key:            "socksturn-rebind-dated",
+				transport:      "SOCKS5TURN",
+				remoteHost:     "127.0.0.1",
+				remotePort:     5061,
+				localPort:      5060,
+				ctx:            ctx,
+				cancel:         cancel,
+				tlsRootCAs:     pool,
+				socksMode:      true,
+				socksProxyTls:  true,
+				socksProxyHost: "127.0.0.1",
+				socksProxy:     socksTlsAddr,
+				socksUser:      "socks-user",
+				socksPassword:  "socks-pass",
+				turnMode:       true,
+				turnCfg: &turnConfig{
+					host:      turnSrv.host,
+					port:      turnSrv.port,
+					user:      "turn-user",
+					pass:      "turn-pass",
+					realm:     "lab.realm",
+					transport: "TLS",
+					rootCAs:   pool,
+				},
+			}
+			clientSide, relaySide := net.Pipe()
+			defer func() { _ = clientSide.Close() }()
+			go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+
+			_, _ = clientSide.Write([]byte(buildTestInvite("rebind-date-1", 1, 45000, 45001, false)))
+			select {
+			case <-frames:
+			case <-time.After(5 * time.Second):
+				t.Fatal("timeout waiting for initial INVITE at the remote SIP server")
+			}
+
+			// Swap the instance's TURN listener to a certificate-date-bad one
+			// before the rebind re-allocates.
+			dateCert, datePool := testCAAndLeafWindow(t, tc.notBefore, tc.notAfter)
+			badTurn := startFakeTurnServer(t, dateCert, "turn-user", "turn-pass", "lab.realm")
+			inst.turnCfg = &turnConfig{
+				host:      badTurn.host,
+				port:      badTurn.port,
+				user:      "turn-user",
+				pass:      "turn-pass",
+				realm:     "lab.realm",
+				transport: "TLS",
+				rootCAs:   datePool,
+			}
+
+			inst.rebindSocksTurn()
+
+			select {
+			case ev := <-rc.failedCh:
+				want := inst.key + ":" + tc.wantReason
+				if ev != want {
+					t.Fatalf("rebind media-failed event = %q, want %q", ev, want)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatalf("timeout waiting for aggregated media-failed reason %s on date-cert rebind failure", tc.wantReason)
+			}
+			inst.close()
+		})
 	}
 }

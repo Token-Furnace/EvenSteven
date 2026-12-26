@@ -1,8 +1,8 @@
 package org.evensteven.phone.data
 
+import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
-import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -24,6 +24,10 @@ class SettingsSnapshotMapperTest {
         assertEquals(ThemeMode.SYSTEM, settings.themeMode)
         assertTrue(settings.dynamicColor)
         assertTrue(settings.forceEmergencyViaSim)
+        assertNull(settings.emergencyNoSimLine)
+        assertNull(settings.emergencyLineFailLine)
+        assertTrue(settings.emergencyAllowUnencrypted)
+        assertTrue(settings.emergencyAllowPathSkip)
         assertEquals(ListTapBehavior.SMART_REMEMBER, settings.listTapBehavior)
         assertEquals(DialpadCallButtonMode.SELECTED_LINE, settings.dialpadCallButtonMode)
         assertEquals(DialpadSkin.MATERIAL_PILLS, settings.dialpadSkin)
@@ -152,6 +156,10 @@ class SettingsSnapshotMapperTest {
             // Strings like "true" must not be coerced to booleans.
             "dynamic_color" to "true",
             "force_emergency_via_sim" to 1,
+            "emergency_no_sim_line_key" to 123,
+            "emergency_line_fail_line_key" to true,
+            "emergency_allow_unencrypted" to "true",
+            "emergency_allow_path_skip" to 1,
             "list_tap_behavior" to 3,
             "dialpad_call_button_mode" to false,
             "dialpad_skin" to listOf("MATERIAL_PILLS"),
@@ -276,15 +284,73 @@ class SettingsSnapshotMapperTest {
     }
 
     @Test
-    fun captionsEngine_decodesStoredNameWithAutoFallback() {
-        assertEquals(CaptionsEngine.AUTO, SettingsSnapshotMapper.map(emptyMap()).captionsEngine)
-        assertEquals(
-            CaptionsEngine.MOONSHINE,
-            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS_ENGINE to "MOONSHINE")).captionsEngine
+    fun `settings of the removed caption engines are ignored`() {
+        // Written by versions with a choice of engines and a speed check (#1299).
+        val old = mapOf(
+            SettingsSnapshotMapper.KEY_CAPTIONS to true,
+            "captions_engine" to "MLKIT_ADVANCED",
+            SettingsSnapshotMapper.KEY_CAPTION_SPEED to "SLOW",
+            SettingsSnapshotMapper.KEY_CAPTION_SPEED_KEY to "engine-1",
+            SettingsSnapshotMapper.KEY_CAPTION_CALLS_BEHIND to 2,
         )
         assertEquals(
-            CaptionsEngine.AUTO,
-            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS_ENGINE to "NOT_AN_ENGINE")).captionsEngine
+            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS to true)),
+            SettingsSnapshotMapper.map(old),
         )
+    }
+
+    @Test
+    fun `last message sender survives a reload and is separate from the call line`() {
+        val stored = mapOf(
+            SettingsValueEncoder.KEY_LAST_MESSAGE_SENDER to SettingsValueEncoder.encodeString("carrier:2"),
+            SettingsValueEncoder.KEY_SELECTED_LINE to "sip:acc-1"
+        )
+        val settings = SettingsSnapshotMapper.map(stored)
+        assertEquals("carrier:2", settings.lastMessageSenderId)
+        assertEquals(CallLineId.Sip("acc-1"), settings.selectedLineId)
+        assertEquals(null, SettingsSnapshotMapper.map(emptyMap()).lastMessageSenderId)
+    }
+
+    @Test
+    fun slowPhoneCaptions_everyNameRoundTrips_andAnythingElseAsksAgain() {
+        fun read(raw: Any?) =
+            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_SLOW_PHONE_CAPTIONS to raw)).slowPhoneCaptions
+        SlowPhoneCaptions.entries.forEach { assertEquals(it, read(it.name)) }
+        listOf(null, "", "my_side_later", "MY_SIDE_LATER", "SOMETHING_NEW", 1, true).forEach {
+            assertEquals(SlowPhoneCaptions.ASK, read(it))
+        }
+    }
+
+    @Test
+    fun emergencyLineKeys_defaultsAndRoundTrip() {
+        // Default values when keys absent
+        val defaults = SettingsSnapshotMapper.map(emptyMap())
+        assertNull(defaults.emergencyNoSimLine)
+        assertNull(defaults.emergencyLineFailLine)
+        assertTrue(defaults.emergencyAllowUnencrypted)
+        assertTrue(defaults.emergencyAllowPathSkip)
+
+        // Round trip: stored SIP line ID
+        val sipLine = CallLineId.Sip("sip_emergency_1")
+        val stored = SettingsSnapshotMapper.map(
+            mapOf(
+                SettingsSnapshotMapper.KEY_EMERGENCY_NO_SIM_LINE to sipLine.storageKey,
+                SettingsSnapshotMapper.KEY_EMERGENCY_LINE_FAIL_LINE to sipLine.storageKey,
+                SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_UNENCRYPTED to false,
+                SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_PATH_SKIP to false,
+            )
+        )
+        assertEquals(sipLine, stored.emergencyNoSimLine)
+        assertEquals(sipLine, stored.emergencyLineFailLine)
+        assertFalse(stored.emergencyAllowUnencrypted)
+        assertFalse(stored.emergencyAllowPathSkip)
+
+        // Blank strings should be null
+        val blanks = SettingsSnapshotMapper.map(
+            mapOf(
+                SettingsSnapshotMapper.KEY_EMERGENCY_NO_SIM_LINE to "  ",
+            )
+        )
+        assertNull(blanks.emergencyNoSimLine)
     }
 }

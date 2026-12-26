@@ -125,12 +125,34 @@ class RecentsCallCardWiringTest {
     @Test
     fun blockActionReusesSettingsEditorEntryRule() {
         assertTrue(
-            "block normalizes like the settings editor",
-            hostSource.contains("screeningNumberKey(entry)")
+            "block uses the same list edit as the settings editor",
+            hostSource.contains("withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block)")
         )
         assertTrue(
-            "SIP-shaped numbers are ignored, never collapsed to digits",
-            hostSource.contains("!entry.contains('@')")
+            "no Block button for a caller that cannot be blocked",
+            hostSource.contains("val phoneNumber = SipCaller.phoneNumber(rec.remoteNumber)") &&
+                hostSource.contains("blocked = phoneNumber?.let {")
+        )
+    }
+
+    /**
+     * #837: the previous newest key must live next to the hoisted list state. Held
+     * inside RecentsTab it is lost on a tab switch, and a call that arrived on
+     * another tab stays hidden above the list. Behavior: RecentsListScrollTest.
+     */
+    @Test
+    fun previousNewestKeyOutlivesTabSwitch() {
+        assertFalse(
+            "RecentsTab must not own the previous newest key",
+            recentsSource.contains("val previousNewestKey = remember")
+        )
+        assertTrue(
+            "host keeps the key next to recentsListState",
+            hostSource.contains("val recentsPreviousNewestKey = remember")
+        )
+        assertTrue(
+            "host passes its key to RecentsTab",
+            hostSource.contains("previousNewestKey = recentsPreviousNewestKey")
         )
     }
 }

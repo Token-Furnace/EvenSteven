@@ -34,15 +34,11 @@ class SipMessageSendFailureSurfaceTest {
         val engineCall = window.indexOf("val msgId = eng.sendSipMessage(accountId, cleanTarget, cleanBody)")
         assertTrue("engine sendSipMessage call missing", engineCall >= 0)
         val refusal = window.substring(engineCall)
-        val failedRecord = refusal.indexOf("status = VoipMessageStatus.FAILED")
-        val failedReturn = refusal.indexOf("VoipMessageSendResult.Failed(err)")
+        val failedRecord = refusal.indexOf("settleSipSend(it.id, VoipMessageStatus.FAILED, err)")
+        val failedReturn = refusal.indexOf("VoipMessageSendResult.Failed(err, storedInThread = voipMessageRepository != null)")
         assertTrue(
             "null engine result must record the outgoing row FAILED",
             failedRecord >= 0
-        )
-        assertTrue(
-            "null engine result must record a non-blank errorDetail on the FAILED row",
-            refusal.contains("errorDetail = err")
         )
         assertTrue(
             "null engine result must return VoipMessageSendResult.Failed(err) to the caller",
@@ -54,19 +50,26 @@ class SipMessageSendFailureSurfaceTest {
         )
     }
 
+    /** With a full disk a text sent first would leave without a row and without an outcome. */
     @Test
-    fun coordinatorEngineMessageIdRecordsSendingRowAndDispatches() {
+    fun theRowIsStoredBeforeTheEngineIsAskedAndTheEngineIdIsLinkedToIt() {
         val window = sendSipMessageWindow()
         val engineCall = window.indexOf("val msgId = eng.sendSipMessage(accountId, cleanTarget, cleanBody)")
-        assertTrue("engine sendSipMessage call missing", engineCall >= 0)
+        val stored = window.indexOf("repo.recordBeforeSending(")
+        val refused = window.indexOf(") ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_store_unavailable))")
+        assertTrue("store, refuse when that failed, then send", stored in 0 until refused && refused < engineCall)
         val accepted = window.substring(engineCall)
-        assertTrue(
-            "a dispatched engine message id must record the row SENDING",
-            accepted.contains("status = VoipMessageStatus.SENDING")
-        )
-        assertTrue(
-            "a dispatched engine message id must return Dispatched",
-            accepted.contains("VoipMessageSendResult.Dispatched(msgId, canonicalThreadKey)")
-        )
+        assertTrue(accepted.contains("linkEngineId(msgId, it.id)"))
+        assertTrue(accepted.contains("VoipMessageSendResult.Dispatched(row?.id ?: msgId, canonicalThreadKey)"))
+    }
+
+    /** An unsaved text is not in its thread: also with the thread open it needs a notification of its own. */
+    @Test
+    fun anUnsavedTextAlwaysGetsItsOwnNotification() {
+        val intake = source.substringAfter("override fun onSipMessageReceived(").substringBefore("override fun onSipMessageStateChanged(")
+        assertTrue(intake.contains("repository.receiveSipText("))
+        assertTrue(intake.contains("unsaved = true"))
+        assertTrue(intake.contains("if (!unsaved && activeMessageThreadKey == saved.threadKey)"))
+        assertTrue(intake.contains("tag = if (unsaved) saved.id else null"))
     }
 }

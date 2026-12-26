@@ -3,7 +3,7 @@ package org.evensteven.phone.service
 import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.sip.CaptionKey
 import org.evensteven.phone.sip.PcmTapDirection
-import org.evensteven.remotecontrol.EvenStevenEvent
+import org.evensteven.events.EvenStevenEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -93,6 +93,16 @@ class CaptionStoreEventStreamTest {
         val e = events.single()
         assertEquals(EvenStevenEvent.Caption.KIND_ENGINE_STALLED, e.kind)
         assertEquals("keep_up", e.reason)
+        assertEquals(null, e.side) // engine-wide
+    }
+
+    @Test
+    fun unavailableState_isReportedWithItsOwnReason() {
+        val s = store()
+        s.setState(CaptionsState.UNAVAILABLE)
+        val e = events.single()
+        assertEquals(EvenStevenEvent.Caption.KIND_ENGINE_STALLED, e.kind)
+        assertEquals("engine_unavailable", e.reason)
         assertEquals(null, e.side) // engine-wide
     }
 

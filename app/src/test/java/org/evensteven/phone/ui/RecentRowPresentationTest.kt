@@ -70,13 +70,13 @@ class RecentRowPresentationTest {
     fun sourceLabelResourcesAreDistinctAndStable() {
         assertEquals(
             R.string.history_name_source_contact,
-            RecentNameSourceLabel.CONTACT.labelRes
+            RecentNameSourceLabel.CONTACT.stringId
         )
         assertEquals(
             R.string.history_name_source_cached,
-            RecentNameSourceLabel.SYSTEM_CACHED.labelRes
+            RecentNameSourceLabel.SYSTEM_CACHED.stringId
         )
-        assertTrue(RecentNameSourceLabel.CONTACT.labelRes != RecentNameSourceLabel.SYSTEM_CACHED.labelRes)
+        assertTrue(RecentNameSourceLabel.CONTACT.stringId != RecentNameSourceLabel.SYSTEM_CACHED.stringId)
     }
 
     @Test
@@ -254,44 +254,44 @@ class RecentRowPresentationTest {
 
     @Test
     fun scrollToTopDecision_prevNull_false() {
-        assertFalse(recentsShouldScrollToTop(null, "new_key", 0, 0))
+        assertFalse(shouldScrollToNewestRow(null, "new_key", 0, 0))
     }
 
     @Test
     fun scrollToTopDecision_newestNull_false() {
-        assertFalse(recentsShouldScrollToTop("old_key", null, 0, 0))
+        assertFalse(shouldScrollToNewestRow("old_key", null, 0, 0))
     }
 
     @Test
     fun scrollToTopDecision_sameKey_false() {
-        assertFalse(recentsShouldScrollToTop("same_key", "same_key", 0, 0))
+        assertFalse(shouldScrollToNewestRow("same_key", "same_key", 0, 0))
     }
 
     @Test
     fun scrollToTopDecision_newKeyAtTop_true() {
-        assertTrue(recentsShouldScrollToTop("old_key", "new_key", 0, 0))
+        assertTrue(shouldScrollToNewestRow("old_key", "new_key", 0, 0))
     }
 
     @Test
     fun scrollToTopDecision_newKeyScrolledDown_false() {
         // User scrolled down (index >= 1)
-        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 1, 0))
-        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 2, 0))
-        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 5, 0))
+        assertFalse(shouldScrollToNewestRow("old_key", "new_key", 1, 0))
+        assertFalse(shouldScrollToNewestRow("old_key", "new_key", 2, 0))
+        assertFalse(shouldScrollToNewestRow("old_key", "new_key", 5, 0))
     }
 
     @Test
     fun scrollToTopDecision_newKeyOffsetNonZero_false() {
         // User scrolled by offset but still at first item
-        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 0, 5))
-        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 0, 1))
-        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 0, 100))
+        assertFalse(shouldScrollToNewestRow("old_key", "new_key", 0, 5))
+        assertFalse(shouldScrollToNewestRow("old_key", "new_key", 0, 1))
+        assertFalse(shouldScrollToNewestRow("old_key", "new_key", 0, 100))
     }
 
     @Test
     fun scrollToTopDecision_emptyToNewKey_false() {
         // Empty list to non-empty: previous is null
-        assertFalse(recentsShouldScrollToTop(null, "first_key", 0, 0))
+        assertFalse(shouldScrollToNewestRow(null, "first_key", 0, 0))
     }
 
     @Test
@@ -310,5 +310,34 @@ class RecentRowPresentationTest {
         assertEquals(1, recentsTimeValue(now - 60_000L, now))
         assertEquals(1, recentsTimeValue(now - 90_000L, now))
         assertEquals(2, recentsTimeValue(now - 120_000L, now))
+    }
+
+    // ------------------------------------------------- #833 reason segments
+
+    @Test
+    fun subtitleIncludesReasonMainAndReasonCodeBetweenNumberAndTime() {
+        assertEquals(
+            "SIM 1 • +15550100 • Service Unavailable • SIP 503 • 10:00 • 32s",
+            buildRecentSubtitle(
+                lineLabel = "SIM 1",
+                timeText = "10:00",
+                durationSec = 32L,
+                sourceLabelWord = null,
+                numberAppend = "+15550100",
+                reasonMain = "Service Unavailable",
+                reasonCode = "SIP 503"
+            )
+        )
+        // Null reason segments are dropped: order unchanged for non-failed rows.
+        assertEquals(
+            "SIM 1 • +15550100 • 10:00 • 32s",
+            buildRecentSubtitle(
+                lineLabel = "SIM 1",
+                timeText = "10:00",
+                durationSec = 32L,
+                sourceLabelWord = null,
+                numberAppend = "+15550100"
+            )
+        )
     }
 }

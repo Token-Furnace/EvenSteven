@@ -215,4 +215,30 @@ class CarrierSmsHistoryMapperTest {
             CarrierSmsHistoryMapper.canonicalAddressDigits("12125550101"),
         )
     }
+
+    @Test
+    fun `a group is one thread in any member order and format`() {
+        val rows = listOf("2125550101;+1 212-555-0102", "12125550102;2125550101", "2125550102, 2125550101", "2125550101")
+            .mapIndexed { i, who ->
+                CarrierSmsHistoryMapper.CarrierSmsRow(i + 1L, 1, who, "t$i", 1000L + i, CarrierSmsHistoryMapper.MESSAGE_TYPE_SENT, true)
+            }
+        val (_, threads) = CarrierSmsHistoryMapper.mapHistory(rows)
+        assertEquals(listOf(1, 3), threads.values.map { it.size }.sorted())
+        assertEquals(1, threads.getValue("carrier:1|2125550101").size)
+    }
+
+    @Test
+    fun `single number keys are unchanged and every name or e-mail sender has its own`() {
+        for ((address, key) in mapOf("+12125550101" to "2125550101", "72727" to "72727", "" to "", "Bank" to "bank", "Shop" to "shop", "a1@example.com" to "a1@example.com")) {
+            assertEquals("carrier:4|$key", CarrierSmsHistoryMapper.carrierThreadKey(4, address))
+        }
+    }
+
+    @Test
+    fun `group members without digits stay different people`() {
+        assertEquals(
+            "carrier:1|2125550101;ann@example.com",
+            CarrierSmsHistoryMapper.carrierThreadKey(1, "Ann@example.com;2125550101"),
+        )
+    }
 }

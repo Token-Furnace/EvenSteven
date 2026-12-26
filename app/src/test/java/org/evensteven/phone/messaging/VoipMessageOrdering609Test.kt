@@ -5,15 +5,16 @@ import java.sql.Connection
 import java.sql.DriverManager
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 /**
  * #609 clock-jump reproduction for the VoIP ordering sites:
- * [VoipMessageRepository.queryMessages] displayed thread order and
- * [VoipMessageRepository.refreshConversations] conversation preview selection.
+ * [VoipMessageDao.forThread] displayed thread order and
+ * [VoipMessageDao.conversations] conversation preview selection.
  *
- * `VoipMessageRepository` is an Android `SQLiteOpenHelper`, so this JVM
+ * Room cannot run in this JVM test, so this
  * module's tests cannot instantiate it (the instrumented reopen test in
  * `androidTest` is the existing precedent for direct repository coverage).
  * Following CallLogOrdering609Test / CarrierOrderingSqlMirror609Test, the
@@ -28,36 +29,21 @@ import org.junit.Test
 class VoipMessageOrdering609Test {
 
     private val source: String = listOf(
-        File("src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt"),
-        File("app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt")
+        File("../eventlog/src/main/kotlin/org/evensteven/phone/eventlog/messages/VoipMessageDao.kt"),
+        File("eventlog/src/main/kotlin/org/evensteven/phone/eventlog/messages/VoipMessageDao.kt")
     ).first { it.exists() }.readText()
 
-    /**
-     * Live `orderBy` argument of the `db.query(...)` call inside
-     * `queryMessages`, e.g. `rowid DESC`. Scoped to the `queryMessages` body
-     * so the conversation-list SQL in `refreshConversations` cannot be picked
-     * up by mistake.
-     */
+    /** Live `ORDER BY` of the `forThread` DAO query, e.g. `rowid DESC`. */
     private val queryOrderBy: String by lazy {
-        val section = source
-            .substringAfter("private fun queryMessages")
-            .substringBefore("override fun deleteMessage")
-        Regex("""\"([^\"]+)\"\s*,\s*limit\.toString\(\)""".trimMargin())
-            .find(section)?.groupValues?.get(1)?.trim()
-            ?: error("queryMessages must pass an ORDER BY string literal to db.query")
+        Regex("""ORDER BY ([^"]+?) LIMIT :limit""")
+            .find(source.substringBefore("fun forThread"))?.groupValues?.get(1)?.trim()
+            ?: error("forThread must pin an ORDER BY")
     }
 
-    /**
-     * Live `refreshConversations` preview SELECT, source-pinned: the full
-     * `val sql = """...""".trimIndent()` block read from `refreshConversations`
-     * with `$TABLE_MESSAGES` substituted, executed against the mirror to pick
-     * each thread's preview row (latest inserted = highest rowid per thread).
-     */
+    /** Live conversation-list SELECT of the DAO, run to pick each thread's preview row. */
     private val refreshPreviewSql: String by lazy {
-        val raw = Regex("val sql = \"\"\"([\\s\\S]*?)\"\"\"\\s*\\.trimIndent\\(\\)")
-            .find(source)?.groupValues?.get(1)
-            ?: error("refreshConversations sql block missing")
-        raw.replace("${'$'}TABLE_MESSAGES", "voip_messages")
+        Regex("\"\"\"([\\s\\S]*?)\"\"\"")
+            .findAll(source.substringBefore("fun conversations()")).last().groupValues[1]
     }
 
     private var connection: Connection? = null
@@ -67,7 +53,7 @@ class VoipMessageOrdering609Test {
         Class.forName("org.sqlite.JDBC")
         connection = DriverManager.getConnection("jdbc:sqlite::memory:")
         connection!!.createStatement().use { stmt ->
-            // Mirror of MessageDbHelper.onCreate (VoipMessageRepository.kt):
+            // Mirror of VoipMessageRow (table voip_messages):
             // TEXT PRIMARY KEY `id` is not WITHOUT ROWID, so SQLite assigns
             // an implicit rowid in insertion order, as on Android.
             stmt.execute(

@@ -192,6 +192,17 @@ class MmsTransferController(
         return releaseTempOnce(key, record)
     }
 
+    /** Drop one record for good, its retained bytes and temp storage included. False when unknown. */
+    @Synchronized
+    fun forget(subscriptionId: Int, transactionId: String): Boolean {
+        val key = DedupeKey(subscriptionId, transactionId)
+        val record = records.remove(key) ?: return false
+        releaseTempOnce(key, record)
+        record.discardRetained()
+        tempReleased.remove(key)
+        return true
+    }
+
     private fun downloadLocked(key: DedupeKey, record: InboundMmsRecord): InboundMmsRecord {
         val message = record.message
         if (message.transferState == InboundMmsTransferState.READY ||
