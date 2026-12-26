@@ -4824,6 +4824,10 @@ class UnifiedCallCoordinator(
     private fun recordPendingBye(info: UnifiedCallInfo) {
         val accountId = (info.lineId as? CallLineId.Sip)?.accountId ?: return
         pendingByes.record(info.callId, accountId, SystemClock.elapsedRealtime())
+        // #1330 marker push (sip-net settle ask on #1330, agreed by silence): the
+        // call owes its hang-up from here until the debt is discharged - the
+        // repair sender must skip it meanwhile (checkRepair owesHangup filter).
+        engine?.noteOwedHangup(info.callId, true)
         scope.launch {
             delay(PendingByeTracker.WINDOW_MS)
             retryExpiredByes(SystemClock.elapsedRealtime())
@@ -4856,12 +4860,14 @@ class UnifiedCallCoordinator(
         }
         if (!probe.getOrDefault(false)) {
             pendingByes.confirmDone(callId)
+            owner.noteOwedHangup(callId, false) // #1330: debt discharged, dialog gone
             onSipLog("sip_bye_retry_no_call")
             return true
         }
         val accepted = runCatching { owner.hangup(callId) }.getOrDefault(false)
         if (accepted) {
             pendingByes.confirmDone(callId)
+            owner.noteOwedHangup(callId, false) // #1330: owed hang-up sent, debt discharged
             onSipLog("sip_bye_retry_sent")
             return true
         }
@@ -4887,6 +4893,7 @@ class UnifiedCallCoordinator(
             val failures = pendingByes.failureCount(callId)
             if (failures >= 3) {
                 pendingByes.confirmDone(callId)
+                engine?.noteOwedHangup(callId, false) // #1330: giveup discharges the debt
                 onSipLog("sip_bye_retry_expired_giveup")
                 continue
             }
