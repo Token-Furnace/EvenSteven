@@ -25,8 +25,12 @@ import android.content.pm.ServiceInfo
  *   but no Android page checked states an explicit BOOT_COMPLETED
  *   exemption or a time limit for it (follow-up page to check:
  *   "Restrictions on BOOT_COMPLETED broadcast receivers launching
- *   foreground services"). The documented 6 h in 24 h limit applies to
- *   `mediaProcessing`, not to `dataSync`.
+ *   foreground services"). For apps targeting Android 15+, background
+ *   `dataSync` and `mediaProcessing` foreground services each have a
+ *   separate 6 h in 24 h timeout budget
+ *   (https://developer.android.com/develop/background-work/services/fgs/timeout),
+ *   so `dataSync` is ruled out for the boot-originated idle start both as
+ *   BOOT_COMPLETED-restricted and as time-limited.
  *   Its purpose is declared in the manifest
  *   (`PROPERTY_SPECIAL_USE_FGS_SUBTYPE`). ACTIVE_* transitions re-assert
  *   phoneCall when a call actually exists (issue #2).

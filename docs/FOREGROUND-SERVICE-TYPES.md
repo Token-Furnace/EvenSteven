@@ -37,8 +37,11 @@ permissions `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_PHONE_CALL`,
   or time limit for it is stated on either page checked (the Android 15
   changes page and the Android 14 foreground-service-type pages); the
   follow-up page to check is "Restrictions on BOOT_COMPLETED broadcast
-  receivers launching foreground services". The documented 6 h in 24 h
-  limit applies to `mediaProcessing`, not to `dataSync`. The reason is
+  receivers launching foreground services". For apps targeting Android 15+,
+  background `dataSync` and `mediaProcessing` foreground services each have
+  a separate 6 h in 24 h timeout budget
+  (https://developer.android.com/develop/background-work/services/fgs/timeout),
+  which rules `dataSync` out for a long-lived idle start as well. The reason is
   declared in the service's `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` and must
   be repeated in the Play Console declaration.
 - `FOREGROUND_SERVICE_TYPE_CAMERA` — added only for video calls whose
