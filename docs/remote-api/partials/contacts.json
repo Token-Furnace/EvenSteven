@@ -618,13 +618,13 @@
       "kind": "text_field",
       "role": "contact_search",
       "label": {
-        "text": "placeholder Search contacts & numbers when empty",
-        "stringResource": "search_hint",
-        "contentDescriptionResource": null,
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": "R.string.search_hint",
         "contentDescriptionText": null
       },
       "states": [
-        "empty -> search_hint placeholder",
+        "empty or typed: contentDescription search_hint (never a placeholder-only name)",
         "typed query",
         "enabled = !showDialpad"
       ],
@@ -641,7 +641,7 @@
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "filteredContacts at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`; the same query also filters favorites, recents and conversations",
+      "conditions": "filteredContacts at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`; the same query also filters favorites, recents and conversations; the decorative hint Text behind the field is cleared from the accessibility tree (#1190) so TalkBack reads the hint once on the field itself, which carries search_hint as constant contentDescription empty or filled; the magnifier Icon stays decorative-null (contentDescription=null, not cleared)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
     },
     {
