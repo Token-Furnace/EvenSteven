@@ -863,6 +863,7 @@
     <string name="captions_in_use_by_held_call">Šajā zvanā subtitru nav, kamēr cits zvans ir aizturēts.</string>
     <string name="captions_none_this_call">Šajā zvanā subtitru nav.</string>
     <string name="captions_download_progress">Notiek runas modeļa lejupielāde: %1$d%% no %2$d MB</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">Lejupielāde apstājās: nav savienojuma. Mēģiniet vēlreiz, lai turpinātu no vietas, kur tā apstājās.</string>
     <string name="captions_download_failed_space">Runas modelim nepietiek brīvas vietas krātuvē.</string>
     <string name="captions_download_failed_file">Runas modeli neizdevās saglabāt. Mēģiniet vēlreiz.</string>

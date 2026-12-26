@@ -862,6 +862,7 @@
     <string name="captions_in_use_by_held_call">No hay subtítulos en esta llamada mientras otra llamada está en espera.</string>
     <string name="captions_none_this_call">No hay subtítulos en esta llamada.</string>
     <string name="captions_download_progress">Descargando el modelo de voz: %1$d%% de %2$d MB</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">Descarga detenida: no hay conexión. Inténtalo de nuevo para continuar donde se detuvo.</string>
     <string name="captions_download_failed_space">No hay suficiente almacenamiento libre para el modelo de voz.</string>
     <string name="captions_download_failed_file">No se pudo guardar el modelo de voz. Inténtalo de nuevo.</string>

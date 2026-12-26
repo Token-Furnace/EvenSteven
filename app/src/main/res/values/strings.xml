@@ -900,6 +900,7 @@
     <string name="captions_in_use_by_held_call">No captions on this call while another call is on hold.</string>
     <string name="captions_none_this_call">No captions on this call.</string>
     <string name="captions_download_progress">Downloading speech model: %1$d%% of %2$d MB</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">Download stopped: no connection. Try again to continue where it stopped.</string>
     <string name="captions_download_failed_space">Not enough free storage for the speech model.</string>
     <string name="captions_download_failed_file">The speech model could not be saved. Try again.</string>

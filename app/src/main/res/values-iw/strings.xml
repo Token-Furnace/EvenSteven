@@ -872,6 +872,7 @@
     <string name="captions_in_use_by_held_call">אין כתוביות בשיחה הזו בזמן ששיחה אחרת בהמתנה.</string>
     <string name="captions_none_this_call">אין כתוביות בשיחה הזו.</string>
     <string name="captions_download_progress">מוריד מודל דיבור: %1$d%% מתוך %2$d MB</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">ההורדה נעצרה: אין חיבור. נסו שוב כדי להמשיך מהמקום שבו נעצרה.</string>
     <string name="captions_download_failed_space">אין מספיק שטח אחסון פנוי למודל הדיבור.</string>
     <string name="captions_download_failed_file">לא ניתן היה לשמור את מודל הדיבור. נסו שוב.</string>

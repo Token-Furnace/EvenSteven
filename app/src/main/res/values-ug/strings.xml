@@ -851,6 +851,7 @@
     <string name="captions_in_use_by_held_call">بۇ چاقىرىقتا خەت ئاستى يوق، باشقا بىر چاقىرىق كۈتۈش ھالىتىدە تۇرغاندا.</string>
     <string name="captions_none_this_call">بۇ چاقىرىقتا خەت ئاستى يوق.</string>
     <string name="captions_download_progress">ئاۋاز مودېلى چۈشۈرۈلۈۋاتىدۇ: %1$d%% / %2$d MB</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">چۈشۈرۈش توختاپ قالدى: ئۇلىنىش يوق. توختىغان يېرىدىن داۋاملاشتۇرۇش ئۈچۈن قايتا سىناڭ.</string>
     <string name="captions_download_failed_space">ئاۋاز مودېلى ئۈچۈن يېتەرلىك بوش ساقلاش بوشلۇقى يوق.</string>
     <string name="captions_download_failed_file">ئاۋاز مودېلىنى ساقلىغىلى بولمىدى. قايتا سىناڭ.</string>

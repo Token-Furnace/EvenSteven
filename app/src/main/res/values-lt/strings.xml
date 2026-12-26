@@ -875,6 +875,7 @@
     <string name="captions_in_use_by_held_call">Šiame skambutyje subtitrų nėra, kol kitas skambutis yra sulaikytas.</string>
     <string name="captions_none_this_call">Šiame skambutyje subtitrų nėra.</string>
     <string name="captions_download_progress">Atsisiunčiamas kalbos modelis: %1$d%% iš %2$d MB</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">Atsisiuntimas sustojo: nėra ryšio. Bandykite dar kartą, kad tęstumėte nuo tos vietos, kur sustojo.</string>
     <string name="captions_download_failed_space">Nepakanka laisvos vietos kalbos modeliui.</string>
     <string name="captions_download_failed_file">Nepavyko išsaugoti kalbos modelio. Bandykite dar kartą.</string>

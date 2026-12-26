@@ -839,6 +839,7 @@
     <string name="captions_in_use_by_held_call">此通話沒有字幕，而另一個通話正在保留中。</string>
     <string name="captions_none_this_call">此通話沒有字幕。</string>
     <string name="captions_download_progress">正在下載語音模型：%1$d%%，共 %2$d MB</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">下載已停止：沒有網路連線。請再試一次，從停止處繼續下載。</string>
     <string name="captions_download_failed_space">可用儲存空間不足，無法容納語音模型。</string>
     <string name="captions_download_failed_file">無法儲存語音模型。請再試一次。</string>
