@@ -31,11 +31,15 @@ fun incomingPresentation(canFsi: Boolean, isKeyguardLocked: Boolean): IncomingPr
 /**
  * Pure gate for launching InCallActivity directly (the FSI-equivalent
  * presentation) instead of leaving the notification as the surface.
- * A direct launch is allowed only when the platform allows FSI, or when
+ * A direct launch is allowed when the platform allows FSI, or when
  * the device is unlocked and interactive (screen on) so the user is
  * facing the device. Locked or screen-off without FSI must not launch:
- * the notification is the surface in that state. Non-incoming calls
- * never launch through this predicate; they are not FSI presentations.
+ * the notification is the surface in that state. The exception is
+ * [notificationsDenied] (#1402): the notification cannot be the surface
+ * then, so the launch is requested anyway and the platform (background
+ * activity launch rules) still decides whether it may appear.
+ * Non-incoming calls never launch through this predicate; they are not
+ * FSI presentations.
  */
 fun shouldLaunchDirectActivity(
     isIncoming: Boolean,
