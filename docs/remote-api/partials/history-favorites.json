@@ -549,13 +549,13 @@
         "text": null,
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": "{title}, {direction word}, {result word}, {time word} (blank segments dropped)",
+        "contentDescriptionText": "{title}, {direction word}, {result word}, {time word}, {personal label} (blank segments dropped; label spoken once, never repeated when equal to the title)",
         "timeResource": "R.string.recents_time_just_now | R.string.recents_time_minutes | R.string.recents_time_hours | R.string.recents_time_days | R.string.recents_time_weeks",
         "resultResource": "R.string.recents_result_answered | R.string.recents_result_missed",
         "directionResource": "R.string.phase_incoming | R.string.history_outgoing | R.string.history_missed | R.string.history_declined | R.string.history_blocked | R.string.history_elsewhere | R.string.history_voicemail | R.string.history_unknown"
       },
       "states": [
-        "merged semantics on the row host: TalkBack reads one combined description for indicator icon, time and line indicator"
+        "merged semantics on the row host: TalkBack reads one combined description for indicator icon, time, line indicator and personal label (#1293)"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
@@ -1569,6 +1569,163 @@
       },
       "conditions": "visible when grouped calls are shown",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet`"
+    },
+    {
+      "id": "recents_call_card_label_action",
+      "parent": "recents_call_card",
+      "kind": "button",
+      "role": "edit_personal_label",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.caller_label_edit_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "addTitle": "R.string.caller_label_add_title"
+      },
+      "states": [
+        "visible-with: labelEligible(record) && onSetLabel != null",
+        "testTag recents_call_card_label_action"
+      ],
+      "actions": [
+        "tap -> opens CallerLabelDialog"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet|call:FilledTonalButton|onClick={showLabelDialog=true}`",
+      "dataSource": "record.personalLabel via recentPersonalLabel",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt#`setLabel`",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "call card for an eligible visible number (#1293)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet|call:FilledTonalButton|onClick={showLabelDialog=true}`"
+    },
+    {
+      "id": "caller_label_field",
+      "parent": "recents_call_card",
+      "kind": "button",
+      "role": "personal_label_text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.caller_label_hint",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: CallerLabelDialog",
+        "testTag caller_label_field"
+      ],
+      "actions": [
+        "type -> label state; Save enabled when non-blank"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`CallerLabelDialog|call:OutlinedTextField|onValueChange={label=it},label={Text(stringResource(R.string.cal}`",
+      "dataSource": "record.personalLabel initial value",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt#`setLabel`",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "call card for an eligible visible number (#1293)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`CallerLabelDialog|call:OutlinedTextField|onValueChange={label=it},label={Text(stringResource(R.string.cal}`"
+    },
+    {
+      "id": "caller_label_save",
+      "parent": "recents_call_card",
+      "kind": "button",
+      "role": "save_personal_label",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.save",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: CallerLabelDialog",
+        "enabled only when text non-blank",
+        "testTag caller_label_save"
+      ],
+      "actions": [
+        "tap -> onSave(label.trim()) -> UnifiedCallLogRepository.setLabel(number,label)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`CallerLabelDialog|call:Button|onClick={onSave(label.trim())}`",
+      "dataSource": "caller_labels table via setLabel",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt#`setLabel`",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "call card for an eligible visible number (#1293)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`CallerLabelDialog|call:Button|onClick={onSave(label.trim())}`"
+    },
+    {
+      "id": "caller_label_remove",
+      "parent": "recents_call_card",
+      "kind": "button",
+      "role": "remove_personal_label",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.caller_label_remove",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: CallerLabelDialog when a label exists",
+        "testTag caller_label_remove"
+      ],
+      "actions": [
+        "tap -> onRemove -> setLabel(number, blank) deletes the label"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`CallerLabelDialog|call:TextButton|onClick=onRemove`",
+      "dataSource": "caller_labels table via setLabel blank",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt#`setLabel`",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "call card for an eligible visible number (#1293)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`CallerLabelDialog|call:TextButton|onClick=onRemove`"
+    },
+    {
+      "id": "caller_label_cancel",
+      "parent": "recents_call_card",
+      "kind": "button",
+      "role": "cancel_label_edit",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: CallerLabelDialog",
+        "testTag caller_label_cancel"
+      ],
+      "actions": [
+        "tap -> dismiss without saving"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`CallerLabelDialog|call:TextButton|onClick=onDismiss`",
+      "dataSource": "dialog local state only",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt#`setLabel`",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "call card for an eligible visible number (#1293)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`CallerLabelDialog|call:TextButton|onClick=onDismiss`"
     }
   ]
 }

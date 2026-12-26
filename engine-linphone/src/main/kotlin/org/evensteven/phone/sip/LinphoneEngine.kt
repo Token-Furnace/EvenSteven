@@ -522,8 +522,8 @@ class LinphoneEngine(
 
         core.transports?.let { transports ->
             transports.udpPort = -1
-            transports.tcpPort = -1
-            transports.tlsPort = -1
+            transports.tcpPort = -2
+            transports.tlsPort = -2
             core.transports = transports
         }
 

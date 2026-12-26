@@ -1,40 +1,20 @@
 package org.evensteven.phone.ui
 
-import androidx.annotation.StringRes
-import org.evensteven.phone.R
 import org.evensteven.phone.data.SystemCallLogMapper
 import org.evensteven.phone.model.CallDirection
-import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.UnifiedCallRecord
 
 /**
- * Pure Recents row presentation helpers (issue #37 step 1).
- *
- * Maps a history record's [CallerNameSource] to a short visible source label
- * and builds the subtitle / TalkBack description for a Recents row. No
- * Compose or Android view types: localized words are passed in by the
+ * Pure Recents row presentation helpers (issue #37 step 1, #1293 cleanup).
+ * No Compose or Android view types: localized words are passed in by the
  * caller, so the matrix below is unit-testable on the JVM.
  *
- * Only CONTACT and SYSTEM_CACHED get a label. SYSTEM_CACHED is wording for
- * a system-cached name whose provenance Android does not expose -- never a
- * claim that the name came from the network or from a contact. NUMBER needs
- * no badge (the digits are the title) and UNKNOWN must not invent a claim,
- * so both -- and every other source -- are unlabeled.
+ * The old subtitle builder chain (name-source word, appended number,
+ * [buildRecentSubtitle]) was removed in #1293: #846 stopped drawing the
+ * subtitle text and nothing has called it since; the row now draws its
+ * segments directly, including the personal label.
  */
-enum class RecentNameSourceLabel(@StringRes val stringId: Int) {
-    CONTACT(R.string.history_name_source_contact),
-    SYSTEM_CACHED(R.string.history_name_source_cached)
-}
-
-fun recentNameSourceLabel(source: CallerNameSource): RecentNameSourceLabel? = when (source) {
-    CallerNameSource.CONTACT -> RecentNameSourceLabel.CONTACT
-    CallerNameSource.SYSTEM_CACHED -> RecentNameSourceLabel.SYSTEM_CACHED
-    else -> null
-}
-
-fun recentNameSourceLabel(record: UnifiedCallRecord): RecentNameSourceLabel? =
-    recentNameSourceLabel(record.nameSource)
 
 /**
  * Whether the user may add/edit a personal label on this row (issue #37):
@@ -89,57 +69,6 @@ fun recentNumberBeneathName(record: UnifiedCallRecord): String? =
     }
 
 /**
- * Number to append to the subtitle when a name is shown without its number
- * (option 2 complement). Returns null when a source label is shown -- the
- * source label wins subtitle space -- or when the name is blank, the number
- * is blank, or the name already is the number.
- */
-fun recentNumberToAppend(record: UnifiedCallRecord): String? {
-    if (recentNameSourceLabel(record.nameSource) != null) return null
-    return if (
-        record.remoteName.isNotBlank() &&
-        record.remoteNumber.isNotBlank() &&
-        record.remoteName != record.remoteNumber
-    ) {
-        record.remoteNumber
-    } else {
-        null
-    }
-}
-
-/**
- * Subtitle text: `line • personal label • source • number • reasonMain • reasonCode • time • duration`.
- * The personal label (when present) is the second segment and the source
- * label the third, so ellipsis truncation drops the tail (time/duration)
- * before both annotations. [numberAppend] is dropped whenever
- * [sourceLabelWord] is shown (source wins over the appended number; see
- * [recentNumberToAppend]); a personal label alone does not suppress it.
- *
- * #833: [reasonMain] (the failure reason exactly as reported) and [reasonCode]
- * (the small code line under it) are additive and default null so every
- * existing caller and test stays green. When present they render between the
- * number and the time, per the layout order
- * `line label source number reasonMain reasonCode time duration`.
- */
-fun buildRecentSubtitle(
-    lineLabel: String,
-    timeText: String,
-    durationSec: Long,
-    sourceLabelWord: String?,
-    numberAppend: String?,
-    personalLabelWord: String? = null,
-    separator: String = " • ",
-    durationText: String? = if (durationSec > 0) "${durationSec}s" else null,
-    reasonMain: String? = null,
-    reasonCode: String? = null
-): String {
-    val numberSegment = if (sourceLabelWord.isNullOrBlank()) numberAppend else null
-    return listOf(lineLabel, personalLabelWord, sourceLabelWord, numberSegment, reasonMain, reasonCode, timeText, durationText)
-        .filter { !it.isNullOrBlank() }
-        .joinToString(separator)
-}
-
-/**
  * TalkBack description for a Recents row: name/number, direction, result and
  * time (#846). Blank segments are dropped; the count suffix rides on the
  * time word exactly as displayed.
@@ -148,7 +77,8 @@ fun recentRowContentDescription(
     title: String,
     directionWord: String?,
     resultWord: String?,
-    timeWord: String?
+    timeWord: String?,
+    personalLabel: String? = null
 ): String {
     val parts = mutableListOf<String>()
     if (title.isNotBlank()) parts += title
@@ -158,6 +88,9 @@ fun recentRowContentDescription(
     val result = resultWord?.trim()
     if (!result.isNullOrBlank() && !result.equals(direction, ignoreCase = true)) parts += result
     if (!timeWord.isNullOrBlank()) parts += timeWord
+    // #1293: the personal label is spoken once, as its own segment.
+    val label = personalLabel?.trim()
+    if (!label.isNullOrBlank() && !label.equals(title, ignoreCase = true)) parts += label
     return parts.joinToString(", ")
 }
 
