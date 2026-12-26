@@ -469,7 +469,6 @@ class SipForegroundService : Service() {
         private val NOTICE_VIBRATION_PATTERN = longArrayOf(0, 250)
         private const val STATUS_NOTIFICATION_ID = 1001
         private const val CALL_NOTIFICATION_ID = 1002
-        private const val MISSED_NOTIFICATION_ID = 1003
         private const val ONGOING_FOREGROUND_NOTIFICATION_ID = 1004
 
         // One structured greppable line per successful transition; the same
@@ -895,6 +894,13 @@ class SipForegroundService : Service() {
          * ring key ("sip:<id>"); null/unknown keeps the legacy channel.
          * [duringCall]: another call rings or is up, so no sound and no banner
          * over its buttons (#1057).
+         *
+         * #1380: the notice is posted under a per-(line, caller) identity so
+         * several missed calls stay visible instead of replacing each other
+         * in one fixed slot. [callerNumber] is the caller's number (not the
+         * display name) so repeat calls from one caller update their own
+         * notice. The legacy single-slot notice is cancelled once so an
+         * upgrade does not leave a stale collapsed notice beside the new ones.
          */
         fun showMissedCallNotification(
             context: Context,
@@ -902,12 +908,14 @@ class SipForegroundService : Service() {
             caller: String,
             accountKey: String? = null,
             quiet: Boolean = false,
-            duringCall: Boolean = false
+            duringCall: Boolean = false,
+            callerNumber: String = caller
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val identity = MissedCallNotificationIdentity.of(accountKey, callerNumber)
             val openMain = PendingIntent.getActivity(
                 context,
-                11,
+                identity.requestCode,
                 Intent(context, MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
@@ -928,7 +936,11 @@ class SipForegroundService : Service() {
                 .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
                 .setSilent(duringCall)
                 .build()
-            runCatching { nm.notify(MISSED_NOTIFICATION_ID, notif) }
+            // #1380: per-caller slot (tag, id); one fixed id replaced the
+            // previous caller's notice. The legacy untagged slot is retired so
+            // an upgrade does not leave a stale collapsed notice beside it.
+            runCatching { nm.cancel(null, MissedCallNotificationIdentity.legacyId()) }
+            runCatching { nm.notify(identity.tag, identity.id, notif) }
         }
 
         /**
