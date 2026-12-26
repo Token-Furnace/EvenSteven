@@ -316,6 +316,9 @@
     <string name="messages_empty_subtitle">Надішліть SIP MESSAGE на будь-який SIP URI або номер АТС</string>
     <string name="messages_no_sip_hint">Увімкніть та зареєструйте SIP-акаунт у Налаштуваннях для обміну повідомленнями</string>
     <string name="messages_new">Нове SIP-повідомлення</string>
+    <string name="messages_all_caught_up">Все прочитано</string>
+    <string name="messages_state_new">Нове</string>
+    <string name="messages_state_unread">Непрочитано</string>
     <string name="messages_from_account">Надіслати через SIP-акаунт</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>

@@ -308,6 +308,9 @@
     <string name="messages_empty_subtitle">خالىغان SIP URI ياكى نومۇرغا SIP MESSAGE ئەۋەتىڭ</string>
     <string name="messages_no_sip_hint">ئۇچۇر ئەۋەتىش ئۈچۈن تەڭشەكتىن SIP ھېساباتىنى قوزغىتىڭ</string>
     <string name="messages_new">يېڭى SIP ئۇچۇرى</string>
+    <string name="messages_all_caught_up">ھەممىسى ئوقۇلدى</string>
+    <string name="messages_state_new">يېڭى</string>
+    <string name="messages_state_unread">ئوقۇلمىدى</string>
     <string name="messages_from_account">SIP ھېساباتىدىن ئەۋەتىش</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>

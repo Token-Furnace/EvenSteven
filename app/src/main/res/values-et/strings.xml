@@ -308,6 +308,9 @@
     <string name="messages_empty_subtitle">Saada SIP MESSAGE mis tahes SIP URI-le või PBX numbrile</string>
     <string name="messages_no_sip_hint">Luba ja registreeri Seadetes SIP-konto sõnumite saatmiseks</string>
     <string name="messages_new">Uus SIP-sõnum</string>
+    <string name="messages_all_caught_up">Kõik loetud</string>
+    <string name="messages_state_new">Uus</string>
+    <string name="messages_state_unread">Lugemata</string>
     <string name="messages_from_account">Saada SIP-kontolt</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>

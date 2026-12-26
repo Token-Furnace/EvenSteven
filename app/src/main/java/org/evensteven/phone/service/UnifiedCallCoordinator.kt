@@ -423,6 +423,10 @@ class UnifiedCallCoordinator(
             while (size > ENDED_SIP_CALL_KEY_CAP) {
                 val eldest = iterator().next()
                 remove(eldest)
+                // #49 fix: the INVITE pin record lives exactly as long as its
+                // tombstone, so history/rebuild keep the pins for every ended
+                // key that is still remembered and drop them with the key.
+                publishedSipCallPins.remove(eldest)
             }
             return added
         }
@@ -494,6 +498,14 @@ class UnifiedCallCoordinator(
     internal val sipActiveCall: UnifiedCallInfo? get() = _sipActiveCall.value
     // #59 fix-4 staging: second SIP leg on the same account (mirrors _sipActiveCall confinement).
     private val _sipSecondaryLeg = MutableStateFlow<UnifiedCallInfo?>(null)
+
+    // #49 fix: per-call INVITE pins keyed by callId. Written once when the
+    // INVITE snapshot is first published (incoming/outgoing), read by
+    // rebuildSipCallInfo after a slot loss, and kept through onCallEnded
+    // until endedSipCallKeys evicts the key (see the eviction hook above).
+    // History still reads the published snapshot only; this map is never a
+    // history source, only the rebuild pin fallback.
+    private val publishedSipCallPins = mutableMapOf<String, UnifiedCallInfo>()
 
     /**
      * #840: any live call leg or in-flight dial anywhere keeps the in-call UI
@@ -3063,6 +3075,8 @@ class UnifiedCallCoordinator(
                     CustomRingbackManager.startIfEnabled(appContext, settingsRepository)
                 }
             }
+            // #49 fix: record the outgoing INVITE pins once, keyed by callId.
+            publishedSipCallPins[id] = outgoingInfo
             launchInCallActivity()
         }
         val key = if (emergency) {
@@ -4368,12 +4382,19 @@ class UnifiedCallCoordinator(
     private fun rebuildSipCallInfo(callKey: String): UnifiedCallInfo? {
         if (callKey.isBlank() || callKey in endedSipCallKeys) return null
         val conn = sipConnections[callKey] ?: return null
+        // #49 fix: the repository read stays only to canonicalize the account
+        // id for lineId. Label, video permission, audio-only-provider verdict
+        // and encryption pins come from the INVITE-published per-call record,
+        // never from the live account (which may have been renamed/edited
+        // since INVITE). With no record, fail closed to the most restrictive
+        // values (label = conn.accountId, video off, audio-only provider true).
         val account = (conn.accountId.takeIf { it.isNotBlank() })?.let { sipAccountRepository.getAccount(it) }
+        val pins = SipCallTransitions.rebuiltSipPins(publishedSipCallPins, callKey, conn.accountId)
         val info = UnifiedCallInfo(
             callId = callKey,
             transportType = CallTransportType.SIP,
             lineId = account?.let { CallLineId.Sip(account.id) } ?: CallLineId.Sip(conn.accountId),
-            lineLabel = account?.effectiveLabel ?: conn.accountId,
+            lineLabel = pins.lineLabel,
             remoteNumber = conn.remoteNumber,
             remoteName = conn.remoteName,
             isIncoming = conn.isIncoming,
@@ -4383,17 +4404,22 @@ class UnifiedCallCoordinator(
             availableCaptureRoutes = engine?.availableCaptureRoutes()
                 ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             engineCanHold = engine?.canHold() ?: true,
-            // #750 Part B: the rebuilt snapshot must keep the account's video
-            // permission, or a #840 slot-loss rebuild would publish videoEnabled=false
-            // and wrongly grey/hide/refuse video on a video-enabled account.
-            // Fail-closed false only when the account is unknown or really off.
-            videoEnabled = account?.videoEnabled ?: false
+            mediaEncryption = pins.mediaEncryption,
+            signalingEncrypted = pins.signalingEncrypted,
+            // #750 Part B / #49 fix: the rebuilt snapshot keeps the INVITE
+            // pins instead of greying/hiding/refusing video on a video-enabled
+            // account or allowing it on an audio-only-provider line.
+            pinnedAudioOnlyProvider = pins.pinnedAudioOnlyProvider,
+            videoEnabled = pins.videoEnabled
         )
         publishSipCall(callKey, info)
         return sipCallById(callKey)
     }
 
     private fun publishSipCall(callId: String, info: UnifiedCallInfo) {
+        // #49 fix: capture the first-published (INVITE) pins; later publishes
+        // (hold pending, rebuild) must never overwrite them.
+        publishedSipCallPins.putIfAbsent(callId, info)
         if (_sipSecondaryLeg.value?.callId == callId) {
             _sipSecondaryLeg.value = info
         } else {
@@ -5086,6 +5112,8 @@ class UnifiedCallCoordinator(
         )
         if (quietSip != null) leaveQuietSipCall(quietSip)
         _sipActiveCall.value = callInfo
+        // #49 fix: record the INVITE pins once, before any slot can be lost.
+        publishedSipCallPins[callKey] = callInfo
         if (!SipForegroundService.start(appContext)) {
             Log.w(TAG, "fgs_start_denied state=incoming")
         }

@@ -187,16 +187,13 @@ object NanpNumber {
     fun digits(address: String): String? {
         val user = VoipMessageThreading.normalizeRemoteAddress(address).substringBefore('@')
         if (user.any { !it.isDigit() && it !in "+-(). " }) return null
+
+        val trimmed = user.trimStart('(', ')', ' ', '-', '.')
+        val plusIndex = trimmed.indexOf('+')
+        if (plusIndex >= 0 && (plusIndex != 0 || trimmed.lastIndexOf('+') != 0)) return null
+
         val digits = user.filter(Char::isDigit)
-        // Safety (#1361): a peer written with an explicit country code must be
-        // North American (country code 1), never another country whose digits
-        // merely match the NANP shape — rewriting it to +1 would send the text
-        // to an unrelated North American number. Refuse instead.
-        if ('+' in user) {
-            val eleven = if (digits.length == 11 && digits[0] == '1') digits else null
-            val ten = eleven?.drop(1)
-            return ten?.takeIf { it.length == 10 && it[0] in '2'..'9' && it[3] in '2'..'9' }
-        }
+        if (plusIndex == 0 && (digits.length != 11 || digits[0] != '1')) return null
         val ten = if (digits.length == 11 && digits[0] == '1') digits.drop(1) else digits
         return ten.takeIf { it.length == 10 && it[0] in '2'..'9' && it[3] in '2'..'9' }
     }

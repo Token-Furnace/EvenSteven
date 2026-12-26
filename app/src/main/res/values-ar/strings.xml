@@ -324,6 +324,9 @@
     <string name="messages_empty_subtitle">أرسل رسالة SIP MESSAGE إلى أي عنوان SIP URI أو رقم داخلي</string>
     <string name="messages_no_sip_hint">قم بتفعيل وتسجيل حساب SIP في الإعدادات لإرسال واستقبال الرسائل</string>
     <string name="messages_new">رسالة SIP جديدة</string>
+    <string name="messages_all_caught_up">تمت قراءة كل شيء</string>
+    <string name="messages_state_new">جديد</string>
+    <string name="messages_state_unread">غير مقروء</string>
     <string name="messages_from_account">الإرسال عبر حساب SIP</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>

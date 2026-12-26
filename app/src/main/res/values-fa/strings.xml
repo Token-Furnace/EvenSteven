@@ -308,6 +308,9 @@
     <string name="messages_empty_subtitle">پیام SIP MESSAGE را به هر نشانی SIP URI یا داخلی ارسال کنید</string>
     <string name="messages_no_sip_hint">برای ارسال یا دریافت پیام، یک حساب SIP را در تنظیمات فعال و ثبت کنید</string>
     <string name="messages_new">پیام SIP جدید</string>
+    <string name="messages_all_caught_up">همه خوانده شده‌اند</string>
+    <string name="messages_state_new">جدید</string>
+    <string name="messages_state_unread">خوانده نشده</string>
     <string name="messages_from_account">ارسال با حساب SIP</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>
