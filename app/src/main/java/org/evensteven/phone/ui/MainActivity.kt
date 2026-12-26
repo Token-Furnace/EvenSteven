@@ -196,6 +196,10 @@ import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.isFailureClass
 import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.ui.contacts.ContactCardSheet
+import org.evensteven.phone.ui.contacts.GroupedContact
+import org.evensteven.phone.ui.contacts.groupContactsForStyle
+import org.evensteven.phone.ui.contacts.loadSimContacts
+import org.evensteven.phone.ui.contacts.mergeSimContacts
 import org.evensteven.phone.ui.dialpad.DialpadSheet
 import org.evensteven.phone.ui.incall.InCallActivity
 import org.evensteven.phone.ui.messages.MessageThreadSheet
@@ -555,7 +559,7 @@ private fun EvenStevenMainScreen(
             restore = { (it as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet() }
         )
     ) { mutableStateOf<Set<String>>(emptySet()) }
-    var selectedContactForCard by remember { mutableStateOf<DeviceContact?>(null) }
+    var selectedContactForCard by remember { mutableStateOf<GroupedContact?>(null) }
     // #834: the exact Recents row that opened the contact card (kept even when
     // a contact matched) and the row whose transcript sheet is open.
     var detailsRecord by remember { mutableStateOf<UnifiedCallRecord?>(null) }
@@ -670,6 +674,7 @@ private fun EvenStevenMainScreen(
     }
     val contactDirectoryState = remember { org.evensteven.phone.ui.contacts.ContactDirectoryState<DeviceContact>() }
     var deviceContacts by remember { mutableStateOf<List<DeviceContact>>(emptyList()) }
+    var contactEmails by remember { mutableStateOf<Map<Long, List<String>>>(emptyMap()) }
 
     // Navigation transitions go through the pure MainNavigationState reducer; Compose vars
     // remain the storage (showDialpad/dialpadNumber stay rememberSaveable for recreation).
@@ -722,17 +727,23 @@ private fun EvenStevenMainScreen(
         if (!hasContactsPermission) {
             contactDirectoryState.onPermissionRevoked()
             deviceContacts = emptyList()
+            contactEmails = emptyMap()
             selectedContactForCard = null
         }
     }
 
-    fun selectContact(contact: DeviceContact?) {
+    fun selectContact(contact: GroupedContact?) {
         if (contact != null) refreshContactsPermission()
         // #834: any card opened through this path starts without a pinned
         // "this call" record; the Recents details path sets it right after.
         detailsRecord = null
-        contactDirectoryState.onContactSelected(contact)
-        selectedContactForCard = contactDirectoryState.selectedContact
+        // Keep the provider-derived directory selection in sync (entry level)
+        // so the post-reload re-pin below can resolve the grouped row again.
+        // The row's number may be a grouping copy, so resolve the live entry by id.
+        val chosen = contact?.defaultNumber ?: contact?.numbers?.firstOrNull()
+        val entry = chosen?.let { c -> deviceContacts.firstOrNull { it.id == c.id } ?: c }
+        contactDirectoryState.onContactSelected(entry)
+        selectedContactForCard = contact
     }
 
     val permissionsLauncher = rememberLauncherForActivityResult(
@@ -1029,12 +1040,23 @@ private fun EvenStevenMainScreen(
         if (MainPermissionDecisions.shouldLoadDeviceContacts(hasContactsPermission)) {
             val generation = contactDirectoryState.onPermissionGranted()
             val loaded = withContext(Dispatchers.IO) { loadDeviceContacts(context) }
+            val entries = withContext(Dispatchers.IO) {
+                mergeSimContacts(loaded.entries, loadSimContacts(context))
+            }
             refreshContactsPermission()
             if (hasContactsPermission && contactDirectoryState.loadGeneration == generation) {
-                contactDirectoryState.onContactsLoaded(generation, loaded)
+                contactDirectoryState.onContactsLoaded(generation, entries)
                 deviceContacts = contactDirectoryState.contacts
+                contactEmails = loaded.emailsByContactId
                 if (selectedContactForCard?.contactId != null) {
-                    selectedContactForCard = contactDirectoryState.selectedContact
+                    val entry = contactDirectoryState.selectedContact
+                    selectedContactForCard = entry?.takeIf { it.contactId != null }?.let { e ->
+                        groupContactsForStyle(
+                            deviceContacts,
+                            settings.contactListStyle,
+                            contactEmails
+                        ).firstOrNull { it.contactId == e.contactId }
+                    }
                 }
             }
         }
@@ -1145,12 +1167,18 @@ private fun EvenStevenMainScreen(
         filteredLogs.any { it.transportType == CallTransportType.SIP }
     }
 
-    val filteredContacts = remember(deviceContacts, query) {
-        if (query.raw.isBlank()) deviceContacts
-        else deviceContacts.filter { contact ->
-            TelephoneSearch.matchesContact(contact, query) ||
-                TelephoneSearch.matchesContactT9(contact, query) ||
-                TelephoneSearch.literalContains(contact.name, query.raw)
+    // #1382 grouped rows: raw per-number entries stay the source for every other
+    // surface; only the Contacts tab renders grouped rows for the chosen style.
+    val contactRows = remember(deviceContacts, contactEmails, settings.contactListStyle) {
+        groupContactsForStyle(deviceContacts, settings.contactListStyle, contactEmails)
+    }
+    val filteredContactRows = remember(contactRows, query) {
+        if (query.raw.isBlank()) contactRows
+        else contactRows.filter { row ->
+            row.matchesSearch(query.normalizedDigits, query.raw) ||
+                row.numbers.any { TelephoneSearch.matchesContactT9(it, query) } ||
+                row.numbers.any { TelephoneSearch.literalContains(it.number, query.raw) } ||
+                TelephoneSearch.literalContains(row.name, query.raw)
         }
     }
 
@@ -1387,6 +1415,7 @@ private fun EvenStevenMainScreen(
                                 text = stringResource(
                                     R.string.active_call_banner,
                                     call.remoteName.ifBlank { call.remoteNumber }
+                                        .ifBlank { stringResource(R.string.history_unknown) }
                                 ),
                                 color = Color.White,
                                 style = MaterialTheme.typography.titleSmall,
@@ -1655,7 +1684,7 @@ private fun EvenStevenMainScreen(
                 )
 
                 MainTab.CONTACTS -> ContactsTab(
-                    contacts = filteredContacts,
+                    rows = filteredContactRows,
                     listState = contactsListState,
                     hasPermission = MainPermissionDecisions.canShowContactsContent(
                         hasContacts = hasContactsPermission,
@@ -1827,6 +1856,7 @@ private fun EvenStevenMainScreen(
                 app.embeddedTailscaleManager.disableAndLogout()
             },
             settings = settings,
+            settingsRepository = app.settingsRepository,
             isDefaultDialer = isDefaultDialer,
             onRequestDefaultDialer = requestDefaultDialer,
             screeningRoleAction = screeningRoleAction,
@@ -2003,23 +2033,23 @@ private fun EvenStevenMainScreen(
             contact = contact,
             lines = availableLines,
             recentHistory = callLogs,
-            onCallDefault = {
+            onCallDefault = { number ->
                 selectContact(null)
-                handleListTap(TapSource.Contact(contact.number, contact.name))
+                handleListTap(TapSource.Contact(number.number, number.name))
             },
-            onCallViaLine = { chosenLine ->
+            onCallViaLine = { chosenLine, number ->
                 selectContact(null)
-                placeWithMicFirstNeed(contact.number) {
-                    app.callCoordinator.placeCall(contact.number, chosenLine, contact.name)
+                placeWithMicFirstNeed(number.number) {
+                    app.callCoordinator.placeCall(number.number, chosenLine, number.name)
                 }
             },
-            onOpenInDialpad = {
+            onOpenInDialpad = { number ->
                 selectContact(null)
-                applyNav(snapshotNav().openDialpad(contact.number))
+                applyNav(snapshotNav().openDialpad(number.number))
             },
-            onAddToFavorites = {
+            onAddToFavorites = { number ->
                 app.callLogRepository.addFavorite(
-                    FavoriteContact(name = contact.name, number = contact.number)
+                    FavoriteContact(name = number.name, number = number.number)
                 )
             },
             onDismiss = { selectContact(null) },
@@ -2138,7 +2168,8 @@ private fun EvenStevenMainScreen(
 
     if (shellPlan.showLinePicker) pendingLinePick?.let { pick ->
         LinePickerDialog(
-            targetDisplay = pick.displayName.ifBlank { pick.number },
+            targetDisplay = pick.displayName.ifBlank { pick.number }
+                .ifBlank { stringResource(R.string.history_unknown) },
             lines = availableLines,
             filterKind = pick.filterKind ?: if (SipTarget.looksLikeSipTarget(pick.number)) LineTransportKind.SIP else null,
             onSelectLine = { chosenLine ->

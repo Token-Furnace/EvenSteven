@@ -1116,4 +1116,13 @@
     <string name="held_error_name">لم يذكر Android أي سبب.</string>
     <string name="notif_more_info">مزيد من المعلومات</string>
     <string name="messages_mms_picture_too_large">الصورة كبيرة جدًا بالنسبة إلى بطاقة SIM؛ لم يتم إرسال أي شيء.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
 </resources>

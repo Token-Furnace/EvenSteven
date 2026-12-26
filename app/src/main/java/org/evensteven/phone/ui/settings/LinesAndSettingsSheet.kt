@@ -62,7 +62,10 @@ import org.evensteven.phone.labcontrol.LabSettingsBlock
 import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.R
 import org.evensteven.phone.data.AppSettings
+import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimInventory
+import org.evensteven.phone.model.ContactListStyle
+import org.evensteven.phone.ui.settings.SettingsContactsRecentsSection
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
@@ -214,6 +217,7 @@ fun LinesAndSettingsSheet(
     spamListsSeam: SpamListsSeam,
     backupSeam: BackupSeam,
     stoppedCallsProvider: () -> List<StoppedCall> = { emptyList() },
+    settingsRepository: SettingsRepository,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -606,6 +610,31 @@ fun LinesAndSettingsSheet(
                     onSetSmsScreeningRejectUnknown = onSetSmsScreeningRejectUnknown,
                     onSetSmsScreeningRejectWithheld = onSetSmsScreeningRejectWithheld,
                     onSetSmsSavedSendersOnly = onSetSmsSavedSendersOnly
+                )
+            }
+
+            item(key = "contacts_recents", contentType = "settings_block") {
+                SettingsContactsRecentsSection(
+                    style = settings.contactListStyle,
+                    onStyleChange = { settingsRepository.setContactListStyle(it) },
+                    onManageContacts = {
+                        for (spec in manageContactsSpecs()) {
+                            val intent = Intent(spec.action).apply {
+                                spec.categories.forEach { addCategory(it) }
+                                val uri = spec.dataUri?.let { Uri.parse(it) }
+                                when {
+                                    uri != null && spec.type != null -> setDataAndType(uri, spec.type)
+                                    uri != null -> data = uri
+                                    spec.type != null -> setType(spec.type)
+                                }
+                            }
+                            if (intent.resolveActivity(context.packageManager) != null &&
+                                runCatching { context.startActivity(intent) }.isSuccess
+                            ) {
+                                break
+                            }
+                        }
+                    }
                 )
             }
 
