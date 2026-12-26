@@ -129,7 +129,13 @@ data class UnifiedCallInfo(
      * replaces CHECKING: plain shows the red UNENCRYPTED banner, protected
      * shows nothing; CHECKING stays only for the pre-media window.
      */
-    val earlyMediaFlowing: Boolean = false
+    val earlyMediaFlowing: Boolean = false,
+    /**
+     * Issue #750 Part B: account's video permission pinned from the
+     * INVITE-time snapshot (incoming) — gates answer-with-video/upgrade
+     * offers in UI. Fail-closed false when no snapshot supplied it.
+     */
+    val videoEnabled: Boolean = false
 ) {
     /**
      * Display only. The two sources stay independent: [localHold] is our

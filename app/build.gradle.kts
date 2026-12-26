@@ -44,8 +44,6 @@ val baresipNative = providers.gradleProperty("baresipNative").isPresent
 // :npu); there is no CPU engine. The model is not packaged: see NpuModelFiles.
 val npuCaptions = !engineFree && !fdroidWithoutAmr
 
-val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
-
 if (engineFree && baresipNative) {
     throw org.gradle.api.GradleException(
         "-PbaresipNative is incompatible with -PengineFree: an engine-free build has no baresip"
@@ -123,16 +121,6 @@ val npuCaptionsPackagingExcludes = if (npuCaptions) listOf(
     "lib/*/libonnxruntime.so",
 ) else emptyList()
 
-// Non-Play SMS ship builds only (owner decision 2026-12-18, docs/SMS-NONPLAY-RELEASE.md):
-// enables the smsRoleProof *release* variant for GitHub/F-Droid-style distribution.
-// The Play build never sets either property, so it stays SMS-free by construction.
-val smsProofShip = providers.gradleProperty("smsProofShip").orNull == "true"
-if (smsProofShip && !smsRoleProof) {
-    throw org.gradle.api.GradleException(
-        "-PsmsProofShip=true requires -PsmsRoleProof=true (see docs/SMS-NONPLAY-RELEASE.md)"
-    )
-}
-
 // Issue #23: -PwithoutEmbeddedTailscale=true builds an AAR-less variant:
 // the gomobile adapter source set and the tailscale-bridge AAR dependency
 // are absent, and the 16K gate does not require libgojni.so. The runtime
@@ -140,6 +128,38 @@ if (smsProofShip && !smsRoleProof) {
 val withoutEmbeddedTailscale =
     providers.gradleProperty("withoutEmbeddedTailscale").orNull == "true"
 val withEmbeddedTailscale = !withoutEmbeddedTailscale
+
+// Remote-control switch (#489, owner decision 2026-12-25 "one single main"):
+// -PremoteControl=true builds the lab remote-control feature (real
+// LabControl seam, remote sources/strings, :feature-remotecontrol module,
+// lab Tailscale bridge library) into ANY build type; it is OFF by default
+// for debug and release alike (Play/release/ship builds never set it), and
+// the off build carries the no-op LabControl stand-in only — no remote
+// class, string, manifest entry, listener or key. Exactly one tree is on
+// the source path, chosen here at configuration time (absent-not-excluded
+// moonshine idiom below); this is a build-time property, not a runtime
+// boolean. Lab builds pass -PremoteControl=true (es-ship flag). Parsing
+// mirrors -PgooglePush: absent/=false = OFF, bare/=true (any case) = ON,
+// anything else is rejected.
+val remoteControlRaw = providers.gradleProperty("remoteControl").orNull
+val remoteControl = when {
+    remoteControlRaw == null -> false
+    remoteControlRaw.isEmpty() -> true
+    remoteControlRaw.equals("true", ignoreCase = true) -> true
+    remoteControlRaw.equals("false", ignoreCase = true) -> false
+    else -> throw org.gradle.api.GradleException(
+        "Invalid -PremoteControl value '$remoteControlRaw': use bare -PremoteControl, -PremoteControl=true or -PremoteControl=false"
+    )
+}
+if (remoteControl && !withEmbeddedTailscale) {
+    // The switch-on tailnet relay extension resolves org.evensteven.tsbridge
+    // from the bridge AAR, which AAR-less builds (#23) never put on the
+    // classpath. Fail closed instead of a broken switch-on compile.
+    throw org.gradle.api.GradleException(
+        "-PremoteControl=true is incompatible with -PwithoutEmbeddedTailscale=true: " +
+            "the switch-on tailnet relay needs the bridge AAR"
+    )
+}
 
 // Optional Google (FCM) push transport switch (#708): value semantics,
 // identical parsing in settings.gradle.kts (pinned by
@@ -240,7 +260,7 @@ android {
         applicationId = "org.evensteven.phone"
         minSdk = 33
         targetSdk = 36
-        versionCode = 12
+        versionCode = 15
         // Literal on purpose: repo text tooling (fdroid_checks, release
         // tag gates, release-evidence) parses this line. The commit
         // suffix rides versionNameSuffix instead (below), so the
@@ -254,12 +274,11 @@ android {
             versionNameSuffix = buildCommitSuffix
         }
         // Runtime capability flags (issue #24 F2): BuildConfig mirrors of the
-        // Gradle vals above, so -PfdroidWithoutAmr=true / -PsmsRoleProof=true
-        // builds differ at runtime, not only at build time. Boolean fields.
+        // Gradle vals above, so -PfdroidWithoutAmr=true builds differ at
+        // runtime, not only at build time. Boolean fields.
         buildConfigField("boolean", "FDROID_WITHOUT_AMR", fdroidWithoutAmr.toString())
         // Issue #25: runtime capability mirror of -PengineFree (presence).
         buildConfigField("boolean", "ENGINE_FREE", engineFree.toString())
-        buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())
         buildConfigField("boolean", "WITHOUT_EMBEDDED_TAILSCALE", withoutEmbeddedTailscale.toString())
         buildConfigField("boolean", "GOOGLE_PUSH", googlePush.toString())
         // Mirrors -PversionSuffix=off so tests can skip suffix-carry
@@ -387,6 +406,17 @@ android {
                 java.srcDir("src/withTailscale/java")
                 resources.srcDir("src/withTailscale/resources")
             }
+            // Remote control (#489): exactly one LabControl tree is on the
+            // source path, chosen by -PremoteControl at configuration time.
+            // On: real seam + remote sources/strings (any build type).
+            // Off (default): the no-op stand-in only, so off builds contain
+            // no remote-control class, string, listener or key at all.
+            if (remoteControl) {
+                java.srcDir("src/remoteControlOn/java")
+                res.srcDir("src/remoteControlOn/res")
+            } else {
+                java.srcDir("src/remoteControlOff/java")
+            }
         }
         getByName("test") {
             if (!engineFree) {
@@ -399,6 +429,21 @@ android {
             // builds with live captions.
             if (npuCaptions) {
                 java.srcDir("src/testNemotronNpu/java")
+            }
+            // Remote-control unit tests import the switch-on classes, so
+            // they exist only in builds that carry them; the off pin tests
+            // exist only in default (switch-off) builds.
+            if (remoteControl) {
+                java.srcDir("src/remoteControlOnTest/java")
+            } else {
+                java.srcDir("src/remoteControlOffTest/java")
+            }
+        }
+        getByName("androidTest") {
+            // Remote-control instrumented tests import the switch-on
+            // classes, so they exist only in switch-on builds.
+            if (remoteControl) {
+                java.srcDir("src/androidTestRemoteControlOn/java")
             }
         }
     }
@@ -449,24 +494,6 @@ android {
         includeInBundle = false
     }
 
-    if (smsRoleProof) {
-        flavorDimensions += "smsRoleScope"
-        productFlavors {
-            create("smsRoleProof") {
-                dimension = "smsRoleScope"
-                // Owner rule (2026-12-18): one EvenSteven app per phone. Debug
-                // proof builds keep the .smsroleproof suffix (never installed
-                // next to the main app); SHIP builds install as the main
-                // package org.evensteven.phone (docs/SMS-NONPLAY-RELEASE.md).
-                applicationIdSuffix = if (smsProofShip) "" else ".smsroleproof"
-                // AGP concatenates defaultConfig.versionNameSuffix (the
-                // commit suffix above) THEN this flavor suffix, giving
-                // 1.1.9-dev+g<sha>.<time>-smsproof (badging-verified).
-                versionNameSuffix = "-smsproof"
-            }
-        }
-    }
-
     androidResources {
         // Strip unused ~8.5 MB of Linphone sample tracks & MKV ringtones while keeping rootca.pem, grammars, and tones
         ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:dont_wait_too_long.mkv:its_a_game.mkv:soft_as_snow.mkv:house_keeping.mkv:four_hands_together.mkv:notes_of_the_optimistic.mkv:leaving_dreams.mkv:toy-mono.wav:hello16000.wav:hello8000.wav"
@@ -504,18 +531,13 @@ if (enableAbiSplits) {
     )
     androidComponents {
         onVariants { variant ->
-            val baseCode = android.defaultConfig.versionCode ?: 12
+            val baseCode = android.defaultConfig.versionCode ?: 15
             variant.outputs.forEach { output ->
                 val abiFilter = output.filters
                     .find { it.filterType == FilterConfiguration.FilterType.ABI }
                     ?.identifier
                 val abiOffset = if (abiFilter != null) abiCodes[abiFilter] ?: 0 else 0
-                // Non-Play SMS ship builds reserve +5 (docs/RELEASING.md §1):
-                // any SMS artifact must upgrade any standard artifact of the
-                // same version on a phone (one-app rule), so ship codes are
-                // B*10+5/+6/+7 instead of the standard B*10+0/+1/+2.
-                val shipOffset = if (smsProofShip) 5 else 0
-                output.versionCode.set(baseCode * 10 + abiOffset + shipOffset)
+                output.versionCode.set(baseCode * 10 + abiOffset)
             }
         }
     }
@@ -605,6 +627,15 @@ dependencies {
     implementation(libs.androidx.sqlite)
     implementation(project(":telecom-sim"))
     implementation(project(":feature-api"))
+    // Remote-control wire classes (#489), split out of :feature-api: on the
+    // classpath only in switch-on builds (-PremoteControl=true), in any
+    // build type; switch-off builds never resolve the module, so the jar
+    // cannot be packaged (docs/REMOTE-CONTROL.md). The remoteControlOn
+    // sources are the only consumers; main never references these classes
+    // (neutral LabControl seam instead).
+    if (remoteControl) {
+        implementation(project(":feature-remotecontrol"))
+    }
     implementation(project(":screening-core"))
     implementation(project(":sip-api"))
     if (!engineFree) {
@@ -619,11 +650,9 @@ dependencies {
     }
     implementation(project(":shell-ui"))
     implementation(project(":ui"))
-    if (smsRoleProof) {
-        add("smsRoleProofImplementation", project(":sms-inbound"))
-        add("smsRoleProofImplementation", project(":sms-persistence"))
-        add("smsRoleProofImplementation", project(":sms-provider"))
-    }
+    implementation(project(":sms-inbound"))
+    implementation(project(":sms-persistence"))
+    implementation(project(":sms-provider"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
@@ -634,14 +663,27 @@ dependencies {
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.zxing.embedded) // QR scanner, Apache-2.0, decodes on the device
+    // Two builds of one bridge (scripts/build-tailscale-bridge.sh). Switch-on
+    // builds get the lab one (with the remote-control listener behind the
+    // `remotecontrol` Go tag); without that file a switch-on build falls
+    // back to the standard one and only the tailnet leg of remote control
+    // is missing (docs/REMOTE-CONTROL.md). Switch-off builds always get the
+    // standard one, without the listener. Absent entirely in AAR-less
+    // builds (#23, withEmbeddedTailscale).
+    if (withEmbeddedTailscale) {
+        if (remoteControl) {
+            implementation(files(
+                if (file("libs/tailscale-bridge-lab.aar").exists()) "libs/tailscale-bridge-lab.aar"
+                else "libs/tailscale-bridge.aar"
+            ))
+        } else {
+            implementation(files("libs/tailscale-bridge.aar"))
+        }
+    }
     if (npuCaptions && npuCaptionsProblem == null) {
         // Issue #834: the sherpa-onnx AAR built for the NPU, hash checked above.
         implementation(files(sherpaQnnAar))
     }
-    if (withEmbeddedTailscale) {
-        implementation(files("libs/tailscale-bridge.aar"))
-    }
-
     testImplementation(libs.junit)
     testImplementation(libs.sqlite.jdbc)
     testImplementation("org.json:json:20240303")
@@ -654,11 +696,6 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
 }
 
-androidComponents.beforeVariants { variant ->
-    if (smsRoleProof && !smsProofShip && variant.buildType != "debug") {
-        variant.enable = false
-    }
-}
 
 // ---------------------------------------------------------------------------
 // 16 KiB early gate (see ALIGN16K.md).
@@ -788,7 +825,6 @@ val baseModulesCheck = tasks.register<Exec>("checkPackagedBaseModules") {
 }
 val phoneReleaseAssembles = arrayOf(
     "assemble", "assembleRelease", "assembleDebug",
-    "assembleSmsRoleProofRelease", "assembleSmsRoleProofDebug",
 )
 tasks.matching { it.name in phoneReleaseAssembles }.configureEach {
     finalizedBy(baseModulesCheck)

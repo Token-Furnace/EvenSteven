@@ -1,5 +1,7 @@
 package org.evensteven.phone.messaging
 
+import org.evensteven.phone.messaging.ProviderSendAttempts
+
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -188,7 +190,7 @@ class VoipMsDirectPortTest {
         code = 502
         assertEquals(ProviderSendOutcome.NoAnswer, port.send(message().copy(clientRef = clientRefSafe())))
         code = 401
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, VoipMsDirectPort.REFUSED_NO_REASON), port.send(message().copy(clientRef = clientRefSafe())))
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.SEND_ERROR), port.send(message().copy(clientRef = clientRefSafe())))
         code = 200
     }
 
@@ -201,12 +203,12 @@ class VoipMsDirectPortTest {
         // answer stay NoAnswer: acceptance cannot be ruled out there.
         code = 401
         assertEquals(
-            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, VoipMsDirectPort.REFUSED_NO_REASON),
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.SEND_ERROR),
             port.send(message().copy(clientRef = clientRefSafe())),
         )
         code = 403
         assertEquals(
-            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, VoipMsDirectPort.REFUSED_NO_REASON),
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.SEND_ERROR),
             port.send(message().copy(clientRef = clientRefSafe())),
         )
         code = 502

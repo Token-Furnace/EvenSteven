@@ -144,8 +144,8 @@ import org.evensteven.phone.model.callPhaseLabelRes
 import org.evensteven.phone.ui.CappedFontScale
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.screeningNotice
-import org.evensteven.phone.remote.RegisterRemoteControlHost
-import org.evensteven.remotecontrol.EvenStevenTextDeduper
+import org.evensteven.phone.labcontrol.RegisterLabHost
+import org.evensteven.events.EvenStevenTextDeduper
 
 @Composable
 internal fun PixelInCallScreen(
@@ -257,7 +257,7 @@ internal fun PixelInCallScreen(
     val eventDeduper = remember { EvenStevenTextDeduper() }
     // #489 W2: top-of-stack seen host with this screen's dialog state;
     // InCallActivity registers the base host underneath.
-    RegisterRemoteControlHost(
+    RegisterLabHost(
         activityName = "org.evensteven.phone.ui.incall.InCallActivity",
         activeTab = { null },
         openDialogs = {
@@ -819,7 +819,8 @@ internal fun PixelInCallScreen(
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    text = waitingInfo.remoteName.ifBlank { waitingInfo.remoteNumber },
+                                    text = waitingInfo.remoteName.ifBlank { waitingInfo.remoteNumber }
+                                        .ifBlank { stringResource(R.string.history_unknown) },
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
@@ -887,7 +888,8 @@ internal fun PixelInCallScreen(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    text = secondaryInfo.remoteName.ifBlank { secondaryInfo.remoteNumber },
+                                    text = secondaryInfo.remoteName.ifBlank { secondaryInfo.remoteNumber }
+                                        .ifBlank { stringResource(R.string.history_unknown) },
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
@@ -989,7 +991,8 @@ internal fun PixelInCallScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = call.remoteName.ifBlank { call.remoteNumber },
+                            text = call.remoteName.ifBlank { call.remoteNumber }
+                                .ifBlank { stringResource(R.string.history_unknown) },
                             style = if (keypadVisible || transcript || compactHeader) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
                             fontWeight = FontWeight.Normal,
                             textAlign = TextAlign.Center,

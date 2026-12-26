@@ -128,13 +128,27 @@ class B833BusyCarryPinsTest {
         val ucc = read("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
         val writes = Regex("addSipCallRecord\\((.*?)\\n\\s*\\)\\n", RegexOption.DOT_MATCHES_ALL)
             .findAll(ucc).map { it.groupValues[1] }
-            .filter { it.contains("durationSec = ended.durationSec") }.toList()
+            .filter { it.contains("durationSec = ended.durationSec") }
+            .filterNot { it.contains("nameSource = snap.nameSource") }
+            .toList()
         assertTrue("secondary and primary leg each write a row, found ${writes.size}", writes.size == 2)
         writes.forEach {
             assertTrue("row carries the cause",
                 it.contains("causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim)"))
             assertTrue("row carries the transcript", it.contains("transcriptFuture = transcriptFuture"))
         }
+    }
+
+    /** #1227: the deferred-end row is a third ended-row write; it must carry the cause. */
+    @Test
+    fun deferredEndRowCarriesCause() {
+        val ucc = read("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
+        val region = ucc.substringAfter("private fun writeDeferredEndHistoryRow(")
+            .substringBefore("\n    }\n")
+        assertTrue("deferred row carries the cause",
+            region.contains("causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim)"))
+        assertTrue("deferred row carries the snapshot label",
+            region.contains("accountLabel = snap.lineLabel"))
     }
 
     /** #833 + #957: our own 486 to a blocked or busy incoming call must not open the failure dialog. */

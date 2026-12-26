@@ -7,8 +7,8 @@ import org.evensteven.phone.sip.PcmChunk
 import org.evensteven.phone.sip.PcmTapDirection
 import org.evensteven.phone.sip.Transcriber
 import org.evensteven.phone.sip.TranscriptionBackendId
+import org.evensteven.events.EvenStevenEvent
 import org.evensteven.phone.sip.TranscriptionListener
-import org.evensteven.remotecontrol.EvenStevenEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

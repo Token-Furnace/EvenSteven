@@ -38,9 +38,7 @@ import org.evensteven.phone.ui.ring.NoticeAlert
 import org.evensteven.phone.ui.ring.NoticeChannelPolicy
 import org.evensteven.phone.sip.SipDiagMarker
 import org.evensteven.phone.R
-import org.evensteven.phone.remote.RemoteControlAppServer
-import org.evensteven.phone.remote.RemoteControlKeyLoader
-import org.evensteven.phone.remote.RemoteControlStubHandler
+import org.evensteven.phone.labcontrol.LabControl
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.RegistrationState
@@ -178,12 +176,9 @@ class SipForegroundService : Service() {
         val app = EvenStevenApp.instance
         app.embeddedTailscaleManager.startIfEnabled()
         app.pushLifecycle.startOrUpdate()
-        // #489 W1+W5+W6: loopback remote-control transport lives with
-        // this service. W6 glue (RemoteControlIntegration) supplies the
-        // real W2/W3 registry handler, W4 session-manager-backed hooks,
-        // and the W5 tailnet relay watch (tailnetManager). The
-        // per-request gate still re-reads hooks on every request.
-        org.evensteven.phone.remote.RemoteControlIntegration.startServer(this)
+        // Lab/debug remote-control transport lives with this service in
+        // debug builds; the release LabControl variant is a no-op.
+        LabControl.startServer(this)
         scope.launch {
             app.sipAccountRepository.accounts.collectLatest { accounts ->
                 // Pre-unlock CE reads can spuriously emit empty: never sync
@@ -195,10 +190,9 @@ class SipForegroundService : Service() {
                 val cfg = app.settingsRepository.current
                 val tsEnabled = cfg.embeddedTailscaleEnabled
                 val directPushEnabled = app.pushLifecycle.keepsServiceAlive()
-                // #489: an enabled remote-control session also keeps the
-                // service (and its loopback transport) alive.
-                val remoteEnabled = RemoteControlAppServer.isEnabledNow() ||
-                    RemoteControlKeyLoader.isEnabled(applicationContext.filesDir)
+                // An enabled lab session also keeps the service (and its
+                // loopback transport) alive; always false in release.
+                val remoteEnabled = LabControl.isEnabled(applicationContext.filesDir)
                 // Pre-unlock the CE stores are unreadable and the accounts
                 // flow can spuriously emit empty: never stopSelf on that
                 // evidence (issue #2 coldboot) — wait for unlock, when the
@@ -215,17 +209,10 @@ class SipForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // #489 rebind (device-lane trace 2026-12-20): session.stop / banner
-        // tap closes the listener via stopAll -> onStopRequested while the
-        // provisioning marker stays. Without this, nothing re-binds until
-        // the service is recreated, so the next API leg finds a dead
-        // listener. startServer is idempotent while running; the marker
-        // (removed only by the settings kill switch) is the intent signal.
-        if (RemoteControlKeyLoader.isEnabled(applicationContext.filesDir)) {
-            runCatching {
-                org.evensteven.phone.remote.RemoteControlIntegration.startServer(this)
-            }
-        }
+        // Lab rebind: a session stop closes the listener while the
+        // provisioning marker stays; re-start here so the next API leg
+        // re-binds. No-op in switch-off builds (marker never read there).
+        LabControl.startIfMarked(this)
         return START_STICKY
     }
 
@@ -243,7 +230,7 @@ class SipForegroundService : Service() {
         val cfg = app.settingsRepository.current
         val shouldStayAlive = app.sipAccountRepository.getAccounts().any { it.enabled } ||
             cfg.embeddedTailscaleEnabled ||
-            RemoteControlAppServer.isEnabledNow() ||
+            LabControl.isEnabled(applicationContext.filesDir) ||
             app.pushLifecycle.keepsServiceAlive()
         if (shouldStayAlive) {
             start(applicationContext)
@@ -262,10 +249,10 @@ class SipForegroundService : Service() {
             // cache must not suppress its first post (null previous posts).
             lastPostedStatusFingerprint = null
         }
-        // #489 B2 amendment: remote-control server stops BEFORE the
-        // embedded tailnet (below), so no tsnet-proxied connection can
-        // reach a live listener after the node goes down.
-        RemoteControlAppServer.stop()
+        // Lab server stops BEFORE the embedded tailnet (below), so no
+        // tsnet-proxied connection can reach a live listener after the
+        // node goes down. No-op in switch-off builds.
+        LabControl.stopServer()
         unregisterNetworkRecoveryCallback()
         releaseWifiLock()
         EvenStevenApp.instance.pushLifecycle.stop()
@@ -618,7 +605,7 @@ class SipForegroundService : Service() {
             }
 
             val caller = Person.Builder()
-                .setName(call.remoteName.ifBlank { call.remoteNumber })
+                .setName(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
                 .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
                 .setImportant(true)
                 .build()
@@ -631,15 +618,19 @@ class SipForegroundService : Service() {
                 .build()
             val notif = Notification.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
+                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
                 .setContentText(
                     withScreeningNotice(
                         warning,
-                        context.getString(
-                            R.string.incoming_call_sip_line_number,
-                            call.lineLabel,
-                            call.remoteNumber
-                        )
+                        if (call.remoteNumber.isNotBlank()) {
+                            context.getString(
+                                R.string.incoming_call_sip_line_number,
+                                call.lineLabel,
+                                call.remoteNumber
+                            )
+                        } else {
+                            context.getString(R.string.incoming_call_sip_line, call.lineLabel)
+                        }
                     )
                 )
                 .setStyle(Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent))
@@ -672,7 +663,7 @@ class SipForegroundService : Service() {
                 .build()
             val fallback = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
+                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
                 .setContentText(
                     withScreeningNotice(
                         warning, context.getString(R.string.incoming_call_sip_line, call.lineLabel)
@@ -770,7 +761,7 @@ class SipForegroundService : Service() {
             val markerSuffix = markerTexts.joinToString(
                 context.getString(R.string.display_separator_bullet)
             )
-            val displayName = call.remoteName.ifBlank { call.remoteNumber }
+            val displayName = call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) }
             val displayTitle = if (markerSuffix.isEmpty()) {
                 displayName
             } else {
@@ -778,7 +769,7 @@ class SipForegroundService : Service() {
             }
             if (service != null) {
                 val caller = Person.Builder()
-                    .setName(call.remoteName.ifBlank { call.remoteNumber })
+                    .setName(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
                     .setImportant(true)
                     .build()
                 val callStyleNotif = Notification.Builder(context, CHANNEL_ONGOING_CALL)
@@ -822,7 +813,9 @@ class SipForegroundService : Service() {
                     // through untouched on every version.
                     service.startForeground(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
                 }
-                if (attempt.exceptionOrNull() is SecurityException && FgsTypePolicy.hasMicrophone(fgsType)) {
+                if (FgsTypePolicy.isStartRefused(attempt.exceptionOrNull()?.javaClass?.simpleName) &&
+                    FgsTypePolicy.hasMicrophone(fgsType)
+                ) {
                     // Android 14+ refuses the microphone type while the app is off screen (a call answered
                     // with the screen off). Keep the call's service; onAppVisible asks for it again.
                     Log.w(TAG, "microphone_type_refused state=$fgsState mask=$fgsType running=${service.activeFgsType}")
@@ -837,7 +830,9 @@ class SipForegroundService : Service() {
                         service.startForeground(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
                     }
                 }
-                if (attempt.exceptionOrNull() is SecurityException && FgsTypePolicy.hasCamera(fgsType)) {
+                if (FgsTypePolicy.isStartRefused(attempt.exceptionOrNull()?.javaClass?.simpleName) &&
+                    FgsTypePolicy.hasCamera(fgsType)
+                ) {
                     // Android 14+ refuses the camera type while the app is off screen (a video call
                     // answered with the screen off). Keep the call's service; onAppVisible asks for it again.
                     Log.w(TAG, "camera_type_refused state=$fgsState mask=$fgsType running=${service.activeFgsType}")
@@ -867,7 +862,7 @@ class SipForegroundService : Service() {
 
             val fallback = NotificationCompat.Builder(context, CHANNEL_ONGOING_CALL)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
+                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
                 .setContentText(
                     context.getString(
                         R.string.line_status_format,
@@ -921,7 +916,13 @@ class SipForegroundService : Service() {
             )
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(context.getString(R.string.app_name))
-                .setContentText(context.getString(R.string.notif_missed_call, lineLabel, caller))
+                .setContentText(
+                    context.getString(
+                        R.string.notif_missed_call,
+                        lineLabel,
+                        caller.ifBlank { context.getString(R.string.history_unknown) }
+                    )
+                )
                 .setContentIntent(openMain)
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)

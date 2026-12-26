@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug/lab-only strings: see docs/REMOTE-CONTROL.md -->
+<resources>
+    <string name="route_err_remote_emergency">Las llamadas de emergencia están bloqueadas desde el control remoto. Llama desde este dispositivo.</string>
+    <string name="remote_control_caption_consent_note">Si activas el control remoto, un dispositivo emparejado puede leerlo.</string>
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">Controlado vía %1$s</string>
+    <string name="remote_control_banner_tap_to_end">Toca para terminar la sesión</string>
+    <string name="remote_control_banner_cd">El control remoto está activo. Toca para terminar la sesión.</string>
+    <string name="remote_control_settings_title">Control remoto</string>
+    <string name="remote_control_settings_subtitle">Cuando está activado, un controlador emparejado puede leer y manejar esta app. Las sesiones vencen tras 5 minutos de inactividad. Desactivarlo termina cualquier sesión activa.</string>
+    <string name="remote_control_paired_keys">Claves de controlador emparejadas: %1$d</string>
+</resources>

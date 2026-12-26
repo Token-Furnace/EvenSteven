@@ -57,6 +57,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -68,7 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.R
 import org.evensteven.phone.lab.LabAudioPolicy
 import org.evensteven.phone.lab.LabAudioRegistry
@@ -139,6 +141,10 @@ fun DialpadSheet(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val numberScrollState = rememberScrollState()
+    // #1190: the ABC-keyboard number field carries this hint as its own
+    // accessibility name (empty or filled); the decorative copy behind it is
+    // hidden from TalkBack so it is not read twice.
+    val numberHint = stringResource(R.string.enter_number_or_sip)
 
     // Keep soft keyboard strictly hidden in numeric keypad mode; only show it when user toggles ABC keyboard mode
     LaunchedEffect(keyboardMode) {
@@ -312,7 +318,7 @@ fun DialpadSheet(
             // bg-tests (#489 A): the sheet lives in its own window; register
             // its host on top of MainActivity's so seen/act can reach dialpad
             // nodes while backgrounded. Unregisters on sheet dispose.
-            RegisterRemoteControlHost(
+            RegisterLabHost(
                 activityName = "org.evensteven.phone.ui.MainActivity",
                 activeTab = { "dialer" },
                 openDialogs = { listOf("dialpad_sheet") },
@@ -433,7 +439,7 @@ fun DialpadSheet(
                                     ) {
                                         if (number.isEmpty()) {
                                             Text(
-                                                text = stringResource(R.string.enter_number_or_sip),
+                                                text = numberHint,
                                                 style = MaterialTheme.typography.displaySmall.copy(
                                                     fontSize = 20.sp,
                                                     fontWeight = FontWeight.Normal,
@@ -444,7 +450,10 @@ fun DialpadSheet(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                                                 textAlign = TextAlign.Center,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                overflow = TextOverflow.Ellipsis,
+                                                // #1190: decorative duplicate of the field's
+                                                // own description — not a second TalkBack stop.
+                                                modifier = Modifier.clearAndSetSemantics { }
                                             )
                                         }
                                         Box(
@@ -459,6 +468,9 @@ fun DialpadSheet(
                                     .weight(1f)
                                     .focusRequester(focusRequester)
                                     .testTag(TAG_DIALPAD_NUMBER_FIELD)
+                                    // #1190: the field itself is named by the hint,
+                                    // empty or filled, so TalkBack says what it is for.
+                                    .semantics { contentDescription = numberHint }
                             )
                         } else {
                             Box(
