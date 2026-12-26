@@ -375,4 +375,43 @@ class RecentRowPresentationTest {
         assertNull(recentNumberBeneathName(record("Alice", number = "   ", source = CallerNameSource.CONTACT)))
         assertNull(recentNumberBeneathName(record("", number = "", source = CallerNameSource.UNKNOWN)))
     }
+
+    // --------------------------------------------- #1399 open call card record
+
+    @Test
+    fun openCallCardRecordFollowsCurrentListForSelectedKey() {
+        // The card was opened with the pre-label snapshot; the current list
+        // carries the republished record with the saved label.
+        val opened = record("Alice", personalLabel = null)
+        val current = listOf(opened.copy(personalLabel = "Workshop van"))
+        val resolved = openCallCardRecord(opened, current)
+        assertEquals("Workshop van", resolved.personalLabel)
+        assertEquals("cell_1", resolved.uniqueKey)
+    }
+
+    @Test
+    fun openCallCardRecordFollowsCurrentListAfterLabelRemove() {
+        val opened = record("Alice", personalLabel = "Workshop van")
+        val current = listOf(opened.copy(personalLabel = null))
+        val resolved = openCallCardRecord(opened, current)
+        assertNull(resolved.personalLabel)
+    }
+
+    @Test
+    fun openCallCardRecordSelectsByKeyAmongOtherRecords() {
+        val opened = record("Alice", personalLabel = null)
+        val other = record("Bob").copy(uniqueKey = "cell_2")
+        val current = listOf(other, opened.copy(personalLabel = "Workshop van"))
+        val resolved = openCallCardRecord(opened, current)
+        assertEquals("cell_1", resolved.uniqueKey)
+        assertEquals("Workshop van", resolved.personalLabel)
+    }
+
+    @Test
+    fun openCallCardRecordKeepsSnapshotWhenKeyNotInList() {
+        val opened = record("Alice", personalLabel = null).copy(uniqueKey = "call_gone")
+        val resolved = openCallCardRecord(opened, emptyList())
+        assertEquals("call_gone", resolved.uniqueKey)
+        assertNull(resolved.personalLabel)
+    }
 }

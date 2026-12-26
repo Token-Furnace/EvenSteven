@@ -60,6 +60,18 @@ fun recentPersonalLabel(record: UnifiedCallRecord): String? {
 }
 
 /**
+ * #1399: the record an open Recents call card must render. The card is
+ * opened from a row snapshot, but the repo republishes the recents list
+ * when a personal label is saved or removed, so the open card follows the
+ * current record for the selected key instead of keeping the snapshot it
+ * was opened with. When the key is no longer in the list (the call was
+ * removed elsewhere, or hidden by a filter), the snapshot is kept so the
+ * open card is not lost.
+ */
+fun openCallCardRecord(selected: UnifiedCallRecord, current: List<UnifiedCallRecord>): UnifiedCallRecord =
+    current.firstOrNull { it.uniqueKey == selected.uniqueKey } ?: selected
+
+/**
  * Number to show beneath a saved name in Recents (#1383). Returns the
  * remote number when the row shows a real name different from the number
  * and the number is non-blank. Independent of [UnifiedCallRecord.nameSource]

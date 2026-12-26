@@ -2018,7 +2018,12 @@ private fun EvenStevenMainScreen(
     }
 
     // Recents call card (#846): one press on a row opens everything behind it.
-    selectedCallForCard?.let { rec ->
+    // #1399: the open card follows the current recents record, not the
+    // snapshot it was opened with, so a personal label saved or removed in
+    // the card's dialog is shown on the open card at once (the row already
+    // follows the repo republish).
+    selectedCallForCard?.let { selected ->
+        val rec = openCallCardRecord(selected, callLogs)
         // SIP calls are stored with their full address, such as sip:5550100@pbx.example.
         val phoneNumber = SipCaller.phoneNumber(rec.remoteNumber)
         RecentsCallCardSheet(
