@@ -211,7 +211,6 @@
     <string name="show_password">Passwort anzeigen</string>
     <string name="hide_password">Passwort ausblenden</string>
     <string name="refresh_button">Aktualisieren</string>
-    <string name="contacts_recents_section_title">Kontakte &amp; Anrufliste</string>
     <string name="group_repeat_calls_title">Wiederholte Anrufe gruppieren</string>
     <string name="group_repeat_calls_subtitle">Wiederholte Anrufe von derselben Nummer als eine Zeile mit Zähler anzeigen</string>
     <string name="recents_grouped_calls_title">Anrufe in dieser Gruppe</string>
@@ -482,6 +481,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Anrufe können den Vollbildmodus nicht nutzen</string>
     <string name="fsi_explainer_subtitle">Erlauben Sie Vollbild-Anrufe für eingehende Anrufe, damit der Anrufbildschirm über dem Sperrbildschirm erscheinen kann. Ohne diese Erlaubnis antworten Sie über die Benachrichtigung.</string>
+    <string name="notifications_denied_title">Mitteilungen sind aus</string>
+    <string name="notifications_denied_subtitle">Eingehende Anrufe werden möglicherweise nicht angezeigt. Schalten Sie Mitteilungen ein.</string>
     <string name="sip_log_copy">Log kopieren</string>
     <string name="sip_log_copied">SIP-Log kopiert</string>
     <plurals name="notif_connecting">
@@ -1057,4 +1058,13 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
 </resources>

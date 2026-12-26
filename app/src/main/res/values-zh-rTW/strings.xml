@@ -210,7 +210,6 @@
     <string name="show_password">顯示密碼</string>
     <string name="hide_password">隱藏密碼</string>
     <string name="refresh_button">重新整理</string>
-    <string name="contacts_recents_section_title">聯絡人與最近通話</string>
     <string name="group_repeat_calls_title">將重複通話分組</string>
     <string name="group_repeat_calls_subtitle">將同一號碼的重複通話顯示為一行並帶計數</string>
     <string name="recents_grouped_calls_title">本組中的通話</string>
@@ -475,6 +474,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">來電無法使用全屏顯示</string>
     <string name="fsi_explainer_subtitle">允許來電全屏顯示，讓通話畫面可以出現在鎖定畫面之上。否則請從通知接聽。</string>
+    <string name="notifications_denied_title">通知已關閉</string>
+    <string name="notifications_denied_subtitle">來電可能不會顯示。請開啟通知。</string>
     <string name="sip_log_copy">複製日誌</string>
     <string name="sip_log_copied">已複製 SIP 日誌</string>
     <plurals name="notif_connecting">
@@ -1045,4 +1046,13 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
 </resources>

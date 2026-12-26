@@ -663,6 +663,39 @@ class UnifiedCallCoordinator(
         )
 
     private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
+    // #895: pending Telecom SELECT_PHONE_ACCOUNT request (another app placed a
+    // call with no default SIM). UI shows the existing LinePickerDialog; selection
+    // answers the Telecom call, dismiss disconnects it (fail closed).
+    data class SelectPhoneAccountRequest(
+        val callId: String,
+        val candidateHandleIds: List<String>,
+        val onSelected: (String) -> Unit,
+        val onDismiss: () -> Unit,
+    )
+    private val _selectPhoneAccountRequest = MutableStateFlow<SelectPhoneAccountRequest?>(null)
+    val selectPhoneAccountRequest: StateFlow<SelectPhoneAccountRequest?> = _selectPhoneAccountRequest.asStateFlow()
+
+    fun requestSelectPhoneAccount(
+        callId: String,
+        candidateHandleIds: List<String>,
+        onSelected: (String) -> Unit,
+        onDismiss: () -> Unit,
+    ) {
+        _selectPhoneAccountRequest.value = SelectPhoneAccountRequest(callId, candidateHandleIds, onSelected, onDismiss)
+    }
+
+    fun resolveSelectPhoneAccountRequest(handleId: String) {
+        val req = _selectPhoneAccountRequest.value ?: return
+        _selectPhoneAccountRequest.value = null
+        req.onSelected(handleId)
+    }
+
+    fun dismissSelectPhoneAccountRequest() {
+        val req = _selectPhoneAccountRequest.value ?: return
+        _selectPhoneAccountRequest.value = null
+        req.onDismiss()
+    }
+
 
     val availableLines: StateFlow<AvailableLinesSnapshot> = combine(
         simRepository.inventory,
@@ -1792,7 +1825,10 @@ class UnifiedCallCoordinator(
         return recordingTileEnabled(
             call = info,
             consentGiven = settingsRepository.isRecordingConsentEnabled(),
-            engineSupports = engine?.canRecordCall() ?: false,
+            engineSupports = org.evensteven.phone.ui.incall.engineRecordingSupported(
+                reported = engine?.canRecordCall() ?: false,
+                verifiedOnDevice = false
+            ),
             recordAudioGranted = recordAudioGranted
         )
     }
@@ -1810,7 +1846,16 @@ class UnifiedCallCoordinator(
         val consent = recordingConsentGiven(
             settingsRepository.isRecordingConsentEnabled(), explicitTapConsent
         )
-        if (!recordingTileEnabled(info, consent, eng.canRecordCall(), recordAudioGranted)) {
+        if (!recordingTileEnabled(
+                info,
+                consent,
+                org.evensteven.phone.ui.incall.engineRecordingSupported(
+                    reported = eng.canRecordCall(),
+                    verifiedOnDevice = false
+                ),
+                recordAudioGranted
+            )
+        ) {
             onSipLog("sip_recording_start_refused")
             return false
         }
@@ -3089,7 +3134,12 @@ class UnifiedCallCoordinator(
         val isLocked =
             (appContext.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isDeviceLocked == true
         val canFsi = canUseFullScreenIntentCompat(appContext)
-        if (shouldLaunchDirectActivity(info!!.isIncoming, canFsi, isLocked, isScreenOff)) {
+        // #1402: with notifications denied the notice cannot be the surface, so
+        // ask for the direct launch regardless of lock/screen state; the
+        // platform still decides whether the launch is allowed.
+        val notificationsDenied = !org.evensteven.phone.ui.MainPermissionDecisions
+            .areNotificationsEnabled(appContext)
+        if (shouldLaunchDirectActivity(info!!.isIncoming, canFsi, isLocked, isScreenOff, notificationsDenied)) {
             launchInCallActivity()
         } else {
             Log.i(
@@ -5055,8 +5105,17 @@ class UnifiedCallCoordinator(
         // lose the first seconds of speech.
         prepareCaptionPipeline(callKey)
 
-        showSipIncomingCallUi(callKey)
+        // #1402: tell Telecom about the call BEFORE posting the notice or
+        // launching the call screen. The CallStyle exemption from
+        // POST_NOTIFICATIONS and the background-launch exemption both need
+        // Telecom to already hold this app's ringing connection; posting
+        // first got the notice suppressed ("by user request") even on
+        // Android 13 with a self-managed connection. Telecom may answer
+        // with onShowIncomingCallUi, which shows the same UI once (guarded
+        // by incomingSipUiShownForCallId); on failure the call below shows
+        // it directly instead.
         val reported = sipTelecomHelper.reportIncomingSipCall(callKey, number, accountId, callInfo.remoteName)
+        showSipIncomingCallUi(callKey)
         onSipLog("Incoming SIP (video=$hasVideoOffer, telecom=$reported)")
     }
 
@@ -5253,7 +5312,8 @@ class UnifiedCallCoordinator(
             onSipLog("Incoming SIP refused: line requires encryption, caller offered none")
             _lastCallError.value = StrictErrorState(
                 message = appContext.getString(
-                    R.string.sip_incoming_unencrypted_refused, name.ifBlank { number }
+                    R.string.sip_incoming_unencrypted_refused,
+                    name.ifBlank { number }.ifBlank { appContext.getString(R.string.history_unknown) }
                 )
             )
         } else {

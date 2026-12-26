@@ -224,7 +224,6 @@
     <string name="show_password">Показать пароль</string>
     <string name="hide_password">Скрыть пароль</string>
     <string name="refresh_button">Обновить</string>
-    <string name="contacts_recents_section_title">Контакты и недавние</string>
     <string name="group_repeat_calls_title">Группировать повторяющиеся вызовы</string>
     <string name="group_repeat_calls_subtitle">Показывать повторяющиеся вызовы с одного номера одной строкой со счётчиком</string>
     <string name="recents_grouped_calls_title">Вызовы в этой группе</string>
@@ -509,6 +508,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Входящие звонки не могут использовать весь экран</string>
     <string name="fsi_explainer_subtitle">Разрешите входящие звонки на весь экран, чтобы экран звонка мог появляться поверх экрана блокировки. Без этого отвечайте на звонок из уведомления.</string>
+    <string name="notifications_denied_title">Уведомления выключены</string>
+    <string name="notifications_denied_subtitle">Входящие звонки могут не отображаться. Включите уведомления.</string>
     <string name="sip_log_copy">Копировать лог</string>
     <string name="sip_log_copied">SIP-лог скопирован в буфер</string>
     <plurals name="notif_connecting">
@@ -1094,4 +1095,13 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
 </resources>

@@ -210,7 +210,6 @@
     <string name="show_password">パスワードを表示</string>
     <string name="hide_password">パスワードを非表示</string>
     <string name="refresh_button">更新</string>
-    <string name="contacts_recents_section_title">連絡先と最近の通話</string>
     <string name="group_repeat_calls_title">繰り返しの通話をグループ化</string>
     <string name="group_repeat_calls_subtitle">同じ番号からの繰り返しの通話を件数付きの1行で表示</string>
     <string name="recents_grouped_calls_title">このグループの通話</string>
@@ -475,6 +474,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">着信で全画面表示が許可されていません</string>
     <string name="fsi_explainer_subtitle">ロック画面の上に通話画面を表示できるように、着信の全画面表示を許可してください。許可しない場合は通知から応答してください。</string>
+    <string name="notifications_denied_title">通知はオフです</string>
+    <string name="notifications_denied_subtitle">着信が表示されない場合があります。通知をオンにしてください。</string>
     <string name="sip_log_copy">ログをコピー</string>
     <string name="sip_log_copied">SIPログをコピーしました</string>
     <plurals name="notif_connecting">
@@ -1045,4 +1046,13 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
 </resources>

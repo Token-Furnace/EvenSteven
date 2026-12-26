@@ -62,7 +62,10 @@ import org.evensteven.phone.labcontrol.LabSettingsBlock
 import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.R
 import org.evensteven.phone.data.AppSettings
+import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimInventory
+import org.evensteven.phone.model.ContactListStyle
+import org.evensteven.phone.ui.settings.SettingsContactsRecentsSection
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
@@ -76,6 +79,7 @@ import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.ThemeMode
+import org.evensteven.phone.ui.MainPermissionDecisions
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.network.EmbeddedTailscaleStatus
 import org.evensteven.phone.network.TailscaleStatus
@@ -215,6 +219,7 @@ fun LinesAndSettingsSheet(
     spamListsSeam: SpamListsSeam,
     backupSeam: BackupSeam,
     stoppedCallsProvider: () -> List<StoppedCall> = { emptyList() },
+    settingsRepository: SettingsRepository,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -253,6 +258,10 @@ fun LinesAndSettingsSheet(
     var canUseFsi by remember {
         mutableStateOf(runCatching { fsiCompat.canUse(context) }.getOrDefault(true))
     }
+    // #1402: refreshed on resume below, like canUseFsi.
+    var notificationsEnabled by remember {
+        mutableStateOf(MainPermissionDecisions.areNotificationsEnabled(context))
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -261,6 +270,7 @@ fun LinesAndSettingsSheet(
                     pm.isIgnoringBatteryOptimizations(context.packageName)
                 }.getOrDefault(true)
                 canUseFsi = runCatching { fsiCompat.canUse(context) }.getOrDefault(true)
+                notificationsEnabled = MainPermissionDecisions.areNotificationsEnabled(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -353,6 +363,14 @@ fun LinesAndSettingsSheet(
                     action = smsRoleAction,
                     onRequestSmsRole = onRequestSmsRole
                 )
+            }
+
+            if (sipAccounts.any { it.enabled } && !notificationsEnabled) {
+                item(key = "notifications_denied_banner", contentType = "banner") {
+                    NotificationsDeniedBanner(
+                        onOpenNotificationSettings = { MainPermissionDecisions.openNotificationSettings(context) }
+                    )
+                }
             }
 
             if (sipAccounts.any { it.enabled } && !isIgnoringBatteryOpt) {
@@ -598,9 +616,29 @@ fun LinesAndSettingsSheet(
             }
 
             item(key = "contacts_recents", contentType = "settings_block") {
-                ContactsRecentsSettingsSection(
-                    state = ContactsRecentsSectionState(settings.contactsRecentsDisplay),
-                    onSetGroupRepeatCalls = onSetGroupRepeatCalls
+                SettingsContactsRecentsSection(
+                    style = settings.contactListStyle,
+                    onStyleChange = { settingsRepository.setContactListStyle(it) },
+                    groupRepeatCalls = settings.groupRepeatCalls,
+                    onSetGroupRepeatCalls = onSetGroupRepeatCalls,
+                    onManageContacts = {
+                        for (spec in manageContactsSpecs()) {
+                            val intent = Intent(spec.action).apply {
+                                spec.categories.forEach { addCategory(it) }
+                                val uri = spec.dataUri?.let { Uri.parse(it) }
+                                when {
+                                    uri != null && spec.type != null -> setDataAndType(uri, spec.type)
+                                    uri != null -> data = uri
+                                    spec.type != null -> setType(spec.type)
+                                }
+                            }
+                            if (intent.resolveActivity(context.packageManager) != null &&
+                                runCatching { context.startActivity(intent) }.isSuccess
+                            ) {
+                                break
+                            }
+                        }
+                    }
                 )
             }
 

@@ -211,7 +211,6 @@
     <string name="show_password">Näita parooli</string>
     <string name="hide_password">Peida parool</string>
     <string name="refresh_button">Värskenda</string>
-    <string name="contacts_recents_section_title">Kontaktid ja värsked kõned</string>
     <string name="group_repeat_calls_title">Rühmita korduvad kõned</string>
     <string name="group_repeat_calls_subtitle">Kuva samalt numbrilt korduvad kõned ühe reana koos loenduriga</string>
     <string name="recents_grouped_calls_title">Selle rühma kõned</string>
@@ -482,6 +481,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Sissetulevad kõned ei saa kasutada täisekraani</string>
     <string name="fsi_explainer_subtitle">Luba sissetulevate kõnede täisekraan, et kõnekuva saaks ilmuda lukustuskuva kohale. Ilma selleta vasta kõnele teavituse kaudu.</string>
+    <string name="notifications_denied_title">Teavitused on väljas</string>
+    <string name="notifications_denied_subtitle">Sissetulevad kõned ei pruugi kuvada. Lülitage teavitused sisse.</string>
     <string name="sip_log_copy">Kopeeri logi</string>
     <string name="sip_log_copied">SIP-logi kopeeritud</string>
     <plurals name="notif_connecting">
@@ -1057,4 +1058,13 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
 </resources>
