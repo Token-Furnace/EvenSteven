@@ -85,13 +85,16 @@ internal fun isCellularAnswerTransition(previousPhase: CallPhase?, phase: CallPh
         (previousPhase == CallPhase.INCOMING || previousPhase == CallPhase.RINGING)
 
 /**
- * #827: a Telecom-requested SIP hold ([VoipConnection.onHold]) that arrives
- * while the SIM call is only ringing. Telecom may ask the SIP connection to
- * hold when another call appears; while the SIM call merely rings, SIP must
- * stay live both ways, so the request is refused. A real answer is not lost:
- * the app's answer dispatch parks SIP itself, and an outside answer reaches
- * [isCellularAnswerTransition] on the next snapshot. App/user holds
- * (telecomRequested = false) and resumes are never refused here.
+ * #827/#1355: a Telecom-requested SIP hold ([VoipConnection.onHold]) that
+ * arrives while the SIM call is only ringing. Telecom may ask the SIP
+ * connection to hold when another call appears; while the SIM call merely
+ * rings, SIP must stay live both ways, so the engine is NOT held. Instead the
+ * hold is parked: [UnifiedCallCoordinator.setSipHold] reports STATE_HELD to
+ * Telecom immediately (so it can answer the SIM) and applies the real engine
+ * hold only once the SIM is actually answered (snapshot ringing->ACTIVE). If
+ * the SIM ends unanswered / is replaced, or Telecom asks to unhold while
+ * parked, the park is cleared and Telecom is told ACTIVE again. App/user
+ * holds (telecomRequested = false) and resumes are never refused here.
  */
 internal fun isTelecomHoldWhileSimRinging(
     telecomRequested: Boolean,
