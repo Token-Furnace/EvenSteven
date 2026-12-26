@@ -259,7 +259,7 @@ class FullScreenIntentCompatTest {
         assertTrue("SIP answer must carry ACTION_ANSWER", answer.contains("ACTION_ANSWER"))
         assertTrue("SIP answer must carry the per-call SIP data URI", answer.contains("sipActionUri(call.callId)"))
         assertFalse("SIP answer must not open the activity directly", answer.contains("InCallActivity"))
-        val decline = source.substringAfter("val declineIntent").substringBefore("// Video answer PendingIntent")
+        val decline = source.substringAfter("val declineIntent").substringBefore("if (Build.VERSION.SDK_INT")
         assertTrue("SIP decline must carry the per-call SIP data URI", decline.contains("sipActionUri(call.callId)"))
         val hangup = source.substringAfter("val hangupIntent").substringBefore("val service = activeInstance")
         assertTrue("SIP hangup must carry the per-call SIP data URI", hangup.contains("sipActionUri(call.callId)"))
@@ -272,7 +272,7 @@ class FullScreenIntentCompatTest {
         // Slice from the declaration, not after the condition: substringAfter the
         // full "val answerVideoIntent = if (call.incomingVideoOffer)" marker would
         // drop the condition text itself, making the assert below unsatisfiable.
-        val answerVideoSection = source.substringAfter("val answerVideoIntent").substringBefore("val caller = Person.Builder()")
+        val answerVideoSection = source.substringAfter("val answerVideoIntent").substringBefore("if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)")
         assertTrue("Video answer must be conditionally built on incomingVideoOffer", answerVideoSection.contains("if (call.incomingVideoOffer)"))
         assertTrue("Video answer must be a broadcast PendingIntent", answerVideoSection.contains("PendingIntent.getBroadcast("))
         // Verify it uses request code 4 (avoids collision with answer=1, decline=2)

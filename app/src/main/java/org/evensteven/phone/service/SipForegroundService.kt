@@ -265,10 +265,7 @@ class SipForegroundService : Service() {
     private fun acquireWifiLock() {
         runCatching {
             val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            // minSdk 33 (#851): the API 29+ low-latency mode is the only one left;
-            // WIFI_MODE_FULL_HIGH_PERF (deprecated at 29) is gone.
-            val mode = WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-            wifiLock = wm.createWifiLock(mode, "EvenSteven:SipWifiLock").apply {
+            wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "EvenSteven:SipWifiLock").apply {
                 setReferenceCounted(false)
                 acquire()
             }
@@ -604,55 +601,57 @@ class SipForegroundService : Service() {
                 null
             }
 
-            val caller = Person.Builder()
-                .setName(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
-                .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
-                .setImportant(true)
-                .build()
-            // Lockscreen defense-in-depth (issue #29 D2): generic public
-            // version with no number/name; answer/decline and
-            // contentIntent stay on the main notification only.
-            val publicVersion = Notification.Builder(context, channelId)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(context.getString(R.string.history_unknown))
-                .build()
-            val notif = Notification.Builder(context, channelId)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
-                .setContentText(
-                    withScreeningNotice(
-                        warning,
-                        if (call.remoteNumber.isNotBlank()) {
-                            context.getString(
-                                R.string.incoming_call_sip_line_number,
-                                call.lineLabel,
-                                call.remoteNumber
-                            )
-                        } else {
-                            context.getString(R.string.incoming_call_sip_line, call.lineLabel)
-                        }
-                    )
-                )
-                .setStyle(Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent))
-                .setContentIntent(fullScreenIntent)
-                .setPublicVersion(publicVersion)
-                .apply { if (fullScreen) setFullScreenIntent(fullScreenIntent, true) }
-                .setCategory(Notification.CATEGORY_CALL)
-                .setOngoing(true)
-                .apply {
-                    // CallStyle.forIncomingCall only accepts answer/decline intents.
-                    // Video answer must be added via addAction() with visibility that
-                    // may be OEM-dependent (often less prominent on lock screen).
-                    answerVideoIntent?.let {
-                        addAction(
-                            R.drawable.ic_launcher_foreground,
-                            context.getString(R.string.answer_with_video),
-                            it
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val caller = Person.Builder()
+                    .setName(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
+                    .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
+                    .setImportant(true)
+                    .build()
+                // Lockscreen defense-in-depth (issue #29 D2): generic public
+                // version with no number/name; answer/decline and
+                // contentIntent stay on the main notification only.
+                val publicVersion = Notification.Builder(context, channelId)
+                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setContentTitle(context.getString(R.string.history_unknown))
+                    .build()
+                val notif = Notification.Builder(context, channelId)
+                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setContentTitle(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
+                    .setContentText(
+                        withScreeningNotice(
+                            warning,
+                            if (call.remoteNumber.isNotBlank()) {
+                                context.getString(
+                                    R.string.incoming_call_sip_line_number,
+                                    call.lineLabel,
+                                    call.remoteNumber
+                                )
+                            } else {
+                                context.getString(R.string.incoming_call_sip_line, call.lineLabel)
+                            }
                         )
+                    )
+                    .setStyle(Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent))
+                    .setContentIntent(fullScreenIntent)
+                    .setPublicVersion(publicVersion)
+                    .apply { if (fullScreen) setFullScreenIntent(fullScreenIntent, true) }
+                    .setCategory(Notification.CATEGORY_CALL)
+                    .setOngoing(true)
+                    .apply {
+                        // CallStyle.forIncomingCall only accepts answer/decline intents.
+                        // Video answer must be added via addAction() with visibility that
+                        // may be OEM-dependent (often less prominent on lock screen).
+                        answerVideoIntent?.let {
+                            addAction(
+                                R.drawable.ic_launcher_foreground,
+                                context.getString(R.string.answer_with_video),
+                                it
+                            )
+                        }
                     }
-                }
-                .build()
-            if (runCatching { nm.notify(CALL_NOTIFICATION_ID, notif) }.isSuccess) return
+                    .build()
+                if (runCatching { nm.notify(CALL_NOTIFICATION_ID, notif) }.isSuccess) return
+            }
 
             // Lockscreen defense-in-depth (issue #29 D2): generic public
             // version, no identity and no actions; main builder keeps its
@@ -767,7 +766,7 @@ class SipForegroundService : Service() {
             } else {
                 context.getString(R.string.call_notification_title_with_markers, displayName, markerSuffix)
             }
-            if (service != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && service != null) {
                 val caller = Person.Builder()
                     .setName(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
                     .setImportant(true)

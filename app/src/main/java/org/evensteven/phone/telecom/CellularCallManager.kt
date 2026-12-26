@@ -246,9 +246,8 @@ class CellularCallManager(
     /**
      * #833 B2 repair: per-call incoming flag taken when the call is first
      * added (STATE_RINGING at add = incoming). Call.Details.callDirection
-     * (API 29+) is authoritative at capture time; this tracked flag is the
-     * below-29 fallback, where details carry no direction and the state at
-     * disconnect is already DISCONNECTED. Entries die with the call
+     * is authoritative at capture time; this tracked flag is the fallback
+     * for DIRECTION_UNKNOWN, where the state at disconnect is already DISCONNECTED. Entries die with the call
      * (releaseCall) or at service teardown, like the other per-call maps.
      */
     private val incomingCallFlags = HashMap<Call, Boolean>()
@@ -711,14 +710,12 @@ class CellularCallManager(
 
     /**
      * #833 B2: direction of a disconnected call at capture time.
-     * Call.Details.callDirection (API 29+) is authoritative when known;
-     * below API 29 (and for DIRECTION_UNKNOWN) the flag tracked at add
-     * time (ringing at add = incoming) is the fallback.
+     * Call.Details.callDirection is authoritative when known; for
+     * DIRECTION_UNKNOWN the flag tracked at add time (ringing at add =
+     * incoming) is the fallback.
      */
     private fun captureIsIncoming(call: Call, details: android.telecom.Call.Details): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            details.callDirection != android.telecom.Call.Details.DIRECTION_UNKNOWN
-        ) {
+        if (details.callDirection != android.telecom.Call.Details.DIRECTION_UNKNOWN) {
             return details.callDirection == android.telecom.Call.Details.DIRECTION_INCOMING
         }
         return incomingCallFlags[call] ?: (call.stateCompat() == Call.STATE_RINGING)
@@ -1723,43 +1720,45 @@ class CellularCallManager(
             withScreeningNotice(spamWarning, identity.body)
         )
 
-        val caller = Person.Builder()
-            .setName(identity.title)
-            .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
-            .setImportant(true)
-            .build()
-        val builder = Notification.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(identity.title)
-            .setContentText(body)
-            .setContentIntent(openIntent)
-            .setCategory(Notification.CATEGORY_CALL)
-            .setOngoing(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val caller = Person.Builder()
+                .setName(identity.title)
+                .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
+                .setImportant(true)
+                .build()
+            val builder = Notification.Builder(context, channelId)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle(identity.title)
+                .setContentText(body)
+                .setContentIntent(openIntent)
+                .setCategory(Notification.CATEGORY_CALL)
+                .setOngoing(true)
 
-        if (isIncoming) {
-            builder.setStyle(
-                Notification.CallStyle.forIncomingCall(caller, declineOrHangupIntent, answerIntent)
-            )
-            if (fullScreen) builder.setFullScreenIntent(openIntent, true)
-        } else {
-            builder.setStyle(Notification.CallStyle.forOngoingCall(caller, declineOrHangupIntent))
-            if (info.connectedAtMs > 0L) {
-                builder.setWhen(info.connectedAtMs)
-                builder.setUsesChronometer(true)
+            if (isIncoming) {
+                builder.setStyle(
+                    Notification.CallStyle.forIncomingCall(caller, declineOrHangupIntent, answerIntent)
+                )
+                if (fullScreen) builder.setFullScreenIntent(openIntent, true)
+            } else {
+                builder.setStyle(Notification.CallStyle.forOngoingCall(caller, declineOrHangupIntent))
+                if (info.connectedAtMs > 0L) {
+                    builder.setWhen(info.connectedAtMs)
+                    builder.setUsesChronometer(true)
+                }
             }
+            // Lockscreen defense-in-depth (issue #29 D2): the public version
+            // carries no number/name; actions/contentIntent stay on the
+            // main notification only.
+            val publicVersion = Notification.Builder(context, channelId)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle(context.getString(R.string.history_unknown))
+                .build()
+            builder.setPublicVersion(publicVersion)
+            val posted = runCatching { nm.notify(notificationId, builder.build()) }.isSuccess
+            if (posted) return
         }
-        // Lockscreen defense-in-depth (issue #29 D2): the public version
-        // carries no number/name; actions/contentIntent stay on the
-        // main notification only.
-        val publicVersion = Notification.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(context.getString(R.string.history_unknown))
-            .build()
-        builder.setPublicVersion(publicVersion)
-        val posted = runCatching { nm.notify(notificationId, builder.build()) }.isSuccess
-        if (posted) return
 
-        // Fallback if the CallStyle notification was rejected (e.g. Android 14+ non-FGS)
+        // Fallback if API < 31 or Android 14+ rejects non-FGS CallStyle
         val fallbackBuilder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(identity.title)
@@ -1863,7 +1862,14 @@ class CellularCallManager(
 
 
 
-    private fun Call.stateCompat(): Int = details.state
+    private fun Call.stateCompat(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            details.state
+        } else {
+            @Suppress("DEPRECATION")
+            state
+        }
+    }
 
     companion object {
     /**

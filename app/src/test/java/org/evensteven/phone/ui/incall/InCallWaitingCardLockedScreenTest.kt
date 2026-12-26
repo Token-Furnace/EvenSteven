@@ -58,7 +58,7 @@ class InCallWaitingCardLockedScreenTest {
         assertTrue("runtime show-when-locked", flags.contains("setShowWhenLocked(true)"))
         assertTrue("turn screen on", flags.contains("setTurnScreenOn(true)"))
         assertTrue("screen stays on", flags.contains("FLAG_KEEP_SCREEN_ON"))
-        assertFalse("the deprecated pre-O_MR1 window-flag branch must be gone (minSdk 33 floor)",
+        assertFalse("the deprecated pre-O_MR1 window-flag branch must be gone (minSdk 30 floor)",
             flags.contains("FLAG_SHOW_WHEN_LOCKED"))
         assertFalse("the locked-screen visibility must never be cleared", activity.contains("setShowWhenLocked(false)"))
     }

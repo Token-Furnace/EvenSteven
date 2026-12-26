@@ -511,9 +511,16 @@ private fun MessageDialog(title: String, lines: List<String>, onDone: () -> Unit
     )
 }
 
-/** Reads at most [max] bytes (InputStream.readNBytes is API 33, the minSdk floor on this branch). Null when the file is larger: read one extra byte to detect oversize instead of silently truncating. */
+/** Reads at most [max] bytes (InputStream.readNBytes needs API 33; minSdk is 26). Null when the file is larger. */
 private fun java.io.InputStream.readBounded(max: Int): ByteArray? {
-    val bytes = readNBytes(max + 1)
-    return if (bytes.size > max) null else bytes
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    while (out.size() < max) {
+        val n = read(buf, 0, minOf(buf.size, max - out.size()))
+        if (n < 0) break
+        out.write(buf, 0, n)
+    }
+    if (read(buf, 0, 1) > 0) return null
+    return out.toByteArray()
 }
 

@@ -14,7 +14,7 @@ Checks:
   2. engine/native absence: no System.load(/loadLibrary native loading, no
      com.tutpro, no baresip tokens org.evensteven.phone.sip.baresip
   3. build shape: com.android.library + kotlin.android, namespace
-     org.evensteven.phone.sip, compileSdk 36, minSdk 33; project dependencies
+     org.evensteven.phone.sip, compileSdk 36, minSdk 30; project dependencies
      whitelisted to :sip-api :core-model :core-routing :feature-api plus the
      linphone-sdk-android AAR with firebase/gms excludes; no
      jniLibs.srcDir/externalNativeBuild/ndkBuild/prefab/compose DSL
@@ -466,8 +466,8 @@ def problems(root):
             out.append("engine-linphone build namespace is not org.evensteven.phone.sip")
         if not _found_outside(build, "compileSdk = 36", spans):
             out.append("engine-linphone build compileSdk is not 36")
-        if not _found_outside(build, "minSdk = 33", spans):
-            out.append("engine-linphone build minSdk is not 33")
+        if not _found_outside(build, "minSdk = 30", spans):
+            out.append("engine-linphone build minSdk is not 30")
         # Absence checks stay fail-closed on comment-stripped code (string
         # mentions count): a real .aar/compose declaration lives in strings.
         if "android.application" in build_code:

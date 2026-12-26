@@ -116,12 +116,7 @@ internal object MmsLive {
      */
     private fun sendSmsOpAllowed(c: Context): Boolean {
         val ops = c.getSystemService(android.app.AppOpsManager::class.java) ?: return true
-        @Suppress("DEPRECATION")
-        val mode = if (android.os.Build.VERSION.SDK_INT >= 29) {
-            ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_SEND_SMS, android.os.Process.myUid(), c.packageName)
-        } else {
-            ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_SEND_SMS, android.os.Process.myUid(), c.packageName)
-        }
+        val mode = ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_SEND_SMS, android.os.Process.myUid(), c.packageName)
         return mode == android.app.AppOpsManager.MODE_ALLOWED
     }
 
@@ -231,7 +226,7 @@ internal object MmsLive {
         // Anything else is decoded from the stream at reduced size: the source
         // may be of any size, memory stays bounded by the decoded picture.
         // ImageDecoder also turns the picture upright: the new JPEG has no EXIF
-        // orientation. ImageDecoder is API 28+, always present at the #851 floor.
+        // orientation.
         val bmp = ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.contentResolver, u)) { d, info, _ ->
             d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             d.setTargetSampleSize(MmsRules.sampleSize(info.size.width, info.size.height))
