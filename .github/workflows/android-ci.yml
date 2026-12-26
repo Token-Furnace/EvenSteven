@@ -342,6 +342,31 @@ jobs:
               "app/build/outputs/apk/release/app-${abi}-release-unsigned.apk"
           done
 
+      - name: "Build and verify the Google Play bundle (docs/PLAY-BUNDLE.md)"
+        run: |
+          gradle :app:bundleRelease :app:testReleaseUnitTest --no-daemon --console=plain
+          python3 scripts/check_play_manifest.py --mode sms \
+            app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
+          BUNDLETOOL_VERSION=1.18.3
+          BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
+          curl -fL --retry 3 -o "$RUNNER_TEMP/bundletool-play.jar" \
+            "https://github.com/google/bundletool/releases/download/${BUNDLETOOL_VERSION}/bundletool-all-${BUNDLETOOL_VERSION}.jar"
+          echo "$BUNDLETOOL_SHA256  $RUNNER_TEMP/bundletool-play.jar" | sha256sum -c -
+          AAB="$(find app/build/outputs/bundle/release -name '*.aab')"
+          java -jar "$RUNNER_TEMP/bundletool-play.jar" dump manifest --bundle="$AAB" --xpath=/manifest/@android:versionCode | grep -E '^[0-9]+0$'
+          keytool -genkeypair -keystore "$RUNNER_TEMP/ci-play.keystore" \
+            -alias ci-test -keyalg RSA -keysize 2048 -validity 30 \
+            -storepass ci-test-only -keypass ci-test-only \
+            -dname "CN=EvenSteven CI Play bundle check (throwaway)"
+          java -jar "$RUNNER_TEMP/bundletool-play.jar" build-apks --bundle="$AAB" \
+            --output="$RUNNER_TEMP/play-arm64.apks" --mode=default \
+            --device-spec=scripts/device-spec-arm64.json \
+            --ks="$RUNNER_TEMP/ci-play.keystore" --ks-pass=pass:ci-test-only \
+            --ks-key-alias=ci-test --key-pass=pass:ci-test-only
+          ZIPALIGN="$(find "${ANDROID_HOME}/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
+          python3 scripts/verify-bundle-splits.py --require-zipalign --zipalign "$ZIPALIGN" \
+            --require-lib arm64-v8a/liblinphone.so --require-lib arm64-v8a/libevensteven_tap.so \
+            "$RUNNER_TEMP/play-arm64.apks"
       - name: Verify no remote control in captions release splits
         run: |
           python3 scripts/check_no_remote_control.py \
@@ -558,7 +583,7 @@ jobs:
             shell/build/outputs/bundle/release/shell-release.aab
 
       - name: Check merged Play release permissions
-        run: python3 scripts/check_play_manifest.py app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
+        run: python3 scripts/check_play_manifest.py --mode sms app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
 
       - name: Check merged Play release push components (#19)
         run: |

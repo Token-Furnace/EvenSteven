@@ -6,7 +6,8 @@ import unittest
 import xml.etree.ElementTree as ET
 import zipfile
 
-from check_play_manifest import ANDROID, PERMISSIONS, check
+from check_play_manifest import (
+    ANDROID, PERMISSIONS, SMS_COMPONENTS, SMS_PERMISSIONS, check)
 
 
 class Manifest(unittest.TestCase):
@@ -49,6 +50,62 @@ class Manifest(unittest.TestCase):
 
     def test_baseline(self):
         check(self.root)
+
+    def add_sms(self):
+        """The SMS bundle: the SMS permissions missing from the baseline and the four default-SMS entry points."""
+        for name in SMS_PERMISSIONS:
+            if name not in PERMISSIONS:
+                ET.SubElement(self.root, "uses-permission").set(ANDROID + "name", name)
+        app, nodes = self.root.find("application"), {}
+        for tag, cls, guard, action, schemes, mime in SMS_COMPONENTS:
+            node = nodes[cls] = ET.SubElement(app, tag, {
+                ANDROID + "name": "org.evensteven.phone.sms.eligibility." + cls,
+                ANDROID + "exported": "true"})
+            if guard:
+                node.set(ANDROID + "permission", "android.permission." + guard)
+            intent = ET.SubElement(node, "intent-filter")
+            ET.SubElement(intent, "action").set(ANDROID + "name", action)
+            for scheme in sorted(schemes):
+                ET.SubElement(intent, "data").set(ANDROID + "scheme", scheme)
+            if mime:
+                ET.SubElement(intent, "data").set(ANDROID + "mimeType", mime)
+        return nodes
+
+    def test_sms_bundle_only_in_sms_mode(self):
+        self.add_sms()
+        check(self.root, "sms")
+        with self.assertRaises(ValueError):
+            check(self.root)
+
+    def test_sms_mode_needs_the_sms_parts(self):
+        with self.assertRaises(ValueError):
+            check(self.root, "sms")
+
+    def test_sms_component_drift(self):
+        for cls, node in self.add_sms().items():
+            for attr, bad in (("exported", "false"), ("enabled", "false"), ("permission", "x.WRONG")):
+                old = node.get(ANDROID + attr)
+                node.set(ANDROID + attr, bad)
+                with self.subTest(cls=cls, attr=attr), self.assertRaisesRegex(ValueError, "SMS component"):
+                    check(self.root, "sms")
+                if old is None:
+                    del node.attrib[ANDROID + attr]
+                else:
+                    node.set(ANDROID + attr, old)
+            data = node.find("intent-filter/data")
+            if data is not None:
+                node.find("intent-filter").remove(data)
+                with self.subTest(cls=cls), self.assertRaisesRegex(ValueError, "data"):
+                    check(self.root, "sms")
+                node.find("intent-filter").append(data)
+        check(self.root, "sms")
+
+    def test_sms_component_without_permission_is_caught(self):
+        app = self.root.find("application")
+        intent = ET.SubElement(ET.SubElement(app, "receiver", {ANDROID + "name": "x.Y"}), "intent-filter")
+        ET.SubElement(intent, "action").set(ANDROID + "name", "android.provider.Telephony.SMS_RECEIVED")
+        with self.assertRaisesRegex(ValueError, "SMS components"):
+            check(self.root)
 
     def test_backup_must_be_disabled(self):
         # #834 (DESIGN-C 3.5): call history + transcripts are app-private.

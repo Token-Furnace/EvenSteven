@@ -1,5 +1,5 @@
 """Review the merged release, including permissions introduced by libraries."""
-import sys
+import argparse
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -86,7 +86,58 @@ def check_backup(app):
             raise ValueError(f"Review backup configuration android:{attr}")
 
 
-def check(root):
+SMS_PERMISSIONS = [f"android.permission.{n}" for n in (
+    "READ_SMS", "RECEIVE_MMS", "RECEIVE_SMS", "RECEIVE_WAP_PUSH", "SEND_SMS")]
+SMS_SCHEMES = {"sms", "smsto", "mms", "mmsto"}
+# The four entry points Android and Play require of a default SMS app:
+# (tag, class, guard permission, action, schemes, MIME type).
+SMS_COMPONENTS = (
+    ("receiver", "SmsDeliveryEligibilityReceiver", "BROADCAST_SMS",
+     "android.provider.Telephony.SMS_DELIVER", set(), None),
+    ("receiver", "MmsDeliveryEligibilityReceiver", "BROADCAST_WAP_PUSH",
+     "android.provider.Telephony.WAP_PUSH_DELIVER", set(), "application/vnd.wap.mms-message"),
+    ("activity", "ComposeEligibilityActivity", None,
+     "android.intent.action.SENDTO", SMS_SCHEMES, None),
+    ("service", "RespondEligibilityService", "SEND_RESPOND_VIA_MESSAGE",
+     "android.intent.action.RESPOND_VIA_MESSAGE", SMS_SCHEMES, None),
+)
+SMS_ACTIONS = {row[3] for row in SMS_COMPONENTS} | {
+    "android.provider.Telephony.SMS_RECEIVED", "android.provider.Telephony.WAP_PUSH_RECEIVED"}
+
+
+def permissions_for(mode):
+    """Exact permission list: the Play bundle ("sms", docs/PLAY-BUNDLE.md) or any other release."""
+    if mode == "sms":
+        return sorted(set(PERMISSIONS) | set(SMS_PERMISSIONS))
+    return PERMISSIONS
+
+
+def check_sms_components(app, mode):
+    """SMS entry points: exactly the default-SMS-app set in the SMS bundle, none elsewhere."""
+    found = {(node.tag, node.get(ANDROID + "name"), action.get(ANDROID + "name"))
+             for node in app for action in node.findall("intent-filter/action")
+             if action.get(ANDROID + "name") in SMS_ACTIONS}
+    package = "org.evensteven.phone.sms.eligibility."
+    expected = {(tag, package + cls, action) for tag, cls, _, action, _, _ in SMS_COMPONENTS}
+    if found != (expected if mode == "sms" else set()):
+        raise ValueError(f"Review SMS components {sorted(found)}")
+    if mode != "sms":
+        return
+    for tag, cls, guard, action, schemes, mime in SMS_COMPONENTS:
+        nodes = [n for n in app.findall(tag) if n.get(ANDROID + "name") == package + cls]
+        if (len(nodes) != 1 or nodes[0].get(ANDROID + "exported") != "true"
+                or nodes[0].get(ANDROID + "enabled", "true") != "true"
+                or nodes[0].get(ANDROID + "permission") != (guard and "android.permission." + guard)):
+            raise ValueError(f"Review SMS component {cls}")
+        data = [d for f in nodes[0].findall("intent-filter")
+                if any(a.get(ANDROID + "name") == action for a in f.findall("action"))
+                for d in f.findall("data")]
+        if ({d.get(ANDROID + "scheme") for d in data} - {None} != schemes
+                or {d.get(ANDROID + "mimeType") for d in data} - {None} != ({mime} if mime else set())):
+            raise ValueError(f"Review SMS component {cls} data")
+
+
+def check(root, mode="standard"):
     if root.tag != "manifest" or root.get("package") != "org.evensteven.phone":
         raise ValueError("Unexpected package")
     if len(root.findall("uses-sdk")) != 1 or int(root.find("uses-sdk").get(ANDROID + "targetSdkVersion", "0")) < 36:
@@ -100,18 +151,25 @@ def check(root):
     check_default_dialer(root.find("application"))
     check_call_screening(root.find("application"))
     check_foreground_services(root.find("application"))
+    check_sms_components(root.find("application"), mode)
+    expected = permissions_for(mode)
     names = []
     for node in root:
         if node.tag.startswith("uses-permission"):
             if node.tag != "uses-permission" or set(node.attrib) != {ANDROID + "name"}:
                 raise ValueError(f"Review permission scope {node.tag} {node.attrib}")
             names.append(node.attrib[ANDROID + "name"])
-    if sorted(names) != PERMISSIONS:
-        raise ValueError(f"Review permission changes. Added {sorted(set(names) - set(PERMISSIONS))}, "
-                         f"removed {sorted(set(PERMISSIONS) - set(names))}. Check duplicates and order in baseline.")
+    if sorted(names) != expected:
+        raise ValueError(f"Review permission changes. Added {sorted(set(names) - set(expected))}, "
+                         f"removed {sorted(set(expected) - set(names))}. Check duplicates and order in baseline.")
 
 
 if __name__ == "__main__":
-    check(ET.parse(sys.argv[1]).getroot())
-    print(f"Verified release package, SDK floor, debug flags, call screening "
-          f"service and {len(PERMISSIONS)} permissions")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manifest")
+    parser.add_argument("--mode", choices=("standard", "sms"), default="standard",
+                        help="sms: the Play bundle with SMS (docs/PLAY-BUNDLE.md). standard: no SMS")
+    args = parser.parse_args()
+    check(ET.parse(args.manifest).getroot(), args.mode)
+    print(f"Verified {args.mode} release package, SDK floor, debug flags, call screening "
+          f"service, SMS entry points and {len(permissions_for(args.mode))} permissions")
