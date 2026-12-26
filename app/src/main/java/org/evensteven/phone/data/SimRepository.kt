@@ -42,7 +42,8 @@ class SimRepository(context: Context) {
                 val name = customNameForLoad(
                     line.descriptor.id,
                     candidates,
-                    line.descriptor.systemLabel
+                    line.descriptor.systemLabel,
+                    line.descriptor.slotIndex
                 )
                 line.copy(descriptor = line.descriptor.copy(customName = name))
             }
@@ -64,12 +65,23 @@ class SimRepository(context: Context) {
 
     fun setCustomName(id: CallLineId.Sim, customName: String) {
         val cleaned = customName.trim()
+        // Find the slot index for this SIM so we can track slot→name mapping
+        // for replacement inheritance.
+        val slotIndex = current.value.bindings
+            .firstOrNull { it.descriptor.id == id }
+            ?.descriptor?.slotIndex
+            ?: -1
         prefs.edit().apply {
             // An explicit rename/clear supersedes any pre-v2 name for this
             // class+id, so a stale legacy value cannot resurrect later.
             remove(legacyCustomNameKey(CallLineId.LegacySim(id.componentClassName, id.handleId)))
-            if (cleaned.isEmpty()) remove(customNameKey(id))
-            else putString(customNameKey(id), cleaned)
+            if (cleaned.isEmpty()) {
+                remove(customNameKey(id))
+                remove(slotNameKey(slotIndex))
+            } else {
+                putString(customNameKey(id), cleaned)
+                if (slotIndex >= 0) putString(slotNameKey(slotIndex), cleaned)
+            }
         }.apply()
         refreshSims()
     }
@@ -167,16 +179,26 @@ class SimRepository(context: Context) {
      * First-load seeding: when no custom name exists yet, the carrier name
      * from the subscription is stored as this SIM's name. A blank/unavailable
      * carrier name yields no stored name, so [SimLineDescriptor.effectiveLabel]
-     * falls back to the localized "SIM N" slot label. The seed happens once
-     * per SIM identity and is never auto-updated afterwards (no renaming on
-     * replacement, roaming, refresh, restart, or carrier becoming available).
-     * Clearing the custom name restores the "SIM N" numbered fallback.
+     * falls back to the localized "SIM N" slot label.
+     *
+     * Slot inheritance: when a SIM is replaced in the same slot (different
+     * handleId, same slotIndex), the new SIM inherits the previous SIM's
+     * user-set name. Carrier-name seeds are NOT inherited - only names the
+     * user explicitly set. This implements "no inheritance by replacement"
+     * for carrier seeding while keeping per-SIM user names across slot moves
+     * and replacement.
+     *
+     * The seed happens once per SIM identity and is never auto-updated
+     * afterwards (no renaming on replacement, roaming, refresh, restart, or
+     * carrier becoming available). Clearing the custom name restores the
+     * "SIM N" numbered fallback.
      */
     // Visible for testing (SIM-NAME26 seeding logic)
     fun customNameForLoad(
         id: CallLineId.Sim,
         candidates: List<CallLineId.Sim>,
-        carrierName: String
+        carrierName: String,
+        slotIndex: Int
     ): String {
         // 1. Existing custom name wins (user-set or previously seeded)
         val current = getCustomName(id)
@@ -185,7 +207,18 @@ class SimRepository(context: Context) {
         // 2. Already seeded on first load - never auto-rename afterwards
         if (isSeeded(id)) return ""
 
-        // 3. Legacy migration: unique pre-v2 name adopted and rewritten under v2 key
+        // 3. Slot inheritance: if same slot had previous SIM with user name,
+        //    inherit it instead of seeding with carrier name. This preserves
+        //    per-SIM user names through SIM replacement without inheriting
+        //    carrier-name seeds.
+        val inherited = getInheritedSlotName(slotIndex)
+        if (inherited.isNotBlank()) {
+            prefs.edit().putString(customNameKey(id), inherited).apply()
+            markSeeded(id)
+            return inherited
+        }
+
+        // 4. Legacy migration: unique pre-v2 name adopted and rewritten under v2 key
         val legacy = CallLineId.LegacySim(id.componentClassName, id.handleId)
         if (resolveLegacy(legacy, candidates) != id) {
             markSeeded(id)
@@ -201,7 +234,7 @@ class SimRepository(context: Context) {
             return legacyName
         }
 
-        // 4. First-time seed: carrier name preferred, blank -> no stored name
+        // 5. First-time seed: carrier name preferred, blank -> no stored name
         //    (effectiveLabel falls back to localized "SIM N")
         markSeeded(id)
         val seed = carrierName.trim()
@@ -211,6 +244,23 @@ class SimRepository(context: Context) {
         }
         return ""
     }
+
+    /** Retrieves the user-set name for a SIM slot, if one was previously stored. */
+    private fun getInheritedSlotName(slotIndex: Int): String {
+        return prefs.getString(slotNameKey(slotIndex), "").orEmpty()
+    }
+
+    /** Stores a user-set name for a SIM slot, so a replacement SIM in the same
+     *  slot can inherit it. Called when a user sets or clears a SIM name. */
+    private fun storeSlotName(slotIndex: Int, name: String) {
+        if (name.isNotBlank()) {
+            prefs.edit().putString(slotNameKey(slotIndex), name).apply()
+        } else {
+            prefs.edit().remove(slotNameKey(slotIndex)).apply()
+        }
+    }
+
+    private fun slotNameKey(slotIndex: Int) = "sim_slot_name_$slotIndex"
 
     /** True when this SIM identity has already been seed-checked on first load. */
     private fun isSeeded(id: CallLineId.Sim): Boolean =

@@ -15,10 +15,10 @@ import org.junit.runner.RunWith
  *   - First launch with carrier name -> carrier name used
  *   - First launch with blank carrier -> no stored name (effectiveLabel "SIM N")
  *   - Duplicate carriers (two SIMs both "Bell") -> both seeded independently
- *   - Existing custom name respected (not overwritten by carrier)
+ *   - Existing custom name respected (not overwritten)
  *   - Edit changes name
- *   - Clear to blank -> no stored name (effectiveLabel "SIM N" fallback)
- *   - Replacement (new handle ID) -> new SIM seeded independently, old SIM kept
+ *   - Clear to blank -> "SIM N" fallback
+ *   - Replacement (new handle ID in same slot) -> inherits old SIM's user name
  *   - Refresh/restart -> names stable (no auto-rename)
  *
  * Runs on device/emulator only (needs Android Context for SharedPreferences).
@@ -50,10 +50,12 @@ class SimRepositoryNameSeedTest {
     fun firstLaunchStoresCarrierName() {
         clearPrefs()
         val repo = SimRepository(context)
+        // First SIM in slot 0 gets carrier name seeded
         val name1 = repo.customNameForLoad(
             id = makeSimId(handleId = "sim-1"),
             candidates = listOf(makeSimId(handleId = "sim-1")),
-            carrierName = "Bell"
+            carrierName = "Bell",
+            slotIndex = 0
         )
         assertEquals("Bell", name1)
         assertEquals("Bell", repo.getCustomName(makeSimId(handleId = "sim-1")))
@@ -66,9 +68,11 @@ class SimRepositoryNameSeedTest {
         val name1 = repo.customNameForLoad(
             id = makeSimId(handleId = "sim-1"),
             candidates = listOf(makeSimId(handleId = "sim-1")),
-            carrierName = ""
+            carrierName = "",
+            slotIndex = 0
         )
         assertEquals("", name1)
+        // Nothing stored - effectiveLabel falls back to "SIM N"
         assertEquals("", repo.getCustomName(makeSimId(handleId = "sim-1")))
     }
 
@@ -78,8 +82,9 @@ class SimRepositoryNameSeedTest {
         val repo = SimRepository(context)
         val sim1 = makeSimId(handleId = "sim-1")
         val sim2 = makeSimId(handleId = "sim-2")
-        assertEquals("Bell", repo.customNameForLoad(sim1, listOf(sim1, sim2), "Bell"))
-        assertEquals("Bell", repo.customNameForLoad(sim2, listOf(sim1, sim2), "Bell"))
+        // Two SIMs in different slots, both report carrier "Bell"
+        assertEquals("Bell", repo.customNameForLoad(sim1, listOf(sim1, sim2), "Bell", slotIndex = 0))
+        assertEquals("Bell", repo.customNameForLoad(sim2, listOf(sim1, sim2), "Bell", slotIndex = 1))
         assertEquals("Bell", repo.getCustomName(sim1))
         assertEquals("Bell", repo.getCustomName(sim2))
     }
@@ -89,8 +94,10 @@ class SimRepositoryNameSeedTest {
         clearPrefs()
         val repo = SimRepository(context)
         val sim1 = makeSimId(handleId = "sim-1")
+        // Pre-existing custom name "Personal"
         repo.setCustomName(sim1, "Personal")
-        assertEquals("Personal", repo.customNameForLoad(sim1, listOf(sim1), "Bell"))
+        // Carrier is "Bell" but custom name wins
+        assertEquals("Personal", repo.customNameForLoad(sim1, listOf(sim1), "Bell", slotIndex = 0))
         assertEquals("Personal", repo.getCustomName(sim1))
     }
 
@@ -99,10 +106,13 @@ class SimRepositoryNameSeedTest {
         clearPrefs()
         val repo = SimRepository(context)
         val sim1 = makeSimId(handleId = "sim-1")
-        assertEquals("Bell", repo.customNameForLoad(sim1, listOf(sim1), "Bell"))
+        // Seed with "Bell"
+        assertEquals("Bell", repo.customNameForLoad(sim1, listOf(sim1), "Bell", slotIndex = 0))
+        // User edits to "Work"
         repo.setCustomName(sim1, "Work")
         assertEquals("Work", repo.getCustomName(sim1))
-        assertEquals("Work", repo.customNameForLoad(sim1, listOf(sim1), "Bell"))
+        // Reload respects edit (not carrier)
+        assertEquals("Work", repo.customNameForLoad(sim1, listOf(sim1), "Bell", slotIndex = 0))
     }
 
     @Test
@@ -110,10 +120,13 @@ class SimRepositoryNameSeedTest {
         clearPrefs()
         val repo = SimRepository(context)
         val sim1 = makeSimId(handleId = "sim-1")
-        assertEquals("Bell", repo.customNameForLoad(sim1, listOf(sim1), "Bell"))
+        // Seed with "Bell"
+        assertEquals("Bell", repo.customNameForLoad(sim1, listOf(sim1), "Bell", slotIndex = 0))
+        // User clears to blank
         repo.setCustomName(sim1, "")
         assertEquals("", repo.getCustomName(sim1))
-        assertEquals("", repo.customNameForLoad(sim1, listOf(sim1), "Bell"))
+        // Reload: seeded, no custom name -> "" (effectiveLabel shows "SIM N")
+        assertEquals("", repo.customNameForLoad(sim1, listOf(sim1), "Bell", slotIndex = 0))
     }
 
     @Test
@@ -121,22 +134,28 @@ class SimRepositoryNameSeedTest {
         clearPrefs()
         val repo = SimRepository(context)
         val sim1 = makeSimId(handleId = "sim-1")
-        val sim2 = makeSimId(handleId = "sim-2")
-        assertEquals("Bell", repo.customNameForLoad(sim1, listOf(sim1), "Bell"))
-        assertEquals("Rogers", repo.customNameForLoad(sim2, listOf(sim1, sim2), "Rogers"))
+        val sim2 = makeSimId(handleId = "sim-2") // different slot, different handleId
+        // Old SIM sim-1 seeded with "Bell" in slot 0
+        assertEquals("Bell", repo.customNameForLoad(sim1, listOf(sim1), "Bell", slotIndex = 0))
+        // sim-2 is a new SIM in a different slot, seeded with "Rogers"
+        assertEquals("Rogers", repo.customNameForLoad(sim2, listOf(sim1, sim2), "Rogers", slotIndex = 1))
+        // sim-1's name is unchanged
         assertEquals("Bell", repo.getCustomName(sim1))
-        assertEquals("Rogers", repo.getCustomName(sim2))
     }
 
     @Test
-    fun replacementOldHandleGoneNewHandlePersistsOwnLabel() {
+    fun replacementOldHandleGoneNewHandleInheritsName() {
         clearPrefs()
         val repo = SimRepository(context)
         val oldSim = makeSimId(handleId = "old-sim")
-        val newSim = makeSimId(handleId = "new-sim")
+        val newSim = makeSimId(handleId = "new-sim") // same slot 0, different handleId (replacement)
+        // Old SIM user-labeled "Personal" before any seeding
         repo.setCustomName(oldSim, "Personal")
-        assertEquals("Personal", repo.customNameForLoad(oldSim, listOf(oldSim), "Bell"))
-        assertEquals("Telus", repo.customNameForLoad(newSim, listOf(newSim), "Telus"))
+        // customNameForLoad respects existing custom name "Personal" over carrier "Bell"
+        assertEquals("Personal", repo.customNameForLoad(oldSim, listOf(oldSim), "Bell", slotIndex = 0))
+        // New SIM in same slot inherits "Personal" from old SIM (not carrier "Telus")
+        assertEquals("Personal", repo.customNameForLoad(newSim, listOf(newSim), "Telus", slotIndex = 0))
+        // Old SIM's stored label persists (not overwritten by replacement)
         assertEquals("Personal", repo.getCustomName(oldSim))
     }
 
@@ -145,8 +164,11 @@ class SimRepositoryNameSeedTest {
         clearPrefs()
         val repo = SimRepository(context)
         val sim1 = makeSimId(handleId = "sim-1")
-        assertEquals("Bell", repo.customNameForLoad(sim1, listOf(sim1), "Bell"))
-        assertEquals("Bell", repo.customNameForLoad(sim1, listOf(sim1), "Telus"))
+        // First load seeds "Bell"
+        assertEquals("Bell", repo.customNameForLoad(sim1, listOf(sim1), "Bell", slotIndex = 0))
+        // Second load (refresh/restart) respects stored name, no auto-rename
+        assertEquals("Bell", repo.customNameForLoad(sim1, listOf(sim1), "Telus", slotIndex = 0))
+        // Even if carrier changed to "Telus", custom name "Bell" is kept
         assertEquals("Bell", repo.getCustomName(sim1))
     }
 }
