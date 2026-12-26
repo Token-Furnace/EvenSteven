@@ -1415,6 +1415,21 @@ object SipCallTransitions {
     /** Freshness window for [transportCountsAlive]: 120 s. */
     const val REGISTRATION_FRESH_MS: Long = 120_000L
 
+    /**
+     * #1295: an engine/PBX-first end that arrives while the watchdog badge
+     * is showing (MEDIA_INTERRUPTED on the watched call) with NO pending
+     * local end (a user hang-up always records one) keeps the media-lost
+     * reason instead of classifying as a plain outgoing end. Established
+     * and recovery states do not qualify; neither do secondary legs (the
+     * watchdog only ever watches the primary).
+     */
+    fun endedWhileInterrupted(
+        hasPendingLocalEnd: Boolean,
+        shownLabel: String?,
+        connectionLostLabel: String,
+    ): Boolean =
+        !hasPendingLocalEnd && shownLabel == connectionLostLabel
+
     fun mediaInterrupted(current: UnifiedCallInfo?, callKey: String, label: String): UnifiedCallInfo? {
         if (current == null || current.callId != callKey) return null
         if (current.phase != CallPhase.ACTIVE) return null
@@ -1611,6 +1626,9 @@ internal class MediaInterruptedBadgeSlot {
 
     /** True while [id]'s interrupted badge is believed on screen. */
     fun isShownFor(id: String): Boolean = callId == id && badgeShown != null
+
+    /** The exact badge text currently shown for [id], or null. */
+    fun shownLabel(id: String): String? = if (callId == id) badgeShown else null
 
     /**
      * Record [label] as shown on call [id] (whose current badge is
