@@ -813,6 +813,7 @@ class UnifiedCallCoordinator(
                 lastHoldingSipId = holdingSip?.callId
                 val previousId = lastCellularPrimaryId
                 lastCellularPrimaryId = cell?.callId
+                val previousPhase = lastCellularPhase
                 // #844: the user parked the SIM call too, so nobody is being listened to.
                 if (RingPolicy.userParkedSimCall(
                         previousId, lastCellularPhase, cell?.callId, cell?.phase, otherSimCall = snap.secondary != null
@@ -852,7 +853,7 @@ class UnifiedCallCoordinator(
                 val parked = parkedTelecomHold
                 val parkedSimGone = parked != null &&
                     previousId != null &&
-                    (lastCellularPhase == CallPhase.INCOMING || lastCellularPhase == CallPhase.RINGING) &&
+                    (previousPhase == CallPhase.INCOMING || previousPhase == CallPhase.RINGING) &&
                     (cell == null || cell.callId != previousId ||
                         (cell.phase != CallPhase.INCOMING && cell.phase != CallPhase.RINGING && cell.phase != CallPhase.ACTIVE)) &&
                     (parked.ringingSimCallId == null || parked.ringingSimCallId == previousId)
