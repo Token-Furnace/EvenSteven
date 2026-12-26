@@ -549,6 +549,7 @@ internal fun PixelInCallScreen(
                 },
                 onToggleVideo = onToggleVideo,
                 onSwitchCamera = onSwitchCamera,
+                eventsSink = eventsSink,
                 onToggleHold = onToggleHold,
                 onToggleKeypad = onToggleKeypad,
                 onMerge = onMerge,
