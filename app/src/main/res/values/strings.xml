@@ -456,6 +456,9 @@
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
     <string name="mic_missing_notice_allow">Allow microphone</string>
+    <!-- #1221 reopen Option B (grant could not reopen capture): PROPOSED wording, awaiting Shri's final text decision -->
+    <string name="mic_allowed_dead_title">Microphone off</string>
+    <string name="mic_allowed_dead_body">The microphone could not be re-opened for this call.</string>
     <string name="zrtp_sas_banner">ZRTP code: %1$s</string>
     <string name="zrtp_verify_action">Verify</string>
     <string name="zrtp_dialog_title">Verify ZRTP encryption</string>

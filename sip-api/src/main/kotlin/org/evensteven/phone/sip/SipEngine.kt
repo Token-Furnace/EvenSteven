@@ -285,6 +285,17 @@ interface SipEngine {
     fun reconcileEnd(key: String): Boolean = false
     fun getCallStats(key: String): SipCallStatsSnapshot?
     fun setMute(muted: Boolean)
+    /**
+     * #1221 reopen: re-initialize the microphone capture on the RUNNING call
+     * [key] after RECORD_AUDIO was granted mid-call (answered mic-less).
+     * Engine-neutral contract: [Invoked] = the engine accepted and performed
+     * the reopen request; [Refused] = nothing was reopened (unsupported engine,
+     * unknown/ended call, SDK error) and the host must keep the honest
+     * persisted notice state instead of clearing on grant. Engines without a
+     * capture-reopen seam keep the default refusal; per-engine decision
+     * (linphone re-applies, baresip refuses) is documented in FIX-1221reopen.
+     */
+    fun reopenMicCapture(key: String): MicReopenResult = MicReopenResult.Refused(MicReopenRefusal.UNSUPPORTED)
     /** Returns true only when the native hold command was accepted for the live call. */
     fun setHold(key: String, hold: Boolean): Boolean
 

@@ -98,6 +98,8 @@
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
     <string name="mic_missing_notice_allow">Allow microphone</string>
+    <string name="mic_allowed_dead_title">Microphone off</string>
+    <string name="mic_allowed_dead_body">The microphone could not be re-opened for this call.</string>
     <string name="sip_call_rejected">Выклік адхілены: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Выклік ад %1$s адхілены: гэтая лінія патрабуе шыфравання, а абанент яго не прапанаваў.</string>
     <string name="route_err_cellular_failed">Не ўдалося здзейсніць выклік праз SIM у Android Telecom.</string>

@@ -147,6 +147,8 @@ import org.evensteven.phone.sip.EngineChoiceParser
 import org.evensteven.phone.sip.EngineSelection
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.MediaHealthMonitor
+import org.evensteven.phone.sip.MicReopenRefusal
+import org.evensteven.phone.sip.MicReopenResult
 import org.evensteven.phone.sip.VideoHealthMonitor
 import org.evensteven.phone.sip.MediaHealthState
 import org.evensteven.phone.sip.Selection
@@ -168,6 +170,7 @@ import org.evensteven.phone.telecom.SipTelecomHelper
 import org.evensteven.phone.telecom.VoipConnection
 import org.evensteven.phone.ui.CallPlacementResult
 import org.evensteven.phone.ui.incall.InCallActivity
+import org.evensteven.phone.ui.incall.MicReopenFlow
 import org.evensteven.phone.ui.incall.bluetoothRoutePermitted
 import org.evensteven.phone.ui.incall.recordingTileEnabled
 import org.evensteven.events.EvenStevenEventDispatcher
@@ -315,6 +318,37 @@ class UnifiedCallCoordinator(
         glyphManager = glyphManager,
         onCallLogDirty = { callLogRepository.refreshAll() },
         onCellularAnsweredWhileSipActive = { pauseActiveSipCallIfAny() },
+        // #1230: ring-time mute-arm seeding (snapshot + muted-since-ring
+        // latch) for every incoming SIM call, quiet or silent screening
+        // included, invoked from CellularCallManager.onCallAdded before the
+        // already-answered-at-add funnel can fire. This replaces the old
+        // ring-time snapshot that rode onCellularIncomingWhileSipActive
+        // (renamed on main to the answer-time callback above, whose pause
+        // stays answer-time only): the seed carries no pause.
+        onSimRingMuteSeed = {
+            // #1230 D2: seed BOTH live SIP slots, each by its own mute state —
+            // a muted leg demoted to secondary by promotion must not be missed
+            // (promotion copies isMuted onto the promoted front, mirroring the
+            // engine-global mic truth #1064/#1238, so both slots are judged).
+            // #1230 D4: also seed legs unmuted only moments ago (artefact
+            // unmute already applied before a late-bind already-answered add):
+            // the single-site unmute stamp is fresh (< WINDOW), so the funnel
+            // exclusion (stamp older than window) does not protect it and the
+            // re-assert still fires; a genuine unmute that old is inside the
+            // racing window and dropped fail-safe per #1207.
+            val now = SystemClock.elapsedRealtime()
+            val mutedIds = listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value)
+                .filter { leg ->
+                    leg.isMuted ||
+                        sipLastUnmuteApplyAtMs[leg.callId]?.let { now - it < AnswerFlipCooldown.WINDOW_MS } == true
+                }.map { it.callId }.toSet()
+            simRingMutedSipCallIds = mutedIds
+            seedMutedSinceRingLatch(mutedIds)
+        },
+        // #1230 gap A hygiene: a SIM call that stopped ringing without an
+        // answer never reaches the funnel, so its ring-time arms are cleared
+        // here instead of going stale until the next ring.
+        onSimRingEnded = { clearSimRingMuteArms() },
         sipRings = { _sipActiveCall.value?.ringsAloud == true },
         screeningOf = { createdMs, line ->
             val app = EvenStevenApp.instance
@@ -335,7 +369,8 @@ class UnifiedCallCoordinator(
             // so the read-side FAILED join annotates the outgoing system row
             // (Recents FAILED row reason + code). Annotation only.
             callLogRepository.noteCallFailure(chain)
-        }
+        },
+        onSimCallAnswered = { onSimCallAnsweredTransition() }
     )
 
     // #834: per-call captions pipelines (per-leg queue + drain threads +
@@ -387,6 +422,20 @@ class UnifiedCallCoordinator(
 
     private var engine: SipEngine? = null
     private var engineInitError: String? = null
+    // #1221 reopen: per-call outcome of the mid-call-grant capture reopen, so a
+    // repeat grant handling for the same call returns the cached result instead
+    // of invoking the engine twice (cleared by micReopenReset on permission loss).
+    private val micReopenedByCall = mutableMapOf<String, MicReopenResult>()
+    // #1249mic suggestion 2: the reopen lever running (Invoked) alone never
+    // clears the notice any more — the notice clears only after microphone sound
+    // was counted host-side within the watch window (PROVEN). While the watch is
+    // unresolved the notice stays; a lever that ran without counted sound after
+    // one retry resolves DEAD (Option-B honest persisted card).
+    private val micReopenWatchJobs = mutableMapOf<String, Job>()
+    private val micReopenRetried = mutableSetOf<String>()
+    private val micReopenResolved = mutableSetOf<String>()
+    private val _micReopenFlow = MutableStateFlow(MicReopenFlow.PROVEN)
+    val micReopenFlow: StateFlow<MicReopenFlow> = _micReopenFlow.asStateFlow()
 
     /** Raw category of the last engine failure, shown under a text's error (#864). */
     private var engineInitReason: String = "SIP_ENGINE_UNAVAILABLE"
@@ -828,7 +877,15 @@ class UnifiedCallCoordinator(
             var lastHoldingSipId: String? = null
             var lastCellularPrimaryId: String? = null
             var lastCellularPhase: CallPhase? = null
+            // #1230 D1: a Telecom re-push deferred while a SIM call was
+            // answered/active flushes the moment no tracked SIM call is
+            // answered/active anymore (reads tracked calls directly, so a
+            // quiet answered call's end is seen too).
+            var lastSimAnsweredActive = cellularCallManager.simCallAnsweredOrActive()
             cellularCallManager.snapshot.collect { snap ->
+                val simAnsweredActive = cellularCallManager.simCallAnsweredOrActive()
+                if (lastSimAnsweredActive && !simAnsweredActive) flushDeferredTelecomRepush()
+                lastSimAnsweredActive = simAnsweredActive
                 val cell = snap.primary
                 val holdingSip = cellularCallHoldingSip(cell)
                 val previousHoldingId = lastHoldingSipId
@@ -1569,6 +1626,135 @@ class UnifiedCallCoordinator(
             CallTransportType.SIP -> {
                 val id = callId ?: _sipActiveCall.value?.callId ?: _sipSecondaryLeg.value?.callId ?: return
                 answerSipCall(id, withVideo = withVideo)
+            }
+        }
+    }
+
+    /**
+     * #1230 platform funnel: a SIM call transitioned ringing -> answered,
+     * whoever answered it — call key, headset/car button, watch, another app
+     * through Telecom, auto-answer. Telecom's answer-time mute(false) policy
+     * flip runs for every answerer, not only the app's own Answer button
+     * (AOSP Telecomm CallAudioManager.onIncomingCallAnswered: "Turn off mute
+     * when a new incoming call is answered iff it's not a handover." ->
+     * mute(false /* shouldMute */); the #1207 guard description: the flip
+     * fires "inside the answer dispatch (ActionAnswerCall fires
+     * onIncomingCallAnswered -> CallAudioManager.mute(false) before
+     * Connection.onAnswer)"). An answer from outside never passes the app's
+     * Answer funnel ([answerCurrentOrById] CELLULAR branch), so the guard must
+     * arm here too, on the platform call-state transition every answerer
+     * produces, mirroring the app-funnel entry order exactly (rc-actions
+     * option B, verdict 00:24Z): clear the genuine-unmute origin stamp
+     * (capturing its raced flip blessing first), stamp the artefact event,
+     * arm the #1207 cooldown when not already open, then guardedly re-assert
+     * the user's mute on the muted SIP primary (InCallService.setMuted docs:
+     * "Sets the microphone mute state. When this request is honored, there will
+     * be change to the `getCallAudioState()`"; state = "true if the
+     * microphone should be muted; false otherwise"). While a SIM call is
+     * answered/active the push would mute the answered SIM leg service-wide
+     * (#1230 D1, the same channel rc-actions rejected as option C), so the pure
+     * seam ([SipCallTransitions.decideMuteReassert]) decides per armed leg:
+     * local re-assert through applySipMute(true) for the primary leg (info
+     * publish + engine.setMute, Telecom's re-push deferred until the SIM call
+     * ends), never a push while the gate is closed; the push itself returns
+     * only when no SIM call is answered/active. Arms consumed by the guarded
+     * re-assert: the call muted right now, the raced flip blessing, the
+     * muted-at-SIM-ring snapshot ([simRingMutedSipCallIds]) and the
+     * muted-since-ring latch ([mutedSinceRingSipCallIds]); a genuine unmute
+     * that landed well before the answer ([sipLastUnmuteApplyAtMs], outside
+     * the answer window) wins over every arm.
+     */
+    fun onSimCallAnsweredTransition() {
+        // #1230 path 2 (two-leg promotion): evaluate arms per live SIP leg, not
+        // only the current front slot. Promotion (maybePromoteSecondary) can
+        // move the ring-time-muted leg to the secondary slot between the
+        // snapshot and the answer; a front-only read then misses its arm, and
+        // the stamp-blessed delivery to the promoted front consumes the flip
+        // blessing with no re-assert. Snapshot/latch/stamp all key by callId,
+        // so each live leg is judged on its own arms below.
+        val legs = listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value)
+            .filter { it.phase != CallPhase.ENDED && it.phase != CallPhase.DISCONNECTING &&
+                it.phase != CallPhase.IDLE }
+            .distinctBy { it.callId }
+        if (legs.isEmpty()) {
+            // No live SIP call: an ended/idle primary clears the arms (this
+            // answer can never re-assert it); no SIP call at all keeps them
+            // until the SIM ring ends without an answer clears them.
+            if (_sipActiveCall.value != null) clearSimRingMuteArms()
+            return
+        }
+        // The platform flip's service-wide true->false echo may have raced ahead
+        // of this transition callback and blessed the genuine-unmute origin
+        // stamp: capture it before the clear so the guarded re-assert below
+        // still fires (#1178-cand2 per-leg scoping: only a stamp naming this
+        // very leg inside the window is the answer flip's blessing).
+        val origin = telecomUnmuteOrigin
+        val now = SystemClock.elapsedRealtime()
+        // #1230 rc-actions option B (verdict 00:24Z): mirror the app-funnel
+        // answer-entry guard order exactly — clear the genuine-unmute origin
+        // stamp, stamp the artefact event, arm the #1207 cooldown when not
+        // already open. Consumers unchanged.
+        telecomUnmuteOrigin = null
+        markTelecomMuteArtefactEvent()
+        if (!AnswerFlipCooldown.open(now)) AnswerFlipCooldown.arm()
+        val snapshot = simRingMutedSipCallIds
+        val latch = mutedSinceRingSipCallIds
+        simRingMutedSipCallIds = emptySet()
+        mutedSinceRingSipCallIds = emptySet()
+        val primaryCallId = _sipActiveCall.value?.callId
+        var localReassertDone = false
+        for (leg in legs) {
+            if (sipConnections[leg.callId] == null) continue
+            val flipBlessed = origin != null &&
+                origin.callId == leg.callId &&
+                now - origin.atMs < AnswerFlipCooldown.WINDOW_MS
+            // A genuine user unmute that landed well before this answer (outside
+            // the answer window) must win for that leg: do not re-mute a call
+            // the user unmuted on purpose. Inside the window a racing unmute
+            // is dropped fail-safe (#1207 semantics; the user re-toggles).
+            val userUnmutedLongBefore =
+                !leg.isMuted && !flipBlessed &&
+                    sipLastUnmuteApplyAtMs[leg.callId]?.let { now - it > AnswerFlipCooldown.WINDOW_MS } == true
+            // Guarded re-assert arms, scoped to this leg's own arms keyed by
+            // callId (snapshot/latch/stamp) or its live mute state.
+            val armed = leg.isMuted || flipBlessed || leg.callId in snapshot || leg.callId in latch
+            if (!armed || userUnmutedLongBefore) continue
+            // #1230 D1: while a SIM call is answered/active the re-assert push
+            // is service-wide through the bound InCallService and would mute
+            // the answered SIM leg; the pure seam decides local apply vs
+            // deferred Telecom re-push vs the push itself (gate open only when
+            // no SIM call is answered/active).
+            val action = SipCallTransitions.decideMuteReassert(
+                legIsPrimary = leg.callId == primaryCallId,
+                armed = true,
+                userUnmutedLongBefore = false,
+                simCallActive = cellularCallManager.simCallAnsweredOrActive()
+            )
+            when (action) {
+                SipCallTransitions.MuteReassertAction.TELECOM_PUSH ->
+                    sipConnections[leg.callId]?.setMuted(true)
+                SipCallTransitions.MuteReassertAction.LOCAL_APPLY -> {
+                    // Local re-assert: applySipMute(true) publishes the muted
+                    // front leg and re-drives engine.setMute (engine-global mic
+                    // truth covers every live leg); it must not fake Telecom's
+                    // ack (telecomAckedMuted unchanged on this path). Telecom's
+                    // own re-push is deferred until the SIM call ends.
+                    if (!localReassertDone) {
+                        applySipMute(true)
+                        localReassertDone = true
+                    }
+                    deferTelecomRepush()
+                }
+                SipCallTransitions.MuteReassertAction.NONE -> {
+                    // Secondary-armed leg while the gate is closed: no per-leg
+                    // push may fire here (it would mute front+SIM service-wide,
+                    // #1230 D2), the leg rides the primary's engine-global local
+                    // apply when one fires, and its slot copy follows front
+                    // toggles via applySipMute's sync (#1230 D2). Telecom's
+                    // re-push for this armed leg is deferred with the primary's
+                    // until the SIM call ends.
+                    deferTelecomRepush()
+                }
             }
         }
     }
@@ -3860,8 +4046,87 @@ class UnifiedCallCoordinator(
      */
     private var lastTelecomMuteArtefactAtMs: Long? = null
 
+    /**
+     * #1230: call ids of the muted SIP primary when the SIM call rang in.
+     * The answer flip's service-wide true->false echo blesses the
+     * genuine-unmute marker, but the SIP connection's Telecom false
+     * delivery consumes that blessing (and applies the unmute) before the
+     * platform ringing->answered transition callback reaches the funnel,
+     * so the marker alone cannot arm the re-assert. The ring-time snapshot
+     * remembers whose mute the user still owns when the SIM call is
+     * answered outside the app funnel. Seeded at ring time (the pause
+     * callback and the quiet-independent [onSimRingMuteSeed]) and consumed
+     * by the funnel exactly like the muted-since-ring latch.
+     */
+    private var simRingMutedSipCallIds: Set<String> = emptySet()
+
+    /**
+     * #1230 gap A: call ids muted since the SIM call rang in — the ring-time
+     * snapshot ([simRingMutedSipCallIds]) plus every mute=true applied to the
+     * SIP primary while the SIM call still rings or is unanswered. The answer
+     * flip's artefact false can consume the blessing and apply the unmute
+     * before the platform transition callback reaches the funnel, leaving
+     * isMuted=false, flipBlessed=false and an empty ring snapshot; the latch
+     * still remembers whose mute the user owned during the ring. Seeded at
+     * ring snapshot time with the snapshot ids and on every mute=true apply
+     * while [cellularCallManager.simCallRingingOrUnanswered]; consumed by the
+     * funnel exactly like the snapshot.
+     */
+    private var mutedSinceRingSipCallIds: Set<String> = emptySet()
+
+    /** #1230: elapsedRealtime of the last applied genuine unmute off a muted SIP call, per call id. */
+    private val sipLastUnmuteApplyAtMs = HashMap<String, Long>()
+
     private fun markTelecomMuteArtefactEvent() {
         lastTelecomMuteArtefactAtMs = SystemClock.elapsedRealtime()
+    }
+
+    /** #1230 gap A: widen the muted-since-ring latch with [ids] (set union). */
+    private fun seedMutedSinceRingLatch(ids: Set<String>) {
+        mutedSinceRingSipCallIds = mutedSinceRingSipCallIds + ids
+    }
+
+    /** #1230: drop every ring-time mute arm (snapshot + muted-since-ring latch). */
+    private fun clearSimRingMuteArms() {
+        simRingMutedSipCallIds = emptySet()
+        mutedSinceRingSipCallIds = emptySet()
+    }
+
+    /**
+     * #1230 D2: engine-global mic truth sync — every live SIP slot's mute copy
+     * follows [isMuted] (the applied front state). The engines mute the
+     * microphone for all calls (#1064/#1238), so no slot may keep a stale copy
+     * beside a toggled front; promotion already mirrors it. Idempotent.
+     */
+    private fun syncSipSlotMuteCopies(isMuted: Boolean) {
+        val secondary = _sipSecondaryLeg.value ?: return
+        if (secondary.isMuted == isMuted) return
+        _sipSecondaryLeg.value = secondary.copy(isMuted = isMuted)
+    }
+
+    /**
+     * #1230 D1: a Telecom mute re-push was deferred while a SIM call was
+     * answered/active (service-wide push would mute the SIM leg). Flushed when
+     * the SIM call ends and the gate reopens; the suppressed re-push seam
+     * itself resumes on the next Telecom delivery either way.
+     */
+    private var deferredTelecomRepush: Boolean = false
+
+    private fun deferTelecomRepush() {
+        deferredTelecomRepush = true
+    }
+
+    private fun flushDeferredTelecomRepush() {
+        if (!deferredTelecomRepush) return
+        deferredTelecomRepush = false
+        val info = _sipActiveCall.value ?: return
+        if (!info.isMuted) return
+        val connection = sipConnections[info.callId] ?: return
+        // #1230 D1 ack bookkeeping: the re-push re-establishes Telecom's
+        // mute=true exactly like the toggle's reverse sync (push result AND the
+        // live ack oracle), never a blind ack.
+        val pushAccepted = connection.setMuted(true) == true
+        connection.telecomAckedMuted = pushAccepted && telecomOracleMuted()
     }
 
     fun onInCallServiceUnmuteEcho() {
@@ -3934,7 +4199,26 @@ class UnifiedCallCoordinator(
      * Telecom is already the source of that state.
      */
     private fun applySipMute(muted: Boolean) {
+        applySipMute(muted, reapplyEngineEvenWhenEqual = false)
+    }
+
+    private fun applySipMute(muted: Boolean, reapplyEngineEvenWhenEqual: Boolean) {
         val info = _sipActiveCall.value ?: return
+        // #1249 interop reopen re-apply: equal by nature (the call's mute state
+        // did not change), so applySipMute's equal no-op must not skip the reopen's
+        // engine re-drive — the capture re-init may reset the engine's mute
+        // bookkeeping, and a muted user would be heard again. The discipline that
+        // must survive a reopen re-apply still fires idempotently here (latch arm
+        // while a SIM call rings, D2 slot-copy sync); a transition arms/stamps/
+        // syncs in the body below.
+        if (reapplyEngineEvenWhenEqual && info.isMuted == muted) {
+            if (muted && cellularCallManager.simCallRingingOrUnanswered()) {
+                mutedSinceRingSipCallIds = mutedSinceRingSipCallIds + info.callId
+            }
+            syncSipSlotMuteCopies(muted)
+            engine?.setMute(muted)
+            return
+        }
         val updated = SipCallTransitions.setMute(info, muted) ?: return
         _sipActiveCall.value = updated
         // #1178 genuine unmute applied off a muted call: our Telecom mute=true
@@ -3955,6 +4239,195 @@ class UnifiedCallCoordinator(
             engine?.setMute(updated.isMuted)
             pipeline?.setNearMuted(false)
         }
+        // #1230 gap A: a mute=true applied to the SIP primary while a SIM call
+        // still rings or is unanswered arms the muted-since-ring latch even when
+        // the mute landed after the ring snapshot. Both seeding origins funnel
+        // through here — the app toggle's true-apply (toggleSipMute ->
+        // applySipMute(true)) and a Telecom-originated true-apply
+        // (onSipTelecomMuteUpdated muted=true -> applySipMute(true)); equal
+        // echoes return at the transition guard above, so only a real
+        // muted->true transition arms.
+        if (muted && cellularCallManager.simCallRingingOrUnanswered()) {
+            mutedSinceRingSipCallIds = mutedSinceRingSipCallIds + updated.callId
+        }
+        // #1230 gap C: every genuine unmute applied off a muted SIP call is
+        // stamped at this single apply site whatever its origin — app toggle
+        // unmute (toggleSipMute -> applySipMute(false)), Telecom-originated
+        // unmute and the artefact-window unmute (onSipTelecomMuteUpdated ->
+        // applySipMute(muted)) — replacing the former Telecom-only record at
+        // the handler's apply site. The funnel's userUnmutedLongBefore
+        // exclusion then protects a genuine app unmute that landed well
+        // before the SIM answer (outside the answer window a racing unmute is
+        // dropped fail-safe and the user re-toggles). The transition guard
+        // above means muted=false only reaches here off a muted call.
+        if (!muted && info.isMuted) sipLastUnmuteApplyAtMs[updated.callId] = SystemClock.elapsedRealtime()
+        // #1230 D2 sync: engine-global mic truth (#1064/#1238 — the engines
+        // mute the microphone for all calls), so every live slot's copy follows
+        // the applied front state; promotion already mirrors it
+        // (maybePromoteSecondary copies primary.isMuted onto the promoted front).
+        // A stale secondary copy armed the funnel's per-leg isMuted arm and
+        // wrongly re-asserted after a front unmute; syncing removes the stale
+        // arm at its source. The local re-assert path must not fake Telecom's
+        // ack: telecomAckedMuted is untouched here.
+        syncSipSlotMuteCopies(updated.isMuted)
+        // #1230 D2 stamp sync: the genuine unmute just applied is
+        // engine-global — it unmuted every live leg's microphone, the
+        // secondary's included — so the funnel's per-leg exclusion
+        // (userUnmutedLongBefore reads the leg's own sipLastUnmuteApplyAtMs
+        // entry) must see it for the secondary leg too, or a snapshot-armed
+        // secondary would re-assert a mute the user already lifted.
+        if (!muted && info.isMuted) {
+            val unmuteNow = SystemClock.elapsedRealtime()
+            _sipSecondaryLeg.value
+                ?.takeIf { it.callId != updated.callId }
+                ?.callId
+                ?.let { sipLastUnmuteApplyAtMs[it] = unmuteNow }
+        }
+    }
+
+    /**
+     * #1221 reopen: RECORD_AUDIO was granted mid-call while [callId] is live —
+     * re-initialize the engine's capture on the RUNNING call so the far side
+     * hears us again in THIS call (Option A), not only on the next one. The
+     * engine result is observable host-side at this seam: [Invoked] = the
+     * reopen lever ran, [Refused] = nothing reopened (notice must keep the
+     * honest persisted state, Option B wording). #1249mic: [Invoked] alone
+     * NEVER clears the notice any more — the seam arms the host-side
+     * sound-count watch, and the notice clears only after microphone sound was
+     * counted (Invoked + stream-proven). Lever ran without counted sound
+     * retries the reopen once, then keeps the honest Option-B card.
+     *
+     * Exactly-once per grant: a repeat call for the same call before the flag
+     * is reset returns the cached result without invoking the engine again
+     * (the Allow onResult and the onResume return can both fire for one grant).
+     * [micReopenReset] clears the flag when the permission is observed lost
+     * again, so a revoke->grant cycle re-opens once more.
+     *
+     * Mute survives the reopen: after an invoked reopen the user's current mute
+     * state is re-applied to the engine (a muted user stays muted; an unmuted
+     * call keeps capture flowing).
+     */
+    fun reopenMicCaptureOnGrant(callId: String): MicReopenResult {
+        micReopenedByCall[callId]?.let { cached -> return cached }
+        val eng = engine
+        val result =
+            if (eng == null) MicReopenResult.Refused(MicReopenRefusal.NO_ENGINE)
+            else runCatching { eng.reopenMicCapture(callId) }
+                .getOrDefault(MicReopenResult.Refused(MicReopenRefusal.SDK_ERROR))
+        micReopenedByCall[callId] = result
+        if (result is MicReopenResult.Invoked) {
+            val muted = _sipActiveCall.value?.isMuted ?: false
+            // #1249 interop (one mute path): the reopened microphone's mute
+            // re-apply funnels through applySipMute so #1294's stamp/latch/sync
+            // discipline owns it — the old direct eng.setMute(muted) bypassed the
+            // muted-since-ring latch arm, the single-site unmute stamp, the D2
+            // slot-copy sync and the Telecom-ack reset. The re-apply is equal by
+            // nature (the call's mute state did not change), so the equal no-op
+            // would skip the engine re-drive the reopen needs: the reopen flag
+            // re-drives the engine through this same single mute site.
+            runCatching { applySipMute(muted, reapplyEngineEvenWhenEqual = true) }
+            // #1249mic suggestion 2: Invoked alone never clears the notice — arm
+            // the host-side sound-count watch (Invoked + stream-proven clears).
+            armReopenSoundWatch(callId)
+        }
+        onSipLog("mic_reopen call=$callId result=${result.javaClass.simpleName}")
+        return result
+    }
+
+    /** #1221 reopen: forget the per-call reopen flag (permission observed lost again). */
+    fun micReopenReset(callId: String) {
+        micReopenedByCall.remove(callId)
+        cancelReopenSoundWatch(callId)
+        micReopenRetried.remove(callId)
+        micReopenResolved.remove(callId)
+        if (_micReopenFlow.value != MicReopenFlow.PROVEN) _micReopenFlow.value = MicReopenFlow.PROVEN
+    }
+
+    // #1249mic suggestion 2: host-side microphone-sound watch. The reopen lever
+    // running without error (Invoked) never clears the notice by itself; the
+    // notice clears only after this watch counts microphone sound flowing
+    // upstream (engine stats RTP sent advancing, reset-aware) within the
+    // window. While unresolved the notice stays; window expiry without sound
+    // retries the reopen lever ONCE, then resolves DEAD (Option-B honest card).
+    private fun armReopenSoundWatch(callId: String) {
+        if (micReopenWatchJobs.containsKey(callId) || micReopenResolved.contains(callId)) return
+        resolveReopenFlow(MicReopenFlow.UNRESOLVED, callId)
+        val job = scope.launch { reopenSoundWatchLoop(callId) }
+        micReopenWatchJobs[callId] = job
+    }
+
+    private fun cancelReopenSoundWatch(callId: String) {
+        micReopenWatchJobs.remove(callId)?.cancel()
+    }
+
+    private suspend fun reopenSoundWatchLoop(callId: String) {
+        try {
+            reopenSoundWatchLoopInner(callId)
+        } finally {
+            micReopenWatchJobs.remove(callId)
+        }
+    }
+
+    private suspend fun reopenSoundWatchLoopInner(callId: String) {
+        var s0p = -1L
+        var s0b = -1L
+        var deadline = SystemClock.elapsedRealtime() + REOPEN_SOUND_WINDOW_MS
+        var advancing = 0
+        var retried = false
+        while (true) {
+            delay(MediaHealthMonitor.SAMPLE_INTERVAL_MS)
+            val info = sipCallById(callId) ?: break
+            if (info.isOnHold || info.holdPending || info.isMuted) continue // paused: window not consumed
+            val snap = engine?.getCallStats(callId)
+            if (snap != null) {
+                if (s0p < 0L) {
+                    // first usable baseline after the lever ran
+                    s0p = snap.packetsSent.toLong()
+                    s0b = snap.bytesSent.toLong()
+                } else if (snap.packetsSent < s0p || snap.bytesSent < s0b) {
+                    // counter reset (fresh stream): re-baseline, do not count yet
+                    s0p = snap.packetsSent.toLong()
+                    s0b = snap.bytesSent.toLong()
+                    advancing = 0
+                } else if (snap.packetsSent > s0p && snap.bytesSent > s0b) {
+                    advancing++
+                    if (advancing >= REOPEN_SOUND_ADVANCE_TICKS) {
+                        resolveReopenFlow(MicReopenFlow.PROVEN, callId)
+                        return
+                    }
+                } else {
+                    advancing = 0
+                }
+            }
+            if (SystemClock.elapsedRealtime() < deadline) continue
+            // window expired without counted sound
+            if (!retried && !micReopenRetried.contains(callId)) {
+                retried = true
+                micReopenRetried.add(callId)
+                onSipLog("mic_reopen sound not counted; retry reopen once call=$callId")
+                micReopenedByCall.remove(callId)
+                val retry = reopenMicCaptureOnGrant(callId)
+                if (retry !is MicReopenResult.Invoked) {
+                    resolveReopenFlow(MicReopenFlow.DEAD, callId)
+                    return
+                }
+                s0p = -1L
+                s0b = -1L
+                deadline = SystemClock.elapsedRealtime() + REOPEN_SOUND_WINDOW_MS
+                advancing = 0
+                continue
+            }
+            resolveReopenFlow(MicReopenFlow.DEAD, callId)
+            return
+        }
+        // call gone: the notice gates off with the call anyway; reset the flow
+        // so a stale DEAD can never card a later granted call without a lever
+        if (_micReopenFlow.value != MicReopenFlow.PROVEN) _micReopenFlow.value = MicReopenFlow.PROVEN
+    }
+
+    private fun resolveReopenFlow(state: MicReopenFlow, callId: String) {
+        if (state != MicReopenFlow.UNRESOLVED) micReopenResolved.add(callId)
+        if (_micReopenFlow.value != state) _micReopenFlow.value = state
     }
 
     /**
@@ -4038,7 +4511,25 @@ class UnifiedCallCoordinator(
             // events are state-change driven, so re-deliveries retry but
             // nothing loops on its own echo (the equal guard above already
             // returned for equal echoes).
-            connection?.setMuted(true)
+            // #1230 D1: while a SIM call is answered/active the re-push is
+            // service-wide through the bound InCallService and would mute the
+            // SIM leg, so the same pure seam decides: local re-assert plus a
+            // deferred Telecom re-push until the SIM call ends, never a push
+            // while the gate is closed.
+            val action = SipCallTransitions.decideMuteReassert(
+                legIsPrimary = true,
+                armed = true,
+                userUnmutedLongBefore = false,
+                simCallActive = cellularCallManager.simCallAnsweredOrActive()
+            )
+            when (action) {
+                SipCallTransitions.MuteReassertAction.TELECOM_PUSH -> connection?.setMuted(true)
+                SipCallTransitions.MuteReassertAction.LOCAL_APPLY -> {
+                    applySipMute(true)
+                    deferTelecomRepush()
+                }
+                SipCallTransitions.MuteReassertAction.NONE -> {}
+            }
             return
         }
         // #599: record the origin of the state being applied (Telecom
@@ -6699,6 +7190,11 @@ class UnifiedCallCoordinator(
         }
 
         private const val QUALITY_LOG_TICKS = 5
+
+        /** #1249mic: sound-count window for the reopen watch (ms). */
+        private const val REOPEN_SOUND_WINDOW_MS = 10_000L
+        /** #1249mic: consecutive advancing uplink ticks that count as sound proven. */
+        private const val REOPEN_SOUND_ADVANCE_TICKS = 2
 
         /** Short: this holds up ringing. */
         private const val SIP_LIST_WAIT_MS = 500L

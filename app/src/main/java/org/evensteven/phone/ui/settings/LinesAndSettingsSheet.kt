@@ -1001,6 +1001,7 @@ private fun openFullScreenIntentSettings(context: Context) {
     ) {
         return
     }
+    org.evensteven.phone.ui.MicGrantLeaveWatch.arm()
     runCatching {
         context.startActivity(
             Intent(

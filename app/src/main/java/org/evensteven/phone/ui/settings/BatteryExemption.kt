@@ -97,6 +97,9 @@ object BatteryExemption {
                 listOf(appDetailsIntent(context))
         }
         for (intent in chain) {
+            if (intent.action == Settings.ACTION_APPLICATION_DETAILS_SETTINGS) {
+                org.evensteven.phone.ui.MicGrantLeaveWatch.arm()
+            }
             if (runCatching { context.startActivity(intent) }.isSuccess) return
         }
     }

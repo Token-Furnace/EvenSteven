@@ -244,6 +244,12 @@ internal fun PixelInCallScreen(
      */
     onAnswerWaiting: () -> Unit = {},
     onDeclineWaiting: () -> Unit = {},
+    /**
+     * #1221 reopen: true when the grant mid-call could not reopen capture
+     * (Option B): the notice persists honestly until the call ends instead of
+     * claiming sound; card without the Allow button (permission is granted).
+     */
+    showMicAllowedDead: Boolean = false,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -939,8 +945,9 @@ internal fun PixelInCallScreen(
                 // the header banner family (screening-notice slot precedent);
                 // inside the scroll header it is counted by the spare-height
                 // accounting automatically. State-derived: no dismiss, clears by
-                // itself when the permission comes back. Wording PROPOSED for
-                // #1221, awaiting Shri's final text decision.
+                // itself when the permission comes back and the reopen's sound
+                // proof lands (#1249mic: Invoked alone never clears it).
+                // Wording PROPOSED for #1221, awaiting Shri's final text decision.
                 if (showMicNotice) {
                     Spacer(Modifier.height(10.dp))
                     Surface(
@@ -972,6 +979,38 @@ internal fun PixelInCallScreen(
                             ) {
                                 Text(stringResource(R.string.mic_missing_notice_allow))
                             }
+                        }
+                    }
+                }
+
+                // #1221 reopen Option B: granted mid-call but the capture reopen
+                // was refused, or the reopen lever ran without counted sound
+                // (#1249mic dead flow) — the notice does NOT clear on grant; it
+                // persists honestly until the call ends. Wording honesty
+                // (#1249mic2): silent-safe while nothing is sent (never
+                // "allowed" / "sound resumes" claims); PROPOSED for Shri.
+                if (showMicAllowedDead) {
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.testTag(InCallTags.MIC_NOTICE)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = stringResource(R.string.mic_allowed_dead_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = stringResource(R.string.mic_allowed_dead_body),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                textAlign = TextAlign.Center
+                            )
                         }
                     }
                 }

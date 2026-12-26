@@ -24,11 +24,64 @@ import org.evensteven.phone.model.UnifiedCallInfo
  * (SipCallTransitions.connected falls into ACTIVE for UNCERTAIN); the call is
  * live again there, so the notice shows when the mic is missing — only the
  * UNCERTAIN-shown-ON_HOLD display stays suppressed via isOnHold.
+ *
+ * #1221 reopen: [reopen] is the outcome of the mid-call-grant capture reopen
+ * (null = no grant handling yet). #1249mic: the missing-mic notice clears on
+ * grant only after the reopen was invoked successfully AND microphone sound was
+ * counted host-side afterwards ([flow] PROVEN); Invoked alone never clears it.
+ * While the sound-count watch is unresolved the notice stays; a refused reopen
+ * or a dead flow keeps an honest persisted state instead
+ * ([showsAllowedDeadNotice]).
  */
 object MicNoticeDecisions {
 
-    fun showsMicNotice(call: UnifiedCallInfo?, micGranted: Boolean): Boolean {
-        if (micGranted) return false
+    fun showsMicNotice(
+        call: UnifiedCallInfo?,
+        micGranted: Boolean,
+        reopen: MicReopenOutcome? = null,
+        flow: MicReopenFlow = MicReopenFlow.PROVEN
+    ): Boolean {
+        if (micGranted) {
+            // granted with the reopen still pending keeps the notice until the
+            // outcome is known; Invoked alone never clears it any more
+            // (#1249mic): only Invoked + stream-proven (flow PROVEN) clears.
+            // While the sound-count watch is unresolved the notice stays; a
+            // dead flow hands the state to showsAllowedDeadNotice (this card
+            // stays off).
+            if (reopen == MicReopenOutcome.PENDING) {
+                // pending outcome keeps the notice regardless of the flow state
+            } else if (flow == MicReopenFlow.PROVEN) {
+                return false
+            } else if (flow == MicReopenFlow.DEAD) {
+                return false
+            } else if (reopen != MicReopenOutcome.INVOKED) {
+                return false
+            }
+        }
+        if (call == null || call.transportType != CallTransportType.SIP) return false
+        if (call.phase != CallPhase.CONNECTING && call.phase != CallPhase.ACTIVE) return false
+        if (call.isMuted) return false
+        if (call.isOnHold) return false
+        return true
+    }
+
+    /**
+     * #1221 reopen Option B: the grant mid-call could not reopen capture
+     * ([Refused]) or the reopen lever ran without counted sound ([DEAD]) — the
+     * notice does NOT clear on grant; it persists honestly until the call ends
+     * instead of claiming sound. Wording honesty (#1249mic2): the card wording
+     * is silent-safe while nothing is sent ("Microphone off / could not be
+     * re-opened"), never "allowed" or "sound resumes" claims. Same placement
+     * gates as the missing-mic notice (SIP CONNECTING/ACTIVE unheld unmuted);
+     * the card renders without the Allow button.
+     */
+    fun showsAllowedDeadNotice(
+        call: UnifiedCallInfo?,
+        micGranted: Boolean,
+        reopen: MicReopenOutcome? = null,
+        flow: MicReopenFlow = MicReopenFlow.PROVEN
+    ): Boolean {
+        if (!(micGranted && (reopen == MicReopenOutcome.REFUSED || flow == MicReopenFlow.DEAD))) return false
         if (call == null || call.transportType != CallTransportType.SIP) return false
         if (call.phase != CallPhase.CONNECTING && call.phase != CallPhase.ACTIVE) return false
         if (call.isMuted) return false

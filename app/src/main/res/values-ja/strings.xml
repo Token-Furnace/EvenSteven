@@ -98,6 +98,8 @@
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
     <string name="mic_missing_notice_allow">Allow microphone</string>
+    <string name="mic_allowed_dead_title">Microphone off</string>
+    <string name="mic_allowed_dead_body">The microphone could not be re-opened for this call.</string>
     <string name="sip_call_rejected">通話が拒否されました: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">%1$s からの通話を拒否しました: この回線は暗号化が必須ですが、発信者が対応していません。</string>
     <string name="route_err_cellular_failed">Android Telecom経由のSIM発信に失敗しました。</string>
