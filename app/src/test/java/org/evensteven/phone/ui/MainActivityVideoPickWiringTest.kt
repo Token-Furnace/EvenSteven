@@ -19,7 +19,7 @@ class MainActivityVideoPickWiringTest {
 
     @Test
     fun onSelectLine_placesRequestedVideoWithoutSilentDowngrade() {
-        val onSelect = source.substringAfter("onSelectLine = { chosenLine ->")
+        val onSelect = source.substringAfterLast("onSelectLine = { chosenLine ->")
             .substringBefore("onDismiss = {")
         assertTrue(
             "the pick must place with exactly the requested video flag",
