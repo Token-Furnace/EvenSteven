@@ -63,14 +63,8 @@ class SimRepository(context: Context) {
     fun getCustomName(id: CallLineId.Sim): String =
         prefs.getString(customNameKey(id), "").orEmpty()
 
-    fun setCustomName(id: CallLineId.Sim, customName: String) {
+    fun setCustomName(id: CallLineId.Sim, customName: String, slotIndex: Int) {
         val cleaned = customName.trim()
-        // Find the slot index for this SIM so we can track slot→name mapping
-        // for replacement inheritance.
-        val slotIndex = current.value.bindings
-            .firstOrNull { it.descriptor.id == id }
-            ?.descriptor?.slotIndex
-            ?: -1
         prefs.edit().apply {
             // An explicit rename/clear supersedes any pre-v2 name for this
             // class+id, so a stale legacy value cannot resurrect later.
@@ -78,8 +72,12 @@ class SimRepository(context: Context) {
             if (cleaned.isEmpty()) {
                 remove(customNameKey(id))
                 remove(slotNameKey(slotIndex))
+                remove(userSetKey(id))
+                putBoolean(slotClearedKey(slotIndex), true)
             } else {
                 putString(customNameKey(id), cleaned)
+                putBoolean(userSetKey(id), true)
+                remove(slotClearedKey(slotIndex))
                 if (slotIndex >= 0) putString(slotNameKey(slotIndex), cleaned)
             }
         }.apply()
@@ -163,11 +161,31 @@ class SimRepository(context: Context) {
     }
 
     private fun customNameKey(id: CallLineId.Sim) = NAME_PREFIX + id.storageKey
-
     private fun legacyCustomNameKey(legacy: CallLineId.LegacySim) = NAME_PREFIX + legacy.storageKey
+    private fun slotNameKey(slotIndex: Int) = "sim_slot_name_$slotIndex"
+    private fun slotClearedKey(slotIndex: Int) = "sim_slot_cleared_$slotIndex"
+    private fun userSetKey(id: CallLineId.Sim) = "sim_user_set_" + id.storageKey
+    private fun slotIndexKey(id: CallLineId.Sim) = "sim_slot_index_" + id.storageKey
+    private fun seededKey(id: CallLineId.Sim) = "sim_seeded_" + id.storageKey
 
     private fun legacyCustomName(legacy: CallLineId.LegacySim): String =
         prefs.getString(legacyCustomNameKey(legacy), "").orEmpty()
+
+    /** Looks up the slot index for a SIM id, falling back to a stored mapping if the SIM is not currently bound. */
+    private fun slotIndexForId(id: CallLineId.Sim): Int {
+        val fromBindings = current.value.bindings
+            .firstOrNull { it.descriptor.id == id }
+            ?.descriptor?.slotIndex
+        if (fromBindings != null) return fromBindings
+        return prefs.getInt(slotIndexKey(id), -1)
+    }
+
+    /** Stores the slot index for a SIM id so setCustomName can find it even when the SIM is not currently bound. */
+    private fun storeSlotIndex(id: CallLineId.Sim, slotIndex: Int) {
+        if (slotIndex >= 0) {
+            prefs.edit().putInt(slotIndexKey(id), slotIndex).apply()
+        }
+    }
 
     /**
      * Load-time custom-name lookup with unique-only legacy migration: a v2
@@ -202,19 +220,23 @@ class SimRepository(context: Context) {
     ): String {
         // 1. Existing custom name wins (user-set or previously seeded)
         val current = getCustomName(id)
-        if (current.isNotBlank()) return current
+        if (current.isNotBlank()) {
+            storeSlotIndex(id, slotIndex)
+            return current
+        }
 
         // 2. Already seeded on first load - never auto-rename afterwards
         if (isSeeded(id)) return ""
 
         // 3. Slot inheritance: if same slot had previous SIM with user name,
-        //    inherit it instead of seeding with carrier name. This preserves
-        //    per-SIM user names through SIM replacement without inheriting
-        //    carrier-name seeds.
+        //    inherit it instead of seeding with carrier name. Carrier-name
+        //    seeds are never inherited (userSetKey is false for seeded names).
         val inherited = getInheritedSlotName(slotIndex)
         if (inherited.isNotBlank()) {
-            prefs.edit().putString(customNameKey(id), inherited).apply()
-            markSeeded(id)
+            prefs.edit()
+                .putString(customNameKey(id), inherited)
+                .putBoolean(userSetKey(id), false)
+                .apply()
             return inherited
         }
 
@@ -237,6 +259,7 @@ class SimRepository(context: Context) {
         // 5. First-time seed: carrier name preferred, blank -> no stored name
         //    (effectiveLabel falls back to localized "SIM N")
         markSeeded(id)
+        storeSlotIndex(id, slotIndex)
         val seed = carrierName.trim()
         if (seed.isNotBlank()) {
             prefs.edit().putString(customNameKey(id), seed).apply()
@@ -260,8 +283,6 @@ class SimRepository(context: Context) {
         }
     }
 
-    private fun slotNameKey(slotIndex: Int) = "sim_slot_name_$slotIndex"
-
     /** True when this SIM identity has already been seed-checked on first load. */
     private fun isSeeded(id: CallLineId.Sim): Boolean =
         prefs.getBoolean(seededKey(id), false)
@@ -270,8 +291,6 @@ class SimRepository(context: Context) {
     private fun markSeeded(id: CallLineId.Sim) {
         prefs.edit().putBoolean(seededKey(id), true).apply()
     }
-
-    private fun seededKey(id: CallLineId.Sim) = "sim_seeded_" + id.storageKey
 
     private companion object {
         const val NAME_PREFIX = "sim_name_"
