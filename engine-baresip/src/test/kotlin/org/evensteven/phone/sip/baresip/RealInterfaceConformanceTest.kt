@@ -41,6 +41,7 @@ class RealInterfaceConformanceTest {
         "onSipVideoUpgradeRejected", // #532 upgrade-rejection surfacing
         "onSipCameraNotWorking", "onSipVideoDisplayError", // media item (b)
         "onSipVideoUnavailable", // #834 audio only, with the reason
+        "onIncomingCallRefusedBeforeNotify", // #1371 refused-before-notify report
     )
 
     private fun names(type: Class<*>): Set<String> {
@@ -77,12 +78,12 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realListenerSurfaceIsExactlyThe19Callbacks() {
+    fun realListenerSurfaceIsExactlyThe20Callbacks() {
         // 14 original callbacks + onIncomingRejected (#49)
         // + onSipVideoUpgradeRejected (#532)
         // + onSipCameraNotWorking/onSipVideoDisplayError (media item b)
-        // + onSipVideoUnavailable (#834) = 19.
-        assertEquals(19, callbacks.size)
+        // + onSipVideoUnavailable (#834) + onIncomingCallRefusedBeforeNotify (#1371) = 20.
+        assertEquals(20, callbacks.size)
         assertEquals(callbacks, names(VoipEngineListener::class.java))
     }
 }

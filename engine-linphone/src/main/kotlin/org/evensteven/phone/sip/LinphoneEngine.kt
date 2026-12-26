@@ -400,6 +400,11 @@ class LinphoneEngine(
     // terminateAllCalls during shutdown must not start a second sequence.
     private var shutdownInProgress = false
 
+    // #1371: SIP Call-IDs of incoming INVITEs the stack refused before the
+    // app saw them as a live call (EarlyAborted/busy), already reported to the
+    // coordinator. Dedupe per engine instance; retransmissions share Call-ID.
+    private val reportedEarlyRefusedCallIds = HashSet<String>()
+
     private val coreListener = object : CoreListenerStub() {
         override fun onAccountRegistrationStateChanged(
             core: Core,
@@ -409,6 +414,11 @@ class LinphoneEngine(
         ) {
             if (closedFlag) return
             handleRegistration(account, state, message)
+        }
+
+        override fun onCallLogUpdated(core: Core, callLog: org.linphone.core.CallLog) {
+            if (closedFlag) return
+            handleCallLogUpdated(callLog)
         }
 
         override fun onCallStateChanged(
@@ -1698,6 +1708,89 @@ class LinphoneEngine(
                 if (!sent) keepaliveProbeUptimeMs.remove(id)
             }
         }
+    }
+
+    /**
+     * #1371: liblinphone refused an incoming INVITE before creating a Call
+     * object (e.g. second call while busy / duplicated caller / too many
+     * calls). It reports this as a CallLog with status EarlyAborted, dir
+     * Incoming and a Busy/486 error. No IncomingReceived reaches
+     * onCallStateChanged, so the coordinator's normal busy-decline path
+     * would never record it. Report it so the coordinator can keep a missed
+     * trace + notification. Dedupe by SIP Call-ID (retransmissions share it).
+     */
+    private fun handleCallLogUpdated(callLog: org.linphone.core.CallLog) {
+        val dir = runCatching { callLog.dir }.getOrNull() ?: return
+        if (dir != Call.Dir.Incoming) return
+        val status = runCatching { callLog.status }.getOrNull() ?: return
+        if (status != Call.Status.EarlyAborted) return
+        val error = runCatching { callLog.errorInfo }.getOrNull()
+        val reason = runCatching { error?.reason }.getOrNull()
+        val protocolCode = runCatching { error?.protocolCode }.getOrNull() ?: 0
+        val detailText = runCatching { error?.phrase }.getOrNull().orEmpty()
+        // Refusal class filter. Busy class (486 Busy: duplicated caller, too
+        // many calls) is always a before-notify refusal while a call is live;
+        // liblinphone requires it, so report unconditionally. Widened class:
+        // NotAcceptable 488 (empty negotiated SDP / mandatory-encryption
+        // incompatible offer refused before notify dispatch) and NotAcceptable
+        // code 0 (malformed/zero-stream SDP before call_received) are also
+        // before-notify refusals, but they can hit an idle first call too, so
+        // report them only while the engine actually holds another live call.
+        // App-declined declines (post-IncomingReceived decline busy/488/603)
+        // log status Aborted/Declined, never EarlyAborted, so the status gate
+        // above already excludes them; no double report of the control path.
+        val busyClass = reason == Reason.Busy || protocolCode == 486
+        val widenedClass = !busyClass &&
+            ((reason == Reason.NotAcceptable) || protocolCode == 488 || protocolCode == 0)
+        val anotherCallLive = runCatching { core.calls.isNotEmpty() }.getOrDefault(false)
+        if (!busyClass && !(widenedClass && anotherCallLive)) return
+        val callId = runCatching { callLog.callId }.getOrNull().orEmpty()
+        if (callId.isBlank()) return
+        if (!reportedEarlyRefusedCallIds.add(callId)) return
+        val remote = runCatching { callLog.remoteAddress }.getOrNull()
+            ?: runCatching { callLog.fromAddress }.getOrNull()
+        val number = runCatching { remote?.username }.getOrNull().orEmpty()
+        val displayName = runCatching { remote?.displayName }.getOrNull().orEmpty()
+        val name = displayName.ifBlank { number }
+        val hasDisplayName = displayName.isNotBlank()
+        // Resolve local account like the IncomingReceived path: prefer the To
+        // address bound to a known account; never guess.
+        val to = runCatching { callLog.toAddress }.getOrNull()
+        val entries = accountMeta.entries.map { (id, meta) ->
+            IncomingAccountBinder.Entry(
+                accountId = id,
+                username = meta.cleanUser,
+                domain = meta.domain.trim()
+            )
+        }
+        val resolved = IncomingAccountBinder.resolve(
+            exactId = null,
+            toUser = runCatching { to?.username }.getOrNull(),
+            toDomain = runCatching { to?.domain }.getOrNull(),
+            accounts = entries
+        )
+        val accountId = (resolved as? IncomingAccountBinder.Result.Exact)?.accountId.orEmpty()
+        val pinnedMeta = accountId.takeIf { it.isNotBlank() }?.let { accountMeta[it] }
+        val snapshot = pinnedMeta?.let { meta ->
+            incomingAccountSnapshot(meta, meta.mediaEncryption)
+        }
+        val causeText = reason?.name.orEmpty()
+        log(
+            "SIP early-refused incoming (no IncomingReceived): " +
+                "cause=$causeText code=$protocolCode wording=$detailText id=$callId"
+        )
+        val report = Runnable {
+            if (closedFlag) return@Runnable
+            listener.onIncomingCallRefusedBeforeNotify(
+                callId = callId,
+                accountId = accountId,
+                number = number,
+                name = name,
+                hasDisplayName = hasDisplayName,
+                accountSnapshot = snapshot
+            )
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) report.run() else mainHandler.post(report)
     }
 
     private fun handleRegistration(account: Account, state: LinRegState, message: String) {
