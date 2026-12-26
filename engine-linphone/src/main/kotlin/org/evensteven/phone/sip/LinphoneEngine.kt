@@ -3241,6 +3241,9 @@ class LinphoneEngine(
     }
 
     override fun sendDtmf(key: String, digit: Char): Boolean {
+        if (key in endedKeys) {
+            return listener.sendDtmfOnce(digit, ended = true) { false }
+        }
         val call = calls[key] ?: run {
             listener.onSipLog("DTMF refused: unknown call")
             return false
@@ -3250,11 +3253,13 @@ class LinphoneEngine(
         // Issue #58 step 3: while Paused, the SDK returns 0 yet transmits
         // nothing, so a locally held call is refused (one digit-free log
         // line, not sent) before the SDK call via sendDtmfOnce's guard.
+        // Issue #58 step 4: also respect ended-call refusal via the same path.
         // Remote hold is refused too (#58 residual, parity with Baresip
         // which conflates remote hold into its held flag).
         return listener.sendDtmfOnce(
             digit,
-            held = localPauseMarker.isLocallyPaused(key) || key in remoteHeldKeys
+            held = localPauseMarker.isLocallyPaused(key) || key in remoteHeldKeys,
+            ended = key in endedKeys
         ) { call.sendDtmf(it) == 0 }
     }
 
