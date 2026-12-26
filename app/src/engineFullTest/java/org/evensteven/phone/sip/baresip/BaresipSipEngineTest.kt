@@ -1915,6 +1915,34 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun dtmfEndedCallRefusedBeforeSend() {
+        val key = startCall()
+        val epoch = port.epochOf(key)
+        // End the call: this removes the entry from the calls map and sets ended flag
+        port.emitCallEnded(key, epoch, "normal")
+        // Now try to send DTMF on the ended call
+        assertFalse(engine.sendDtmf(key, '7'))
+        assertTrue(listener.logs.any { it.contains("DTMF refused: call ended") })
+        assertFalse("digit must not appear in logs", listener.logs.any { '7' in it })
+        assertTrue(port.dtmf.isEmpty())
+    }
+
+    @Test
+    fun dtmfEndedCallRefusalIsExactlyOncePerPress() {
+        val key = startCall()
+        val epoch = port.epochOf(key)
+        // End the call: this removes the entry from the calls map and sets ended flag
+        port.emitCallEnded(key, epoch, "normal")
+        repeat(2) {
+            assertFalse(engine.sendDtmf(key, '7'))
+        }
+        assertEquals(
+            listOf("DTMF refused: call ended", "DTMF refused: call ended"),
+            listener.logs.filter { it.contains("DTMF refused") },
+        )
+    }
+
+    @Test
     fun restoredPreferencesCannotDisableMandatoryFallbackCodecs() {
         val saved = listOf(
             AudioCodecPreference("PCMU/8000/1", false),
