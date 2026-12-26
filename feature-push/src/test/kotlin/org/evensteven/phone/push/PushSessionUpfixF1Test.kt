@@ -134,8 +134,8 @@ class PushSessionUpfixF1Test {
             unregistered("A"),
         )
 
-        // proof: the settings TEST-push path, exactly one synthetic wake
-        session.handleIncomingPushWake()
+        // proof: fresh inbound message through distributor B (PR #906 R-A)
+        session.handleUnifiedPushMessage(PushSession.MESSAGE_WAKE)
         scheduler.runAll()
         assertTrue("proof wake dispatched", callbacks.serviceStarts >= 1)
 

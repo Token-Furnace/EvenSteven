@@ -16,8 +16,8 @@ import org.junit.Test
  * Wanted contract pinned here (DESIGN.md F1 fix):
  *  - beginDistributorSwitch(prev) records the pending retire; it NEVER unregisters up front.
  *  - Retire of prev happens ONLY after: register(new) sent, endpoint received for the new
- *    distributor's token, proof dispatched (session.handleIncomingPushWake(), the settings
- *    TEST-push path), then unregister(prev) + clear prev entry.
+ *    distributor's token, proof dispatched (fresh inbound connector message through the
+ *    current target distributor, PR #906 R-A), then unregister(prev) + clear prev entry.
  *  - RegistrationFailed(new token) -> switch aborted, old NEVER unregistered.
  *  - No endpoint / no proof -> retire never sent.
  *  - beginDistributorSwitch("") clears any pending retire.
@@ -118,8 +118,9 @@ class PushSessionUpfixF1NewApiTest {
         assertEquals("https://dist/B-endpoint", settings.endpoint)
         assertFalse("endpoint alone must not retire old yet (proof missing)", unregistered("A"))
 
-        // proof: settings TEST-push path, exactly one synthetic wake
-        session.handleIncomingPushWake()
+        // proof: fresh inbound message through distributor B (PR #906 R-A: a
+        // generic local wake never completes the switch proof)
+        session.handleUnifiedPushMessage(PushSession.MESSAGE_WAKE)
         scheduler.runAll()
         assertTrue("proof wake dispatched", callbacks.serviceStarts >= 1)
 

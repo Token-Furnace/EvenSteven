@@ -55,6 +55,12 @@ class SettingsPushSettingsProvider(
     override fun removePushToken(distributorPackage: String) =
         settingsRepository.removePushToken(distributorPackage)
 
+    override fun loadSwitchPending(): PushSettingsProvider.SwitchPendingState? =
+        settingsRepository.loadSwitchPending()
+
+    override fun saveSwitchPending(state: PushSettingsProvider.SwitchPendingState?) =
+        settingsRepository.saveSwitchPending(state)
+
     override fun getNtfyAuthToken(): String = sipAccountRepository.getNtfyAuthToken()
 
     override fun setNtfyAuthToken(token: String) = sipAccountRepository.setNtfyAuthToken(token)
