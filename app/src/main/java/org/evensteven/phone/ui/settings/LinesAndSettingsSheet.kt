@@ -604,9 +604,21 @@ fun LinesAndSettingsSheet(
                     style = settings.contactListStyle,
                     onStyleChange = { settingsRepository.setContactListStyle(it) },
                     onManageContacts = {
-                        val intent = Intent(Intent.ACTION_VIEW, android.provider.ContactsContract.Contacts.CONTENT_URI)
-                        if (intent.resolveActivity(context.packageManager) != null) {
-                            context.startActivity(intent)
+                        for (spec in manageContactsSpecs()) {
+                            val intent = Intent(spec.action).apply {
+                                spec.categories.forEach { addCategory(it) }
+                                val uri = spec.dataUri?.let { Uri.parse(it) }
+                                when {
+                                    uri != null && spec.type != null -> setDataAndType(uri, spec.type)
+                                    uri != null -> data = uri
+                                    spec.type != null -> setType(spec.type)
+                                }
+                            }
+                            if (intent.resolveActivity(context.packageManager) != null &&
+                                runCatching { context.startActivity(intent) }.isSuccess
+                            ) {
+                                break
+                            }
                         }
                     }
                 )

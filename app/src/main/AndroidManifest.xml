@@ -83,6 +83,17 @@
         <intent>
             <action android:name="android.intent.action.EDIT" />
         </intent>
+        <!-- #1382 manage-contacts hand-off visibility: MAIN + APP_CONTACTS canonical
+             open-contacts-app entry, typed VIEW directory fallback. No package is
+             ever forced on the intents. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_CONTACTS" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="vnd.android.cursor.dir/contact" />
+        </intent>
     </queries>
 
     <application
