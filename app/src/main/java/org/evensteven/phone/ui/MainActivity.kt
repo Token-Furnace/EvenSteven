@@ -2530,8 +2530,13 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
         chain.telecomDescription?.contains("i/o error", ignoreCase = true) == true ||
         chain.telecomReason?.contains("io error", ignoreCase = true) == true ||
         chain.telecomReason?.contains("i/o error", ignoreCase = true) == true
-    val farSideRangNoAnswer = !chain.isIncoming && chain.neverConnected &&
-        chain.waitDurationMs >= 120_000L && chain.lastProvisionalCodes?.contains(180) == true
+    val rangRinging = chain.lastProvisionalCodes?.contains(180) == true ||
+        chain.lastProvisionalCodes?.contains(183) == true
+    val returnedNoAnswerCode = rangRinging && chain.neverConnected &&
+        (chain.sipStatus == 480 || chain.sipStatus == 408)
+    val androidEndedNoAnswer = rangRinging && chain.neverConnected &&
+        chain.waitDurationMs >= 120_000L && chain.sipStatus == null
+    val farSideRangNoAnswer = returnedNoAnswerCode || androidEndedNoAnswer
     // Q.850 cause only for a Q.850-protocol Reason (or the legacy shape
     // where the protocol was not recorded); a SIP-protocol cause is a SIP
     // status code and is never relabelled Q.850.
@@ -2579,7 +2584,7 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
     }
     val codeLine = when {
         localIoError -> chain.sipStatus?.let { "SIP $it" }
-        farSideRangNoAnswer -> chain.sipStatus?.takeIf { it == 480 }?.let { "SIP $it" }
+        farSideRangNoAnswer -> chain.sipStatus?.takeIf { it == 480 || it == 408 }?.let { "SIP $it" }
         else -> ordinaryCodeLine
     }
     val retryAdvice = when (chain.retryAdvice) {
