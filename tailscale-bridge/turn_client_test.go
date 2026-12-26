@@ -931,6 +931,7 @@ func TestTurnRelayStatsFailureCounters(t *testing.T) {
 		if err := alloc.Close(); err != nil {
 			t.Fatalf("second Close: %v", err)
 		}
+		cancel()
 		again := readStats(t)
 		if again != afterClose {
 			t.Fatalf("second Close changed counters: %+v -> %+v", afterClose, again)
