@@ -715,7 +715,7 @@
     <string name="spam_list_error_unreadable">Загруженный файл не является читаемым списком номеров. Прежняя копия, если она есть, по-прежнему используется.</string>
     <string name="spam_list_error_shrank">Новый список меньше половины прежнего размера, поэтому используется прежняя копия. Нажмите «Обновить сейчас», чтобы принять его.</string>
     <string name="spam_list_error_grew">Новый список намного больше прежнего, поэтому используется прежняя копия. Нажмите «Обновить сейчас», чтобы принять его.</string>
-    <string name="spam_list_error_unsupported">В новом списке нет номеров из поддерживаемой страны (US, CA, CL, CO, PY). Прежняя копия, если она есть, по-прежнему используется.</string>
+    <string name="spam_list_error_unsupported">В новом списке нет номеров из поддерживаемой страны (%1$s). Прежняя копия, если она есть, по-прежнему используется.</string>
     <string name="spam_list_error_save">Не удалось сохранить список на этом телефоне. Проверьте свободное место и повторите попытку.</string>
     <string name="screening_reason_spam_list">в спам-списке</string>
     <string name="spam_warning">Возможный спам: в списке %1$s</string>
@@ -1011,7 +1011,7 @@
     <string name="spam_list_install_valid">Установить только допустимые номера</string>
     <string name="spam_list_dont_install">Не устанавливать</string>
     <string name="spam_list_zero_valid">В этом списке не найдено допустимых номеров, поэтому ничего не установлено.</string>
-    <string name="spam_list_unsupported_countries">В этом списке не найдено номеров из поддерживаемой страны, поэтому ничего не установлено. Поддерживаются только номера US, CA, CL, CO, PY.</string>
+    <string name="spam_list_unsupported_countries">В этом списке не найдено номеров из поддерживаемой страны, поэтому ничего не установлено. Поддерживаются только номера %1$s.</string>
     <string name="spam_list_add_failed">Не удалось скачать список, поэтому ничего не установлено.</string>
     <string name="spam_list_add_too_large">Список слишком большой, поэтому ничего не установлено.</string>
     <string name="spam_list_back">Назад</string>

@@ -720,7 +720,7 @@
     <string name="spam_list_error_unreadable">الملف الذي تم تنزيله ليس قائمة أرقام قابلة للقراءة. لا تزال أي نسخة سابقة مستخدمة.</string>
     <string name="spam_list_error_shrank">القائمة الجديدة أقل من نصف الحجم، لذا لا تزال النسخة السابقة مستخدمة. اضغط «التحديث الآن» لقبولها.</string>
     <string name="spam_list_error_grew">القائمة الجديدة أكبر بكثير من القديمة، لذا لا تزال النسخة السابقة مستخدمة. اضغط «التحديث الآن» لقبولها.</string>
-    <string name="spam_list_error_unsupported">لا تحتوي القائمة الجديدة على أرقام من بلد مدعوم (US, CA, CL, CO, PY). لا تزال أي نسخة سابقة مستخدمة.</string>
+    <string name="spam_list_error_unsupported">لا تحتوي القائمة الجديدة على أرقام من بلد مدعوم (%1$s). لا تزال أي نسخة سابقة مستخدمة.</string>
     <string name="spam_list_error_save">تعذّر على هذا الهاتف حفظ القائمة. تحقق من مساحة التخزين المتاحة وحاول مرة أخرى.</string>
     <string name="screening_reason_spam_list">في قائمة أرقام مزعجة</string>
     <string name="spam_warning">مكالمة مزعجة محتملة: في القائمة %1$s</string>
@@ -1030,7 +1030,7 @@
     <string name="spam_list_install_valid">تثبيت الأرقام الصالحة فقط</string>
     <string name="spam_list_dont_install">عدم التثبيت</string>
     <string name="spam_list_zero_valid">لم يتم العثور على أرقام صالحة في هذه القائمة، لذلك لم يتم تثبيت أي شيء.</string>
-    <string name="spam_list_unsupported_countries">لم يتم العثور في هذه القائمة على أرقام من بلد مدعوم، لذلك لم يتم تثبيت أي شيء. الأرقام المدعومة هي أرقام US, CA, CL, CO, PY فقط.</string>
+    <string name="spam_list_unsupported_countries">لم يتم العثور في هذه القائمة على أرقام من بلد مدعوم، لذلك لم يتم تثبيت أي شيء. الأرقام المدعومة هي أرقام %1$s فقط.</string>
     <string name="spam_list_add_failed">تعذّر تنزيل القائمة، لذلك لم يتم تثبيت أي شيء.</string>
     <string name="spam_list_add_too_large">القائمة كبيرة جدًا، لذلك لم يتم تثبيت أي شيء.</string>
     <string name="spam_list_back">رجوع</string>
