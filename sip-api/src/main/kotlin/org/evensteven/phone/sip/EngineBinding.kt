@@ -67,6 +67,17 @@ class EngineBinding(
         }
     }
 
+    override fun onIncomingEarlyAborted(
+        callId: String,
+        number: String,
+        name: String,
+        hasDisplayName: Boolean,
+    ) {
+        if (isCurrent()) {
+            delegate.onIncomingEarlyAborted(callId, number, name, hasDisplayName)
+        }
+    }
+
     override fun onCallRinging(callKey: String, earlyMedia: Boolean) {
         if (isCurrent()) delegate.onCallRinging(callKey, earlyMedia)
     }

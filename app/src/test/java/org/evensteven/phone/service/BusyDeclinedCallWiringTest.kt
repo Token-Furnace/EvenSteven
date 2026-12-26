@@ -12,7 +12,9 @@ import org.junit.Test
 class BusyDeclinedCallWiringTest {
     private fun mainSource(relative: String): String = listOf(
         File("src/main/java/org/evensteven/phone/$relative"),
-        File("app/src/main/java/org/evensteven/phone/$relative")
+        File("app/src/main/java/org/evensteven/phone/$relative"),
+        File("../engine-linphone/src/main/kotlin/org/evensteven/phone/$relative"),
+        File("../sip-api/src/main/kotlin/org/evensteven/phone/$relative"),
     ).first { it.exists() }.readText()
 
     private val coordinator = mainSource("service/UnifiedCallCoordinator.kt")
@@ -61,5 +63,52 @@ class BusyDeclinedCallWiringTest {
         assertTrue(service.contains(".setSilent(duringCall)"))
         val ordinary = coordinator.substringAfter("if (ended.isMissed) {").substringBefore("// Issue #532")
         assertFalse(ordinary.contains("duringCall"))
+    }
+
+    // #1371: every refused second SIP call (duplicate caller address / max
+    // calls) must leave a missed-call trace plus a notification, whoever is
+    // calling. These pins exercise the new onIncomingEarlyAborted seam and
+    // fail on main before the fix lands.
+
+    @Test
+    fun voipEngineListenerDeclaresOnIncomingEarlyAborted() {
+        val sip = mainSource("sip/SipEngine.kt")
+        assertTrue("SipEngine declares onIncomingEarlyAborted", sip.contains("fun onIncomingEarlyAborted("))
+        assertTrue("onIncomingEarlyAborted takes callId", sip.contains("callId: String,"))
+        assertTrue("onIncomingEarlyAborted takes number", sip.contains("number: String,"))
+        assertTrue("onIncomingEarlyAborted takes name", sip.contains("name: String,"))
+        assertTrue("onIncomingEarlyAborted takes hasDisplayName", sip.contains("hasDisplayName: Boolean"))
+        assertTrue("onIncomingEarlyAborted defaults to no-op", sip.contains("onIncomingEarlyAborted(") && sip.contains("= Unit"))
+    }
+
+    @Test
+    fun engineBindingForwardsOnIncomingEarlyAborted() {
+        val binding = mainSource("sip/EngineBinding.kt")
+        assertTrue("EngineBinding overrides onIncomingEarlyAborted", binding.contains("override fun onIncomingEarlyAborted("))
+        assertTrue("EngineBinding forwards to delegate", binding.contains("delegate.onIncomingEarlyAborted("))
+        assertTrue("EngineBinding guards with isCurrent", binding.contains("isCurrent()"))
+    }
+
+    @Test
+    fun linphoneEngineOnCallLogUpdatedDetectsRefusedDuplicate() {
+        val engine = mainSource("sip/LinphoneEngine.kt")
+        assertTrue("LinphoneEngine overrides onCallLogUpdated", engine.contains("override fun onCallLogUpdated("))
+        assertTrue("reads log.dir.name", engine.contains("log.dir.name"))
+        assertTrue("reads log.status.name", engine.contains("log.status.name"))
+        assertTrue("detects SIP 486", engine.contains("486"))
+        assertTrue("forwards onIncomingEarlyAborted", engine.contains("onIncomingEarlyAborted("))
+        assertTrue("no throwaway probe left behind", !engine.contains("HOOK1371"))
+    }
+
+    @Test
+    fun coordinatorOnIncomingEarlyAbortedRecordsMissedWithNotice() {
+        val coord = mainSource("service/UnifiedCallCoordinator.kt")
+        assertTrue("coordinator overrides onIncomingEarlyAborted", coord.contains("override fun onIncomingEarlyAborted("))
+        assertTrue("dedupes by Call-ID set", coord.contains("earlyAbortedCallIds"))
+        assertTrue("skips known declined call keys", coord.contains("endedSipCallKeys"))
+        assertTrue("records via addSipCallRecord", coord.contains("addSipCallRecord("))
+        assertTrue("shows missed-call notification", coord.contains("showMissedCallNotification("))
+        assertTrue("silent during a call (duringCall = true)", coord.contains("duringCall = true"))
+        assertTrue("reuses screening decision semantics", coord.contains("ScreeningDecision.Reject") && coord.contains("ScreeningDecision.SilentReject"))
     }
 }

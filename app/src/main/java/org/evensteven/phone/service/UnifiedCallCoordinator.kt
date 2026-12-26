@@ -428,6 +428,11 @@ class UnifiedCallCoordinator(
         }
     }
 
+    // #1371: Call-IDs already reported as refused-duplicate / max-calls
+    // early-aborted, so a repeated onCallLogUpdated for the same SIP Call-ID
+    // never makes a second Recents row or notification.
+    private val earlyAbortedCallIds = HashSet<String>()
+
     private val pendingSipOutgoing = PendingSipOutgoing(SystemClock::elapsedRealtime)
     /**
      * #844/#827: the SIP call the app put on hold because the user answered a
@@ -5328,6 +5333,73 @@ class UnifiedCallCoordinator(
             timestampMs = System.currentTimeMillis(),
             durationSec = 0L
         )
+    }
+
+    // #1371: an incoming SIP call was refused by the core before any Call
+    // object existed (duplicate caller address / max calls), so no
+    // onIncomingCall fires. The core still wrote an EarlyAborted CallLog
+    // (SIP 486). Record it as a missed call with a notice, deduped by
+    // Call-ID, reusing the screening-decision semantics of
+    // recordBusyDeclinedCall. No account was chosen for this refused call,
+    // so accountId defaults to empty and accountLabel to "SIP", mirroring
+    // onIncomingRejected. The usable gate of recordBusyDeclinedCall is not
+    // repeated here: with no resolvable account we still record when the
+    // line is usable, i.e. always for this best-effort path.
+    override fun onIncomingEarlyAborted(
+        callId: String,
+        number: String,
+        name: String,
+        hasDisplayName: Boolean
+    ) {
+        if (callId.isBlank() || callId in earlyAbortedCallIds || callId in endedSipCallKeys) return
+        earlyAbortedCallIds.add(callId)
+
+        val caller = name.ifBlank { number }
+        // Reuse the screening decision semantics of recordBusyDeclinedCall:
+        // only true refusals (Reject/SilentReject) record BLOCKED with no
+        // notice; everything else records MISSED and notifies during a call.
+        val decision = runCatching { screenSipCall(number, name, "") }
+            .onFailure { onSipLog("Screening failed, early-aborted call kept as missed: ${it.javaClass.simpleName}") }
+            .getOrNull()
+        val blockReason = when (decision) {
+            is ScreeningDecision.Reject -> decision.reason
+            is ScreeningDecision.SilentReject -> decision.reason
+            is ScreeningDecision.Apply -> decision.reason.takeIf { decision.action.isSilent }
+            else -> null
+        }
+        val direction = if (decision is ScreeningDecision.Reject ||
+            decision is ScreeningDecision.SilentReject
+        ) {
+            CallDirection.BLOCKED
+        } else {
+            CallDirection.MISSED
+        }
+        val notifyMissed = when (decision) {
+            is ScreeningDecision.Reject, is ScreeningDecision.SilentReject -> false
+            is ScreeningDecision.Apply -> decision.action != CallAction.SILENT
+            else -> true
+        }
+        callLogRepository.addSipCallRecord(
+            remoteNumber = number,
+            remoteName = caller,
+            accountId = "",
+            accountLabel = "SIP",
+            direction = direction,
+            timestampMs = System.currentTimeMillis(),
+            durationSec = 0L,
+            nameSource = if (hasDisplayName && name.isNotBlank()) CallerNameSource.SIP_FROM else CallerNameSource.NUMBER,
+            blockReason = blockReason,
+        )
+        if (notifyMissed) {
+            SipForegroundService.showMissedCallNotification(
+                appContext,
+                "SIP",
+                caller,
+                accountKey = null,
+                duringCall = true
+            )
+        }
+        onSipLog("SIP early-aborted incoming recorded: $caller 486 Busy - duplicated call $callId")
     }
 
     override fun onCallRinging(callKey: String, earlyMedia: Boolean) {
