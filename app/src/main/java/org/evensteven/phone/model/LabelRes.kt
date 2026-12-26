@@ -58,14 +58,6 @@ fun sipMediaEncryptionLabelRes(key: String): Int = when (key) {
 }
 
 @StringRes
-fun mediaRelayPolicyLabelRes(key: String): Int = when (key) {
-    MediaRelayPolicy.OFF.name -> R.string.media_relay_policy_off
-    MediaRelayPolicy.RELAY_PREFERRED.name -> R.string.media_relay_policy_preferred
-    MediaRelayPolicy.RELAY_ONLY.name -> R.string.media_relay_policy_only
-    else -> error("Unmapped MediaRelayPolicy label key: $key")
-}
-
-@StringRes
 fun turnRelayTransportLabelRes(key: String): Int = when (key) {
     TurnRelayTransport.TLS.name -> R.string.turn_relay_transport_tls
     TurnRelayTransport.TCP.name -> R.string.turn_relay_transport_tcp

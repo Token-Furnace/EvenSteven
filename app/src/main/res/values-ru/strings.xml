@@ -1061,6 +1061,14 @@
     <string name="notif_incoming_off_title">Вы не можете принимать интернет-вызовы</string>
     <string name="notif_incoming_off_start_blocked">Android не позволил EvenSteven продолжить работу в фоне. Откройте приложение, чтобы переподключиться.</string>
     <string name="notif_incoming_off_time_limit">Достигнут лимит времени фоновой работы Android. Откройте приложение, чтобы переподключиться.</string>
+    <string name="report_github_too_long">Отчёт слишком длинный для GitHub. Используйте «Поделиться».</string>
+    <string name="network_path_label">Сетевой путь</string>
+    <string name="network_path_direct">Напрямую</string>
+    <string name="network_path_tailscale">Встроенный Tailscale</string>
+    <string name="network_path_direct_audio">Звук звонка не идёт этим путём. Он идёт через собственную сеть телефона. Чтобы изменить это, добавьте сервер TURN.</string>
+    <string name="network_path_needs_tls">Этому пути нужен TLS. Выберите TLS в качестве транспорта.</string>
+    <string name="network_path_needs_servers">Этому пути нужны сервер SOCKS5 и сервер TURN.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

@@ -3,7 +3,6 @@ package org.evensteven.phone.ui.settings
 import org.evensteven.phone.data.SimStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
-import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.ProviderPreset
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipMediaEncryption
@@ -17,7 +16,6 @@ import org.evensteven.phone.sip.SipEndReason
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.VideoCapability
 import org.evensteven.phone.sip.VideoCapabilityPolicy
-import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.ui.ring.AccountRingSettings
 import org.evensteven.phone.ui.ring.RingTone
 
@@ -364,10 +362,6 @@ fun isValidCallerIdName(raw: String): Boolean =
 fun isValidSipAccountForm(username: String, domain: String): Boolean =
     username.isNotBlank() && domain.isNotBlank()
 
-/** Editor switch for the required SOCKS5 signaling proxy (issue #51 surface, #52 dialer). */
-fun signalingProxyTypeForSave(enabled: Boolean): SignalingProxyType =
-    if (enabled) SignalingProxyType.SOCKS5 else SignalingProxyType.NONE
-
 /** Port text shown in the editor for a stored nullable signaling-proxy port. */
 fun signalingProxyPortText(port: Int?): String = port?.toString().orEmpty()
 
@@ -380,10 +374,6 @@ fun signalingProxyPortText(port: Int?): String = port?.toString().orEmpty()
  */
 fun parseSignalingProxyPort(portText: String): Int? = portText.trim().toIntOrNull()
 
-/** True while the media-relay policy needs the TURN endpoint fields shown. */
-fun showsTurnRelayFields(policy: MediaRelayPolicy): Boolean =
-    policy == MediaRelayPolicy.RELAY_ONLY
-
 /** Port text shown in the editor for a stored nullable TURN relay port. */
 fun turnRelayPortText(port: Int?): String = port?.toString().orEmpty()
 
@@ -395,13 +385,6 @@ fun turnRelayPortText(port: Int?): String = port?.toString().orEmpty()
  * overflows Int parses to null; the editor field filters digits only.
  */
 fun parseTurnRelayPort(portText: String): Int? = portText.trim().toIntOrNull()
-
-/**
- * Save mapping for the media-relay policy. Deliberately verbatim: the editor
- * never downgrades a policy. `RELAY_ONLY` without a valid TURN endpoint is
- * refused fail-closed by the engines, never silently turned into direct media.
- */
-fun mediaRelayPolicyForSave(selected: MediaRelayPolicy): MediaRelayPolicy = selected
 
 // ---------------------------------------------------------------------------------------------
 // Push

@@ -1024,6 +1024,14 @@
     <string name="notif_incoming_off_title">Sa ei saa internetikõnesid vastu võtta</string>
     <string name="notif_incoming_off_start_blocked">Android ei lubanud EvenStevenil taustal edasi töötada. Ühenduse taastamiseks ava rakendus.</string>
     <string name="notif_incoming_off_time_limit">Androidi taustatöö ajapiirang sai täis. Ühenduse taastamiseks ava rakendus.</string>
+    <string name="report_github_too_long">See aruanne on GitHubi jaoks liiga pikk. Kasuta jagamist.</string>
+    <string name="network_path_label">Võrgutee</string>
+    <string name="network_path_direct">Otse</string>
+    <string name="network_path_tailscale">Sisseehitatud Tailscale</string>
+    <string name="network_path_direct_audio">Kõne heli ei kasuta seda teed. See liigub telefoni enda võrgu kaudu. Muutmiseks lisa TURN-server.</string>
+    <string name="network_path_needs_tls">See tee vajab TLS-i. Vali transpordiks TLS.</string>
+    <string name="network_path_needs_servers">See tee vajab SOCKS5-serverit ja TURN-serverit.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

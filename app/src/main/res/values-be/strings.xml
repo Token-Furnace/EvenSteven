@@ -1048,6 +1048,14 @@
     <string name="notif_incoming_off_title">Вы не можаце прымаць інтэрнэт-выклікі</string>
     <string name="notif_incoming_off_start_blocked">Android не дазволіў EvenSteven працаваць у фоне. Адкрыйце праграму, каб падключыцца зноў.</string>
     <string name="notif_incoming_off_time_limit">Дасягнуты ліміт часу фонавай працы Android. Адкрыйце праграму, каб падключыцца зноў.</string>
+    <string name="report_github_too_long">Справаздача задоўгая для GitHub. Скарыстайцеся кнопкай «Абагуліць».</string>
+    <string name="network_path_label">Сеткавы шлях</string>
+    <string name="network_path_direct">Наўпрост</string>
+    <string name="network_path_tailscale">Убудаваны Tailscale</string>
+    <string name="network_path_direct_audio">Гук выкліку не ідзе гэтым шляхам. Ён ідзе праз уласную сетку тэлефона. Дадайце сервер TURN, каб змяніць гэта.</string>
+    <string name="network_path_needs_tls">Гэтаму шляху патрэбны TLS. Выберыце TLS як транспарт.</string>
+    <string name="network_path_needs_servers">Гэтаму шляху патрэбныя сервер SOCKS5 і сервер TURN.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

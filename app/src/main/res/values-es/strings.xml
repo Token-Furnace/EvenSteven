@@ -1027,6 +1027,14 @@
     <string name="notif_incoming_off_title">No puedes recibir llamadas por internet</string>
     <string name="notif_incoming_off_start_blocked">Android no permitió que EvenSteven siguiera activo en segundo plano. Abre la aplicación para volver a conectarte.</string>
     <string name="notif_incoming_off_time_limit">Se alcanzó el límite de tiempo en segundo plano de Android. Abre la aplicación para volver a conectarte.</string>
+    <string name="report_github_too_long">Este informe es demasiado largo para GitHub. Usa Compartir.</string>
+    <string name="network_path_label">Ruta de red</string>
+    <string name="network_path_direct">Directa</string>
+    <string name="network_path_tailscale">Tailscale integrado</string>
+    <string name="network_path_direct_audio">El audio de la llamada no usa esta ruta. Va por la red propia del teléfono. Añade un servidor TURN para cambiarlo.</string>
+    <string name="network_path_needs_tls">Esta ruta necesita TLS. Elige TLS como transporte.</string>
+    <string name="network_path_needs_servers">Esta ruta necesita un servidor SOCKS5 y un servidor TURN.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

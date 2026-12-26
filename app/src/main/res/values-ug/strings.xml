@@ -1024,6 +1024,14 @@
     <string name="notif_incoming_off_title">تور تېلېفونىنى قوبۇل قىلالمايسىز</string>
     <string name="notif_incoming_off_start_blocked">Android EvenSteven نىڭ ئارقا سۇپىدا ئىجرا بولۇشىغا يول قويمىدى. قايتا ئۇلىنىش ئۈچۈن ئەپنى ئېچىڭ.</string>
     <string name="notif_incoming_off_time_limit">Android ئارقا سۇپا ۋاقىت چېكىگە يەتتى. قايتا ئۇلىنىش ئۈچۈن ئەپنى ئېچىڭ.</string>
+    <string name="report_github_too_long">بۇ دوكلات GitHub ئۈچۈن بەك ئۇزۇن. ئۇنىڭ ئورنىغا ھەمبەھىرلەشنى ئىشلىتىڭ.</string>
+    <string name="network_path_label">تور يولى</string>
+    <string name="network_path_direct">بىۋاسىتە</string>
+    <string name="network_path_tailscale">ئىچكى Tailscale</string>
+    <string name="network_path_direct_audio">چاقىرىق ئاۋازى بۇ يولنى ئىشلەتمەيدۇ، تېلېفوننىڭ ئۆز تورىدىن ئۆتىدۇ. ئۆزگەرتىش ئۈچۈن TURN مۇلازىمېتىرى قوشۇڭ.</string>
+    <string name="network_path_needs_tls">بۇ يولغا TLS كېرەك. يوللاش ئۇسۇلى ئۈچۈن TLS نى تاللاڭ.</string>
+    <string name="network_path_needs_servers">بۇ يولغا SOCKS5 مۇلازىمېتىرى ۋە TURN مۇلازىمېتىرى كېرەك.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

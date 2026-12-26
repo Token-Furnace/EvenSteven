@@ -39,6 +39,185 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
     },
     {
+      "id": "network_path_direct_audio",
+      "parent": "sip_account_editor_dialog",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.network_path_direct_audio",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`",
+      "dataSource": "SipAccount.networkPath",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/NetworkPath.kt#`networkPath`",
+      "enginePaths": {
+        "baresip": "shared UI",
+        "linphone": "shared UI",
+        "parity": "engine-neutral",
+        "parityNote": "not_applicable"
+      },
+      "conditions": "Old SOCKS line whose audio goes direct.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`"
+    },
+    {
+      "id": "network_path_needs_servers",
+      "parent": "sip_account_editor_dialog",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.network_path_needs_servers",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`",
+      "dataSource": "SipAccount.networkPath",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/NetworkPath.kt#`networkPath`",
+      "enginePaths": {
+        "baresip": "shared UI",
+        "linphone": "shared UI",
+        "parity": "engine-neutral",
+        "parityNote": "not_applicable"
+      },
+      "conditions": "SOCKS+TURN without both servers.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`"
+    },
+    {
+      "id": "network_path_needs_tls",
+      "parent": "sip_account_editor_dialog",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.network_path_needs_tls",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`",
+      "dataSource": "SipAccount.networkPath",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/NetworkPath.kt#`networkPath`",
+      "enginePaths": {
+        "baresip": "shared UI",
+        "linphone": "shared UI",
+        "parity": "engine-neutral",
+        "parityNote": "not_applicable"
+      },
+      "conditions": "SOCKS+TURN without TLS.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`"
+    },
+    {
+      "id": "sip_account_editor_network_path",
+      "parent": "sip_account_editor_dialog",
+      "kind": "button",
+      "role": "DropdownTrigger",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.network_path_label",
+        "contentDescriptionResource": "R.string.network_path_label",
+        "contentDescriptionText": null
+      },
+      "states": [
+        "direct",
+        "tailscale",
+        "socks_turn",
+        "expanded"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/NetworkPathUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/NetworkPathUi.kt#`NetworkPathPicker|mod:clickable|open=true`",
+      "dataSource": "SipAccount.networkPath",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/NetworkPath.kt#`networkPath`",
+      "enginePaths": {
+        "baresip": "shared UI",
+        "linphone": "shared UI",
+        "parity": "engine-neutral",
+        "parityNote": "not_applicable"
+      },
+      "conditions": "Network path of this line.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/NetworkPathUi.kt#`NetworkPathPicker|mod:clickable|open=true`"
+    },
+    {
+      "id": "sip_account_editor_network_path_option",
+      "parent": "sip_account_editor_network_path",
+      "kind": "menu_item",
+      "role": "MenuItem",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.network_path_direct|R.string.ts_embedded_title|R.string.network_path_socks_turn",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "selected",
+        "unselected"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/NetworkPathUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/NetworkPathUi.kt#`NetworkPathPicker|call:DropdownMenuItem|onClick={onSelect(path)}`",
+      "dataSource": "SipAccount.networkPath",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/NetworkPath.kt#`networkPath`",
+      "enginePaths": {
+        "baresip": "shared UI",
+        "linphone": "shared UI",
+        "parity": "engine-neutral",
+        "parityNote": "not_applicable"
+      },
+      "conditions": "Tags network_path_direct, network_path_tailscale, network_path_socks_turn.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/NetworkPathUi.kt#`NetworkPathPicker|call:DropdownMenuItem|onClick={onSelect(path)}`"
+    },
+    {
+      "id": "sip_account_editor_network_path_field",
+      "parent": "sip_account_editor_network_path",
+      "kind": "read_only_field",
+      "role": "TextField",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.network_path_label",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "read_only"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/NetworkPathUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/NetworkPathUi.kt#`NetworkPathPicker|call:OutlinedTextField|onValueChange={},label={Text(label)}`",
+      "dataSource": "SipAccount.networkPath",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/NetworkPath.kt#`networkPath`",
+      "enginePaths": {
+        "baresip": "shared UI",
+        "linphone": "shared UI",
+        "parity": "engine-neutral",
+        "parityNote": "not_applicable"
+      },
+      "conditions": "Shows the chosen path.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/NetworkPathUi.kt#`NetworkPathPicker|call:OutlinedTextField|onValueChange={},label={Text(label)}`"
+    },
+    {
       "id": "sip_account_editor_title",
       "parent": "sip_account_editor_dialog",
       "kind": "text",
@@ -492,7 +671,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={},label={Text(stringResource(R.string.med}~1`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={},label={Text(stringResource(R.string.med}`",
       "dataSource": "SipMediaEncryption",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt#`SipMediaEncryption`",
       "enginePaths": {
@@ -662,41 +841,11 @@
         "parity": "identical"
       },
       "conditions": "Optional; trimmed on save. Overrides only the route host/port in SignalingRoute, never identity host or transport; a ;transport= parameter is rejected. Replaced by the SOCKS loopback leg when the signaling proxy is bound.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={},label={Text(stringResource(R.string.med}~1`"
-    },
-    {
-      "id": "sip_account_editor_signaling_proxy_switch",
-      "parent": "sip_account_editor_dialog",
-      "kind": "switch",
-      "role": "Switch",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.sip_signaling_proxy_title; R.string.sip_signaling_proxy_subtitle",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": "sip_signaling_proxy_title"
-      },
-      "states": [
-        "checked",
-        "unchecked"
-      ],
-      "actions": [
-        "toggle"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:SettingsSwitchRow|onCheckedChange={signalingProxyEnabled=it}`",
-      "dataSource": "SipAccount.signalingProxyType",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipAccountData.kt#`signalingProxyType`",
-      "enginePaths": {
-        "baresip": "TLS-over-SOCKS plugin leg only; refused without loopback port (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt#`syncAccounts`)",
-        "linphone": "same plugin gate (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`)",
-        "parity": "identical"
-      },
-      "conditions": "Off saves SignalingProxyType.NONE; on saves SOCKS5 and reveals host/port/username/password/auth fields. Signaling is carried over the proxy with verified TLS; registration refuses fail-closed (never direct) when the proxy is unavailable. Fields are preserved when toggled off.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={},label={Text(stringResource(R.string.med}~1`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={},label={Text(stringResource(R.string.med}`"
     },
     {
       "id": "sip_account_editor_signaling_proxy_host_field",
-      "parent": "sip_account_editor_signaling_proxy_switch",
+      "parent": "sip_account_editor_network_path",
       "kind": "text_field",
       "role": "TextField",
       "label": {
@@ -731,7 +880,7 @@
     },
     {
       "id": "sip_account_editor_signaling_proxy_port_field",
-      "parent": "sip_account_editor_signaling_proxy_switch",
+      "parent": "sip_account_editor_network_path",
       "kind": "text_field",
       "role": "TextField",
       "label": {
@@ -763,7 +912,7 @@
     },
     {
       "id": "sip_account_editor_signaling_proxy_username_field",
-      "parent": "sip_account_editor_signaling_proxy_switch",
+      "parent": "sip_account_editor_network_path",
       "kind": "text_field",
       "role": "TextField",
       "label": {
@@ -795,7 +944,7 @@
     },
     {
       "id": "sip_account_editor_signaling_proxy_password_field",
-      "parent": "sip_account_editor_signaling_proxy_switch",
+      "parent": "sip_account_editor_network_path",
       "kind": "password_field",
       "role": "TextField",
       "label": {
@@ -816,7 +965,7 @@
         "clear"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:DropdownMenuItem|onClick={mediaEncryption=enc}`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={signalingProxyPassword=it},label={Text(stringResource(R.string.pas}`",
       "dataSource": "SipAccount.signalingProxyPassword",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipAccountData.kt#`signalingProxyPassword`",
       "enginePaths": {
@@ -825,7 +974,7 @@
         "parity": "identical"
       },
       "conditions": "Shown only while the switch is on. Saved verbatim (never trimmed); rides the Keystore-encrypted accounts blob and is never logged.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={signalingProxyPassword=it},label={Text(stringResource(R.string.pas}`"
     },
     {
       "id": "sip_account_editor_signaling_proxy_password_visibility_toggle",
@@ -846,23 +995,20 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={signalingProxyPassword=it},label={Text(stringResource(R.string.pas}`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:IconButton|onClick={showSignalingProxyPassword=!show}`",
       "dataSource": "local showSignalingProxyPassword state",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={signalingProxyPassword=it},label={Text(stringResource(R.string.pas}`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
         "parity": "engine-neutral"
       },
       "conditions": "Trailing Visibility/VisibilityOff icon toggles password masking.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={signalingProxyPassword=it},label={Text(stringResource(R.string.pas}`",
-      "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:IconButton|onClick={showSignalingProxyPassword=!show}`"
-      ]
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`"
     },
     {
       "id": "sip_account_editor_signaling_proxy_auth_switch",
-      "parent": "sip_account_editor_signaling_proxy_switch",
+      "parent": "sip_account_editor_network_path",
       "kind": "switch",
       "role": "Switch",
       "label": {
@@ -890,64 +1036,6 @@
       },
       "conditions": "Shown only while the proxy switch is on. Subtitle sip_signaling_proxy_auth_subtitle. Turning it on with a blank username makes the route refuse the account.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:TextButton|onClick={showVideoInfo=true}`"
-    },
-    {
-      "id": "sip_account_editor_embedded_tailscale_switch",
-      "parent": "sip_account_editor_dialog",
-      "kind": "switch",
-      "role": "Switch",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.sip_use_embedded_ts_title; R.string.sip_use_embedded_ts_subtitle | R.string.sip_use_embedded_ts_subtitle_active",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": "sip_use_embedded_ts_title"
-      },
-      "states": [
-        "checked",
-        "unchecked"
-      ],
-      "actions": [
-        "toggle"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:SettingsSwitchRow|onCheckedChange={useEmbeddedTailscale=it}`",
-      "dataSource": "SipAccount.useEmbeddedTailscale",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipAccountData.kt#`videoEnabled`",
-      "enginePaths": {
-        "baresip": "refused when required: 'embedded relay required but unavailable in this engine: useEmbeddedTailscale' (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt#`syncAccounts`)",
-        "linphone": "relay provided via embeddedTailscaleRelayProvider (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`)",
-        "parity": "linphone-only"
-      },
-      "conditions": "Initial value defaultUseEmbeddedTailscale(saved, global embeddedTailscaleEnabled) (saved choice wins for existing accounts). Subtitle active variant when global tsnet is on. Preset apply can force it on (TAILSCALE_PBX or global on).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`"
-    },
-    {
-      "id": "sip_account_editor_embedded_tailscale_hint",
-      "parent": "sip_account_editor_dialog",
-      "kind": "text",
-      "role": "Text",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.sip_use_embedded_ts_hint",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "visible",
-        "hidden"
-      ],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={},label={Text(stringResource(R.string.med}~2`",
-      "dataSource": "embeddedTailscaleEnabled && !useEmbeddedTailscale",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={},label={Text(stringResource(R.string.med}~2`",
-      "enginePaths": {
-        "baresip": "hint only; the switch itself is refused",
-        "linphone": "hint only",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown only when built-in Tailscale is enabled globally and this account's relay switch is off.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={},label={Text(stringResource(R.string.med}~2`"
     },
     {
       "id": "sip_account_editor_save_button",
@@ -1280,7 +1368,7 @@
         "parity": "identical"
       },
       "conditions": "Mandatory fallback is forced checked and disabled. Disabling the last enabled codec is rejected by isAudioCodecToggleAllowed.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={signalingProxyPort=filterPortInp},label={Text(stringResource(R.string.por}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`AudioCodecsDialog|call:Switch|onCheckedChange=null`"
     },
     {
       "id": "audio_codecs_save_button",
@@ -1460,14 +1548,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`TailscaleSettingsCard`",
       "dataSource": "embeddedTailscaleStatusText(embeddedEnabled, state, ip, detail, systemVpnPresent, systemVpnAddress)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt#`showsTurnRelayFields`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt#`turnRelayPortText`",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
         "parity": "engine-neutral"
       },
       "conditions": "When embeddedEnabled is false: OFF_SYSTEM_VPN if a system VPN is present, else OFF; never CONNECTED and never carries the system VPN address. When enabled, status comes from embedded node state only.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt#`showsTurnRelayFields`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt#`turnRelayPortText`"
     },
     {
       "id": "tailscale_embedded_switch",
@@ -2241,131 +2329,6 @@
       ]
     },
     {
-      "id": "sip_account_editor_media_relay_policy_field",
-      "parent": "sip_account_editor_dialog",
-      "kind": "read_only_field",
-      "role": "TextField",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.media_relay_policy_label",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "off",
-        "relay_preferred",
-        "relay_only",
-        "read_only"
-      ],
-      "actions": [
-        "tap"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={},label={Text(stringResource(R.string.med}~2`",
-      "dataSource": "SipAccount.mediaRelayPolicy",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipAccountData.kt#`mediaRelayPolicy`",
-      "enginePaths": {
-        "baresip": "policy resolved into relay admission fail-closed",
-        "linphone": "policy resolved into relay admission fail-closed",
-        "parity": "identical"
-      },
-      "conditions": "Read-only value with dropdown overlay; Issue #53. Naming a policy enables nothing by itself; engines admit or refuse fail-closed so Save is never gated on these fields.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt#`mediaRelayPolicyLabelRes`"
-    },
-    {
-      "id": "sip_account_editor_media_relay_policy_dropdown_trigger",
-      "parent": "sip_account_editor_media_relay_policy_field",
-      "kind": "button",
-      "role": "DropdownTrigger",
-      "label": {
-        "text": null,
-        "stringResource": null,
-        "contentDescriptionResource": "R.string.media_relay_policy_label",
-        "contentDescriptionText": null
-      },
-      "states": [
-        "enabled",
-        "expanded",
-        "collapsed"
-      ],
-      "actions": [
-        "tap"
-      ],
-      "codePath": "Box clickable overlay over the read-only media relay field expands mediaRelayMenuExpanded; testTag sip_account_editor_media_relay_policy_dropdown_trigger",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|mod:clickable|mediaRelayMenuExpanded=true`",
-      "dataSource": "local mediaRelayMenuExpanded + mediaRelayFieldLabel",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`",
-      "enginePaths": {
-        "baresip": "shared UI; no engine-specific branch",
-        "linphone": "shared UI; no engine-specific branch",
-        "parity": "engine-neutral",
-        "parityNote": "not_applicable"
-      },
-      "conditions": "Overlay Box over the read-only media relay OutlinedTextField; carries testTag sip_account_editor_media_relay_policy_dropdown_trigger.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`"
-    },
-    {
-      "id": "sip_account_editor_media_relay_policy_menu",
-      "parent": "sip_account_editor_media_relay_policy_field",
-      "kind": "dropdown_menu",
-      "role": "DropdownList",
-      "label": {
-        "text": null,
-        "stringResource": null,
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "expanded",
-        "collapsed"
-      ],
-      "actions": [
-        "select_item",
-        "dismiss"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`",
-      "dataSource": "MediaRelayPolicy.entries",
-      "dataRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt#`mediaRelayPolicyLabelRes`",
-      "enginePaths": {
-        "baresip": "selection may be refused by engine admission",
-        "linphone": "selection may be refused by engine admission",
-        "parity": "identical"
-      },
-      "conditions": "Expanded by tapping the field overlay trigger.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`"
-    },
-    {
-      "id": "sip_account_editor_media_relay_policy_option",
-      "parent": "sip_account_editor_media_relay_policy_menu",
-      "kind": "menu_item",
-      "role": "MenuItem",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.media_relay_policy_off|R.string.media_relay_policy_preferred|R.string.media_relay_policy_only",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "selected",
-        "unselected"
-      ],
-      "actions": [
-        "tap"
-      ],
-      "codePath": "DropdownMenuItem onClick { mediaRelayPolicy = policy; mediaRelayMenuExpanded = false }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:DropdownMenuItem|onClick={mediaRelayPolicy=policy}`",
-      "dataSource": "MediaRelayPolicy.entries + labelKey via mediaRelayPolicyLabelRes",
-      "dataRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt#`mediaRelayPolicyLabelRes`",
-      "enginePaths": {
-        "baresip": "policy resolved into relay admission fail-closed",
-        "linphone": "policy resolved into relay admission fail-closed",
-        "parity": "identical"
-      },
-      "conditions": "One item per MediaRelayPolicy entry (OFF / RELAY_PREFERRED / RELAY_ONLY).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:DropdownMenuItem|onClick={mediaRelayPolicy=policy}`"
-    },
-    {
       "id": "sip_account_editor_turn_relay_section_title",
       "parent": "sip_account_editor_dialog",
       "kind": "section_header",
@@ -2454,7 +2417,7 @@
         "parityNote": "not_applicable"
       },
       "conditions": "Visible only when showsTurnRelayFields(mediaRelayPolicy) is true.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={},label={Text(stringResource(R.string.med}~2`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={signalingProxyHost=it},label={Text(stringResource(R.string.sip}`"
     },
     {
       "id": "sip_account_editor_turn_relay_password_field",
@@ -2487,7 +2450,7 @@
         "parityNote": "not_applicable"
       },
       "conditions": "Visible only when showsTurnRelayFields(mediaRelayPolicy) is true; password stored verbatim like other SIP/SOCKS5 passwords.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={},label={Text(stringResource(R.string.med}~2`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={signalingProxyHost=it},label={Text(stringResource(R.string.sip}`"
     },
     {
       "id": "sip_account_editor_turn_relay_password_visibility_toggle",
@@ -2508,9 +2471,9 @@
         "tap"
       ],
       "codePath": "IconButton(onClick = { showTurnRelayPassword = !showTurnRelayPassword }) trailingIcon of the TURN password field",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={signalingProxyPort=filterPortInp},label={Text(stringResource(R.string.por}`",
       "dataSource": "local showTurnRelayPassword",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={signalingProxyPort=filterPortInp},label={Text(stringResource(R.string.por}`",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
@@ -2518,7 +2481,7 @@
         "parityNote": "not_applicable"
       },
       "conditions": "Visible when TURN password field is visible; contentDescription toggles hide/show per showTurnRelayPassword.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:OutlinedTextField|onValueChange={signalingProxyPort=filterPortInp},label={Text(stringResource(R.string.por}`"
     },
     {
       "id": "sip_account_editor_turn_relay_realm_field",
@@ -2550,7 +2513,7 @@
         "parityNote": "not_applicable"
       },
       "conditions": "Visible only when showsTurnRelayFields(mediaRelayPolicy) is true.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:DropdownMenuItem|onClick={mediaRelayPolicy=policy}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:SettingsSwitchRow|onCheckedChange={signalingProxyTls=it}`"
     },
     {
       "id": "sip_account_editor_turn_relay_transport_group",
@@ -2648,7 +2611,7 @@
     },
     {
       "id": "sip_account_editor_signaling_proxy_tls_switch",
-      "parent": "sip_account_editor_signaling_proxy_switch",
+      "parent": "sip_account_editor_network_path",
       "kind": "switch",
       "role": "Switch",
       "label": {
@@ -2676,7 +2639,7 @@
         "parity": "identical"
       },
       "conditions": "Shown only while the proxy switch is on; wraps the SOCKS5 connection in verified TLS before RFC 1929 handshake.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:SettingsSwitchRow|onCheckedChange={signalingProxyEnabled=it}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog`"
     },
     {
       "id": "settings_sip_account_video_checkbox",
@@ -2888,6 +2851,35 @@
       },
       "conditions": "Only when the line has a mailbox address; copies it.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt#`MailboxRow|call:TextButton|onClick={valclipboard=context.getSystemSe}`"
+    },
+    {
+      "id": "line_direct_audio",
+      "parent": "settings_sheet",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.network_path_direct_audio",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
+      "dataSource": "SipAccount.networkPath",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/NetworkPath.kt#`networkPath`",
+      "enginePaths": {
+        "baresip": "shared UI",
+        "linphone": "shared UI",
+        "parity": "engine-neutral",
+        "parityNote": "not_applicable"
+      },
+      "conditions": "Tag line_direct_audio_<id>; shown under an old SOCKS line whose audio goes direct.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
     }
   ]
 }

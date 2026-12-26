@@ -1042,6 +1042,14 @@
     <string name="exit_prompt_title">EvenSteven stopped unexpectedly</string>
     <string name="exit_prompt_body">A short report helps fix it. You can read it before anything is sent.</string>
     <string name="exit_prompt_not_now">Not now</string>
+    <string name="report_github_too_long">This report is too long for GitHub. Use Share instead.</string>
+    <string name="network_path_label">Network path</string>
+    <string name="network_path_direct">Direct</string>
+    <string name="network_path_tailscale">Built-in Tailscale</string>
+    <string name="network_path_direct_audio">Call audio does not use this path. It goes over the phone\'s own network. Add a TURN server to change that.</string>
+    <string name="network_path_needs_tls">This path needs TLS. Choose TLS as the transport.</string>
+    <string name="network_path_needs_servers">This path needs a SOCKS5 server and a TURN server.</string>
+    <string name="network_path_socks_turn" translatable="false">SOCKS + TURN</string>
     <string name="unencrypted_call_title">UNENCRYPTED CALL</string>
     <string name="unencrypted_call_audio">The sound of this call is not encrypted.</string>
     <string name="unencrypted_call_sip_and_audio">SIP is not encrypted, and neither is this call.</string>

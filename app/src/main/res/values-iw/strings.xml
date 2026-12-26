@@ -1045,6 +1045,14 @@
     <string name="notif_incoming_off_title">אי אפשר לקבל שיחות אינטרנט</string>
     <string name="notif_incoming_off_start_blocked">Android לא אפשר ל-EvenSteven להמשיך לפעול ברקע. כדי להתחבר מחדש, יש לפתוח את האפליקציה.</string>
     <string name="notif_incoming_off_time_limit">הגעת למגבלת הזמן של Android לפעולה ברקע. כדי להתחבר מחדש, יש לפתוח את האפליקציה.</string>
+    <string name="report_github_too_long">הדוח ארוך מדי עבור GitHub. השתמשו בשיתוף במקום.</string>
+    <string name="network_path_label">נתיב רשת</string>
+    <string name="network_path_direct">ישיר</string>
+    <string name="network_path_tailscale">Tailscale מובנה</string>
+    <string name="network_path_direct_audio">קול השיחה אינו עובר בנתיב הזה, אלא ברשת של הטלפון עצמו. כדי לשנות זאת, יש להוסיף שרת TURN.</string>
+    <string name="network_path_needs_tls">הנתיב הזה דורש TLS. יש לבחור TLS כשיטת התעבורה.</string>
+    <string name="network_path_needs_servers">הנתיב הזה דורש שרת SOCKS5 ושרת TURN.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

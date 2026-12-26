@@ -1676,7 +1676,7 @@
       },
       "conditions": "always visible in appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSectionState`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetRecordingConsentEnabled`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
     },
     {
       "id": "settings_privacy_row",
@@ -1707,7 +1707,7 @@
       },
       "conditions": "always visible in appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`PrivacyNoticeRow`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|call:PrivacyNoticeRow|onClick=onShowPrivacyNotice`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetTranscriptTapEnabled`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`PrivacyNoticeRow|mod:clickable|onClick=onClick`"
       ]
@@ -3950,8 +3950,8 @@
         "parity": "engine-neutral",
         "parityNote": "unmapped"
       },
-      "conditions": "opened by settings_audio_codecs; detailed entry owned by the account dialogs area (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:DropdownMenuItem|onClick={mediaRelayPolicy=policy}`)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:DropdownMenuItem|onClick={mediaRelayPolicy=policy}`",
+      "conditions": "opened by settings_audio_codecs; detailed entry owned by the account dialogs area (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:SettingsSwitchRow|onCheckedChange={signalingProxyTls=it}`)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:SettingsSwitchRow|onCheckedChange={signalingProxyTls=it}`",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
     },
     {
@@ -7398,6 +7398,32 @@
       },
       "conditions": "opened from settings_report_problem_row or crash_prompt_review",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt#`ReportProblemDialog`"
+    },
+    {
+      "id": "settings_report_github_too_long",
+      "parent": "settings_report_dialog",
+      "kind": "text",
+      "role": "supporting text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.report_github_too_long",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt#`ReviewStep`",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt#`ReviewStep`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "review step, report too long for a GitHub address",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt#`ReviewStep`"
     },
     {
       "id": "settings_report_intro",

@@ -1036,6 +1036,14 @@
     <string name="notif_incoming_off_title">Jūs nevarat saņemt interneta zvanus</string>
     <string name="notif_incoming_off_start_blocked">Android neļāva EvenSteven darboties fonā. Atveriet lietotni, lai atjaunotu savienojumu.</string>
     <string name="notif_incoming_off_time_limit">Sasniegts Android fona darbības laika ierobežojums. Atveriet lietotni, lai atjaunotu savienojumu.</string>
+    <string name="report_github_too_long">Šis ziņojums ir pārāk garš GitHub. Izmantojiet kopīgošanu.</string>
+    <string name="network_path_label">Tīkla ceļš</string>
+    <string name="network_path_direct">Tieši</string>
+    <string name="network_path_tailscale">Iebūvētais Tailscale</string>
+    <string name="network_path_direct_audio">Zvana skaņa neizmanto šo ceļu. Tā iet pa paša tālruņa tīklu. Lai to mainītu, pievienojiet TURN serveri.</string>
+    <string name="network_path_needs_tls">Šim ceļam vajag TLS. Izvēlieties TLS kā transportu.</string>
+    <string name="network_path_needs_servers">Šim ceļam vajag SOCKS5 serveri un TURN serveri.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

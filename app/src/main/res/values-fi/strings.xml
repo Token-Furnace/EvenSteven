@@ -1024,6 +1024,14 @@
     <string name="notif_incoming_off_title">Et voi vastaanottaa internetpuheluita</string>
     <string name="notif_incoming_off_start_blocked">Android ei antanut EvenStevenin toimia taustalla. Avaa sovellus yhdistääksesi uudelleen.</string>
     <string name="notif_incoming_off_time_limit">Androidin taustatoiminnan aikaraja täyttyi. Avaa sovellus yhdistääksesi uudelleen.</string>
+    <string name="report_github_too_long">Raportti on liian pitkä GitHubiin. Käytä jakamista.</string>
+    <string name="network_path_label">Verkkoreitti</string>
+    <string name="network_path_direct">Suora</string>
+    <string name="network_path_tailscale">Sisäänrakennettu Tailscale</string>
+    <string name="network_path_direct_audio">Puhelun ääni ei käytä tätä reittiä. Se kulkee puhelimen oman verkon kautta. Muuta tämä lisäämällä TURN-palvelin.</string>
+    <string name="network_path_needs_tls">Tämä reitti vaatii TLS:n. Valitse siirtotavaksi TLS.</string>
+    <string name="network_path_needs_servers">Tämä reitti vaatii SOCKS5-palvelimen ja TURN-palvelimen.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

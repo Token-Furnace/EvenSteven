@@ -1190,6 +1190,106 @@ func TestSocksTurnAllocationFailureSynthesizes503FailClosed(t *testing.T) {
 	}
 }
 
+// TestTurnRefusedWhileRegistrationStaysOn is the #53 planner ruling shape:
+// TURN refuses every allocation (403) even with valid auth; registration
+// STAYS ON over the authenticated SOCKS5 proxy to the verified-TLS registrar
+// (200 OK, exactly one REGISTER, no duplicate), the call is refused clearly
+// (synthesized 503 + turn-allocate-failed event), and the INVITE never leaves
+// the proxy leg (no signaling outside).
+func TestTurnRefusedWhileRegistrationStaysOn(t *testing.T) {
+	_, rc := installTestCallbacks(t)
+	cert, pool, _ := testCAAndLeafDNS(t, []string{"registrar.example"}, []net.IP{net.ParseIP("127.0.0.1")})
+	sipAddr, reg, _, closeSip := startIssue52RegistrarServer(t, cert)
+	defer closeSip()
+	_, sipPortStr, _ := net.SplitHostPort(sipAddr)
+	sipPort := atoiStrict(t, sipPortStr)
+
+	turnSrv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+	turnSrv.allocateErrCode = 403
+	_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "accept")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key:            "turn-refused-reg-stays",
+		transport:      "SOCKS5TURN",
+		remoteHost:     "registrar.example",
+		remotePort:     sipPort,
+		localPort:      5060,
+		ctx:            ctx,
+		cancel:         cancel,
+		tlsRootCAs:     pool,
+		socksMode:      true,
+		socksProxyTls:  true,
+		socksProxyHost: "127.0.0.1",
+		socksProxy:     socksTlsAddr,
+		socksUser:      "socks-user",
+		socksPassword:  "socks-pass",
+		turnMode:       true,
+		turnCfg: &turnConfig{
+			host:      turnSrv.host,
+			port:      turnSrv.port,
+			user:      "turn-user",
+			pass:      "turn-pass",
+			realm:     "lab.realm",
+			transport: "TLS",
+			rootCAs:   pool,
+		},
+	}
+
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+
+	register := "REGISTER sip:registrar.example SIP/2.0\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK53reg;rport\r\n" +
+		"From: <sip:alice@registrar.example>;tag=a1\r\n" +
+		"To: <sip:alice@registrar.example>\r\n" +
+		"Call-ID: reg53\r\n" +
+		"CSeq: 1 REGISTER\r\n" +
+		"Contact: <sip:alice@127.0.0.1:5060;transport=tcp>\r\n" +
+		"Expires: 600\r\n" +
+		"Content-Length: 0\r\n\r\n"
+	go func() { _, _ = clientSide.Write([]byte(register)) }()
+
+	_ = clientSide.SetReadDeadline(time.Now().Add(5 * time.Second))
+	resp, err := readSipTcpFrame(bufio.NewReader(clientSide))
+	if err != nil {
+		t.Fatalf("registration 200 OK missing: %v", err)
+	}
+	if !strings.Contains(string(resp), "200 OK") {
+		t.Fatalf("registration did not succeed, got:\n%s", string(resp))
+	}
+	_ = clientSide.SetReadDeadline(time.Time{})
+
+	inv := buildTestInvite("c-refuse53", 1, 41000, 41001, false)
+	go func() { _, _ = clientSide.Write([]byte(inv)) }()
+
+	_ = clientSide.SetReadDeadline(time.Now().Add(5 * time.Second))
+	resp2, err2 := readSipTcpFrame(bufio.NewReader(clientSide))
+	if err2 != nil {
+		t.Fatalf("expected synthesized 503 response, got err: %v", err2)
+	}
+	if !strings.HasPrefix(string(resp2), "SIP/2.0 503 Audio relay unavailable or refused") {
+		t.Fatalf("expected 503, got:\n%s", string(resp2))
+	}
+	select {
+	case ev := <-rc.failedCh:
+		if !strings.Contains(ev, "turn-allocate-failed") {
+			t.Fatalf("OnRelayMediaFailed reason missing turn-allocate-failed, got: %s", ev)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected OnRelayMediaFailed callback with turn-allocate-failed")
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := reg.count("reg", "reg53"); n != 1 {
+		t.Fatalf("registrar saw %d REGISTER(s) for reg53, want exactly 1 (registration stays on, no duplicate)", n)
+	}
+	if n := reg.count("invite", "c-refuse53"); n != 0 {
+		t.Fatalf("registrar saw %d INVITE(s), want 0 (no signaling outside proxy)", n)
+	}
+}
+
 // TestSocksTurnExpiredTurnCertFailsWithDateReason is the TURN-leg
 // twin of the 403 allocation-failure test (issue #625): a TURN
 // server presenting an expired certificate fails allocation at

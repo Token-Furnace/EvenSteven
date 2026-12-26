@@ -1072,6 +1072,14 @@
     <string name="notif_incoming_off_title">لا يمكنك استقبال مكالمات الإنترنت</string>
     <string name="notif_incoming_off_start_blocked">لم يسمح Android لتطبيق EvenSteven بالاستمرار في العمل في الخلفية. افتح التطبيق لإعادة الاتصال.</string>
     <string name="notif_incoming_off_time_limit">تم بلوغ الحد الزمني للعمل في الخلفية في Android. افتح التطبيق لإعادة الاتصال.</string>
+    <string name="report_github_too_long">هذا التقرير طويل جدًا بالنسبة إلى GitHub. استخدم المشاركة بدلاً من ذلك.</string>
+    <string name="network_path_label">مسار الشبكة</string>
+    <string name="network_path_direct">مباشر</string>
+    <string name="network_path_tailscale">Tailscale المدمج</string>
+    <string name="network_path_direct_audio">صوت المكالمة لا يستخدم هذا المسار، بل يمر عبر شبكة الهاتف نفسها. أضف خادم TURN لتغيير ذلك.</string>
+    <string name="network_path_needs_tls">يحتاج هذا المسار إلى TLS. اختر TLS كوسيلة نقل.</string>
+    <string name="network_path_needs_servers">يحتاج هذا المسار إلى خادم SOCKS5 وخادم TURN.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

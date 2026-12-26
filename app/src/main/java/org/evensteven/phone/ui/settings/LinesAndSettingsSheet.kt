@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -74,6 +75,7 @@ import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.audioBypassesPath
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.network.EmbeddedTailscaleStatus
@@ -522,6 +524,13 @@ fun LinesAndSettingsSheet(
                     onTurnOnBuiltInTailscale = { onToggleEmbeddedTailscale(true) },
                     builtInTailscaleEnabled = settings.embeddedTailscaleEnabled
                 )
+                if (acc.audioBypassesPath) {
+                    NetworkPathWarning(
+                        R.string.network_path_direct_audio,
+                        "line_direct_audio_${acc.id}",
+                        Modifier.padding(horizontal = 14.dp),
+                    )
+                }
                 MessageServerRow(acc, eventsSink, sipAccountSeam, providerMessagesSeam)
                 VoipMsTokenRow(acc, sipAccountSeam, providerMessagesSeam)
                 VoipMsDidRow(acc, sipAccountSeam, providerMessagesSeam)

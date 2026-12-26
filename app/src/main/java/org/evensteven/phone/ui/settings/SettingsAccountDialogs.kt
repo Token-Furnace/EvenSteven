@@ -61,20 +61,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.model.AudioCodecInfo
-import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.ProviderPreset
+import org.evensteven.phone.model.NetworkPath
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.audioBypassesPath
+import org.evensteven.phone.model.networkPath
+import org.evensteven.phone.model.onNetworkPath
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.sanitizeCallerIdName
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.TurnRelayTransport
 import org.evensteven.phone.model.labelKey
-import org.evensteven.phone.model.mediaRelayPolicyLabelRes
 import org.evensteven.phone.model.nameKey
 import org.evensteven.phone.model.providerPresetNameRes
 import org.evensteven.phone.model.sipMediaEncryptionLabelRes
 import org.evensteven.phone.model.turnRelayTransportLabelRes
-import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.sip.VideoCapabilityPolicy
 
 // ---------- SIP account editor ----------
@@ -106,14 +107,12 @@ internal fun SipAccountEditorDialog(
     }
     var authUsername by remember(existing) { mutableStateOf(existing?.authUsername ?: "") }
     var outboundProxy by remember(existing) { mutableStateOf(existing?.outboundProxy ?: "") }
-    // Required SOCKS5 signaling proxy (issue #52): enabling it routes signaling
-    // through the configured proxy over verified TLS (SOCKS5 plugin below both
-    // engines); registration refuses fail-closed, never direct, when the proxy
-    // is unavailable. Fields are kept when the switch is off, so toggling off
-    // and on in a later edit restores them verbatim.
-    var signalingProxyEnabled by remember(existing) {
-        mutableStateOf(existing?.signalingProxyType == SignalingProxyType.SOCKS5)
+    // #52/#53: one path per line for sign-in and calls. The SOCKS5 and TURN fields keep their
+    // text while another path is chosen, so changing back restores them.
+    var networkPath by remember(existing) {
+        mutableStateOf(initialNetworkPath(existing?.networkPath, embeddedTailscaleEnabled))
     }
+    val oldDirectAudio = existing?.audioBypassesPath == true
     var signalingProxyHost by remember(existing) { mutableStateOf(existing?.signalingProxyHost ?: "") }
     var signalingProxyPort by remember(existing) {
         mutableStateOf(signalingProxyPortText(existing?.signalingProxyPort))
@@ -123,15 +122,8 @@ internal fun SipAccountEditorDialog(
     var signalingProxyAuthRequired by remember(existing) {
         mutableStateOf(existing?.signalingProxyAuthRequired ?: false)
     }
-    // Kept outside the SOCKS5 if-block like the other proxy fields, so
-    // toggling the proxy off and on in a later edit restores it verbatim.
     var signalingProxyTls by remember(existing) { mutableStateOf(existing?.signalingProxyTls ?: false) }
     var showSignalingProxyPassword by remember { mutableStateOf(false) }
-    var useEmbeddedTailscale by remember(existing, embeddedTailscaleEnabled) {
-        mutableStateOf(
-            defaultUseEmbeddedTailscale(existing?.useEmbeddedTailscale, embeddedTailscaleEnabled)
-        )
-    }
     var mediaEncryption by remember(existing) {
         mutableStateOf<SipMediaEncryption?>(if (review) null else existing?.mediaEncryption ?: SipMediaEncryption.NONE)
     }
@@ -149,17 +141,11 @@ internal fun SipAccountEditorDialog(
         )
     }
     var showVideoInfo by remember { mutableStateOf(false) }
-    // Required media relay (issue #53): unlike transport/mediaEncryption above,
-    // the selector is never null in review mode. Keeping the stored policy lets
-    // an untouched review account save exactly what it had instead of silently
-    // downgrading RELAY_ONLY to OFF.
-    var mediaRelayPolicy by remember(existing) {
-        mutableStateOf(existing?.mediaRelayPolicy ?: MediaRelayPolicy.OFF)
+    // A line without a required TURN server does not use a stored one: show the field empty, so
+    // that filling it in is what turns the relay on.
+    var turnRelayHost by remember(existing) {
+        mutableStateOf(existing?.turnRelayHost?.takeUnless { oldDirectAudio }.orEmpty())
     }
-    // TURN endpoint fields are kept while the policy is not RELAY_ONLY, so
-    // switching away and back restores them verbatim (same pattern as the
-    // SOCKS5 fields above).
-    var turnRelayHost by remember(existing) { mutableStateOf(existing?.turnRelayHost ?: "") }
     var turnRelayPort by remember(existing) { mutableStateOf(turnRelayPortText(existing?.turnRelayPort)) }
     var turnRelayUsername by remember(existing) { mutableStateOf(existing?.turnRelayUsername ?: "") }
     var turnRelayPassword by remember(existing) { mutableStateOf(existing?.turnRelayPassword ?: "") }
@@ -171,7 +157,10 @@ internal fun SipAccountEditorDialog(
     var showPassword by remember(existing) { mutableStateOf(false) }
     var providerMenuExpanded by remember { mutableStateOf(false) }
     var encryptionMenuExpanded by remember { mutableStateOf(false) }
-    var mediaRelayMenuExpanded by remember { mutableStateOf(false) }
+    val socksTurn = networkPath == NetworkPath.SOCKS_TURN
+    val keepDirectAudio = socksTurn && oldDirectAudio && turnRelayHost.isBlank()
+    val serversMissing = socksTurn &&
+        (signalingProxyHost.isBlank() || (turnRelayHost.isBlank() && !keepDirectAudio))
 
     val selectedProviderLabel = if (preset.nameKey != null) {
         stringResource(providerPresetNameRes(preset.nameKey)!!)
@@ -243,7 +232,13 @@ internal fun SipAccountEditorDialog(
                                         domain = applied.domain
                                         port = applied.portText
                                         if (!review) transport = applied.transport
-                                        useEmbeddedTailscale = applied.useEmbeddedTailscale || embeddedTailscaleEnabled
+                                        // A preset chooses between the two built-in paths, never against SOCKS + TURN.
+                                        if (!socksTurn) {
+                                            networkPath = initialNetworkPath(
+                                                saved = null,
+                                                applied.useEmbeddedTailscale || embeddedTailscaleEnabled,
+                                            )
+                                        }
                                         displayName = applied.displayName
                                         // #750 Part B: re-seed the video switch from the
                                         // presentation rule for the preset's domain
@@ -445,56 +440,97 @@ internal fun SipAccountEditorDialog(
                     )
                 }
 
-                // Issue #53: media relay policy + TURN endpoint. Naming a policy
-                // enables nothing by itself; the engines admit or refuse the
-                // account fail-closed, so Save is never gated on these fields.
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    val mediaRelayFieldLabel = stringResource(R.string.media_relay_policy_label)
+                OutlinedTextField(
+                    value = authUsername,
+                    onValueChange = { authUsername = it },
+                    label = { Text(stringResource(R.string.auth_user_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = outboundProxy,
+                    onValueChange = { outboundProxy = it },
+                    label = { Text(stringResource(R.string.outbound_proxy_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                NetworkPathPicker(networkPath, onSelect = { networkPath = it })
+                if (socksTurn) {
+                    if (transport != SipTransport.TLS) {
+                        NetworkPathWarning(R.string.network_path_needs_tls, "network_path_needs_tls")
+                    }
+                    if (serversMissing) {
+                        NetworkPathWarning(R.string.network_path_needs_servers, "network_path_needs_servers")
+                    }
+                    if (keepDirectAudio) {
+                        NetworkPathWarning(R.string.network_path_direct_audio, "network_path_direct_audio")
+                    }
                     OutlinedTextField(
-                        value = stringResource(mediaRelayPolicyLabelRes(mediaRelayPolicy.labelKey)),
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(stringResource(R.string.media_relay_policy_label)) },
-                        trailingIcon = {
-                            Icon(
-                                imageVector = if (mediaRelayMenuExpanded) Icons.Rounded.ArrowDropUp else Icons.Rounded.ArrowDropDown,
-                                contentDescription = null
-                            )
-                        },
+                        value = signalingProxyHost,
+                        onValueChange = { signalingProxyHost = it },
+                        label = { Text(stringResource(R.string.sip_signaling_proxy_host_hint)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .clickable { mediaRelayMenuExpanded = true }
-                            .testTag("sip_account_editor_media_relay_policy_dropdown_trigger")
-                            .semantics {
-                                contentDescription = mediaRelayFieldLabel
-                            }
-                    )
-                    DropdownMenu(
-                        expanded = mediaRelayMenuExpanded,
-                        onDismissRequest = { mediaRelayMenuExpanded = false }
-                    ) {
-                        MediaRelayPolicy.entries.forEach { policy ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(mediaRelayPolicyLabelRes(policy.labelKey)),
-                                        fontWeight = if (mediaRelayPolicy == policy) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (mediaRelayPolicy == policy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                    )
-                                },
-                                onClick = {
-                                    mediaRelayPolicy = policy
-                                    mediaRelayMenuExpanded = false
-                                }
-                            )
-                        }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = signalingProxyPort,
+                            onValueChange = { signalingProxyPort = filterPortInput(it) },
+                            label = { Text(stringResource(R.string.port_hint)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = signalingProxyUsername,
+                            onValueChange = { signalingProxyUsername = it },
+                            label = { Text(stringResource(R.string.sip_signaling_proxy_username_hint)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(2f)
+                        )
                     }
-                }
-                if (showsTurnRelayFields(mediaRelayPolicy)) {
+                    OutlinedTextField(
+                        value = signalingProxyPassword,
+                        onValueChange = { signalingProxyPassword = it },
+                        label = { Text(stringResource(R.string.password_hint)) },
+                        singleLine = true,
+                        visualTransformation = if (showSignalingProxyPassword) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { showSignalingProxyPassword = !showSignalingProxyPassword }) {
+                                Icon(
+                                    imageVector = if (showSignalingProxyPassword) {
+                                        Icons.Rounded.VisibilityOff
+                                    } else {
+                                        Icons.Rounded.Visibility
+                                    },
+                                    contentDescription = stringResource(
+                                        if (showSignalingProxyPassword) {
+                                            R.string.sip_signaling_proxy_password_hide
+                                        } else {
+                                            R.string.sip_signaling_proxy_password_show
+                                        }
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.sip_signaling_proxy_auth_title),
+                        subtitle = stringResource(R.string.sip_signaling_proxy_auth_subtitle),
+                        checked = signalingProxyAuthRequired,
+                        onCheckedChange = { signalingProxyAuthRequired = it }
+                    )
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.sip_signaling_proxy_tls_title),
+                        subtitle = stringResource(R.string.sip_signaling_proxy_tls_subtitle),
+                        checked = signalingProxyTls,
+                        onCheckedChange = { signalingProxyTls = it }
+                    )
                     Text(
                         stringResource(R.string.turn_relay_section_title),
                         style = MaterialTheme.typography.labelMedium
@@ -573,125 +609,12 @@ internal fun SipAccountEditorDialog(
                             )
                         }
                     }
-                    Text(
-                        text = stringResource(R.string.turn_relay_only_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                OutlinedTextField(
-                    value = authUsername,
-                    onValueChange = { authUsername = it },
-                    label = { Text(stringResource(R.string.auth_user_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = outboundProxy,
-                    onValueChange = { outboundProxy = it },
-                    label = { Text(stringResource(R.string.outbound_proxy_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                SettingsSwitchRow(
-                    title = stringResource(R.string.sip_signaling_proxy_title),
-                    subtitle = stringResource(R.string.sip_signaling_proxy_subtitle),
-                    checked = signalingProxyEnabled,
-                    onCheckedChange = { signalingProxyEnabled = it }
-                )
-                if (signalingProxyEnabled) {
-                    OutlinedTextField(
-                        value = signalingProxyHost,
-                        onValueChange = { signalingProxyHost = it },
-                        label = { Text(stringResource(R.string.sip_signaling_proxy_host_hint)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = signalingProxyPort,
-                            onValueChange = { signalingProxyPort = filterPortInput(it) },
-                            label = { Text(stringResource(R.string.port_hint)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = signalingProxyUsername,
-                            onValueChange = { signalingProxyUsername = it },
-                            label = { Text(stringResource(R.string.sip_signaling_proxy_username_hint)) },
-                            singleLine = true,
-                            modifier = Modifier.weight(2f)
-                        )
-                    }
-                    OutlinedTextField(
-                        value = signalingProxyPassword,
-                        onValueChange = { signalingProxyPassword = it },
-                        label = { Text(stringResource(R.string.password_hint)) },
-                        singleLine = true,
-                        visualTransformation = if (showSignalingProxyPassword) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                        trailingIcon = {
-                            IconButton(onClick = { showSignalingProxyPassword = !showSignalingProxyPassword }) {
-                                Icon(
-                                    imageVector = if (showSignalingProxyPassword) {
-                                        Icons.Rounded.VisibilityOff
-                                    } else {
-                                        Icons.Rounded.Visibility
-                                    },
-                                    contentDescription = stringResource(
-                                        if (showSignalingProxyPassword) {
-                                            R.string.sip_signaling_proxy_password_hide
-                                        } else {
-                                            R.string.sip_signaling_proxy_password_show
-                                        }
-                                    )
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.sip_signaling_proxy_auth_title),
-                        subtitle = stringResource(R.string.sip_signaling_proxy_auth_subtitle),
-                        checked = signalingProxyAuthRequired,
-                        onCheckedChange = { signalingProxyAuthRequired = it }
-                    )
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.sip_signaling_proxy_tls_title),
-                        subtitle = stringResource(R.string.sip_signaling_proxy_tls_subtitle),
-                        checked = signalingProxyTls,
-                        onCheckedChange = { signalingProxyTls = it }
-                    )
-                }
-                SettingsSwitchRow(
-                    title = stringResource(R.string.sip_use_embedded_ts_title),
-                    subtitle = stringResource(
-                        if (embeddedTailscaleEnabled) {
-                            R.string.sip_use_embedded_ts_subtitle_active
-                        } else {
-                            R.string.sip_use_embedded_ts_subtitle
-                        }
-                    ),
-                    checked = useEmbeddedTailscale,
-                    onCheckedChange = { useEmbeddedTailscale = it }
-                )
-                if (embeddedTailscaleEnabled && !useEmbeddedTailscale) {
-                    Text(
-                        text = stringResource(R.string.sip_use_embedded_ts_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         },
         confirmButton = {
             val valid = isValidSipAccountForm(username, domain) &&
-                isValidCallerIdName(callerIdName) &&
+                isValidCallerIdName(callerIdName) && !serversMissing &&
                 transport != null && mediaEncryption != null
             Button(
                 enabled = valid,
@@ -720,7 +643,6 @@ internal fun SipAccountEditorDialog(
                         domain = domain.trim(),
                         port = parsedPort,
                         outboundProxy = outboundProxy.trim(),
-                        signalingProxyType = signalingProxyTypeForSave(signalingProxyEnabled),
                         signalingProxyHost = signalingProxyHost.trim(),
                         signalingProxyPort = parseSignalingProxyPort(signalingProxyPort),
                         signalingProxyUsername = signalingProxyUsername.trim(),
@@ -732,12 +654,10 @@ internal fun SipAccountEditorDialog(
                         signalingProxyTls = signalingProxyTls,
                         transport = selectedTransport,
                         preset = preset,
-                        useEmbeddedTailscale = useEmbeddedTailscale,
                         mediaEncryption = selectedMedia,
                         requiresPolicyReview = false,
                         mediaEncryptionMandatory = effectiveMediaEncryptionMandatory(mediaEncryptionMandatory, selectedMedia),
-                        mediaRelayPolicy = mediaRelayPolicyForSave(mediaRelayPolicy),
-                        turnRelayHost = turnRelayHost.trim(),
+                        turnRelayHost = if (keepDirectAudio) existing?.turnRelayHost.orEmpty() else turnRelayHost.trim(),
                         turnRelayPort = parseTurnRelayPort(turnRelayPort),
                         turnRelayUsername = turnRelayUsername.trim(),
                         // Verbatim like the SIP/SOCKS5 passwords: the whole
@@ -746,7 +666,7 @@ internal fun SipAccountEditorDialog(
                         turnRelayRealm = turnRelayRealm.trim(),
                         turnRelayTransport = turnRelayTransport,
                         videoEnabled = if (videoAtSave.showCheckbox) videoEnabledState else videoAtSave.savedVideoEnabled
-                    )
+                    ).onNetworkPath(networkPath, keepDirectAudio)
                     onSave(acc)
                 }
             ) {
@@ -837,17 +757,6 @@ internal fun SipAccountEditorDialog(
         )
     }
 }
-
-/**
- * Issue #365: initial value of the per-account relay switch. A new account
- * (no saved choice) starts ON when the built-in Tailscale node is enabled; an
- * existing account keeps its explicit saved choice, so a working direct
- * account is never silently re-routed by opening the editor.
- */
-internal fun defaultUseEmbeddedTailscale(
-    saved: Boolean?,
-    embeddedTailscaleEnabled: Boolean
-): Boolean = saved ?: embeddedTailscaleEnabled
 
 // ---------- SIP audio codecs ----------
 

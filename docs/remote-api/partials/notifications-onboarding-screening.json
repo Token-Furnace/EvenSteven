@@ -724,10 +724,10 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Visibility is shouldShowFsiExplainer(sdkInt, canUseFsi, dismissed) (ui/src/main/java/org/evensteven/phone/ui/seam/SeamFsi.kt#`shouldShowFsiExplainer`), evaluated in app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`.",
+      "conditions": "Visibility is shouldShowFsiExplainer(sdkInt, canUseFsi, dismissed) (app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt#`canUseFullScreenIntentCompat`), evaluated in app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`FullScreenIntentExplainerBanner|call:FilledTonalButton|onClick=onOpenSettings`",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`FullScreenIntentExplainerBanner|call:IconButton|onClick=onDismiss`",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`FullScreenIntentExplainerBanner|call:IconButton|onClick=onDismiss`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`FullScreenIntentExplainerBanner`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`FullScreenIntentExplainerBanner|call:FilledTonalButton|onClick=onOpenSettings`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`; ui/src/main/java/org/evensteven/phone/ui/seam/SeamFsi.kt#`shouldShowFsiExplainer`; app/src/main/res/values/strings.xml#`msg_status_not_confirmed`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`FullScreenIntentExplainerBanner|call:IconButton|onClick=onDismiss`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`FullScreenIntentExplainerBanner`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`FullScreenIntentExplainerBanner|call:FilledTonalButton|onClick=onOpenSettings`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt#`canUseFullScreenIntentCompat`; app/src/main/res/values/strings.xml#`msg_status_sending`",
       "dataRefAlso": "fsiExplainerDismissed, canUseFsi, sdkInt"
     },
     {
@@ -762,7 +762,7 @@
       },
       "conditions": "Rendered as settings item key 'battery_opt_banner' only when sipAccounts.any { it.enabled } && !isIgnoringBatteryOpt (app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:IconButton|onClick={showFaq=true}`).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`BatteryOptimizationBanner|call:FilledTonalButton|onClick=onOpenBatterySettings`",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`BatteryOptimizationBanner|call:FilledTonalButton|onClick=onOpenBatterySettings`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`BatteryOptimizationBanner`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`, app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:IconButton|onClick={showFaq=true}`; app/src/main/res/values/strings.xml#`msg_status_sending`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`BatteryOptimizationBanner|call:FilledTonalButton|onClick=onOpenBatterySettings`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`BatteryOptimizationBanner`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`, app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:IconButton|onClick={showFaq=true}`; app/src/main/res/values/strings.xml#`voipms_did_not_set`",
       "dataRefAlso": "packageName, enabled SIP accounts, isIgnoringBatteryOpt"
     },
     {
@@ -1172,7 +1172,7 @@
       },
       "conditions": "Writes go through LinesAndSettingsSheet.onSetScreeningEnabled which copies onto the persisted config (app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection`",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetScreeningEnabled`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`; app/src/main/res/values/strings.xml#`battery_opt_action`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetScreeningEnabled`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`; app/src/main/res/values/strings.xml#`push_ntfy_server_hint`",
       "dataRefAlso": "screeningEnabled"
     },
     {
@@ -1225,7 +1225,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetScreeningRejectUnknown`",
       "dataSource": "SettingsSnapshot.screeningRejectUnknown",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetScreeningEnabled`",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1234,7 +1234,7 @@
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection`",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetScreeningRejectUnknown`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`; app/src/main/res/values/strings.xml#`fsi_explainer_subtitle`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetScreeningRejectUnknown`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`; app/src/main/res/values/strings.xml#`push_ntfy_token_hint`",
       "dataRefAlso": "screeningRejectUnknown"
     },
     {
@@ -1267,7 +1267,7 @@
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetScreeningRejectUnknown`",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetScreeningRejectUnknown`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`; app/src/main/res/values/strings.xml#`sip_log_copied`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetScreeningRejectUnknown`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`; app/src/main/res/values/strings.xml#`push_rfc8599_subtitle`",
       "dataRefAlso": "screeningRejectWithheld"
     },
     {
@@ -1324,9 +1324,9 @@
         "click -> onSetScreeningRules(deny + entry, allow - equal-key)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetScreeningRejectUnknown`",
       "dataSource": "numberText + SettingsSnapshot.explicitDeny/explicitAllow",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetScreeningRejectUnknown`",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1335,7 +1335,7 @@
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection`",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:TextButton|onClick=onRequestScreeningRole`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`; app/src/main/res/values/strings.xml#`notif_connecting`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:TextButton|onClick=onRequestScreeningRole`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`; app/src/main/res/values/strings.xml#`push_webpush_subtitle`",
       "dataRefAlso": "explicitDeny, explicitAllow",
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:OutlinedButton|onClick={submit(block=true)}`"
@@ -1361,9 +1361,9 @@
         "click -> onSetScreeningRules(deny - equal-key, allow + entry)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetScreeningRejectWithheld`",
       "dataSource": "numberText + SettingsSnapshot.explicitDeny/explicitAllow",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetScreeningRejectWithheld`",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1372,7 +1372,7 @@
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection`",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetScreeningRejectUnknown`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`; app/src/main/res/values/strings.xml#`notif_connecting`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetScreeningRejectUnknown`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`; app/src/main/res/values/strings.xml#`push_webpush_subtitle`",
       "dataRefAlso": "explicitDeny, explicitAllow"
     },
     {
@@ -1769,7 +1769,7 @@
       },
       "conditions": "Triggered by Copy URL in the push settings card.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`; app/src/main/res/values/strings.xml#`msg_err_empty_body`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`; app/src/main/res/values/strings.xml#`messages_composer_bytes`",
       "dataRefAlso": "push endpoint / Web Push subscription JSON"
     },
     {
@@ -1800,7 +1800,7 @@
       },
       "conditions": "Triggered by Test in the push settings card when push is active.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`; feature-push-android/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt#`PushNotificationManager`; app/src/main/res/values/strings.xml#`msgserver_title`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`; feature-push-android/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt#`PushNotificationManager`; app/src/main/res/values/strings.xml#`msg_err_account_offline`",
       "dataRefAlso": "local synthetic wake"
     },
     {
@@ -1821,7 +1821,7 @@
       "codePath": "No UI call site at this base; mapping defined by the app resolver screeningCallerPresentationLabelRes (app/src/main/java/org/evensteven/phone/model/LabelRes.kt#`screeningCallerPresentationLabelRes`)",
       "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt#`screeningCallerPresentationLabelRes`",
       "dataSource": "screening-core CallerPresentation.WITHHELD enum",
-      "dataRef": "screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningRules.kt#`CallerPresentation`",
+      "dataRef": "screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningRules.kt#`allowedCountries`",
       "enginePaths": {
         "baresip": "none (no rendering site)",
         "linphone": "none (no rendering site)",
@@ -1829,7 +1829,7 @@
       },
       "conditions": "never visible at this base; would label a withheld-number caller only if a future consumer renders screeningCallerPresentationLabelRes",
       "sourceRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt#`screeningCallerPresentationLabelRes`",
-      "stringRef": "app/src/main/res/values/strings.xml#`push_config_title`"
+      "stringRef": "app/src/main/res/values/strings.xml#`in_call_connection_lost`"
     },
     {
       "id": "sms_screening_section_header",

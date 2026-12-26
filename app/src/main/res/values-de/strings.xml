@@ -1024,6 +1024,14 @@
     <string name="notif_incoming_off_title">Du kannst keine Internetanrufe empfangen</string>
     <string name="notif_incoming_off_start_blocked">Android hat EvenSteven nicht im Hintergrund weiterlaufen lassen. Öffne die App, um die Verbindung wiederherzustellen.</string>
     <string name="notif_incoming_off_time_limit">Das Android-Zeitlimit für den Hintergrund wurde erreicht. Öffne die App, um die Verbindung wiederherzustellen.</string>
+    <string name="report_github_too_long">Dieser Bericht ist zu lang für GitHub. Nutze stattdessen „Teilen“.</string>
+    <string name="network_path_label">Netzwerkweg</string>
+    <string name="network_path_direct">Direkt</string>
+    <string name="network_path_tailscale">Integriertes Tailscale</string>
+    <string name="network_path_direct_audio">Der Gesprächston nutzt diesen Weg nicht. Er läuft über das eigene Netz des Telefons. Trage einen TURN-Server ein, um das zu ändern.</string>
+    <string name="network_path_needs_tls">Dieser Weg braucht TLS. Wähle TLS als Transport.</string>
+    <string name="network_path_needs_servers">Dieser Weg braucht einen SOCKS5-Server und einen TURN-Server.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

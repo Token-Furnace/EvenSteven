@@ -1012,6 +1012,14 @@
     <string name="notif_incoming_off_title">您无法接听网络电话</string>
     <string name="notif_incoming_off_start_blocked">Android 未允许 EvenSteven 在后台继续运行。请打开应用以重新连接。</string>
     <string name="notif_incoming_off_time_limit">已达到 Android 后台运行时间上限。请打开应用以重新连接。</string>
+    <string name="report_github_too_long">此报告对 GitHub 来说太长，请改用“分享”。</string>
+    <string name="network_path_label">网络路径</string>
+    <string name="network_path_direct">直接连接</string>
+    <string name="network_path_tailscale">内置 Tailscale</string>
+    <string name="network_path_direct_audio">通话声音不走此路径，而是走手机自己的网络。要改变这一点，请添加 TURN 服务器。</string>
+    <string name="network_path_needs_tls">此路径需要 TLS。请选择 TLS 作为传输方式。</string>
+    <string name="network_path_needs_servers">此路径需要 SOCKS5 服务器和 TURN 服务器。</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

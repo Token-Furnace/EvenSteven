@@ -1012,6 +1012,14 @@
     <string name="notif_incoming_off_title">インターネット通話を受けられません</string>
     <string name="notif_incoming_off_start_blocked">Android により EvenSteven のバックグラウンド実行が許可されませんでした。アプリを開いて再接続してください。</string>
     <string name="notif_incoming_off_time_limit">Android のバックグラウンド実行時間の上限に達しました。アプリを開いて再接続してください。</string>
+    <string name="report_github_too_long">このレポートは GitHub には長すぎます。代わりに「共有」を使ってください。</string>
+    <string name="network_path_label">ネットワーク経路</string>
+    <string name="network_path_direct">直接</string>
+    <string name="network_path_tailscale">内蔵Tailscale</string>
+    <string name="network_path_direct_audio">通話の音声はこの経路を使わず、電話機自身のネットワークを通ります。変更するにはTURNサーバーを追加してください。</string>
+    <string name="network_path_needs_tls">この経路にはTLSが必要です。トランスポートにTLSを選んでください。</string>
+    <string name="network_path_needs_servers">この経路にはSOCKS5サーバーとTURNサーバーが必要です。</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

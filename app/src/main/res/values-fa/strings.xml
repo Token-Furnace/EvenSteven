@@ -1024,6 +1024,14 @@
     <string name="notif_incoming_off_title">نمی‌توانید تماس اینترنتی دریافت کنید</string>
     <string name="notif_incoming_off_start_blocked">Android اجازه نداد EvenSteven در پس‌زمینه فعال بماند. برای اتصال دوباره، برنامه را باز کنید.</string>
     <string name="notif_incoming_off_time_limit">به محدودیت زمانی پس‌زمینه Android رسیدید. برای اتصال دوباره، برنامه را باز کنید.</string>
+    <string name="report_github_too_long">این گزارش برای GitHub بیش از حد طولانی است. به‌جای آن از هم‌رسانی استفاده کنید.</string>
+    <string name="network_path_label">مسیر شبکه</string>
+    <string name="network_path_direct">مستقیم</string>
+    <string name="network_path_tailscale">Tailscale داخلی</string>
+    <string name="network_path_direct_audio">صدای تماس از این مسیر نمی‌گذرد و از شبکهٔ خود تلفن می‌رود. برای تغییر، یک سرور TURN اضافه کنید.</string>
+    <string name="network_path_needs_tls">این مسیر به TLS نیاز دارد. TLS را به‌عنوان روش انتقال انتخاب کنید.</string>
+    <string name="network_path_needs_servers">این مسیر به یک سرور SOCKS5 و یک سرور TURN نیاز دارد.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

@@ -1048,6 +1048,14 @@
     <string name="notif_incoming_off_title">Negalite priimti interneto skambučių</string>
     <string name="notif_incoming_off_start_blocked">„Android“ neleido „EvenSteven“ veikti fone. Atverkite programą, kad prisijungtumėte iš naujo.</string>
     <string name="notif_incoming_off_time_limit">Pasiektas „Android“ veikimo fone laiko limitas. Atverkite programą, kad prisijungtumėte iš naujo.</string>
+    <string name="report_github_too_long">Ši ataskaita per ilga „GitHub“. Naudokite bendrinimą.</string>
+    <string name="network_path_label">Tinklo kelias</string>
+    <string name="network_path_direct">Tiesiogiai</string>
+    <string name="network_path_tailscale">Integruotas „Tailscale“</string>
+    <string name="network_path_direct_audio">Skambučio garsas šiuo keliu neina. Jis eina per paties telefono tinklą. Norėdami tai pakeisti, pridėkite TURN serverį.</string>
+    <string name="network_path_needs_tls">Šiam keliui reikia TLS. Kaip transportą pasirinkite TLS.</string>
+    <string name="network_path_needs_servers">Šiam keliui reikia SOCKS5 serverio ir TURN serverio.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>
