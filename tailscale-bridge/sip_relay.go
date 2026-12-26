@@ -1075,6 +1075,12 @@ type sipRelayInstance struct {
 	adoptByBranch map[string]adoptableSession
 	adoptByCallID map[string]adoptableSession
 	adoptOrder    []adoptEntry // the same entries, oldest first
+	// setupInviteSess binds an outbound INVITE's Call-ID to the session whose
+	// client conn dialed it (setup call legs, #1282): the F kept-leg guard
+	// needs the ringing dialog's own session even though no far-side request
+	// ever registered inbound adoption for an outbound Call-ID. Guarded by
+	// adoptMu; cleared on 2xx (markCallEstablished) and dialog end.
+	setupInviteSess map[string]*inboundFramedSession
 	// inboundSessions tracks every live inboundFramedSession so
 	// instance close() can tear down sessions that were never adopted
 	// (guarded by mu).
@@ -1544,6 +1550,10 @@ func (s *sipRelayInstance) clearCurrentAuthed(conn net.Conn) {
 }
 
 // flushOrphanHolds delivers held orphan frames to conn in received order.
+// A write failure mid-batch must not silently drop the suffix (#1282 ON-HOLD
+// honesty): the failing frame onward is re-held at the queue front (order
+// preserved, nothing delivered twice — dupNoteRequest runs only after a
+// successful write) and retried on the next flush; the failure is logged once.
 func (s *sipRelayInstance) flushOrphanHolds(sess *inboundFramedSession, conn net.Conn) {
 	for {
 		sess.mu.Lock()
@@ -1556,13 +1566,26 @@ func (s *sipRelayInstance) flushOrphanHolds(sess *inboundFramedSession, conn net
 		sess.orphanHoldBytes = 0
 		sess.mu.Unlock()
 		s.orphanWriteMu.Lock()
-		for _, f := range batch {
+		failed := -1
+		for i, f := range batch {
 			if _, err := conn.Write(f); err != nil {
-				s.orphanWriteMu.Unlock()
-				return
+				failed = i
+				break
 			}
 			s.dupNoteRequest(f)
 			emitLog("SIP relay orphan-delivered remote=" + remoteAddrString(sess.remoteConn) + " reason=held")
+		}
+		if failed >= 0 {
+			rest := append([][]byte{}, batch[failed:]...)
+			sess.mu.Lock()
+			sess.orphanHold = append(rest, sess.orphanHold...)
+			for _, f := range rest {
+				sess.orphanHoldBytes += len(f)
+			}
+			sess.mu.Unlock()
+			s.orphanWriteMu.Unlock()
+			emitLog("SIP relay orphan-held flush failed, re-held remote=" + remoteAddrString(sess.remoteConn) + " count=" + fmt.Sprintf("%d", len(rest)))
+			return
 		}
 		s.orphanWriteMu.Unlock()
 	}
@@ -1769,11 +1792,19 @@ func (sess *inboundFramedSession) close() {
 			sess.orphanTimer = nil
 		}
 		remote := sess.remoteConn
+		held := len(sess.orphanHold)
 		clients := []net.Conn{sess.initialClient}
 		for c := range sess.adopted {
 			clients = append(clients, c)
 		}
 		sess.mu.Unlock()
+		if held > 0 && sess.owner != nil {
+			remoteDesc := "nil"
+			if remote != nil {
+				remoteDesc = remoteAddrString(remote)
+			}
+			emitLog("SIP relay orphan-close held-frames-lost count=" + fmt.Sprintf("%d", held) + " remote=" + remoteDesc)
+		}
 		if sess.owner != nil {
 			sess.owner.unregisterInboundAdoption(sess)
 			sess.owner.removeOrphan(sess)
@@ -3682,6 +3713,7 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				emitLog("SIP relay adopted-leg non-framed session frame dropped remote=" + remoteAddrString(sess.remoteConn))
 				continue
 			}
+			s.noteOutboundInviteIfInvite(frame, sess)
 			if err := sess.writeRemote(rewritten); err != nil {
 				sess.close()
 				return
@@ -5064,6 +5096,13 @@ func (s *sipRelayInstance) releaseCallMediaRelays(callID string) {
 	for _, p := range toClose {
 		p.close()
 	}
+	s.adoptMu.Lock()
+	if callID == "" {
+		s.setupInviteSess = nil
+	} else {
+		s.clearSetupInviteLocked(callID)
+	}
+	s.adoptMu.Unlock()
 }
 
 // releaseCallMediaIfDialogEnded releases a call's TURN media on dialog
@@ -5095,6 +5134,9 @@ func (s *sipRelayInstance) markCallEstablished(callID string) {
 			p.markEstablished()
 		}
 	}
+	s.adoptMu.Lock()
+	s.clearSetupInviteLocked(callID)
+	s.adoptMu.Unlock()
 }
 
 func (s *sipRelayInstance) hasEstablishedPair() bool {
@@ -5135,6 +5177,104 @@ func (s *sipRelayInstance) sessIsCallLeg(sess *inboundFramedSession) bool {
 		}
 	}
 	return false
+}
+
+// sessHasSetupCallDialog reports whether sess carries a call dialog still in
+// setup — INVITE delivered (inbound, or dialed outbound by the engine on this
+// session's client conn), no 2xx yet, media pair present but not established.
+// A ringing/early-media call's own signaling session must get the same
+// check-only treatment as an established call leg: the F kept-leg failure
+// branch must never failOrphanListen it under the open INVITE transaction
+// (closing the engine conn under setup surfaces as SIP state Error and loses
+// the ringing call). Registration dialogs never match: they carry no INVITE
+// adoption entry and no non-established call pair.
+func (s *sipRelayInstance) sessHasSetupCallDialog(sess *inboundFramedSession) bool {
+	s.mu.Lock()
+	pairs := append([]*mediaRelayPair(nil), s.audioRelays...)
+	pairs = append(pairs, s.videoRelays...)
+	s.mu.Unlock()
+	s.adoptMu.Lock()
+	defer s.adoptMu.Unlock()
+	for _, p := range pairs {
+		if p.callID == "" || p.isEstablished() || p.isClosed() {
+			continue
+		}
+		if s.setupDialogSessOwns(p.callID, sess) {
+			return true
+		}
+		if as, ok := s.adoptByCallID[p.callID]; ok {
+			if ifs, ok2 := as.(*inboundFramedSession); ok2 && ifs == sess && s.inviteAdoptionFor(p.callID, sess) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// inviteAdoptionFor reports whether an INVITE request of callID was adopted
+// inbound onto sess (adoptOrder keeps the invite flag; adoptByCallID alone
+// cannot tell an INVITE dialog from a registration dialog reusing a Call-ID).
+func (s *sipRelayInstance) inviteAdoptionFor(callID string, sess *inboundFramedSession) bool {
+	for _, e := range s.adoptOrder {
+		if e.invite && e.callID == callID && e.sess == adoptableSession(sess) {
+			return true
+		}
+	}
+	return false
+}
+
+// setupDialogSessOwns reports whether an outbound INVITE of callID was dialed
+// on sess's client conn (noteOutboundInviteSession binding) — the outbound
+// ringing leg's own signaling session.
+func (s *sipRelayInstance) setupDialogSessOwns(callID string, sess *inboundFramedSession) bool {
+	if s.setupInviteSess == nil {
+		return false
+	}
+	bound, ok := s.setupInviteSess[callID]
+	return ok && bound == sess
+}
+
+// noteOutboundInvite binds an outbound INVITE request frame's Call-ID to the
+// session carrying it, so the setup-call guard recognizes the dialing leg.
+// Caller holds adoptMu.
+func (s *sipRelayInstance) noteOutboundInviteLocked(callID string, sess *inboundFramedSession) {
+	if callID == "" {
+		return
+	}
+	if s.setupInviteSess == nil {
+		s.setupInviteSess = make(map[string]*inboundFramedSession)
+	}
+	s.setupInviteSess[callID] = sess
+}
+
+// clearSetupInvite clears an outbound INVITE binding once its dialog settles
+// (2xx confirmed, or dialog end released the media). Caller holds adoptMu.
+func (s *sipRelayInstance) clearSetupInviteLocked(callID string) {
+	if s.setupInviteSess == nil {
+		return
+	}
+	delete(s.setupInviteSess, callID)
+	if len(s.setupInviteSess) == 0 {
+		s.setupInviteSess = nil
+	}
+}
+
+// noteOutboundInviteIfInvite binds an outbound INVITE request to its dialing
+// session for the setup-call guard (#1282): the F kept-leg check must treat the
+// ringing dialog's own session as check-only even though no far-side request
+// registered inbound adoption for an outbound Call-ID.
+func (s *sipRelayInstance) noteOutboundInviteIfInvite(raw []byte, sess *inboundFramedSession) {
+	headers, _, sep := splitSipMessage(raw)
+	if sep == "" {
+		return
+	}
+	meta := parseSipMeta(headers)
+	if meta.isResponse || meta.method != "INVITE" {
+		return
+	}
+	s.adoptMu.Lock()
+	s.noteOutboundInviteLocked(meta.callID, sess)
+	s.adoptMu.Unlock()
 }
 
 func (s *sipRelayInstance) callEstablished(callID string) bool {

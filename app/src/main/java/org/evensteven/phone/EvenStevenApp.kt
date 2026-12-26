@@ -586,6 +586,15 @@ class EvenStevenApp : Application() {
                                 } else {
                                     if (switchTriggeredRefresh()) {
                                         callCoordinator.onSipLog("Network switched while Tailscale active — kept leg failed, refreshing SIP registrations")
+                                    } else {
+                                        // #1282 (f): the kept-leg-failed refresh
+                                        // is owed even inside the switch
+                                        // cooldown — a silently dropped refresh
+                                        // leaves registration stale exactly
+                                        // when orphan-listen cut the old leg.
+                                        // Run it anyway instead of dropping.
+                                        callCoordinator.refreshSipRegistrations()
+                                        callCoordinator.onSipLog("Network switched while Tailscale active — kept leg failed, refreshing SIP registrations inside cooldown")
                                     }
                                 }
                             }

@@ -1718,10 +1718,13 @@ func KeptLegsHealthy() bool {
 			if sess.isClosed() || sess.remoteConn == nil {
 				continue
 			}
-			if r.sessIsCallLeg(sess) {
-				// The call's own signaling session: check-only (its kick was
-				// logged checkOnly=true); never failOrphanListen a live call
-				// leg, and do not wait on its verdict.
+			if r.sessIsCallLeg(sess) || r.sessHasSetupCallDialog(sess) {
+				// The call's own signaling session (established or still in
+				// setup/ringing): check-only (its kick was logged
+				// checkOnly=true); never failOrphanListen a live call leg,
+				// setup included — closing the engine conn under an open
+				// INVITE transaction loses the ringing call. Do not wait on
+				// its verdict.
 				continue
 			}
 			res := r.crlfEvaluate(sess)
@@ -1806,7 +1809,7 @@ func kickKeptLegPings() {
 			if sess.isClosed() || sess.remoteConn == nil {
 				continue
 			}
-			checkOnly := r.sessIsCallLeg(sess)
+			checkOnly := r.sessIsCallLeg(sess) || r.sessHasSetupCallDialog(sess)
 			ch := make(chan bool, 1)
 			// deadline margin: window + 600ms covers the 500ms send-retry sleep
 			// inside crlfPingLeg before its answer wait starts.
@@ -1933,6 +1936,13 @@ func kickUdpWake() {
 // engine's current loopback conn; registration traffic dials fresh as today.
 func (r *sipRelayInstance) failOrphanListen(sess *inboundFramedSession) {
 	if r.socksMode {
+		return
+	}
+	if r.sessIsCallLeg(sess) || r.sessHasSetupCallDialog(sess) {
+		// Live call dialog on this session (established or still in setup):
+		// the failure branch never orphans it — check-only leg, its verdict
+		// is not consumed and it must keep its engine conn under the open
+		// INVITE transaction (#1282 ringing contract).
 		return
 	}
 	r.orphanInboundSession(sess)
