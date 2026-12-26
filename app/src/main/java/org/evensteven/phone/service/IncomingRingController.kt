@@ -541,13 +541,20 @@ class IncomingRingController(
      */
     private fun queryCallerPassesDnd(callerUri: Uri?): Boolean? {
         val notifications = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || notifications == null) return null
-        return runCatching {
-            // A hidden caller matches no contact, but still passes "calls from anyone".
-            notifications.matchesCallFilter(callerUri ?: Uri.fromParts("tel", "", null))
-        }.onFailure {
-            Log.w(TAG, "ring_dnd_query_failed category=${it.javaClass.simpleName}")
-        }.getOrNull()
+        if (notifications == null) return null
+        val caller = callerUri ?: Uri.fromParts("tel", "", null)
+        // API 31+ (S, S_MR1): matchesCallFilter exists on the platform; call directly.
+        // The SDK stub throws RuntimeException, caught by runCatching -> null fail-safe.
+        // Below API 31: method absent; early return null (fail-safe, unchanged semantics).
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                notifications.matchesCallFilter(caller)
+            }.onFailure {
+                Log.w(TAG, "ring_dnd_query_failed category=${it.javaClass.simpleName}")
+            }.getOrNull()
+        } else {
+            null
+        }
     }
 
     /** The user's own ringer mode; see [RingEnvironment.userRingerMode]. */
