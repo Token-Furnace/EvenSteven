@@ -173,8 +173,23 @@ class MmsWireTest {
         // X-Mms-Retrieve-Status (0x99) = 0xC0..0xC2 transient
         for (v in listOf(0xC0, 0xC1, 0xC2)) {
             val r = MmsWire.received(retrievePdu(0x99, v))
+            assertEquals(v, r.retrieveStatus)
             assertEquals(MmsWire.RetrieveOutcome.TRANSIENT, MmsWire.retrieveOutcome(r.retrieveStatus))
         }
+    }
+
+    @Test
+    fun received_duplicateRetrieveStatusLastWins() {
+        // A repeated 0x99 header overwrites, as AOSP setOctet does.
+        fun dup(first: Int, second: Int): Int {
+            val b = B()
+            b.b(0x8C, 0x84); b.b(0x98); b.s("tx-rec-dup")
+            b.b(0x99, first); b.b(0x99, second)
+            b.b(0x84, 0x01, 0xB3); b.uintvar(0)
+            return MmsWire.received(b.done()).retrieveStatus
+        }
+        assertEquals(0xE2, dup(0x80, 0xE2))
+        assertEquals(0x80, dup(0xE2, 0x80))
     }
 
     @Test
@@ -224,6 +239,8 @@ class MmsWireTest {
         assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(0xE4))
         assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(0xFF))
         assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(0xBF))
+        assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(0x7F))
+        assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(0xFE))
         // Invalid retrieve-status values clamp to permanent (AOSP rule)
         assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(0x81))
         assertEquals(MmsWire.RetrieveOutcome.PERMANENT, MmsWire.retrieveOutcome(0x00))
