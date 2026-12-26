@@ -415,6 +415,7 @@ private fun EvenStevenMainScreen(
     val sipStatuses by app.callCoordinator.accountStatuses.collectAsState()
     val availableLines by app.callCoordinator.availableLines.collectAsState()
     val callState by app.callCoordinator.callState.collectAsState()
+    val selectPhoneAccountRequest by app.callCoordinator.selectPhoneAccountRequest.collectAsState()
     val callLogs by app.callLogRepository.callLogs.collectAsState()
     val callLogsTruncated by app.callLogRepository.callLogsTruncated.collectAsState()
     val favorites by app.callLogRepository.favorites.collectAsState()
@@ -2056,6 +2057,35 @@ private fun EvenStevenMainScreen(
                 }
             } else null,
             onDismiss = { selectedCallForCard = null }
+        )
+    }
+
+    // #895: Telecom SELECT_PHONE_ACCOUNT (two SIMs, no default) — reuse the
+    // existing LinePickerDialog. Selecting answers the waiting call via the
+    // coordinator; dismiss fails closed (disconnects), never dials another line.
+    selectPhoneAccountRequest?.let { req ->
+        val reqLines = availableLines.copy(
+            sims = availableLines.sims.filter { sim ->
+                val handleId = app.simRepository.inventory.value.bindings
+                    .firstOrNull { it.descriptor.id == sim.id }?.handle?.id
+                handleId != null && handleId in req.candidateHandleIds
+            },
+            sips = emptyList()
+        )
+        LinePickerDialog(
+            targetDisplay = stringResource(R.string.choose_line_title),
+            lines = reqLines,
+            filterKind = LineTransportKind.SIM,
+            onSelectLine = { chosenLine ->
+                val handleId = app.simRepository.inventory.value.bindings
+                    .firstOrNull { it.descriptor.id == chosenLine }?.handle?.id
+                if (handleId != null) {
+                    app.callCoordinator.resolveSelectPhoneAccountRequest(handleId)
+                } else {
+                    app.callCoordinator.dismissSelectPhoneAccountRequest()
+                }
+            },
+            onDismiss = { app.callCoordinator.dismissSelectPhoneAccountRequest() }
         )
     }
 
