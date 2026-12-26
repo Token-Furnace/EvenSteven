@@ -188,6 +188,7 @@ class CellularCallManager(
         lookupGuard.invalidateAll()
         contacts.invalidateAll()
         spamWarnings.invalidateAll()
+        builtInNames.invalidateAll()
         refreshState()
     }
     private val contactsObserver = object : ContentObserver(mainHandler) {
