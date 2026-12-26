@@ -39,13 +39,20 @@ class SimRepository(context: Context) {
             val discovered = discovery.read()
             val candidates = discovered.map { it.descriptor.id }
             val bindings = discovered.map { line ->
+                val id = line.descriptor.id
+                val slotIndex = line.descriptor.slotIndex
                 val name = customNameForLoad(
-                    line.descriptor.id,
+                    id,
                     candidates,
                     line.descriptor.systemLabel,
-                    line.descriptor.slotIndex
+                    slotIndex
                 )
-                line.copy(descriptor = line.descriptor.copy(customName = name))
+                line.copy(
+                    descriptor = line.descriptor.copy(
+                        customName = name,
+                        carrierFallbackSuppressed = carrierFallbackSuppressed(id, slotIndex)
+                    )
+                )
             }
             when {
                 !canRead() -> SimInventory(SimStatus.RESTRICTED)
@@ -306,6 +313,19 @@ class SimRepository(context: Context) {
     /** Key for tracking whether a slot has been initialized with a seeded SIM.
      *  Used to prevent carrier-name seeding on SIM replacement in the same slot. */
     private fun slotInitializedKey(slotIndex: Int) = "sim_slot_initialized_$slotIndex"
+
+    /** Load-time display flag: the blank stored name is deliberate - the slot was
+     *  cleared (slotClearedKey), or the SIM/slot was seed-checked with no name
+     *  (seededKey, or an initialized slot with no persisted slot label) - so the
+     *  live carrier label must never title the line through
+     *  [SimLineDescriptor.effectiveLabel]'s systemLabel fallback: the numbered
+     *  "SIM N" slot label wins even when a carrier label becomes available
+     *  later. A never-named SIM keeps the carrier title (flag false). */
+    private fun carrierFallbackSuppressed(id: CallLineId.Sim, slotIndex: Int): Boolean =
+        prefs.getBoolean(slotClearedKey(slotIndex), false) ||
+            isSeeded(id) ||
+            (prefs.getBoolean(slotInitializedKey(slotIndex), false) &&
+                getInheritedSlotName(slotIndex).isBlank())
 
     /** True when this SIM identity has already been seed-checked on first load. */
     private fun isSeeded(id: CallLineId.Sim): Boolean =

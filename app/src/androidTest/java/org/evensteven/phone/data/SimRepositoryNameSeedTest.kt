@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.SimLineDescriptor
+import org.evensteven.phone.ui.settings.simSubtitle
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -321,6 +322,41 @@ class SimRepositoryNameSeedTest {
             "SIM 1",
             SimLineDescriptor(id = sim1, slotIndex = 0, systemLabel = "", customName = "").effectiveLabel
         )
+        // E6 display gap (blank->Bell regression repair; scope "clearing to blank
+        // -> numbered fallback"): cleared SIM titles numbered fallback SIM N even
+        // when the carrier label is available - carrier non-blank Bell, cleared
+        // true -> effectiveLabel "SIM 1", never the carrier "Bell"
+        assertEquals(
+            "SIM 1",
+            SimLineDescriptor(
+                id = sim1, slotIndex = 0, systemLabel = "Bell", customName = "", carrierFallbackSuppressed = true
+            ).effectiveLabel
+        )
+        // live Settings secondary exactly carrier bullet SIM 1: simSubtitle omits
+        // systemLabel only when equal, so the carrier shows under SIM N
+        assertEquals(
+            "Bell • SIM 1",
+            simSubtitle(effectiveLabel = "SIM 1", systemLabel = "Bell", phoneNumber = "", slotIndex = 0)
+        )
+        // replacement in the cleared slot: carrier non-blank Rogers, cleared true
+        // -> effectiveLabel "SIM 1", never the new carrier even when available
+        assertEquals(
+            "SIM 1",
+            SimLineDescriptor(
+                id = newSim, slotIndex = 0, systemLabel = "Rogers", customName = "", carrierFallbackSuppressed = true
+            ).effectiveLabel
+        )
+        assertEquals(
+            "Rogers • SIM 1",
+            simSubtitle(effectiveLabel = "SIM 1", systemLabel = "Rogers", phoneNumber = "", slotIndex = 0)
+        )
+        // never-named SIM with carrier keeps the carrier title (cleared false)
+        assertEquals(
+            "My SIM",
+            SimLineDescriptor(
+                id = sim1, slotIndex = 0, systemLabel = "My SIM", customName = "", carrierFallbackSuppressed = false
+            ).effectiveLabel
+        )
         // rename un-sets slotClearedKey so a later slot occupant can be renamed
         repo.setCustomName(newSim, "Office", slotIndex = 0)
         assertFalse(prefs.contains("sim_slot_cleared_0"))
@@ -343,6 +379,28 @@ class SimRepositoryNameSeedTest {
         assertEquals("", repo.getCustomName(newSim))
         val repo2 = SimRepository(context)
         assertEquals("", repo2.customNameForLoad(newSim, listOf(newSim), "Telus", slotIndex = 0))
+        // E7 display gap: replacement in the unseeded slot titles SIM N never the
+        // new carrier even when available later (wired cleared/seed-checked true):
+        // carrier non-blank Rogers, cleared true -> effectiveLabel "SIM 1"
+        assertEquals(
+            "SIM 1",
+            SimLineDescriptor(
+                id = newSim, slotIndex = 0, systemLabel = "Rogers", customName = "", carrierFallbackSuppressed = true
+            ).effectiveLabel
+        )
+        // subtitle secondary exactly carrier bullet SIM 1
+        assertEquals(
+            "Rogers • SIM 1",
+            simSubtitle(effectiveLabel = "SIM 1", systemLabel = "Rogers", phoneNumber = "", slotIndex = 0)
+        )
+        // first SIM in the unseeded slot stays SIM N when its carrier later shows
+        // Bell (seed-checked blank carrier): cleared true -> effectiveLabel "SIM 1"
+        assertEquals(
+            "SIM 1",
+            SimLineDescriptor(
+                id = sim1, slotIndex = 0, systemLabel = "Bell", customName = "", carrierFallbackSuppressed = true
+            ).effectiveLabel
+        )
     }
 
     @Test
