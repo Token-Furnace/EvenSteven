@@ -265,7 +265,8 @@ fun ContactCardSheet(
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     enabled = defaultCall.enabled,
                     reason = contactLineReason(defaultCall.reason),
-                    onClick = onCallDefault
+                    onClick = onCallDefault,
+                    testTag = "contact_card_action_call"
                 )
                 ContactActionCircle(
                     icon = Icons.AutoMirrored.Rounded.Message,
@@ -276,12 +277,14 @@ fun ContactCardSheet(
                             val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(sms.number)}"))
                             context.startActivity(smsIntent)
                         }
-                    }
+                    },
+                    testTag = "contact_card_action_message"
                 )
                 ContactActionCircle(
                     icon = Icons.Rounded.Dialpad,
                     label = stringResource(R.string.dialpad_desc),
-                    onClick = onOpenInDialpad
+                    onClick = onOpenInDialpad,
+                    testTag = "contact_card_action_dialpad"
                 )
                 ContactActionCircle(
                     icon = Icons.Rounded.ContentCopy,
@@ -293,7 +296,8 @@ fun ContactCardSheet(
                         val copied = context.getString(R.string.contact_number_copied)
                         Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
                         eventsSink.text(kind = "toast", text = copied)
-                    }
+                    },
+                    testTag = "contact_card_action_copy"
                 )
                 ContactActionCircle(
                     icon = Icons.Rounded.StarBorder,
@@ -303,7 +307,8 @@ fun ContactCardSheet(
                         val added = context.getString(R.string.add_to_favorites)
                         Toast.makeText(context, added, Toast.LENGTH_SHORT).show()
                         eventsSink.text(kind = "toast", text = added)
-                    }
+                    },
+                    testTag = "contact_card_action_favorite"
                 )
             }
 
@@ -326,7 +331,7 @@ fun ContactCardSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    uiState.lineOptions.filter { it.kind == ContactLineKind.SIM }.forEach { sim ->
+                    uiState.lineOptions.filter { it.kind == ContactLineKind.SIM }.forEachIndexed { simIndex, sim ->
                         // #750: a line that cannot place a call is grey with a short
                         // reason; a tap starts no call and opens no dialog.
                         val lineAvailability = ContactCardAvailability.line(lines, sim.lineId)
@@ -342,6 +347,7 @@ fun ContactCardSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
+                                .testTag("contact_card_sim_line_$simIndex")
                                 .clickable(
                                     enabled = lineEnabled,
                                     onClick = { if (lineEnabled) onCallViaLine(sim.lineId) }
@@ -407,7 +413,7 @@ fun ContactCardSheet(
                         }
                     }
 
-                    uiState.lineOptions.filter { it.kind == ContactLineKind.SIP }.forEach { sip ->
+                    uiState.lineOptions.filter { it.kind == ContactLineKind.SIP }.forEachIndexed { sipIndex, sip ->
                         // #750: same grey/reason rule as the SIM rows and the dialpad.
                         val sipAvailability = ContactCardAvailability.line(lines, sip.lineId)
                         val sipEnabled = sipAvailability.enabled
@@ -434,6 +440,7 @@ fun ContactCardSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
+                                .testTag("contact_card_sip_line_$sipIndex")
                                 .clickable(
                                     enabled = sipEnabled,
                                     onClick = { if (sipEnabled) onCallViaLine(sip.lineId) }

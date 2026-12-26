@@ -486,7 +486,7 @@
       "conditions": "uiState.showLineSection; lineOptions filtered to ContactLineKind.SIM",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|mod:clickable|onCallViaLine(sim.lineId)`"
+        "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|mod:clickable|onClick={if(lineEnabled)onCallViaLine(sim}`"
       ]
     },
     {
@@ -521,7 +521,7 @@
       "conditions": "uiState.showLineSection; lineOptions filtered to ContactLineKind.SIP; disabled SIPs excluded upstream",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|mod:clickable|onCallViaLine(sip.lineId)`"
+        "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt#`ContactCardSheet|mod:clickable|onClick={if(sipEnabled)onCallViaLine(sip.}`"
       ]
     },
     {
