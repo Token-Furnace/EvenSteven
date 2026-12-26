@@ -500,7 +500,7 @@ class SettingsRepository(
         prefs.edit().remove("push_up_token:$distributorPackage").remove("push_up_token_adopted:$distributorPackage").apply()
     }
 
-    override fun tokenAdoptedFromLegacy(distributorPackage: String, token: String): Boolean =
+    fun tokenAdoptedFromLegacy(distributorPackage: String, token: String): Boolean =
         token.isNotBlank() && token == prefs.getString("push_up_token_adopted:$distributorPackage", null)
 
     fun saveSwitchPending(state: org.evensteven.phone.push.PushSettingsProvider.SwitchPendingState?) {
