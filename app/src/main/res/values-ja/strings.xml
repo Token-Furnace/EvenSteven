@@ -504,6 +504,7 @@
     <string name="messages_delete_failed">すべては削除できませんでした。一部のメッセージがこの端末に残っている可能性があります。</string>
     <string name="history_elsewhere">別の端末で応答</string>
     <string name="history_voicemail">留守番電話</string>
+    <string name="history_emergency">緊急通報</string>
     <string name="history_unknown">不明</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>

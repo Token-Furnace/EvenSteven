@@ -513,6 +513,7 @@
     <string name="messages_delete_failed">ھەممىنى ئۆچۈرگىلى بولمىدى. بەزى ئۇچۇرلار بۇ تېلېفوندا قالغان بولۇشى مۇمكىن.</string>
     <string name="history_elsewhere">باشقا ئۈسكۈنىدە جاۋاب بېرىلدى</string>
     <string name="history_voicemail">ئاۋازلىق خەت</string>
+    <string name="history_emergency">جىددىي تېلېفون</string>
     <string name="history_unknown">نامەلۇم</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>

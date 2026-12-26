@@ -531,6 +531,7 @@
     <string name="messages_delete_failed">Не ўсё ўдалося выдаліць. Некаторыя паведамленні могуць заставацца на гэтым тэлефоне.</string>
     <string name="history_elsewhere">Адказ на іншай прыладзе</string>
     <string name="history_voicemail">Галасавая пошта</string>
+    <string name="history_emergency">Экстраны выклік</string>
     <string name="history_unknown">Невядома</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
