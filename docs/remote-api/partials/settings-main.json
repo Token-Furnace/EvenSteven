@@ -8843,6 +8843,154 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog`",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|call:RadioButton|onClick=null~tag=emergency_line_option_removed`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|call:selectable|onClick={onPick(value)}`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|call:RadioButton|onClick=null~2`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:SettingsSwitchRow|onCheckedChange={unencrypted=it}`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:SettingsSwitchRow|onCheckedChange={pathSkip=it}`",
       "codeRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:Button|onClick=onDismiss`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:TextButton|onClick=onDismiss`"
+    },
+    {
+      "id": "settings_contact_list_grouped_row",
+      "parent": "SettingsContactsRecentsSection",
+      "kind": "row",
+      "role": "contact_list_choice",
+      "label": {
+        "text": "One row per person",
+        "stringResource": "settings_contact_list_grouped",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "selected = style == ContactListStyle.GROUPED_BY_PERSON",
+        "unselected otherwise",
+        "enabled always"
+      ],
+      "actions": [
+        "tap -> onStyleChange(ContactListStyle.GROUPED_BY_PERSON): selectable onClick = { onStyleChange(choice) }; RadioButton onClick nulled per #1192 row-selectable pattern",
+        "applies immediately via SettingsRepository.setContactListStyle; no save button, no restart"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection|call:selectable|onClick={onStyleChange(choice)}`",
+      "dataSource": "ContactListStyle.GROUPED_BY_PERSON storageKey grouped_by_person under section title R.string.settings_contacts_recents_title, choice title R.string.settings_contact_list_title",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/ContactListStyle.kt#`ContactListStyle`",
+      "enginePaths": {
+        "baresip": "none (local UI choice; no engine call)",
+        "linphone": "none (local UI choice; no engine call)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "for (choice in choices) loop row for ContactListStyle.GROUPED_BY_PERSON; row-selectable RadioButton stop onClick nulled per #1192",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection|call:RadioButton|onClick=null`"
+    },
+    {
+      "id": "settings_contact_list_per_number_row",
+      "parent": "SettingsContactsRecentsSection",
+      "kind": "row",
+      "role": "contact_list_choice",
+      "label": {
+        "text": "One row per number",
+        "stringResource": "settings_contact_list_per_number",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "selected = style == ContactListStyle.ONE_PER_NUMBER",
+        "unselected otherwise",
+        "enabled always"
+      ],
+      "actions": [
+        "tap -> onStyleChange(ContactListStyle.ONE_PER_NUMBER): selectable onClick = { onStyleChange(choice) }; RadioButton onClick nulled per #1192 row-selectable pattern",
+        "applies immediately via SettingsRepository.setContactListStyle; no save button, no restart"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection|call:selectable|onClick={onStyleChange(choice)}`",
+      "dataSource": "ContactListStyle.ONE_PER_NUMBER storageKey one_per_number",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/ContactListStyle.kt#`ContactListStyle`",
+      "enginePaths": {
+        "baresip": "none (local UI choice; no engine call)",
+        "linphone": "none (local UI choice; no engine call)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "for (choice in choices) loop row for ContactListStyle.ONE_PER_NUMBER; row-selectable RadioButton stop onClick nulled per #1192",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection|call:RadioButton|onClick=null`"
+    },
+    {
+      "id": "settings_manage_contacts",
+      "parent": "SettingsContactsRecentsSection",
+      "kind": "row",
+      "role": "manage_contacts",
+      "label": {
+        "text": "Manage contacts",
+        "stringResource": "settings_manage_contacts",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "always shown below the contact list choices"
+      ],
+      "actions": [
+        "tap -> onManageContacts hand-off to the system contacts management surface",
+        "testTag settings_manage_contacts"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection|mod:clickable|onClick=onManageContacts`",
+      "dataSource": "onManageContacts callback injected at the composition root",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "clickable(role = Role.Button, onClick = onManageContacts); ContactPage icon row",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection|mod:clickable|onClick=onManageContacts`"
+    },
+    {
+      "id": "settings_contacts_recents_section_title",
+      "parent": "SettingsContactsRecentsSection",
+      "kind": "text",
+      "role": "section_title",
+      "label": {
+        "text": null,
+        "stringResource": "settings_contacts_recents_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "always shown as the section header"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection`",
+      "dataSource": "SettingsSectionHeader(title = stringResource(R.string.settings_contacts_recents_title))",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSectionHeader`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "read-only header of the Contacts & recents section",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection`"
+    },
+    {
+      "id": "settings_contact_list_style_title",
+      "parent": "SettingsContactsRecentsSection",
+      "kind": "text",
+      "role": "choice_title",
+      "label": {
+        "text": null,
+        "stringResource": "settings_contact_list_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "always shown above the contact list choices"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection`",
+      "dataSource": "Text(stringResource(R.string.settings_contact_list_title)) titleSmall onSurfaceVariant",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "read-only choice title",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection`"
     }
   ]
 }
