@@ -86,7 +86,10 @@ relies on them for its typed paths.
 - **Refused while-in-use types: microphone and camera.** Android 14+ throws a
   `SecurityException` for the `microphone` type when the app is off
   screen, for example a call answered with the screen off, and likewise
-  for `camera` on a video call off screen. Losing the call's service
+  for `camera` on a video call off screen. On API 36 the platform routes
+  the same refusal as `ForegroundServiceStartNotAllowedException`
+  instead (issue #2 emulator evidence); both are treated as type
+  refusals (`FgsTypePolicy.isStartRefused`). Losing the call's service
   would be worse, so the service logs `microphone_type_refused state=<state>
   mask=<decimal>` (or `camera_type_refused` for the camera bit) and asserts
   the same mask without that bit. `onAppVisible` (called when the main or

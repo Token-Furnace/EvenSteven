@@ -304,19 +304,10 @@ private fun RecentRowItem(
     onOpenCard: () -> Unit
 ) {
     val view = LocalView.current
-    val dateFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-    var showLabelDialog by remember(rec.uniqueKey) { mutableStateOf(false) }
-    val labelEligible = personalLabelEligible(rec)
+    // #1293: the personal label draws in the subtitle row below (it was
+    // computed into the old subtitle text, which #846 stopped drawing; the
+    // label dialog now lives on the call card, not the row).
     val personalLabel = recentPersonalLabel(rec)
-    val sourceLabel = recentNameSourceLabel(rec.nameSource)
-    val sourceWord = sourceLabel?.let { stringResource(it.stringId) }
-    val numberAppend = remember(rec) { recentNumberToAppend(rec) }
-    val separator = stringResource(R.string.display_separator_bullet)
-    val durationText = if (rec.durationSec > 0) {
-        stringResource(R.string.duration_seconds_short, rec.durationSec)
-    } else {
-        null
-    }
     // #833: reason segments per layout -- main reason line exactly as reported
     // plus a small code line under it, derived verbatim-first from the captured
     // failure cause chain; our own words when that reason is missing, vague or
@@ -325,21 +316,8 @@ private fun RecentRowItem(
     val failureLines = rec.failureFields?.let { CallFailureDisplay.lines(it, rec.transportType, failureWords) }
     val reasonMain = failureLines?.main
     val reasonCode = failureLines?.small
-    val subtitleText = remember(rec.lineLabel, rec.timestampMs, rec.durationSec, sourceWord, numberAppend, personalLabel, separator, durationText, reasonMain, reasonCode) {
-        buildRecentSubtitle(
-            lineLabel = rec.lineLabel,
-            timeText = dateFormat.format(Date(rec.timestampMs)),
-            durationSec = rec.durationSec,
-            sourceLabelWord = sourceWord,
-            numberAppend = numberAppend,
-            personalLabelWord = personalLabel,
-            separator = separator,
-            durationText = durationText,
-            reasonMain = reasonMain,
-            reasonCode = reasonCode
-        )
-    }
     val rowTitle = rec.remoteName.ifBlank { rec.remoteNumber }
+        .ifBlank { stringResource(R.string.history_unknown) }
     val bucket = recentsTimeBucket(rec.timestampMs, nowMs)
     val timeWord = when (bucket) {
         RecentsTimeBucket.JUST_NOW -> stringResource(R.string.recents_time_just_now)
@@ -353,8 +331,8 @@ private fun RecentRowItem(
     val resultWordRes = callOutcomeLabelRes(rec.outcome.labelKey)
     val blockReason = LocalContext.current.screenedRowText(rec)
     val resultWord = blockReason ?: resultWordRes?.let { stringResource(it) }
-    val talkBackDescription = remember(rowTitle, directionWord, resultWord, timeWord) {
-        recentRowContentDescription(rowTitle, directionWord, resultWord, timeWord)
+    val talkBackDescription = remember(rowTitle, directionWord, resultWord, timeWord, personalLabel) {
+        recentRowContentDescription(rowTitle, directionWord, resultWord, timeWord, personalLabel)
     }
     val lineIndicator = multiLine && rec.lineLabel.isNotBlank()
 
@@ -441,6 +419,19 @@ private fun RecentRowItem(
                             text = rec.lineLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    // #1293: personal label last in the subtitle row so a long
+                    // label ellipsizes against the margin, never starving the
+                    // time word or the line badge measured before it.
+                    if (personalLabel != null) {
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = personalLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

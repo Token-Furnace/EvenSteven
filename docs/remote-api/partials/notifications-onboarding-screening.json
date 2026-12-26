@@ -696,6 +696,39 @@
       "dataRefAlso": "sdkInt, canUseFullScreenIntent, isKeyguardLocked, isDeviceLocked, isInteractive"
     },
     {
+      "id": "banner_notifications_denied",
+      "parent": "LinesAndSettingsSheet",
+      "kind": "settings_row",
+      "role": "notifications_denied_banner",
+      "label": {
+        "text": "Notifications are disabled / Enable notifications to receive incoming calls / Allow",
+        "stringResource": "R.string.notifications_denied_title; R.string.notifications_denied_subtitle; R.string.allow",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible when notifications are denied",
+        "Allow opens notification settings for the app"
+      ],
+      "actions": [
+        "Allow (R.string.allow) -> onOpenNotificationSettings"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`NotificationsDeniedBanner|call:FilledTonalButton|onClick=onOpenNotificationSettings`",
+      "dataSource": "Notification permission state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`NotificationsDeniedBanner|call:FilledTonalButton|onClick=onOpenNotificationSettings`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "Shown when notifications are denied; Allow opens the app's notification settings.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`NotificationsDeniedBanner|call:FilledTonalButton|onClick=onOpenNotificationSettings`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`NotificationsDeniedBanner`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`NotificationsDeniedBanner|call:FilledTonalButton|onClick=onOpenNotificationSettings`",
+      "dataRefAlso": "notification permission state"
+    },
+    {
       "id": "fsi_explainer_banner",
       "parent": "LinesAndSettingsSheet",
       "kind": "settings_row",
@@ -2785,6 +2818,99 @@
       "conditions": "spam list section shown",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TermsStep`",
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList`"
+    },
+    {
+      "parent": "SpamListsSection",
+      "kind": "chip",
+      "role": "select",
+      "states": [
+        "spam list section shown"
+      ],
+      "actions": [
+        "click -> set texts choice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips|call:FilterChip|onClick={onSelect(choice)},label={Text(stringResource(choice.label}`",
+      "dataSource": "SpamListsSeam",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "spam list section shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "id": "spam_list_texts_all_off",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.access_state_off; R.string.spam_list_texts_default",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      }
+    },
+    {
+      "parent": "SpamListsSection",
+      "kind": "chip",
+      "role": "select",
+      "states": [
+        "spam list section shown"
+      ],
+      "actions": [
+        "click -> set texts choice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips|call:FilterChip|onClick={onSelect(choice)},label={Text(stringResource(choice.label}`",
+      "dataSource": "SpamListsSeam",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "spam list section shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "id": "spam_list_texts_all_warn",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_warn",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      }
+    },
+    {
+      "parent": "SpamListsSection",
+      "kind": "chip",
+      "role": "select",
+      "states": [
+        "spam list section shown"
+      ],
+      "actions": [
+        "click -> set texts choice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips|call:FilterChip|onClick={onSelect(choice)},label={Text(stringResource(choice.label}`",
+      "dataSource": "SpamListsSeam",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "spam list section shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "id": "spam_list_texts_all_move_to_blocked",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_move_blocked; R.string.spam_list_texts_list",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      }
     },
     {
       "id": "spam_list_publisher",

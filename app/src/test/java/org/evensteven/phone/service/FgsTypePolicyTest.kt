@@ -1,7 +1,9 @@
 package org.evensteven.phone.service
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -136,6 +138,23 @@ class FgsTypePolicyTest {
             assertEquals(true, FgsTypePolicy.hasMicrophone(with))
             assertEquals(without, FgsTypePolicy.withoutMicrophone(with))
         }
+    }
+
+    @Test
+    fun isStartRefused_typeRefusalsOnly() {
+        // Issue #2 (emulator API 36): off-screen mic/camera assertions are
+        // refused with ForegroundServiceStartNotAllowedException there and
+        // SecurityException on older releases; both must take the
+        // drop-the-bit (when not already active) fallback path.
+        assertTrue(FgsTypePolicy.isStartRefused("SecurityException"))
+        assertTrue(FgsTypePolicy.isStartRefused("ForegroundServiceStartNotAllowedException"))
+        // Everything else is not a type refusal: no mask-changing retry.
+        assertFalse(FgsTypePolicy.isStartRefused("IllegalStateException"))
+        assertFalse(FgsTypePolicy.isStartRefused("MissingForegroundServiceTypeException"))
+        assertFalse(FgsTypePolicy.isStartRefused("ForegroundServiceDidNotStartInTimeException"))
+        assertFalse(FgsTypePolicy.isStartRefused("RuntimeException"))
+        assertFalse(FgsTypePolicy.isStartRefused(null))
+        assertFalse(FgsTypePolicy.isStartRefused(""))
     }
 
     @Test

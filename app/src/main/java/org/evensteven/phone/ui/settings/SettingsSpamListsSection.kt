@@ -577,11 +577,14 @@ private fun TextsChoiceChips(
                 selected = choice == selected,
                 onClick = { onSelect(choice) },
                 label = { Text(stringResource(choice.label)) },
-                modifier = Modifier.testTag("${tagPrefix}_${choice.name.lowercase(Locale.ROOT)}"),
+                modifier = Modifier.testTag(textsChoiceTag(tagPrefix, choice)),
             )
         }
     }
 }
+
+internal fun textsChoiceTag(prefix: String, choice: TextsChoice): String =
+    "${prefix}_${choice.name.lowercase(Locale.ROOT)}"
 
 @Composable
 private fun Note(text: String) = Text(

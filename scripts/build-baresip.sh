@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Reproducible build of the pinned libbaresip JNI shim (issue #44,
-# build s1-baresip44-001): OpenSSL + libre + baresip (static, audio
+# build s1-baresip44-005): OpenSSL + libre + baresip (static, audio
 # minimum modules) + engine-baresip/src/main/cpp/jni_baresip_shim.c,
 # linked into one libbaresip.so per ABI with 16 KiB page alignment.
 #
