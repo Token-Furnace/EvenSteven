@@ -493,7 +493,8 @@
     <string name="fsi_explainer_title">Įeinantiems skambučiams neleidžiama naudoti viso ekrano</string>
     <string name="fsi_explainer_subtitle">Leiskite įeinantiems skambučiams naudoti visą ekraną, kad skambučio ekranas galėtų pasirodyti užrakinimo ekrane. Kitaip atsakykite į skambutį iš pranešimo.</string>
     <string name="notifications_denied_title">Pranešimai išjungti</string>
-    <string name="notifications_denied_subtitle">Įeinantys skambučiai gali nebūti rodomi. Įjunkite pranešimus.</string>    <string name="sip_log_copy">Kopijuoti žurnalą</string>
+    <string name="notifications_denied_subtitle">Įeinantys skambučiai gali nebūti rodomi. Įjunkite pranešimus.</string>
+    <string name="sip_log_copy">Kopijuoti žurnalą</string>
     <string name="sip_log_copied">SIP žurnalas nukopijuotas</string>
     <plurals name="notif_connecting">
         <item quantity="one">SIP jungiamasi&#8230; (0/%1$d)</item>

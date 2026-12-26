@@ -486,7 +486,8 @@
     <string name="fsi_explainer_title">Ienākošie zvani nevar izmantot pilnekrānu</string>
     <string name="fsi_explainer_subtitle">Atļaujiet ienākošajiem zvaniem pilnekrānu, lai zvana ekrāns varētu parādīties virs bloķēšanas ekrāna. Pretējā gadījumā atbildiet uz zvanu no paziņojuma.</string>
     <string name="notifications_denied_title">Paziņojumi ir izslēgti</string>
-    <string name="notifications_denied_subtitle">Ienākošie zvani var netikt parādīti. Ieslēdziet paziņojumus.</string>    <string name="sip_log_copy">Kopēt žurnālu</string>
+    <string name="notifications_denied_subtitle">Ienākošie zvani var netikt parādīti. Ieslēdziet paziņojumus.</string>
+    <string name="sip_log_copy">Kopēt žurnālu</string>
     <string name="sip_log_copied">SIP žurnāls nokopēts</string>
     <plurals name="notif_connecting">
         <item quantity="zero">SIP savienojas&#8230; (0/%1$d)</item>

@@ -81,8 +81,20 @@ object MainPermissionDecisions {
         embeddedTsEnabled: Boolean
     ): Boolean = hasEnabledSip || embeddedTsEnabled
 
-    /** #1402: true when this app may post notifications; true when the check is unavailable. */
+    /**
+     * #1402: true when this app may post notifications. Both signals count
+     * (repo convention, AndroidSmsDeliveryRuntime): the runtime permission
+     * and the app-level switch; true when the checks are unavailable.
+     * POST_NOTIFICATIONS is unconditional: minSdk is 33.
+     */
     fun areNotificationsEnabled(context: Context): Boolean {
+        if (runCatching {
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+            }.getOrDefault(android.content.pm.PackageManager.PERMISSION_GRANTED) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
         val nm = context.getSystemService(NotificationManager::class.java) ?: return true
         return runCatching { nm.areNotificationsEnabled() }.getOrDefault(true)
     }
@@ -92,6 +104,15 @@ object MainPermissionDecisions {
         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(intent) }
+        if (runCatching { intent.resolveActivity(context.packageManager) }.getOrNull() != null) {
+            runCatching { context.startActivity(intent) }
+        } else {
+            // An Allow button must never do nothing (#981): App info always opens.
+            val appInfo = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.fromParts("package", context.packageName, null)
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(appInfo) }
+        }
     }
 }

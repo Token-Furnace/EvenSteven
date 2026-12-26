@@ -493,7 +493,8 @@
     <string name="fsi_explainer_title">Уваходныя званкі не могуць выкарыстоўваць увесь экран</string>
     <string name="fsi_explainer_subtitle">Дазвольце ўваходныя званкі на ўвесь экран, каб экран званка мог паказвацца паверх экрана блакавання. Без гэтага адказвайце на званок з апавяшчэння.</string>
     <string name="notifications_denied_title">Апавяшчэнні выключаны</string>
-    <string name="notifications_denied_subtitle">Уваходныя выклікі могуць не паказвацца. Уключыце апавяшчэнні.</string>    <string name="sip_log_copy">Капіяваць лог</string>
+    <string name="notifications_denied_subtitle">Уваходныя выклікі могуць не паказвацца. Уключыце апавяшчэнні.</string>
+    <string name="sip_log_copy">Капіяваць лог</string>
     <string name="sip_log_copied">SIP-лог скапіяваны</string>
     <plurals name="notif_connecting">
         <item quantity="one">SIP падключэнне&#8230; (0/%1$d)</item>

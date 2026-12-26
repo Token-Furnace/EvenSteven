@@ -703,7 +703,17 @@ private fun EvenStevenMainScreen(
 
     val permissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
+    ) { result ->
+        // #1402: say it at setup, not only in Settings: a denied notification
+        // permission means incoming SIP calls may show nowhere.
+        if (result[Manifest.permission.POST_NOTIFICATIONS] == false) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.notifications_denied_title) + ": " +
+                    context.getString(R.string.notifications_denied_subtitle),
+                Toast.LENGTH_LONG
+            ).show()
+        }
         refreshContactsPermission()
         hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
         app.simRepository.refreshSims()

@@ -479,7 +479,8 @@
     <string name="fsi_explainer_title">Saapuvat puhelut eivät voi käyttää koko näyttöä</string>
     <string name="fsi_explainer_subtitle">Salli saapuvien puheluiden koko näytön käyttö, jotta puhelunäkymä voi näkyä lukitusnäytön päällä. Ilman tätä vastaa puheluun ilmoituksesta.</string>
     <string name="notifications_denied_title">Ilmoitukset ovat pois päältä</string>
-    <string name="notifications_denied_subtitle">Saapuvat puhelut eivät välttämättä näy. Ota ilmoitukset käyttöön.</string>    <string name="sip_log_copy">Kopioi loki</string>
+    <string name="notifications_denied_subtitle">Saapuvat puhelut eivät välttämättä näy. Ota ilmoitukset käyttöön.</string>
+    <string name="sip_log_copy">Kopioi loki</string>
     <string name="sip_log_copied">SIP-loki kopioitu</string>
     <plurals name="notif_connecting">
         <item quantity="one">SIP yhdistetään&#8230; (0/%1$d)</item>
