@@ -42,6 +42,20 @@ manifest content, app/src/main/kotlin resurrection):
   13. screen-event-sink seam: migrated screens (app ui package, comment-stripped)
       carry no direct EvenStevenEvents reference; emission goes through the
       injected EvenStevenEventSinkSeam (#20 slice 4)
+  14. EvenStevenApp provider seam: migrated settings-family screens (app ui
+      package, comment-stripped) carry no EvenStevenApp reference; the provider
+      seam impls are injected at the composition root. Hosts keep
+      EvenStevenApp.instance (composition-root ownership) and are exempt:
+      MainActivity.kt, incall/InCallActivity.kt, CallIntentActivity.kt,
+      EmergencyFallbackActivity.kt (main-side emergency host);
+      messages/MessagesTab.kt, messages/MessagesConversation.kt and the
+      rebase-brought counter-join messages/CounterJoinOfferDialog.kt stay
+      out-of-scope blockers this slice. Impl-object hops are banned the same
+      way: any org.evensteven.phone.appseam reference in a migrated screen
+      (import, fully-qualified or typealias right-hand side; hosts exempt,
+      comments exempt) and any EvenStevenApp typealias anywhere in
+      app/src/main (java and kotlin roots, comment-stripped), so an alias hop
+      cannot route around the token ban.
 
 Usage: python3 scripts/check_ui_module.py [--root ROOT]
 Exit: 0 = PASS, 1 = VIOLATION(s).
@@ -78,29 +92,35 @@ ENGINE_MARKERS = ("linphone", "baresip", "LinphoneEngine", "BaresipEngine")
 # Slice 3 seam boundary (#20): :ui now hosts the seam interfaces plus the pure
 # decls moved out of app-only packages. project() deps outside this literal
 # allowlist resurrect the app coupling (check 5). :telecom-sim lands with the
-# slice3 integration commit (SeamNotificationTarget's cellularActionUri) and
-# :feature-api carries RemoteControlSessionSeam's indicator state.
+# slice3 integration commit (SeamNotificationTarget's cellularActionUri).
+# The former remote-control seams were deleted outright and are
+# gone from :ui (docs/REMOTE-CONTROL.md).
 SEAM_PROJECTS = (":core-model", ":feature-api", ":telecom-sim")
 # Exact fully-qualified symbols :ui seam files may import outside
-# {phone.model, phone.ui} (check 12) — RemoteControlSessionSeam's indicator
-# state lives in :feature-api (fakes import it too) and SeamNotificationTarget
-# imports telecom-sim's cellularActionUri.
+# {phone.model, phone.ui} (check 12) — SeamNotificationTarget imports
+# telecom-sim's cellularActionUri; EvenStevenEventSinkSeam and the
+# moved InCallEventSites import the :feature-api events package.
 SEAM_ALLOWED_IMPORTS = (
-    "org.evensteven.remotecontrol.RemoteControlSessionIndicatorState",
-    "org.evensteven.remotecontrol.EvenStevenEvent",
-    "org.evensteven.remotecontrol.EvenStevenEventDispatcher",
-    "org.evensteven.remotecontrol.EvenStevenTextDeduper",
+    "org.evensteven.events.EvenStevenEvent",
+    "org.evensteven.events.EvenStevenEventDispatcher",
+    "org.evensteven.events.EvenStevenTextDeduper",
     "org.evensteven.phone.telecom.cellularActionUri",
 )
 SEAM_IFACES = (
     "ForegroundServiceStarter",
     "CanUseFullScreenIntent",
-    "MoonshineBundledFlag",
     "CallActionKeys",
     "NotificationTargetSeam",
-    "RemoteControlKillSwitch",
-    "RemoteControlSessionSeam",
     "EvenStevenEventSinkSeam",
+    "SipAccountSeam",
+    "ProviderMessagesSeam",
+    "SettingsSeam",
+    "PushUiSeam",
+    "RingSettingsSeam",
+    "CallCoordinatorSeam",
+    "RemoteControlKeySeam",
+    "SpamListsSeam",
+    "BackupSeam",
 )
 # Pure decls moved into :ui alongside the seams (ring/sms/call placement/
 # notification target); funs (customToneLabel, notificationTarget,
@@ -133,6 +153,29 @@ SEAM_RESURRECT_EXEMPT = {
 APP_ONLY_FQ_RE = re.compile(
     r"(?<!\w)org\.evensteven\.phone\.(?:diagnostics|service|remote|ring|sms|i18n)"
     r"\.[A-Za-z_$][\w.$]*")
+
+# #20 slice 6 check 14 hosts: composition-root activities keep EvenStevenApp.
+# Path-exact suffixes (not basenames) so same-named files elsewhere stay scanned.
+ALLOWED_HOSTS = (
+    "/org/evensteven/phone/ui/MainActivity.kt",
+    "/org/evensteven/phone/ui/incall/InCallActivity.kt",
+    "/org/evensteven/phone/ui/CallIntentActivity.kt",
+    # main-side emergency activity host (rebase base 1d2113cef chain) keeps
+    # EvenStevenApp.instance.callCoordinator as composition-root ownership.
+    "/org/evensteven/phone/ui/EmergencyFallbackActivity.kt",
+)
+
+# #20 slice 6 check 14 out-of-scope blockers this slice: main-side screens that
+# keep direct EvenStevenApp uses outside the settings-family cut. Path-exact
+# suffixes so same-named files elsewhere stay scanned. CounterJoinOfferDialog
+# is the rebase-brought main-side counter-join #747 blocker (messages family,
+# the slice-7 cut) exempted beside MessagesTab/MessagesConversation so the
+# clean-tree check passes after the slice5-ship rebase.
+OUT_OF_SCOPE_SCREENS = (
+    "/messages/MessagesTab.kt",
+    "/messages/MessagesConversation.kt",
+    "/messages/CounterJoinOfferDialog.kt",
+)
 
 MOVED = {
     "MainNavigationState.kt": (
@@ -406,6 +449,61 @@ def problems(root):
                     events_refs.append(
                         f"{rel}:{n}: direct EvenStevenEvents reference in migrated screen: {line.strip()[:120]}")
     out += events_refs[:20]
+
+    # 14 EvenStevenApp provider seam (#20 slice 6): the settings-family screens
+    # reach providers only through the injected seams; a direct EvenStevenApp
+    # reference (import, fully-qualified or simple name, comment-stripped so
+    # KDoc stays exempt) resurrects the app coupling this slice cuts. Hosts
+    # keep EvenStevenApp.instance (composition root) and are exempt; the
+    # out-of-scope MessagesTab blocker is exempt this slice.
+    app_refs = []
+    app_token = re.compile(r"(?<!\w)EvenStevenApp(?!\w)")
+    # 14a impl-object hop: the appseam package carries the AppSeam* impl
+    # objects; an import/fully-qualified hop to org.evensteven.phone.appseam
+    # from a migrated screen routes through EvenStevenApp.instance inside the
+    # impl exactly like a direct reference (ccpump r2 defect 5). Hosts keep
+    # composition-root wiring and stay exempt with the token ban.
+    appseam_token = re.compile(r"(?<!\w)org\.evensteven\.phone\.appseam(?!\w)")
+    for appui in (root / APP_UI_JAVA, root / APP_UI_KOTLIN):
+        if not appui.is_dir():
+            continue
+        for p in sorted(appui.rglob("*.kt")):
+            rel = str(p.relative_to(root))
+            if (any(rel.endswith(s) for s in ALLOWED_HOSTS)
+                    or any(rel.endswith(s) for s in OUT_OF_SCOPE_SCREENS)):
+                continue
+            text = p.read_text(encoding="utf-8", errors="replace")
+            stripped = _strip_block_comments(text)
+            for n, line in enumerate(stripped.splitlines(), 1):
+                code = _strip_line_comment(line)
+                if app_token.search(code):
+                    app_refs.append(
+                        f"{rel}:{n}: direct EvenStevenApp reference in migrated screen: {line.strip()[:120]}")
+                if appseam_token.search(code):
+                    app_refs.append(
+                        f"{rel}:{n}: appseam package reference in migrated screen: {line.strip()[:120]}")
+    out += app_refs[:20]
+
+    # 14b alias hop: a typealias of EvenStevenApp app-side (import hop or
+    # same-file shortcut) resurrects the app coupling through the alias name
+    # without the EvenStevenApp token at the use site; banned anywhere in
+    # app/src/main (java and kotlin roots, comment-stripped) so screens cannot
+    # import the alias from appseam either (ccpump r2 defect 5 case A).
+    alias_refs = []
+    alias_re = re.compile(r"typealias\s+[\w$]+\s*=\s*[^\n]*\bEvenStevenApp\b")
+    for seamroot in (root / "app/src/main/java", root / "app/src/main/kotlin"):
+        if not seamroot.is_dir():
+            continue
+        for p in sorted(seamroot.rglob("*.kt")):
+            text = p.read_text(encoding="utf-8", errors="replace")
+            rel = str(p.relative_to(root))
+            stripped = _strip_block_comments(text)
+            for n, line in enumerate(stripped.splitlines(), 1):
+                code = _strip_line_comment(line)
+                if alias_re.search(code):
+                    alias_refs.append(
+                        f"{rel}:{n}: EvenStevenApp typealias app-side: {line.strip()[:120]}")
+    out += alias_refs[:20]
     return out
 
 

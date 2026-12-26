@@ -70,7 +70,11 @@ fun CallFailureDialog(
         },
         // Two lines (Shri): the reason is the title, the code is under it. Any other
         // received text is one tap away, never left out (Shri and Steve, 24 December 2026).
-        title = { Text(verdict.plainMessage, style = MaterialTheme.typography.titleMedium) },
+        title = { Text(verdict.plainMessage, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) },
+        // #833 audit fix: the text block must exist whenever there is more
+        // info to show, not only when a code line is present -- gating the
+        // whole block on a non-blank exactCode made "More info" unreachable
+        // exactly when no code was reported but received text was left out.
         text = verdict.exactCode.takeIf { it.isNotBlank() }?.let { code ->
             {
                 // Centred like the title above it.
@@ -79,6 +83,14 @@ fun CallFailureDialog(
                     if (verdict.hasMoreInfo) MoreInfo(verdict)
                 }
             }
+        } ?: if (verdict.hasMoreInfo) {
+            {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    MoreInfo(verdict)
+                }
+            }
+        } else {
+            null
         },
         confirmButton = {
             if (onCallAgain != null) {
@@ -96,7 +108,7 @@ fun CallFailureDialog(
     )
 }
 
-/** "More info", replaced on tap by what the network and Android each said. */
+/** "More info", replaced on tap by what was received and [FailureVerdict.details]. */
 @Composable
 private fun MoreInfo(verdict: FailureVerdict) {
     var shown by rememberSaveable(verdict) { mutableStateOf(false) }
@@ -115,8 +127,11 @@ private fun MoreInfo(verdict: FailureVerdict) {
     ) {
         listOfNotNull(
             verdict.networkSaid?.let { stringResource(R.string.call_failure_network_said, it) },
-            verdict.androidSaid?.let { stringResource(R.string.call_failure_android_said, it) }
-        ).forEach { Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
+            verdict.androidSaid?.let { stringResource(R.string.call_failure_android_said, it) },
+            // One source on a SIP call: its words aren't repeated when they are already above.
+            verdict.serverSaid?.takeIf { it !in verdict.plainMessage && it !in verdict.exactCode }
+                ?.let { stringResource(R.string.call_failure_server_said, it) }
+        ).plus(verdict.details).forEach { Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
     }
 }
 

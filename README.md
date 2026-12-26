@@ -43,8 +43,18 @@ tree ships today:
 | Tailscale bridge | Bundled (local AAR) | Built from source in the recipe build | None |
 | Push (UnifiedPush/ntfy) | UnifiedPush distributor + direct ntfy | Same as standard `:app` | None |
 | Firebase/GMS | Excluded (Gradle + manifest) | Excluded; also stripped from source Linphone | Absent |
-| SMS/carrier | Cellular calls via Telecom; carrier-SMS modules only in the debug `smsRoleProof` flavor | Same as standard `:app` | None shipped (designated base module only) |
+| SMS/carrier | Cellular calls via Telecom; carrier-SMS modules linked in every build | Same as standard `:app` | None shipped (designated base module only) |
 | Screening | Opt-in `CALL_SCREENING` role + in-app policy settings (see below) | Same as standard `:app` | Not included (`-PshellOnly` excludes it) |
+| Remote control (lab) | Switch-on lab builds only (`-PremoteControl=true`); **none in any default/release artifact** (see [docs/REMOTE-CONTROL.md](docs/REMOTE-CONTROL.md)) | None (recipe builds are default builds) | None |
+
+Remote control is excluded at build time: the real implementation is in
+`:app`'s `src/remoteControlOn` source set plus the switch-on-only
+`:feature-remotecontrol` module, default builds compile the no-op
+`LabControl` seam from `src/remoteControlOff`, and
+`scripts/check_no_remote_control.py` fails any default/release APK/AAB
+that contains a remote-control class or string (and must fail on a
+`-PremoteControl=true` APK as a positive control). Pairing and use (`scripts/es-remote`)
+are documented in [docs/REMOTE-CONTROL.md](docs/REMOTE-CONTROL.md).
 
 Evidence: Linphone `org.linphone:linphone-sdk-android:5.4.129`
 (`gradle/libs.versions.toml`, `app/build.gradle.kts`, Maven repository in
@@ -63,8 +73,7 @@ excluded in `app/build.gradle.kts` and the Firebase service removed at
 manifest merge (`app/src/main/AndroidManifest.xml`); push contracts live in
 `:feature-push` and the Android adapter (`UnifiedPushProtocol`, receiver,
 raise service and notification manager) in `:feature-push-android`; carrier
-SMS modules are linked only by the debug-only `smsRoleProof` flavor
-(`app/build.gradle.kts`); the shell closure is
+SMS modules are linked in every build (`app/build.gradle.kts`); the shell closure is
 `:shell` -> `:shell-ui` -> `:shell-settings` with no permissions, roles or
 services in its manifest (`shell/build.gradle.kts`,
 `shell/src/main/AndroidManifest.xml`, `scripts/check_shell.py`), and
@@ -153,7 +162,7 @@ The #15 slices landed in
 [#410](https://github.com/WikiSteve/EvenSteven/pull/410).
 Bundled-vs-omitted capability reporting is implemented at runtime
 through `BundledFeatures` (#137/#275): the Gradle flags
-(`fdroidWithoutAmr`, `smsRoleProof`, `shellOnly`, `engineFree`) still decide what the
+(`fdroidWithoutAmr`, `shellOnly`, `engineFree`) still decide what the
 build contains, and the feature manager reports that build-time presence
 without downloading modules — real on-demand delivery remains #23.
 `-PengineFree` (presence, like `-PshellOnly`) drops `:engine-baresip`, the
@@ -295,6 +304,10 @@ Requirements: **JDK 17**, **Android SDK (API 36)**, **Android NDK r27+**, **Grad
 # Build the required AAR before Gradle (also runs Go tests)
 bash scripts/build-tailscale-bridge.sh
 
+# Fill app/npu-captions, the live caption engine (once; Linux, NDK 30.0.16248370,
+# CMake 3.31.6). A build with -PengineFree does without it, and without SIP calls.
+bash scripts/build-sherpa-qnn.sh
+
 # Run Android unit, fuzz, concurrency & 19-locale verification tests
 gradle testDebugUnitTest
 
@@ -312,7 +325,7 @@ gradle assembleRelease
 - Built with **Kotlin**, **Jetpack Compose (Material 3)**, **AndroidX**, and **Android Telecom**.
 - SIP/RTP/Video powered by **Linphone SDK (`liblinphone`, GPLv3)** + Belledonne **`msamr`** (`opencore-amr` & `vo-amrwbenc`, Apache 2.0 / GPLv2+).
 - G.729 by Belledonne **`bcg729`** (GPLv3).
-- Live captions (published builds, off by default) use **[Moonshine](https://github.com/moonshine-ai/moonshine)** speech-to-text, code and English streaming model (MIT, Copyright (c) 2025 Useful Sensors, Inc., dba Moonshine AI), on **ONNX Runtime** (MIT, Copyright (c) Microsoft Corporation). The library also contains Silero VAD (MIT) and data from pyannote speaker-diarization-community-1 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to C++). Notices for these and the other third-party components we identified ship in APKs built with the engine: [`moonshine-engine.txt`](app/src/moonshineFull/assets/licenses/moonshine-engine.txt).
+- Live captions (off by default, only on phones with a supported NPU) use **[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)** (Apache 2.0) with **ONNX Runtime** (MIT), the Qualcomm QNN runtime, and an NVIDIA **Nemotron** streaming speech model that is downloaded only after the user agrees. Notices: [`app/src/main/assets/licenses`](app/src/main/assets/licenses).
 - Embedded userspace mesh powered by **Tailscale `tsnet`** (BSD-3-Clause, `logtail` stripped).
 - Combines design and telephony ideas from open-source **Fossify Phone** and **LibreDial**.
 

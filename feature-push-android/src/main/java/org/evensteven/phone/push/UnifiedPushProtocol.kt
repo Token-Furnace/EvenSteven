@@ -4,7 +4,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 
 /**
  * Pure zero-dependency implementation of the UnifiedPush Android Distributor/Connector protocol
@@ -34,17 +33,14 @@ object UnifiedPushProtocol {
     fun discoverDistributors(context: Context): List<PushDistributorInfo> {
         val pm = context.packageManager
         val intent = Intent(ACTION_REGISTER)
-        val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.queryBroadcastReceivers(intent, PackageManager.ResolveInfoFlags.of(0L))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.queryBroadcastReceivers(intent, 0)
-        }
+        // ResolveInfoFlags and ApplicationInfoFlags overloads are API 33,
+        // exactly the #851 floor.
+        val resolved = pm.queryBroadcastReceivers(intent, PackageManager.ResolveInfoFlags.of(0L))
         return selectDistributors(
             resolved.mapNotNull { info ->
                 val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
                 val label = runCatching {
-                    val appInfo = pm.getApplicationInfo(pkg, 0)
+                    val appInfo = pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0L))
                     pm.getApplicationLabel(appInfo).toString()
                 }.getOrDefault(pkg)
                 PushDistributorInfo(packageName = pkg, label = label)

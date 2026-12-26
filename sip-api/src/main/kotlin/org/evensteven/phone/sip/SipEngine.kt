@@ -39,6 +39,11 @@ data class IncomingAccountSnapshot(
      * video denied) instead of re-reading the possibly edited account.
      */
     val audioOnlyProvider: Boolean? = null,
+    /**
+     * Issue #750 Part B: per-account video permission at INVITE time.
+     * Fail-closed false when the engine supplies none.
+     */
+    val videoEnabled: Boolean = false,
 )
 
 /**

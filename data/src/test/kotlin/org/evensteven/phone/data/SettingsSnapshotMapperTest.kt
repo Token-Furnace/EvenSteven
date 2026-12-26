@@ -1,10 +1,9 @@
 package org.evensteven.phone.data
 
 import org.evensteven.phone.model.SlowPhoneCaptions
-import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
-import org.evensteven.phone.model.CaptionsEngine
+import org.evensteven.phone.model.ContactListStyle
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -31,6 +30,7 @@ class SettingsSnapshotMapperTest {
         assertTrue(settings.emergencyAllowUnencrypted)
         assertTrue(settings.emergencyAllowPathSkip)
         assertEquals(ListTapBehavior.SMART_REMEMBER, settings.listTapBehavior)
+        assertEquals(ContactListStyle.GROUPED_BY_PERSON, settings.contactListStyle)
         assertEquals(DialpadCallButtonMode.SELECTED_LINE, settings.dialpadCallButtonMode)
         assertEquals(DialpadSkin.MATERIAL_PILLS, settings.dialpadSkin)
         assertFalse(settings.openDialpadOnStart)
@@ -71,6 +71,8 @@ class SettingsSnapshotMapperTest {
     @Test
     fun eachKey_decodesToSameValueAsRepository() {
         val alternateListTap = ListTapBehavior.entries.first { it != ListTapBehavior.SMART_REMEMBER }
+        val alternateContactListStyle =
+            ContactListStyle.entries.first { it != ContactListStyle.GROUPED_BY_PERSON }
         val alternateDialpadMode =
             DialpadCallButtonMode.entries.first { it != DialpadCallButtonMode.SELECTED_LINE }
         val alternateDialpadSkin = DialpadSkin.entries.first { it != DialpadSkin.MATERIAL_PILLS }
@@ -84,6 +86,7 @@ class SettingsSnapshotMapperTest {
             "dynamic_color" to false,
             "force_emergency_via_sim" to false,
             "list_tap_behavior" to alternateListTap.name,
+            "contact_list_style" to alternateContactListStyle.storageKey,
             "dialpad_call_button_mode" to alternateDialpadMode.name,
             "dialpad_skin" to alternateDialpadSkin.name,
             "open_dialpad_on_start" to true,
@@ -118,6 +121,7 @@ class SettingsSnapshotMapperTest {
         assertFalse(settings.dynamicColor)
         assertFalse(settings.forceEmergencyViaSim)
         assertEquals(alternateListTap, settings.listTapBehavior)
+        assertEquals(alternateContactListStyle, settings.contactListStyle)
         assertEquals(alternateDialpadMode, settings.dialpadCallButtonMode)
         assertEquals(alternateDialpadSkin, settings.dialpadSkin)
         assertTrue(settings.openDialpadOnStart)
@@ -163,6 +167,7 @@ class SettingsSnapshotMapperTest {
             "emergency_allow_unencrypted" to "true",
             "emergency_allow_path_skip" to 1,
             "list_tap_behavior" to 3,
+            "contact_list_style" to 15,
             "dialpad_call_button_mode" to false,
             "dialpad_skin" to listOf("MATERIAL_PILLS"),
             "open_dialpad_on_start" to "false",
@@ -198,6 +203,7 @@ class SettingsSnapshotMapperTest {
     fun unknownOrBlankEnumNames_fallBackToDefaults() {
         val values: Map<String, Any?> = mapOf(
             "list_tap_behavior" to "",
+            "contact_list_style" to "NOT_A_REAL_STYLE",
             "dialpad_call_button_mode" to "NOT_A_REAL_MODE",
             "dialpad_skin" to "   ",
             "push_mode" to "direct_ntfy" // valueOf is case-sensitive.
@@ -206,6 +212,7 @@ class SettingsSnapshotMapperTest {
         val settings = SettingsSnapshotMapper.map(values)
 
         assertEquals(ListTapBehavior.SMART_REMEMBER, settings.listTapBehavior)
+        assertEquals(ContactListStyle.GROUPED_BY_PERSON, settings.contactListStyle)
         assertEquals(DialpadCallButtonMode.SELECTED_LINE, settings.dialpadCallButtonMode)
         assertEquals(DialpadSkin.MATERIAL_PILLS, settings.dialpadSkin)
         assertEquals(PushMode.UNIFIED_PUSH, settings.pushMode)
@@ -286,15 +293,18 @@ class SettingsSnapshotMapperTest {
     }
 
     @Test
-    fun captionsEngine_decodesStoredNameWithAutoFallback() {
-        assertEquals(CaptionsEngine.AUTO, SettingsSnapshotMapper.map(emptyMap()).captionsEngine)
-        assertEquals(
-            CaptionsEngine.MOONSHINE,
-            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS_ENGINE to "MOONSHINE")).captionsEngine
+    fun `settings of the removed caption engines are ignored`() {
+        // Written by versions with a choice of engines and a speed check (#1299).
+        val old = mapOf(
+            SettingsSnapshotMapper.KEY_CAPTIONS to true,
+            "captions_engine" to "MLKIT_ADVANCED",
+            SettingsSnapshotMapper.KEY_CAPTION_SPEED to "SLOW",
+            SettingsSnapshotMapper.KEY_CAPTION_SPEED_KEY to "engine-1",
+            SettingsSnapshotMapper.KEY_CAPTION_CALLS_BEHIND to 2,
         )
         assertEquals(
-            CaptionsEngine.AUTO,
-            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS_ENGINE to "NOT_AN_ENGINE")).captionsEngine
+            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS to true)),
+            SettingsSnapshotMapper.map(old),
         )
     }
 
@@ -315,28 +325,25 @@ class SettingsSnapshotMapperTest {
         fun read(raw: Any?) =
             SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_SLOW_PHONE_CAPTIONS to raw)).slowPhoneCaptions
         SlowPhoneCaptions.entries.forEach { assertEquals(it, read(it.name)) }
-        listOf(null, "", "my_side_later", "SOMETHING_NEW", 1, true).forEach {
+        listOf(null, "", "my_side_later", "MY_SIDE_LATER", "SOMETHING_NEW", 1, true).forEach {
             assertEquals(SlowPhoneCaptions.ASK, read(it))
         }
     }
 
     @Test
-    fun captionSpeed_readsResultWithItsEngineKey_unknownByDefault() {
-        assertEquals(CaptionSpeed.UNKNOWN, SettingsSnapshotMapper.map(emptyMap()).captionSpeed)
-        val stored = SettingsSnapshotMapper.map(
-            mapOf(
-                SettingsSnapshotMapper.KEY_CAPTION_SPEED to "SLOW",
-                SettingsSnapshotMapper.KEY_CAPTION_SPEED_KEY to "engine-1",
-                SettingsSnapshotMapper.KEY_CAPTION_CALLS_BEHIND to 2,
-            )
-        )
-        assertEquals(CaptionSpeed.SLOW, stored.captionSpeed)
-        assertEquals("engine-1", stored.captionSpeedKey)
-        assertEquals(2, stored.captionCallsBehind)
-        assertEquals(
-            CaptionSpeed.UNKNOWN,
-            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTION_SPEED to "TURBO")).captionSpeed
-        )
+    fun contactListStyle_everyStorageKeyRoundTrips_andUnknownNullOrWrongTypeFallBackToGrouped() {
+        fun read(raw: Any?) =
+            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CONTACT_LIST_STYLE to raw)).contactListStyle
+        ContactListStyle.entries.forEach { assertEquals(it, read(it.storageKey)) }
+        listOf(null, "", "grouped", "GROUPED_BY_PERSON", "one_per_numbers", "SOMETHING_NEW", 1, true).forEach {
+            assertEquals(ContactListStyle.GROUPED_BY_PERSON, read(it))
+        }
+    }
+
+    @Test
+    fun contactListStyle_appSettingsDefaultIsGroupedByPerson() {
+        assertEquals(ContactListStyle.GROUPED_BY_PERSON, AppSettings().contactListStyle)
+        assertEquals(ContactListStyle.GROUPED_BY_PERSON, SettingsSnapshotMapper.map(emptyMap()).contactListStyle)
     }
 
     @Test

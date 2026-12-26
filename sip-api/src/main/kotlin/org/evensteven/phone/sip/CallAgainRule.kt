@@ -13,7 +13,9 @@ package org.evensteven.phone.sip
  * - 603 (§21.6.2): "The callee's machine was successfully contacted but the user
  *   explicitly does not wish to or cannot participate."
  * - 410 (§21.4.11) gone and 604 (§21.6.3) does not exist anywhere: no such number.
- * - 488 (§21.4.26) to a call placed with video is treated like busy.
+ *
+ * A video call never offers it, whatever the reason (Shri, 24 December 2026): the
+ * user can place a voice call instead.
  *
  * A 404 alone keeps the button: RFC 3398 §7.2.4.1 maps both Q.850 1 (unallocated
  * number) and Q.850 2 and 3 (no route) to 404. Only a received Q.850 1 settles it.
@@ -26,12 +28,11 @@ private val POINTLESS_Q850 = setOf(1, 17, 21)
 /** Android ImsReasonInfo CODE_SIP_*: only for these does its extra code hold the SIP status. */
 private val IMS_SIP_CODES = 321..378
 
-private const val SIP_NOT_ACCEPTABLE_HERE = 488
 private const val TELECOM_REJECTED = 6
 private const val TELECOM_BUSY = 7
 
 fun offersCallAgain(chain: CauseChain, placedWithVideo: Boolean): Boolean {
-    if (!isFailureClass(chain)) return false
+    if (placedWithVideo || !isFailureClass(chain)) return false
     if (chain.telecomCode == TELECOM_BUSY || chain.telecomCode == TELECOM_REJECTED) return false
 
     // RFC 3326 §2: the protocol says which code family a Reason cause belongs to.
@@ -50,6 +51,5 @@ fun offersCallAgain(chain: CauseChain, placedWithVideo: Boolean): Boolean {
         chain.preciseCause.takeIf { !chain.preciseCauseDefaulted },
     )
     return sipCodes.none { it in POINTLESS_SIP } &&
-        q850Codes.none { it in POINTLESS_Q850 } &&
-        !(placedWithVideo && SIP_NOT_ACCEPTABLE_HERE in sipCodes)
+        q850Codes.none { it in POINTLESS_Q850 }
 }

@@ -209,6 +209,13 @@ class IncomingRingController(
 
     /** The ring settings of the line [call] is on, with the tone for unwanted callers if screening asked for it. */
     private fun settingsFor(call: RingCall): AccountRingSettings {
+        // #844 audit: an unidentifiable line must fall back to DEFAULT policy,
+        // never a repository lookup under a shared key (cross-line bleed).
+        if (call.accountKey == RingAccountKeys.SIM_UNKNOWN_REFUSED ||
+            call.accountKey == RingAccountKeys.SIP_UNKNOWN_REFUSED
+        ) {
+            return AccountRingSettings.DEFAULT
+        }
         val line = repository.get(call.accountKey)
         if (!call.screeningTone) return line
         return RingPolicy.withScreeningTone(line, repository.get(RingAccountKeys.SCREENING), readRingerMode())
@@ -516,12 +523,9 @@ class IncomingRingController(
         }
     }
 
-    private fun vibrator(): Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    private fun vibrator(): Vibrator? =
+        // VibratorManager is API 31+, always present at the #851 floor.
         (appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-    } else {
-        @Suppress("DEPRECATION")
-        appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-    }
 
     @Suppress("DEPRECATION")
     private fun vibrateWhenRinging(): Boolean = runCatching {
@@ -534,7 +538,7 @@ class IncomingRingController(
      */
     private fun queryCallerPassesDnd(callerUri: Uri?): Boolean? {
         val notifications = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || notifications == null) return null
+        if (notifications == null) return null
         return runCatching {
             // A hidden caller matches no contact, but still passes "calls from anyone".
             notifications.matchesCallFilter(callerUri ?: Uri.fromParts("tel", "", null))

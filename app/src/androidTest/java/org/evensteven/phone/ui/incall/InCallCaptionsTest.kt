@@ -12,6 +12,7 @@ import org.evensteven.phone.model.CaptionKind
 import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.LiveCaptions
+import org.evensteven.phone.model.NoCaptionsReason
 import org.junit.Rule
 import org.junit.Test
 
@@ -44,10 +45,10 @@ class InCallCaptionsTest {
     private fun gap(seq: Long, direction: CaptionDirection) =
         CaptionSegment(seq = seq, direction = direction, kind = CaptionKind.GAP, text = "", tMs = seq, endMs = seq + 100)
 
-    private fun setContent(captions: LiveCaptions?, locked: Boolean? = null) {
+    private fun setContent(captions: LiveCaptions?, locked: Boolean? = null, noCaptions: NoCaptionsReason? = null) {
         composeRule.setContent {
             MaterialTheme {
-                InCallCaptions(captions = captions, lockedOverride = locked)
+                InCallCaptions(captions = captions, lockedOverride = locked, noCaptions = noCaptions)
             }
         }
     }
@@ -120,5 +121,24 @@ class InCallCaptionsTest {
         )
         composeRule.onNodeWithText("Speaker 2: visible now").assertIsDisplayed()
         composeRule.onNodeWithTag("incall_captions_locked").assertDoesNotExist()
+    }
+
+    @Test
+    fun secondCall_saysThatTheHeldCallUsesTheCaptions() {
+        setContent(captions = null, locked = false, noCaptions = NoCaptionsReason.USED_BY_HELD_CALL)
+        composeRule.onNodeWithText("No captions on this call while another call is on hold.").assertIsDisplayed()
+    }
+
+    @Test
+    fun secondCall_afterTheHeldCallEnded_saysNoCaptions() {
+        setContent(captions = null, locked = false, noCaptions = NoCaptionsReason.NONE_THIS_CALL)
+        composeRule.onNodeWithText("No captions on this call.").assertIsDisplayed()
+    }
+
+    @Test
+    fun secondCall_lockedPhone_hidesTheReason() {
+        setContent(captions = null, locked = true, noCaptions = NoCaptionsReason.USED_BY_HELD_CALL)
+        composeRule.onNodeWithTag("incall_captions_locked").assertIsDisplayed()
+        composeRule.onNodeWithTag("incall_captions_unavailable").assertDoesNotExist()
     }
 }

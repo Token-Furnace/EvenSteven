@@ -19,10 +19,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.messaging.NanpNumber
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.ui.seam.ProviderMessagesSeam
+import org.evensteven.phone.ui.seam.SipAccountSeam
 
 /**
  * The voip.ms 3CX direct-port sending number (DID) of one line (#738 D3).
@@ -32,19 +33,18 @@ import org.evensteven.phone.model.SipAccount
  * rather than falling back to [SipAccount.username].
  */
 @Composable
-internal fun VoipMsDidRow(account: SipAccount) {
+internal fun VoipMsDidRow(account: SipAccount, sipAccounts: SipAccountSeam, providerMessages: ProviderMessagesSeam) {
     if (!isVoipMs(account.domain)) return
-    val app = EvenStevenApp.instance
     val context = LocalContext.current
-    var did by remember(account.id) { mutableStateOf(app.sipAccountRepository.getVoipMsDid(account.id)) }
+    var did by remember(account.id) { mutableStateOf(sipAccounts.getVoipMsDid(account.id)) }
     var field by remember(account.id) { mutableStateOf("") }
 
     fun clearDid() {
-        app.sipAccountRepository.setVoipMsDid(account.id, null)
+        sipAccounts.setVoipMsDid(account.id, null)
         did = ""
         field = ""
-        app.providerMessages.invalidatePort(account.id)
-        app.providerMessages.sourceChanged(account.id)
+        providerMessages.invalidatePort(account.id)
+        providerMessages.sourceChanged(account.id)
     }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).testTag("voipms_did_row")) {
@@ -80,10 +80,10 @@ internal fun VoipMsDidRow(account: SipAccount) {
                         VoipMsDidSaveAction.Refuse ->
                             Toast.makeText(context, R.string.voipms_did_invalid, Toast.LENGTH_LONG).show()
                         is VoipMsDidSaveAction.Save -> {
-                            app.sipAccountRepository.setVoipMsDid(account.id, action.did)
+                            sipAccounts.setVoipMsDid(account.id, action.did)
                             did = action.did
                             field = action.did
-                            app.providerMessages.sourceChanged(account.id)
+                            providerMessages.sourceChanged(account.id)
                         }
                     }
                 },

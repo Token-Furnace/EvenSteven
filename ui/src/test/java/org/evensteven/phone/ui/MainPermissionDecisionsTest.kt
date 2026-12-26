@@ -44,63 +44,25 @@ class MainPermissionDecisionsTest {
         val BASE = listOf(READ_CONTACTS, READ_PHONE_STATE, CALL_PHONE, ANSWER_PHONE_CALLS)
     }
 
-    // ---------- startupPermissions(sdkInt) boundaries & order ----------
+    // ---------- startupPermissions() at the API 33 floor ----------
 
     @Test
-    fun startupPermissions_sdk30_isBaseListOnly() {
-        // #1105: RECORD_AUDIO is no longer part of the startup ask.
-        val actual = MainPermissionDecisions.startupPermissions(sdkInt = 30)
-        assertEquals(BASE, actual)
+    fun startupPermissions_exactListAndOrder() {
+        // Floor 33 (#851): POST_NOTIFICATIONS (33) and BLUETOOTH_CONNECT (31) are
+        // unconditional. #1105: RECORD_AUDIO is not part of the startup ask.
+        assertEquals(
+            BASE + listOf(POST_NOTIFICATIONS, BLUETOOTH_CONNECT),
+            MainPermissionDecisions.startupPermissions()
+        )
+    }
+
+    @Test
+    fun startupPermissions_alwaysIncludesPostNotificationsAndBluetoothConnect() {
+        val actual = MainPermissionDecisions.startupPermissions()
+        assertTrue(actual.contains(POST_NOTIFICATIONS))
+        assertTrue(actual.contains(BLUETOOTH_CONNECT))
         assertFalse(actual.contains(RECORD_AUDIO))
-    }
-
-    @Test
-    fun startupPermissions_sdk31_addsBluetoothConnectLast_butNotPostNotifications() {
-        // #1105: RECORD_AUDIO is no longer part of the startup ask.
-        val expected = BASE + BLUETOOTH_CONNECT
-        val actual = MainPermissionDecisions.startupPermissions(sdkInt = 31)
-        assertEquals(expected, actual)
-        assertFalse(actual.contains(RECORD_AUDIO))
-    }
-
-    @Test
-    fun startupPermissions_sdk32_sameAsSdk31_noPostNotificationsYet() {
-        // #1105: RECORD_AUDIO is no longer part of the startup ask.
-        val expected = BASE + BLUETOOTH_CONNECT
-        val actual = MainPermissionDecisions.startupPermissions(sdkInt = 32)
-        assertEquals(expected, actual)
-        assertFalse(actual.contains(POST_NOTIFICATIONS))
-        assertFalse(actual.contains(RECORD_AUDIO))
-    }
-
-    @Test
-    fun startupPermissions_sdk33_addsPostNotificationsBeforeBluetoothConnect() {
-        // Original append order: TIRAMISU (33) permission first, then S (31) permission.
-        // #1105: RECORD_AUDIO is no longer part of the startup ask.
-        val expected = BASE + listOf(POST_NOTIFICATIONS, BLUETOOTH_CONNECT)
-        val actual = MainPermissionDecisions.startupPermissions(sdkInt = 33)
-        assertEquals(expected, actual)
-        assertFalse(actual.contains(RECORD_AUDIO))
-    }
-
-    @Test
-    fun startupPermissions_sdk34And35_sameAsSdk33() {
-        // #1105: RECORD_AUDIO is no longer part of the startup ask.
-        val expected = BASE + listOf(POST_NOTIFICATIONS, BLUETOOTH_CONNECT)
-        assertEquals(expected, MainPermissionDecisions.startupPermissions(sdkInt = 34))
-        assertEquals(expected, MainPermissionDecisions.startupPermissions(sdkInt = 35))
-        assertFalse(MainPermissionDecisions.startupPermissions(sdkInt = 34).contains(RECORD_AUDIO))
-        assertFalse(MainPermissionDecisions.startupPermissions(sdkInt = 35).contains(RECORD_AUDIO))
-    }
-
-    @Test
-    fun startupPermissions_belowSdk31_isBaseListOnly() {
-        // #1105: RECORD_AUDIO is no longer part of the startup ask.
-        for (sdk in listOf(0, 25, 26, 29)) {
-            val actual = MainPermissionDecisions.startupPermissions(sdkInt = sdk)
-            assertEquals("sdk=$sdk", BASE, actual)
-            assertFalse("sdk=$sdk", actual.contains(RECORD_AUDIO))
-        }
+        assertEquals(6, actual.size)
     }
 
     // ---------- missingPermissions(requested, granted) ----------

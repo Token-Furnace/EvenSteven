@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- SpeechRecognizer refuses callers without it, even when the audio comes from a file
+         descriptor. This app never opens AudioRecord. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <queries>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <package android:name="com.google.android.aicore" />
+        <package android:name="com.google.android.tts" />
+        <package android:name="com.google.android.as" />
+    </queries>
+    <application android:label="ASR bench" android:largeHeap="true" android:allowBackup="false">
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+        <!-- DUMP is held by adb shell, so only adb can start a run. -->
+        <activity android:name=".BenchActivity" android:exported="true"
+            android:permission="android.permission.DUMP" android:launchMode="singleTask" />
+    </application>
+</manifest>

@@ -1,0 +1,32 @@
+# Keeps ONE issue up to date: what NovaDialer (our upstream) added since the
+# commit in .github/upstream-baseline, and which pinned dependencies are behind.
+# Opens no branch and no pull request.
+name: Upstream drift
+
+on:
+  schedule:
+    - cron: '41 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-drift
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Upstream drift report
+    if: github.repository == 'Token-Furnace/EvenSteven'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Compare with upstream and update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/upstream_drift.py --issue

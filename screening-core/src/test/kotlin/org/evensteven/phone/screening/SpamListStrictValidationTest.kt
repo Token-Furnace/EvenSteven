@@ -112,11 +112,37 @@ class SpamListStrictValidationTest {
     }
 
     @Test fun unsupportedCountryFailsClosed() {
-        // GB (+44) has no encoded national-shape pattern: unverifiable rows
+        // NZ (+64) has no encoded national-shape pattern: unverifiable rows
         // are dropped, never admitted on prefix+length alone.
-        val ok = accepted("+442071234567\n+12025550143\n", setOf("GB", "US"))
+        val ok = accepted("+64211234567\n+12025550143\n", setOf("NZ", "US"))
         assertEquals(1, ok.validCount)
         assertEquals(1, ok.rejectedCount)
+    }
+
+    @Test fun widenedCountriesAcceptPossibleShapes() {
+        val rows = listOf(
+            "+447400123456" to "GB",
+            "+353850123456" to "IE",
+            "+4915123456789" to "DE",
+            "+33612345678" to "FR",
+            "+36201234567" to "HU",
+            "+393123456789" to "IT",
+            "+390212345678" to "IT",
+            "+34612345678" to "ES",
+            "+61412345678" to "AU",
+        )
+        for ((number, iso) in rows) {
+            val digits = number.drop(1)
+            assertTrue(number, CallerCountry.isValidForCountry(digits, iso))
+            assertTrue(number, !CallerCountry.isValidForCountry(digits, "US"))
+            val ok = accepted("$number\n", setOf(iso))
+            assertEquals(number, 1, ok.validCount)
+        }
+        val shortGb = accepted("+44740012345\n+447400123456\n", setOf("GB"))
+        assertEquals(1, shortGb.validCount)
+        assertEquals(1, shortGb.rejectedCount)
+        val gbRange = accepted("+447400*\n+447400123456\n", setOf("GB"))
+        assertEquals(2, gbRange.validCount)
     }
 
     @Test fun generalDescOnlyMatchesAreRejectedByTypePatterns() {
@@ -193,12 +219,13 @@ class SpamListStrictValidationTest {
     @Test fun aListOfOnlyUnsupportedCountriesSaysSo() {
         fun problem(text: String, scope: Set<String> = emptySet()) =
             (SpamListParser.parseValidated(text, scope, "1") as SpamListValidation.Failed).problem
-        val british = "+442079460958\n0049 30 901820\n+33*\n+4420794*\n+52 55 5555 5555\n"
-        assertEquals(SpamListProblem.UNSUPPORTED_COUNTRY, problem(british))
+        val unsupported = "+64211234567\n+525555555555\n+64*\n+52 55 5555 5555\n"
+        assertEquals(SpamListProblem.UNSUPPORTED_COUNTRY, problem(unsupported))
+        assertEquals(SpamListProblem.MOSTLY_UNREADABLE, problem("+64211234567\nhello\n"))
         assertEquals(SpamListProblem.UNSUPPORTED_COUNTRY, problem("+18765551234\n", setOf("US", "CA")))
         // Anything else among the rows: the list is simply unusable.
-        assertEquals(SpamListProblem.MOSTLY_UNREADABLE, problem("+442079460958\nhello\n"))
-        assertEquals(SpamListProblem.MOSTLY_UNREADABLE, problem("442079460958\n"))
+        assertEquals(SpamListProblem.MOSTLY_UNREADABLE, problem("+64211234567\nhello\n"))
+        assertEquals(SpamListProblem.MOSTLY_UNREADABLE, problem("64211234567\n"))
         // A supported country outside the list's own scope is not "unsupported".
         assertEquals(SpamListProblem.MOSTLY_UNREADABLE, problem("+12025550143\n", setOf("CO")))
     }

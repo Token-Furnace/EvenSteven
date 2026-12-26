@@ -33,9 +33,19 @@ import zipfile
 from pathlib import Path
 
 CLASS_ENTRY = "org/linphone/mediastream/MediastreamerAndroidContext.class"
-# The one pinned upstream artifact this patch is written against. A different
+# The pinned upstream artifact this patch is written against. A different
 # AAR must be reviewed, not silently compiled from this source snapshot.
-UPSTREAM_SHA256 = "2fee0d0defba7a1932ab59402543d032391e0b24b7e503ab64bbcf3672947188"
+#
+# Linphone uploaded 5.5.52 twice under the same version (2026-12-23 and
+# 2026-12-24 21:56:44Z). Both files were compared entry by entry: 91 of 99
+# entries are identical, including classes.jar and every Linphone library.
+# Only libjpeg.so and libturbojpeg.so differ (each for 4 ABIs): the build date
+# in their version text and the addresses that move with it. Caches and builder
+# images hold the first file, the server only the second, so both are accepted.
+UPSTREAM_SHA256 = (
+    "2fee0d0defba7a1932ab59402543d032391e0b24b7e503ab64bbcf3672947188",  # 2026-12-23
+    "18c5384759513e2fe0f219d656d11266efe0d75b55b6c220fd324bfa3d5a1c16",  # 2026-12-24
+)
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
 # The pinned SDK classes are Java 17 (class file major 61).
 JAVA_RELEASE = "17"
@@ -150,10 +160,10 @@ def main():
         if not p.is_file():
             sys.exit(f"missing input: {p}")
     upstream_sha = sha256(args.upstream)
-    if upstream_sha != UPSTREAM_SHA256:
+    if upstream_sha not in UPSTREAM_SHA256:
         sys.exit(
             "upstream AAR is not the pinned artifact: sha256 "
-            f"{upstream_sha} != {UPSTREAM_SHA256}; review the new SDK and update "
+            f"{upstream_sha} is not one of {', '.join(UPSTREAM_SHA256)}; review the new SDK and update "
             "the patch source and this pin together"
         )
 

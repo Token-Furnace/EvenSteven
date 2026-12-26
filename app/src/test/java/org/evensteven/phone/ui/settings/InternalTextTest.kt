@@ -2,7 +2,6 @@ package org.evensteven.phone.ui.settings
 
 import java.io.File
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,12 +35,5 @@ class InternalTextTest {
             emptyList<String>(),
             offenders.map { "${it.parentFile?.name ?: it.name}/strings.xml" }
         )
-    }
-
-    @Test
-    fun developerToggleOnlyInDebugUnlessAlreadyOn() {
-        assertTrue(showDeveloperToggle(debugBuild = true, alreadyOn = false))
-        assertTrue(showDeveloperToggle(debugBuild = false, alreadyOn = true))
-        assertFalse(showDeveloperToggle(debugBuild = false, alreadyOn = false))
     }
 }

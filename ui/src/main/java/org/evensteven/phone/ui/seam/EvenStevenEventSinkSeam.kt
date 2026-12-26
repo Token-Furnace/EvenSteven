@@ -1,7 +1,7 @@
 package org.evensteven.phone.ui.seam
 
-import org.evensteven.remotecontrol.EvenStevenEvent
-import org.evensteven.remotecontrol.EvenStevenEventDispatcher
+import org.evensteven.events.EvenStevenEvent
+import org.evensteven.events.EvenStevenEventDispatcher
 
 /**
  * EvenSteven live-call event emission sink for screens (#20 diagnostics seam).

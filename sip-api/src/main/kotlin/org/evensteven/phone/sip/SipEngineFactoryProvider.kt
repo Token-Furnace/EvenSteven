@@ -22,4 +22,15 @@ interface SipEngineFactoryProvider {
 
     /** Construct the adapter for [kind] using the app-supplied [context]. */
     fun create(context: SipEngineFactoryContext): SipEngine
+
+    /**
+     * #1300: whether this build can actually construct [kind] on this
+     * device — for native-backed engines, whether the native library
+     * loads. Discovery withholds non-constructible providers, so
+     * selection, the settings picker and startup fallback all see one
+     * availability truth. Default true (pure-Kotlin engines); native
+     * providers override and must fail closed (false on any doubt).
+     * May load the native library; cache the probe in the impl.
+     */
+    fun isConstructible(): Boolean = true
 }

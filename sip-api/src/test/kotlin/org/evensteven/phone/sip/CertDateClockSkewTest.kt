@@ -108,6 +108,17 @@ class CertDateClockSkewTest {
     }
 
     @Test
+    fun untrustedGoTextStaysNullNoDateHint() {
+        // Issue #1116: certificate-trust failures are not clock-skew
+        // hints — the plain-words refusal detail must never render the
+        // "Your phone's date is wrong" hint.
+        assertNull(CertDateClockSkew.classifyText("x509: certificate signed by unknown authority"))
+        assertNull(CertDateClockSkew.classifyText("x509: no valid chains built"))
+        assertNull(CertDateClockSkew.classifyText("tls: failed to verify certificate: x509: certificate signed by unknown authority (possibly because of \"x509: cannot verify signature\")"))
+        assertNull(CertDateClockSkew.classifyText("Server certificate not trusted"))
+    }
+
+    @Test
     fun validityWindowTable() {
         assertEquals(CertDateValidity.VALID, CertDateClockSkew.classifyValidity(0L, 2_000L, 1_000L))
         assertEquals(CertDateValidity.EXPIRED, CertDateClockSkew.classifyValidity(0L, 500L, 1_000L))

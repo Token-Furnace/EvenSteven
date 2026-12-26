@@ -29,6 +29,13 @@ object UnifiedCallComposer {
      * must be primary so the next Swap targets the other leg. Equal hold states
      * keep the pre-#449 order. A call that rings quietly is never primary over
      * a call that does not.
+     *
+     * #827: a ringing SIM call beside an active SIP call does not take the
+     * screen: SIP stays primary and the SIM call is the secondary, shown as
+     * the call-waiting card over the live call. Answering it from there parks
+     * SIP (coordinator answer dispatch); rejecting it, or the caller giving
+     * up, leaves the SIP screen untouched. A SIP call that is not yet active
+     * (dialing/connecting) or already held keeps today's composition.
      */
     fun compose(
         cellPrimary: UnifiedCallInfo?,
@@ -60,6 +67,13 @@ object UnifiedCallComposer {
                     } else {
                         UnifiedCallState(primaryCall = cellPrimary, secondaryCall = sipAsSecondary(sipCall))
                     }
+                // #827: SIM call waiting beside a live SIP call. The SIP call
+                // keeps the screen (and its audio); the ringing SIM call is
+                // secondary. A held SIP call does not count as live here: the
+                // #449 rule below keeps the ringing SIM call primary then.
+                (cellPrimary.phase == CallPhase.INCOMING || cellPrimary.phase == CallPhase.RINGING) &&
+                    sipCall.phase == CallPhase.ACTIVE ->
+                    UnifiedCallState(primaryCall = sipCall, secondaryCall = cellularAsSecondary(cellPrimary))
                 // #449: after a cellular<->SIP swap the held cellular leg stayed
                 // primary, so a second Swap re-ran the same plan and left both
                 // legs ACTIVE. Prefer the leg that is not held.
@@ -120,6 +134,11 @@ object UnifiedCallComposer {
 /** After a merge both SIP legs share one screen, so it must know the other leg's protection (#50). */
 internal fun UnifiedCallState.withMergedLegProtection(otherSipLeg: UnifiedCallInfo?): UnifiedCallState {
     val primary = primaryCall ?: return this
-    if (otherSipLeg == null || primary.transportType != CallTransportType.SIP || !primary.isConference) return this
+    if (otherSipLeg == null) {
+        // No live other leg: an earlier composition's stamp must not outlive its leg (#50).
+        if (primary.mergedLegProtection == null) return this
+        return copy(primaryCall = primary.copy(mergedLegProtection = null))
+    }
+    if (primary.transportType != CallTransportType.SIP || !primary.isConference) return this
     return copy(primaryCall = primary.copy(mergedLegProtection = otherSipLeg.protection))
 }

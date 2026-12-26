@@ -17,9 +17,7 @@ import (
 func TestEnsureSipRelayReturnsWithoutWaitingSlowTestConn(t *testing.T) {
 	installTestCallbacks(t)
 	releaseCh := make(chan struct{})
-	releaseWarm := make(chan struct{})
 	dials := 0
-	warmDials := 0
 	var dialMu sync.Mutex
 	seededPort := 18801
 	inst := &sipRelayInstance{
@@ -32,13 +30,6 @@ func TestEnsureSipRelayReturnsWithoutWaitingSlowTestConn(t *testing.T) {
 			dials++
 			dialMu.Unlock()
 			<-releaseCh
-			return nil, context.Canceled
-		},
-		warmDialTCP: func(ctx context.Context, target string) (net.Conn, error) {
-			dialMu.Lock()
-			warmDials++
-			dialMu.Unlock()
-			<-releaseWarm
 			return nil, context.Canceled
 		},
 		key: "127.0.0.1:15060:TLS",
@@ -140,5 +131,4 @@ func TestEnsureSipRelayReturnsWithoutWaitingSlowTestConn(t *testing.T) {
 		t.Fatal("retest of the existing relay must be kicked off-thread by the next Ensure")
 	}
 	close(releaseCh2)
-	close(releaseWarm)
 }

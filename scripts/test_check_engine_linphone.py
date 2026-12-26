@@ -184,8 +184,8 @@ class EngineLinphoneBoundary(unittest.TestCase):
 
     def test_wrong_minsdk_fails(self):
         p = self.root / "engine-linphone/build.gradle.kts"
-        p.write_text(p.read_text().replace("minSdk = 26", "minSdk = 21"))
-        self.assert_problem("minSdk is not 26")
+        p.write_text(p.read_text().replace("minSdk = 33", "minSdk = 21"))
+        self.assert_problem("minSdk is not 33")
 
     def test_android_application_shape_fails(self):
         p = self.root / "engine-linphone/build.gradle.kts"

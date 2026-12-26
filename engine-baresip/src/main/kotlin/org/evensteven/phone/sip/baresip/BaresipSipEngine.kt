@@ -185,6 +185,9 @@ class BaresipSipEngine(
         /** #50: a mandatory connect held pending encryption times out after this grace. */
         const val ENCRYPTION_PENDING_TIMEOUT_MS = 3_000L
 
+        private const val SHUTDOWN_IN_PROGRESS = "previous engine still shutting down"
+        private const val INIT_RETRY_MS = 500L
+
         private val sharedDelayedExecutor =
             java.util.concurrent.Executors.newSingleThreadScheduledExecutor { runnable ->
                 Thread(runnable, "baresip-enc-timeout").apply { isDaemon = true }
@@ -286,6 +289,13 @@ class BaresipSipEngine(
     private val closedFlag: Boolean
         get() = closed
     private var initialized = false
+    // #46 honest retry: a port.shutdown() that threw leaves this set, so a
+    // repeat close()/shutdown() re-attempts port.shutdown() instead of the
+    // initialized gate silently skipping it and reporting success.
+    private var portShutdownPending = false
+
+    // Newest queued account sync that waits for the old native engine to go.
+    private var initRetryToken: Any? = null
     // Issue #755: the keepalive chain arms once (first established
     // registration) and re-arms itself from each tick while not closed.
     private var keepaliveChainArmed = false
@@ -465,6 +475,7 @@ class BaresipSipEngine(
 
     override fun syncAccounts(list: List<SipAccount>) {
         if (closed) return
+        initRetryToken = null // this sync replaces any queued one
         val desired = list.filter { it.enabled }.associateBy { it.id }
 
         accounts.keys.toList().forEach { id ->
@@ -477,6 +488,13 @@ class BaresipSipEngine(
         }
 
         val failure = ensureInitialized()
+        if (failure == SHUTDOWN_IN_PROGRESS) {
+            desired.keys.forEach {
+                listener.onRegistrationChanged(AccountStatus(it, RegistrationState.REGISTERING, failure))
+            }
+            scheduleInitRetry(list)
+            return
+        }
         if (failure != null) {
             desired.keys.forEach {
                 listener.onRegistrationChanged(AccountStatus(it, RegistrationState.ERROR, failure))
@@ -641,6 +659,10 @@ class BaresipSipEngine(
                                 (routeResult.proxy?.type?.name ?: SignalingProxyType.SOCKS5.name) +
                                 " signalingProxyType" +
                                 org.evensteven.phone.sip.CertDateClockSkew.detailSuffix(admission.certDateCause)
+                        SocksTurnRelayPolicy.RefusalKind.TLS_CERT_UNTRUSTED ->
+                            "signaling proxy unavailable in this engine: " +
+                                (routeResult.proxy?.type?.name ?: SignalingProxyType.SOCKS5.name) +
+                                " signalingProxyType (Server certificate not trusted)"
                     }
                 }
             }
@@ -942,6 +964,7 @@ class BaresipSipEngine(
 
     override fun removeAll() {
         cancelAllRegistrationRetries()
+        initRetryToken = null // stopping all lines also drops a queued start
         calls.keys.toList().forEach { key ->
             val entry = calls[key] ?: return@forEach
             // A synchronous CallEnded still needs the entry to notify the listener.
@@ -969,17 +992,18 @@ class BaresipSipEngine(
     /**
      * Full teardown of the injected native port. Kept working as
      * before for existing callers/tests; the interface terminal op
-     * is [shutdown], which delegates here. Note the pre-existing
-     * close() semantics are unchanged (issue #46): `closed` is set
-     * before [removeAll], so synchronous CallEnded events raised by
-     * the close-hangups are suppressed by the detach/`closed` guard
+     * is [shutdown], which delegates here. #46 fix A: `closed` is set
+     * only AFTER port.shutdown() completes without throwing (issue
+     * #46 fix A: only mark closed on success), so a failed native
+     * shutdown leaves the engine usable instead of an unusable closed
+     * instance held as current. Synchronous CallEnded events raised by
+     * the close-hangups are still suppressed by the detach/closed guard
      * rather than forwarded as per-call ends.
      */
     fun close() {
         if (closed) return
         // Invalidate queued-but-undelivered events first (#45 F2).
         engineEpoch.incrementAndGet()
-        closed = true
         cancelAllRegistrationRetries()
         try {
             release("detach listener") {
@@ -990,11 +1014,18 @@ class BaresipSipEngine(
             diagnostics?.engineShutdown("baresip")
             removeAll()
         } finally {
-            if (initialized) {
+            if (initialized || portShutdownPending) {
                 initialized = false
+                portShutdownPending = true
                 port.shutdown()
+                portShutdownPending = false
             }
         }
+        // Only mark closed on success: if port.shutdown() (or removeAll()) threw,
+        // the exception propagates out of close() and closed stays false, so the
+        // engine remains usable instead of being an unusable closed instance held
+        // as current by the coordinator.
+        closed = true
     }
 
     /**
@@ -1006,19 +1037,23 @@ class BaresipSipEngine(
      * re-run teardown. The success log is category-only (engine token
      * + category, no ids), and is emitted only by the call that
      * actually closes the instance.
+     *
+     * Fix for #46: repeat shutdown() always retries teardown (close()),
+     * and returns true iff closed==true at return. A failed attempt
+     * leaves closed=false so the engine remains usable; a repeat
+     * attempt re-runs close() and returns the real result.
      */
     override fun shutdown(): Boolean {
         if (closed) return true
-        val wasClosed = closed
         try {
             close()
         } catch (_: Throwable) {
+            // close() failed: closed stays false (engine still usable),
+            // repeat shutdown will retry teardown on the next call.
             return false
         }
-        if (!wasClosed && closed) {
-            listener.onSipLog("evensteven: engine shutdown engine=baresip category=terminal")
-        }
-        return closed
+        listener.onSipLog("evensteven: engine shutdown engine=baresip category=terminal")
+        return true
     }
 
     // A failed native release must not prevent the remaining releases.
@@ -1759,6 +1794,8 @@ class BaresipSipEngine(
             enabledAtPin = account.enabled,
             // #49: verdict from this captured account, not a later repository read.
             audioOnlyProvider = AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(account.domain),
+            // Issue #750 Part B: pin the account's video permission.
+            videoEnabled = account.videoEnabled,
         )
         listener.onIncomingCall(
             logicalKey, event.accountId, event.number, event.name, event.hasVideoOffer,
@@ -1800,6 +1837,7 @@ class BaresipSipEngine(
                 // E1-held honest status when a dead episode is suppressed.
                 diagnostics?.registrationChanged(
                     "baresip", event.accountId, event.state, event.detail,
+                    answered = event.state == RegistrationState.REGISTERED,
                 )
                 val status = if (
                     entry != null &&
@@ -1809,9 +1847,17 @@ class BaresipSipEngine(
                         event.accountId,
                         RegistrationState.ERROR,
                         TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL,
+                        answered = false,
                     )
                 } else {
-                    AccountStatus(event.accountId, event.state, event.detail)
+                    // #1227: answered=true only for a server-answered
+                    // REGISTERED; sending-time REGISTERING stays false.
+                    AccountStatus(
+                        event.accountId,
+                        event.state,
+                        event.detail,
+                        answered = event.state == RegistrationState.REGISTERED,
+                    )
                 }
                 listener.onRegistrationChanged(status)
             }
@@ -2092,6 +2138,22 @@ class BaresipSipEngine(
         }
     }
 
+    /**
+     * The user switched engines and back before the old native engine was gone
+     * (its teardown runs in the background, never on the main thread). Sync
+     * the same accounts again shortly, unless a newer sync or [close] came
+     * first.
+     */
+    private fun scheduleInitRetry(list: List<SipAccount>) {
+        val token = Any()
+        initRetryToken = token
+        delayedScheduler({
+            eventPoster {
+                if (!closed && initRetryToken === token) syncAccounts(list)
+            }
+        }, INIT_RETRY_MS)
+    }
+
     private fun ensureInitialized(): String? {
         if (initialized) return null
         // No failure caching (issue #43): repeated startup after a failed
@@ -2103,7 +2165,9 @@ class BaresipSipEngine(
                 null
             }
             is BaresipNativePort.Result.Unsupported -> "initialize unsupported: ${result.feature}"
-            is BaresipNativePort.Result.Error -> "initialize failed: ${result.code}"
+            is BaresipNativePort.Result.Error ->
+                if (result.code == BaresipNativePort.ERROR_SHUTDOWN_IN_PROGRESS) SHUTDOWN_IN_PROGRESS
+                else "initialize failed: ${result.code}"
         }
     }
 

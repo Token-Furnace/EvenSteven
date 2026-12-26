@@ -278,6 +278,34 @@ class NativeBaresipPortTest {
         )
     }
 
+    // The native teardown runs in the background; a start in that window is a
+    // temporary refusal with its own code, and the next try succeeds.
+    @Test
+    fun initializeDuringPreviousShutdownIsTemporaryAndRetryable() {
+        val bridge = FakeBridge(initCode = NativeBaresipPort.NATIVE_EBUSY)
+        val port = NativeBaresipPort({}) { bridge }
+        assertEquals(
+            BaresipNativePort.ERROR_SHUTDOWN_IN_PROGRESS,
+            (port.initialize(BaresipNativePort.Config()) as BaresipNativePort.Result.Error).code,
+        )
+        bridge.initCode = 0
+        assertEquals(BaresipNativePort.Result.Ok(), port.initialize(BaresipNativePort.Config()))
+    }
+
+    // S25 freeze: re_cancel() alone does not wake an idle libre loop, and the
+    // main thread joined it. The behaviour is proven by test_engine_loop.c;
+    // this pins that the shim goes through that code and never joins itself.
+    @Test
+    fun shimShutdownNeverJoinsTheLoopThreadOnTheCaller() {
+        val shim = readRepoFile("engine-baresip/src/main/cpp/jni_baresip_shim.c")
+        assertNotNull("jni_baresip_shim.c not found from the test working directory", shim)
+        assertFalse(shim!!.contains("pthread_join("))
+        assertFalse(shim.contains("re_cancel("))
+        val body = shim.substringAfter("static void shim_shutdown(void)").substringBefore("\n}")
+        assertTrue(body.contains("engine_loop_request_stop(&g_loop);"))
+        assertFalse(body.contains("shim_teardown_all"))
+    }
+
     // ---- lifecycle against the (fake) loaded build ----
 
     @Test

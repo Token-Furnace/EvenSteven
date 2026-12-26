@@ -90,9 +90,9 @@ class CallIntentExactHandleTest {
             CallRouter.normalizeCellularNumber(fired.number),
             attempt.uri.schemeSpecificPart
         )
-        @Suppress("DEPRECATION")
-        val extra = attempt.extras.getParcelable<PhoneAccountHandle>(
-            TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE
+        val extra = attempt.extras.getParcelable(
+            TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE,
+            PhoneAccountHandle::class.java
         )
         assertEquals("EXTRA_PHONE_ACCOUNT_HANDLE", expected, extra)
         assertNull(

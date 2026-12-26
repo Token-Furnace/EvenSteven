@@ -111,10 +111,12 @@ fun RingVerdict.simCallToSilence(leftToPlatform: (RingCall) -> Boolean): RingCal
  * 1. Hearing safety: while any call is [LineOccupancy.ENGAGED], was just
  *    answered here, or another app is in a call, the phone may be at the user's
  *    ear. Nothing rings in full; the ringing call gets the call-waiting tone.
- * 2. That stays so while one of our calls is only parked: the app itself parks
- *    an active SIP call when a SIM call comes in, and the user still listens. A
- *    call that was parked before the ring began does not hold it back, and
- *    another app's call does so only until it ends.
+ * 2. That stays so while one of our calls is only parked: the user still
+ *    listens to a call parked before the ring began only when this memory says
+ *    they were on a call while it rang (#827: a ringing SIM call beside a live
+ *    SIP call also lands here, with the SIP call simply still active). A call
+ *    parked before the ring began does not hold it back, and another app's
+ *    call does so only until it ends.
  * 3. With no other call left the ringing one rings in full.
  * 4. Of several ringing calls the one with the strongest alert is heard (see
  *    [RingPolicy.alertLevel]), the newest among equals: a call that would be

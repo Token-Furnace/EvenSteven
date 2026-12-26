@@ -5,6 +5,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import org.evensteven.phone.sip.CallQualitySummary
+import org.evensteven.phone.eventlog.Masking
 
 /** What the user typed. */
 data class ReportInput(val description: String, val steps: String, val expected: String)
@@ -20,7 +21,12 @@ data class ReportText(val text: String, val removedPrivateDetails: Boolean) {
          * Headings follow .github/ISSUE_TEMPLATE/bug_report.md. They stay in
          * English because the report is for the maintainers.
          */
-        fun build(input: ReportInput, environment: ReportEnvironment, crash: CrashRecord?): ReportText {
+        fun build(
+            input: ReportInput,
+            environment: ReportEnvironment,
+            crash: CrashRecord?,
+            stoppedCalls: List<StoppedCall>? = null,
+        ): ReportText {
             var removed = false
             val text = buildString {
                 listOf(
@@ -34,6 +40,7 @@ data class ReportText(val text: String, val removedPrivateDetails: Boolean) {
                 }
                 appendEnvironment(environment)
                 if (crash != null) appendCrash(crash)
+                if (!stoppedCalls.isNullOrEmpty()) appendStoppedCalls(stoppedCalls)
             }
             return ReportText(text.trim(), removed)
         }
@@ -49,6 +56,15 @@ data class ReportText(val text: String, val removedPrivateDetails: Boolean) {
             append("EvenSteven: ${environment.build}\n")
             append("Android API: ${environment.androidApi}\n")
             append("Phone: ${environment.phoneModel}\n")
+        }
+
+        /** #851 Telemetry 2: stopped calls ride along, number masked last-3 like every export. */
+        private fun StringBuilder.appendStoppedCalls(stoppedCalls: List<StoppedCall>) {
+            append("\n### Calls stopped during a call\n")
+            stoppedCalls.forEach { call ->
+                append("Call ${Masking.maskNumber(call.number)} stopped during call (${call.reason})\n")
+            }
+            append("\n")
         }
 
         private fun StringBuilder.appendCrash(crash: CrashRecord) {

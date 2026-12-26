@@ -403,16 +403,16 @@ class UiModuleBoundary(unittest.TestCase):
 
     def test_seam_allowlisted_import_clean(self):
         self.mutate(
-            f"{UI_HOME}/seam/RemoteControlSessionSeam.kt",
+            f"{UI_HOME}/seam/SeamNotificationTarget.kt",
             "package org.evensteven.phone.ui.seam",
             "package org.evensteven.phone.ui.seam\n"
-            "import org.evensteven.remotecontrol.RemoteControlSessionIndicatorState",
+            "import org.evensteven.phone.telecom.cellularActionUri",
         )
         self.assertEqual(uimod.problems(self.root), [])
 
     def test_seam_allowlist_outside_symbol_fails(self):
         self.mutate(
-            f"{UI_HOME}/seam/RemoteControlSessionSeam.kt",
+            f"{UI_HOME}/seam/SeamNotificationTarget.kt",
             "package org.evensteven.phone.ui.seam",
             "package org.evensteven.phone.ui.seam\nimport org.evensteven.remotecontrol.OtherSym",
         )
@@ -458,7 +458,7 @@ class UiModuleBoundary(unittest.TestCase):
             f"{UI_HOME}/seam/EvenStevenEventSinkSeam.kt",
             "package org.evensteven.phone.ui.seam",
             "package org.evensteven.phone.ui.seam\n"
-            "import org.evensteven.remotecontrol.EvenStevenTextDeduper",
+            "import org.evensteven.events.EvenStevenTextDeduper",
         )
         self.assertEqual(uimod.problems(self.root), [])
 
@@ -467,7 +467,7 @@ class UiModuleBoundary(unittest.TestCase):
             f"{UI_HOME}/seam/EvenStevenEventSinkSeam.kt",
             "package org.evensteven.phone.ui.seam",
             "package org.evensteven.phone.ui.seam\n"
-            "import org.evensteven.remotecontrol.EvenStevenTextDeduperX",
+            "import org.evensteven.events.EvenStevenTextDeduperX",
         )
         self.assertNotEqual(uimod.problems(self.root), [])
 
@@ -540,6 +540,173 @@ class ScreenEventSinkBan(unittest.TestCase):
             "eventsSink: EvenStevenEventSinkSeam, // EvenStevenEvents stays behind the seam",
         )
         self.assertEqual(uimod.problems(self.root), [])
+
+
+class EvenStevenAppBan(unittest.TestCase):
+    """#20 slice 6 check 14: migrated settings-family screens carry no
+    EvenStevenApp reference; hosts keep it (composition root)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="uimod-app-")
+        self.root = copy_tree(self.tmp)
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def mutate(self, rel, old, new):
+        p = self.root / rel
+        text = p.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        p.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+    def test_app_import_resurrection_fails(self):
+        self.mutate(
+            f"{APP_UI}/settings/MailboxRow.kt",
+            "import org.evensteven.phone.ui.seam.SipAccountSeam",
+            "import org.evensteven.phone.ui.seam.SipAccountSeam\n"
+            "import org.evensteven.phone.EvenStevenApp",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_app_fully_qualified_resurrection_fails(self):
+        self.mutate(
+            f"{APP_UI}/settings/VoipMsDidRow.kt",
+            "sipAccounts.getVoipMsDid(account.id)",
+            "org.evensteven.phone.EvenStevenApp.instance.sipAccountRepository.getVoipMsDid(account.id)",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_app_simple_name_resurrection_fails(self):
+        self.mutate(
+            f"{APP_UI}/settings/VoipMsTokenRow.kt",
+            "sipAccounts.voipMsToken(account.id)",
+            "EvenStevenApp.instance.sipAccountRepository.getVoipMsTokens()[account.id]",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_app_remember_resurrection_fails(self):
+        self.mutate(
+            f"{APP_UI}/settings/LinesAndSettingsSheet.kt",
+            "val ringSettings by ringSettingsSeam.settings.collectAsState()",
+            "val ringSettings by EvenStevenApp.instance.ringSettingsRepository.settings.collectAsState()",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_app_alias_import_resurrection_fails(self):
+        self.mutate(
+            f"{APP_UI}/settings/MessageServerRow.kt",
+            "import org.evensteven.phone.ui.seam.ProviderMessagesSeam",
+            "import org.evensteven.phone.ui.seam.ProviderMessagesSeam\n"
+            "import org.evensteven.phone.EvenStevenApp as ESA",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_app_comment_mention_stays_clean(self):
+        self.mutate(
+            f"{APP_UI}/settings/LineStoreNotice.kt",
+            "fun LineStoreNotice(sipAccounts: SipAccountSeam,",
+            "fun LineStoreNotice(sipAccounts: SipAccountSeam, // EvenStevenApp stays behind seams",
+        )
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def test_host_mainactivity_keeps_app_stays_clean(self):
+        self.mutate(
+            f"{APP_UI}/MainActivity.kt",
+            "val app = EvenStevenApp.instance",
+            "val app = EvenStevenApp.instance // host composition root",
+        )
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def test_host_incallactivity_keeps_app_stays_clean(self):
+        self.mutate(
+            f"{APP_UI}/incall/InCallActivity.kt",
+            "val app = EvenStevenApp.instance",
+            "val app = EvenStevenApp.instance // incall host",
+        )
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def test_outofscope_messagestab_blocker_stays_clean(self):
+        self.mutate(
+            f"{APP_UI}/messages/MessagesTab.kt",
+            "val app = org.evensteven.phone.EvenStevenApp.instance",
+            "val app = org.evensteven.phone.EvenStevenApp.instance // out-of-scope blocker",
+        )
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def test_appseam_import_in_migrated_screen_fails(self):
+        self.mutate(
+            f"{APP_UI}/settings/MailboxRow.kt",
+            "import org.evensteven.phone.ui.seam.SipAccountSeam",
+            "import org.evensteven.phone.ui.seam.SipAccountSeam\n"
+            "import org.evensteven.phone.appseam.AppSeamSipAccount",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_appseam_typealias_in_screen_fails(self):
+        self.mutate(
+            f"{APP_UI}/settings/MailboxRow.kt",
+            "import org.evensteven.phone.ui.seam.SipAccountSeam",
+            "import org.evensteven.phone.ui.seam.SipAccountSeam\n"
+            "typealias SipAlias = org.evensteven.phone.appseam.AppSeamSipAccount",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_appseam_comment_mention_stays_clean(self):
+        self.mutate(
+            f"{APP_UI}/settings/MailboxRow.kt",
+            "import org.evensteven.phone.ui.seam.SipAccountSeam",
+            "import org.evensteven.phone.ui.seam.SipAccountSeam // appseam stays behind seams",
+        )
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def test_appseam_host_mainactivity_import_stays_clean(self):
+        self.mutate(
+            f"{APP_UI}/MainActivity.kt",
+            "import org.evensteven.phone.appseam.AppSeamBackup",
+            "import org.evensteven.phone.appseam.AppSeamBackup as HostBackup",
+        )
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def test_appseam_typealias_appside_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/appseam/ESABan.kt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            "package org.evensteven.phone.appseam\n\n"
+            "typealias ESA = org.evensteven.phone.EvenStevenApp\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_appseam_typealias_simple_name_appside_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/appseam/ESASimple.kt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            "package org.evensteven.phone.appseam\n\nimport org.evensteven.phone.EvenStevenApp\n"
+            "typealias ESA = EvenStevenApp\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_appseam_typealias_comment_mention_appside_stays_clean(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/appseam/ESAComment.kt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            "package org.evensteven.phone.appseam\n\n"
+            "// typealias ESA = org.evensteven.phone.EvenStevenApp is banned\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def test_seam_iface_resurrection_appside_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/appseam/ResurrectedSeam.kt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            "package org.evensteven.phone.appseam\n\ninterface SipAccountSeam {\n"
+            "    fun getAccounts(): List<org.evensteven.phone.model.SipAccount>\n}\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
 
 
 if __name__ == "__main__":
