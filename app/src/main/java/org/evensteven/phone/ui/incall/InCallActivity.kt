@@ -336,11 +336,18 @@ class InCallActivity : ComponentActivity() {
                     // INVITE-pinned verdicts first (no second pin of our own);
                     // a pinned audio-only provider also hides video offers, and
                     // a null pin (legacy / outgoing) keeps the live domain read.
-                    val pinnedCanVideo = InCallLogic.videoOfferAllowed(primary) {
-                        val id = (primary.lineId as? CallLineId.Sip)?.accountId
-                        val account = id?.let(app.sipAccountRepository::getAccount)
-                        account?.domain?.let(SipCallTransitions::isAudioOnlyProviderDomain) == true
-                    }
+                    val pinnedCanVideo = InCallLogic.videoOfferAllowed(
+                        primary,
+                        accountVideoLive = {
+                            val id = (primary.lineId as? CallLineId.Sip)?.accountId
+                            id?.let(app.sipAccountRepository::getAccount)?.videoEnabled ?: true
+                        },
+                        audioOnlyDomain = {
+                            val id = (primary.lineId as? CallLineId.Sip)?.accountId
+                            val account = id?.let(app.sipAccountRepository::getAccount)
+                            account?.domain?.let(SipCallTransitions::isAudioOnlyProviderDomain) == true
+                        }
+                    )
                     val videoTileAllowed = primary.localVideoEnabled || pinnedCanVideo
                     PixelInCallScreen(
                         call = primary,

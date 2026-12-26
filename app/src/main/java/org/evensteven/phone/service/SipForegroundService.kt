@@ -597,8 +597,14 @@ class SipForegroundService : Service() {
             val domainAudioOnly = (call.lineId as? CallLineId.Sip)?.accountId
                 ?.let { EvenStevenApp.instance.sipAccountRepository.getAccount(it) }
                 ?.domain?.let(SipCallTransitions::isAudioOnlyProviderDomain) ?: false
+            // #1262 split-source-of-truth fix: a persisted refusal (account
+            // videoEnabled=false) hides the video answer action even when the
+            // INVITE snapshot still says video-enabled.
+            val accountVideoLive = (call.lineId as? CallLineId.Sip)?.accountId
+                ?.let { EvenStevenApp.instance.sipAccountRepository.getAccount(it) }?.videoEnabled ?: true
             val lineCanDoVideo =
-                call.videoEnabled && (call.pinnedAudioOnlyProvider ?: domainAudioOnly) != true
+                call.videoEnabled && accountVideoLive &&
+                    (call.pinnedAudioOnlyProvider ?: domainAudioOnly) != true
             val answerVideoIntent = if (call.incomingVideoOffer) {
                 if (lineCanDoVideo) {
                     PendingIntent.getBroadcast(
