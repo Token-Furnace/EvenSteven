@@ -3655,7 +3655,7 @@
       "conditions": "SIP video stage (InCallLogic.showVideoStage); never fades; testTag incall_hangup_button",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#`BarButton`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#`EndCallButton|mod:clickable|onInteraction()EvenStevenEvents.press(In`"
+        "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#`EndCallButton|mod:clickable|onInteraction()eventsSink.press(InCallTa`"
       ]
     },
     {
@@ -3737,7 +3737,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#RotateOfferPopup",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#`RotateOfferPopup|call:TextButton|onClick={EvenStevenEvents.press(InCallTag}~1`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#`RotateOfferPopup|call:TextButton|onClick={eventsSink.press(InCallTags.ROTA}~1`",
       "dataSource": "VideoRotateLogic RotateOfferState (shown/physical/phase) via PixelInCallScreen rotateOffer",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoRotateLogic.kt#`RotateOfferState`",
       "enginePaths": {
@@ -3747,9 +3747,9 @@
         "parityNote": "local window rotation only; the video stage is shared"
       },
       "conditions": "Visible inside the rotate popup; tap rotates the window to the physical orientation.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#`RotateOfferPopup|call:TextButton|onClick={EvenStevenEvents.press(InCallTag}~1`",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#`RotateOfferPopup|call:TextButton|onClick={eventsSink.press(InCallTags.ROTA}~1`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#`RotateOfferPopup|call:TextButton|onClick={EvenStevenEvents.press(InCallTag}~2`"
+        "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#`RotateOfferPopup|call:TextButton|onClick={eventsSink.press(InCallTags.ROTA}~2`"
       ]
     },
     {

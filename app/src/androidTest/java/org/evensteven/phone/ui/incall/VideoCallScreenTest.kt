@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
@@ -142,6 +143,7 @@ class VideoCallScreenTest {
                     Box(Modifier.width(width).height(height)) { PixelInCallScreen(
                         call = call, secondary = secondary, isOled = false, showKeypad = keypad,
                         onToggleKeypad = { keypad = !keypad }, onAnswer = {}, onAnswerVideo = {}, onDecline = {},
+                        eventsSink = AppSeamEvenStevenEventSink,
                         onHangup = { hangups++ }, onToggleMute = { call = call.copy(isMuted = !call.isMuted) },
                         onToggleHold = {}, onToggleVideo = {}, onRespondVideoUpgrade = {}, onSwitchCamera = {},
                         onBindVideoWindows = { r, p -> views[0] = r as? TextureView; views[1] = p as? TextureView },

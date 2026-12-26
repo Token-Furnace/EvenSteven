@@ -94,7 +94,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.roundToInt
 import org.evensteven.phone.R
-import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
@@ -105,6 +104,7 @@ import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.audioRouteLabelRes
 import org.evensteven.phone.model.callPhaseLabelRes
 import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 
 /** Corner the self preview rests in. Physical corners: they do not flip in right-to-left. */
 enum class SelfViewCorner(val right: Boolean, val bottom: Boolean) {
@@ -195,12 +195,13 @@ internal fun VideoCallOverlay(
     onVerifyEncryption: () -> Unit,
     onStats: () -> Unit,
     onHangup: () -> Unit,
+    eventsSink: EvenStevenEventSinkSeam,
     /**
      * Controls whether the own picture (PIP) is visible in the UI.
      * Hiding it only removes the preview UI; video continues to be sent.
      * Toggling is done from the More menu.
      */
-    onToggleSelfView: () -> Unit,
+    onToggleSelfView: () -> Unit = {},
     /**
      * Current state of the own picture visibility.
      * true = visible, false = hidden (only UI removed, video still sent).
@@ -250,7 +251,7 @@ internal fun VideoCallOverlay(
         val sideButton = ((areaHeight - 84.dp) / 4).coerceIn(40.dp, BAR_BUTTON)
 
         if (!remoteVideoLive) {
-            RemoteVideoOff(call, onToggleHold, Modifier.align(Alignment.Center))
+            RemoteVideoOff(call, onToggleHold, Modifier.align(Alignment.Center), eventsSink = eventsSink)
         }
 
         if (call.localVideoEnabled && selfViewVisible) {
@@ -269,6 +270,7 @@ internal fun VideoCallOverlay(
                 onPreviewView = onPreviewView,
                 onSwitchCamera = onSwitchCamera,
                 modifier = Modifier.align(AbsoluteAlignment.TopLeft),
+                eventsSink = eventsSink,
             )
         }
 
@@ -381,7 +383,7 @@ internal fun VideoCallOverlay(
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
                     if (keypadVisible) {
                         keypad()
-                        MoreRow(Icons.Rounded.Dialpad, stringResource(R.string.close), InCallTags.KEYPAD) {
+                        MoreRow(Icons.Rounded.Dialpad, stringResource(R.string.close), InCallTags.KEYPAD, eventsSink = eventsSink) {
                             onToggleKeypad()
                         }
                     } else {
@@ -394,13 +396,13 @@ internal fun VideoCallOverlay(
                         )
                         val run = { action: () -> Unit -> onMoreOpen(false); action() }
                         if (InCallLogic.shouldShowSwitchCameraTile(call.localVideoEnabled, call.canSwitchCamera)) {
-                            MoreRow(Icons.Rounded.Cameraswitch, stringResource(R.string.switch_camera), "incall_video_flip") {
+                            MoreRow(Icons.Rounded.Cameraswitch, stringResource(R.string.switch_camera), "incall_video_flip", eventsSink = eventsSink) {
                                 run(onSwitchCamera)
                             }
                         }
                         if (call.localVideoEnabled) {
                             // Stays open: the user may tap on to the corner they want.
-                            MoreRow(Icons.Rounded.PictureInPicture, stringResource(R.string.video_move_self_view), "incall_video_move_self") {
+                            MoreRow(Icons.Rounded.PictureInPicture, stringResource(R.string.video_move_self_view), "incall_video_move_self", eventsSink = eventsSink) {
                                 onSelfViewCorner(selfViewCorner.next())
                             }
                         }
@@ -408,26 +410,28 @@ internal fun VideoCallOverlay(
                             MoreRow(
                                 if (!selfViewVisible) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
                                 stringResource(if (selfViewVisible) R.string.hide_self_view else R.string.show_self_view),
-                                "incall_video_hide_self"
+                                "incall_video_hide_self",
+                                eventsSink = eventsSink
                             ) { run(onToggleSelfView) }
                         }
                         if (!call.isOnHold && call.canToggleHold) {
-                            MoreRow(Icons.Rounded.Pause, stringResource(R.string.hold), InCallTags.HOLD) { run(onToggleHold) }
+                            MoreRow(Icons.Rounded.Pause, stringResource(R.string.hold), InCallTags.HOLD, eventsSink = eventsSink) { run(onToggleHold) }
                         }
                         if (call.canSendDtmf) {
-                            MoreRow(Icons.Rounded.Dialpad, stringResource(R.string.keypad), InCallTags.KEYPAD) { run(onToggleKeypad) }
+                            MoreRow(Icons.Rounded.Dialpad, stringResource(R.string.keypad), InCallTags.KEYPAD, eventsSink = eventsSink) { run(onToggleKeypad) }
                         }
                         if (canSwap) {
-                            MoreRow(Icons.Rounded.SwapCalls, stringResource(R.string.swap), InCallTags.SECONDARY_SWAP) { run(onSwap) }
+                            MoreRow(Icons.Rounded.SwapCalls, stringResource(R.string.swap), InCallTags.SECONDARY_SWAP, eventsSink = eventsSink) { run(onSwap) }
                         }
                         if (call.canMerge) {
-                            MoreRow(Icons.AutoMirrored.Rounded.CallMerge, stringResource(R.string.merge), InCallTags.MERGE) { run(onMerge) }
+                            MoreRow(Icons.AutoMirrored.Rounded.CallMerge, stringResource(R.string.merge), InCallTags.MERGE, eventsSink = eventsSink) { run(onMerge) }
                         }
                         if (recordingActive || recordingEnabled) {
                             MoreRow(
                                 Icons.Rounded.Mic,
                                 stringResource(if (recordingActive) R.string.recording_stop else R.string.recording_start),
-                                InCallTags.RECORDING
+                                InCallTags.RECORDING,
+                                eventsSink = eventsSink
                             ) { run(onToggleRecording) }
                         }
                         if (call.zrtpSasToken.isNotBlank()) {
@@ -435,10 +439,11 @@ internal fun VideoCallOverlay(
                                 if (call.encryptionVerified) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
                                 stringResource(R.string.zrtp_dialog_title),
                                 InCallTags.ENCRYPTION_CHIP,
-                                state = onOff(call.encryptionVerified)
+                                state = onOff(call.encryptionVerified),
+                                eventsSink = eventsSink
                             ) { run(onVerifyEncryption) }
                         }
-                        MoreRow(Icons.Rounded.Info, stringResource(R.string.call_stats_title), InCallTags.STATS) { run(onStats) }
+                        MoreRow(Icons.Rounded.Info, stringResource(R.string.call_stats_title), InCallTags.STATS, eventsSink = eventsSink) { run(onStats) }
                         participants()
                     }
                 }
@@ -456,7 +461,8 @@ internal fun VideoCallOverlay(
                 enabled = controlsShown,
                 tag = InCallTags.MUTE,
                 width = if (sideBar) BAR_BUTTON else barButton,
-                height = if (sideBar) sideButton else BAR_BUTTON
+                height = if (sideBar) sideButton else BAR_BUTTON,
+                eventsSink = eventsSink
             ) { onInteraction(); onToggleMute() }
             BarButton(
                 icon = audioRouteIcon(routeDisplay.primary),
@@ -466,7 +472,8 @@ internal fun VideoCallOverlay(
                 enabled = controlsShown,
                 tag = InCallTags.AUDIO_ROUTE,
                 width = if (sideBar) BAR_BUTTON else barButton,
-                height = if (sideBar) sideButton else BAR_BUTTON
+                height = if (sideBar) sideButton else BAR_BUTTON,
+                eventsSink = eventsSink
             ) { onInteraction(); onAudioRoute() }
             BarButton(
                 icon = if (call.localVideoEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
@@ -477,7 +484,8 @@ internal fun VideoCallOverlay(
                 state = onOff(call.localVideoEnabled),
                 tag = InCallTags.VIDEO,
                 width = if (sideBar) BAR_BUTTON else barButton,
-                height = if (sideBar) sideButton else BAR_BUTTON
+                height = if (sideBar) sideButton else BAR_BUTTON,
+                eventsSink = eventsSink
             ) { onInteraction(); onToggleVideo() }
             BarButton(
                 icon = Icons.Rounded.MoreVert,
@@ -487,7 +495,8 @@ internal fun VideoCallOverlay(
                 enabled = controlsShown,
                 tag = "incall_video_more",
                 width = if (sideBar) BAR_BUTTON else barButton,
-                height = if (sideBar) sideButton else BAR_BUTTON
+                height = if (sideBar) sideButton else BAR_BUTTON,
+                eventsSink = eventsSink
             ) {
                 onInteraction()
                 if (keypadVisible) onToggleKeypad()
@@ -503,7 +512,7 @@ internal fun VideoCallOverlay(
                 AnimatedVisibility(controlsShown, enter = fadeIn(tween(CONTROLS_FADE_IN_MS)), exit = fadeOut(tween(CONTROLS_FADE_OUT_MS))) {
                     Column(Modifier.clip(CircleShape).background(OVERLAY)) { buttons() }
                 }
-                EndCallButton(call, onInteraction, onHangup)
+                EndCallButton(call, onInteraction, onHangup, eventsSink = eventsSink)
             }
         } else {
             Row(
@@ -517,7 +526,7 @@ internal fun VideoCallOverlay(
                         Row(Modifier.clip(CircleShape).background(OVERLAY)) { buttons() }
                     }
                 }
-                EndCallButton(call, onInteraction, onHangup)
+                EndCallButton(call, onInteraction, onHangup, eventsSink = eventsSink)
             }
         }
 
@@ -540,7 +549,7 @@ internal fun VideoCallOverlay(
                     right = if (offerOnLeft) 0.dp else 12.dp,
                 )
         ) {
-            RotateOfferButton(onTap = onRotateButtonTap, enabled = rotateOffer.buttonVisible)
+            RotateOfferButton(onTap = onRotateButtonTap, enabled = rotateOffer.buttonVisible, eventsSink = eventsSink)
         }
         AnimatedVisibility(
             visible = rotateOffer.popupVisible,
@@ -557,14 +566,14 @@ internal fun VideoCallOverlay(
                     bottom = if (sideBar) 8.dp else BAR_CLEARANCE,
                 )
         ) {
-            RotateOfferPopup(onYes = onRotateYes, onNo = onRotateNo, enabled = rotateOffer.popupVisible)
+            RotateOfferPopup(onYes = onRotateYes, onNo = onRotateNo, enabled = rotateOffer.popupVisible, eventsSink = eventsSink)
         }
     }
 }
 
 /** The floating rotate button: one clear icon, a full-size touch target. */
 @Composable
-private fun RotateOfferButton(onTap: () -> Unit, enabled: Boolean) {
+private fun RotateOfferButton(onTap: () -> Unit, enabled: Boolean, eventsSink: EvenStevenEventSinkSeam) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -572,7 +581,7 @@ private fun RotateOfferButton(onTap: () -> Unit, enabled: Boolean) {
             .clip(CircleShape)
             .background(OVERLAY)
             .clickable(enabled = enabled) {
-                EvenStevenEvents.press(InCallTags.ROTATE_BUTTON)
+                eventsSink.press(InCallTags.ROTATE_BUTTON)
                 onTap()
             }
             .testTag(InCallTags.ROTATE_BUTTON)
@@ -588,7 +597,7 @@ private fun RotateOfferButton(onTap: () -> Unit, enabled: Boolean) {
 
 /** The brief "Would you like to rotate?" popup, with Yes and No. */
 @Composable
-private fun RotateOfferPopup(onYes: () -> Unit, onNo: () -> Unit, enabled: Boolean) {
+private fun RotateOfferPopup(onYes: () -> Unit, onNo: () -> Unit, enabled: Boolean, eventsSink: EvenStevenEventSinkSeam) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -607,7 +616,7 @@ private fun RotateOfferPopup(onYes: () -> Unit, onNo: () -> Unit, enabled: Boole
             ) {
                 TextButton(
                     onClick = {
-                        EvenStevenEvents.press(InCallTags.ROTATE_NO)
+                        eventsSink.press(InCallTags.ROTATE_NO)
                         onNo()
                     },
                     enabled = enabled,
@@ -617,7 +626,7 @@ private fun RotateOfferPopup(onYes: () -> Unit, onNo: () -> Unit, enabled: Boole
                 }
                 TextButton(
                     onClick = {
-                        EvenStevenEvents.press(InCallTags.ROTATE_YES)
+                        eventsSink.press(InCallTags.ROTATE_YES)
                         onYes()
                     },
                     enabled = enabled,
@@ -645,6 +654,7 @@ private fun BarButton(
     width: Dp,
     height: Dp,
     enabled: Boolean = true,
+    eventsSink: EvenStevenEventSinkSeam,
     onClick: () -> Unit,
 ) {
     Box(
@@ -655,7 +665,7 @@ private fun BarButton(
             .clip(CircleShape)
             .background(if (active) Color.White else Color.Transparent)
             .clickable(enabled = enabled) {
-                InCallEventSites.pressTile(EvenStevenEvents.dispatcher, tag, active, enabled, state)
+                InCallEventSites.pressTile(eventsSink.dispatcher, tag, active, enabled, state)
                 onClick()
             }
             .testTag(tag)
@@ -671,7 +681,12 @@ private fun BarButton(
 }
 
 @Composable
-private fun EndCallButton(call: UnifiedCallInfo, onInteraction: () -> Unit, onHangup: () -> Unit) {
+private fun EndCallButton(
+    call: UnifiedCallInfo,
+    onInteraction: () -> Unit,
+    onHangup: () -> Unit,
+    eventsSink: EvenStevenEventSinkSeam,
+) {
     val view = LocalView.current
     Box(
         contentAlignment = Alignment.Center,
@@ -681,7 +696,7 @@ private fun EndCallButton(call: UnifiedCallInfo, onInteraction: () -> Unit, onHa
             .background(END_RED)
             .clickable {
                 onInteraction()
-                EvenStevenEvents.press(
+                eventsSink.press(
                     InCallTags.HANGUP,
                     before = "phase=${call.phase.name};conference=${call.isConference}"
                 )
@@ -706,6 +721,7 @@ private fun MoreRow(
     tag: String,
     enabled: Boolean = true,
     state: String? = null,
+    eventsSink: EvenStevenEventSinkSeam,
     onClick: () -> Unit,
 ) {
     Row(
@@ -715,7 +731,7 @@ private fun MoreRow(
             .clip(RoundedCornerShape(12.dp))
             .alpha(if (enabled) 1f else 0.4f)
             .clickable(enabled = enabled) {
-                InCallEventSites.pressButton(EvenStevenEvents.dispatcher, tag)
+                InCallEventSites.pressButton(eventsSink.dispatcher, tag)
                 onClick()
             }
             .testTag(tag)
@@ -731,7 +747,12 @@ private fun MoreRow(
 
 /** Remote picture off or call held (#631): says so, and offers Resume right there. */
 @Composable
-private fun RemoteVideoOff(call: UnifiedCallInfo, onToggleHold: () -> Unit, modifier: Modifier) {
+private fun RemoteVideoOff(
+    call: UnifiedCallInfo,
+    onToggleHold: () -> Unit,
+    modifier: Modifier,
+    eventsSink: EvenStevenEventSinkSeam,
+) {
     Column(
         modifier = modifier.padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -768,7 +789,8 @@ private fun RemoteVideoOff(call: UnifiedCallInfo, onToggleHold: () -> Unit, modi
             ) {
                 MoreRow(
                     Icons.Rounded.PlayArrow, stringResource(R.string.resume), InCallTags.HOLD,
-                    enabled = call.canToggleHold
+                    enabled = call.canToggleHold,
+                    eventsSink = eventsSink
                 ) { onToggleHold() }
             }
         }
@@ -791,6 +813,7 @@ private fun SelfView(
     onPreviewView: (TextureView?) -> Unit,
     onSwitchCamera: () -> Unit,
     modifier: Modifier,
+    eventsSink: EvenStevenEventSinkSeam,
 ) {
     var dragX by remember { mutableFloatStateOf(0f) }
     var dragY by remember { mutableFloatStateOf(0f) }
@@ -822,7 +845,7 @@ private fun SelfView(
                 enabled = InCallLogic.shouldShowSwitchCameraTile(call),
                 onClickLabel = stringResource(R.string.switch_camera)
             ) {
-                EvenStevenEvents.press(InCallTags.CAMERA_PIP, before = "canSwitch=${call.canSwitchCamera}")
+                eventsSink.press(InCallTags.CAMERA_PIP, before = "canSwitch=${call.canSwitchCamera}")
                 onSwitchCamera()
             }
             .pointerInput(Unit) {
