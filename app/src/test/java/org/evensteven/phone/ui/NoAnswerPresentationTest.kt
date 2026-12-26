@@ -40,4 +40,38 @@ class NoAnswerPresentationTest {
         assertEquals("", withoutStatus.exactCode)
         assertTrue(withoutStatus.details.contains("Reported by the app: I/O error"))
     }
+
+    @Test
+    fun returned480AfterRingingWithout120s_noAnswerWithCode() {
+        val verdict = chainToFailureVerdict(
+            CauseChain(
+                telecomCode = 0,
+                sipStatus = 480,
+                telecomDescription = "Temporarily Unavailable",
+                lastProvisionalCodes = listOf(180),
+                waitDurationMs = 5_000,
+                neverConnected = true,
+            ), words,
+        )
+        assertEquals("No answer", verdict.plainMessage)
+        assertEquals("SIP 480", verdict.exactCode)
+        assertEquals("Temporarily Unavailable", verdict.serverSaid)
+    }
+
+    @Test
+    fun returned408AfterRinging_noAnswerWithCode() {
+        val verdict = chainToFailureVerdict(
+            CauseChain(
+                telecomCode = 0,
+                sipStatus = 408,
+                telecomDescription = "Request Timeout",
+                lastProvisionalCodes = listOf(183),
+                waitDurationMs = 8_000,
+                neverConnected = true,
+            ), words,
+        )
+        assertEquals("No answer", verdict.plainMessage)
+        assertEquals("SIP 408", verdict.exactCode)
+        assertEquals("Request Timeout", verdict.serverSaid)
+    }
 }
