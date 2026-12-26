@@ -5462,7 +5462,7 @@ class UnifiedCallCoordinator(
         // ("connection lost") when the engine's ended text is generic.
         val pendingEnd = sipEnds.ended(callKey)
         val cause = pendingEnd?.cause ?: DisconnectCause.REMOTE
-        val localReasonText = pendingEnd?.reasonText
+        val localReasonText = pendingEnd?.reasonText ?: SipCallTransitions.engineLocalReasonText(reason)
         // #532: structured view of the engine's ended-reason text. Both
         // engines report code+phrase in it when they have one; it is null
         // for generic ends ("Call ended", "local hangup").
