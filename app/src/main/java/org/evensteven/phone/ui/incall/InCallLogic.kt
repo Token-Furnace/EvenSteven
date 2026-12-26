@@ -397,7 +397,12 @@ data class ReportedRouteDisplay(
     val primary: AudioRoute,
     val capture: AudioRoute?,
     val mismatch: Boolean,
-    val pending: Boolean = false
+    val pending: Boolean = false,
+    // #831 acceptance 1.2: engine report unavailable while Android's
+    // actual playback route demonstrably differs from the wanted
+    // route — the switch did not take; the tile says so explicitly
+    // instead of pending forever.
+    val switchFailed: Boolean = false
 )
 
 /**
@@ -519,6 +524,7 @@ fun reportedRouteDisplay(
     requestedAtMs: Long? = null,
     engineReportUnavailable: Boolean = false,
     actualAtMs: Long? = null,
+    bluetoothChoiceFailed: Boolean = false,
     // #1165: routes the device actually offers (playback); null keeps the
     // legacy display byte-identical. When EARPIECE is absent from the
     // set, EARPIECE actual samples are suppressed and EARPIECE is never
@@ -604,6 +610,27 @@ fun reportedRouteDisplay(
         // newest request never wins, whatever its age.
         actualAgeMs <= ACTUAL_ROUTE_SETTLE_WINDOW_MS
     if (ruleBRequestStalePlayback) effectiveActualPlayback = null
+    // #831 acceptance 1.2 (user-visible failure): report unavailable and
+    // Android's RAW actual playback (pre-expiry, per the Q2 pattern) is
+    // a different route than wanted — the switch did not take.
+    // #831-followup (Codex review): the same raw mismatch also holds
+    // during the NORMAL pending interval (a fresh request still
+    // settling, e.g. the Bluetooth audio hold awaiting SCO up to its
+    // limit), when flagging failure contradicts the pending display.
+    // Suppress while the request is younger than the confirm grace,
+    // measured on the elapsedRealtime stamps (now ~= actualAtMs +
+    // actualAgeMs, same clock base as requestedAtMs); stamp-less
+    // legacy calls keep the immediate flag byte-identical.
+    val requestAgeMs = if (requestedAtMs != null && actualAtMs != null && actualAgeMs != null) {
+        (actualAtMs + actualAgeMs) - requestedAtMs
+    } else {
+        null
+    }
+    // Or the system took back the user's Bluetooth choice, so that wanted and actual
+    // agree again (BluetoothChoiceWatch).
+    val switchFailed = bluetoothChoiceFailed || reportUnavailable && requested != null &&
+        actualPlayback != null && actualPlayback != requested &&
+        (requestAgeMs == null || requestAgeMs > ACTUAL_ROUTE_CONFIRM_GRACE_MS)
     val playback = effectiveActualPlayback ?: confirmedPlayback
     val capture = effectiveActualCapture ?: confirmedCapture
     if (playback == null && capture == null) {
@@ -628,7 +655,8 @@ fun reportedRouteDisplay(
             mismatch = false,
             // Rule A (incl. Q2 expired detection) and Q1 request-stamp
             // extension both show the blocked request as pending here.
-            pending = ruleABtPlaybackBlocked || ruleBRequestStalePlayback
+            pending = ruleABtPlaybackBlocked || ruleBRequestStalePlayback,
+            switchFailed = switchFailed
         )
     }
     val primaryRaw = playback ?: requested ?: legacyFallback
@@ -660,7 +688,8 @@ fun reportedRouteDisplay(
         capture = capture?.takeIf { it != primary },
         mismatch = (playback != null && playback != requested) ||
             (capture != null && capture != requested),
-        pending = pendingShown
+        pending = pendingShown,
+        switchFailed = switchFailed
     )
 }
 
@@ -1318,6 +1347,7 @@ object InCallLogic {
         requestedAtMs: Long? = null,
         engineReportUnavailable: Boolean = false,
         actualAtMs: Long? = null,
+        bluetoothChoiceFailed: Boolean = false,
         offeredRoutes: Set<AudioRoute>? = null
     ): ReportedRouteDisplay =
         org.evensteven.phone.ui.incall.reportedRouteDisplay(
@@ -1332,6 +1362,7 @@ object InCallLogic {
             requestedAtMs = requestedAtMs,
             engineReportUnavailable = engineReportUnavailable,
             actualAtMs = actualAtMs,
+            bluetoothChoiceFailed = bluetoothChoiceFailed,
             offeredRoutes = offeredRoutes
         )
 

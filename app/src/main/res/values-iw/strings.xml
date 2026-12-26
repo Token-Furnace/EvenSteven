@@ -134,6 +134,7 @@
     <string name="audio_route_title">בחר פלט שמע</string>
     <string name="audio_route_microphone">מיקרופון: %1$s</string>
     <string name="audio_route_pending">ממתין למסלול</string>
+    <string name="audio_route_switch_failed">המעבר לא הצליח</string>
     <string name="audio_earpiece">אפרכסת</string>
     <string name="audio_speaker">רמקול</string>
     <string name="audio_bluetooth">Bluetooth</string>

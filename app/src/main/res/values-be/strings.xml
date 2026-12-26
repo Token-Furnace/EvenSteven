@@ -134,6 +134,7 @@
     <string name="audio_route_title">Выбар аўдыявыхаду</string>
     <string name="audio_route_microphone">Мікрафон: %1$s</string>
     <string name="audio_route_pending">Чаканне маршруту</string>
+    <string name="audio_route_switch_failed">Пераключэнне не спрацавала</string>
     <string name="audio_earpiece">Тэлефон</string>
     <string name="audio_speaker">Дынамік</string>
     <string name="audio_bluetooth">Bluetooth</string>

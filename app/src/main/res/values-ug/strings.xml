@@ -134,6 +134,7 @@
     <string name="audio_route_title">ئاۋاز چىقىش يولى</string>
     <string name="audio_route_microphone">مىكروفون: %1$s</string>
     <string name="audio_route_pending">يولنى كۈتۈۋاتىدۇ</string>
+    <string name="audio_route_switch_failed">ئالماشتۇرۇش بولمىدى</string>
     <string name="audio_earpiece">تېلېفون</string>
     <string name="audio_speaker">ياڭراتقۇ</string>
     <string name="audio_bluetooth">Bluetooth</string>

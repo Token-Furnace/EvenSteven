@@ -139,6 +139,7 @@
     <string name="audio_route_title">Choose audio output</string>
     <string name="audio_route_microphone">Microphone: %1$s</string>
     <string name="audio_route_pending">Waiting for route</string>
+    <string name="audio_route_switch_failed">Switch didn’t work</string>
     <string name="audio_earpiece">Phone</string>
     <string name="audio_speaker">Speaker</string>
     <string name="audio_bluetooth">Bluetooth</string>

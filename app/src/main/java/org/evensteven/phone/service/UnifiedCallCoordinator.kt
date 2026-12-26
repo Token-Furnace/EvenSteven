@@ -3,8 +3,12 @@ package org.evensteven.phone.service
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
+import android.bluetooth.BluetoothHeadset
+import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -136,6 +140,7 @@ import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.RouteResult
 import org.evensteven.phone.routing.TapSource
 import org.evensteven.phone.sip.BluetoothAudioRoutePolicy
+import org.evensteven.phone.sip.BluetoothChoiceWatch
 import org.evensteven.phone.sip.BluetoothQuickReturn
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.CertDateClockSkew
@@ -565,6 +570,40 @@ class UnifiedCallCoordinator(
     /** Read-only UNAVAILABLE flag of the newest accepted report (#831 D2). */
     val lastEngineReportUnavailable: Boolean get() = lastReportUnavailable
 
+    /**
+     * #831: the headset's voice link, for [bluetoothChoiceWatch] only. BLUETOOTH_CONNECT is
+     * needed to receive this, and without it Bluetooth cannot be chosen here either.
+     * https://developer.android.com/reference/android/bluetooth/BluetoothHeadset#ACTION_AUDIO_STATE_CHANGED
+     */
+    private val bluetoothLinkReceiver by lazy {
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
+                val previous = intent.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1)
+                if (state == BluetoothHeadset.STATE_AUDIO_CONNECTED) {
+                    noteBluetoothChoice(BluetoothChoiceWatch.Event.LinkOpened)
+                } else if (previous == BluetoothHeadset.STATE_AUDIO_CONNECTED) {
+                    noteBluetoothChoice(BluetoothChoiceWatch.Event.LinkLost(SystemClock.elapsedRealtime()))
+                }
+            }
+        }
+    }
+
+    private fun watchBluetoothLink(inCall: Boolean) {
+        runCatching {
+            if (!inCall) {
+                appContext.unregisterReceiver(bluetoothLinkReceiver)
+                return
+            }
+            // Exported: the sender is the Bluetooth app, not the system itself. The action
+            // is protected, so no other app can send it.
+            ContextCompat.registerReceiver(
+                appContext, bluetoothLinkReceiver,
+                IntentFilter(BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED
+            )
+        }.onFailure { if (inCall) Log.w(TAG, "bluetooth link state not observed: ${it.javaClass.simpleName}") }
+    }
+
     private val actualRouteProvider = ActualAudioRouteProvider(
         audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     ) { routes ->
@@ -807,6 +846,7 @@ class UnifiedCallCoordinator(
                 primary != null || secondary != null
             }.distinctUntilChanged().collect { inCall ->
                 if (inCall) actualRouteProvider.start() else actualRouteProvider.stop()
+                watchBluetoothLink(inCall)
             }
         }
         // #449: complete cross-transport swaps only after Telecom confirms the
@@ -4445,6 +4485,29 @@ class UnifiedCallCoordinator(
     private val bluetoothQuickReturn = BluetoothQuickReturn()
     private var bluetoothRepeatJob: Job? = null
 
+    // #831: the user's own Bluetooth choice, apart from the route the system falls back to.
+    private val bluetoothChoiceWatch = BluetoothChoiceWatch()
+    private var bluetoothFailureShownJob: Job? = null
+    private val _bluetoothFailedCallId = MutableStateFlow<String?>(null)
+
+    /** #831: the call whose chosen Bluetooth never connected, while the UI shows that. */
+    val bluetoothFailedCallId: StateFlow<String?> = _bluetoothFailedCallId.asStateFlow()
+
+    private fun noteBluetoothChoice(event: BluetoothChoiceWatch.Event) {
+        val before = bluetoothChoiceWatch.state
+        val after = bluetoothChoiceWatch.on(event)
+        if (after == before) return
+        bluetoothFailureShownJob?.cancel()
+        val failed = after as? BluetoothChoiceWatch.State.Failed
+        _bluetoothFailedCallId.value = failed?.callId
+        if (failed == null) return
+        Log.w(TAG, "bluetooth choice failed: the headset link did not open")
+        bluetoothFailureShownJob = scope.launch {
+            delay(BluetoothChoiceWatch.SHOW_MS)
+            noteBluetoothChoice(BluetoothChoiceWatch.Event.Shown)
+        }
+    }
+
     /**
      * #831: on the way off Bluetooth the player moves first, and the headset is
      * released (Telecom, communication device) shortly after. See
@@ -4453,6 +4516,8 @@ class UnifiedCallCoordinator(
     private fun selectSipAudioRoute(route: AudioRoute) {
         val callId = _sipActiveCall.value?.callId ?: return
         bluetoothRepeatJob?.cancel()
+        // Noted before the apply, which can block this thread for up to a second.
+        noteBluetoothChoice(BluetoothChoiceWatch.Event.Chosen(callId, route, SystemClock.elapsedRealtime()))
         if (route == AudioRoute.BLUETOOTH) {
             // Noted before the apply: it can block this thread for up to a second.
             bluetoothQuickReturn.on(
@@ -4582,6 +4647,7 @@ class UnifiedCallCoordinator(
     private fun refuseBluetoothRoute(refusal: BluetoothRouteRefusal, rawCategory: String? = null) {
         // #831: the user is told below; the request is not repeated for them.
         bluetoothQuickReturn.on(BluetoothQuickReturn.Event.Refused)
+        noteBluetoothChoice(BluetoothChoiceWatch.Event.Refused)
         val (message, logReason) = when (refusal) {
             BluetoothRouteRefusal.PERMISSION_DENIED -> appContext.getString(
                 R.string.route_err_bluetooth_permission
@@ -4648,6 +4714,13 @@ class UnifiedCallCoordinator(
             BluetoothQuickReturn.Action.STOP_DELAY -> bluetoothRepeatJob?.cancel()
             BluetoothQuickReturn.Action.KEEP, BluetoothQuickReturn.Action.REPEAT -> Unit
         }
+        noteBluetoothChoice(
+            BluetoothChoiceWatch.Event.Reported(
+                callId, current,
+                repeating = bluetoothQuickReturn.state is BluetoothQuickReturn.State.Planned,
+                atMs = SystemClock.elapsedRealtime()
+            )
+        )
     }
 
     private fun startBluetoothRepeatDelay() {
@@ -4661,6 +4734,7 @@ class UnifiedCallCoordinator(
                 else -> false
             }
             val action = bluetoothQuickReturn.on(BluetoothQuickReturn.Event.RepeatDue(call?.callId, active))
+            if (action != BluetoothQuickReturn.Action.REPEAT) noteBluetoothChoice(BluetoothChoiceWatch.Event.RepeatDropped)
             if (action != BluetoothQuickReturn.Action.REPEAT) return@launch
             Log.i(TAG, "bluetooth requested again: the old headset link ended after the request")
             applySipAudioRoute(AudioRoute.BLUETOOTH)

@@ -134,6 +134,7 @@
     <string name="audio_route_title">Audio izvade</string>
     <string name="audio_route_microphone">Mikrofons: %1$s</string>
     <string name="audio_route_pending">Gaida maršrutu</string>
+    <string name="audio_route_switch_failed">Pārslēgšana neizdevās</string>
     <string name="audio_earpiece">Tālrunis</string>
     <string name="audio_speaker">Skaļrunis</string>
     <string name="audio_bluetooth">Bluetooth</string>

@@ -134,6 +134,7 @@
     <string name="audio_route_title">انتخاب خروجی صدا</string>
     <string name="audio_route_microphone">میکروفون: %1$s</string>
     <string name="audio_route_pending">در انتظار مسیر</string>
+    <string name="audio_route_switch_failed">تغییر انجام نشد</string>
     <string name="audio_earpiece">گوشی</string>
     <string name="audio_speaker">بلندگو</string>
     <string name="audio_bluetooth">بلوتوث</string>

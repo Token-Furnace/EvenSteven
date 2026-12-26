@@ -208,6 +208,8 @@ internal fun PixelInCallScreen(
      * (playback == null && capture == null) (#831 D2); false keeps legacy.
      */
     engineReportUnavailable: Boolean = false,
+    // #831: the Bluetooth chosen for this call never connected.
+    bluetoothChoiceFailed: Boolean = false,
     dtmfTyped: String,
     onDtmfDigit: (Char) -> Unit,
     /**
@@ -294,6 +296,7 @@ internal fun PixelInCallScreen(
         confirmedAtMs = confirmedAtMs,
         requestedAtMs = requestedAtMs,
         engineReportUnavailable = engineReportUnavailable,
+        bluetoothChoiceFailed = bluetoothChoiceFailed,
         // #1165: device-truth offered set so an earpiece-less device
         // never displays/reports EARPIECE as the playing route.
         offeredRoutes = call.availableRoutes
@@ -1481,8 +1484,15 @@ internal fun PixelInCallScreen(
                                         // route is still unconfirmed/unobserved the
                                         // tile tells TalkBack the change is pending;
                                         // otherwise null keeps the exact old shape.
-                                        stateDescription = if (routeDisplay.pending) {
-                                            stringResource(R.string.audio_route_pending)
+                                        stateDescription = when {
+                                            routeDisplay.switchFailed ->
+                                                stringResource(R.string.audio_route_switch_failed)
+                                            routeDisplay.pending ->
+                                                stringResource(R.string.audio_route_pending)
+                                            else -> null
+                                        },
+                                        warningText = if (routeDisplay.switchFailed) {
+                                            stringResource(R.string.audio_route_switch_failed)
                                         } else {
                                             null
                                         },

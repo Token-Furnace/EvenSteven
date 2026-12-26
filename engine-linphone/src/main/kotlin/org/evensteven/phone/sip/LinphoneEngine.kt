@@ -148,6 +148,8 @@ class LinphoneEngine(
     private val factory: Factory = Factory.instance()
     private val core: Core
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val routeSwitchEchoBypass =
+        RouteSwitchEchoBypass { delayMs, task -> mainHandler.postDelayed(task, delayMs) }
 
     private data class SocksTurnBinding(
         val route: SignalingRoute.Spec,
@@ -3582,6 +3584,16 @@ class LinphoneEngine(
             (key != null && playerMovedOffBluetoothKey == key)
         playerMovedOffBluetoothKey = null
         if (route != AudioRoute.BLUETOOTH) cancelPlayerRebuild()
+        // #831: before anything below restarts the microphone, or the far
+        // end's speech queues up in the echo canceller (RouteSwitchEchoBypass).
+        if (key != null && call != null) {
+            routeSwitchEchoBypass.onRouteChange(
+                key = key,
+                isEnabled = { runCatching { call.isEchoCancellationEnabled }.getOrDefault(false) },
+                setEnabled = { on -> runCatching { call.isEchoCancellationEnabled = on } },
+                isAlive = { !closedFlag && key !in endedKeys && calls[key] === call },
+            )
+        }
         // #831 D1: returning to Bluetooth after leaving it must re-assert the
         // communication device BEFORE the SDK applies (and restarts) its
         // output stream, so the new stream opens on a live SCO link instead of

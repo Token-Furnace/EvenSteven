@@ -807,7 +807,7 @@
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Always visible in the appearance section (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetTranscriptTapEnabled`); switch title transcript_tap_title, subtitle transcript_tap_subtitle, testTag settings_transcript_tap_switch",
+      "conditions": "Developer-gated (#984): shown only when showDeveloperToggle(BuildConfig.DEBUG, state.transcriptTapEnabled) (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection`, helper app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`showDeveloperToggle`) - debug/lab builds only, or already enabled so it can be switched off; switch title transcript_tap_title, subtitle transcript_tap_subtitle, testTag settings_transcript_tap_switch",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetTranscriptTapEnabled`"
     },
     {

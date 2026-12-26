@@ -134,6 +134,7 @@
     <string name="audio_route_title">اختر مخرج الصوت</string>
     <string name="audio_route_microphone">الميكروفون: %1$s</string>
     <string name="audio_route_pending">في انتظار المسار</string>
+    <string name="audio_route_switch_failed">لم ينجح التبديل</string>
     <string name="audio_earpiece">الهاتف</string>
     <string name="audio_speaker">مكبر الصوت</string>
     <string name="audio_bluetooth">بلوتوث</string>

@@ -134,6 +134,7 @@
     <string name="audio_route_title">選擇音訊輸出</string>
     <string name="audio_route_microphone">麥克風：%1$s</string>
     <string name="audio_route_pending">正在等待路線</string>
+    <string name="audio_route_switch_failed">切換失敗</string>
     <string name="audio_earpiece">聽筒</string>
     <string name="audio_speaker">免提</string>
     <string name="audio_bluetooth">藍牙</string>

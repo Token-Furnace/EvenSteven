@@ -113,6 +113,7 @@ class InCallActivity : ComponentActivity() {
             // #56: actual Android audio route sampled while a SIP call exists;
             // null sides keep the engine-confirmed values.
             val actualAudioRoutes by app.callCoordinator.actualAudioRoutes.collectAsState()
+            val bluetoothFailedCallId by app.callCoordinator.bluetoothFailedCallId.collectAsState()
             val callNotice by app.callCoordinator.lastCallError.collectAsState()
             val callFailure by app.callCoordinator.lastCallFailure.collectAsState()
             val hostContext = androidx.compose.ui.platform.LocalContext.current
@@ -532,6 +533,7 @@ class InCallActivity : ComponentActivity() {
                         confirmedAtMs = app.callCoordinator.audioRouteReportedAtElapsedMsStamp,
                         requestedAtMs = app.callCoordinator.audioRouteRequestedAtElapsedMsStamp,
                         engineReportUnavailable = app.callCoordinator.lastEngineReportUnavailable,
+                        bluetoothChoiceFailed = bluetoothFailedCallId == primary.callId,
                         dtmfTyped = dtmfText,
                         onDtmfDigit = { ch ->
                             val current = currentPrimary

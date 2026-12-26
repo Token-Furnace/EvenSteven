@@ -134,6 +134,7 @@
     <string name="audio_route_title">Heliväljund</string>
     <string name="audio_route_microphone">Mikrofon: %1$s</string>
     <string name="audio_route_pending">Ootan marsruuti</string>
+    <string name="audio_route_switch_failed">Vahetamine ei õnnestunud</string>
     <string name="audio_earpiece">Telefon</string>
     <string name="audio_speaker">Valjuhääldi</string>
     <string name="audio_bluetooth">Bluetooth</string>

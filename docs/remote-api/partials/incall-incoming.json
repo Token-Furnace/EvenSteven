@@ -1837,12 +1837,13 @@
       "role": "audio_output_cycle",
       "label": {
         "text": null,
-        "stringResource": "audioRouteLabelRes(routeDisplay.primary.labelKey) (R.string.audio_earpiece | audio_speaker | audio_bluetooth | audio_headset)",
+        "stringResource": "audioRouteLabelRes(routeDisplay.primary.labelKey) (R.string.audio_earpiece | audio_speaker | audio_bluetooth | audio_headset) | R.string.audio_route_switch_failed",
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "stateDescriptionResource": "R.string.audio_route_pending"
+        "stateDescriptionResource": "R.string.audio_route_pending | R.string.audio_route_switch_failed"
       },
       "states": [
+        "stateDescription: routeDisplay.switchFailed shows audio_route_switch_failed (also as warning text under the tile); switch pending shows audio_route_pending",
         "selected: routeDisplay.primary != EARPIECE",
         "value: routeDisplay.primary label",
         "value: routeDisplay.capture surfaced in the dialog when capture != primary"
