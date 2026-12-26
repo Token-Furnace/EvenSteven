@@ -17,10 +17,17 @@ import android.content.pm.ServiceInfo
  *
  * Intended masks:
  * - [State.REGISTRATION_IDLE]: `specialUse` — keeping SIP registered so
- *   incoming calls can arrive is not a call and fits no other type. On
- *   Android 15+ `dataSync` and `phoneCall` may not be started from
- *   BOOT_COMPLETED, and `dataSync` is stopped after 6 h in 24 h.
- *   `specialUse` has neither limit; its purpose is declared in the manifest
+ *   incoming calls can arrive is not a call and fits no other type. The
+ *   start is boot-originated (`BootReceiver`), and apps targeting
+ *   Android 15+ may not launch `dataSync`, `phoneCall`, or `camera` from
+ *   a BOOT_COMPLETED broadcast receiver, which rules them out for a
+ *   boot-originated start; `specialUse` is not on that restricted list,
+ *   but no Android page checked states an explicit BOOT_COMPLETED
+ *   exemption or a time limit for it (follow-up page to check:
+ *   "Restrictions on BOOT_COMPLETED broadcast receivers launching
+ *   foreground services"). The documented 6 h in 24 h limit applies to
+ *   `mediaProcessing`, not to `dataSync`.
+ *   Its purpose is declared in the manifest
  *   (`PROPERTY_SPECIAL_USE_FGS_SUBTYPE`). ACTIVE_* transitions re-assert
  *   phoneCall when a call actually exists (issue #2).
  * - [State.RINGING]: `null` — no-op. Ringing posts on the already-running
