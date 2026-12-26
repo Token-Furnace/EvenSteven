@@ -423,6 +423,10 @@ class UnifiedCallCoordinator(
             while (size > ENDED_SIP_CALL_KEY_CAP) {
                 val eldest = iterator().next()
                 remove(eldest)
+                // #49 slice: the per-call pin record outlives onCallEnded (history
+                // reads the published snapshot only) and is released only when the
+                // call key itself leaves the tombstone set.
+                publishedSipCallPins.remove(eldest)
             }
             return added
         }
@@ -494,6 +498,14 @@ class UnifiedCallCoordinator(
     internal val sipActiveCall: UnifiedCallInfo? get() = _sipActiveCall.value
     // #59 fix-4 staging: second SIP leg on the same account (mirrors _sipActiveCall confinement).
     private val _sipSecondaryLeg = MutableStateFlow<UnifiedCallInfo?>(null)
+
+    // #49 slice: the UnifiedCallInfo pins captured once at INVITE, keyed by
+    // callId (the INVITE-published snapshot: snapshot line label,
+    // pinnedAudioOnlyProvider, mediaEncryption/encryption pins). rebuildSipCallInfo
+    // reads this record first so an account edited/renamed after INVITE cannot
+    // diverge the rebuilt snapshot; an entry lives until its call key leaves
+    // endedSipCallKeys (FIFO eviction), i.e. it is preserved through onCallEnded.
+    private val publishedSipCallPins = mutableMapOf<String, UnifiedCallInfo>()
 
     /**
      * #840: any live call leg or in-flight dial anywhere keeps the in-call UI
@@ -4319,11 +4331,17 @@ class UnifiedCallCoordinator(
         if (callKey.isBlank() || callKey in endedSipCallKeys) return null
         val conn = sipConnections[callKey] ?: return null
         val account = (conn.accountId.takeIf { it.isNotBlank() })?.let { sipAccountRepository.getAccount(it) }
+        // #49 slice: the INVITE-pinned per-call record wins over live repository
+        // reads, so an account edited/renamed after INVITE cannot diverge the
+        // rebuilt snapshot. The repository is read only for the account id
+        // (lineId); the live account reads remain solely as the no-record
+        // fallback, and their chains end fail-closed (conn.accountId / false).
+        val pinned = publishedSipCallPins[callKey]
         val info = UnifiedCallInfo(
             callId = callKey,
             transportType = CallTransportType.SIP,
             lineId = account?.let { CallLineId.Sip(account.id) } ?: CallLineId.Sip(conn.accountId),
-            lineLabel = account?.effectiveLabel ?: conn.accountId,
+            lineLabel = if (pinned != null) pinned.lineLabel else account?.effectiveLabel ?: conn.accountId,
             remoteNumber = conn.remoteNumber,
             remoteName = conn.remoteName,
             isIncoming = conn.isIncoming,
@@ -4333,13 +4351,20 @@ class UnifiedCallCoordinator(
             availableCaptureRoutes = engine?.availableCaptureRoutes()
                 ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             engineCanHold = engine?.canHold() ?: true,
-            // #750 Part B: the rebuilt snapshot must keep the account's video
-            // permission, or a #840 slot-loss rebuild would publish videoEnabled=false
-            // and wrongly grey/hide/refuse video on a video-enabled account.
-            // Fail-closed false only when the account is unknown or really off.
-            videoEnabled = account?.videoEnabled ?: false
+            // #49 slice: pinned video permission (INVITE snapshot) replaces the
+            // live account read; #750 Part B fail-closed false survives only as
+            // the no-record fallback chain (account?.videoEnabled ?: false).
+            videoEnabled = if (pinned != null) pinned.videoEnabled else account?.videoEnabled ?: false,
+            // #49 slice: pinned audio-only-provider verdict and media-encryption
+            // pin replace the live/default reads; with no pinned record the
+            // fail-closed defaults are audio-only off and encryption NONE.
+            pinnedAudioOnlyProvider = if (pinned != null) pinned.pinnedAudioOnlyProvider else false,
+            mediaEncryption = if (pinned != null) pinned.mediaEncryption else SipMediaEncryption.NONE
         )
         publishSipCall(callKey, info)
+        // #49 slice: keep the per-call record in step with the rebuilt snapshot
+        // (pins survive; it is released only when the key leaves endedSipCallKeys).
+        publishedSipCallPins[callKey] = info
         return sipCallById(callKey)
     }
 
@@ -5036,6 +5061,10 @@ class UnifiedCallCoordinator(
         )
         if (quietSip != null) leaveQuietSipCall(quietSip)
         _sipActiveCall.value = callInfo
+        // #49 slice: pin the INVITE snapshot per callId before anything can edit
+        // the account; rebuildSipCallInfo falls back to these pins when the slot
+        // is lost, so a rename/edit after INVITE cannot diverge the rebuild.
+        publishedSipCallPins[callKey] = callInfo
         if (!SipForegroundService.start(appContext)) {
             Log.w(TAG, "fgs_start_denied state=incoming")
         }
