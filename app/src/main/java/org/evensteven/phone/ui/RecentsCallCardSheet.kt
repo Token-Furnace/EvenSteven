@@ -65,6 +65,8 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.model.AvailableLinesSnapshot
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.model.ContactMatch
@@ -74,8 +76,18 @@ import org.evensteven.phone.model.callDirectionLabelRes
 import org.evensteven.phone.model.screenedRowText
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.resolveLegacy
+import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.ui.contacts.ContactActionMapping
 import org.evensteven.phone.ui.contacts.ContactEditAction
+import org.evensteven.phone.model.DialpadCallButtonMode
+import org.evensteven.phone.ui.dialpad.LineAvailability
+import org.evensteven.phone.ui.dialpad.LineUnavailableCause
+import org.evensteven.phone.ui.dialpad.dialpadDualAvailability
+import org.evensteven.phone.ui.dialpad.dialpadDualCallButtonState
+import org.evensteven.phone.ui.dialpad.dialpadReasonFor
+import org.evensteven.phone.ui.dialpad.sipLineAvailability
+import org.evensteven.phone.ui.dialpad.simLineAvailability
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -91,6 +103,9 @@ import java.util.Locale
 fun RecentsCallCardSheet(
     record: UnifiedCallRecord,
     contacts: List<DeviceContact>,
+    availableLines: AvailableLinesSnapshot,
+    /** #750: emergency detector, so the dialpad's emergency exception applies here too. */
+    isEmergencyNumber: (String) -> Boolean = { false },
     onCallBack: () -> Unit,
     onStar: () -> Unit,
     /** Whether this caller's number is on the block list; null when it has no number to block. */
@@ -126,6 +141,16 @@ fun RecentsCallCardSheet(
     val contactMatch = remember(record, contacts) { CallIdentityMatcher.contactFor(record, contacts) }
     val existingContact = (contactMatch as? ContactMatch.Unique)?.contact
     val contactName = existingContact?.name?.takeIf { it.isNotBlank() && it != record.remoteName }
+
+    // #750: one rule with the dialpad. When no line can place the call the
+    // call-back is greyed with a reason (no tap, no dialog); otherwise it keeps
+    // its normal enabled behaviour.
+    val callBackRule = recentsCallBackRule(
+        record = record,
+        lines = availableLines,
+        isEmergency = isEmergencyNumber(record.remoteNumber)
+    )
+    val callBackReason = callBackRule.reason?.let { availability -> recentsReasonText(availability) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -278,6 +303,8 @@ fun RecentsCallCardSheet(
                     label = stringResource(R.string.call_back),
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
+                    enabled = callBackRule.enabled,
+                    reason = callBackReason,
                     onClick = {
                         onDismiss()
                         onCallBack()
@@ -491,6 +518,8 @@ private fun CardActionCircle(
     label: String,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    enabled: Boolean = true,
+    reason: String? = null,
     onClick: () -> Unit,
     testTag: String? = null
 ) {
@@ -498,29 +527,123 @@ private fun CardActionCircle(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.width(62.dp)
     ) {
+        val greyColor = MaterialTheme.colorScheme.surfaceVariant
+        val greyContent = MaterialTheme.colorScheme.onSurfaceVariant
+        val contentDescription = if (enabled) label else "$label unavailable: ${reason ?: label}"
         Surface(
             shape = CircleShape,
-            color = containerColor,
+            color = if (enabled) containerColor else greyColor,
             modifier = Modifier
                 .size(48.dp)
                 .clip(CircleShape)
                 .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-                .clickable(onClick = onClick)
+                .clickable(enabled = enabled, onClick = onClick)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(22.dp))
+                Icon(
+                    icon,
+                    contentDescription = contentDescription,
+                    tint = if (enabled) contentColor else greyContent,
+                    modifier = Modifier.size(22.dp)
+                )
             }
         }
         Spacer(Modifier.height(5.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else greyContent,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (!enabled) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = reason ?: label,
+                style = MaterialTheme.typography.labelSmall,
+                color = greyContent,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
+}
+
+private data class RecentsCallBackRule(
+    val enabled: Boolean,
+    val reason: LineAvailability?
+)
+
+/** #750: the dialpad's own rule, applied to the recents call-back. */
+private fun recentsCallBackRule(
+    record: UnifiedCallRecord,
+    lines: AvailableLinesSnapshot,
+    isEmergency: Boolean
+): RecentsCallBackRule {
+    val isSipLikeInput = SipTarget.looksLikeSipTarget(record.remoteNumber)
+    val directSim = lines.sims.singleOrNull()
+    val directSip = lines.enabledSips.singleOrNull()
+    val dual = dialpadDualAvailability(lines, directSim, directSip)
+    val buttonState = dialpadDualCallButtonState(
+        rawNumber = record.remoteNumber,
+        lines = lines,
+        isSipLikeInput = isSipLikeInput,
+        isEmergencyNumber = isEmergency,
+        selectedSim = directSim,
+        selectedSip = directSip,
+        refused = false
+    )
+    val reason = dialpadReasonFor(
+        callButtonMode = DialpadCallButtonMode.SIM_AND_SIP,
+        selectedLineId = record.lineId,
+        selectedAvailability = recentsSelectedLineAvailability(record.lineId, lines),
+        dualAvailability = dual,
+        isSipLikeInput = isSipLikeInput,
+        isEmergencyNumber = isEmergency
+    )
+    val enabled = buttonState.canCallSim || buttonState.canCallSip
+    return RecentsCallBackRule(
+        enabled = enabled,
+        reason = if (enabled) null else reason?.takeIf { !it.enabled }
+    )
+}
+
+/** The record's own line through the dialpad's per-line rules (legacy-aware). */
+private fun recentsSelectedLineAvailability(
+    lineId: CallLineId?,
+    lines: AvailableLinesSnapshot
+): LineAvailability? = when (lineId) {
+    is CallLineId.Sim -> lines.findSim(lineId)?.let(::simLineAvailability)
+    is CallLineId.LegacySim ->
+        resolveLegacy(lineId, lines.sims.map { it.id })?.let { resolved ->
+            lines.findSim(resolved)?.let(::simLineAvailability)
+        }
+    is CallLineId.Sip -> lines.findSip(lineId)?.let(::sipLineAvailability)
+    null -> null
+}
+
+/** Same cause -> reason templates and fallback as DialpadSheet (one wording rule). */
+@Composable
+private fun recentsReasonText(availability: LineAvailability): String? {
+    if (availability.enabled) return null
+    val rawLabel = availability.label.ifBlank {
+        when (availability.cause) {
+            LineUnavailableCause.SIM_NO_SERVICE,
+            LineUnavailableCause.SIM_AIRPLANE_MODE,
+            LineUnavailableCause.SIM_ABSENT -> stringResource(R.string.sim_badge)
+            else -> stringResource(R.string.sip_badge)
+        }
+    }
+    val template = when (availability.cause) {
+        LineUnavailableCause.SIP_NOT_REGISTERED -> R.string.dialpad_line_offline
+        LineUnavailableCause.SIM_NO_SERVICE -> R.string.dialpad_sim_no_service
+        LineUnavailableCause.SIM_AIRPLANE_MODE -> R.string.dialpad_sim_airplane
+        LineUnavailableCause.SIM_ABSENT -> R.string.dialpad_sim_absent
+        null -> R.string.dialpad_line_offline
+    }
+    return stringResource(template, isolateLtr(rawLabel.ifBlank { stringResource(R.string.select_line) }))
 }
 
 private fun addEditContact(
