@@ -478,6 +478,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">تماس‌های ورودی نمی‌توانند از تمام صفحه استفاده کنند</string>
     <string name="fsi_explainer_subtitle">به تماس‌های ورودی اجازه دهید از تمام صفحه استفاده کنند تا صفحه تماس روی صفحه قفل ظاهر شود. در غیر این صورت از اعلان پاسخ دهید.</string>
+    <string name="notifications_denied_title">اعلان‌ها خاموش‌اند</string>
+    <string name="notifications_denied_subtitle">ممکن است تماس‌های ورودی نشان داده نشوند. اعلان‌ها را روشن کنید.</string>
     <string name="sip_log_copy">کپی گزارش</string>
     <string name="sip_log_copied">گزارش SIP کپی شد</string>
     <plurals name="notif_connecting">
@@ -1053,4 +1055,13 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
 </resources>
