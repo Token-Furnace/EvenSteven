@@ -95,8 +95,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.roundToInt
 import org.evensteven.phone.R
 import org.evensteven.phone.diagnostics.EvenStevenEvents
-import org.evensteven.phone.diagnostics.InCallEventSites
-import org.evensteven.phone.diagnostics.InCallTags
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
