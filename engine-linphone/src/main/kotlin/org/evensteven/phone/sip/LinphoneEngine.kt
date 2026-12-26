@@ -1727,7 +1727,7 @@ class LinphoneEngine(
         val error = runCatching { callLog.errorInfo }.getOrNull()
         val reason = runCatching { error?.reason }.getOrNull()
         val protocolCode = runCatching { error?.protocolCode }.getOrNull() ?: 0
-        val phrase = runCatching { error?.phrase }.getOrNull().orEmpty()
+        val detailText = runCatching { error?.phrase }.getOrNull().orEmpty()
         // Refusal class filter. Busy class (486 Busy: duplicated caller, too
         // many calls) is always a before-notify refusal while a call is live;
         // liblinphone requires it, so report unconditionally. Widened class:
@@ -1774,9 +1774,10 @@ class LinphoneEngine(
         val snapshot = pinnedMeta?.let { meta ->
             incomingAccountSnapshot(meta, meta.mediaEncryption)
         }
+        val causeText = reason?.name.orEmpty()
         log(
             "SIP early-refused incoming (no IncomingReceived): " +
-                "reason=${reason?.name ?: "-"} code=$protocolCode phrase=$phrase callId=$callId"
+                "cause=$causeText code=$protocolCode wording=$detailText id=$callId"
         )
         val report = Runnable {
             if (closedFlag) return@Runnable
