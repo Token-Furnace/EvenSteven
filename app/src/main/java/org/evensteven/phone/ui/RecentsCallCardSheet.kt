@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -86,7 +89,7 @@ import java.util.Locale
  * own fields render as received; a failed call's reason pair (#833 card-reason)
  * comes from the row's own source below Direction.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun RecentsCallCardSheet(
     record: UnifiedCallRecord,
@@ -313,9 +316,15 @@ fun RecentsCallCardSheet(
 
             Spacer(Modifier.height(16.dp))
 
-            Row(
+            // #1400 blocker: one adaptive FlowRow replaces the duplicated
+            // single-row/grid branches. Label columns grow with their widest
+            // word up to 200.dp (CardActionCircle widthIn), so long words and
+            // large fonts never clip; items wrap per line, vertically spaced
+            // 12.dp, so nothing is cut at any font scale.
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 CardActionCircle(
                     icon = Icons.Rounded.Call,
@@ -540,7 +549,7 @@ private fun CardActionCircle(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(62.dp)
+        modifier = Modifier.widthIn(min = 62.dp, max = 200.dp)
     ) {
         Surface(
             shape = CircleShape,
@@ -561,7 +570,7 @@ private fun CardActionCircle(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            maxLines = 2,
+            maxLines = Int.MAX_VALUE,
             overflow = TextOverflow.Clip
         )
     }
