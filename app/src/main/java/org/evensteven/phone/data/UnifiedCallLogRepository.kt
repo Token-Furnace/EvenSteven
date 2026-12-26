@@ -11,6 +11,7 @@ import android.os.Looper
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.Settings
+import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -1176,18 +1177,44 @@ class UnifiedCallLogRepository(
         }
     }.getOrDefault(emptyList())
 
+
     /**
      * #609 merged-seq adapter (call-log DB): one AUTOINCREMENT seq per
      * (source, source_id) in `merged_call_seq`; newly seen pairs insert in
      * [MergedSeqOrdering.newKeysInAssignOrder] order, known pairs never
      * update, authoritative seqs are read back, and past the prune bound
      * non-visible rows are deleted. Refresh IO scope only, never main.
+     *
+     * #1328: ONE-TIME repair renumbers every listed call by its wall time
+     * (marker written in the same transaction); afterwards new calls keep
+     * #609 arrival order. Exception (#1334): a new row more than one day
+     * older than the phone clock NOW did not just arrive — place it by
+     * time, renumber again by time when that happens; after a clock jump
+     * new calls are close to now and stay on top.
      */
     private fun assignMergedCallSeqs(encounter: List<UnifiedCallRecord>): Map<MergedSeqKey, Long> {
+        try {
+            return assignMergedCallSeqsChecked(encounter)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A failed renumber must leave a trace: the refresh falls back to
+            // time order, and without this line the broken table would stay
+            // silently broken. Fixed text only: no numbers, no names.
+            Log.w(TAG, "merged call seq assignment failed; recents falls back to time order")
+            throw e
+        }
+    }
+
+    private fun assignMergedCallSeqsChecked(
+        encounter: List<UnifiedCallRecord>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Map<MergedSeqKey, Long> {
         val encounterKeys = encounter.mapNotNull { it.mergedSeqKey() }
         val db = writableDatabase
-        // Idempotent guard; schema v1 creates the table.
+        // Idempotent guards; schema v1 creates the tables.
         db.execSQL(CallHistorySchema.MERGED_CALL_SEQ)
+        db.execSQL(CallHistorySchema.MERGED_CALL_SEQ_FIX)
         val existing = readMergedCallSeqs()
         val newKeys = MergedSeqOrdering.newKeysInAssignOrder(existing.keys, encounterKeys)
         if (newKeys.isNotEmpty()) {
@@ -1209,6 +1236,65 @@ class UnifiedCallLogRepository(
             }
         }
         var seqs = readMergedCallSeqs()
+        // #1328 repair: highest seq ever used in this table — max of the
+        // table's own MAX(seq) and sqlite_sequence (deleted rows included) —
+        // so the renumber starts ABOVE it: no number another row still has is
+        // handed out (seq INTEGER PRIMARY KEY) and none is ever reused.
+        val tableMax = db.compileStatement(
+            "SELECT COALESCE(MAX(seq), 0) FROM merged_call_seq"
+        ).use { it.simpleQueryForLong() }
+        val sequenceMax = runCatching {
+            db.compileStatement(
+                "SELECT COALESCE(MAX(seq), 0) FROM sqlite_sequence WHERE name = 'merged_call_seq'"
+            ).use { it.simpleQueryForLong() }
+        }.getOrDefault(0L)
+        val highWater = maxOf(tableMax, sequenceMax)
+        val encounterWalls = encounter.mapNotNull { row ->
+            row.mergedSeqKey()?.let { key -> key to row.timestampMs }
+        }
+        // #1328 ONE-TIME repair: the marker remembers it ran, written in the
+        // same transaction as the renumber below, so an abort rolls both back
+        // and the next start retries. While absent every listed call renumbers
+        // by wall time; once set new calls keep #609 arrival order unless the
+        // #1334 exception fires (a new row older than one day than the phone
+        // clock NOW did not just arrive: renumber again by time).
+        val repaired = mergedCallSeqFixDone(db)
+        val plan = when {
+            !repaired -> MergedSeqOrdering.renumberByWallTimePlan(seqs, encounterWalls, highWater)
+            MergedSeqOrdering.hasOldArrival(newKeys.toSet(), encounterWalls, nowMs) ->
+                MergedSeqOrdering.renumberByWallTimePlan(seqs, encounterWalls, highWater)
+            // #1328/#1321 self-heal: a key inserted earlier but never placed by
+            // wall time (missed decision / renumber did not follow the insert)
+            // is no longer "new", so hasOldArrival cannot catch it again. Detect
+            // an old-vs-now misplaced row by its persisted seq vs wall time.
+            MergedSeqOrdering.hasMisplacedOldArrival(seqs, encounterWalls, nowMs) ->
+                MergedSeqOrdering.renumberByWallTimePlan(seqs, encounterWalls, highWater)
+            else -> emptyMap()
+        }
+        if (plan.isNotEmpty() || !repaired) {
+            db.beginTransaction()
+            try {
+                for ((key, newSeq) in plan) {
+                    db.update(
+                        "merged_call_seq",
+                        ContentValues().apply { put("seq", newSeq) },
+                        "source = ? AND source_id = ?",
+                        arrayOf(key.source, key.sourceId),
+                    )
+                }
+                // The marker lands in the SAME transaction: a rolled-back
+                // renumber forgets the repair and the next start retries it.
+                if (!repaired) markMergedCallSeqFix(db)
+                // Every new number sits above the highest seq ever used, so
+                // AUTOINCREMENT follows on its own: the next handed-out seq is
+                // above every renumbered row and one is never re-issued; the
+                // AUTOINCREMENT bookkeeping is left untouched.
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            seqs = seqs + plan
+        }
         if (MergedSeqOrdering.shouldPrune(seqs.size)) {
             val stale = seqs.keys - encounterKeys.toSet()
             if (stale.isNotEmpty()) {
@@ -1229,6 +1315,24 @@ class UnifiedCallLogRepository(
             }
         }
         return seqs
+    }
+
+    /** True when the ONE-TIME #1328 renumber marker row is present. */
+    private fun mergedCallSeqFixDone(db: SQLiteDatabase): Boolean {
+        db.execSQL(CallHistorySchema.MERGED_CALL_SEQ_FIX) // idempotent guard for old stores
+        return db.rawQuery(
+            "SELECT flag FROM merged_call_seq_fix WHERE flag = ?",
+            arrayOf(CallHistorySchema.MERGED_CALL_SEQ_FIX_FLAG),
+        ).use { cursor -> cursor.moveToNext() }
+    }
+
+    /** Writes the ONE-TIME #1328 renumber marker; caller owns the transaction. */
+    private fun markMergedCallSeqFix(db: SQLiteDatabase) {
+        db.insertWithOnConflict(
+            "merged_call_seq_fix", null,
+            ContentValues().apply { put("flag", CallHistorySchema.MERGED_CALL_SEQ_FIX_FLAG) },
+            SQLiteDatabase.CONFLICT_IGNORE,
+        )
     }
 
     private fun readMergedCallSeqs(): Map<MergedSeqKey, Long> {
@@ -1371,6 +1475,8 @@ class UnifiedCallLogRepository(
     }
 
     companion object {
+        private const val TAG = "UnifiedCallLog"
+
         private const val MAX_SCREENED_CALLS = 500
 
         /** #1296: how many newest rows Recents keeps per history source. */

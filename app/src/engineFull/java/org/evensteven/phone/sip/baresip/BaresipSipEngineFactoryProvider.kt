@@ -9,14 +9,18 @@ import org.evensteven.phone.sip.SipEngineKind
  * Issue #25: baresip adapter discovered through ServiceLoader.
  *
  * Registered in `META-INF/services/org.evensteven.phone.sip.SipEngineFactoryProvider`.
- * Construction stays fail-closed exactly as before: the native library loads
- * lazily at engine initialize, and a build without the staged pinned
- * libbaresip surfaces the registry's localized unavailable error with no
- * fallback to another engine.
+ * Construction stays fail-closed exactly as before: constructibility is
+ * probed eagerly at discovery (isConstructible), and a build without the
+ * staged pinned libbaresip surfaces the unavailable popup in Settings; a
+ * saved BARESIP choice falls back to the bundled default engine with a
+ * notice (#1300) instead of staying silently offline.
  */
 class BaresipSipEngineFactoryProvider : SipEngineFactoryProvider {
 
     override val kind: SipEngineKind = SipEngineKind.BARESIP
+
+    /** #1300: constructible only when the staged native library loads. */
+    override fun isConstructible(): Boolean = NativeBaresipPort.libraryLoadable()
 
     override fun create(context: SipEngineFactoryContext): SipEngine =
         BaresipSipEngine(

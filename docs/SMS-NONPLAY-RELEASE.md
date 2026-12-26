@@ -1,5 +1,11 @@
 # Non-Play SMS build — packaging plan (owner decision 2026-12-18)
 
+> **SUPERSEDED by #1299 (2026-12-25):** carrier SIM texting is part of the
+> NORMAL app now, one main, no flavor/switch. The Play build includes SIM
+> texting; the `smsRoleProof` flavor, `-PsmsRoleProof=true` /
+> `-PsmsProofShip=true` properties and the `+5/+6/+7` ship offsets are gone.
+> Keep this file only as history of the non-Play-first plan.
+
 Carrier SMS/MMS ships **first in a non-Play build** (GitHub / F-Droid
 channels) at full default-SMS-app quality. The Play build stays SMS-free
 and may only gain an SMS/Call-Log declaration after the non-Play build
@@ -16,9 +22,9 @@ texts**. v1.2.0 must publish the non-Play SMS APK defined below as well.
    -PsmsProofShip=true -PabiSplits=true`. Leave the main manifest alone:
    `scripts/test_play_policy.py` and `scripts/check_sms_release_gate.py`
    fail if SMS permissions appear there.
-2. **Permissions** (`app/src/smsRoleProof/AndroidManifest.xml`):
+2. **Permissions** (`app/src/main/AndroidManifest.xml`):
    `RECEIVE_SMS`, `READ_SMS`, `SEND_SMS`, `RECEIVE_MMS`, `RECEIVE_WAP_PUSH`
-   (`WRITE_SMS` is declared too).
+   (exactly these five; `WRITE_SMS` is not declared).
 3. **Default SMS app:** Android grants the role only to an app that has all
    four entry points, and this manifest declares them: `SMS_DELIVER`,
    `WAP_PUSH_DELIVER`, `SENDTO` for `sms/smsto/mms/mmsto`, and

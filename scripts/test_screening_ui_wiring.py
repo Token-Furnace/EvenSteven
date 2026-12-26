@@ -232,6 +232,24 @@ class ScreeningUiWiring(unittest.TestCase):
                     for a in intent.findall("action")
                 ):
                     queries.remove(intent)
+        # #1299 merge: carrier SIM texting joined the normal app, so its
+        # role-eligible permissions and sms.* components moved into this
+        # manifest; the screening guard keeps ignoring exactly that surface.
+        for node in list(root):
+            if node.tag == "uses-permission":
+                short = (node.get(ANDROID + "name") or "").rsplit(".", 1)[-1]
+                if short in ("RECEIVE_SMS", "READ_SMS", "SEND_SMS",
+                             "RECEIVE_MMS", "RECEIVE_WAP_PUSH"):
+                    root.remove(node)
+        for app in root.findall("application"):
+            for tag in ("receiver", "service", "activity", "provider"):
+                for node in list(app.findall(tag)):
+                    name = node.get(ANDROID + "name") or ""
+                    if name.startswith("org.evensteven.phone.sms."):
+                        app.remove(node)
+                    if tag == "provider" and "mmspdu" in (
+                            node.get(ANDROID + "authorities") or ""):
+                        app.remove(node)
         for node in root.iter():
             if node.text is not None and not node.text.strip():
                 node.text = None

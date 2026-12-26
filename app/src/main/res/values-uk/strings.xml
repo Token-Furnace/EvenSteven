@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">SIP-акаунти</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Через %1$s</string>
     <string name="emergency_override_hint">Екстрений номер — виклик піде через мобільну мережу</string>
@@ -278,6 +280,7 @@
     <string name="sip_video_support_message">Вітаю, підтримка %1$s, увімкніть SIP-відеодзвінки в моєму обліковому записі. Коли пропонують відео, ваші сервери відповідають %2$s. Дякую.</string>
     <string name="sip_video_open_portal">Відкрийте звернення до служби підтримки в клієнтському порталі %1$s і вставте це повідомлення.</string>
     <string name="ts_embedded_sign_in">Увійти</string>
+    <string name="ts_embedded_ask_new_signin">Запросити нову адресу входу</string>
     <string name="ts_embedded_login_explainer">Щоб увійти у свій Tailnet, відкрийте браузер або скопіюйте посилання нижче. Ім’я хоста пристрою та URL контролера задаються в налаштуваннях.</string>
     <string name="ts_embedded_copy">Копіювати</string>
     <string name="ts_embedded_configure">Налаштувати</string>
@@ -313,6 +316,9 @@
     <string name="messages_empty_subtitle">Надішліть SIP MESSAGE на будь-який SIP URI або номер АТС</string>
     <string name="messages_no_sip_hint">Увімкніть та зареєструйте SIP-акаунт у Налаштуваннях для обміну повідомленнями</string>
     <string name="messages_new">Нове SIP-повідомлення</string>
+    <string name="messages_all_caught_up">Все прочитано</string>
+    <string name="messages_state_new">Нове</string>
+    <string name="messages_state_unread">Непрочитано</string>
     <string name="messages_from_account">Надіслати через SIP-акаунт</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>
@@ -378,6 +384,7 @@
     <string name="msg_status_sending">Надсилання</string>
     <string name="msg_status_sent">Надіслано</string>
     <string name="msg_status_delivered">Доставлено</string>
+    <string name="msg_status_rejected">Відхилено</string>
     <string name="msg_status_failed">Не вдалося</string>
     <string name="msg_status_not_confirmed">Не підтверджено</string>
     <string name="notif_carrier_reply">Відповісти</string>
@@ -488,6 +495,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Вхідні дзвінки не можуть використовувати весь екран</string>
     <string name="fsi_explainer_subtitle">Дозвольте вхідні дзвінки на весь екран, щоб екран дзвінка показувався поверх екрана блокування. Без цього відповідайте на дзвінок зі сповіщення.</string>
+    <string name="notifications_denied_title">Сповіщення вимкнено</string>
+    <string name="notifications_denied_subtitle">Вхідні дзвінки можуть не показуватися. Увімкніть сповіщення.</string>
     <string name="sip_log_copy">Копіювати лог</string>
     <string name="sip_log_copied">SIP-лог скопійовано</string>
     <plurals name="notif_connecting">
@@ -863,7 +872,7 @@
     <string name="captions_consent_body">Те, що кажете ви та співрозмовник під час викликів SIP, перетворюється на текст на цьому телефоні й зберігається разом із викликом, доки ви не видалите виклик. Співрозмовника про це не повідомляють. Скажіть йому, а там, де цього вимагає закон, спершу запитайте дозволу.\n\nТекст нікому не надсилається.</string>
     <string name="captions_consent_confirm">Увімкнути</string>
     <string name="captions_no_engine">Живих субтитрів немає: мовленнєвий рушій не готовий. Перевірте «Живі субтитри» у налаштуваннях.</string>
-    <string name="captions_in_use_by_held_call">У цьому виклику немає субтитрів: їх використовує виклик на утриманні.</string>
+    <string name="captions_in_use_by_held_call">У цьому виклику немає субтитрів, поки інший виклик на утриманні.</string>
     <string name="captions_none_this_call">У цьому виклику немає субтитрів.</string>
     <string name="captions_download_progress">Завантаження мовленнєвої моделі: %1$d%% з %2$d MB</string>
     <string name="captions_download_failed_network">Завантаження зупинено: немає з’єднання. Спробуйте ще раз, щоб продовжити з того місця, де воно зупинилося.</string>
@@ -1073,4 +1082,13 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
 </resources>
