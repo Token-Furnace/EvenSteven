@@ -307,7 +307,9 @@ class SipForegroundService : Service() {
                     scheduleNetworkRefresh(delayMs = 0L)
                 }
             }
-            cm.registerNetworkCallback(req, cb)
+            // Run callbacks on mainHandler so debounce state (pendingNetworkRefresh /
+            // pendingNetworkRefreshAtUptimeMs) is single-threaded with the posted Runnable.
+            cm.registerNetworkCallback(req, cb, mainHandler)
             networkCallback = cb
         }
     }
@@ -342,6 +344,7 @@ class SipForegroundService : Service() {
     private fun unregisterNetworkRecoveryCallback() {
         pendingNetworkRefresh?.let { mainHandler.removeCallbacks(it) }
         pendingNetworkRefresh = null
+        pendingNetworkRefreshAtUptimeMs = Long.MAX_VALUE
         networkCallback?.let { cb ->
             runCatching {
                 val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
