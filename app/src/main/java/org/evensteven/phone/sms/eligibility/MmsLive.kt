@@ -59,7 +59,7 @@ internal object MmsLive {
      * start is still stored, as FAILED, so it never disappears; a picture that
      * cannot start is reported by the caller.
      */
-    fun send(c: Context, sub: Int, to: List<String>, image: Uri?, text: String?): Boolean {
+    fun send(c: Context, sub: Int, to: List<String>, image: Uri?, text: String?, onRefusal: ((String) -> Unit)? = null): Boolean {
         if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
             // #1153 honesty: the closed role gate is the cause, logged by
             // category instead of vanishing into a bare false.
@@ -74,7 +74,8 @@ internal object MmsLive {
         val manager = AndroidSmsSender.smsManagerFor(c, sub)
         if (manager == null || !to.all(MmsRules::canReceive)) {
             log("SEND category=not_possible manager=${manager != null}")
-            if (image == null) store(c, sub, Telephony.Mms.MESSAGE_BOX_FAILED, 128, tid, null, null, to, listOfNotNull(wordsPart))
+            // Store the failed text only while we still hold the role (AUDIT Q7).
+            if (image == null && AndroidSmsRoleGate(c).isSmsRoleHeld()) store(c, sub, Telephony.Mms.MESSAGE_BOX_FAILED, 128, tid, null, null, to, listOfNotNull(wordsPart))
             return false
         }
         val cap = manager.carrierConfigValues?.getInt(SmsManager.MMS_CONFIG_MAX_MESSAGE_SIZE, 300_000)?.coerceIn(50_000, 1_000_000) ?: 300_000
@@ -92,16 +93,30 @@ internal object MmsLive {
             if (bytes == null) { log("SEND category=video_too_large"); return false }
             Shrunk(bytes, declared)
         } else {
-            image?.let { shrink(c, it, room, declared) ?: run { log("SEND category=unreadable_picture"); return false } }
+            image?.let {
+                var tooLarge = false
+                shrink(c, it, room, declared) { tooLarge = true } ?: run {
+                    if (tooLarge) {
+                        log("SEND category=picture_too_large")
+                        onRefusal?.invoke("picture_too_large")
+                    } else log("SEND category=unreadable_picture")
+                    return false
+                }
+            }
         }
         val picture = shrunk?.let { MmsWire.Part(it.type, MmsWire.fileNameOf(it.type), null, it.bytes) }
+        // Role check right before the provider write and before network hand-over (AUDIT Q7).
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) { log("SEND category=role_lost"); return false }
         val row = synchronized(rowLock) {
-            store(c, sub, Telephony.Mms.MESSAGE_BOX_OUTBOX, 128, tid, null, null, to,
-                listOfNotNull(picture, wordsPart))
-                .also { if (it >= 0) outbox.started(it) }
+            if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) -1L else
+                store(c, sub, Telephony.Mms.MESSAGE_BOX_OUTBOX, 128, tid, null, null, to,
+                    listOfNotNull(picture, wordsPart))
+                    .also { if (it >= 0) outbox.started(it) }
         }
         // Without a row a later failure would have nowhere to show.
-        if (row < 0) return false
+        if (row < 0) { if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) log("SEND category=role_lost"); return false }
+        // Re-check before handing the message to the platform (AUDIT Q7).
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) { log("SEND category=role_lost"); return false }
         return transmit(c, manager, sub, row, tid, to, words, picture)
     }
 
@@ -127,6 +142,8 @@ internal object MmsLive {
 
     /** Hand one stored row to the platform; every failure leaves the row FAILED. */
     private fun transmit(c: Context, manager: SmsManager, sub: Int, row: Long, tid: String, to: List<String>, text: String?, picture: MmsWire.Part?): Boolean {
+        // Do not hand a message to the network after role loss (AUDIT Q7).
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) { log("SEND category=role_lost"); return false }
         if (!sendSmsOpAllowed(c)) {
             log("SEND category=send_sms_op_ignored")
             settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED)
@@ -148,7 +165,12 @@ internal object MmsLive {
             f.writeBytes(MmsWire.sendReq(tid, to, text, picture?.data, picture?.type ?: "image/jpeg", picture?.name))
             log("SEND category=start bytes=${f.length()} to=${to.size}")
             manager.sendMultimediaMessage(c, uri(c, f), null, null, pending(c, "SENT", f, row, sub)); true
-        }.getOrElse { log("SEND category=${it.javaClass.simpleName}"); f.delete(); settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED); false }
+        }.getOrElse {
+            log("SEND category=${it.javaClass.simpleName}"); f.delete()
+            // Write the failure only while we still hold the role (AUDIT Q7).
+            if (AndroidSmsRoleGate(c).isSmsRoleHeld()) settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED)
+            false
+        }
     }
 
     /**
@@ -163,6 +185,10 @@ internal object MmsLive {
             return false
         }
         val tid = newTid()
+        // The entry gate above is the claim gate: it runs immediately before
+        // the claim's provider write. No second check after the claim — a
+        // claimed row must not be abandoned in OUTBOX by a bare return;
+        // transmit()'s gate still stops any network hand-over after role loss.
         val sub = outbox.claim(sentRows(c, tid), row) ?: return false
         val manager = runCatching { AndroidSmsSender.smsManagerFor(c, sub) }.getOrNull()
         val to = addresses(c, row).filter { it.second == 151 }.map { it.first }
@@ -176,14 +202,16 @@ internal object MmsLive {
                         ctRow == "image/jpeg" || ctRow == "image/gif" || ctRow.orEmpty().startsWith("video/") -> {
                             val ct = ctRow
                             val bytes = c.contentResolver.openInputStream(Uri.parse("content://mms/part/${p.getLong(0)}"))!!.use { MmsWire.readBounded(it, MmsWire.MAX_RECEIVED_BYTES) }!!
-                            picture = MmsWire.Part(ct, p.getString(3)?.takeIf(String::isNotBlank) ?: MmsWire.fileNameOf(ct), null, bytes)
+                            picture = MmsWire.storedPart(ct, p.getString(3), bytes)
                         }
                     }
                 }
             }
         }.onFailure { log("RESEND category=${it.javaClass.simpleName}") }.isSuccess
         if (manager == null || to.isEmpty() || !to.all(MmsRules::canReceive) || !readable || (words == null && picture == null)) {
-            log("RESEND category=not_possible"); settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED); return false
+            log("RESEND category=not_possible")
+            if (AndroidSmsRoleGate(c).isSmsRoleHeld()) settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED)
+            return false
         }
         return transmit(c, manager, sub, row, tid, to, words, picture)
     }
@@ -217,7 +245,7 @@ internal object MmsLive {
 
     private class Shrunk(val bytes: ByteArray, val type: String)
 
-    private fun shrink(c: Context, u: Uri, cap: Int, declared: String): Shrunk? = runCatching {
+    private fun shrink(c: Context, u: Uri, cap: Int, declared: String, onTooLarge: (() -> Unit)? = null): Shrunk? = runCatching {
         fun open() = c.contentResolver.openInputStream(u)!!
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; open().use { BitmapFactory.decodeStream(it, null, o) }
         // A small enough JPEG goes out byte-identical; the read stops at the cap.
@@ -226,8 +254,11 @@ internal object MmsLive {
         // (#1150): re-encoding it would keep only its first still frame, as JPEG.
         // The picker's declared type must not disagree with what the bounds
         // decode found, so a mislabelled pick cannot slip through as GIF.
-        if (o.outMimeType == "image/gif" && cap > 0 && declared.takeIf { it.isNotBlank() }?.let { it == "image/gif" } ?: true)
-            open().use { MmsWire.readBounded(it, cap) }?.let { return Shrunk(it, "image/gif") }
+        if (o.outMimeType == "image/gif" && cap > 0 && declared.takeIf { it.isNotBlank() }?.let { it == "image/gif" } ?: true) {
+            val gif = open().use { MmsWire.readBounded(it, cap) }
+            if (gif == null) { onTooLarge?.invoke(); return null }
+            return Shrunk(gif, "image/gif")
+        }
         // Anything else is decoded from the stream at reduced size: the source
         // may be of any size, memory stays bounded by the decoded picture.
         // ImageDecoder also turns the picture upright: the new JPEG has no EXIF
@@ -263,8 +294,12 @@ internal object MmsLive {
             return log("PUSH category=unparsed type=${d.getOrNull(1)?.toInt()?.and(255)} ${e.message}")
         }
         val row = synchronized(rowLock) {
-            // Same transaction AND same place: a reused id with a new location is a new message.
-            val known = c.contentResolver.query(MMS, arrayOf("_id"), "m_type IN (130,132) AND tr_id=? AND ct_l=?", arrayOf(n.transactionId, n.location), null)?.use { it.count } ?: 0
+            // Same content location on the arriving SIM already carries the
+            // message: a re-announcement under a new transaction id at the same
+            // place on the same SIM is the same message, not a new one (PR #1098
+            // finding 3c). Scoped to the arriving subscription so another SIM
+            // reusing tr_id+ct_l is not dropped (finding 3a).
+            val known = c.contentResolver.query(MMS, arrayOf("_id"), "m_type IN (130,132) AND sub_id=? AND ct_l=?", arrayOf(sub.toString(), n.location), null)?.use { it.count } ?: 0
             log("PUSH category=notice sub=$sub from=${n.from != null} known=$known")
             if (known > 0) {
                 FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_KNOWN_RETRY, f = mapOf("transaction_id" to n.transactionId, "known" to known))
@@ -455,6 +490,9 @@ internal object MmsLive {
         val http = i.getIntExtra("android.telephony.extra.MMS_HTTP_STATUS", 0); val ok = code == Activity.RESULT_OK
         try { when (i.action) {
             "org.evensteven.phone.MMS_SENT" -> {
+                // Role-gated before each provider write (AUDIT Q7). The temp file is
+                // still removed in finally; the in-app row state is not touched.
+                if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) { log("SEND category=role_lost"); return }
                 val st = MmsWire.sendStatus(i.getByteArrayExtra(SmsManager.EXTRA_MMS_DATA))
                 val outcome = MmsWire.sendOutcome(ok, st, code)
                 val category = when (outcome) {
@@ -500,28 +538,32 @@ internal object MmsLive {
                         ?.use { q -> buildList { while (q.moveToNext()) add(MmsRules.Stored(q.getString(0).orEmpty(), q.getString(1)?.takeIf(String::isNotBlank))) } }
                     // Android hides waiting rows from an app that is no longer the default SMS app:
                     // then a missing row proves no deletion. Asked after the queries it judges.
+                    // Role-gated before provider writes (AUDIT Q7).
                     val roleHeld = AndroidSmsRoleGate(c).isSmsRoleHeld()
                     deleted = roleHeld && MmsRules.deletedMeanwhile(row, rowGone, have, r.messageId)
                     repeated = MmsRules.isRepeat(have.orEmpty(), waiting, r.messageId)
                     owed = !deleted && (!repeated || MmsRules.alertStillOwed(have.orEmpty(), waiting))
                     // What a killed process left half written is replaced now.
-                    if (loc.isNotBlank()) c.contentResolver.delete(MMS, "m_type=132 AND ct_l=?", arrayOf(MmsRules.INCOMPLETE + loc))
+                    if (roleHeld && loc.isNotBlank()) c.contentResolver.delete(MMS, "m_type=132 AND ct_l=?", arrayOf(MmsRules.INCOMPLETE + loc))
                     val made = if (repeated || deleted) 0L else if (!roleHeld) -1L else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 132, (waiting ?: r.transactionId).orEmpty(), loc.ifBlank { null }, from, r.to, r.parts.filter { it.type != "application/smil" }, r.cc, people, r.messageId)
-                    if (made >= 0) c.contentResolver.delete(ContentUris.withAppendedId(MMS, row), null, null)
+                    // Delete the placeholder row only when we still hold the role.
+                    if (made >= 0 && roleHeld) c.contentResolver.delete(ContentUris.withAppendedId(MMS, row), null, null)
                     made
                 }
                 val tid = waiting ?: r.transactionId
                 log("FETCH category=${if (deleted) "deleted" else if (repeated) "repeated" else "received"} parts=${r.parts.map { it.type }} bytes=${r.parts.sumOf { it.data.size }} to=${r.to.size} cc=${r.cc.size} stored=${stored >= 0}")
                 // Only ack + alert once stored: a retrieved ack tells the MMSC the
                 // content location is consumed, so acking a failed store loses the message.
-                if (stored < 0) { log("FETCH category=store_failed"); notifyDownloadFailed(c, row, sub); return }
+                if (stored < 0 && row >= 0 && AndroidSmsRoleGate(c).isSmsRoleHeld()) { log("FETCH category=store_failed"); notifyDownloadFailed(c, row, sub); return }
                 val words = r.parts.mapNotNull { it.text }.joinToString("\n")
                 if (owed) alert(c, sub, from, people, words.ifBlank { c.getString(R.string.messages_mms_picture_message) })
                 if (tid != null) {
                     val a = file(c)
                     try {
                         a.writeBytes(MmsWire.retrieved(tid))
-                        val ackManager = AndroidSmsSender.smsManagerFor(c, sub)
+                        // Role-gated before handing the download ack to the network
+                        // (AUDIT Q7).
+                        val ackManager = if (AndroidSmsRoleGate(c).isSmsRoleHeld()) AndroidSmsSender.smsManagerFor(c, sub) else null
                         if (ackManager == null) {
                             a.delete()
                         } else {

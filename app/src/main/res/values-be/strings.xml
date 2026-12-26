@@ -66,8 +66,12 @@
     <string name="section_sip_accounts">SIP-акаўнты</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
-    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
-    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
+    <string name="sip_engine_baresip_unavailable_title">Help bring Baresip to EvenSteven</string>
+    <string name="sip_engine_baresip_unavailable_message">Baresip is another engine for internet calls. EvenSteven\'s code is built to work with it, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
+    <string name="sip_engine_baresip_unavailable_github">View on GitHub</string>
+    <string name="sip_engine_baresip_unavailable_close">Close</string>
+    <string name="sip_engine_baresip_unavailable_option">Looking for a contributor</string>
+    <string name="sip_engine_baresip_fallback_notice">Your calls are using Linphone. Baresip isn\'t available in this version.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Праз %1$s</string>
     <string name="emergency_override_hint">Экстраны нумар — выклік пойдзе праз сотавую сетку</string>
@@ -316,6 +320,9 @@
     <string name="messages_empty_subtitle">Адпраўце SIP MESSAGE на любы SIP URI або нумар АТС</string>
     <string name="messages_no_sip_hint">Уключыце і зарэгіструйце SIP-акаўнт у Наладах для абмену паведамленнямі</string>
     <string name="messages_new">Новае SIP-паведамленне</string>
+    <string name="messages_all_caught_up">Усё прачытана</string>
+    <string name="messages_state_new">Новае</string>
+    <string name="messages_state_unread">Непрачытанае</string>
     <string name="messages_from_account">Адправіць праз SIP-акаўнт</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>
@@ -386,6 +393,11 @@
     <string name="msg_status_not_confirmed">Не пацверджана</string>
     <string name="notif_carrier_reply">Адказаць</string>
     <string name="notif_carrier_not_sent">Не адпраўлена: %1$s</string>
+    <string name="notif_sms_role_lost_title">EvenSteven не з\'яўляецца вашай праграмай для SMS па змаўчанні</string>
+    <string name="notif_sms_role_lost">Новыя SIM-паведамленні не будуць паказвацца тут. Каб яны зноў з\'явіліся тут, зрабіце EvenSteven праграмай для SMS па змаўчанні.</string>
+    <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
+    <string name="notif_sms_not_saved">У вас новае паведамленне, якое не ўдалося захаваць. Вы можаце прачытаць яго толькі тут.</string>
+    <string name="notif_sms_receive_failed">У вас новае паведамленне, якое не ўдалося атрымаць. Прычына не пазначана.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -492,6 +504,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Уваходныя званкі не могуць выкарыстоўваць увесь экран</string>
     <string name="fsi_explainer_subtitle">Дазвольце ўваходныя званкі на ўвесь экран, каб экран званка мог паказвацца паверх экрана блакавання. Без гэтага адказвайце на званок з апавяшчэння.</string>
+    <string name="notifications_denied_title">Апавяшчэнні выключаны</string>
+    <string name="notifications_denied_subtitle">Уваходныя выклікі могуць не паказвацца. Уключыце апавяшчэнні.</string>
     <string name="sip_log_copy">Капіяваць лог</string>
     <string name="sip_log_copied">SIP-лог скапіяваны</string>
     <plurals name="notif_connecting">
@@ -508,6 +522,38 @@
     </plurals>
     <string name="sip_log_toggle">Запіс логаў</string>
     <string name="sip_log_clear">Ачысціць</string>
+    <string name="quality_title">Якасць выкліку</string>
+    <string name="quality_you_hear">Вы чуеце</string>
+    <string name="quality_your_sound">Ваш гук</string>
+    <string name="quality_you_see">Вы бачыце</string>
+    <string name="quality_your_picture">Ваша выява</string>
+    <string name="quality_good">Добра</string>
+    <string name="quality_fair">Пасрэдна</string>
+    <string name="quality_poor">Дрэнна</string>
+    <string name="quality_unknown">Невядома</string>
+    <string name="quality_no_problems">Праблем не знойдзена.</string>
+    <string name="quality_no_sound">Ад суразмоўцы не прыходзіць гук.</string>
+    <string name="quality_mic_silent">Ваш мікрафон не дае гуку. Вас могуць не чуць.</string>
+    <string name="quality_no_picture">Відарыс суразмоўцы не прыйшоў.</string>
+    <string name="quality_frozen">Відарыс суразмоўцы завіс.</string>
+    <string name="quality_black">Відарыс суразмоўцы быў чорны або вельмі цёмны.</string>
+    <string name="quality_loss_in">Частка гуку суразмоўцы не даходзіць да вас.</string>
+    <string name="quality_loss_out">Частка вашага гуку не даходзіць да суразмоўцы.</string>
+    <string name="quality_delay">Паміж вамі вялікая затрымка.</string>
+    <string name="quality_try_again">Завяршыце выклік і патэлефануйце зноў. Калі гэта паўтараецца, пераключыцеся паміж Wi-Fi і мабільнымі данымі.</string>
+    <string name="quality_try_mic">Праверце, ці ўключаны доступ да мікрафона і ці не выкарыстоўвае яго іншая праграма.</string>
+    <string name="quality_try_video">Выключыце відэа і ўключыце зноў. Гук можа працягвацца без яго.</string>
+    <string name="quality_try_camera">Папрасіце суразмоўцу адкрыць камеру або ўключыць святло.</string>
+    <string name="quality_try_network">Падыдзіце бліжэй да Wi-Fi або скарыстайце іншую сетку. Выключэнне відэа таксама дапамагае.</string>
+    <string name="quality_details">Падрабязнасці</string>
+    <string name="quality_share">Абагуліць справаздачу</string>
+    <string name="quality_lost_in">Страта гуку на шляху да вас</string>
+    <string name="quality_lost_out">Страта гуку на шляху да суразмоўцы</string>
+    <string name="quality_round_trip">Затрымка туды і назад</string>
+    <string name="quality_silent_time">Гук не прыходзіў</string>
+    <string name="quality_frozen_time">Відарыс завіс</string>
+    <string name="quality_black_time">Чорны відарыс</string>
+    <string name="quality_seconds">%1$s с</string>
     <string name="call_stats_title">Статыстыка выкліку</string>
     <string name="call_stats_unavailable">Чаканне RTP медыяпатоку&#8230;</string>
     <string name="call_stats_peer">Суразмоўца</string>
@@ -660,8 +706,6 @@
     <string name="screening_reason_number">у вашым спісе блакіроўкі</string>
     <string name="screening_reason_contacts">няма ў кантактах</string>
     <string name="spam_list_covers_callshield">CallShield ад SysAdminDoc спалучае скаргі FTC/FCC ЗША з паведамленнямі супольнасці. Уключае бясплатныя нумары, агульныя для ЗША і Канады.</string>
-    <string name="spam_list_covers_colombia">OpenCallShield ад jhonsu01 выкарыстоўвае матэрыялы супольнасці</string>
-    <string name="spam_list_covers_chile">SpamChile ад racuna (з 2024 года) засяроджваецца пераважна на чылійскіх спам-званках</string>
     <string name="spam_list_covers_paraguay">Lista Hũ ад Marcelo Elizeche Landó збірае паведамленні супольнасці ў Парагваі</string>
     <string name="spam_lists_title">Спісы спам-нумароў</string>
     <string name="spam_lists_intro">Тэлефон спампоўвае выбраныя вамі спісы ад іх выдаўцоў і правярае абанентаў на самім тэлефоне. Кантакты і дазволеныя нумары праходзяць заўсёды.</string>
@@ -681,12 +725,16 @@
     <string name="spam_list_not_downloaded">Яшчэ не спампаваны, таму ніводзін абанент не супадае. Націсніце «Абнавіць цяпер»</string>
     <string name="spam_list_update">Абнавіць зараз</string>
     <string name="spam_list_remove">Выдаліць</string>
+    <string name="spam_list_texts_default">Тэксты ад нумароў са спіса: па змаўчанні для ўсіх спісаў</string>
+    <string name="spam_list_texts_list">Тэксты ад нумароў са спіса</string>
+    <string name="spam_list_texts_warn">Папярэдзіць</string>
+    <string name="spam_list_texts_move_blocked">Перамясціць у заблакіраваныя</string>
     <string name="spam_list_error_download">Апошняе спампоўванне не ўдалося. Ранейшая копія, калі ёсць, усё яшчэ выкарыстоўваецца.</string>
     <string name="spam_list_error_large">Спіс занадта вялікі. Ранейшая копія, калі ёсць, усё яшчэ выкарыстоўваецца.</string>
     <string name="spam_list_error_unreadable">Спампаваны файл не з’яўляецца чытальным спісам нумароў. Ранейшая копія, калі ёсць, усё яшчэ выкарыстоўваецца.</string>
     <string name="spam_list_error_shrank">Новы спіс меншы за палову ранейшага памеру, таму выкарыстоўваецца ранейшая копія. Націсніце «Абнавіць зараз», каб прыняць яго.</string>
     <string name="spam_list_error_grew">Новы спіс значна большы за ранейшы, таму ўсё яшчэ выкарыстоўваецца ранейшая копія. Націсніце «Абнавіць зараз», каб прыняць яго.</string>
-    <string name="spam_list_error_unsupported">У новым спісе няма нумароў з падтрыманай краіны (US, CA, CL, CO, PY). Ранейшая копія, калі ёсць, усё яшчэ выкарыстоўваецца.</string>
+    <string name="spam_list_error_unsupported">У новым спісе няма нумароў з падтрыманай краіны (%1$s). Ранейшая копія, калі ёсць, усё яшчэ выкарыстоўваецца.</string>
     <string name="spam_list_error_save">Не ўдалося захаваць спіс на гэтым тэлефоне. Праверце вольнае месца і паўтарыце спробу.</string>
     <string name="screening_reason_spam_list">у спам-спісе</string>
     <string name="spam_warning">Магчымы спам: у спісе %1$s</string>
@@ -878,6 +926,7 @@
     <string name="captions_in_use_by_held_call">У гэтым выкліку няма субцітраў, пакуль іншы выклік на ўтрыманні.</string>
     <string name="captions_none_this_call">У гэтым выкліку няма субцітраў.</string>
     <string name="captions_download_progress">Спампоўка маўленчай мадэлі: %1$d%% з %2$d MB</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">Спампоўка спынілася: няма злучэння. Паспрабуйце яшчэ раз, каб працягнуць з таго месца, дзе яна спынілася.</string>
     <string name="captions_download_failed_space">Недастаткова вольнага месца для маўленчай мадэлі.</string>
     <string name="captions_download_failed_file">Не ўдалося захаваць маўленчую мадэль. Паспрабуйце яшчэ раз.</string>
@@ -980,8 +1029,6 @@
     <string name="legacy_history_title">Ранейшы журнал выклікаў не перанесены</string>
     <string name="legacy_history_message">Не ўдалося перанесці ранейшы журнал выклікаў, абранае і подпісы абанентаў у новае зашыфраванае сховішча. Нічога не выдалена: старая копія засталася на гэтым тэлефоне. EvenSteven паўтарае спробу пры кожным запуску.</string>
     <string name="spam_list_license_callshield">Код MIT; правілы зыходных даных залежаць ад крыніцы — гл. README выдаўца</string>
-    <string name="spam_list_license_opencallshield">Праект MIT; захоўвайце тэкст ліцэнзіі пры распаўсюджванні</string>
-    <string name="spam_list_license_spamchile">GPL-2.0 для спіса; захоўвайце звесткі пра ліцэнзію і распаўсюджвайце змены пад GPL</string>
     <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: пазначце Marcelo Elizeche Landó, некамерцыйнае выкарыстанне, распаўсюд на тых жа ўмовах</string>
     <string name="spam_list_freshness">Праверанае абнаўленне станам на %1$s</string>
     <string name="spam_list_terms_govern">Для гэтага спіса дзейнічаюць умовы выдаўца на яго сайце.</string>
@@ -991,7 +1038,7 @@
     <string name="spam_list_install_valid">Усталяваць толькі сапраўдныя нумары</string>
     <string name="spam_list_dont_install">Не ўсталёўваць</string>
     <string name="spam_list_zero_valid">У гэтым спісе не знойдзена сапраўдных нумароў, таму нічога не ўсталявана.</string>
-    <string name="spam_list_unsupported_countries">У гэтым спісе не знойдзена нумароў з падтрыманай краіны, таму нічога не ўсталявана. Падтрымліваюцца толькі нумары US, CA, CL, CO, PY.</string>
+    <string name="spam_list_unsupported_countries">У гэтым спісе не знойдзена нумароў з падтрыманай краіны, таму нічога не ўсталявана. Падтрымліваюцца толькі нумары %1$s.</string>
     <string name="spam_list_add_failed">Не ўдалося спампаваць спіс, таму нічога не ўсталявана.</string>
     <string name="spam_list_add_too_large">Спіс занадта вялікі, таму нічога не ўсталявана.</string>
     <string name="spam_list_back">Назад</string>
@@ -1071,10 +1118,30 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">Пашырана</string>
     <string name="emergency_advanced_removed_line">Раней выбраная лінія — больш недаступная</string>
+    <string name="quality_score">Ацэнка якасці гуку</string>
+    <string name="quality_score_value">%1$s з 4.5</string>
+    <string name="quality_score_note">Разлічана па кодэку, стратах і затрымцы. Звычайная тэлефонная лінія дае каля 3,3.</string>
     <!-- Issue #987: texts and pictures in the backup -->
     <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
     <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
+    <string name="held_text_close">Close</string>
+    <string name="notif_sms_storage_full">У вас новае паведамленне, якое не ўдалося атрымаць. Памяць тэлефона поўная.</string>
+    <string name="sim_full_notice">SIM-карта поўная. Новыя паведамленні могуць не захоўвацца.</string>
+    <string name="notif_android_code">Код Android %1$d</string>
+    <string name="held_error_name">Android не назваў прычыны.</string>
+    <string name="notif_more_info">Падрабязней</string>
+    <string name="messages_mms_picture_too_large">Выява занадта вялікая для SIM-карты; нічога не адпраўлена.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
 </resources>

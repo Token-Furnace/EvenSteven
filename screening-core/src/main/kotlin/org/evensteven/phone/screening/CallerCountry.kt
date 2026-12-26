@@ -157,7 +157,7 @@ object CallerCountry {
             digits.substring(1, 4) in TOLLFREE_NPAS && isNorthAmericanNumber(digits)
 
     /** The countries [isValidForCountry] has a number pattern for. */
-    val VALIDATED_COUNTRIES = setOf("US", "CA", "CL", "CO", "PY")
+    val VALIDATED_COUNTRIES = setOf("US", "CA", "CL", "CO", "PY", "GB", "IE", "DE", "FR", "HU", "IT", "ES", "AU")
 
     fun isValidForCountry(digits: String, iso: String): Boolean {
         if (digits.isEmpty() || countryForInternationalDigits(digits) != iso) return false
@@ -171,6 +171,15 @@ object CallerCountry {
                 (CO_FIXED.matches(digits.drop(2)) || CO_MOBILE.matches(digits.drop(2)))
             iso == "PY" -> PY_GENERAL.matches(digits.drop(3)) &&
                 (PY_FIXED.matches(digits.drop(3)) || PY_MOBILE.matches(digits.drop(3)))
+            // Owner 2026-12-25: drop only impossible shapes, not unassigned ranges.
+            iso == "GB" -> GB_GENERAL.matches(digits.drop(2))
+            iso == "IE" -> IE_GENERAL.matches(digits.drop(3))
+            iso == "DE" -> DE_GENERAL.matches(digits.drop(2))
+            iso == "FR" -> FR_GENERAL.matches(digits.drop(2))
+            iso == "HU" -> HU_GENERAL.matches(digits.drop(2))
+            iso == "IT" -> IT_GENERAL.matches(digits.drop(2))
+            iso == "ES" -> ES_GENERAL.matches(digits.drop(2))
+            iso == "AU" -> AU_GENERAL.matches(digits.drop(2))
             else -> false
         }
     }
@@ -192,6 +201,14 @@ object CallerCountry {
             iso == "CL" -> witnessedByExample(digits.drop(2), CL_GENERAL, listOf(CL_FIXED, CL_MOBILE, CL_VOIP), CL_EXAMPLES)
             iso == "CO" -> witnessedByExample(digits.drop(2), CO_GENERAL, listOf(CO_FIXED, CO_MOBILE), CO_EXAMPLES)
             iso == "PY" -> witnessedByExample(digits.drop(3), PY_GENERAL, listOf(PY_FIXED, PY_MOBILE), PY_EXAMPLES)
+            iso == "GB" -> witnessedByExample(digits.drop(2), GB_GENERAL, listOf(GB_GENERAL), GB_EXAMPLES)
+            iso == "IE" -> witnessedByExample(digits.drop(3), IE_GENERAL, listOf(IE_GENERAL), IE_EXAMPLES)
+            iso == "DE" -> witnessedByExample(digits.drop(2), DE_GENERAL, listOf(DE_GENERAL), DE_EXAMPLES)
+            iso == "FR" -> witnessedByExample(digits.drop(2), FR_GENERAL, listOf(FR_GENERAL), FR_EXAMPLES)
+            iso == "HU" -> witnessedByExample(digits.drop(2), HU_GENERAL, listOf(HU_GENERAL), HU_EXAMPLES)
+            iso == "IT" -> witnessedByExample(digits.drop(2), IT_GENERAL, listOf(IT_GENERAL), IT_EXAMPLES)
+            iso == "ES" -> witnessedByExample(digits.drop(2), ES_GENERAL, listOf(ES_GENERAL), ES_EXAMPLES)
+            iso == "AU" -> witnessedByExample(digits.drop(2), AU_GENERAL, listOf(AU_GENERAL), AU_EXAMPLES)
             else -> false
         }
     }
@@ -254,6 +271,23 @@ object CallerCountry {
     private val PY_FIXED = Regex("(?:3[289]|4[246-8]|61|7[1-3]|8[1-36])\\d{5,7}|(?:2(?:[14-68]\\d|2[4-68]|7[15]|9[1-5])|3(?:18|3[167]|4[2357]|51|[67]\\d)|4(?:1\\d|3[12]|5[13]|9[1-47])|5(?:[1-4]\\d|5[02-4])|6(?:3[1-3]|44|7[1-8])|7(?:4[0-4]|5\\d|6[1-578]|75|8[0-8])|858)\\d{5,6}")
     private val PY_MOBILE = Regex("9881\\d{5}|9(?:51|6[129]|7[1-6]|8[1-7]|9[1-5])\\d{6}")
     private val PY_EXAMPLES = listOf("212345678", "961456789")
+    // Additional countries: generalDesc only (owner 2026-12-25: impossible, not unassigned).
+    private val GB_GENERAL = Regex("[1-357-9]\\d{9}|[18]\\d{8}|8\\d{6}")
+    private val GB_EXAMPLES = listOf("7400123456", "2071234567")
+    private val IE_GENERAL = Regex("(?:1\\d|[2569])\\d{6,8}|4\\d{6,9}|7\\d{8}|8\\d{8,9}")
+    private val IE_EXAMPLES = listOf("850123456")
+    private val DE_GENERAL = Regex("[2579]\\d{5,14}|490[579]\\d{1,4}|49(?:01|[34]0|69|8\\d)\\d\\d?|49(?:0[468]|37|49|60|7[089]|9\\d)\\d{1,3}|49(?:0[023]|2[024-9]|3[2-689]|7[1-7])\\d{1,8}|(?:1|[368]\\d|4[0-8])\\d{3,13}|49(?:[15]\\d|2[13]|31|[46][1-8])\\d{1,9}")
+    private val DE_EXAMPLES = listOf("15123456789")
+    private val FR_GENERAL = Regex("[1-9]\\d{8}")
+    private val FR_EXAMPLES = listOf("612345678")
+    private val HU_GENERAL = Regex("[235-7]\\d{8}|[1-9]\\d{7}")
+    private val HU_EXAMPLES = listOf("201234567")
+    private val IT_GENERAL = Regex("0\\d{5,11}|1\\d{8,10}|3(?:[0-8]\\d{7,10}|9\\d{7,8})|(?:43|55|70)\\d{8}|8\\d{5}(?:\\d{2,4})?")
+    private val IT_EXAMPLES = listOf("3123456789", "0212345678")
+    private val ES_GENERAL = Regex("400\\d{6}|(?:51|[6-9]\\d)\\d{7}")
+    private val ES_EXAMPLES = listOf("612345678")
+    private val AU_GENERAL = Regex("1(?:[0-79]\\d{7}(?:\\d(?:\\d{2})?)?|8[0-24-9]\\d{7})|[2-478]\\d{8}|1\\d{4,7}")
+    private val AU_EXAMPLES = listOf("412345678")
 
     /** ITU-T E.164 country code of [homeCountry], to read numbers written the national way. */
     fun callingCode(homeCountry: String?): String? {

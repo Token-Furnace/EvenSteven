@@ -55,7 +55,8 @@ class RecentsCallCardWiringTest {
             "recents_call_card_copy",
             "recents_call_card_star",
             "recents_call_card_block",
-            "recents_call_card_delete"
+            "recents_call_card_delete",
+            "recents_call_card_label_action"
         )) {
             assertTrue("card must tag $tag", cardSource.contains(".testTag(\"$tag\")") ||
                 cardSource.contains("testTag = \"$tag\""))
