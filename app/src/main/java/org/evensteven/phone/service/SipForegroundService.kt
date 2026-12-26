@@ -1,5 +1,7 @@
 package org.evensteven.phone.service
 
+import java.net.InetAddress
+
 import android.Manifest
 import android.app.KeyguardManager
 import android.app.Notification
@@ -14,6 +16,7 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -308,6 +311,33 @@ class SipForegroundService : Service() {
                     pendingNetworkRefresh = task
                     mainHandler.postDelayed(task, 1200L)
                 }
+                override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                    // #1241: with Linphone's own watcher off, the app passes DNS
+                    // servers on every link change (empty list keeps the previous
+                    // set; the SDK watcher no longer does this for us).
+                    // ConnectivityManager delivers this callback on its binder
+                    // thread; the push reaches the Linphone core
+                    // (setDnsServersApp), which is main-thread-only — marshal to
+                    // main exactly like onAvailable above.
+                    // E4: the callback arg can be stale/foreign-network by the time
+                    // main runs; resolve the CURRENT active default network's link
+                    // properties inside the posted runnable and push those DNS, so a
+                    // late lost-network callback cannot clobber the active network's
+                    // servers. Empty-list guard kept (before the push).
+                    runCatching {
+                        val push = Runnable {
+                            runCatching {
+                                val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                                val active = cm.activeNetwork ?: return@runCatching
+                                val props = cm.getLinkProperties(active) ?: return@runCatching
+                                val dns = dnsServerStrings(props.dnsServers)
+                                if (dns.isEmpty()) return@runCatching
+                                EvenStevenApp.instance.callCoordinator.onDnsServersChanged(dns)
+                            }
+                        }
+                        mainHandler.post(push)
+                    }
+                }
             }
             cm.registerNetworkCallback(req, cb)
             networkCallback = cb
@@ -441,6 +471,11 @@ class SipForegroundService : Service() {
     companion object {
         @Volatile
         private var activeInstance: SipForegroundService? = null
+
+        // #1241: pure DNS mapping LinkProperties.dnsServers -> host strings.
+        // Empty result keeps the previous set (callers skip the core call).
+        fun dnsServerStrings(dns: List<InetAddress>): List<String> =
+            dns.mapNotNull { it.hostAddress }
 
         // #1187: fingerprint of the line-status notification (id 1001) last
         // posted by updateStatusNotification's notify, seeded when

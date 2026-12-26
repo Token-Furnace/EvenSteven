@@ -98,6 +98,7 @@ internal class BundledTailnetBridge : TailnetBridge {
     }
     override fun turnRelayStats(): String = Tsbridge.turnRelayStats().orEmpty().ifBlank { "{}" }
     override fun rebindRelays() { Tsbridge.rebindRelays() }
+    override fun keptLegsHealthy(): Boolean = Tsbridge.keptLegsHealthy()
     override fun stop() { Tsbridge.stop() }
     override fun logout() { Tsbridge.logout() }
 }

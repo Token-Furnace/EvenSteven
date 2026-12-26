@@ -51,6 +51,7 @@ import org.evensteven.phone.messaging.SipTextKept
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
+import org.evensteven.phone.network.TunnelNetworkGate
 import org.evensteven.phone.push.AppPushWakeCallbacks
 import org.evensteven.phone.push.AndroidPushDistributorProvider
 import org.evensteven.phone.push.ManagerPushUiDelegate
@@ -90,6 +91,7 @@ import org.evensteven.phone.feature.createAppFeatureManager
 import org.evensteven.phone.report.CrashReportingOptIn
 import org.evensteven.phone.report.ReportDraftStore
 import java.io.File
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 class EvenStevenApp : Application() {
@@ -104,6 +106,12 @@ class EvenStevenApp : Application() {
         private set
     lateinit var callLogRepository: UnifiedCallLogRepository
         private set
+    /** #1241 D6 cooldown: last switch-triggered refresh timestamp (elapsedRealtime ms). */
+    private var lastSwitchRefreshMs = 0L
+    /** #1241 D3: kept-leg verdicts run off the main looper (Go blocks up to ~2.6s). */
+    private val networkCheckExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "network-kept-leg-check").apply { isDaemon = true }
+    }
     lateinit var voipMessageRepository: VoipMessageRepository
         private set
     lateinit var providerMessages: ProviderMessageService
@@ -244,6 +252,13 @@ class EvenStevenApp : Application() {
         debugBuild = BuildConfig.DEBUG,
         fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
         isTailscaleAddress = { TailscaleMonitor.isTailscaleAddress(it) },
+        // #1241: monOff is frozen at this creation site — the engine instance
+        // reads it for its whole lifetime (watcher-off creation config +
+        // onDnsServers push guard). Later account-composition transitions
+        // (tunnel-only <-> mixed) apply at the next core creation (engine
+        // switch/dispose); the runtime gates elsewhere re-evaluate
+        // TunnelNetworkGate.tunnelOnly(accounts) dynamically per event.
+        monOff = TunnelNetworkGate.tunnelOnly(sipAccountRepository.getAccounts()),
         sipTrustRoots = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
         diagnostics = sipDiagnostics,
     )
@@ -259,6 +274,26 @@ class EvenStevenApp : Application() {
      * yields an empty map, which surfaces the same unavailable path instead
      * of crashing startup or half-registering engines.
      */
+    /**
+     * E6: switch-triggered refresh dedupe. One Wi-Fi<->mobile switch can fire the
+     * F-fail branch, the VPN listener and the case-3 mixed path within seconds;
+     * each would core.refreshRegisters() all accounts (REGISTER bursts on a
+     * healthy switch). Suppress a second switch-triggered refresh within
+     * SWITCH_REFRESH_COOLDOWN_MS of the first (logged). Failure-driven recovery
+     * refreshes (engine-internal rungs) call refreshSipRegistrations directly
+     * and stay untouched.
+     */
+    private fun switchTriggeredRefresh(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (lastSwitchRefreshMs != 0L && now - lastSwitchRefreshMs < SWITCH_REFRESH_COOLDOWN_MS) {
+            callCoordinator.onSipLog("evensteven: switch refresh suppressed within cooldown")
+            return false
+        }
+        lastSwitchRefreshMs = now
+        callCoordinator.refreshSipRegistrations()
+        return true
+    }
+
     private fun discoverSipEngineFactories(): Map<SipEngineKind, (VoipEngineListener) -> SipEngine> {
         val providers = try {
             // Explicit app classloader: the thread-context classloader is not
@@ -532,8 +567,43 @@ class EvenStevenApp : Application() {
                         it.enabled && (it.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(it.domain))
                     }
                 ) {
-                    callCoordinator.onSipLog("Network switched while Tailscale active — refreshing SIP registrations")
-                    callCoordinator.refreshSipRegistrations()
+                    val accounts = sipAccountRepository.getAccounts()
+                    // #1241: tunnel-only phones must not refresh on a healthy
+                    // network switch (G1: zero new REGISTER); a failed kept-leg
+                    // check still refreshes via the existing path (F failure
+                    // branch). Mixed phones keep today's refresh byte-for-byte.
+                    if (TunnelNetworkGate.tunnelOnly(accounts)) {
+                        // #1241 D3: the kept-leg verdict blocks in Go up to the
+                        // kick deadline (~2.6s unanswered); evaluating it on the
+                        // main looper freezes the UI mid network switch. Run the
+                        // check on the background worker and post the decision
+                        // back to main; onNetworkRecovered itself returns promptly.
+                        networkCheckExecutor.execute {
+                            val healthy = embeddedTailscaleManager.keptLegsHealthy()
+                            Handler(Looper.getMainLooper()).post {
+                                if (healthy) {
+                                    callCoordinator.onSipLog("Network switched while Tailscale active — tunnel lines untouched")
+                                } else {
+                                    if (switchTriggeredRefresh()) {
+                                        callCoordinator.onSipLog("Network switched while Tailscale active — kept leg failed, refreshing SIP registrations")
+                                    } else {
+                                        // #1282 (f): the kept-leg-failed refresh
+                                        // is owed even inside the switch
+                                        // cooldown — a silently dropped refresh
+                                        // leaves registration stale exactly
+                                        // when orphan-listen cut the old leg.
+                                        // Run it anyway instead of dropping.
+                                        callCoordinator.refreshSipRegistrations()
+                                        callCoordinator.onSipLog("Network switched while Tailscale active — kept leg failed, refreshing SIP registrations inside cooldown")
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        if (switchTriggeredRefresh()) {
+                            callCoordinator.onSipLog("Network switched while Tailscale active — refreshing SIP registrations")
+                        }
+                    }
                 }
             },
             onSocksTurnRebound = { relayKey ->
@@ -670,12 +740,24 @@ class EvenStevenApp : Application() {
             sipDiagnostics.tunnel(connected, "vpn-monitor")
             sipDiagnostics.mark(SipDiagMarker.NETWORK_TRANSITION)
             mainHandler.post {
-                callCoordinator.onSipLog(
-                    if (connected) "Tailscale VPN connected — refreshing SIP registrations"
-                    else "Tailscale VPN disconnected"
-                )
-                if (sipAccountRepository.getAccounts().any { it.enabled }) {
-                    callCoordinator.refreshSipRegistrations()
+                val accs = sipAccountRepository.getAccounts()
+                if (accs.any { it.enabled }) {
+                    // External Tailscale VPN connect/disconnect always refreshes,
+                    // exactly like base: no kept-leg CRLF kick precedes this event,
+                    // so the F kept-leg verdict (keptLegsHealthy) would read vacuous
+                    // true with no kick in flight and wrongly skip tunnel-only
+                    // phones. The F-gate stays only at onNetworkRecovered, where a
+                    // kick precedes the verdict.
+                    if (switchTriggeredRefresh()) {
+                        callCoordinator.onSipLog(
+                            if (connected) "Tailscale VPN connected — refreshing SIP registrations"
+                            else "Tailscale VPN disconnected — refreshing SIP registrations"
+                        )
+                    }
+                } else {
+                    callCoordinator.onSipLog(
+                        if (connected) "Tailscale VPN connected" else "Tailscale VPN disconnected"
+                    )
                 }
             }
         }
@@ -755,6 +837,8 @@ class EvenStevenApp : Application() {
 
     companion object {
         private const val TAG = "EvenStevenApp"
+        /** E6: switch-triggered refresh cooldown. */
+        private const val SWITCH_REFRESH_COOLDOWN_MS = 3000L
 
         lateinit var instance: EvenStevenApp
             private set

@@ -218,6 +218,12 @@ interface SipEngine {
     fun sendSipMessage(accountId: String, target: String, body: String): String?
     fun syncAccounts(list: List<SipAccount>)
     fun refreshRegistrations()
+    /**
+     * #1241: DNS servers changed on the active network (Linphone's own watcher
+     * is off). Default no-op keeps other engines unchanged; empty list keeps
+     * the previous set (guard upstream).
+     */
+    fun onDnsServers(dns: List<String>) {}
     fun onAppForeground()
     fun onNetworkAvailable()
     fun onPushWake()

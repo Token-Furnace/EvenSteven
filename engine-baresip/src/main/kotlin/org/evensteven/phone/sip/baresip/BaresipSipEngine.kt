@@ -140,6 +140,11 @@ class BaresipSipEngine(
     // keepalive schedule deterministically. Must not be the last parameter
     // (delayedScheduler stays last for trailing-lambda callsites).
     private val monotonicClockMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    // E5: tunnel-only-at-creation snapshot (SipEngineFactoryContext.monOff).
+    // A healthy switch must not REGISTER on baresip either (F gate): gate
+    // onNetworkAvailable on it; the F-fail path refreshes via
+    // refreshRegistrations -> reregisterAll, which stays ungated.
+    private val monOffAtCreation: Boolean = false,
     // Issue #50: delayed-task seam for the pending-connected encryption
     // timeout. Default is a shared daemon scheduler; JVM tests inject a
     // capturing fake. Stale firings are harmless (identity/epoch guards).
@@ -803,9 +808,55 @@ class BaresipSipEngine(
 
     override fun onAppForeground() = reregisterAll(RefreshTrigger.FOREGROUND)
 
-    override fun onNetworkAvailable() = reregisterAll(RefreshTrigger.NETWORK_CHANGE)
+    override fun onNetworkAvailable() {
+        if (monOffAtCreation) {
+            // E5: tunnel-only at creation snapshot — a healthy switch must not
+            // REGISTER on baresip (F gate); log the skip. The F-fail path still
+            // refreshes via refreshRegistrations -> reregisterAll (ungated).
+            listener.onSipLog("evensteven: onNetworkAvailable skipped: tunnel-only at creation (F gate)")
+            return
+        }
+        reregisterAll(RefreshTrigger.NETWORK_CHANGE)
+    }
 
     override fun onPushWake() = reregisterAll(RefreshTrigger.PUSH_WAKE)
+
+    /**
+     * #1241: the DNS-servers push is not supported on this engine, on purpose.
+     *
+     * There is no DNS-servers API on this engine's adapter surface to pass the
+     * servers through: [BaresipNativePort] has no such operation, and neither
+     * the JNI bridge's external symbols nor the pinned shim's JNI exports
+     * (jni_baresip_shim.c) expose a DNS entry point, so there is nothing
+     * native to call here. Pinned baresip v4.14.0 does export
+     * `net_use_nameserver()`, but wiring it means a new shim export plus a
+     * rebuilt, re-staged libbaresip behind the pinned-revision handshake —
+     * a separate feature landing, not this adapter's default.
+     *
+     * Existing DNS behavior already covers baresip accounts without the push:
+     * the shim forces `net.use_getaddrinfo=true` at init, so libre routes
+     * A/AAAA through the Android system resolver (re/src/dns/client.c
+     * `query()`: use_getaddrinfo -> query_getaddrinfo, nameservers unused for
+     * A/AAAA), which Android itself keeps current per network on link
+     * changes. libre's nameserver list is empty on Android (no
+     * /etc/resolv.conf) and is only consulted by direct SRV/NAPTR queries,
+     * which port-less accounts would need; our accounts always carry explicit
+     * ports (shim init comment), and with no nameservers known a port-less
+     * tp_selected request falls back to addr_lookup/getaddrinfo anyway
+     * (re/src/sip/request.c `sip_request_send`: route->port || addr_only ->
+     * addr_lookup; the !tp_selected NAPTR branch errors ENOTSUP without
+     * nameservers, and our accounts carry an explicit transport). The
+     * notification is therefore
+     * ignored honestly, not pretended: resolution keeps riding the system
+     * resolver exactly as before, and an empty list needs no guard here
+     * because nothing is ever stored.
+     */
+    override fun onDnsServers(dns: List<String>) {
+        // Not supported (see KDoc): no pass-through exists on this engine's
+        // native surface, and baresip DNS rides the Android system resolver,
+        // which link changes already update. Deliberately not silent: the
+        // unsupported decision is stated here and in the conformance count.
+    }
 
     override fun reinviteActiveRelayCalls(relayKey: String) {
         if (closed) return
