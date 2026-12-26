@@ -294,24 +294,49 @@ class SipForegroundService : Service() {
                         initialNetworkSeen = true
                         return
                     }
-                    // Issue #755 REDIRECT: network transition is a 7.6 clock dimension.
-                    EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.NETWORK_TRANSITION)
-                    pendingNetworkRefresh?.let { mainHandler.removeCallbacks(it) }
-                    val task = Runnable {
-                        pendingNetworkRefresh = null
-                        runCatching {
-                            val app = EvenStevenApp.instance
-                            app.callCoordinator.onNetworkAvailable()
-                            app.pushLifecycle.onNetworkAvailable()
-                        }
-                    }
-                    pendingNetworkRefresh = task
-                    mainHandler.postDelayed(task, 1200L)
+                    scheduleNetworkRefresh(delayMs = 1200L)
+                }
+
+                override fun onLost(network: Network) {
+                    if (!initialNetworkSeen) return
+                    // #755: Wi-Fi/lower transport loss must trigger refresh even when a
+                    // separate VPN app keeps its VPN network up (it can still report
+                    // INTERNET while the SIP server is unreachable). Without this the
+                    // line stays "Online" until registration expiry/timeout (~71-77s).
+                    // Refresh at once; the runnable is debounced via pendingNetworkRefresh.
+                    scheduleNetworkRefresh(delayMs = 0L)
                 }
             }
             cm.registerNetworkCallback(req, cb)
             networkCallback = cb
         }
+    }
+
+    @Volatile
+    private var pendingNetworkRefreshAtUptimeMs: Long = Long.MAX_VALUE
+
+    private fun scheduleNetworkRefresh(delayMs: Long) {
+        // Issue #755 REDIRECT: network transition is a 7.6 clock dimension.
+        EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.NETWORK_TRANSITION)
+        val targetUptimeMs = android.os.SystemClock.uptimeMillis() + delayMs
+        // Don't postpone an already-scheduled earlier/immediate refresh (e.g. onLost
+        // scheduled 0ms, then onAvailable tries to schedule 1200ms).
+        if (pendingNetworkRefresh != null && pendingNetworkRefreshAtUptimeMs <= targetUptimeMs) {
+            return
+        }
+        pendingNetworkRefresh?.let { mainHandler.removeCallbacks(it) }
+        val task = Runnable {
+            pendingNetworkRefresh = null
+            pendingNetworkRefreshAtUptimeMs = Long.MAX_VALUE
+            runCatching {
+                val app = EvenStevenApp.instance
+                app.callCoordinator.onNetworkAvailable()
+                app.pushLifecycle.onNetworkAvailable()
+            }
+        }
+        pendingNetworkRefresh = task
+        pendingNetworkRefreshAtUptimeMs = targetUptimeMs
+        mainHandler.postAtTime(task, targetUptimeMs)
     }
 
     private fun unregisterNetworkRecoveryCallback() {
