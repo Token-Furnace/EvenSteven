@@ -16,8 +16,7 @@ import org.junit.Test
  *
  * No telecom-sim and no Android classes: the gateway is faked here because it
  * is the production input port, but every assertion goes through real
- * ScreeningRoleOptIn methods (state/requestIntent/onActivityResult/onResume/
- * isSupported/...).
+ * ScreeningRoleOptIn methods (state/requestIntent/onActivityResult/onResume/...).
  *
  * Deliberately named ScreeningRoleOptInContractTest to avoid clashing with the
  * existing ScreeningCoordinatorTest etc.
@@ -49,49 +48,23 @@ class ScreeningRoleOptInContractTest {
         }
     }
 
-    // ---- SDK below 29: UNSUPPORTED, nothing requestable ----
+    // ---- floor 33 (#851): the role model is always supported ----
 
     @Test
-    fun sdkBelowMin_isUnsupported() {
+    fun preFloorGatewaySdk_isInformational_roleStateStillDecides() {
+        // RED on the pre-#851 base: there sdkInt=28 produced UNSUPPORTED.
         val o = ScreeningRoleOptIn(ScriptedRoleGateway(sdkInt = 28))
-        assertEquals(ScreeningOptInState.UNSUPPORTED, o.state())
+        assertEquals(ScreeningOptInState.DENIED, o.state())
+        assertNotNull(o.requestIntent())
     }
 
     @Test
-    fun sdkBelowMin_isNotSupportedFlag() {
-        val o = ScreeningRoleOptIn(ScriptedRoleGateway(sdkInt = 28))
-        assertFalse(o.isSupported)
-    }
-
-    @Test
-    fun sdkBelowMin_requestIntentIsNullEvenIfRoleAvailable() {
-        val o = ScreeningRoleOptIn(ScriptedRoleGateway(sdkInt = 28))
-        assertNull(o.requestIntent())
-    }
-
-    @Test
-    fun sdkBelowMin_unsupportedWinsOverHeldRole() {
+    fun preFloorGatewaySdk_heldRoleIsGranted() {
         val g = ScriptedRoleGateway(sdkInt = 28)
         g.heldSet += ScreeningRoleOptIn.ROLE_CALL_SCREENING
         val o = ScreeningRoleOptIn(g)
-        assertEquals(ScreeningOptInState.UNSUPPORTED, o.state())
-        assertNull("no intent below MIN_SDK even when a role is held", o.requestIntent())
-    }
-
-    @Test
-    fun sdkBoundary_minSdkIs29() {
-        assertEquals(29, ScreeningRoleOptIn.MIN_SDK)
-        val atMin = ScreeningRoleOptIn(ScriptedRoleGateway(sdkInt = 29))
-        assertTrue("SDK 29 is exactly the supported floor", atMin.isSupported)
-        val below = ScreeningRoleOptIn(ScriptedRoleGateway(sdkInt = 28))
-        assertFalse(below.isSupported)
-    }
-
-    @Test
-    fun sdkBoundary_29_supportedDeniable() {
-        val o = ScreeningRoleOptIn(ScriptedRoleGateway(sdkInt = 29))
-        assertEquals(ScreeningOptInState.DENIED, o.state())
-        assertNotNull(o.requestIntent())
+        assertEquals(ScreeningOptInState.GRANTED, o.state())
+        assertNull(o.requestIntent())
     }
 
     // ---- available + not held: DENIED ----
@@ -161,15 +134,6 @@ class ScreeningRoleOptInContractTest {
         val o = ScreeningRoleOptIn(g)
         assertEquals(ScreeningOptInState.DENIED_VIA_SETTINGS, o.onResume())
         assertEquals(ScreeningOptInState.DENIED_VIA_SETTINGS, o.onActivityResult())
-    }
-
-    @Test
-    fun unsupported_unavailable_isStillUnsupported() {
-        val g = ScriptedRoleGateway(sdkInt = 28)
-        g.availableSet.remove(ScreeningRoleOptIn.ROLE_CALL_SCREENING)
-        val o = ScreeningRoleOptIn(g)
-        assertEquals(ScreeningOptInState.UNSUPPORTED, o.state())
-        assertNull(o.requestIntent())
     }
 
     // ---- held wins over everything: GRANTED ----

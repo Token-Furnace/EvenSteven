@@ -951,7 +951,7 @@
       },
       "conditions": "always present; LazyColumn item key 'appearance_audio'",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSectionState`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`RoutingSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetOpenDialpadOnStart`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|mod:clickable|showCaptionsEnginePicker=true`"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`RoutingSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetOpenDialpadOnStart`"
     },
     {
       "id": "settings_text_theme_title",
@@ -3973,16 +3973,16 @@
         "paired_key_count"
       ],
       "actions": [],
-      "codePath": "item(key = \"remote_control\") Column: SettingsSectionHeader + SettingsSwitchRow(remote_control_enabled) + paired-keys Text",
+      "codePath": "item(key = \"lab_control\") LabSettingsBlock() Column (switch-on builds): SettingsSectionHeader + SettingsSwitchRow(remote_control_enabled) + paired-keys Text",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
-      "dataSource": "RemoteControlSessionManager.state.isEnabled; RemoteControlKeyStore.listKeys().size",
+      "dataSource": "RemoteControlSessionManager.state.isEnabled via LabControlHolder; RemoteControlKeyStore.listKeys().size via LabControlHolder.keyStore",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "Always in the settings sheet (feature block)",
+      "conditions": "Switch-on lab builds only, in the settings sheet (feature block); absent in switch-off builds",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
     },
     {
@@ -4005,15 +4005,15 @@
         "toggle -> enable()/stopAll() and enabled marker file"
       ],
       "codePath": "SettingsSwitchRow(testTag = \"remote_control_enabled\") onCheckedChange",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:SettingsSwitchRow|onCheckedChange={enabled->}`",
-      "dataSource": "app.remoteControlSessionManager.state.isEnabled",
+      "codeRef": "app/src/remoteControlOn/java/org/evensteven/phone/labcontrol/LabSettingsBlock.kt#`LabSettingsBlock|call:SettingsSwitchRow|onCheckedChange={on->if(on)LabControl.allow(conte}`",
+      "dataSource": "LabControlHolder.manager.state.isEnabled",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "Always in the remote-control settings block",
+      "conditions": "Switch-on lab builds only, in the remote-control settings block",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
     },
     {
@@ -4051,7 +4051,8 @@
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "stringResourceUnavailable": "R.string.sip_engine_unavailable_option"
+        "stringResourceUnavailable": "R.string.sip_engine_unavailable_option",
+        "stringResourceFallbackNotice": "R.string.sip_engine_baresip_fallback_notice"
       },
       "states": [
         "selected",
@@ -4061,7 +4062,8 @@
       ],
       "actions": [
         "tap row -> onSelect(kind)",
-        "tap radio -> onSelect(kind)"
+        "tap radio -> onSelect(kind)",
+        "tap unavailable baresip row -> unavailable popup dialog, selection unchanged (#1300)"
       ],
       "codePath": "SipEngineKind.entries Row clickable(enabled = available) + RadioButton(onClick)",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection`",
@@ -4077,8 +4079,41 @@
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard|call:TextButton|onClick={showDeleteConfirm=false}~1`",
         "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard|call:TextButton|onClick={showDeleteConfirm=false}~2`",
-        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection|call:selectable|onClick={onSelect(kind)}`"
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection|call:selectable|onClick={if(tappableForPopup){}`"
       ]
+    },
+    {
+      "id": "settings_sip_engine_baresip_popup_dialog",
+      "parent": "settings_sip_engine_section",
+      "kind": "dialog",
+      "role": "alert dialog",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceMessage": "R.string.sip_engine_baresip_unavailable_message"
+      },
+      "states": [
+        "shown_when_baresip_row_tapped_while_unavailable"
+      ],
+      "actions": [
+        "dismiss -> showBaresipUnavailableDialog=false"
+      ],
+      "codePath": "AlertDialog(onDismissRequest = { showBaresipUnavailableDialog = false })",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection|call:TextButton|onClick={showBaresipUnavailableDialog=fal}`"
+      ],
+      "dataSource": "showBaresipUnavailableDialog local state; BARESIP row tapped while unavailable in this build (#1300)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection`",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "BARESIP row tapped while BARESIP not in available kinds (native library not staged/loadable, #1300); selection never changes",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection`"
     },
     {
       "id": "sip_engine_radio_linphone",
@@ -4853,7 +4888,7 @@
         "tap -> setVoipMsToken(account.id, null); storedToken = null"
       ],
       "codePath": "TextButton(onClick = { remove }) testTag voipms_token_remove",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt#`VoipMsTokenRow|call:TextButton|onClick={app.sipAccountRepository.setVoip}`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt#`VoipMsTokenRow|call:TextButton|onClick={sipAccounts.setVoipMsToken(accou}`",
       "dataSource": "storedToken; sipAccountRepository",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt#`VoipMsTokenRow`",
       "enginePaths": {
@@ -4862,7 +4897,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "token set",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt#`VoipMsTokenRow|call:TextButton|onClick={app.sipAccountRepository.setVoip}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt#`VoipMsTokenRow|call:TextButton|onClick={sipAccounts.setVoipMsToken(accou}`"
     },
     {
       "id": "voipms_token_reveal_button",

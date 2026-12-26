@@ -21,11 +21,9 @@ class SimEligibilityTest {
         subscriptionId, capabilities, selfManaged, enabled, supportsTel, ownPackage, metadataPresent
     )
 
-    private fun modern(d: SimDescriptor) = eligibilityOf(d, legacyApi = false)
+    private fun modern(d: SimDescriptor) = eligibilityOf(d)
 
-    private fun legacy(d: SimDescriptor) = eligibilityOf(d, legacyApi = true)
-
-    // --- Modern (API>=30): subscription mapping is authoritative ---
+    // --- Subscription mapping is authoritative (the only path at floor 33) ---
 
     @Test fun validSimIsEligibleModern() {
         assertEquals(SimEligibilityDecision.ELIGIBLE, modern(descriptor()))
@@ -117,13 +115,6 @@ class SimEligibilityTest {
         )
     }
 
-    @Test fun metadataAbsentIsRejectedLegacyToo() {
-        assertEquals(
-            SimEligibilityDecision.REJECT_METADATA_UNAVAILABLE,
-            legacy(descriptor(subscriptionId = null, metadataPresent = false))
-        )
-    }
-
     @Test fun twoActiveSimsAreBothEligibleModern() {
         // Eligibility keys on subscription evidence; the descriptor has no slot.
         assertEquals(SimEligibilityDecision.ELIGIBLE, modern(descriptor(subscriptionId = 42)))
@@ -145,95 +136,4 @@ class SimEligibilityTest {
         )
     }
 
-    // --- Legacy (API 26-29): former readSimAccount predicate, exactly ---
-
-    @Test fun validSimIsEligibleLegacy() {
-        // No subscription lookup exists pre-30; the adapter passes null.
-        assertEquals(
-            SimEligibilityDecision.ELIGIBLE,
-            legacy(descriptor(subscriptionId = null))
-        )
-    }
-
-    @Test fun legacyRejectsCallProviderOnly() {
-        assertEquals(
-            SimEligibilityDecision.REJECT_NO_SUBSCRIPTION,
-            legacy(descriptor(subscriptionId = null, capabilities = callProvider))
-        )
-        assertEquals(
-            SimEligibilityDecision.REJECT_NO_SUBSCRIPTION,
-            legacy(descriptor(subscriptionId = -1, capabilities = callProvider))
-        )
-        assertEquals(
-            SimEligibilityDecision.REJECT_NO_SUBSCRIPTION,
-            legacy(descriptor(subscriptionId = null, capabilities = 0))
-        )
-    }
-
-    @Test fun legacyRejectsSelfManaged() {
-        assertEquals(
-            SimEligibilityDecision.REJECT_SELF_MANAGED,
-            legacy(
-                descriptor(
-                    subscriptionId = null,
-                    capabilities = simSubscription or selfManagedCapability,
-                    selfManaged = true
-                )
-            )
-        )
-    }
-
-    @Test fun legacyRejectsDisabledAndNonTel() {
-        assertEquals(
-            SimEligibilityDecision.REJECT_DISABLED,
-            legacy(descriptor(subscriptionId = null, enabled = false))
-        )
-        assertEquals(
-            SimEligibilityDecision.REJECT_NON_TEL,
-            legacy(descriptor(subscriptionId = null, supportsTel = false))
-        )
-    }
-
-    @Test fun legacyRejectsOwnPackage() {
-        assertEquals(
-            SimEligibilityDecision.REJECT_OWN_PACKAGE,
-            legacy(descriptor(subscriptionId = null, ownPackage = true))
-        )
-    }
-
-    @Test fun legacyChecksSimCapabilityBeforeSelfManaged() {
-        // Former predicate order: SIM_SUBSCRIPTION, then SELF_MANAGED, enabled, tel.
-        assertEquals(
-            SimEligibilityDecision.REJECT_NO_SUBSCRIPTION,
-            legacy(
-                descriptor(
-                    subscriptionId = null,
-                    capabilities = selfManagedCapability,
-                    selfManaged = true,
-                    enabled = false
-                )
-            )
-        )
-        assertEquals(
-            SimEligibilityDecision.REJECT_SELF_MANAGED,
-            legacy(
-                descriptor(
-                    subscriptionId = null,
-                    capabilities = simSubscription or selfManagedCapability,
-                    enabled = false,
-                    supportsTel = false
-                )
-            )
-        )
-    }
-
-    @Test fun legacyIgnoresSubscriptionIdLikeTheFormerPredicate() {
-        // Faithful transcription: the pre-30 code never consulted a subscription
-        // id, so a SIM-capability account accepts regardless of this field.
-        // The adapter always passes null here in production.
-        assertEquals(
-            SimEligibilityDecision.ELIGIBLE,
-            legacy(descriptor(subscriptionId = -1))
-        )
-    }
 }

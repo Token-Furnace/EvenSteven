@@ -14,11 +14,11 @@ import kotlinx.coroutines.launch
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.UnifiedCallInfo
-import org.evensteven.remotecontrol.EvenStevenEvent
-import org.evensteven.remotecontrol.EvenStevenEventDispatcher
-import org.evensteven.remotecontrol.EvenStevenFrameSignal
-import org.evensteven.remotecontrol.EvenStevenFrameStream
-import org.evensteven.remotecontrol.EvenStevenFrameWatchdog
+import org.evensteven.events.EvenStevenEvent
+import org.evensteven.events.EvenStevenEventDispatcher
+import org.evensteven.events.EvenStevenFrameSignal
+import org.evensteven.events.EvenStevenFrameStream
+import org.evensteven.events.EvenStevenFrameWatchdog
 
 /**
  * #489 T3: live-call figures stream + runtime call-mode switch.
