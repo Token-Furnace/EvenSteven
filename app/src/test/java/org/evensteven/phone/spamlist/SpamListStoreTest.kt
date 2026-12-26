@@ -75,6 +75,22 @@ class SpamListStoreTest {
         assertNull(store.lists.value.single().error)
     }
 
+    @Test fun firstUpdateNowOnlyWarnsAboutAShrunkenList() {
+        val store = open()
+        val full = (100..199).joinToString("") { "+12025550$it\n" }
+        answer = { ok(full) }
+        val id = store.add(offer)!!.id
+        store.refresh(id)
+        answer = { ok("+12025550100\n") }
+        store.refresh(id, userAsked = true)
+        assertEquals(SpamListError.SHRANK, store.lists.value.single().error)
+        assertEquals(100, store.lists.value.single().count)
+        // The warning says "Update now to accept it": the second request does.
+        store.refresh(id, userAsked = true)
+        assertNull(store.lists.value.single().error)
+        assertEquals(1, store.lists.value.single().count)
+    }
+
     @Test fun unreadableCopyIsDownloadedAgainInFull() {
         val id = open().run { add(offer)!!.id.also { refresh(it) } }
         answer = {

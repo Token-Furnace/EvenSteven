@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">SIP 帳號</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">透過 %1$s</string>
     <string name="emergency_override_hint">緊急號碼 — 將透過行動網路撥打</string>
@@ -829,7 +831,7 @@
     <string name="captions_consent_body">在 SIP 通話中，您和對方所說的話會在這支手機上轉成文字，並隨通話保存，直到您刪除該通話。對方不會收到通知。請告知對方，在法律有要求的地方，請先徵得同意。\n\n文字不會傳送給任何人。</string>
     <string name="captions_consent_confirm">開啟</string>
     <string name="captions_no_engine">無法顯示即時字幕：語音引擎尚未就緒。請在設定中檢查「即時字幕」。</string>
-    <string name="captions_in_use_by_held_call">此通話沒有字幕：保留中的通話正在使用字幕。</string>
+    <string name="captions_in_use_by_held_call">此通話沒有字幕，而另一個通話正在保留中。</string>
     <string name="captions_none_this_call">此通話沒有字幕。</string>
     <string name="captions_download_progress">正在下載語音模型：%1$d%%，共 %2$d MB</string>
     <string name="captions_download_failed_network">下載已停止：沒有網路連線。請再試一次，從停止處繼續下載。</string>
