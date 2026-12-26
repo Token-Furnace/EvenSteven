@@ -1,7 +1,6 @@
 package org.evensteven.phone.screening
 
 import android.util.Log
-import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -13,7 +12,8 @@ import javax.net.ssl.HttpsURLConnection
  *
  * The key is sent only as `Authorization: Bearer <token>` and is never logged,
  * never copied into a result or error message, and never included in a thrown
- * exception that this class surfaces. Network/parse failures fail closed.
+ * exception that this class surfaces. Network failures fail closed; the
+ * `/api/test` endpoint answers plain `ok`, so any other body fails closed.
  */
 class PhoneBlockClient(
     private val baseUrl: String = DEFAULT_BASE_URL,
@@ -26,8 +26,8 @@ class PhoneBlockClient(
 ) {
 
     sealed interface Result {
-        /** The key was accepted. [userName] is the account name from the service. */
-        data class Ok(val authenticated: Boolean, val userName: String) : Result
+        /** The key was accepted. [userName] is always null: `/api/test` reports no account name. */
+        data class Ok(val authenticated: Boolean, val userName: String?) : Result
 
         /** The server rejected the key (HTTP 401). */
         data object Invalid : Result
@@ -40,13 +40,14 @@ class PhoneBlockClient(
     }
 
     /**
-     * Checks [token] against `GET /api/test-connect`. The token is placed only in
-     * the Authorization header. Returns [Result.Invalid] for HTTP 401, a backoff
-     * note for HTTP 429, and fail-closed [Result.Error] for anything unreadable.
+     * Checks [token] against `GET /api/test`. Success requires HTTP 200 with a
+     * body that trims to `ok`; anything else fails closed. The token is placed
+     * only in the Authorization header. Returns [Result.Invalid] for HTTP 401,
+     * a backoff note for HTTP 429, and fail-closed [Result.Error] otherwise.
      */
     fun verifyKey(token: String): Result {
         val connection = try {
-            open(endpoint(TEST_CONNECT_PATH))
+            open(endpoint(TEST_PATH))
         } catch (e: Exception) {
             logWarn("phoneblock_connect_open_failed")
             return Result.Network("Could not reach PhoneBlock.")
@@ -69,7 +70,10 @@ class PhoneBlockClient(
 
             val body = readBodyQuietly(connection, code)
             return when (code) {
-                200 -> parseOk(body)
+                200 -> {
+                    if (isOkBody(body)) Result.Ok(authenticated = true, userName = null)
+                    else Result.Error("PhoneBlock returned an unreadable response.")
+                }
                 401 -> Result.Invalid
                 429 -> {
                     val wait = backoffNote(connection)
@@ -95,32 +99,8 @@ class PhoneBlockClient(
 
     internal fun endpoint(path: String): String = baseUrl.trimEnd('/') + path
 
-    private fun parseOk(body: String?): Result {
-        if (body.isNullOrBlank()) return Result.Error("PhoneBlock returned an unreadable response.")
-        val json = try {
-            JSONObject(body)
-        } catch (_: Exception) {
-            return Result.Error("PhoneBlock returned an unreadable response.")
-        }
-        // Fail closed: require an explicit authenticated signal. Accept the
-        // documented test-connect shape (login/user name) only when it clearly
-        // indicates an authenticated account.
-        val authenticated = when {
-            json.has("authenticated") -> json.opt("authenticated") as? Boolean
-            json.has("authorized") -> json.opt("authorized") as? Boolean
-            else -> null
-        }
-        val userName = json.optString("userName").ifEmpty {
-            json.optString("login").ifEmpty { json.optString("user").ifEmpty { "" } }
-        }
-        if (authenticated != true) {
-            return Result.Error("PhoneBlock returned an unreadable response.")
-        }
-        if (userName.isBlank()) {
-            return Result.Error("PhoneBlock returned an unreadable response.")
-        }
-        return Result.Ok(authenticated = true, userName = userName)
-    }
+    /** `/api/test` answers plain `ok` on success; accept it trimmed, fail closed on anything else. */
+    private fun isOkBody(body: String?): Boolean = body?.trim() == "ok"
 
     private fun readBodyQuietly(connection: HttpURLConnection, code: Int): String? {
         return try {
@@ -140,7 +120,7 @@ class PhoneBlockClient(
 
     companion object {
         const val DEFAULT_BASE_URL = "https://phoneblock.net/phoneblock/api"
-        const val TEST_CONNECT_PATH = "/test-connect"
+        const val TEST_PATH = "/test"
         const val USER_AGENT = "EvenSteven/1.0.0 (Android)"
         const val CONNECT_TIMEOUT_MS = 10_000
         const val READ_TIMEOUT_MS = 10_000

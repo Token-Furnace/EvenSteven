@@ -688,7 +688,7 @@
         <item quantity="other">Unlesbare Zeilen übersprungen: %1$d</item>
     </plurals>
     <string name="phoneblock_section_title">PhoneBlock</string>
-    <string name="phoneblock_guide">PhoneBlock ist ein optionales Community-Spam-Verzeichnis. Erstelle ein kostenloses PhoneBlock-Konto und kopiere dann deinen persönlichen API-Schlüssel aus den Kontoeinstellungen.</string>
+    <string name="phoneblock_guide">PhoneBlock ist ein optionales Community-Spam-Verzeichnis. Erstelle ein kostenloses PhoneBlock-Konto auf phoneblock.net und melde dich an. Öffne die Einstellungen, wähle Token erzeugen, wähle API als Token-Typ (eine Bemerkung ist optional), erzeuge das Token, kopiere dann deinen persönlichen API-Schlüssel - er beginnt mit pbt_ - und füge ihn hier ein.</string>
     <string name="phoneblock_attribution">Nutzt den PhoneBlock-Dienst von phoneblock.net. EvenSteven ist nicht mit PhoneBlock verbunden.</string>
     <string name="phoneblock_token_label">PhoneBlock-API-Schlüssel</string>
     <string name="phoneblock_paste">Schlüssel einfügen</string>

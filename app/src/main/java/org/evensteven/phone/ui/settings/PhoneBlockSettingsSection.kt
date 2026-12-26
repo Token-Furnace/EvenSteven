@@ -44,10 +44,10 @@ import org.evensteven.phone.R
  * supporting source URL). Opened via [LocalUriHandler.openUri]; [PHONEBLOCK_FALLBACK_URL]
  * is used when that open fails.
  */
-internal const val PHONEBLOCK_TOKEN_SETTINGS_URL = "https://phoneblock.net/phoneblock/"
+internal const val PHONEBLOCK_TOKEN_SETTINGS_URL = "https://phoneblock.net/phoneblock/settings#createToken"
 
-/** Safe public fallback when the token-settings page cannot be opened. */
-internal const val PHONEBLOCK_FALLBACK_URL = "https://phoneblock.net/"
+/** Safe public fallback (PhoneBlock login homepage) when the token-settings page cannot be opened. */
+internal const val PHONEBLOCK_FALLBACK_URL = "https://phoneblock.net/phoneblock/"
 
 /**
  * Result of a PhoneBlock token check. Names match the Worker A contract

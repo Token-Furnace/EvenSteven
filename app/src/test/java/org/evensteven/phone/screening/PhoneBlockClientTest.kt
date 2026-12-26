@@ -2,6 +2,7 @@ package org.evensteven.phone.screening
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -85,15 +86,15 @@ class PhoneBlockClientTest {
     }
 
     @Test
-    fun `authenticated success`() {
+    fun `plain ok 200 success`() {
         val (result, conn, _) = runClient(
             code = 200,
-            body = """{"authenticated":true,"userName":"alice"}""",
+            body = "ok",
         )
         assertTrue(result is PhoneBlockClient.Result.Ok)
         val ok = result as PhoneBlockClient.Result.Ok
         assertTrue(ok.authenticated)
-        assertEquals("alice", ok.userName)
+        assertNull(ok.userName)
 
         val c = conn!!
         assertEquals("GET", c.method)
@@ -103,13 +104,20 @@ class PhoneBlockClientTest {
         assertEquals(10_000, c.connectTimeout)
         assertEquals(10_000, c.readTimeout)
         assertFalse(c.instanceFollowRedirects)
-        assertTrue(c.url.toString().endsWith("/api/test-connect"))
+        assertTrue(c.url.toString().endsWith("/api/test"))
         assertTrue(c.disconnected)
     }
 
     @Test
+    fun `whitespace around ok is accepted`() {
+        val (result, _, _) = runClient(code = 200, body = "  ok\n")
+        assertTrue(result is PhoneBlockClient.Result.Ok)
+        assertNull((result as PhoneBlockClient.Result.Ok).userName)
+    }
+
+    @Test
     fun `401 is invalid`() {
-        val (result, conn, _) = runClient(code = 401, body = """{"error":"unauthorized"}""")
+        val (result, conn, _) = runClient(code = 401, body = "Please provide login credentials.")
         assertEquals(PhoneBlockClient.Result.Invalid, result)
         assertTrue(conn!!.disconnected)
     }
@@ -118,7 +126,7 @@ class PhoneBlockClientTest {
     fun `429 returns backoff note without exposing secrets`() {
         val (result, _, _) = runClient(
             code = 429,
-            body = """{"error":"rate limited"}""",
+            body = "slow down",
             headers = mapOf("Retry-After" to "30"),
         )
         assertTrue(result is PhoneBlockClient.Result.Error)
@@ -150,15 +158,15 @@ class PhoneBlockClientTest {
 
     @Test
     fun `response code io failure is reported safely`() {
-        val (result, _, _) = runClient(code = 200, body = "{}", throwOnResponseCode = true)
+        val (result, _, _) = runClient(code = 200, body = "ok", throwOnResponseCode = true)
         assertTrue(result is PhoneBlockClient.Result.Network)
         val msg = (result as PhoneBlockClient.Result.Network).message
         assertFalse(msg.contains(token))
     }
 
     @Test
-    fun `fail closed on malformed json`() {
-        val (result, _, _) = runClient(code = 200, body = "not json")
+    fun `fail closed on malformed body`() {
+        val (result, _, _) = runClient(code = 200, body = "not ok at all")
         assertTrue(result is PhoneBlockClient.Result.Error)
         val msg = (result as PhoneBlockClient.Result.Error).message
         assertEquals("PhoneBlock returned an unreadable response.", msg)
@@ -166,26 +174,26 @@ class PhoneBlockClientTest {
     }
 
     @Test
-    fun `fail closed on missing authenticated flag`() {
-        val (result, _, _) = runClient(code = 200, body = """{"userName":"alice"}""")
-        assertTrue(result is PhoneBlockClient.Result.Error)
-    }
-
-    @Test
-    fun `fail closed on authenticated false`() {
-        val (result, _, _) = runClient(code = 200, body = """{"authenticated":false,"userName":"alice"}""")
-        assertTrue(result is PhoneBlockClient.Result.Error)
-    }
-
-    @Test
-    fun `fail closed on missing user name`() {
-        val (result, _, _) = runClient(code = 200, body = """{"authenticated":true}""")
-        assertTrue(result is PhoneBlockClient.Result.Error)
-    }
-
-    @Test
-    fun `fail closed on blank body`() {
+    fun `fail closed on empty body`() {
         val (result, _, _) = runClient(code = 200, body = "")
+        assertTrue(result is PhoneBlockClient.Result.Error)
+        val msg = (result as PhoneBlockClient.Result.Error).message
+        assertEquals("PhoneBlock returned an unreadable response.", msg)
+        assertFalse(msg.contains(token))
+    }
+
+    @Test
+    fun `fail closed on non-ok body`() {
+        val (result, _, _) = runClient(code = 200, body = "OK")
+        assertTrue(result is PhoneBlockClient.Result.Error)
+        val msg = (result as PhoneBlockClient.Result.Error).message
+        assertEquals("PhoneBlock returned an unreadable response.", msg)
+        assertFalse(msg.contains(token))
+    }
+
+    @Test
+    fun `fail closed on old json success shape`() {
+        val (result, _, _) = runClient(code = 200, body = """{"authenticated":true,"userName":"alice"}""")
         assertTrue(result is PhoneBlockClient.Result.Error)
     }
 
@@ -203,12 +211,12 @@ class PhoneBlockClientTest {
     fun `base url is configurable`() {
         val (result, conn, _) = runClient(
             code = 200,
-            body = """{"authenticated":true,"login":"bob"}""",
+            body = "ok",
             baseUrl = "https://example.test/pb/api/",
         )
         assertTrue(result is PhoneBlockClient.Result.Ok)
-        assertEquals("bob", (result as PhoneBlockClient.Result.Ok).userName)
-        assertEquals("https://example.test/pb/api/test-connect", conn!!.url.toString())
+        assertNull((result as PhoneBlockClient.Result.Ok).userName)
+        assertEquals("https://example.test/pb/api/test", conn!!.url.toString())
     }
 
     @Test
@@ -221,10 +229,11 @@ class PhoneBlockClientTest {
             runClient(code = 429, body = "x", headers = mapOf("Retry-After" to "5")).first,
             runClient(throwOnOpen = true).first,
             runClient(code = 200, body = "broken").first,
+            runClient(code = 200, body = "ok").first,
         )
         cases.forEach { result ->
             val text = when (result) {
-                is PhoneBlockClient.Result.Ok -> result.userName
+                is PhoneBlockClient.Result.Ok -> result.userName.orEmpty()
                 is PhoneBlockClient.Result.Invalid -> "invalid"
                 is PhoneBlockClient.Result.Network -> result.message
                 is PhoneBlockClient.Result.Error -> result.message
