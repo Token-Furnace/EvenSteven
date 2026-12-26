@@ -44,7 +44,9 @@ fun groupContactsByPerson(
     val byContactId = linkedMapOf<Long, Bucket>()
     for (entry in entries) {
         if (entry.number.isBlank()) continue
-        val cid = entry.contactId
+        // #1382 explorer pin: only a positive contact id groups; 0/null ids are
+        // standalone rows (0L from the provider never merges persons).
+        val cid = entry.contactId?.takeIf { it > 0 }
         val bucket = if (cid == null) {
             Bucket(null, entry, mutableListOf()).also(ordered::add)
         } else {
