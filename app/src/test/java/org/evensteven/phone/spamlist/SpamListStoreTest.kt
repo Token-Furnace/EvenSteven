@@ -38,6 +38,16 @@ class SpamListStoreTest {
         assertEquals("https://example.org/", saved.offer.termsUrl)
     }
 
+    @Test fun reloadWhileReadyKeepsTheMatch() {
+        val store = open()
+        val id = store.add(offer)!!.id
+        store.refresh(id)
+        assertEquals(false, store.hit(number, null)?.block)
+        store.load()
+        assertEquals(false, store.hit(number, null)?.block)
+        assertNotNull(store.hit(number, null))
+    }
+
     @Test fun warnsByDefaultBlocksOnlyWhenAskedAndSurvivesARestart() {
         val store = open()
         val id = store.add(offer)!!.id
@@ -481,7 +491,7 @@ class SpamListStoreTest {
         val failures = mapOf<SpamListError, () -> SpamListResponse>(
             SpamListError.TOO_LARGE to { throw TooLargeException() },
             SpamListError.NOT_A_LIST to { ok("<html>sign in</html>") },
-            SpamListError.UNSUPPORTED_COUNTRY to { ok("+442079460958\n") },
+            SpamListError.UNSUPPORTED_COUNTRY to { ok("+64211234567\n") },
             SpamListError.INCOMPLETE to { ok("[\"$number\",") },
         )
         for ((error, response) in failures) {
