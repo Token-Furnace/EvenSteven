@@ -465,7 +465,7 @@ class SpamListStoreTest {
         val failures = mapOf<SpamListError, () -> SpamListResponse>(
             SpamListError.TOO_LARGE to { throw TooLargeException() },
             SpamListError.NOT_A_LIST to { ok("<html>sign in</html>") },
-            SpamListError.UNSUPPORTED_COUNTRY to { ok("+442079460958\n") },
+            SpamListError.UNSUPPORTED_COUNTRY to { ok("+64211234567\n") },
             SpamListError.INCOMPLETE to { ok("[\"$number\",") },
         )
         for ((error, response) in failures) {
