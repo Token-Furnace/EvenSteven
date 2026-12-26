@@ -304,7 +304,8 @@ class LinphoneEngine(
         BluetoothLinkWait(
             now = android.os.SystemClock::elapsedRealtime,
             startTimer = { task -> mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.BLUETOOTH_LINK_TIMEOUT_MS) },
-            stopTimer = mainHandler::removeCallbacks
+            stopTimer = mainHandler::removeCallbacks,
+            isConfirmed = ::bluetoothCommDeviceActive
         )
     }
     private var bluetoothLinkWaitDone = false
