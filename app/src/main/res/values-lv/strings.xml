@@ -312,6 +312,9 @@
     <string name="messages_empty_subtitle">Nosūtiet SIP MESSAGE uz jebkuru SIP URI vai PBX numuru</string>
     <string name="messages_no_sip_hint">Iespējojiet un reģistrējiet SIP kontu Iestatījumos</string>
     <string name="messages_new">Jauna SIP ziņa</string>
+    <string name="messages_all_caught_up">Viss izlasīts</string>
+    <string name="messages_state_new">Jauns</string>
+    <string name="messages_state_unread">Nelasīts</string>
     <string name="messages_from_account">Sūtīt no SIP konta</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>

@@ -316,6 +316,9 @@
     <string name="messages_empty_subtitle">שלח SIP MESSAGE לכל כתובת SIP URI או שלוחה במרכזייה</string>
     <string name="messages_no_sip_hint">הפעל ורשום חשבון SIP בהגדרות כדי לשלוח ולקבל הודעות</string>
     <string name="messages_new">הודעת SIP חדשה</string>
+    <string name="messages_all_caught_up">הכול נקרא</string>
+    <string name="messages_state_new">חדש</string>
+    <string name="messages_state_unread">לא נקרא</string>
     <string name="messages_from_account">שלח מחשבון SIP</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>
