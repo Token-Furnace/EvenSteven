@@ -159,11 +159,12 @@ class OfflineEndBye1330WiringTest {
         // SIP line only.
         assertTrue("RED #1330: defer applies to SIP call ids/accounts only",
             defer.contains("(info.lineId as? CallLineId.Sip)?.accountId ?: return false"))
-        // Real network state first (activeNetwork), then the freshness-aware transport proof.
-        assertTrue("RED #1330: gate must read real network state via ConnectivityManager.activeNetwork",
-            defer.contains("val networkUp = networkAvailable()"))
+        // Real network state first, then the freshness-aware transport proof.
+        assertTrue("RED #1369: gate must evaluate the all-network snapshot",
+            defer.contains("val networkChecks = networkSnapshot()") &&
+                defer.contains("val networkUp = networkAvailable(networkChecks)"))
         // The exact composition: real network state AND a fresh server-answered
-        // registration. activeNetwork alone, or a stale REGISTERED snapshot alone,
+        // registration. network state alone, or a stale REGISTERED snapshot alone,
         // must not be enough to call the transport alive (#1330 spec item 3).
         assertTrue("RED #1330: transportAlive must be networkUp AND transportCountsAlive",
             defer.contains("val transportAlive = networkUp &&") &&
@@ -173,18 +174,16 @@ class OfflineEndBye1330WiringTest {
 
         val networkCheck = mustSection(
             coord,
-            "private fun networkAvailable()",
+            "private fun networkSnapshot()",
             "private fun writeOfflineEndRow(",
-            "RED #1330: networkAvailable() must use ConnectivityManager.activeNetwork"
+            "RED #1330: networkSnapshot() must inspect available networks"
         )
-        assertTrue("RED #1330: networkAvailable() must resolve an active network and its capabilities",
-            networkCheck.contains("cm.activeNetwork ?: return false") &&
-                networkCheck.contains("cm.getNetworkCapabilities(network) ?: return false"))
-        assertTrue("RED #1330: active network must have NET_CAPABILITY_INTERNET",
-            networkCheck.contains("NetworkCapabilities.NET_CAPABILITY_INTERNET"))
-        assertTrue("RED #1330: VPN transport counts only with NET_CAPABILITY_VALIDATED",
-            networkCheck.contains("NetworkCapabilities.TRANSPORT_VPN") &&
-                networkCheck.contains("NetworkCapabilities.NET_CAPABILITY_VALIDATED"))
+        assertTrue("RED #1330: network snapshot must inspect all networks and their capabilities",
+            networkCheck.contains("cm.allNetworks.mapNotNull") &&
+                networkCheck.contains("cm.getNetworkCapabilities(network) ?: return@mapNotNull null"))
+        assertTrue("RED #1369: online requires a non-VPN network with NET_CAPABILITY_INTERNET",
+            coord.contains("private fun networkAvailable(): Boolean = hasNonVpnInternetNetwork(networkSnapshot())") &&
+                coord.contains("hasNonVpnInternetNetwork(networks)"))
         assertTrue("RED #1330: networkAvailable() must read CONNECTIVITY_SERVICE",
             coord.contains("Context.CONNECTIVITY_SERVICE"))
     }
