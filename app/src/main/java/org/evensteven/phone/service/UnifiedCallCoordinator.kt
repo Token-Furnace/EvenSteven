@@ -5354,7 +5354,8 @@ class UnifiedCallCoordinator(
         // there was no IncomingReceived; do not widen the refusal set.
         if (callId.isBlank()) return
         if (callId in recordedBusyDeclinedCallIds) return
-        onSipLog("Incoming SIP early-refused (busy, before notify) callId=$callId")
+        // no raw call identifier in logs
+        onSipLog("Incoming SIP early-refused (busy, before notify)")
         val account = if (accountSnapshot == null) sipAccountRepository.getAccount(accountId) else null
         val usable = accountSnapshot?.enabledAtPin
             ?: SipCallGuards.canAcceptIncoming(accountId, account?.enabled ?: false)

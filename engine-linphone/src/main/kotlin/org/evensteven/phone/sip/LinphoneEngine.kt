@@ -403,7 +403,17 @@ class LinphoneEngine(
     // #1371: SIP Call-IDs of incoming INVITEs the stack refused before the
     // app saw them as a live call (EarlyAborted/busy), already reported to the
     // coordinator. Dedupe per engine instance; retransmissions share Call-ID.
-    private val reportedEarlyRefusedCallIds = HashSet<String>()
+    // Bounded FIFO to avoid unbounded growth over long-lived engine sessions.
+    private val reportedEarlyRefusedCallIds = object : LinkedHashSet<String>() {
+        override fun add(element: String): Boolean {
+            val added = super.add(element)
+            while (size > EARLY_REFUSED_CALL_ID_CAP) {
+                val eldest = iterator().next()
+                remove(eldest)
+            }
+            return added
+        }
+    }
 
     private val coreListener = object : CoreListenerStub() {
         override fun onAccountRegistrationStateChanged(
@@ -1727,7 +1737,6 @@ class LinphoneEngine(
         val error = runCatching { callLog.errorInfo }.getOrNull()
         val reason = runCatching { error?.reason }.getOrNull()
         val protocolCode = runCatching { error?.protocolCode }.getOrNull() ?: 0
-        val detailText = runCatching { error?.phrase }.getOrNull().orEmpty()
         // Refusal class filter. Busy class (486 Busy: duplicated caller, too
         // many calls) is always a before-notify refusal while a call is live;
         // liblinphone requires it, so report unconditionally. Widened class:
@@ -1775,9 +1784,10 @@ class LinphoneEngine(
             incomingAccountSnapshot(meta, meta.mediaEncryption)
         }
         val causeText = reason?.name.orEmpty()
+        // No raw call identifier / remote phrase in logs (private diagnostics guard).
         log(
             "SIP early-refused incoming (no IncomingReceived): " +
-                "cause=$causeText code=$protocolCode wording=$detailText id=$callId"
+                "cause=$causeText code=$protocolCode"
         )
         val report = Runnable {
             if (closedFlag) return@Runnable
@@ -5063,6 +5073,8 @@ class LinphoneEngine(
     companion object {
         private const val TAG = "EvenStevenSip"
         private const val ENCRYPTION_SETTLE_GRACE_MS = 3_000L
+        // #1371: bounded dedupe for pre-notify refused Call-IDs.
+        private const val EARLY_REFUSED_CALL_ID_CAP = 64
         /** A week: the SDK has no documented "off" value for its no-RTP limits. */
         private const val NO_SILENCE_HANGUP_SEC = 604_800
         // #831 D5: settle time before the debug capture probe reads the mic, so
