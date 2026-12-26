@@ -93,7 +93,10 @@ fun RecentsCallCardSheet(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
     // #834: opens the stored transcript of this call; null when the call has none.
-    onViewTranscript: (() -> Unit)? = null
+    onViewTranscript: (() -> Unit)? = null,
+    // #1383: every call of the collapsed group this card was opened from; empty
+    // (or one) keeps the card exactly as before.
+    groupedCalls: List<UnifiedCallRecord> = emptyList()
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -203,6 +206,51 @@ fun RecentsCallCardSheet(
                         label = stringResource(R.string.recents_call_card_duration),
                         value = stringResource(R.string.duration_seconds_short, record.durationSec)
                     )
+                }
+            }
+
+            // #1383: the collapsed group this card was opened from lists every
+            // call under the head's own details; one row per call.
+            if (groupedCalls.size > 1) {
+                val bullet = stringResource(R.string.display_separator_bullet)
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.recents_grouped_calls_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                groupedCalls.forEach { call ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = dateTimeFormat.format(Date(call.timestampMs)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val resultWord = context.screenedRowText(call)
+                            ?: callOutcomeLabelRes(call.outcome.labelKey)?.let { stringResource(it) }
+                        val fields = buildList {
+                            add(stringResource(callDirectionLabelRes(call.direction.labelKey)))
+                            resultWord?.takeIf { it.isNotBlank() }?.let { add(it) }
+                            if (call.durationSec > 0) {
+                                add(stringResource(R.string.duration_seconds_short, call.durationSec))
+                            }
+                            call.remoteNumber
+                                .takeIf { it != record.remoteNumber && it.isNotBlank() }
+                                ?.let { add(it) }
+                        }
+                        Text(
+                            text = fields.joinToString(bullet),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
             }
 

@@ -340,4 +340,39 @@ class RecentRowPresentationTest {
             )
         )
     }
+
+    // --------------------------------------------- #1383 number beneath name
+
+    @Test
+    fun recentNumberBeneathNameShowsNumberWhenNamedContact() {
+        // Named CONTACT with a real number: show the number beneath the name.
+        assertEquals(
+            "+15550100",
+            recentNumberBeneathName(record("Alice", number = "+15550100", source = CallerNameSource.CONTACT))
+        )
+        // Independent of nameSource: cached/unknown named rows also show the number.
+        assertEquals(
+            "+15550100",
+            recentNumberBeneathName(record("Alice", number = "+15550100", source = CallerNameSource.SYSTEM_CACHED))
+        )
+        assertEquals(
+            "+15550100",
+            recentNumberBeneathName(record("Desk", number = "+15550100", source = CallerNameSource.UNKNOWN))
+        )
+    }
+
+    @Test
+    fun recentNumberBeneathNameNullWhenNameEqualsNumber() {
+        assertNull(recentNumberBeneathName(record("+15550100", number = "+15550100", source = CallerNameSource.NUMBER)))
+        assertNull(recentNumberBeneathName(record("+15550100", number = "+15550100", source = CallerNameSource.UNKNOWN)))
+    }
+
+    @Test
+    fun recentNumberBeneathNameNullForBlankNameOrBlankNumber() {
+        assertNull(recentNumberBeneathName(record("", number = "+15550100", source = CallerNameSource.UNKNOWN)))
+        assertNull(recentNumberBeneathName(record("   ", number = "+15550100", source = CallerNameSource.UNKNOWN)))
+        assertNull(recentNumberBeneathName(record("Alice", number = "", source = CallerNameSource.CONTACT)))
+        assertNull(recentNumberBeneathName(record("Alice", number = "   ", source = CallerNameSource.CONTACT)))
+        assertNull(recentNumberBeneathName(record("", number = "", source = CallerNameSource.UNKNOWN)))
+    }
 }

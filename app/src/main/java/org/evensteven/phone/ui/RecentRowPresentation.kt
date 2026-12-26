@@ -60,6 +60,23 @@ fun recentPersonalLabel(record: UnifiedCallRecord): String? {
 }
 
 /**
+ * Number to show beneath a saved name in Recents (#1383). Returns the
+ * remote number when the row shows a real name different from the number
+ * and the number is non-blank. Independent of [UnifiedCallRecord.nameSource]
+ * so a contact-sourced name still exposes its number. Null otherwise.
+ */
+fun recentNumberBeneathName(record: UnifiedCallRecord): String? =
+    if (
+        record.remoteName.isNotBlank() &&
+        record.remoteNumber.isNotBlank() &&
+        record.remoteName != record.remoteNumber
+    ) {
+        record.remoteNumber
+    } else {
+        null
+    }
+
+/**
  * Number to append to the subtitle when a name is shown without its number
  * (option 2 complement). Returns null when a source label is shown -- the
  * source label wins subtitle space -- or when the name is blank, the number

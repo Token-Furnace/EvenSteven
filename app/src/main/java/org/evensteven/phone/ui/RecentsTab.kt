@@ -81,16 +81,23 @@ internal fun RecentsTab(
     selectedKeys: Set<String>,
     multiLine: Boolean,
     onFilterChange: (RecentsFilter) -> Unit,
-    onToggleSelect: (String) -> Unit,
+    onToggleSelect: (List<String>) -> Unit,
     onSelectAll: () -> Unit,
     onClearSelection: () -> Unit,
     onDeleteSelected: () -> Unit,
-    onOpenCard: (UnifiedCallRecord) -> Unit,
+    onOpenCard: (List<UnifiedCallRecord>) -> Unit,
     onClearSip: () -> Unit,
     truncated: Boolean,
-    truncatedCap: Int
+    truncatedCap: Int,
+    groupedCallsEnabled: Boolean = true
 ) {
     val inSelectionMode = selectedKeys.isNotEmpty()
+
+    // #1383: repeated calls collapse into one row while the setting is on; the
+    // groups are newest-first exactly like the logs they come from.
+    val groups = remember(logs, groupedCallsEnabled) {
+        groupConsecutiveRecents(logs, groupedCallsEnabled)
+    }
 
     // Hoisted current time for row age computation (#837): ticks once per
     // minute while the tab is shown so relative timestamps update.
@@ -103,7 +110,7 @@ internal fun RecentsTab(
     }
 
     // A new call stays visible for a user at the top (#837)
-    KeepNewestRowVisible(logs.firstOrNull()?.uniqueKey, listState, previousNewestKey)
+    KeepNewestRowVisible(groups.firstOrNull()?.uniqueKey, listState, previousNewestKey)
 
     Column(Modifier.fillMaxSize()) {
         if (inSelectionMode) {
@@ -168,6 +175,11 @@ internal fun RecentsTab(
                             selected = filter == RecentsFilter.ALL,
                             onClick = { onFilterChange(RecentsFilter.ALL) },
                             label = { Text(stringResource(R.string.filter_all), maxLines = 1) }
+                        )
+                        FilterChip(
+                            selected = filter == RecentsFilter.MISSED,
+                            onClick = { onFilterChange(RecentsFilter.MISSED) },
+                            label = { Text(stringResource(R.string.recents_result_missed), maxLines = 1) }
                         )
                         FilterChip(
                             selected = filter == RecentsFilter.SIM,
@@ -238,18 +250,19 @@ internal fun RecentsTab(
                 contentPadding = PaddingValues(bottom = 88.dp)
             ) {
                 items(
-                    items = logs,
+                    items = groups,
                     key = { it.uniqueKey },
                     contentType = { "recent" }
-                ) { rec ->
+                ) { group ->
                     RecentRowItem(
-                        rec = rec,
-                        isSelected = rec.uniqueKey in selectedKeys,
+                        rec = group.head,
+                        isSelected = group.allKeys.any { it in selectedKeys },
                         inSelectionMode = inSelectionMode,
                         multiLine = multiLine,
+                        count = group.count,
                         nowMs = nowMs.value,
-                        onToggleSelect = { onToggleSelect(rec.uniqueKey) },
-                        onOpenCard = { onOpenCard(rec) }
+                        onToggleSelect = { onToggleSelect(group.allKeys) },
+                        onOpenCard = { onOpenCard(group.calls) }
                     )
                 }
                 // #1296: the list stopped at a history cap, so say that older
@@ -298,6 +311,7 @@ private fun RecentRowItem(
     isSelected: Boolean,
     inSelectionMode: Boolean,
     multiLine: Boolean,
+    count: Int = 1,
     compact: Boolean = false,
     nowMs: Long,
     onToggleSelect: () -> Unit,
@@ -340,6 +354,9 @@ private fun RecentRowItem(
         )
     }
     val rowTitle = rec.remoteName.ifBlank { rec.remoteNumber }
+    val countSuffix = recentTimeCountSuffix(count)
+    val rowTitleText = rowTitle + countSuffix
+    val numberBeneath = recentNumberBeneathName(rec)
     val bucket = recentsTimeBucket(rec.timestampMs, nowMs)
     val timeWord = when (bucket) {
         RecentsTimeBucket.JUST_NOW -> stringResource(R.string.recents_time_just_now)
@@ -353,8 +370,10 @@ private fun RecentRowItem(
     val resultWordRes = callOutcomeLabelRes(rec.outcome.labelKey)
     val blockReason = LocalContext.current.screenedRowText(rec)
     val resultWord = blockReason ?: resultWordRes?.let { stringResource(it) }
-    val talkBackDescription = remember(rowTitle, directionWord, resultWord, timeWord) {
-        recentRowContentDescription(rowTitle, directionWord, resultWord, timeWord)
+    val talkBackTitle = rowTitle + (numberBeneath?.let { ", $it" } ?: "")
+    val talkBackTime = timeWord + countSuffix
+    val talkBackDescription = remember(rowTitle, numberBeneath, directionWord, resultWord, timeWord, count) {
+        recentRowContentDescription(talkBackTitle, directionWord, resultWord, talkBackTime)
     }
     val lineIndicator = multiLine && rec.lineLabel.isNotBlank()
 
@@ -387,7 +406,7 @@ private fun RecentRowItem(
             Column(Modifier.weight(1f)) {
                 val isNumericTitle = rec.remoteName.isBlank() || rec.remoteName == rec.remoteNumber
                 Text(
-                    text = rowTitle,
+                    text = rowTitleText,
                     style = MaterialTheme.typography.titleMedium.copy(
                         textDirection = if (isNumericTitle) TextDirection.Ltr else TextDirection.Content
                     ),
@@ -401,6 +420,17 @@ private fun RecentRowItem(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(2.dp))
+                // #1383: the number sits under a saved name, above the time row.
+                if (numberBeneath != null) {
+                    Text(
+                        text = numberBeneath,
+                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {

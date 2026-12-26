@@ -171,6 +171,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.ContactMatch
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.FavoriteContact
+import org.evensteven.phone.model.GroupRepeatCalls
 import org.evensteven.phone.model.LineTransportKind
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.UnifiedCallRecord
@@ -534,6 +535,9 @@ private fun EvenStevenMainScreen(
             nearWriteUps.filterValues { it == NearWriteUp.PENDING || it == NearWriteUp.FAILED }.keys
     }
     var selectedCallForCard by remember { mutableStateOf<UnifiedCallRecord?>(null) }
+    // #1383: every call of the collapsed group the open card belongs to; a
+    // single call keeps the list at one entry and the card unchanged.
+    var selectedGroupCalls by remember { mutableStateOf<List<UnifiedCallRecord>>(emptyList()) }
     // Saveable like showDialpad/dialpadNumber below: a locale/config change
     // (activity recreation) must not silently drop the typed query (#9).
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -1008,6 +1012,7 @@ private fun EvenStevenMainScreen(
     }
     BackHandler(enabled = selectedCallForCard != null) {
         selectedCallForCard = null
+        selectedGroupCalls = emptyList()
     }
     LaunchedEffect(selectedTab) {
         applyNav(snapshotNav().selectTab(MainTab.fromIndex(selectedTab)))
@@ -1087,6 +1092,7 @@ private fun EvenStevenMainScreen(
         else callLogs.filterIndexed { i, rec ->
             val matchesFilter = when (recentsFilter) {
                 RecentsFilter.ALL -> true
+                RecentsFilter.MISSED -> recentCallIsMissed(rec)
                 RecentsFilter.SIM -> rec.transportType == CallTransportType.CELLULAR
                 RecentsFilter.SIP -> rec.transportType == CallTransportType.SIP
             }
@@ -1583,11 +1589,18 @@ private fun EvenStevenMainScreen(
                     filter = recentsFilter,
                     selectedKeys = selectedRecentKeys,
                     multiLine = availableLines.sims.size + availableLines.enabledSips.size > 1,
+                    groupedCallsEnabled = settings.contactsRecentsDisplay.groupRepeatCalls == GroupRepeatCalls.ON,
                     onFilterChange = {
                         applyNav(snapshotNav().changeRecentsFilter(it))
                     },
-                    onToggleSelect = { key ->
-                        applyNav(snapshotNav().toggleRecentSelection(key))
+                    onToggleSelect = { keys ->
+                        val keySet = keys.toSet()
+                        val next = if (keySet.all { it in selectedRecentKeys }) {
+                            selectedRecentKeys - keySet
+                        } else {
+                            selectedRecentKeys + keySet
+                        }
+                        applyNav(snapshotNav().copy(selectedRecentKeys = next))
                     },
                     onSelectAll = {
                         applyNav(
@@ -1602,7 +1615,10 @@ private fun EvenStevenMainScreen(
                         app.callLogRepository.deleteCallRecords(toDelete)
                         applyNav(snapshotNav().clearRecentSelection())
                     },
-                    onOpenCard = { rec -> selectedCallForCard = rec },
+                    onOpenCard = { calls ->
+                        selectedCallForCard = calls.firstOrNull()
+                        selectedGroupCalls = calls
+                    },
                     onClearSip = { app.callLogRepository.clearSipCallLogs() },
                     truncated = callLogsTruncated,
                     truncatedCap = app.callLogRepository.recentsHistoryCap
@@ -1781,6 +1797,7 @@ private fun EvenStevenMainScreen(
                 app.embeddedTailscaleManager.disableAndLogout()
             },
             settings = settings,
+            onSetGroupRepeatCalls = { app.settingsRepository.setContactsRecentsDisplay(settings.contactsRecentsDisplay.copy(groupRepeatCalls = it)) },
             isDefaultDialer = isDefaultDialer,
             onRequestDefaultDialer = requestDefaultDialer,
             screeningRoleAction = screeningRoleAction,
@@ -2009,6 +2026,7 @@ private fun EvenStevenMainScreen(
             contacts = deviceContacts,
             onCallBack = {
                 selectedCallForCard = null
+                selectedGroupCalls = emptyList()
                 handleListTap(
                     TapSource.Recent(
                         number = rec.remoteNumber,
@@ -2046,16 +2064,26 @@ private fun EvenStevenMainScreen(
                     }
             },
             onDelete = {
-                app.callLogRepository.deleteCallRecord(rec)
+                if (selectedGroupCalls.size > 1) {
+                    app.callLogRepository.deleteCallRecords(selectedGroupCalls)
+                } else {
+                    app.callLogRepository.deleteCallRecord(rec)
+                }
                 selectedCallForCard = null
+                selectedGroupCalls = emptyList()
             },
             onViewTranscript = if (rec.localDbId?.let { it in transcriptCallIds } == true) {
                 {
                     selectedCallForCard = null
+                    selectedGroupCalls = emptyList()
                     transcriptRecord = rec
                 }
             } else null,
-            onDismiss = { selectedCallForCard = null }
+            onDismiss = {
+                selectedCallForCard = null
+                selectedGroupCalls = emptyList()
+            },
+            groupedCalls = selectedGroupCalls
         )
     }
 
