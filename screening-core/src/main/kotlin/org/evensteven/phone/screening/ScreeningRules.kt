@@ -88,6 +88,10 @@ data class IncomingSms(
     val presentation: CallerPresentation = CallerPresentation.ALLOWED,
     val identity: CallerIdentity = CallerIdentity.Unsaved,
     val body: String = "",
+    /** True while [EmergencyCallbackWindow] is open, mirroring [IncomingCall.afterEmergencyCall]. */
+    val afterEmergencyCall: Boolean = false,
+    /** The user dialled this sender within [RecentlyDialled.WINDOW_MS], mirroring [IncomingCall.recentlyDialled]. */
+    val recentlyDialled: Boolean = false,
 )
 
 /** SMS screening configuration (Issue #448). */
@@ -134,6 +138,8 @@ sealed interface ScreeningDecision {
     data class SilentReject(val reason: RejectReason) : ScreeningDecision
     data class Reject(val reason: RejectReason) : ScreeningDecision
     data object Abandon : ScreeningDecision
+    /** Texts Warn list action applied: deliver normally AND warn (notice app-side, exactly once). */
+    data class AllowWarn(val listName: String? = null) : ScreeningDecision
 }
 
 /** Which of the user's rules a call matches, before their actions are applied. */
@@ -316,14 +322,46 @@ object ScreeningRules {
      * 10. short codes and sender names → allow: login codes come from them
      *     and nobody saves them as contacts
      * 11. unsaved/rejectUnknown → silent reject, then foreign prefix → reject
-     * 12. otherwise → allow
+     * 12. a sender the user dialled within [RecentlyDialled.WINDOW_MS] rings
+     *     despite the rules below explicit deny (deny above already won), and
+     *     while [EmergencyCallbackWindow] is open every text rings first
+     * 13. otherwise → allow
+     * 14. texts spam-list action (ES-SMS23), only when every rule above passed
+     *     with AllowRing and [textsListAction] != null: MOVE_TO_BLOCKED →
+     *     Reject(RejectReason.SPAM_LIST); Warn → AllowWarn keeping delivery
+     *     (the ONE warning notice is app-side, after every gate). Existing
+     *     Reject/SilentReject decisions are never weakened, and every
+     *     protection above wins over it; immunities ignore the action entirely
+     *     (as if null): nonphone sender (no digits or exactly-5-digit
+     *     shortcode) and OTP-like body ([isOtpLikeBody])
      *
      * NANP matching reuses [canonicalNumber] (issue #36/#455): the
      * `.removePrefix("+")` calls below are no-ops with that impl and
      * keep the comparison in bare-digit space either way.
      */
-    fun decideSms(sms: IncomingSms, config: SmsScreeningConfig): ScreeningDecision {
-        if (!config.enabled) return ScreeningDecision.AllowRing
+    fun decideSms(
+        sms: IncomingSms,
+        config: SmsScreeningConfig,
+        textsListAction: TextsListAction? = null,
+    ): ScreeningDecision {
+        // F2 texts emergency-callback protection: while the window after an
+        // emergency call is open every text rings, mirroring call match()'s
+        // afterEmergencyCall exemption ahead of every rule (deny included).
+        if (sms.afterEmergencyCall) return ScreeningDecision.AllowRing
+
+        // Texts-list choice is independent of the #448 SMS-screening toggle:
+        // default OFF lists still do nothing, WARN/BLOCK still apply when the
+        // user set them. Other SMS rules stay behind config.enabled.
+        if (!config.enabled) {
+            if (sms.recentlyDialled) return ScreeningDecision.AllowRing
+            when (sms.identity) {
+                is CallerIdentity.Saved,
+                CallerIdentity.ContactsUnavailable,
+                CallerIdentity.LookupError -> return ScreeningDecision.AllowRing
+                CallerIdentity.Unsaved -> Unit
+            }
+            return textsListDecision(sms, textsListAction) ?: ScreeningDecision.AllowRing
+        }
 
         // Emergency senders bypass EVERY blocking rule, withheld included: an
         // emergency text must get through even when rejectWithheld is opted in,
@@ -363,6 +401,11 @@ object ScreeningRules {
             d.removePrefix("+") == digits
         }
         if (denyMatch) return ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY)
+
+        // F2 recently-dialled exemption (mirrors call decide): a sender the user
+        // dialled within RecentlyDialled.WINDOW_MS rings despite the rules
+        // below; explicit deny above already won.
+        if (sms.recentlyDialled) return ScreeningDecision.AllowRing
 
         // Explicit allow outranks keyword (review HOLD #498): a sender the
         // user explicitly allowed is never keyword-rejected.
@@ -419,7 +462,26 @@ object ScreeningRules {
             return ScreeningDecision.Reject(RejectReason.FOREIGN)
         }
 
-        return ScreeningDecision.AllowRing
+        // Texts spam-list action (ES-SMS23): every existing rule above passed
+        // with AllowRing. Ignored entirely (as if null) under the ES-SMS23
+        // immunities: nonphone sender (no digits or exactly-5-digit shortcode),
+        // OTP-like body; emergency sender digits already bypassed above and the
+        // emergency-callback window rings first.
+        return textsListDecision(sms, textsListAction) ?: ScreeningDecision.AllowRing
+    }
+
+    private fun textsListDecision(
+        sms: IncomingSms,
+        textsListAction: TextsListAction?,
+    ): ScreeningDecision? {
+        if (textsListAction == null || textsListActionIgnored(sms)) return null
+        if (textsListAction == TextsListAction.MoveToBlocked) {
+            return ScreeningDecision.Reject(RejectReason.SPAM_LIST)
+        }
+        // Warn: delivered normally AND the ONE warning notice app-side;
+        // AllowWarn marks the actual positive warning decision so the
+        // notice fires only after every gate (protections stay AllowRing).
+        return ScreeningDecision.AllowWarn()
     }
 
     /** A short code (3 to 8 digits, never with `+`) or a name such as `Auth0`: not a phone number. */
@@ -448,6 +510,48 @@ object ScreeningRules {
         }
         return false
     }
+
+    /**
+     * ES-SMS23 immunity gate: true when the texts spam-list action must be
+     * ignored entirely (as if null) for this SMS — nonphone sender or
+     * OTP-like body. Emergency sender digits already bypassed earlier, and
+     * the emergency-callback window rings before every rule.
+     */
+    private fun textsListActionIgnored(sms: IncomingSms): Boolean =
+        senderNotPhone(sms.sender) || isOtpLikeBody(sms.body)
+
+    /**
+     * Nonphone sender, digits-only test (ES-SMS23 immunity): sender has no
+     * digits, or sender is exactly 5 digits (shortcode). Canonical
+     * international-digits semantics are deliberately NOT reused here.
+     */
+    private fun senderNotPhone(sender: String?): Boolean {
+        val digits = sender?.filter { it in '0'..'9' }.orEmpty()
+        return digits.isEmpty() || digits.length == 5
+    }
+
+    /**
+     * OTP-like message-body detector (pure, ES-SMS23 immunity): the list
+     * action is ignored when the body matches either pattern: a code word,
+     * then up to three connector words, then up to 24 punctuation separators,
+     * then a 4-8 digit run; or a 4-8 digit run, up to three connector words,
+     * up to 8 punctuation separators, then a code word. The body is read only
+     * here and never exposed by any result.
+     */
+    private fun isOtpLikeBody(body: String): Boolean =
+        OTP_WORD_THEN_DIGITS.containsMatchIn(body) || DIGITS_THEN_OTP_WORD.containsMatchIn(body)
+
+    private const val OTP_WORDS = "(?:code|otp|pin|passcode|verification|verify|codigo|código|clave|verificacion|verificación|nip|bestaetigung|bestätigung|verifizierung|codice|verifica|senha|verificatie|kod|kód|koodi|kod|код|認証|コード|验证码|驗證碼|인증|رمز|bestätigungscode|bestaetigungscode)"
+    private const val OTP_CONNECTORS = "(?:is|was|for|your|the|a|to|here|es|de|la|el|le|est|ist|il|è|e|code|otp|pin|passcode|verification|verify|codigo|código|clave|verificacion|verificación|nip|bestaetigung|bestätigung|verifizierung|codice|verifica|senha|verificatie|kod|kód|koodi|код|認証|コード|验证码|驗證碼|인증|رمز|bestätigungscode|bestaetigungscode)"
+    // Ordinary words require Unicode letter/digit boundaries. CJK and Arabic
+    // tokens are also allowed within naturally unspaced script text.
+    private const val OTP_WORD = "(?:(?<![\\p{L}\\p{N}_])$OTP_WORDS(?![\\p{L}\\p{N}_])|認証コード|認証|コード|验证码|驗證碼|인증|رمز)"
+    private const val OTP_CONNECTOR = "(?:(?<![\\p{L}\\p{N}_])$OTP_CONNECTORS(?![\\p{L}\\p{N}_])|認証コード|認証|コード|验证码|驗證碼|인증|رمز)"
+    private const val OTP_DIGITS = "(?<!\\d)\\d{4,8}(?!\\d)"
+    private val OTP_WORD_THEN_DIGITS =
+        Regex("(?iu)$OTP_WORD(?:[\\s:.\\-]+$OTP_CONNECTOR){0,3}[\\s:.\\-]{0,24}$OTP_DIGITS")
+    private val DIGITS_THEN_OTP_WORD =
+        Regex("(?iu)$OTP_DIGITS(?:[\\s:.\\-]+$OTP_CONNECTOR){0,3}[\\s:.\\-]{0,8}$OTP_WORD")
 }
 
 /**
