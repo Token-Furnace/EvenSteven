@@ -1,11 +1,13 @@
 package tsbridge
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -174,4 +176,92 @@ func TestAdoptedAnswerRevivesOrphanedDialogDelivery(t *testing.T) {
 		t.Fatalf("FAIL adopted-answer: session closed under open INVITE dialog (closed=%v remoteNil=%v)", closed, remoteNil)
 	}
 	_ = io.Discard
+}
+
+// reviveBatchConn captures successful writes in order and fails once its
+// success budget is spent (revive-mid-batch-write-failure case).
+type reviveBatchConn struct {
+	net.Conn
+	remaining int32
+	got       [][]byte
+}
+
+func (c *reviveBatchConn) Write(b []byte) (int, error) {
+	if atomic.AddInt32(&c.remaining, -1) < 0 {
+		return 0, fmt.Errorf("injected write failure")
+	}
+	c.got = append(c.got, append([]byte{}, b...))
+	return len(b), nil
+}
+
+// #1282 revive-mid-batch-write-failure case (glyph review): the adopted-answer
+// revive flush must not drop the remaining batch on a mid-batch write error —
+// suffix re-held at the queue front, retried, failure logged
+// reason=revive-flush-failed + held-frames-lost count, nothing silently dropped
+// (the normal flush path re-holds its suffix; the revive helper returned plain).
+func TestAdoptedAnswerRevivesOrphanedDialogDeliveryReviveMidBatchWriteFailure(t *testing.T) {
+	sc, _ := installTestCallbacks(t)
+	s := &sipRelayInstance{}
+	ca, cb := net.Pipe()
+	_ = cb
+	sess := newInboundFramedSession(ca, nil)
+	sess.owner = s
+	sess.mu.Lock()
+	sess.orphaned = true
+	sess.mu.Unlock()
+	t.Cleanup(func() { _ = ca.Close() })
+
+	frames := [][]byte{[]byte(holdInvite), []byte(holdReinvite), []byte(holdBye)}
+	for _, raw := range frames {
+		if !s.orphanDeliverOrHold(sess, raw, raw) {
+			t.Fatalf("FAIL revive-midbatch: hold refused for %s", string(raw[:40]))
+		}
+	}
+	sess.mu.Lock()
+	held := len(sess.orphanHold)
+	sess.mu.Unlock()
+	if held != 3 {
+		t.Fatalf("FAIL revive-midbatch: window held %d frames, want 3", held)
+	}
+
+	// Adopted-answer revive whose answering conn fails mid-batch: frame A
+	// delivers, frame B fails; the suffix [B C] must be re-held at the queue
+	// front, logged revive-flush-failed with the held-frames-lost count,
+	// retried, and never silently dropped.
+	failing := &reviveBatchConn{Conn: ca, remaining: 1}
+	s.reviveOrphanedSession(sess, failing)
+	all := sc.allLogs()
+	if !strings.Contains(all, "reason=revive-flush-failed") {
+		t.Fatalf("FAIL revive-midbatch: mid-batch revive flush failure not logged: %s", all)
+	}
+	if !strings.Contains(all, "held-frames-lost=2") {
+		t.Fatalf("FAIL revive-midbatch: held-frames-lost count missing from failure log: %s", all)
+	}
+	sess.mu.Lock()
+	reheld := len(sess.orphanHold)
+	queue := append([][]byte{}, sess.orphanHold...)
+	sess.mu.Unlock()
+	if reheld != 2 {
+		t.Fatalf("FAIL revive-midbatch: suffix not re-held (queue=%d), want 2 — silent held-frame loss", reheld)
+	}
+	if !bytes.Equal(queue[0], []byte(holdReinvite)) || !bytes.Equal(queue[1], []byte(holdBye)) {
+		t.Fatalf("FAIL revive-midbatch: re-held suffix out of received order")
+	}
+	if n := len(failing.got); n != 1 || !bytes.Equal(failing.got[0], []byte(holdInvite)) {
+		t.Fatalf("FAIL revive-midbatch: delivered prefix wrong (n=%d writes to answering conn)", n)
+	}
+
+	// Retry: the re-held queue front delivers to the answering conn exactly
+	// once in order once the conn recovers (engine re-dial / next flush).
+	good := &reviveBatchConn{Conn: ca, remaining: 999}
+	s.reviveOrphanedSession(sess, good)
+	sess.mu.Lock()
+	left := len(sess.orphanHold)
+	sess.mu.Unlock()
+	if left != 0 {
+		t.Fatalf("FAIL revive-midbatch: retry left %d frames held", left)
+	}
+	if len(good.got) != 2 || !bytes.Equal(good.got[0], []byte(holdReinvite)) || !bytes.Equal(good.got[1], []byte(holdBye)) {
+		t.Fatalf("FAIL revive-midbatch: retry delivered suffix wrong (n=%d writes, order broken or duplicated)", len(good.got))
+	}
 }

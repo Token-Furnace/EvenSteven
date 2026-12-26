@@ -1549,7 +1549,9 @@ func (s *sipRelayInstance) removeOrphan(sess *inboundFramedSession) {
 // on the connection that answers, and starving it leaves the INVITE server
 // transaction without its dialog frames (Error [in], 503-class transport
 // failure in the S20 ringing-loss rounds). Leftover held frames flush to the
-// answering conn in order before delivery switches.
+// answering conn in order before delivery switches; a mid-batch write failure
+// re-holds the suffix at the queue front (logged revive-flush-failed with the
+// held-frames-lost count) and retries it once — nothing silently dropped.
 func (s *sipRelayInstance) reviveOrphanedSession(sess *inboundFramedSession, answering net.Conn) {
 	s.removeOrphan(sess)
 	sess.mu.Lock()
@@ -1558,7 +1560,12 @@ func (s *sipRelayInstance) reviveOrphanedSession(sess *inboundFramedSession, ans
 	sess.orphanHoldBytes = 0
 	sess.mu.Unlock()
 	if len(holds) > 0 {
-		s.flushOrphanHoldsLocked(sess, answering, holds)
+		if s.flushOrphanHoldsLocked(sess, answering, holds) {
+			// revive-mid-batch-write-failure: the suffix was re-held at the
+			// queue front; retry it to the answering conn once before delivery
+			// switches so a transient write failure still delivers in order.
+			s.retryReviveFlushOnce(sess, answering)
+		}
 	}
 	sess.mu.Lock()
 	if sess.orphaned {
@@ -1575,16 +1582,55 @@ func (s *sipRelayInstance) reviveOrphanedSession(sess *inboundFramedSession, ans
 }
 
 // flushOrphanHoldsLocked writes one already-collected hold batch to conn.
-func (s *sipRelayInstance) flushOrphanHoldsLocked(sess *inboundFramedSession, conn net.Conn, batch [][]byte) {
+// A write failure mid-batch must not silently drop the suffix (#1282 ON-HOLD
+// honesty, revive path): the failing frame onward is re-held at the queue
+// front (order preserved, nothing delivered twice — dupNoteRequest runs only
+// after a successful write) and retried on the next flush; the failure is
+// logged with reason=revive-flush-failed and the re-held count as
+// held-frames-lost so nothing is lost silently (close announces stranded
+// holds held-frames-lost). Returns true when the batch failed mid-batch and
+// the suffix was re-held at the queue front.
+func (s *sipRelayInstance) flushOrphanHoldsLocked(sess *inboundFramedSession, conn net.Conn, batch [][]byte) bool {
 	s.orphanWriteMu.Lock()
-	defer s.orphanWriteMu.Unlock()
-	for _, f := range batch {
+	failed := -1
+	for i, f := range batch {
 		if _, err := conn.Write(f); err != nil {
-			return
+			failed = i
+			break
 		}
 		s.dupNoteRequest(f)
 		emitLog("SIP relay orphan-delivered remote=" + remoteAddrString(sess.remoteConn) + " reason=revive")
 	}
+	if failed >= 0 {
+		rest := append([][]byte{}, batch[failed:]...)
+		sess.mu.Lock()
+		sess.orphanHold = append(rest, sess.orphanHold...)
+		for _, f := range rest {
+			sess.orphanHoldBytes += len(f)
+		}
+		sess.mu.Unlock()
+		s.orphanWriteMu.Unlock()
+		emitLog("SIP relay revive-flush failed, re-held remote=" + remoteAddrString(sess.remoteConn) + " count=" + fmt.Sprintf("%d", len(rest)) + " reason=revive-flush-failed held-frames-lost=" + fmt.Sprintf("%d", len(rest)))
+		return true
+	}
+	s.orphanWriteMu.Unlock()
+	return false
+}
+
+// retryReviveFlushOnce retries one revive-flush mid-batch failure: the re-held
+// queue front drains to the answering conn once more (bounded single retry so
+// a transient write failure still delivers in order before delivery switches;
+// a still-failing conn re-holds and the honest terminal stands).
+func (s *sipRelayInstance) retryReviveFlushOnce(sess *inboundFramedSession, answering net.Conn) {
+	sess.mu.Lock()
+	queue := append([][]byte{}, sess.orphanHold...)
+	sess.orphanHold = nil
+	sess.orphanHoldBytes = 0
+	sess.mu.Unlock()
+	if len(queue) == 0 {
+		return
+	}
+	s.flushOrphanHoldsLocked(sess, answering, queue)
 }
 
 // dropOrphan closes an orphaned leg with a reason tag.
