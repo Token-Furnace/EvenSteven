@@ -142,7 +142,8 @@ fun RecentsCallCardSheet(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = record.remoteName.ifBlank { record.remoteNumber },
+                text = record.remoteName.ifBlank { record.remoteNumber }
+                    .ifBlank { stringResource(R.string.history_unknown) },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
@@ -159,14 +160,17 @@ fun RecentsCallCardSheet(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = record.remoteNumber.ifBlank { record.remoteName },
-                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            val numberLine = record.remoteNumber.ifBlank { record.remoteName }
+            if (numberLine.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = numberLine,
+                    style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
             Spacer(Modifier.height(16.dp))
             HorizontalDivider()
