@@ -62,7 +62,10 @@ import org.evensteven.phone.labcontrol.LabSettingsBlock
 import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.R
 import org.evensteven.phone.data.AppSettings
+import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimInventory
+import org.evensteven.phone.model.ContactListStyle
+import org.evensteven.phone.ui.settings.SettingsContactsRecentsSection
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
@@ -213,6 +216,7 @@ fun LinesAndSettingsSheet(
     spamListsSeam: SpamListsSeam,
     backupSeam: BackupSeam,
     stoppedCallsProvider: () -> List<StoppedCall> = { emptyList() },
+    settingsRepository: SettingsRepository,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -592,6 +596,19 @@ fun LinesAndSettingsSheet(
                     onSetSmsScreeningRejectUnknown = onSetSmsScreeningRejectUnknown,
                     onSetSmsScreeningRejectWithheld = onSetSmsScreeningRejectWithheld,
                     onSetSmsSavedSendersOnly = onSetSmsSavedSendersOnly
+                )
+            }
+
+            item(key = "contacts_recents", contentType = "settings_block") {
+                SettingsContactsRecentsSection(
+                    style = settings.contactListStyle,
+                    onStyleChange = { settingsRepository.setContactListStyle(it) },
+                    onManageContacts = {
+                        val intent = Intent(Intent.ACTION_VIEW, android.provider.ContactsContract.Contacts.CONTENT_URI)
+                        if (intent.resolveActivity(context.packageManager) != null) {
+                            context.startActivity(intent)
+                        }
+                    }
                 )
             }
 

@@ -75,6 +75,14 @@
          distributor visibility moved to :feature-push-android. -->
     <queries>
         <package android:name="com.tailscale.ipn" />
+        <!-- #1382 contacts hand-offs: visibility so resolve checks can tell a
+             contacts app exists. No package is ever forced on the intents. -->
+        <intent>
+            <action android:name="android.intent.action.INSERT" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.EDIT" />
+        </intent>
     </queries>
 
     <application
