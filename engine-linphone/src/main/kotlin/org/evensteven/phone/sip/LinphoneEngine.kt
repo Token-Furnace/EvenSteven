@@ -2252,15 +2252,20 @@ class LinphoneEngine(
             emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
             if (acceptRc == 0) {
                 log("Remote video upgrade ${if (accept) "accepted" else "declined"}")
+                emitVideoState(key, call, incomingVideoOffer = false)
             } else {
                 log("Video upgrade ${if (accept) "accept" else "decline"} failed rc=$acceptRc")
                 if (accept) {
                     listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
                 }
+                // Issue #750 Part B follow-up (G1): the refusal failed (rc!=0),
+                // so the pending re-INVITE is unanswered - re-emit the offer
+                // (re-offer) instead of clearing banner and offer over a request
+                // nobody answered, so the UI banner / coordinator retry can
+                // answer it. A failed accept already surfaced the rejection and
+                // keeps the offer cleared.
+                emitVideoState(key, call, incomingVideoOffer = acceptRc != 0 && !accept)
             }
-            // Keep derived-state emission (currentParams) even on failure so the
-            // UI reflects actual media state; never emit the success-shaped log.
-            emitVideoState(key, call, incomingVideoOffer = false)
         }.onFailure { err ->
             log("Video upgrade response error: ${err.javaClass.simpleName}")
         }
@@ -4580,21 +4585,53 @@ class LinphoneEngine(
                 val key = keyOf(call) ?: return
                 val remoteWantsVideo = call.remoteParams?.isVideoEnabled == true
                 val localHasVideo = call.currentParams?.isVideoEnabled == true
-                if (remoteWantsVideo && !localHasVideo) {
-                    runCatching { call.deferUpdate() }
-                    log("Remote peer requested video upgrade")
-                    refusedVideoPackets.remove(key)
-                    emitVideoState(key, call, incomingVideoOffer = true)
-                } else {
-                    // Accept Asterisk/PBX mid-call codec renegotiation (e.g. G722 -> PCMA) or media updates
-                    runCatching { call.acceptUpdate(null) }
-                    // Issue #50: a renegotiation is a fresh encryption
-                    // observation; a downgrade here terminates (deferred)
-                    // instead of waiting for a later StreamsRunning.
-                    emitEncryptionState(key, call, settled = true)
-                    emitVideoState(key, call, incomingVideoOffer = false)
-                    // #834 K6: the update can recreate the audio stream/filter.
-                    bindTap(key, call)
+                // Issue #750 Part B follow-up (G4): the account's Video switch
+                // verdict for this call's account. Off = video is refused on
+                // every later update: the video stream goes out with params
+                // video off, the update itself is answered, audio carries on.
+                val accountId = incomingPins[key]?.first
+                    ?: runCatching { call.params?.account?.let(::accountIdOf) }.getOrNull()
+                val switchOff = accountId?.let { accountMeta[it]?.videoEnabled == false } ?: false
+                when {
+                    remoteWantsVideo && !localHasVideo && !switchOff -> {
+                        runCatching { call.deferUpdate() }
+                        log("Remote peer requested video upgrade")
+                        refusedVideoPackets.remove(key)
+                        emitVideoState(key, call, incomingVideoOffer = true)
+                    }
+                    switchOff && (remoteWantsVideo || localHasVideo) -> {
+                        // G4: switch off - never accept this update with video.
+                        // Refuse the video stream (params video off) so the
+                        // re-INVITE is answered stream-level and audio keeps
+                        // negotiating against the offer.
+                        val params = runCatching { core.createCallParams(call) }.getOrNull()
+                        if (params != null) {
+                            runCatching {
+                                // Issue #50: re-pin the mandatory mode on renegotiation.
+                                requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
+                                params.isVideoEnabled = false
+                                params.videoDirection = MediaDirection.Inactive
+                                call.isCameraEnabled = false
+                                call.acceptUpdate(params)
+                            }
+                        } else {
+                            runCatching { call.acceptUpdate(null) }
+                        }
+                        emitEncryptionState(key, call, settled = true)
+                        emitVideoState(key, call, incomingVideoOffer = false)
+                        bindTap(key, call)
+                    }
+                    else -> {
+                        // Accept Asterisk/PBX mid-call codec renegotiation (e.g. G722 -> PCMA) or media updates
+                        runCatching { call.acceptUpdate(null) }
+                        // Issue #50: a renegotiation is a fresh encryption
+                        // observation; a downgrade here terminates (deferred)
+                        // instead of waiting for a later StreamsRunning.
+                        emitEncryptionState(key, call, settled = true)
+                        emitVideoState(key, call, incomingVideoOffer = false)
+                        // #834 K6: the update can recreate the audio stream/filter.
+                        bindTap(key, call)
+                    }
                 }
             }
 
