@@ -21,9 +21,9 @@
         "onClick -> opens provider_issue_sheet (host holds show* boolean, dismiss resets it)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:199",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`ProviderIssueInfoButton|call:IconButton|onClick=onClick`",
       "dataSource": "docs/provider-issues/provider-issues.json (app copy app/src/main/assets/provider_issues.json) row",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:174",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`refusalWordsShown`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -31,7 +31,7 @@
         "parityNote": "n/a"
       },
       "conditions": "provider-neutral; testTag optional param provider_issue_* naming (#489 slice A)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:199"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`boundedRefusalPhrase`"
     },
     {
       "id": "provider_issue_sheet",
@@ -55,17 +55,17 @@
         "provider_issue_test_results_link opens ACTION_VIEW browser (FLAG_ACTIVITY_NEW_TASK), failure Toast R.string.privacy_unavailable"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:320",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`ProviderIssueSheet`",
       "dataSource": "docs/provider-issues/provider-issues.json (app copy app/src/main/assets/provider_issues.json) row (id/provider/where-shows/plainText/exactWords/supportMessage/resultsPageAnchor/triggerWhen/fallbackNote)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:174",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`refusalWordsShown`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
         "parity": "engine-neutral",
         "parityNote": "n/a"
       },
-      "conditions": "sheet order per spec CORRECTION line 41: (1) plainText; (2) exactWords byte-exact; (3) provider_issue_limitation; (4) support message box + copy; (5) provider_issue_portal_line text-only no link; (6) provider_issue_test_results link where resultsPageAnchor non-null; no e-mail intent",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:290"
+      "conditions": "sheet order per spec CORRECTION governing section: (1) plainText; (2) exactWords byte-exact; (3) provider_issue_limitation; (4) support message box + copy; (5) provider_issue_portal_line text-only no link; (6) provider_issue_test_results link where resultsPageAnchor non-null; no e-mail intent",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`ProviderIssueSheet`"
     },
     {
       "id": "provider_issue_copy_button",
@@ -85,9 +85,9 @@
         "ClipboardManager non-null cast, ClipData.newPlainText(label, box text), Toast R.string.provider_issue_copied LENGTH_SHORT; clipboard content byte-equals the shown box text"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:290",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`ProviderIssueSheet|call:IconButton|onClick={valcm=context.getSystemService(C}`",
       "dataSource": "fillSupportMessage(issue, fill)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:174",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`refusalWordsShown`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -95,7 +95,7 @@
         "parityNote": "n/a"
       },
       "conditions": "testTag provider_issue_copy_button",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:282"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`ProviderIssueSheet`"
     },
     {
       "id": "provider_issue_test_results_link",
@@ -115,9 +115,9 @@
         "tap-only ACTION_VIEW browser https://github.com/Token-Furnace/EvenSteven/blob/main/docs/provider-results/<slug>.md#<anchor> (FLAG_ACTIVITY_NEW_TASK), failure Toast R.string.privacy_unavailable; github.com host inventoried docs/DATA-FLOW.md"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:339",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`ProviderIssueSheet|call:TextButton|onClick={valopened=runCatching{}`",
       "dataSource": "providerResultsUrl(issue)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:174",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`refusalWordsShown`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -125,7 +125,7 @@
         "parityNote": "n/a"
       },
       "conditions": "testTag provider_issue_test_results_link; no portal URL anywhere (CORRECTION)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:351"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`ProviderIssueSheet|call:IconButton|onClick={valcm=context.getSystemService(C}`"
     },
     {
       "id": "provider_issue_copied_toast",
@@ -143,17 +143,17 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:290",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`ProviderIssueSheet`",
       "dataSource": "R.string.provider_issue_copied",
-      "dataRef": "app/src/main/res/values/strings.xml:1",
+      "dataRef": "app/src/main/res/values/strings.xml#`strings`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
         "parity": "engine-neutral",
         "parityNote": "n/a"
       },
-      "conditions": "Toast <x>_copied convention (SettingsDialogs.kt:409 push_endpoint_copied)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:290"
+      "conditions": "Toast <x>_copied convention (app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmbeddedTailscaleConfigDialog|call:Button|onClick={onSave(hostname,authKey,controlU}` push_endpoint_copied)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`ProviderIssueSheet`"
     },
     {
       "id": "provider_issue_portal_line",
@@ -171,9 +171,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:302",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`ProviderIssueSheet`",
       "dataSource": "stringResource(R.string.provider_issue_portal_line, provider)",
-      "dataRef": "app/src/main/res/values/strings.xml:1",
+      "dataRef": "app/src/main/res/values/strings.xml#`strings`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -181,7 +181,7 @@
         "parityNote": "n/a"
       },
       "conditions": "format arg %1$s provider",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:302"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`ProviderIssueSheet`"
     },
     {
       "id": "video_not_carried_test_results",
@@ -201,9 +201,14 @@
         "tap-only ACTION_VIEW browser results page anchored to the row (L59 See test results); failure Toast privacy_unavailable"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:421",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`VideoUnsupportedDialog|call:TextButton|onClick={valopened=runCatching{}`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`DialpadDualCallButtons|call:ProviderIssueInfoButton|onClick=onVideoInfoClick?:{}`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`DialpadSipAudioVideoButtons|call:ProviderIssueInfoButton|onClick=onVideoInfoClick?:{}~tag=provider_issue_dialpad_circle_video_info`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`DialpadSipAudioVideoButtons|call:ProviderIssueInfoButton|onClick=onVideoInfoClick?:{}~tag=provider_issue_dialpad_pill_video_info`"
+      ],
       "dataSource": "providerResultsUrl(issue)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:171",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`refusalWordsShown`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -211,7 +216,7 @@
         "parityNote": "n/a"
       },
       "conditions": "testTag video_not_carried_test_results; abrupt FAILS-tier dialog spec L59",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:312"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`ProviderIssueSheet`"
     },
     {
       "id": "video_not_carried_copy_support",
@@ -231,9 +236,9 @@
         "tap copies the filled support message to clipboard byte-exact + Toast provider_issue_copied (L59 Copy to clipboard primary)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:442",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`VideoUnsupportedDialog|call:TextButton|onClick={valcm=context.getSystemService(C}`",
       "dataSource": "providerResultsUrl(issue)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:171",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`refusalWordsShown`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -241,7 +246,7 @@
         "parityNote": "n/a"
       },
       "conditions": "testTag video_not_carried_copy_support; abrupt FAILS-tier dialog spec L59",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:312"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`ProviderIssueSheet`"
     },
     {
       "id": "provider_issue_info_call_failure",
@@ -261,9 +266,12 @@
         "tap opens the provider-issue sheet with the support message; copy box byte-exact"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:113",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CallFailureDialog|call:ProviderIssueInfoButton|onClick={showProviderSheet=true}`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`InCallNoticeBanner|call:ProviderIssueInfoButton|onClick={showProviderSheet=true}`"
+      ],
       "dataSource": "docs/provider-issues/provider-issues.json (app copy app/src/main/assets/provider_issues.json) row",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:103",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CallFailureDialog|call:ProviderIssueInfoButton|onClick={showProviderSheet=true}`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -271,7 +279,7 @@
         "parityNote": "n/a"
       },
       "conditions": "testTag provider_issue_info_call_failure; ccpump defect 4 surface",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:103"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CallFailureDialog|call:ProviderIssueInfoButton|onClick={showProviderSheet=true}`"
     },
     {
       "id": "provider_issue_info_registration_card",
@@ -292,9 +300,9 @@
         "tap: onProviderIssue opens the provider issue sheet for a refused registration"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:455",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard|call:ProviderIssueInfoButton|onClick={onProviderIssue?.invoke(holder)}`",
       "dataSource": "docs/provider-issues/provider-issues.json (app copy app/src/main/assets/provider_issues.json) row",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:174",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt#`refusalWordsShown`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -302,7 +310,7 @@
         "parityNote": "n/a"
       },
       "conditions": "provider-neutral; testTag optional param provider_issue_* naming (#489 slice A)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:453"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard|call:TextButton|onClick={onRingClick(acc)}`"
     }
   ]
 }

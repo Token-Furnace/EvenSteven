@@ -152,7 +152,7 @@ class RelayMessagePortTest {
         assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "bad_request"), port.send(message))
         code = 413
         body = ByteArray(0)
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ""), port.send(message))
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, org.evensteven.phone.messaging.ProviderSendAttempts.RELAY_REFUSED), port.send(message))
     }
 
     @Test

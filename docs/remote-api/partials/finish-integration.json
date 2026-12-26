@@ -26,9 +26,9 @@
         "helper1": "R.string.msg_status_rejected"
       },
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:385",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:385",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:385"
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`"
     },
     {
       "id": "attachwarn_unreliable_results",
@@ -48,16 +48,16 @@
         "tap-only ACTION_VIEW browser public results page anchored to the row; failure Toast privacy_unavailable"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:111",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnUnreliableDialog|call:TextButton|onClick=onSeeResults`",
       "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:111",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnFailsDialog|call:TextButton|onClick=onSeeResults`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "testTag attachwarn_unreliable_results",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:111"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnFailsDialog|call:TextButton|onClick=onSeeResults`"
     },
     {
       "id": "attachwarn_unreliable_copy_support",
@@ -77,16 +77,16 @@
         "tap opens the consolidated provider-issue sheet; its box copies the support message byte-exact"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:65",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnUnreliableDialog|call:TextButton|onClick={onCopySupport(supportMessage(sta}`",
       "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:65",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnUnreliableDialog|call:TextButton|onClick={onCopySupport(supportMessage(sta}`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "testTag attachwarn_unreliable_copy_support",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:65"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnUnreliableDialog|call:TextButton|onClick={onCopySupport(supportMessage(sta}`"
     },
     {
       "id": "attachwarn_unreliable_cancel",
@@ -106,16 +106,16 @@
         "tap dismisses the popup; send is aborted"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:78",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnUnreliableDialog|call:TextButton|onClick=onCancel`",
       "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:78",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnUnreliableDialog|call:TextButton|onClick=onCancel`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "testTag attachwarn_unreliable_cancel",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:78"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnUnreliableDialog|call:TextButton|onClick=onCancel`"
     },
     {
       "id": "attachwarn_unreliable_send_anyway",
@@ -135,16 +135,16 @@
         "primary: tap sends anyway and closes the popup"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:83",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnUnreliableDialog|call:TextButton|onClick=onSendAnyway`",
       "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:83",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnUnreliableDialog|call:TextButton|onClick=onSendAnyway`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "testTag attachwarn_unreliable_send_anyway",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:83"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnUnreliableDialog|call:TextButton|onClick=onSendAnyway`"
     },
     {
       "id": "attachwarn_fails_results",
@@ -164,16 +164,16 @@
         "tap-only ACTION_VIEW browser public results page anchored to the row; failure Toast privacy_unavailable"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:111",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnFailsDialog|call:TextButton|onClick=onSeeResults`",
       "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:111",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnFailsDialog|call:TextButton|onClick=onSeeResults`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "testTag attachwarn_fails_results",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:111"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnFailsDialog|call:TextButton|onClick=onSeeResults`"
     },
     {
       "id": "attachwarn_fails_send_anyway",
@@ -193,16 +193,16 @@
         "small secondary: tap sends anyway and closes the dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:115",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnFailsDialog|call:TextButton|onClick=onSendAnyway`",
       "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:115",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnFailsDialog|call:TextButton|onClick=onSendAnyway`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "testTag attachwarn_fails_send_anyway",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:115"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnFailsDialog|call:TextButton|onClick=onSendAnyway`"
     },
     {
       "id": "attachwarn_fails_cancel",
@@ -222,16 +222,16 @@
         "tap dismisses the dialog; send is aborted"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:121",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnFailsDialog|call:TextButton|onClick=onCancel`",
       "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:121",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnFailsDialog|call:TextButton|onClick=onCancel`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "testTag attachwarn_fails_cancel",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:121"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnFailsDialog|call:TextButton|onClick=onCancel`"
     },
     {
       "id": "attachwarn_fails_copy_support",
@@ -251,16 +251,16 @@
         "primary: copies the support message to clipboard byte-exact + Toast provider_issue_copied"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:127",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnFailsDialog|call:TextButton|onClick={onCopySupport(supportMessage(sta}`",
       "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:127",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnFailsDialog|call:TextButton|onClick={onCopySupport(supportMessage(sta}`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "testTag attachwarn_fails_copy_support",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:127"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnFailsDialog|call:TextButton|onClick={onCopySupport(supportMessage(sta}`"
     },
     {
       "id": "attachwarn_unreliable_dontwarn",
@@ -280,16 +280,16 @@
         "tap toggles the per-type don't-warn-again opt-out (UNRELIABLE only)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:71",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnUnreliableDialog|call:Checkbox|onCheckedChange=onDontWarnChanged`",
       "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:71",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnUnreliableDialog|call:Checkbox|onCheckedChange=onDontWarnChanged`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "testTag attachwarn_unreliable_dontwarn",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:71"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnUnreliableDialog|call:Checkbox|onCheckedChange=onDontWarnChanged`"
     },
     {
       "id": "attachwarn_unreliable_popup",
@@ -310,16 +310,16 @@
         "popup; title strings attachwarn_unreliable_title/body"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:87",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnUnreliableDialog`",
       "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:87",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnUnreliableDialog`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "testTag attachwarn_unreliable_popup",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:87"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnUnreliableDialog`"
     },
     {
       "id": "attachwarn_fails_popup",
@@ -340,16 +340,16 @@
         "dialog; title strings attachwarn_fails_title/body"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:133",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnFailsDialog`",
       "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:133",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnFailsDialog`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "testTag attachwarn_fails_popup",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:133"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt#`AttachWarnFailsDialog`"
     },
     {
       "id": "messages_message_copy_provider_words",
@@ -370,16 +370,16 @@
         "tap copies the provider's exact words"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:480",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|call:IconButton|onClick={onCopyProviderWords(detail)}`",
       "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:480",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "testTag messages_message_copy_provider_words",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:480"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`"
     },
     {
       "id": "provider_issue_info_rejected",
@@ -400,16 +400,19 @@
         "tap opens ProviderRefusalInfoSheet with the provider's words copyable"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:406",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|call:ProviderIssueInfoButton|onClick=onProviderIssueInfo`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|call:IconButton|onClick=onRetry~tag=messages_message_retry_rejected`"
+      ],
       "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:406",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "testTag provider_issue_info_rejected",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:406"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`"
     },
     {
       "id": "provider_refusal_attribution_text",
@@ -431,16 +434,16 @@
         "attribution line shown beside provider-specific refusals"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:591",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
       "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:543",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|call:ProviderIssueInfoButton|onClick=onProviderIssueInfo`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "testTag provider_refusal_attribution_text",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:500"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`"
     }
   ]
 }
