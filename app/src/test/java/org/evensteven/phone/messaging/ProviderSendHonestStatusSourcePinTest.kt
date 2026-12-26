@@ -57,8 +57,11 @@ class ProviderSendHonestStatusSourcePinTest {
         val retry = readSource("ProviderMessageService.kt")
             .substringAfter("fun retry(messageId: String)")
             .substringBefore("fun forget(")
-        assertTrue(retry.contains("message.status != VoipMessageStatus.FAILED &&"))
-        assertTrue(retry.contains("VoipMessageStatus.REJECTED"))
+        assertTrue(
+            retry.contains(
+                "message.status != VoipMessageStatus.FAILED && message.status != VoipMessageStatus.REJECTED"
+            )
+        )
         assertFalse(retry.contains("VoipMessageStatus.UNKNOWN"))
     }
 
@@ -97,5 +100,12 @@ class ProviderSendHonestStatusSourcePinTest {
             "SIP intake must recognise an already-stored messageId before announcing again",
             keep.contains("SipMessageIntake.newRowId(text.accountId, text.messageId) { getMessage(it) }"),
         )
+    }
+
+    /** #757: the resend of a rejected text must be a new attempt at the relay, not a repeat it answers from memory. */
+    @Test
+    fun resendOfARejectedMessageIsMarkedAsRetry() {
+        val outgoing = readSource("ProviderMessageService.kt").substringAfter("private fun outgoing(message: VoipMessage)")
+        assertTrue(outgoing.substringBefore("/**").contains("|| message.status == VoipMessageStatus.REJECTED,"))
     }
 }

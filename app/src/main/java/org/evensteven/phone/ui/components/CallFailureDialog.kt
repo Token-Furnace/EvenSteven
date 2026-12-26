@@ -1,6 +1,8 @@
 package org.evensteven.phone.ui.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -13,6 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,8 +60,15 @@ import org.evensteven.phone.R
 fun CallFailureDialog(
     verdict: FailureVerdict,
     onDismiss: () -> Unit,
+    providerRefusal: ProviderIssue? = null,
+    providerRefusalFill: ProviderIssueFill? = null,
+    onSheetDismiss: () -> Unit = {},
     onCallAgain: (() -> Unit)? = null
 ) {
+    val refusal = providerRefusal?.takeIf {
+        refusalWordsShown(it, "${verdict.exactCode} ${verdict.plainMessage}")
+    }
+    var showProviderSheet by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
@@ -81,6 +91,19 @@ fun CallFailureDialog(
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(code, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
                     if (verdict.hasMoreInfo) MoreInfo(verdict)
+                }
+                refusal?.let {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Spacer(Modifier.weight(1f))
+                        ProviderIssueInfoButton(
+                            onClick = { showProviderSheet = true },
+                            contentDescription = stringResource(R.string.provider_issue_info),
+                            testTag = "provider_issue_info_call_failure"
+                        )
+                    }
                 }
             }
         } ?: if (verdict.hasMoreInfo) {
@@ -106,6 +129,13 @@ fun CallFailureDialog(
         },
         dismissButton = onCallAgain?.let { { CloseButton(onDismiss) } }
     )
+    if (showProviderSheet && refusal != null) {
+        ProviderIssueSheet(
+            issue = refusal,
+            fill = providerRefusalFill ?: ProviderIssueFill(),
+            onDismiss = { showProviderSheet = false; onSheetDismiss() }
+        )
+    }
 }
 
 /** "More info", replaced on tap by what was received and [FailureVerdict.details]. */

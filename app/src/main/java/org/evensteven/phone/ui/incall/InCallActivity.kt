@@ -54,14 +54,22 @@ import androidx.core.content.ContextCompat
 import org.evensteven.phone.R
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
+import org.evensteven.phone.ui.incall.InCallEventSites
+import org.evensteven.phone.ui.incall.InCallTags
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import org.evensteven.phone.service.CallActionReceiver
+import org.evensteven.phone.service.SipCallTransitions
 import org.evensteven.phone.service.notificationTarget
 import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.ui.components.callFailureLine
+import org.evensteven.phone.ui.components.ProviderIssue
+import org.evensteven.phone.ui.components.ProviderIssueFill
+import org.evensteven.phone.ui.components.ProviderIssueInfoButton
+import org.evensteven.phone.ui.components.ProviderIssueSheet
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 
 /**
@@ -115,6 +123,9 @@ class InCallActivity : ComponentActivity() {
             val actualAudioRoutes by app.callCoordinator.actualAudioRoutes.collectAsState()
             val callNotice by app.callCoordinator.lastCallError.collectAsState()
             val callFailure by app.callCoordinator.lastCallFailure.collectAsState()
+            val strictError = callNotice?.message
+            val strictRefusal by app.callCoordinator.lastStrictRefusal.collectAsState()
+            val strictRefusalFill by app.callCoordinator.lastStrictRefusalFill.collectAsState()
             val hostContext = androidx.compose.ui.platform.LocalContext.current
             val recordAudioGrantedNow =
                 ContextCompat.checkSelfPermission(hostContext, Manifest.permission.RECORD_AUDIO) ==
@@ -330,6 +341,11 @@ class InCallActivity : ComponentActivity() {
                 androidx.compose.runtime.SideEffect { bannerUp = failureBanner != null }
                 NoticesAboveCall(ownSpace = failureBanner != null, screen = {
                 if (primary != null) {
+                    val videoUnavailable = primary.transportType == CallTransportType.SIP &&
+                        SipCallTransitions.answerIsAudioOnlyProvider(primary) {
+                            (primary.lineId as? CallLineId.Sip)?.accountId
+                                ?.let { app.sipAccountRepository.getAccount(it)?.domain }
+                        }
                     PixelInCallScreen(
                         call = primary,
                         secondary = callState.secondaryCall,
@@ -557,6 +573,7 @@ class InCallActivity : ComponentActivity() {
                                 }
                             }
                         },
+                        videoUnavailable = videoUnavailable,
                         // #833: the question fills the room a failure banner needs, so it
                         // waits until the user has closed the failure.
                         captionPlan = captionPlans[primary.callId]?.takeIf { settings.captionsEnabled }?.let {
@@ -598,10 +615,15 @@ class InCallActivity : ComponentActivity() {
             // would cover Answer/Decline or the controls of the call on screen.
             // While a call rings, or without room for it beside the controls, the
             // failure waits in its slot; if it is not closed here, the main screen opens the full dialog after the call.
+            // PROVIDER-REJECT: when the notice carries provider words the
+            // reusable provider-issue info button rides the banner.
                 callNotice?.let { err ->
                     InCallNoticeBanner(
                         message = err.message,
-                        onDismiss = { app.callCoordinator.consumeCallError() }
+                        onDismiss = { app.callCoordinator.consumeCallError() },
+                        providerRefusal = strictRefusal,
+                        providerRefusalFill = strictRefusalFill,
+                        onSheetDismiss = { app.callCoordinator.consumeStrictRefusal() }
                     )
                 }
                 failureBanner?.let { chain ->
@@ -611,7 +633,9 @@ class InCallActivity : ComponentActivity() {
                                 .withRefusedVideo(this@InCallActivity, chain, app.callCoordinator.placedWithVideo(chain), short = true)
                         ),
                         onDismiss = { app.callCoordinator.consumeLastCallFailure() },
-                        kind = "failure"
+                        kind = "failure",
+                        providerRefusal = strictRefusal,
+                        providerRefusalFill = strictRefusalFill
                     )
                 }
             })
@@ -760,13 +784,23 @@ class InCallActivity : ComponentActivity() {
 /**
  * #750: non-modal in-call notice (replaces the removed blocked-call dialog).
  * One short inline card with a Close action; never a dialog.
+ * PROVIDER-REJECT: when the surfaced message actually carries this refusal's
+ * provider words, the reusable info button rides the banner (attribution +
+ * sheet), exactly like the strict dialog's affordance.
  */
 @Composable
 private fun InCallNoticeBanner(
     message: String,
     onDismiss: () -> Unit,
-    kind: String = "notice"
+    kind: String = "notice",
+    providerRefusal: ProviderIssue? = null,
+    providerRefusalFill: ProviderIssueFill? = null,
+    onSheetDismiss: () -> Unit = {}
 ) {
+    val refusal = providerRefusal?.takeIf {
+        org.evensteven.phone.ui.components.refusalWordsShown(it, message)
+    }
+    var showProviderSheet by remember { mutableStateOf(false) }
     Surface(
         shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.errorContainer,
@@ -788,6 +822,13 @@ private fun InCallNoticeBanner(
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            refusal?.let {
+                ProviderIssueInfoButton(
+                    onClick = { showProviderSheet = true },
+                    contentDescription = stringResource(R.string.provider_issue_info),
+                    testTag = "provider_issue_info_incall_notice"
+                )
+            }
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("in_call_${kind}_close")
@@ -795,6 +836,13 @@ private fun InCallNoticeBanner(
                 Text(stringResource(R.string.close))
             }
         }
+    }
+    if (showProviderSheet && refusal != null) {
+        ProviderIssueSheet(
+            issue = refusal,
+            fill = providerRefusalFill ?: ProviderIssueFill(),
+            onDismiss = { showProviderSheet = false; onSheetDismiss() }
+        )
     }
 }
 

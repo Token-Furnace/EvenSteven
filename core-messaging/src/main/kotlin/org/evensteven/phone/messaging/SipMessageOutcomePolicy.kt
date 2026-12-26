@@ -10,8 +10,8 @@ import org.evensteven.phone.model.VoipMessageStatus
  * unconfirmed outcome as [VoipMessageStatus.SENT], and must never let a late
  * or duplicate engine event rewrite a settled outcome.
  *
- * First terminal wins: [VoipMessageStatus.SENT], [VoipMessageStatus.DELIVERED]
- * and [VoipMessageStatus.FAILED] are settled and are never overwritten.
+ * First terminal wins: [VoipMessageStatus.SENT], [VoipMessageStatus.DELIVERED],
+ * [VoipMessageStatus.FAILED] and [VoipMessageStatus.REJECTED] are settled and are never overwritten.
  * [VoipMessageStatus.RECEIVED] (an incoming message) is likewise never changed
  * by an outgoing-message outcome.
  */
@@ -22,10 +22,17 @@ object SipMessageOutcomePolicy {
         /** The engine saw a 2xx final response for the MESSAGE transaction. */
         data object Accepted : Outcome
 
-        /** The engine saw a final error; [detail] is its SIP code/phrase text. */
+        /** The send failed without a SIP answer (transport, engine); [detail] says why. */
         data class Failed(val detail: String) : Outcome
 
-        /** The provider refused the message; [detail] is its own words, byte for byte. */
+        /**
+         * The provider refused the message; [detail] is its own words, byte for byte.
+         * The server answered the MESSAGE with a final non-2xx response, so it
+         * refused the text; [detail] is its status code and reason
+         * phrase as received. RFC 3428 section 7: "A 4xx or 5xx response indicates that
+         * the message was not delivered successfully. A 6xx response means it
+         * was delivered successfully, but refused."
+         */
         data class Refused(val detail: String) : Outcome
 
         /** No verdict arrived (deadline expired, or the app restarted). */
@@ -40,7 +47,7 @@ object SipMessageOutcomePolicy {
      *
      * Pure and total: never throws for any [VoipMessageStatus] value, and never
      * returns [Update] with [VoipMessageStatus.SENT] for
-     * [Outcome.Failed] or [Outcome.NotConfirmed].
+     * [Outcome.Failed], [Outcome.Refused] or [Outcome.NotConfirmed].
      */
     fun decide(current: VoipMessageStatus, outcome: Outcome): Update? =
         when (outcome) {

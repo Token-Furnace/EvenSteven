@@ -955,10 +955,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 } else {
                     // A wordless refusal report must not erase the provider's words already
                     // stored for this try (#757): keep them, show the refusal, never Sent.
-                    val detail = if (next.first == VoipMessageStatus.REJECTED && next.second.isBlank() && row.errorDetail.isNotEmpty()) {
-                        row.errorDetail
-                    } else next.second
-                    writeStatusLocked(messageId, next.first, detail)
+                    // detailToStore keeps the provider's words, never our own markers.
+                    writeStatusLocked(messageId, next.first, detailToStore(next.first, next.second, row.errorDetail))
                     true
                 }
             }
@@ -969,8 +967,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     /**
      * The honest next status for [row], or null when the event changes
      * nothing. SIP MESSAGE rows follow [SipMessageOutcomePolicy]: a 2xx is
-     * only SENT (server acceptance), a final error is FAILED, no verdict is
-     * UNKNOWN, and a settled outcome is never overwritten. Other transports
+     * only SENT (server acceptance), a final SIP answer that refuses it is
+     * REJECTED, any other final error is FAILED, no verdict is UNKNOWN, and a settled outcome is never overwritten. Other transports
      * keep their own reconciliation (ProviderMessageSync / carrier reports).
      */
     private fun nextStatusUpdate(

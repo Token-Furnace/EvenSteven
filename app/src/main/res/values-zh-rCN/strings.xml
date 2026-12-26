@@ -369,6 +369,8 @@
     <string name="msg_status_rejected">被拒绝</string>
     <string name="msg_status_failed">失败</string>
     <string name="msg_status_not_confirmed">未确认</string>
+    <!-- INTERIM until product-lead lands (PROVIDER-REJECT slice C). -->
+    <string name="msg_provider_refusal_info">Why was this refused?</string>
     <string name="notif_carrier_reply">回复</string>
     <string name="notif_carrier_not_sent">未发送: %1$s</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
@@ -770,6 +772,30 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
+    <string name="provider_issue_limitation">这是 %1$s 的限制，不是 EvenSteven 的</string>
+    <string name="provider_issue_portal_line">在 %1$s 客户门户中打开支持工单并粘贴此内容。</string>
+    <string name="provider_issue_portal_line_unknown">在您的服务提供商的客户门户中打开支持工单并粘贴此内容。</string>
+    <string name="provider_issue_test_results">查看我们的测试结果</string>
+    <string name="provider_issue_copy">复制支持消息</string>
+    <string name="provider_issue_copied">支持消息已复制</string>
+    <string name="provider_issue_why">为什么？</string>
+    <string name="provider_issue_why_video_unavailable">为什么视频不可用？</string>
+    <string name="provider_issue_unavailable">不可用</string>
+    <string name="provider_issue_info">提供商问题信息</string>
+    <string name="provider_refusal_attribution">这来自 %1$s，不是 EvenSteven</string>
+    <string name="provider_refusal_attribution_unknown">这来自您的服务提供商，不是 EvenSteven</string>
+    <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
+    <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>
+    <string name="attachwarn_fails_body">%1$s did not deliver %2$s attachments in any of our tests (tested %3$s, %4$d sends): %5$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_send_anyway">Send anyway</string>
+    <string name="attachwarn_cancel">Cancel</string>
+    <string name="attachwarn_see_results">See test results</string>
+    <string name="attachwarn_dont_warn">Don\'t warn again for this type</string>
+    <string name="attachwarn_copy_support">Copy support message</string>
+    <string name="attachwarn_close">Close</string>
+    <string name="attachwarn_clipboard_label">Support message</string>
+
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">备份与恢复</string>
     <string name="backup_action_title">备份设置</string>

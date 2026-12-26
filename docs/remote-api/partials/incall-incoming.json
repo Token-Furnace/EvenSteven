@@ -160,7 +160,10 @@
       "conditions": "transportType == SIP && mediaEncryption != NONE; tap enabled only for ZRTP with a non-blank SAS token.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|mod:clickable|enabled=call.mediaEncryption==SipMediaEn`",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`availableCaptureRoutes`; core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt#`SipMediaEncryption` (SipMediaEncryption)"
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`availableCaptureRoutes`; core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt#`SipMediaEncryption` (SipMediaEncryption)",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|mod:clickable|enabled=call.mediaEncryption==SipMediaEn`"
+      ]
     },
     {
       "id": "incall_stats_button",
@@ -3372,7 +3375,10 @@
       "conditions": "Always shown as the dismiss button.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt#`LinePickerDialog|call:TextButton|onClick=onDismiss`",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt#`LinePickerDialog|call:TextButton|onClick=onDismiss`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt#`LinePickerDialog|call:TextButton|onClick=onDismiss`"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt#`LinePickerDialog|call:TextButton|onClick=onDismiss`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt#`LinePickerDialog|call:TextButton|onClick=onDismiss`"
+      ]
     },
     {
       "id": "in_call_notice_banner",
@@ -3881,6 +3887,36 @@
       },
       "conditions": "The selected SIP account no longer exists.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`shouldRefuseLabEmergency`; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt#`LinePickerDialog`"
+    },
+    {
+      "id": "incall_video_info",
+      "parent": "incall_control_deck",
+      "kind": "tile",
+      "role": "info_video_unavailable",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.provider_issue_why",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": "R.string.provider_issue_why_video_unavailable (stateDescription); greyed incall_video stateDescription R.string.provider_issue_unavailable"
+      },
+      "states": [
+        "visible-when: SIP && audio-only provider (videoUnavailable) && phase ACTIVE||CONNECTING; replaces the camera-switch slot"
+      ],
+      "actions": [
+        "tap -> opens the abrupt video_not_carried dialog (row provider.voipms.video-not-carried, spec L59 wording, no try-anyway); provider_issue_unavailable stateDescription on the greyed incall_video tile"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.controlDeck.videoInfo",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:PixelControlTile|label=stringResource(R.string.provider,onClick={noteControlsInteraction()}`",
+      "dataSource": "UnifiedCallInfo.pinnedAudioOnlyProvider ?: live account domain (SipCallTransitions.answerIsAudioOnlyProvider)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`runWithCameraPermission`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "testTag incall_video_info; provider_issue_* naming flagged uiapi",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`"
     },
     {
       "id": "incall_unencrypted_banner",

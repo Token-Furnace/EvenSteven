@@ -1,0 +1,252 @@
+{
+  "schemaVersion": 1,
+  "sourceNote": "Single source for provider-results rows. Rows provider 'exampleprovider' are TEST FIXTURES ONLY, publish=false, clearly fake. Real voip.ms rows (publish=true) come from recorded matrix cells only; never invent rows. The generator (scripts/provider_results_gen.py) omits publish=false rows unless --include-unpublished is given. Size windows (sizeMinBytes/sizeMaxBytes) carry the tested size class where the exact file bytes were not recorded; size null with no bounds means any size.",
+  "generatedPage": "docs/provider-results/voipms.md",
+  "assetCopy": "app/src/main/assets/provider_results.json",
+  "assetCopyNote": "Byte-identical copy of this file for the Android app (Android cannot read the docs/ path at runtime). After editing rows here, copy byte-for-byte, e.g. cp docs/provider-results/provider-results.json app/src/main/assets/provider_results.json ; scripts/test_provider_results_gen.py fails CI if the copies differ.",
+  "carrierNote": "carrier is stored generic ('a Canadian mobile carrier'); the generator substitutes that generic phrase for any specific carrier value and never publishes a carrier name.",
+  "evidenceNote": "evidencePath points at lab evidence that is NOT published. The generator never renders it and rejects lab/internal hosts or addresses in any publishable field.",
+  "rows": [
+    {
+      "id": "provider.exampleprovider.audio-unreliable",
+      "provider": "exampleprovider",
+      "route": "exampleprovider direct (fixture)",
+      "attachmentType": "audio",
+      "size": 123456,
+      "attempts": 4,
+      "arrived": 2,
+      "firstDate": "2026-01-05",
+      "lastTested": "2026-06-01",
+      "statusesSeen": [
+        "EXAMPLE/9.9 499 Attachment refused (fake fixture status)"
+      ],
+      "messageIds": [
+        {
+          "value": "example-msg-0001",
+          "mayPublish": true
+        },
+        {
+          "value": "example-msg-unmarked-0002",
+          "mayPublish": false
+        }
+      ],
+      "carrier": "a Canadian mobile carrier",
+      "evidencePath": "lab-not-published/exampleprovider/audio-unreliable.txt",
+      "resultsPageAnchor": "audio",
+      "triggerWhen": "An audio attachment is refused by the provider (fake fixture trigger).",
+      "fallbackNote": "Send the audio as a link instead (fake fixture fallback).",
+      "supportMessageTemplate": "Provider refused a {{attachmentType}} attachment of {{size}} bytes (status: {{status}}); attempts {{attempts}}, arrived {{arrived}}.",
+      "plainText": "Audio attachments sometimes do not go through (fake fixture text).",
+      "exactWords": [
+        "Attachment refused"
+      ],
+      "publish": false
+    },
+    {
+      "id": "provider.exampleprovider.video-not-carried",
+      "provider": "exampleprovider",
+      "route": "exampleprovider direct (fixture)",
+      "attachmentType": "video",
+      "size": 1234567,
+      "attempts": 2,
+      "arrived": 0,
+      "firstDate": "2026-01-05",
+      "lastTested": "2026-06-01",
+      "statusesSeen": [
+        "EXAMPLE/9.9 488 Not acceptable here (fake fixture status)"
+      ],
+      "messageIds": [],
+      "carrier": "a Canadian mobile carrier",
+      "evidencePath": "lab-not-published/exampleprovider/video-not-carried.txt",
+      "resultsPageAnchor": "video",
+      "triggerWhen": "A video call or video attachment is offered to this provider (fake fixture trigger).",
+      "fallbackNote": "Fall back to an audio call or a still image (fake fixture fallback).",
+      "supportMessageTemplate": null,
+      "plainText": "Video is not carried by this provider (fake fixture text).",
+      "exactWords": [
+        "EXAMPLE/9.9 488 Not acceptable here (fake fixture status)",
+        "Server: exampleprovider.invalid (fake fixture server)"
+      ],
+      "publish": false
+    },
+    {
+      "id": "provider.exampleprovider.text-works",
+      "provider": "exampleprovider",
+      "route": "exampleprovider direct (fixture)",
+      "attachmentType": "text",
+      "size": 42,
+      "attempts": 3,
+      "arrived": 3,
+      "firstDate": "2026-01-05",
+      "lastTested": "2026-06-01",
+      "statusesSeen": [
+        "EXAMPLE/9.9 200 OK (fake fixture status)"
+      ],
+      "messageIds": [
+        {
+          "value": "example-msg-0003",
+          "mayPublish": true
+        }
+      ],
+      "carrier": null,
+      "evidencePath": "lab-not-published/exampleprovider/text-works.txt",
+      "resultsPageAnchor": "text",
+      "triggerWhen": null,
+      "fallbackNote": null,
+      "supportMessageTemplate": null,
+      "plainText": "Plain text messages go through (fake fixture text).",
+      "exactWords": [],
+      "publish": false
+    },
+    {
+      "id": "provider.voipms.audio-mp3-40kb-token",
+      "provider": "voip.ms",
+      "route": "voip.ms token route (3CX webhook)",
+      "attachmentType": "audio",
+      "size": null,
+      "sizeMinBytes": 20480,
+      "sizeMaxBytes": 61440,
+      "attempts": 6,
+      "arrived": 3,
+      "firstDate": "2026-12-20",
+      "lastTested": "2026-12-20",
+      "statusesSeen": [
+        "could-not-download-media",
+        "undelivered"
+      ],
+      "messageIds": [
+        {
+          "value": "11195370",
+          "mayPublish": true
+        },
+        {
+          "value": "11195456",
+          "mayPublish": true
+        },
+        {
+          "value": "11195451",
+          "mayPublish": false
+        }
+      ],
+      "carrier": "a Canadian mobile carrier",
+      "evidencePath": "lab-not-published/voipms-attach/batch2.log",
+      "resultsPageAnchor": "audio",
+      "triggerWhen": "audio/mpeg attachment in the tested 40 KB size class picked on the voip.ms token route before send",
+      "fallbackNote": "one of the failed files did arrive on a second try; results are per carrier and can change, wording is did-not-deliver-in-our-tests not will-fail",
+      "supportMessageTemplate": null,
+      "plainText": null,
+      "exactWords": [],
+      "optOutSupported": true,
+      "publish": true
+    },
+    {
+      "id": "provider.voipms.audio-mp3-81kb-stereo-token",
+      "provider": "voip.ms",
+      "route": "voip.ms token route (3CX webhook)",
+      "attachmentType": "audio",
+      "size": null,
+      "sizeMinBytes": 61441,
+      "sizeMaxBytes": 121500,
+      "attempts": 1,
+      "arrived": 0,
+      "firstDate": "2026-12-20",
+      "lastTested": "2026-12-20",
+      "statusesSeen": [
+        "destination-rejected-message-size-invalid"
+      ],
+      "messageIds": [
+        {
+          "value": "11195531",
+          "mayPublish": true
+        }
+      ],
+      "carrier": "a Canadian mobile carrier",
+      "evidencePath": "lab-not-published/voipms-attach/batch3.log",
+      "resultsPageAnchor": "audio",
+      "triggerWhen": "audio/mpeg stereo attachment in the tested 81 KB stereo size class picked on the voip.ms token route before send",
+      "fallbackNote": "single send below the fails threshold (0 delivered, fewer than 5 sends, same-day span): inconclusive, never warns",
+      "supportMessageTemplate": null,
+      "plainText": null,
+      "exactWords": [],
+      "optOutSupported": false,
+      "publish": true
+    },
+    {
+      "id": "provider.voipms.audio-wav-token",
+      "provider": "voip.ms",
+      "route": "voip.ms token route (3CX webhook)",
+      "attachmentType": "audio",
+      "size": null,
+      "sizeMinBytes": 0,
+      "attempts": 1,
+      "arrived": 1,
+      "firstDate": "2026-12-20",
+      "lastTested": "2026-12-20",
+      "statusesSeen": [],
+      "messageIds": [],
+      "carrier": "a Canadian mobile carrier",
+      "evidencePath": "lab-not-published/voipms-attach/batch4.log",
+      "resultsPageAnchor": "audio",
+      "triggerWhen": "audio/wav attachment picked on the voip.ms token route before send",
+      "fallbackNote": null,
+      "supportMessageTemplate": null,
+      "plainText": null,
+      "exactWords": [],
+      "optOutSupported": false,
+      "publish": true
+    },
+    {
+      "id": "provider.voipms.audio-3gp-token",
+      "provider": "voip.ms",
+      "route": "voip.ms token route (3CX webhook)",
+      "attachmentType": "audio",
+      "size": null,
+      "sizeMinBytes": 0,
+      "attempts": 1,
+      "arrived": 1,
+      "firstDate": "2026-12-20",
+      "lastTested": "2026-12-20",
+      "statusesSeen": [],
+      "messageIds": [],
+      "carrier": "a Canadian mobile carrier",
+      "evidencePath": "lab-not-published/voipms-attach/batch4.log",
+      "resultsPageAnchor": "audio",
+      "triggerWhen": "video/3gpp audio content picked on the voip.ms token route before send",
+      "fallbackNote": "amr / m4a / ogg are covered by the same intermittent audio warning; they have no own rows",
+      "supportMessageTemplate": null,
+      "plainText": null,
+      "exactWords": [],
+      "publish": true
+    },
+    {
+      "id": "provider.voipms.video-not-carried",
+      "provider": "voip.ms",
+      "route": "voip.ms direct SIP legs (POP anonymized)",
+      "attachmentType": "video",
+      "size": null,
+      "sizeMinBytes": 0,
+      "evidenceRef": "recorded 488 video refusals, EvenSteven issues #532/#543 video legs",
+      "attempts": 4,
+      "arrived": 0,
+      "firstDate": "2026-12-19",
+      "lastTested": "2026-12-19",
+      "statusesSeen": [
+        "SIP/2.0 488 Not acceptable here"
+      ],
+      "messageIds": [],
+      "carrier": "a Canadian mobile carrier",
+      "evidencePath": "lab-not-published/video-c/calls/legs-P3P4P5P6P7-final.md",
+      "resultsPageAnchor": "video",
+      "triggerWhen": "video call or video-first INVITE offered on a voip.ms-classified audio-only account",
+      "fallbackNote": "audio call still works on voip.ms (recorded audio controls all PASS); every recorded voip.ms 488 carries Server: voip.ms, no Warning/Reason header recorded",
+      "supportMessageTemplate": null,
+      "plainText": "voip.ms does not carry video calls",
+      "plainTextStatus": "INTERIM draft, product-lead approval owed",
+      "exactWords": [
+        "SIP/2.0 488 Not acceptable here",
+        "Server: voip.ms"
+      ],
+      "publish": true
+    }
+  ]
+}

@@ -740,6 +740,52 @@ class MessagesRegressionTest {
     }
 
     @Test
+    fun outgoingRejectedShowsRejectedWordRetryAndDetail() {
+        val item = listOf(
+            outgoing(msgStatus = VoipMessageStatus.REJECTED, errorDetail = "SIP 486 Busy Here")
+        ).toMessageItems().single()
+        assertEquals(MessageStatusKind.REJECTED, item.status)
+        assertTrue(item.isRejected)
+        assertFalse(item.isFailed)
+        assertTrue(item.canRetry)
+        assertTrue(item.showFailedIndicator)
+        assertEquals("SIP 486 Busy Here", item.errorDetail)
+        assertEquals("SIP 486 Busy Here", item.visibleErrorDetail)
+    }
+
+    @Test
+    fun outgoingRejectedWithBlankDetailStillOffersRetry() {
+        for (detail in listOf("", "   ")) {
+            val item = listOf(
+                outgoing(msgStatus = VoipMessageStatus.REJECTED, errorDetail = detail)
+            ).toMessageItems().single()
+            assertTrue(item.canRetry)
+            assertTrue(item.isRejected)
+            assertNull(item.visibleErrorDetail)
+        }
+    }
+
+    @Test
+    fun providerRefusalWordsSurviveStoreToBubbleByteForByte() {
+        val fixtures = listOf(
+            "SIP 486 Busy Here",
+            "no_login",
+            "too_large_or_unsupported",
+            "bad_request",
+            "ref_reused",
+            "voip.ms refused this message and gives no reason. Check the token and that 'SMS/MMS Webhook URL (3CX)' is on for this number.",
+            "SIP 500 Server Internal Error — Café ☕",
+        )
+        for (words in fixtures) {
+            val item = listOf(
+                outgoing(msgStatus = VoipMessageStatus.REJECTED, errorDetail = words)
+            ).toMessageItems().single()
+            assertEquals(words, item.errorDetail)
+            assertEquals(words, item.visibleErrorDetail)
+        }
+    }
+
+    @Test
     fun outgoingFailedWithBlankErrorDetailShowsRetryButNoErrorText() {
         for (detail in listOf("", "   ")) {
             val item = listOf(

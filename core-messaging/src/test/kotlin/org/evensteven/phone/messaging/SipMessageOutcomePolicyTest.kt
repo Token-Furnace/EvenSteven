@@ -150,6 +150,31 @@ class SipMessageOutcomePolicyTest {
     }
 
     @Test
+    fun refusedIsRejectedWithTheServersExactAnswer() {
+        val detail = "SIP 488 Not Acceptable Here"
+        for (open in listOf(VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING, VoipMessageStatus.UNKNOWN)) {
+            assertEquals(
+                Update(VoipMessageStatus.REJECTED, detail),
+                SipMessageOutcomePolicy.decide(open, Outcome.Refused(detail))
+            )
+        }
+    }
+
+    @Test
+    fun settledRejectedIsNeverOverwritten() {
+        for (late in listOf(Outcome.Accepted, Outcome.Failed("x"), Outcome.NotConfirmed)) {
+            assertEquals(null, SipMessageOutcomePolicy.decide(VoipMessageStatus.REJECTED, late))
+        }
+        // Owner ruling (#757): a settled rejection keeps its words; a wordful
+        // report promotes the provider's words onto it, a wordless duplicate stays null.
+        assertEquals(
+            Update(VoipMessageStatus.REJECTED, "y"),
+            SipMessageOutcomePolicy.decide(VoipMessageStatus.REJECTED, Outcome.Refused("y")),
+        )
+        assertEquals(null, SipMessageOutcomePolicy.decide(VoipMessageStatus.REJECTED, Outcome.Refused("")))
+    }
+
+    @Test
     fun `restart fails a text with unsent pieces and keeps its count`() {
         val id = SipMessageOutcomePolicy.PIECES_ROW_PREFIX + "x"
         fun after(rowId: String, s: VoipMessageStatus) = SipMessageOutcomePolicy.afterRestart(rowId, s, "2 of 5 sent")

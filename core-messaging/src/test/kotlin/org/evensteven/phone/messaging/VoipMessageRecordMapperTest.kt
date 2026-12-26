@@ -35,6 +35,7 @@ class VoipMessageRecordMapperTest {
             VoipMessageStatus.SENT,
             VoipMessageStatus.DELIVERED,
             VoipMessageStatus.FAILED,
+            VoipMessageStatus.REJECTED,
             VoipMessageStatus.RECEIVED,
             VoipMessageStatus.UNKNOWN
         )

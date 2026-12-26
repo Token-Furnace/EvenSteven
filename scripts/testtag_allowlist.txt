@@ -15,8 +15,6 @@ untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:Ico
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:TextButton( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:TextButton( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:.combinedClickable( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:.clickable{onSelectLine(sim.id)} # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:.clickable{onSelectLine(sip.id)} # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:TextButton(onClick=onDismiss){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:.clickable{onCallViaLine(sim.lineId)} # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:.clickable{onCallViaLine(sip.lineId)} # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
@@ -33,10 +31,7 @@ untagged-interactive app/src/main/java/org/evensteven/phone/ui/incall/InCallScre
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:TextButton( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:Button( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:IconButton(onClick=onCall,enabled=canCall){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:IconButton( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:.clickable{onCopy(item)} # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:.clickable{onDelete(item)} # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:TextButton(onClick=onDismiss){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:TextButton(onClick=onDismiss){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:Button(onClick=onComposeNew){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MmsMessageCard.kt:Button(onClick=onDownload){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry

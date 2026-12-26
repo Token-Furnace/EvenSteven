@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import org.evensteven.phone.ui.components.ProviderIssueInfoButton
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,7 +59,9 @@ internal fun DialpadDualCallButtons(
     onSimClick: () -> Unit,
     onSipAudioClick: () -> Unit,
     onSipVideoClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    videoUnavailable: Boolean = false,
+    onVideoInfoClick: (() -> Unit)? = null
 ) {
     val isEmergencyForced = simButtonLabel is DialpadSimButtonLabel.EmergencyCall
     val simVisibleLabel = when (simButtonLabel) {
@@ -125,13 +128,21 @@ internal fun DialpadDualCallButtons(
             label = stringResource(R.string.video),
             accessibilityLabel = stringResource(R.string.label_value_format, sipTransportLabel, stringResource(R.string.video)),
             icon = Icons.Rounded.Videocam,
-            enabled = state.canCallSip,
+            enabled = state.canCallSip && !videoUnavailable,
             onClick = onSipVideoClick,
             modifier = Modifier
                 .weight(1f)
                 .height(56.dp)
                 .testTag("dialpad_dual_sip_video_button")
         )
+        if (videoUnavailable) {
+            ProviderIssueInfoButton(
+                onClick = onVideoInfoClick ?: {},
+                contentDescription = stringResource(R.string.provider_issue_why_video_unavailable),
+                modifier = Modifier.size(48.dp),
+                testTag = "provider_issue_dialpad_dual_video_info"
+            )
+        }
     }
 }
 
@@ -145,7 +156,9 @@ internal fun DialpadSipAudioVideoButtons(
     enabled: Boolean,
     onAudioClick: () -> Unit,
     onVideoClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    videoUnavailable: Boolean = false,
+    onVideoInfoClick: (() -> Unit)? = null
 ) {
     val sipTransportLabel = stringResource(R.string.call_via_sip)
     val audioLabel = stringResource(R.string.audio)
@@ -165,10 +178,18 @@ internal fun DialpadSipAudioVideoButtons(
             SipCircleActionButton(
                 icon = Icons.Rounded.Videocam,
                 contentDescription = stringResource(R.string.label_value_format, sipTransportLabel, videoLabel),
-                enabled = enabled,
+                enabled = enabled && !videoUnavailable,
                 onClick = onVideoClick,
                 testTag = TAG_DIALPAD_SIP_VIDEO_BUTTON
             )
+            if (videoUnavailable) {
+                ProviderIssueInfoButton(
+                    onClick = onVideoInfoClick ?: {},
+                    contentDescription = stringResource(R.string.provider_issue_why_video_unavailable),
+                    modifier = Modifier.size(48.dp),
+                    testTag = "provider_issue_dialpad_circle_video_info"
+                )
+            }
         }
     } else {
         Row(
@@ -190,13 +211,21 @@ internal fun DialpadSipAudioVideoButtons(
                 label = videoLabel,
                 accessibilityLabel = stringResource(R.string.label_value_format, sipTransportLabel, videoLabel),
                 icon = Icons.Rounded.Videocam,
-                enabled = enabled,
+                enabled = enabled && !videoUnavailable,
                 onClick = onVideoClick,
                 modifier = Modifier
                     .weight(1f)
                     .height(56.dp)
                     .testTag(TAG_DIALPAD_SIP_VIDEO_BUTTON)
             )
+            if (videoUnavailable) {
+                ProviderIssueInfoButton(
+                    onClick = onVideoInfoClick ?: {},
+                    contentDescription = stringResource(R.string.provider_issue_why_video_unavailable),
+                    modifier = Modifier.size(48.dp),
+                    testTag = "provider_issue_dialpad_pill_video_info"
+                )
+            }
         }
     }
 }

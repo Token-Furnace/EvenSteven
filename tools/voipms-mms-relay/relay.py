@@ -34,6 +34,7 @@ MAX_ALERT, MAX_PICTURE, MEDIA_TRIES, MAX_CONNECTIONS = 65_536, 8_000_000, 12, 64
 PER_MINUTE = {"unauthorized": 60, "alert": 300, "phone": 600}
 WAKE = b"evensteven-messages"
 MAX_TEXT, MAX_MEDIA, MAX_MEDIA_BYTES = 2048, 3, 1_200_000
+MAX_REASON = 4000   # characters of the provider's own words
 MAX_BODY = MAX_MEDIA_BYTES * 4 // 3 + 20_000
 IMAGES = {"image/jpeg", "image/png", "image/gif"}
 
@@ -115,8 +116,8 @@ def carrier_state(row):
 
 
 def carrier_reason(text):
-    """The carrier's own words for the phone's screen, on one short line."""
-    return " ".join(re.sub(r"[^\x20-\x7e]", " ", str(text or "")).split())[:120]
+    """The provider's own words for the phone's screen, unchanged; only absurdly long ones are cut. Never log them."""
+    return str(text or "")[:MAX_REASON]
 
 
 def failure_reason(row):
@@ -129,14 +130,14 @@ def final_state(message):
     """(state, reason) of the one recipient in a message.finalized alert. A word that names neither a delivery nor a failure
     ("delivery_unconfirmed") is no evidence: "unknown". When a failure is shown is up to settle()."""
     to, = message["to"]
-    word = carrier_reason(to["status"]).lower().replace("_", " ")
+    word = " ".join(carrier_reason(to["status"]).lower().replace("_", " ").split())
     if word == "delivered":
         return "delivered", ""
     if not FAILED.search(word):
         return "unknown", ""
     errors = message.get("errors")
     error = errors[0] if isinstance(errors, list) and errors and isinstance(errors[0], dict) else {}
-    return "undelivered", carrier_reason(error.get("detail") or error.get("title")) or word
+    return "undelivered", carrier_reason(error.get("detail") or error.get("title") or to["status"])
 
 
 def told(state, reason):
@@ -536,7 +537,7 @@ class Relay:
             except ProviderDown:
                 return 200, {"status": "pending"}
             good = answer.get("status") == "success"
-            reason, pid = "" if good else re.sub(r"[^a-z_]", "", str(answer.get("status")))[:40], str(answer.get("mms") or "") if good else ""
+            reason, pid = "" if good else carrier_reason(answer.get("status")), str(answer.get("mms") or "") if good else ""
             self.db.execute("BEGIN IMMEDIATE")   # one step for an alert, which has a connection of its own
             try:
                 self.state(did, ref, "accepted" if good else "refused", pid, reason)

@@ -84,6 +84,7 @@ import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.SimServiceState
 import org.evensteven.phone.routing.EmergencyNumberDetector
 import org.evensteven.phone.routing.SipTarget
+import org.evensteven.phone.service.SipCallTransitions
 import org.evensteven.phone.ui.isolateLtr
 
 /**
@@ -128,6 +129,7 @@ fun DialpadSheet(
         filterKind: LineTransportKind?,
         withVideo: Boolean
     ) -> Unit = { _, _, _, _ -> },
+    onVideoInfoClick: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -198,6 +200,15 @@ fun DialpadSheet(
         isSipLikeInput = isSipLikeInput,
         isEmergencyForced = isEmergencyForced
     )
+    // Provider-issue surface: the SIP Video button is greyed (with the info
+    // button beside it) while the effective SIP line is an audio-only provider
+    // such as voip.ms (classifier AudioOnlyProviderPolicy.isAudioOnlyProviderDomain).
+    val effectiveSipDomain: String? = when (callButtonMode) {
+        DialpadCallButtonMode.SIM_AND_SIP -> (resolved.selectedSip ?: lines.enabledSips.singleOrNull())?.domain
+        else -> resolved.selectedSip?.domain
+    }
+    val sipVideoUnavailable = effectiveSipDomain?.let { SipCallTransitions.isAudioOnlyProviderDomain(it) } == true
+
     // #750 live line availability -> grey/disabled buttons + one inline reason.
     val selectedAvailability = selectedLineAvailability(selectedLineId, lines)
     val singleButtonState = dialpadSingleButtonState(
@@ -629,7 +640,9 @@ fun DialpadSheet(
                     ),
                     onSimClick = { execute(decideDualSimCall(currentActionInput())) },
                     onSipAudioClick = { execute(decideDualSipCall(currentActionInput(), withVideo = false)) },
-                    onSipVideoClick = { execute(decideDualSipCall(currentActionInput(), withVideo = true)) }
+                    onSipVideoClick = { execute(decideDualSipCall(currentActionInput(), withVideo = true)) },
+                    videoUnavailable = sipVideoUnavailable,
+                    onVideoInfoClick = onVideoInfoClick
                 )
             } else if (singleButtonState.showSipAudioVideoButtons) {
                 // An explicitly selected SIP account gets dedicated Audio and Video call buttons
@@ -637,7 +650,9 @@ fun DialpadSheet(
                     skin = skin,
                     enabled = availabilityUsable,
                     onAudioClick = { execute(decideSelectedSipCall(currentActionInput(), withVideo = false)) },
-                    onVideoClick = { execute(decideSelectedSipCall(currentActionInput(), withVideo = true)) }
+                    onVideoClick = { execute(decideSelectedSipCall(currentActionInput(), withVideo = true)) },
+                    videoUnavailable = sipVideoUnavailable,
+                    onVideoInfoClick = onVideoInfoClick
                 )
             } else if (skin == DialpadSkin.MINIMAL_FLAT || skin == DialpadSkin.CLASSIC_CIRCLES) {
                 // Clean floating circular Call button (OxygenOS / Classic look)

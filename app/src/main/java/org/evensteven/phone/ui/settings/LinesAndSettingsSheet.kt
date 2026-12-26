@@ -104,6 +104,8 @@ import org.evensteven.phone.ui.seam.SpamListsSeam
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.ui.sms.SmsRoleAction
 import org.evensteven.phone.telecom.ScreeningRoleAction
+import org.evensteven.phone.ui.components.ProviderIssueFill
+import org.evensteven.phone.ui.components.ProviderIssueSheet
 
 /**
  * Settings sheet entry point (signature preserved for callers).
@@ -223,6 +225,7 @@ fun LinesAndSettingsSheet(
     var renamingSim by remember { mutableStateOf<SimLineDescriptor?>(null) }
     var editingSip by remember { mutableStateOf<SipAccount?>(null) }
     var isCreatingSip by remember { mutableStateOf(false) }
+    var providerIssueWithFill by remember { mutableStateOf<ProviderIssueWithFill?>(null) }
     var showEmergencyConfirm by rememberSaveable { mutableStateOf(false) }
     var showEmergencyAdvanced by rememberSaveable { mutableStateOf(false) }
     var showSipLogs by rememberSaveable { mutableStateOf(false) }
@@ -517,6 +520,7 @@ fun LinesAndSettingsSheet(
                         isCreatingSip = true
                     },
                     onDeleteClick = onDeleteSipAccount,
+                    onProviderIssue = { providerIssueWithFill = it },
                     onRingClick = { ringEditing = RingEditTarget(ringKey, it.effectiveLabel) },
                     // Issue #752: same enable path as the Network card switch.
                     onTurnOnBuiltInTailscale = { onToggleEmbeddedTailscale(true) },
@@ -674,6 +678,14 @@ fun LinesAndSettingsSheet(
                 }
             }
         }
+    }
+
+    providerIssueWithFill?.let { holder ->
+        ProviderIssueSheet(
+            issue = holder.issue,
+            fill = holder.fill,
+            onDismiss = { providerIssueWithFill = null }
+        )
     }
 
     // After the sheet, so that a restored picker's window opens above it.

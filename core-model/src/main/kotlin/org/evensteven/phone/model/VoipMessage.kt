@@ -40,6 +40,11 @@ enum class VoipMessageStatus {
     SENT,
     DELIVERED,
     FAILED,
+    /**
+     * The provider refused the message at send time (or a later provider
+     * refusal the app can actually receive): shown as Rejected with the
+     * provider's own words verbatim, never as a generic Failed.
+     */
     REJECTED,
     RECEIVED,
     UNKNOWN

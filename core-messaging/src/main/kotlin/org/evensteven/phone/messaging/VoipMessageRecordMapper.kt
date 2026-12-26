@@ -19,7 +19,7 @@ import org.evensteven.phone.model.VoipMessageTransport
  *   [VoipMessageStatus.UNKNOWN], never [VoipMessageStatus.RECEIVED]. Status
  *   uncertainty has an explicit safe representation: the message stays
  *   readable, while UNKNOWN never enables a verbatim retry (the Messages UI
- *   only offers retry for FAILED).
+ *   offers retry for FAILED and REJECTED).
  * - direction: unchanged legacy default INCOMING (incoming messages never
  *   show retry), kept as-is by this slice.
  */

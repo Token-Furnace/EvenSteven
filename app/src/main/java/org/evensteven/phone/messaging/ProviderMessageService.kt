@@ -240,7 +240,7 @@ class ProviderMessageService(
         peer = NanpNumber.digits(message.remoteAddress).orEmpty(),
         text = message.body,
         media = media.outgoing(message.id),
-        // retry() hands over the row as it was read: still failed.
+        // retry() hands over the row as it was read: still failed or rejected.
         retry = message.status == VoipMessageStatus.FAILED || message.status == VoipMessageStatus.REJECTED,
     )
 

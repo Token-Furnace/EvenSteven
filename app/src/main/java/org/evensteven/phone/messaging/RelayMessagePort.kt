@@ -69,6 +69,7 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
         if (!config.isUsable) ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_REFUSED) else try {
         val answer = request("/v1/messages", RelayMessageJson.outgoing(message).toByteArray(), MAX_JSON)
         when (answer.code) {
+            // The relay's answer carries the provider's words when it has them.
             200 -> JSONObject(String(answer.body)).let {
                 ProviderSendOutcome.Answered(RelayMessageJson.status(it.getString("status")), RelayMessageJson.reason(it))
             }
@@ -77,6 +78,11 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
             // byte for byte, never replaced by a fixed category sentence. With
             // no error words the category reason stays so the bubble still says
             // why in plain words (#1145 signature 4).
+            // 401 and 403: a bad or expired token or a forbidden line, refused before the
+            // message was looked at, so not an uncertain no-answer either.
+            // 5xx stays NoAnswer: a gateway/relay crash after handing the
+            // message on cannot rule out acceptance, and a REFUSED there
+            // would invite a duplicate resend.
             400, 401, 403, 409, 413, 422 -> ProviderSendOutcome.Answered(
                 ProviderStatus.REFUSED,
                 runCatching { JSONObject(String(answer.body)).optString("error") }.getOrNull().orEmpty()
@@ -206,7 +212,7 @@ internal object RelayMessageJson {
         )
         .toString()
 
-    /** The carrier's words exactly as received: never trimmed, rewritten or cut (#757). */
+    /** The provider's own words exactly as received: never trimmed, rewritten or cut (#757). */
     fun reason(answer: JSONObject): String = if (answer.isNull("reason")) "" else answer.optString("reason")
 
     fun status(name: String): ProviderStatus = when (name) {

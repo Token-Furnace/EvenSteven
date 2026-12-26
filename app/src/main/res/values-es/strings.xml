@@ -374,6 +374,8 @@
     <string name="msg_status_rejected">Rechazado</string>
     <string name="msg_status_failed">Fallido</string>
     <string name="msg_status_not_confirmed">Sin confirmar</string>
+    <!-- INTERIM until product-lead lands (PROVIDER-REJECT slice C). -->
+    <string name="msg_provider_refusal_info">Why was this refused?</string>
     <string name="notif_carrier_reply">Responder</string>
     <string name="notif_carrier_not_sent">No enviado: %1$s</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
@@ -793,6 +795,30 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
+    <string name="provider_issue_limitation">Esta es una limitación de %1$s, no de EvenSteven</string>
+    <string name="provider_issue_portal_line">Abre un ticket de soporte en el portal de clientes de %1$s y pega esto.</string>
+    <string name="provider_issue_portal_line_unknown">Abre un ticket de soporte en el portal de clientes de tu proveedor y pega esto.</string>
+    <string name="provider_issue_test_results">Consulta nuestros resultados de prueba</string>
+    <string name="provider_issue_copy">Copiar mensaje de soporte</string>
+    <string name="provider_issue_copied">Mensaje de soporte copiado</string>
+    <string name="provider_issue_why">¿Por qué?</string>
+    <string name="provider_issue_why_video_unavailable">¿Por qué el video no está disponible?</string>
+    <string name="provider_issue_unavailable">No disponible</string>
+    <string name="provider_issue_info">Información del problema del proveedor</string>
+    <string name="provider_refusal_attribution">Esto vino de %1$s, no de EvenSteven</string>
+    <string name="provider_refusal_attribution_unknown">Esto vino de tu proveedor, no de EvenSteven</string>
+    <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
+    <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>
+    <string name="attachwarn_fails_body">%1$s did not deliver %2$s attachments in any of our tests (tested %3$s, %4$d sends): %5$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_send_anyway">Send anyway</string>
+    <string name="attachwarn_cancel">Cancel</string>
+    <string name="attachwarn_see_results">See test results</string>
+    <string name="attachwarn_dont_warn">Don\'t warn again for this type</string>
+    <string name="attachwarn_copy_support">Copy support message</string>
+    <string name="attachwarn_close">Close</string>
+    <string name="attachwarn_clipboard_label">Support message</string>
+
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Copia de seguridad y restauración</string>
     <string name="backup_action_title">Copia de seguridad de ajustes</string>

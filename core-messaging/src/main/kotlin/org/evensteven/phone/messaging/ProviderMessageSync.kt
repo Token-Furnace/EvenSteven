@@ -26,12 +26,7 @@ interface ProviderMessageStore {
     /** The source passed over a message for another phone number; the user must be able to see that. */
     fun otherNumberSeen() = Unit
     fun status(clientRef: String): VoipMessageStatus?
-
-    /**
-     * [errorDetail] is shown beside a failed or unconfirmed message: empty, a
-     * fixed category of this app, or the carrier's short words for why it did
-     * not arrive. Never message content, an address, a token or a number.
-     */
+    /** [errorDetail] is the provider's own words verbatim when it refused; blank keeps the stored words. */
     fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String = "")
 
     /** Messages handed to [ProviderMessagePort.send] without an answer yet. */
@@ -148,10 +143,15 @@ class ProviderMessageSync(
             ProviderStatus.PENDING -> return
             ProviderStatus.ACCEPTED -> VoipMessageStatus.SENT
             ProviderStatus.DELIVERED -> VoipMessageStatus.DELIVERED
+            // The provider refused this message: Rejected, with its own words when it gave them.
             ProviderStatus.REFUSED -> VoipMessageStatus.REJECTED
             ProviderStatus.UNKNOWN -> VoipMessageStatus.UNKNOWN
         }
-        if (next == current && reason.isBlank()) return
+        // A wordless refusal first, the provider's words later: keep them.
+        if (next == current) {
+            if (next == VoipMessageStatus.REJECTED && reason.isNotBlank()) store.setStatus(clientRef, next, reason)
+            return
+        }
         // Stale/out-of-order reports never regress a settled state (J4b):
         // a proven delivery or an explicit failure is final here — an
         // explicit user retry re-enters SENDING through the service,
@@ -161,7 +161,11 @@ class ProviderMessageSync(
         // Only a handset receipt corrects a failure: the carrier can call a
         // message undelivered and still deliver it later.
         if (current == VoipMessageStatus.DELIVERED) return
-        if ((current == VoipMessageStatus.FAILED || current == VoipMessageStatus.REJECTED) && next != VoipMessageStatus.DELIVERED && next != current) return
+        if (current == VoipMessageStatus.FAILED && next != VoipMessageStatus.DELIVERED
+            && next != VoipMessageStatus.REJECTED) return
+        // An explicit refusal is final like an explicit failure: a later report
+        // must not resurrect the message outside a user retry (J4b).
+        if (current == VoipMessageStatus.REJECTED && next != VoipMessageStatus.DELIVERED) return
         // With the carrier's words it is not ambiguous: not delivered (yet). No
         // words, or only our own broken-off send, never undoes an acceptance.
         val carrierSays = reason.isNotEmpty() && reason != ProviderSendAttempts.SEND_ERROR
@@ -172,4 +176,14 @@ class ProviderMessageSync(
     private companion object {
         const val MAX_PAGES = 20
     }
+}
+
+/**
+ * The detail to store with [status]: a refusal without words keeps the words already [stored] for this try.
+ * Our own markers are not the provider's words. A resend goes through SENDING, which clears them.
+ */
+fun detailToStore(status: VoipMessageStatus, detail: String, stored: String): String {
+    val keep = status == VoipMessageStatus.REJECTED && detail.isBlank() &&
+        stored != ProviderSendAttempts.SEND_ERROR && stored != ProviderSendAttempts.NO_SOURCE
+    return if (keep) stored else detail
 }

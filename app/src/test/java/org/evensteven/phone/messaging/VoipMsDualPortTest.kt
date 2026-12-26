@@ -149,7 +149,7 @@ class VoipMsDualPortTest {
     }
 
     @Test
-    fun `a provider refusal from direct is reported unchanged and not re-routed`() {
+    fun `a wordless refusal from direct gets the interim wording and is not re-routed`() {
         direct.body = refused.toByteArray()
         // #738 D5: the direct port now names its wordless refusal.
         assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, VoipMsDirectPort.REFUSED_NO_REASON), port.send(message()))

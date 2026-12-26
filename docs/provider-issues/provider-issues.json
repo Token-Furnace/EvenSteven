@@ -1,0 +1,73 @@
+{
+  "schema": "provider-issues/1",
+  "note": "Provider-neutral catalogue of provider-specific issues shown by the reusable provider-issue component (app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt). One row per issue; adding an issue is a data row, not new UI. Single source: docs/provider-issues/provider-issues.json; the Android app reads the byte-identical copy app/src/main/assets/provider_issues.json (guarded by scripts/test_provider_issues.py). Wording marked INTERIM is draft pending product-lead approval. exactWords are the provider's own words, byte-exact, never translated.",
+  "issues": [
+    {
+      "id": "provider.voipms.video-not-carried",
+      "provider": "voip.ms",
+      "where-shows": ["dialpad-video-button", "incall-video-tile"],
+      "plainText": "voip.ms does not carry video. Calls on this line are audio only.",
+      "exactWords": [
+        "SIP/2.0 488 Not acceptable here",
+        "Server: voip.ms"
+      ],
+      "supportMessage": "I placed a {what I did} from my {provider} account. I expected {expected}. Instead {exactly happened}.\n{provider} answered: {exact error}\nCall id / time (UTC): {call id/time UTC}\nMy number: {my number} — other number: {other number}\nPlease support video on {provider}, or pass video media between sub-accounts.",
+      "supportMessageAttachment": "n/a",
+      "supportMessageAttachmentNote": "call-only exception (handoff section 1.1: attachment type and size where the issue has one - n/a for a call row): this call row's template omits the Attachment line; ProviderIssueFill.attachment stays null and fillSupportMessage leaves no {attachment type and size} placeholder unfilled",
+      "resultsPageAnchor": "video",
+      "triggerWhen": "account is a voip.ms SIP account (domain classifier *.voip.ms / voip.ms, AudioOnlyProviderPolicy.isAudioOnlyProviderDomain); dialpad video button while a voip.ms line is selected/effective; in-call video tile on an active/connecting SIP call on a voip.ms line",
+      "fallbackNote": "audio call still works on voip.ms (recorded audio controls all PASS); the 488 safety net is unchanged: auto audio redial + sip_video_not_supported_line banner for unclassified domains, generic sip_video_not_available wording for unknown providers - the info button is additive on top, never replaces the rejection surfaces"
+    },
+    {
+      "id": "provider.voipms.token-route-switch-off",
+      "provider": "voip.ms",
+      "where-shows": ["message-failed-bubble"],
+      "plainText": "voip.ms refused this message. Turn on the 3CX messaging setting for this number in your voip.ms portal, then try again.",
+      "plainTextStatus": "INTERIM wording (token-route-switch-note.md items 3-5); product-lead approval owed",
+      "exactWords": [
+        "message.sending_failed",
+        "refused type - id -"
+      ],
+      "supportMessage": "I sent {what I did} from my {provider} account. I expected {expected}. Instead {exactly happened}.\n{provider} answered: {exact error}\nCall id / time (UTC): {call id/time UTC}\nMy number: {my number} — other number: {other number}\nAttachment: {attachment type and size}\nCould you tell me why this was rejected / enable the 3CX messaging setting / fix this?",
+      "resultsPageAnchor": null,
+      "triggerWhen": "HTTP 200 + message.sending_failed with no reason (and a correct token, body within limits: 160 bytes text only / 2048 with media list) as probably the 3CX switch is off - classifier unwritten today (inventory C gap)",
+      "fallbackNote": "switch location: voip.ms portal > DID Numbers > Manage DIDs > Edit the number > Message Service (SMS/MMS) section > the SMS/MMS Webhook URL (3CX) field with its enable switch (wording from the voip.ms 3CX wiki; exact toggle label UNVERIFIED, the API calls it webhook_enable/webhook); the switch needs a webhook address stored on the number as well (UNVERIFIED whether any address works); the app cannot supply one"
+    },
+    {
+      "id": "call_refused",
+      "provider": "voip.ms",
+      "where-shows": ["outgoing-call-refused-popup"],
+      "plainText": "Your call was refused by the SIP provider before it rang.",
+      "plainTextStatus": "INTERIM wording (calls slice); product-lead approval owed",
+      "exactWords": [],
+      "supportMessage": "What I did: I placed a call to {other number} from {my number} in EvenSteven.\nWhat I expected: {expected}.\nWhat happened: {exactly happened}.\nExact error: {exact error}\nCall id / time (UTC): {call id/time UTC}\nMy number: {my number}\nOther number: {other number}\nAttachment: {attachment type and size}\nCould you tell me why this call was refused / fix this?",
+      "resultsPageAnchor": null,
+      "triggerWhen": "outgoing SIP call refused with a SIP code+phrase surfaced by shouldSurfaceOutgoingRejection on a voip.ms-classified account domain",
+      "fallbackNote": "retry stays available; provider words copyable via the sheet exact-words copy"
+    },
+    {
+      "id": "video_redial",
+      "provider": "voip.ms",
+      "where-shows": ["audio-redial-notice"],
+      "plainText": "Video was refused, so EvenSteven redialed the call as audio only.",
+      "plainTextStatus": "INTERIM wording (calls slice); product-lead approval owed",
+      "exactWords": [],
+      "supportMessage": "What I did: I placed a video call to {other number} from {my number} in EvenSteven.\nWhat I expected: {expected}.\nWhat happened: {exactly happened}.\nExact error: {exact error}\nCall id / time (UTC): {call id/time UTC}\nMy number: {my number}\nOther number: {other number}\nAttachment: {attachment type and size}\nCould you tell me why video was refused / fix this?",
+      "resultsPageAnchor": null,
+      "triggerWhen": "video call refused with a SIP code+phrase, automatic audio redial notice on a voip.ms-classified account domain",
+      "fallbackNote": "INTERIM: support template reuses the call-refused shape; dedicated provider_issue_video_redial_support row owed (flagged slice calls)"
+    },
+    {
+      "id": "registration_refused",
+      "provider": "voip.ms",
+      "where-shows": ["sip-line-registration-card"],
+      "plainText": "Your SIP line could not register with the provider.",
+      "plainTextStatus": "INTERIM wording (calls slice); product-lead approval owed",
+      "exactWords": [],
+      "supportMessage": "What I did: {what I did} in EvenSteven.\nWhat I expected: {expected}.\nWhat happened: {exactly happened}.\nExact error: {exact error}\nProvider message id: n/a\nUTC time: {call id/time UTC}\nMy number: {my number}\nOther number: n/a\nAttachment: {attachment type and size}\nCould you tell me why registration was refused / fix this?",
+      "resultsPageAnchor": null,
+      "triggerWhen": "SIP line registration refusal detail on a voip.ms-classified account domain, clock-skew TLS/cert detail excluded",
+      "fallbackNote": "app-added Tailscale remedy suffix stripped from exactWords (LinphoneEngine registrationFailureDetail); TLS/cert refusals stay generic"
+    }
+  ]
+}

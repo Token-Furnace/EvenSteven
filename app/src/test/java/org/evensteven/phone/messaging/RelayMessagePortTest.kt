@@ -124,6 +124,38 @@ class RelayMessagePortTest {
     }
 
     @Test
+    fun `a refused answer carries the relay provider words verbatim`() {
+        val message = ProviderOutgoing("relay-out:9", "2265550199", "hi", emptyList())
+        body = """{"status": "refused", "reason": "no_login"}""".toByteArray()
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "no_login"), port.send(message))
+        body = """{"status": "refused", "reason": "error"}""".toByteArray()
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "error"), port.send(message))
+        body = """{"status": "refused"}""".toByteArray()
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ""), port.send(message))
+        code = 422
+        body = """{"error": "too_large_or_unsupported"}""".toByteArray()
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "too_large_or_unsupported"), port.send(message))
+        code = 409
+        body = """{"error": "ref_reused"}""".toByteArray()
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "ref_reused"), port.send(message))
+        code = 400
+        code = 403
+        body = """{"error": "forbidden_line"}""".toByteArray()
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "forbidden_line"), port.send(message))
+        // The desktop JDK drops the error body of a 401 to a streamed POST (Android keeps it),
+        // so only the refusal itself can be checked here.
+        code = 401
+        body = """{"error": "unauthorized"}""".toByteArray()
+        assertEquals(ProviderStatus.REFUSED, (port.send(message) as ProviderSendOutcome.Answered).status)
+        code = 400
+        body = """{"error": "bad_request"}""".toByteArray()
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "bad_request"), port.send(message))
+        code = 413
+        body = ByteArray(0)
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, org.evensteven.phone.messaging.ProviderSendAttempts.RELAY_REFUSED), port.send(message))
+    }
+
+    @Test
     fun `media refs cannot leave their path`() {
         body = byteArrayOf(9, 8)
         assertArrayEquals(body, port.media("11185577/0"))

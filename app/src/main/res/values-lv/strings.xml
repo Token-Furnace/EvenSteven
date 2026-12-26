@@ -379,6 +379,8 @@
     <string name="msg_status_rejected">Noraidīts</string>
     <string name="msg_status_failed">Neizdevās</string>
     <string name="msg_status_not_confirmed">Nepārbaudīts</string>
+    <!-- INTERIM until product-lead lands (PROVIDER-REJECT slice C). -->
+    <string name="msg_provider_refusal_info">Why was this refused?</string>
     <string name="notif_carrier_reply">Atbildēt</string>
     <string name="notif_carrier_not_sent">Nav nosūtīts: %1$s</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
@@ -794,6 +796,30 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
+    <string name="provider_issue_limitation">Tas ir %1$s ierobežojums, ne EvenSteven</string>
+    <string name="provider_issue_portal_line">Atveriet atbalsta biļeti %1$s klientu portālā un ielīmējiet šo.</string>
+    <string name="provider_issue_portal_line_unknown">Atveriet atbalsta biļeti sava pakalpojumu sniedzēja klientu portālā un ielīmējiet šo.</string>
+    <string name="provider_issue_test_results">Skatiet mūsu testu rezultātus</string>
+    <string name="provider_issue_copy">Kopēt atbalsta ziņojumu</string>
+    <string name="provider_issue_copied">Atbalsta ziņojums nokopēts</string>
+    <string name="provider_issue_why">Kāpēc?</string>
+    <string name="provider_issue_why_video_unavailable">Kāpēc video nav pieejams?</string>
+    <string name="provider_issue_unavailable">Nav pieejams</string>
+    <string name="provider_issue_info">Pakalpojuma sniedzēja problēmas informācija</string>
+    <string name="provider_refusal_attribution">Tas nāca no %1$s, ne no EvenSteven</string>
+    <string name="provider_refusal_attribution_unknown">Tas nāca no jūsu pakalpojumu sniedzēja, ne no EvenSteven</string>
+    <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
+    <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>
+    <string name="attachwarn_fails_body">%1$s did not deliver %2$s attachments in any of our tests (tested %3$s, %4$d sends): %5$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_send_anyway">Send anyway</string>
+    <string name="attachwarn_cancel">Cancel</string>
+    <string name="attachwarn_see_results">See test results</string>
+    <string name="attachwarn_dont_warn">Don\'t warn again for this type</string>
+    <string name="attachwarn_copy_support">Copy support message</string>
+    <string name="attachwarn_close">Close</string>
+    <string name="attachwarn_clipboard_label">Support message</string>
+
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Dublēšana un atjaunošana</string>
     <string name="backup_action_title">Dublēt iestatījumus</string>

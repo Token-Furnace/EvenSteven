@@ -584,7 +584,7 @@
       "kind": "text",
       "role": "Text",
       "label": {
-        "text": "<account label> \u2022 <remoteAddress>",
+        "text": "<account label> • <remoteAddress>",
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null
@@ -756,10 +756,13 @@
         "baresip": "Displays messages persisted from baresip inbound events and outgoing sends.",
         "linphone": "Displays messages persisted from Linphone inbound events and outgoing sends.",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Height clamped between 200dp and 380dp; keys are stableKey; ordering is repository order (never re-sorted). LaunchedEffect scrolls to the last item when the count changes.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`MessageThreadSheet`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`MessageThreadSheet`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ThreadConversation|call:IconButton|onClick=onCall`"
+      ]
     },
     {
       "id": "messages_message_bubble_incoming",
@@ -825,7 +828,7 @@
         "baresip": "Outgoing SIP MESSAGE through UnifiedCallCoordinator.sendSipMessage -> BaresipSipEngine.sendSipMessage; shipped NativeBaresipPort returns Unsupported(SIP_MESSAGE) (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort`), so sends are recorded FAILED.",
         "linphone": "Outgoing SIP MESSAGE through LinphoneEngine.sendSipMessage (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`) with SENDING/DELIVERED/FAILED callbacks.",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Status icon branch: QUEUED/SENDING -> schedule, SENT/DELIVERED -> done, FAILED -> error + optional detail + retry, UNKNOWN -> nothing (never retryable).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`"
@@ -882,7 +885,7 @@
         "baresip": "Status comes from baresip MessageState events when the native port emits them.",
         "linphone": "Status comes from Linphone ChatMessage.State InProgress/PendingDelivery (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`).",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Outgoing only; schedule icon, decorative (contentDescription null).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`"
@@ -914,7 +917,7 @@
         "baresip": "Status comes from baresip MessageState events when the native port emits them.",
         "linphone": "Delivered/DeliveredToUser/Displayed states map to DELIVERED (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`).",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Outgoing only; green done icon, decorative.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`"
@@ -943,7 +946,7 @@
         "baresip": "Shown for every outgoing send while the shipped port reports SIP_MESSAGE unsupported.",
         "linphone": "Shown when chat message state is NotDelivered or send is refused (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`).",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Outgoing + definitive FAILED only; UNKNOWN and other statuses never show it.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
@@ -975,7 +978,7 @@
         "baresip": "Shown for every outgoing send while the shipped port reports SIP_MESSAGE unsupported.",
         "linphone": "Shown when the provider refused the message (Rejected status, #757).",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Outgoing + definitive FAILED only; UNKNOWN and other statuses never show it.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
@@ -1008,7 +1011,7 @@
         "baresip": "Detail is the msg_err_* wording recorded by the coordinator (own sentence, raw reason on the next line), e.g. msg_err_account_offline or msg_err_engine_refused.",
         "linphone": "Detail is the SIP code/phrase from ChatMessage errorInfo (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`).",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Rendered only inside the failed branch and only when errorDetail is non-blank; wraps over several lines so the raw reason stays readable.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
@@ -1036,7 +1039,7 @@
         "tap: resend the original body verbatim over SIP"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|call:IconButton|onClick=onRetry`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|call:IconButton|onClick=onRetry~tag=messages_message_retry_button`",
       "dataSource": "MessageItemUi.canRetry + ThreadUiState.isOnline",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt#`visibleErrorDetail`",
       "enginePaths": {
@@ -1047,7 +1050,6 @@
       "conditions": "Visible only for outgoing FAILED; IconButton enabled = isOnline. Retry does not clear the composer draft (clearDraftOnSuccess = false).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|call:IconButton|onClick=onRetry`",
         "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`"
       ]
     },
@@ -1077,7 +1079,7 @@
         "baresip": "Composes SIP MESSAGE; dispatch capability is engine-dependent.",
         "linphone": "Composes SIP MESSAGE; dispatch via Linphone chat room.",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Text composer with an optional attached-picture preview (#974); words and any attached picture leave only on Send.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt#`MessageComposer`"
@@ -1882,7 +1884,8 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown for ready provider message picture items in ProviderPictures().",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt#`ProviderPictures`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt#`ProviderPictures`",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|if(videoPart)openVideoPart(ctx,part,part`"
     },
     {
       "id": "message_picture_viewer",

@@ -190,7 +190,7 @@ class VoipMsDirectPortTest {
         code = 502
         assertEquals(ProviderSendOutcome.NoAnswer, port.send(message().copy(clientRef = clientRefSafe())))
         code = 401
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.SEND_ERROR), port.send(message().copy(clientRef = clientRefSafe())))
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, VoipMsDirectPort.REFUSED_AUTH), port.send(message().copy(clientRef = clientRefSafe())))
         code = 200
     }
 
@@ -203,12 +203,12 @@ class VoipMsDirectPortTest {
         // answer stay NoAnswer: acceptance cannot be ruled out there.
         code = 401
         assertEquals(
-            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.SEND_ERROR),
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, VoipMsDirectPort.REFUSED_AUTH),
             port.send(message().copy(clientRef = clientRefSafe())),
         )
         code = 403
         assertEquals(
-            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.SEND_ERROR),
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, VoipMsDirectPort.REFUSED_AUTH),
             port.send(message().copy(clientRef = clientRefSafe())),
         )
         code = 502
@@ -244,7 +244,11 @@ class VoipMsDirectPortTest {
                 "text with picture over 2048" -> LONG_WITH_PICTURE
                 else -> PICTURES
             }
-            assertEquals(why, ProviderSendOutcome.Answered(ProviderStatus.REFUSED, reason), port.send(m.copy(clientRef = "ref-$why")))
+            val answer = port.send(m.copy(clientRef = "ref-$why")) as ProviderSendOutcome.Answered
+            assertEquals(why, ProviderSendOutcome.Answered(ProviderStatus.REFUSED, reason), answer)
+            // Our own check has words of its own and never blames voip.ms.
+            assertTrue(why, VoipMsDirectPort.isLocalRefusal(answer.reason))
+            assertFalse(why, answer.reason.contains("voip.ms"))
         }
         assertTrue("nothing may leave the phone", requests.isEmpty())
     }
