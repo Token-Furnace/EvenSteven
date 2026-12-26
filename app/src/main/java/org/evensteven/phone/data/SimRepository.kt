@@ -259,8 +259,12 @@ class SimRepository(context: Context) {
 
         // 5. First-time seed: carrier name preferred, blank -> no stored name
         //    (effectiveLabel falls back to localized "SIM N")
+        // If this slot already had a SIM seeded here (initial setup), don't
+        // carrier-seed a replacement - return "" so effectiveLabel uses "SIM N".
+        if (prefs.getBoolean(slotInitializedKey(slotIndex), false)) return ""
         markSeeded(id)
         storeSlotIndex(id, slotIndex)
+        prefs.edit().putBoolean(slotInitializedKey(slotIndex), true).apply()
         val seed = carrierName.trim()
         if (seed.isNotBlank()) {
             prefs.edit().putString(customNameKey(id), seed).apply()
@@ -283,6 +287,10 @@ class SimRepository(context: Context) {
             prefs.edit().remove(slotNameKey(slotIndex)).apply()
         }
     }
+
+    /** Key for tracking whether a slot has been initialized with a seeded SIM.
+     *  Used to prevent carrier-name seeding on SIM replacement in the same slot. */
+    private fun slotInitializedKey(slotIndex: Int) = "sim_slot_initialized_$slotIndex"
 
     /** True when this SIM identity has already been seed-checked on first load. */
     private fun isSeeded(id: CallLineId.Sim): Boolean =

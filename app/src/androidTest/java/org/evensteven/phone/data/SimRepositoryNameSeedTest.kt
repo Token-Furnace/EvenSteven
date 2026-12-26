@@ -160,7 +160,7 @@ class SimRepositoryNameSeedTest {
     }
 
     @Test
-    fun replacementOldHandleGoneNewHandleInheritsClearedName() {
+    fun replacementOldHandleClearedNewHandleGetsSIMN() {
         clearPrefs()
         val repo = SimRepository(context)
         val oldSim = makeSimId(handleId = "old-sim")
