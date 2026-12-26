@@ -550,6 +550,7 @@ internal fun PixelInCallScreen(
                 },
                 onToggleVideo = onToggleVideo,
                 onToggleSelfView = onToggleSelfView,
+                selfViewVisible = call.selfViewVisible,
                 onSwitchCamera = onSwitchCamera,
                 onToggleHold = onToggleHold,
                 onToggleKeypad = onToggleKeypad,
@@ -1739,33 +1740,6 @@ internal fun PixelInCallScreen(
                 }
             }
         }
-        }
-        // Local camera PiP preview overlay (top-end) when local video is active
-        if (showVideoStage && call.localVideoEnabled) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = Color.Black,
-                shadowElevation = 8.dp,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = 64.dp, end = 16.dp)
-                    .size(width = 104.dp, height = 148.dp)
-                    .clip(RoundedCornerShape(18.dp)).testTag("incall_local_video_pip")
-                    .clickable(enabled = InCallLogic.shouldShowSwitchCameraTile(call)) {
-                        eventsSink.press(InCallTags.CAMERA_PIP, before = "canSwitch=${call.canSwitchCamera}")
-                        onSwitchCamera()
-                    }
-            ) {
-                AndroidView(
-                    factory = { ctx ->
-                        TextureView(ctx).also {
-                            previewTextureView = it
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
         }
     }
 
