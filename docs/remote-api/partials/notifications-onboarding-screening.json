@@ -2820,6 +2820,99 @@
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList`"
     },
     {
+      "parent": "SpamListsSection",
+      "kind": "chip",
+      "role": "select",
+      "states": [
+        "spam list section shown"
+      ],
+      "actions": [
+        "click -> set texts choice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips|call:FilterChip|onClick={onSelect(choice)},label={Text(stringResource(choice.label}`",
+      "dataSource": "SpamListsSeam",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "spam list section shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "id": "spam_list_texts_all_off",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.access_state_off; R.string.spam_list_texts_default",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      }
+    },
+    {
+      "parent": "SpamListsSection",
+      "kind": "chip",
+      "role": "select",
+      "states": [
+        "spam list section shown"
+      ],
+      "actions": [
+        "click -> set texts choice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips|call:FilterChip|onClick={onSelect(choice)},label={Text(stringResource(choice.label}`",
+      "dataSource": "SpamListsSeam",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "spam list section shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "id": "spam_list_texts_all_warn",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_warn",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      }
+    },
+    {
+      "parent": "SpamListsSection",
+      "kind": "chip",
+      "role": "select",
+      "states": [
+        "spam list section shown"
+      ],
+      "actions": [
+        "click -> set texts choice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips|call:FilterChip|onClick={onSelect(choice)},label={Text(stringResource(choice.label}`",
+      "dataSource": "SpamListsSeam",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "spam list section shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "id": "spam_list_texts_all_move_to_blocked",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_move_blocked; R.string.spam_list_texts_list",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      }
+    },
+    {
       "id": "spam_list_publisher",
       "parent": "SpamListsSection",
       "kind": "text",
