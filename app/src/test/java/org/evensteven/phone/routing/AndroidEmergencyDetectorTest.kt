@@ -160,18 +160,43 @@ class AndroidEmergencyDetectorTest {
         assertTrue(d.isEmergencyNumber("911"))
     }
 
-    // --- List authoritative when available (non-101 numbers too) ---
+    // --- List authoritative for positives only; universal numbers never de-classified ---
 
     @Test
-    fun `list available and non-empty is authoritative for negatives`() {
-        // 110 is in hardcoded set, but if a country's authoritative list is present and omits it,
-        // the list is authoritative (platform did not return true).
+    fun `list available and non-empty is authoritative for positives only universal numbers stay emergency`() {
+        // Bounded rule (#1362 safety review): 110 is universal, so list absence must
+        // NEVER un-emergency it. 101-104 (non-universal) still follow list authority.
         val d = detector(
             platformAnswer = { false },
-            list = setOf("112", "999") // omits 110
+            list = setOf("112", "999") // omits 110 and 101-104
         )
-        assertFalse("110 absent from authoritative list must not be treated as emergency", d.isEmergencyNumber("110"))
-        assertTrue("112 present in authoritative list is emergency", d.isEmergencyNumber("112"))
+        assertTrue("110 absent from list must stay emergency (universal safety net)", d.isEmergencyNumber("110"))
+        assertTrue("112 present in list is emergency", d.isEmergencyNumber("112"))
+        assertFalse("101 omitted from list with platform false follows list -> not emergency", d.isEmergencyNumber("101"))
+    }
+
+    @Test
+    fun `legacy window platform-false list 112 911 preserves universal emergency and 101-104 follow list`() {
+        // AOSP legacy window: SIM present, no radio indication, empty country DB ->
+        // platform list degrades to {"112","911"} and isEmergencyNumber is false for
+        // 999/000/110/118/119. Those universal numbers must stay emergency (baseline
+        // parity) while 101-104 follow the list. USSD stays non-emergency.
+        val d = detector(
+            platformAnswer = { false },
+            list = setOf("112", "911")
+        )
+        assertTrue(d.isEmergencyNumber("112"))
+        assertTrue(d.isEmergencyNumber("911"))
+        assertTrue(d.isEmergencyNumber("999"))
+        assertTrue(d.isEmergencyNumber("000"))
+        assertTrue(d.isEmergencyNumber("110"))
+        assertTrue(d.isEmergencyNumber("118"))
+        assertTrue(d.isEmergencyNumber("119"))
+        assertFalse(d.isEmergencyNumber("101"))
+        assertFalse(d.isEmergencyNumber("102"))
+        assertFalse(d.isEmergencyNumber("103"))
+        assertFalse(d.isEmergencyNumber("104"))
+        assertFalse(d.isEmergencyNumber("*101#"))
     }
 
     @Test
