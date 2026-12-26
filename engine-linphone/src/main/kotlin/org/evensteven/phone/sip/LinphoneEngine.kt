@@ -2885,13 +2885,12 @@ class LinphoneEngine(
     override fun canUseVideo(): Boolean = videoCodecs.offer().isNotEmpty()
 
     /**
-     * Issue #60 S2 staging: the pinned SDK exposes recording (javap-verified
-     * signatures), so this engine reports support, but on-device recording
-     * is UNVERIFIED and no caller consumes these ops yet. True from
-     * [startRecording] means the engine confirmed [Call.isRecording] after
-     * the start call; a future indicator must key off that, never a tap.
+     * Issue #60 S2 recording staging: on-device recording is unverified,
+     * so this engine must not advertise recording support. Return true only
+     * when recording support is verified and the engine can confirm recording
+     * state; a future indicator must key off that state, never a tap.
      */
-    override fun canRecordCall(): Boolean = true
+    override fun canRecordCall(): Boolean = false
 
     override fun startRecording(key: String, path: String): Boolean {
         val call = calls[key] ?: return false
