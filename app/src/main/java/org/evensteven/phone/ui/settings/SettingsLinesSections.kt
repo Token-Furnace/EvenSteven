@@ -60,14 +60,27 @@ import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.data.SimStatus
 import org.evensteven.phone.model.AccountStatus
+import org.evensteven.phone.model.FailedCallFacts
 import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.SipSignInInput
+import org.evensteven.phone.model.SipSignInKind
+import org.evensteven.phone.model.SipSignInMessageFactory
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.isBuiltInTailscaleOffline
 import org.evensteven.phone.ui.ring.AccountRingSettings
 import org.evensteven.phone.ui.ring.RingTone
 import org.evensteven.phone.service.SipEngineSettingsState
+import org.evensteven.phone.service.internetTypeNow
 import org.evensteven.phone.sip.CertDateClockSkew
+import org.evensteven.phone.sip.sipUri
+import org.evensteven.phone.ui.callFailureDetails
+import org.evensteven.phone.ui.components.CallFailureDialog
+import org.evensteven.phone.ui.components.SipSignInConnectivity
+import org.evensteven.phone.ui.components.SipSignInLines
+import org.evensteven.phone.ui.components.failureVerdictForSignIn
+import org.evensteven.phone.ui.components.sipSignInMeaningLine
+import org.evensteven.phone.ui.components.sipSignInUiText
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
@@ -269,6 +282,8 @@ internal fun SipAccountCard(
     builtInTailscaleEnabled: Boolean = true
 ) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    // #864: the card's own More info dialog for the sign-in message.
+    var showSignInDetails by remember { mutableStateOf(false) }
     val state = status?.state ?: RegistrationState.UNREGISTERED
     val statusColor = when (sipDotTone(status?.state, acc.enabled)) {
         SipDotTone.REGISTERED -> Color(0xFF34A853)
@@ -401,6 +416,24 @@ internal fun SipAccountCard(
                     }
                 }
             }
+            // #864 part 1: the sign-in message owns the status area when the
+            // registration refusal has one; every earlier remedy (clock skew,
+            // built-in Tailscale offline, the Tailscale remedy suffix) keeps
+            // the legacy rendering, and the factory returning null (remedy
+            // suffix) preserves the legacy remedy UI unchanged.
+            val context = LocalContext.current
+            val signInMessage = if (!acc.enabled) null else
+                SipSignInMessageFactory.messageFor(
+                    SipSignInInput(
+                        state = status?.state ?: RegistrationState.UNREGISTERED,
+                        detail = status?.detail.orEmpty(),
+                        structuredCode = status?.sipCode,
+                        structuredPhrase = status?.sipPhrase,
+                        authSent = status?.signInAuthSent ?: false,
+                        hasInternet = SipSignInConnectivity.hasInternet(context),
+                        internetDetail = SipSignInConnectivity.internetDetail(context),
+                    )
+                )
             // #983: at large font the status gets its own full width and wraps.
             val largeFont = LocalDensity.current.fontScale >= 1.3f
             val statusLines = if (largeFont) Int.MAX_VALUE else 1
@@ -422,6 +455,32 @@ internal fun SipAccountCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                } else if (signInMessage != null &&
+                    !CertDateClockSkew.isClockSkewText(status?.detail)
+                ) {
+                    // #864 part 1: the sign-in message replaces the raw
+                    // "Error • detail" line; it wraps at large font like the
+                    // status line it replaces.
+                    // #864: the More info button only when there is more to
+                    // show: a meaning line, one of the app's own facts (line,
+                    // server, connection, failure time), or the invalid-address
+                    // line+address pair which always shows both.
+                    val hasMoreToShow =
+                        sipSignInMeaningLine(context, signInMessage) != null ||
+                            acc.effectiveLabel.isNotBlank() ||
+                            acc.domain.isNotBlank() ||
+                            listOfNotNull(internetTypeNow(context), acc.transport.label)
+                                .joinToString(" · ").isNotBlank() ||
+                            (status?.failedAtMs ?: 0) > 0L ||
+                            signInMessage.kind == SipSignInKind.LOCAL_INVALID_ADDRESS
+                    SipSignInLines(
+                        message = signInMessage,
+                        modifier = statusModifier,
+                        color = statusColor,
+                        // #864: whenever there is more to show, the More info
+                        // button under the code opens it in the same message.
+                        onMoreInfo = { showSignInDetails = true }.takeIf { hasMoreToShow },
+                    )
                 } else {
                     Text(
                         text = detailText,
@@ -472,6 +531,49 @@ internal fun SipAccountCard(
                         contentDescription = stringResource(R.string.delete),
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            // #864: More info on the SIP account card opens the sign-in
+            // message's own dialog in the same message: the meaning line first,
+            // then the app's own facts.
+            if (showSignInDetails) {
+                val msg = signInMessage
+                if (msg == null) {
+                    showSignInDetails = false
+                } else {
+                    val meaningLine = sipSignInMeaningLine(context, msg)
+                    // #864: mirror the dial dialog's facts threading: the line
+                    // label first via lineDetail (its facts entry dropped to avoid
+                    // a duplicate line fact), the account's SIP address with it
+                    // for the invalid-address kind, then server/time/connection.
+                    val lineShown = acc.effectiveLabel.takeIf { it.isNotBlank() }
+                    val verdict = failureVerdictForSignIn(
+                        sipSignInUiText(msg),
+                        msg,
+                        meaningLine = meaningLine,
+                        lineDetail = lineShown?.let {
+                            context.getString(
+                                R.string.label_value_format,
+                                context.getString(R.string.recents_call_card_line),
+                                it,
+                            )
+                        },
+                        addressDetail = acc.sipUri,
+                        restDetails = callFailureDetails(
+                            context,
+                            FailedCallFacts(
+                                line = lineShown,
+                                server = "${acc.domain}:${acc.port}".takeIf { acc.domain.isNotBlank() },
+                                connection = listOfNotNull(internetTypeNow(context), acc.transport.label)
+                                    .joinToString(" · ").ifBlank{null},
+                            ),
+                            status?.failedAtMs ?: 0,
+                        ).drop(if (lineShown == null) 0 else 1),
+                    )
+                    CallFailureDialog(
+                        verdict = verdict,
+                        onDismiss = { showSignInDetails = false },
                     )
                 }
             }

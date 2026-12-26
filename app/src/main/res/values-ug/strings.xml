@@ -1058,13 +1058,23 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <!-- #1382 Contacts & recents -->
-    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
-    <string name="settings_contact_list_title">Contact list</string>
-    <string name="settings_contact_list_grouped">One row per person</string>
-    <string name="settings_contact_list_per_number">One row per number</string>
-    <string name="settings_manage_contacts">Manage contacts</string>
-    <string name="contacts_new_contact">New contact</string>
-    <string name="contacts_choose_number">Choose a number</string>
 
+<string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_new_contact">New contact</string>
+<string name="settings_contact_list_grouped">One row per person</string>
+<string name="settings_contact_list_per_number">One row per number</string>
+<string name="settings_contact_list_title">Contact list</string>
+<string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+<string name="settings_manage_contacts">Manage contacts</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">كىرىش مەغلۇپ بولدى. سېرۋېر سەۋەب كۆرسەتمىدى</string>
+<string name="sip_signin_failed_server_said">كىرىش مەغلۇپ بولدى. سېرۋېر ئېيتتى: \"%1$s\"</string>
+<string name="sip_signin_invalid_address">بۇ لىنىيەنىڭ SIP ئادرېسى ئىناۋەتلىك ئەمەس.</string>
+<string name="sip_signin_meaning_401">SIP 401: سېرۋېر ئىناۋەتلىك كىرىشنى تەلەپ قىلىدۇ. ئەگەر بۇ كىرىش ئەۋەتىلگەندىن كېيىن قايتىپ كەلسە، سېرۋېر ئۇنى قوبۇل قىلمىدى.</string>
+<string name="sip_signin_meaning_403">SIP 403: سېرۋېر تەلەپنى چۈشەندى، ئەمما ئۇنى رەت قىلدى.</string>
+<string name="sip_signin_meaning_404">SIP 404: بۇ ھېسابات سېرۋېردا مەۋجۇت ئەمەس، ياكى سېرۋېر ئۇنىڭ دائىرىسىنى باشقۇرمايدۇ.</string>
+<string name="sip_signin_meaning_503">SIP 503: سېرۋېر ۋاقتىنچە ئىشلەمەيدۇ.</string>
+<string name="sip_signin_no_answer">كىرمىدىڭىز. سېرۋېر جاۋاب بەرمىدى</string>
+<string name="sip_signin_no_internet">ئىنتېرنېت يوق</string>
+ origin/main
 </resources>

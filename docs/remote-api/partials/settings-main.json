@@ -193,7 +193,7 @@
       },
       "states": [
         "title = sim.effectiveLabel",
-        "subtitle = '<systemLabel> • <phoneNumber> • SIM <slotIndex+1>' (each part only when present)"
+        "subtitle = '<systemLabel> \u2022 <phoneNumber> \u2022 SIM <slotIndex+1>' (each part only when present)"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
@@ -435,7 +435,7 @@
       "kind": "value_row",
       "role": "status text",
       "label": {
-        "text": "<stringResource(registrationStateLabelRes(state.labelKey))> • <status.detail>",
+        "text": "<stringResource(registrationStateLabelRes(state.labelKey))> \u2022 <status.detail>",
         "stringResource": "R.string.reg_unregistered | R.string.reg_registering | R.string.reg_registered | R.string.reg_error",
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
@@ -477,7 +477,7 @@
       "states": [
         "visible only when acc.enabled && !builtInTailscaleEnabled && status.isBuiltInTailscaleOffline()",
         "testTag = settings_sip_turn_on_builtin_tailscale (id == tag)",
-        "status line shows '<state label> • <turn_on_builtin_tailscale>' in place of the raw built-in-offline detail"
+        "status line shows '<state label> \u2022 <turn_on_builtin_tailscale>' in place of the raw built-in-offline detail"
       ],
       "actions": [
         "click -> onTurnOnBuiltInTailscale -> onToggleEmbeddedTailscale(true) (same enable path as the Network card switch: persist embedded_ts_enabled, then EmbeddedTailscaleManager.enable())"
@@ -1655,7 +1655,7 @@
       "kind": "navigation_row",
       "role": "clickable surface",
       "label": {
-        "text": "100% Telemetry Free • Zero GMS • Open-Source Stack (subtitle)",
+        "text": "100% Telemetry Free \u2022 Zero GMS \u2022 Open-Source Stack (subtitle)",
         "stringResource": "R.string.faq_title",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
@@ -1718,7 +1718,7 @@
       "kind": "button",
       "role": "text button",
       "label": {
-        "text": "SIP Log ▼ (collapsed) | SIP Log ▲ (expanded)",
+        "text": "SIP Log \u25bc (collapsed) | SIP Log \u25b2 (expanded)",
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null
@@ -1789,7 +1789,7 @@
       },
       "states": [
         "status = presentation.status.name (ABSENT/INSTALLING/CANCELLED/INSTALLED/STARTING/READY/FAILED/DISABLED)",
-        "lastFailure appended as ' · <failure.name>' when present",
+        "lastFailure appended as ' \u00b7 <failure.name>' when present",
         "busy = presentation.busy"
       ],
       "actions": [],
@@ -3342,7 +3342,7 @@
       },
       "states": [
         "visible when showSipLogs",
-        "empty log renders a single '—' line"
+        "empty log renders a single '\u2014' line"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
@@ -3460,13 +3460,13 @@
       "kind": "list",
       "role": "read-only log lines",
       "label": {
-        "text": "newest-first log lines ('—' when empty)",
+        "text": "newest-first log lines ('\u2014' when empty)",
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [
-        "lines = sipLogs.asReversed() or listOf('—')"
+        "lines = sipLogs.asReversed() or listOf('\u2014')"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
@@ -4051,8 +4051,7 @@
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "stringResourceUnavailable": "R.string.sip_engine_unavailable_option",
-        "stringResourceFallbackNotice": "R.string.sip_engine_baresip_fallback_notice"
+        "stringResourceUnavailable": "R.string.sip_engine_unavailable_option"
       },
       "states": [
         "selected",
@@ -4062,8 +4061,7 @@
       ],
       "actions": [
         "tap row -> onSelect(kind)",
-        "tap radio -> onSelect(kind)",
-        "tap unavailable baresip row -> unavailable popup dialog, selection unchanged (#1300)"
+        "tap radio -> onSelect(kind)"
       ],
       "codePath": "SipEngineKind.entries Row clickable(enabled = available) + RadioButton(onClick)",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection`",
@@ -4079,41 +4077,8 @@
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard|call:TextButton|onClick={showDeleteConfirm=false}~1`",
         "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard|call:TextButton|onClick={showDeleteConfirm=false}~2`",
-        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection|call:selectable|onClick={if(tappableForPopup){}`"
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection|call:selectable|onClick={onSelect(kind)}`"
       ]
-    },
-    {
-      "id": "settings_sip_engine_baresip_popup_dialog",
-      "parent": "settings_sip_engine_section",
-      "kind": "dialog",
-      "role": "alert dialog",
-      "label": {
-        "text": null,
-        "stringResource": null,
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null,
-        "stringResourceMessage": "R.string.sip_engine_baresip_unavailable_message"
-      },
-      "states": [
-        "shown_when_baresip_row_tapped_while_unavailable"
-      ],
-      "actions": [
-        "dismiss -> showBaresipUnavailableDialog=false"
-      ],
-      "codePath": "AlertDialog(onDismissRequest = { showBaresipUnavailableDialog = false })",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection`",
-      "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection|call:TextButton|onClick={showBaresipUnavailableDialog=fal}`"
-      ],
-      "dataSource": "showBaresipUnavailableDialog local state; BARESIP row tapped while unavailable in this build (#1300)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection`",
-      "enginePaths": {
-        "baresip": "none",
-        "linphone": "none",
-        "parity": "engine-neutral"
-      },
-      "conditions": "BARESIP row tapped while BARESIP not in available kinds (native library not staged/loadable, #1300); selection never changes",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection`"
     },
     {
       "id": "sip_engine_radio_linphone",
@@ -8843,6 +8808,131 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog`",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|call:RadioButton|onClick=null~tag=emergency_line_option_removed`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|call:selectable|onClick={onPick(value)}`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|call:RadioButton|onClick=null~2`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:SettingsSwitchRow|onCheckedChange={unencrypted=it}`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:SettingsSwitchRow|onCheckedChange={pathSkip=it}`",
       "codeRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:Button|onClick=onDismiss`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:TextButton|onClick=onDismiss`"
+    },
+    {
+      "id": "settings_sip_signin_message",
+      "parent": "settings_sip_card",
+      "kind": "text",
+      "role": "text (labelSmall)",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sip_signin_failed_server_said|R.string.sip_signin_failed_no_reason|R.string.sip_signin_no_answer|R.string.sip_signin_no_internet|R.string.sip_signin_invalid_address|R.string.sip_signin_code",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "REFUSED_WITH_REASON / REFUSED_NO_REASON: main line + SIP <code> line (testTag sip_signin_code)",
+        "NO_ANSWER / NO_INTERNET: main line + engine technical detail line (testTag sip_signin_detail)",
+        "LOCAL_INVALID_ADDRESS: main line + engine text verbatim, never translated, no SIP code",
+        "testTag sip_signin_main on the main line"
+      ],
+      "actions": [
+        "none on the text itself; the More info button is its own entry"
+      ],
+      "codePath": "SipSignInLines Column of Text lines (SipSignInMessageUi.kt)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/SipSignInMessageUi.kt#`SipSignInLines`",
+      "dataSource": "SipSignInMessage (kind, sipCode, serverPhrase, technicalDetail)",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipSignInMessage.kt#`SipSignInMessage`",
+      "enginePaths": {
+        "baresip": "shared UI; engine supplies the structured sign-in fields",
+        "linphone": "shared UI; engine supplies the structured sign-in fields",
+        "parity": "engine-neutral"
+      },
+      "conditions": "one per SIP account card whose last registration report is a sign-in failure (#864 part 1)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard`"
+    },
+    {
+      "id": "settings_sip_signin_more_info",
+      "parent": "settings_sip_card",
+      "kind": "button",
+      "role": "button (text style, same as the dialog More info button)",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.call_failure_more_info",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown only when a More info opener is passed (there is more to show)",
+        "testTag sip_signin_more_info (id == tag)"
+      ],
+      "actions": [
+        "click -> onMoreInfo (opens the failure details dialog)"
+      ],
+      "codePath": "TextButton under the sign-in small lines (SipSignInLines)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/SipSignInMessageUi.kt#`SipSignInLines|call:TextButton|onClick=onMoreInfo`",
+      "dataSource": "SipSignInMessage + failure verdict (failureVerdictForSignIn)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/SipSignInMessageUi.kt#`failureVerdictForSignIn`",
+      "enginePaths": {
+        "baresip": "shared UI; no engine-specific branch",
+        "linphone": "shared UI; no engine-specific branch",
+        "parity": "engine-neutral"
+      },
+      "conditions": "under the sign-in lines on the SIP account card when there is more to show",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard`"
+    },
+    {
+      "id": "settings_sip_signin_meaning_line",
+      "parent": "settings_sip_card",
+      "kind": "text",
+      "role": "text (first More info line)",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sip_signin_meaning_401|R.string.sip_signin_meaning_403|R.string.sip_signin_meaning_404|R.string.sip_signin_meaning_503",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "only for a refusal whose code has a meaning text (401, 403, 404, 503)",
+        "not shown on the card message; first line of More info"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "sipSignInMeaningLine(context, message) -> failureVerdictForSignIn meaningLine",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/SipSignInMessageUi.kt#`sipSignInMeaningLine`",
+      "dataSource": "SipSignInMessage.meaningCode",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipSignInMessage.kt#`SipSignInMessage`",
+      "enginePaths": {
+        "baresip": "shared UI; engine-neutral",
+        "linphone": "shared UI; engine-neutral",
+        "parity": "engine-neutral"
+      },
+      "conditions": "More info dialog of a sign-in refusal (#864)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/SipSignInMessageUi.kt#`failureVerdictForSignIn`"
+    },
+    {
+      "id": "settings_sip_engine_baresip_popup_dialog",
+      "parent": "settings_sip_engine_section",
+      "kind": "dialog",
+      "role": "alert dialog",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceMessage": "R.string.sip_engine_baresip_unavailable_message"
+      },
+      "states": [
+        "shown_when_baresip_row_tapped_while_unavailable"
+      ],
+      "actions": [
+        "dismiss -> showBaresipUnavailableDialog=false"
+      ],
+      "codePath": "AlertDialog(onDismissRequest = { showBaresipUnavailableDialog = false })",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection|call:TextButton|onClick={showBaresipUnavailableDialog=fal}`"
+      ],
+      "dataSource": "showBaresipUnavailableDialog local state; BARESIP row tapped while unavailable in this build (#1300)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection`",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "BARESIP row tapped while BARESIP not in available kinds (native library not staged/loadable, #1300); selection never changes",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection`"
     },
     {
       "id": "settings_contact_list_grouped_row",

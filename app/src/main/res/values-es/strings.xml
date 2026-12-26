@@ -1062,12 +1062,22 @@
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
 
-    <!-- #1382 Contacts & recents -->
-    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
-    <string name="settings_contact_list_title">Contact list</string>
-    <string name="settings_contact_list_grouped">One row per person</string>
-    <string name="settings_contact_list_per_number">One row per number</string>
-    <string name="settings_manage_contacts">Manage contacts</string>
-    <string name="contacts_new_contact">New contact</string>
-    <string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_new_contact">New contact</string>
+<string name="settings_contact_list_grouped">One row per person</string>
+<string name="settings_contact_list_per_number">One row per number</string>
+<string name="settings_contact_list_title">Contact list</string>
+<string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+<string name="settings_manage_contacts">Manage contacts</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">Error al iniciar sesión. El servidor no dio ningún motivo</string>
+<string name="sip_signin_failed_server_said">Error al iniciar sesión. El servidor dijo: \"%1$s\"</string>
+<string name="sip_signin_invalid_address">La dirección SIP de esta línea no es válida.</string>
+<string name="sip_signin_meaning_401">SIP 401: El servidor quiere un inicio de sesión válido. Si esto vuelve después de enviar el inicio de sesión, el servidor no lo aceptó.</string>
+<string name="sip_signin_meaning_403">SIP 403: El servidor entendió la solicitud pero la rechazó.</string>
+<string name="sip_signin_meaning_404">SIP 404: Esta cuenta no existe en el servidor, o el servidor no gestiona su dominio.</string>
+<string name="sip_signin_meaning_503">SIP 503: El servidor no está disponible temporalmente.</string>
+<string name="sip_signin_no_answer">No has iniciado sesión. El servidor no respondió</string>
+<string name="sip_signin_no_internet">Sin internet</string>
+ origin/main
 </resources>

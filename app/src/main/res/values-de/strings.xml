@@ -1058,13 +1058,23 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <!-- #1382 Contacts & recents -->
-    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
-    <string name="settings_contact_list_title">Contact list</string>
-    <string name="settings_contact_list_grouped">One row per person</string>
-    <string name="settings_contact_list_per_number">One row per number</string>
-    <string name="settings_manage_contacts">Manage contacts</string>
-    <string name="contacts_new_contact">New contact</string>
-    <string name="contacts_choose_number">Choose a number</string>
 
+<string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_new_contact">New contact</string>
+<string name="settings_contact_list_grouped">One row per person</string>
+<string name="settings_contact_list_per_number">One row per number</string>
+<string name="settings_contact_list_title">Contact list</string>
+<string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+<string name="settings_manage_contacts">Manage contacts</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">Anmeldung fehlgeschlagen. Der Server gab keinen Grund an</string>
+<string name="sip_signin_failed_server_said">Anmeldung fehlgeschlagen. Server sagte: \"%1$s\"</string>
+<string name="sip_signin_invalid_address">Die SIP-Adresse dieser Leitung ist nicht gültig.</string>
+<string name="sip_signin_meaning_401">SIP 401: Der Server möchte eine gültige Anmeldung. Wenn dies zurückkommt, nachdem die Anmeldung gesendet wurde, hat der Server sie nicht akzeptiert.</string>
+<string name="sip_signin_meaning_403">SIP 403: Der Server hat die Anfrage verstanden, sie aber abgelehnt.</string>
+<string name="sip_signin_meaning_404">SIP 404: Dieses Konto existiert auf dem Server nicht, oder der Server verarbeitet seine Domain nicht.</string>
+<string name="sip_signin_meaning_503">SIP 503: Der Server ist vorübergehend nicht verfügbar.</string>
+<string name="sip_signin_no_answer">Nicht angemeldet. Der Server hat nicht geantwortet</string>
+<string name="sip_signin_no_internet">Kein Internet</string>
+ origin/main
 </resources>

@@ -12,6 +12,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
+import org.evensteven.phone.model.SipSignInMessageFactory
 import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.sip.AudioOnlyProviderPolicy
 import org.evensteven.phone.sip.EncryptionGuard
@@ -730,7 +731,32 @@ class BaresipSipEngine(
             is BaresipNativePort.Result.Error -> "registration failed (${result.code})"
             is BaresipNativePort.Result.Unsupported -> "unsupported ${result.feature}"
         }
-        listener.onRegistrationChanged(AccountStatus(id, RegistrationState.ERROR, detail))
+        // #864 part 1: the sync-failure shape "registration failed (<code>)"
+        // carries its code when the shape allows; anything else stays null so
+        // the sign-in factory falls back to the legacy detail prefix.
+        val code = REGISTRATION_FAILED_CODE.find(detail)?.groupValues[1]?.toIntOrNull()
+        listener.onRegistrationChanged(
+            AccountStatus(
+                id,
+                RegistrationState.ERROR,
+                detail,
+                sipCode = code,
+                sipPhrase = null,
+                signInAuthSent = code == 401 || code == 407,
+            )
+        )
+    }
+
+    /**
+     * #864 part 1: structured sign-in fields from one native Registration event.
+     * The native text carries the refusal verbatim when the registrar answered
+     * ("SIP 403 Forbidden"-shaped or free text); a login was sent exactly when
+     * an ERROR event reports a 401.
+     */
+    private fun signInFieldsOf(event: BaresipNativePort.Event.Registration): Triple<Int?, String?, Boolean> {
+        val parsed = SipSignInMessageFactory.parseDetail(event.detail)
+        val code = parsed.first
+        return Triple(code, parsed.second, (code == 401 || code == 407) && event.state == RegistrationState.ERROR)
     }
 
     /**
@@ -1823,6 +1849,11 @@ class BaresipSipEngine(
                     "baresip", event.accountId, event.state, event.detail,
                     answered = event.state == RegistrationState.REGISTERED,
                 )
+                // #864 part 1: structured sign-in fields from the native event
+                // text, which carries the refusal verbatim when the registrar
+                // answered. A dead-episode honest ERROR stays field-free: a
+                // lost transport is not a refusal.
+                val signIn = signInFieldsOf(event)
                 val status = if (
                     entry != null &&
                     TransportLivenessPolicy.deadEpisodeHoldsHonestError(entry.deadReported, event.state)
@@ -1841,6 +1872,9 @@ class BaresipSipEngine(
                         event.state,
                         event.detail,
                         answered = event.state == RegistrationState.REGISTERED,
+                        sipCode = signIn.first,
+                        sipPhrase = signIn.second,
+                        signInAuthSent = signIn.third,
                     )
                 }
                 listener.onRegistrationChanged(status)
@@ -2268,3 +2302,6 @@ internal fun baresipRecoveryLogLine(attempt: Int, jitterMs: Long = 0L): String {
         "evensteven: registration retry scheduled in ${delayS}s (attempt $attempt, capped)"
     }
 }
+
+/** #864 part 1: the synchronous register-failure detail shape "registration failed (<code>)". */
+private val REGISTRATION_FAILED_CODE = Regex("^registration failed \\((\\d+)\\)$")

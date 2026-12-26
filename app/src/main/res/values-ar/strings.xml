@@ -1106,13 +1106,23 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <!-- #1382 Contacts & recents -->
-    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
-    <string name="settings_contact_list_title">Contact list</string>
-    <string name="settings_contact_list_grouped">One row per person</string>
-    <string name="settings_contact_list_per_number">One row per number</string>
-    <string name="settings_manage_contacts">Manage contacts</string>
-    <string name="contacts_new_contact">New contact</string>
-    <string name="contacts_choose_number">Choose a number</string>
 
+<string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_new_contact">New contact</string>
+<string name="settings_contact_list_grouped">One row per person</string>
+<string name="settings_contact_list_per_number">One row per number</string>
+<string name="settings_contact_list_title">Contact list</string>
+<string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+<string name="settings_manage_contacts">Manage contacts</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">فشل تسجيل الدخول. لم يذكر الخادم سببًا</string>
+<string name="sip_signin_failed_server_said">فشل تسجيل الدخول. قال الخادم: \"%1$s\"</string>
+<string name="sip_signin_invalid_address">عنوان SIP لهذا الخط غير صالح.</string>
+<string name="sip_signin_meaning_401">SIP 401: يريد الخادم تسجيل دخول صالحًا. إذا عاد هذا بعد إرسال بيانات الدخول، لم يقبلها الخادم.</string>
+<string name="sip_signin_meaning_403">SIP 403: فهم الخادم الطلب لكنه رفضه.</string>
+<string name="sip_signin_meaning_404">SIP 404: هذا الحساب غير موجود على الخادم، أو الخادم لا يتعامل مع نطاقه.</string>
+<string name="sip_signin_meaning_503">SIP 503: الخادم غير متاح مؤقتًا.</string>
+<string name="sip_signin_no_answer">لم يتم تسجيل الدخول. لم يجب الخادم</string>
+<string name="sip_signin_no_internet">لا يوجد إنترنت</string>
+ origin/main
 </resources>

@@ -1082,13 +1082,23 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <!-- #1382 Contacts & recents -->
-    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
-    <string name="settings_contact_list_title">Contact list</string>
-    <string name="settings_contact_list_grouped">One row per person</string>
-    <string name="settings_contact_list_per_number">One row per number</string>
-    <string name="settings_manage_contacts">Manage contacts</string>
-    <string name="contacts_new_contact">New contact</string>
-    <string name="contacts_choose_number">Choose a number</string>
 
+<string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_new_contact">New contact</string>
+<string name="settings_contact_list_grouped">One row per person</string>
+<string name="settings_contact_list_per_number">One row per number</string>
+<string name="settings_contact_list_title">Contact list</string>
+<string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+<string name="settings_manage_contacts">Manage contacts</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">Prisijungti nepavyko. Serveris nenurodė priežasties</string>
+<string name="sip_signin_failed_server_said">Prisijungti nepavyko. Serveris pasakė: \"%1$s\"</string>
+<string name="sip_signin_invalid_address">Šios linijos SIP adresas netinkamas.</string>
+<string name="sip_signin_meaning_401">SIP 401: Serveris nori galiojančio prisijungimo. Jei tai grįžta po prisijungimo išsiuntimo, serveris jo nepriėmė.</string>
+<string name="sip_signin_meaning_403">SIP 403: Serveris suprato užklausą, bet jos atsisakė.</string>
+<string name="sip_signin_meaning_404">SIP 404: Ši paskyra serveryje neegzistuoja arba serveris netvarko jos domeno.</string>
+<string name="sip_signin_meaning_503">SIP 503: Serveris laikinai nepasiekiamas.</string>
+<string name="sip_signin_no_answer">Neprisijungta. Serveris neatsakė</string>
+<string name="sip_signin_no_internet">Nėra interneto</string>
+ origin/main
 </resources>

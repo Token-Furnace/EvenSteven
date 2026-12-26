@@ -1079,13 +1079,23 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <!-- #1382 Contacts & recents -->
-    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
-    <string name="settings_contact_list_title">Contact list</string>
-    <string name="settings_contact_list_grouped">One row per person</string>
-    <string name="settings_contact_list_per_number">One row per number</string>
-    <string name="settings_manage_contacts">Manage contacts</string>
-    <string name="contacts_new_contact">New contact</string>
-    <string name="contacts_choose_number">Choose a number</string>
 
+<string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_new_contact">New contact</string>
+<string name="settings_contact_list_grouped">One row per person</string>
+<string name="settings_contact_list_per_number">One row per number</string>
+<string name="settings_contact_list_title">Contact list</string>
+<string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+<string name="settings_manage_contacts">Manage contacts</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">הכניסה נכשלה. השרת לא נתן סיבה</string>
+<string name="sip_signin_failed_server_said">הכניסה נכשלה. השרת אמר: \"%1$s\"</string>
+<string name="sip_signin_invalid_address">כתובת SIP של קו זה אינה חוקית.</string>
+<string name="sip_signin_meaning_401">SIP 401: השרת רוצה כניסה תקינה. אם זה חוזר לאחר שליחת הכניסה, השרת לא קיבל אותה.</string>
+<string name="sip_signin_meaning_403">SIP 403: השרת הבין את הבקשה אך סירב לה.</string>
+<string name="sip_signin_meaning_404">SIP 404: חשבון זה לא קיים בשרת, או שהשרת לא מטפל בדומיין שלו.</string>
+<string name="sip_signin_meaning_503">SIP 503: השרת לא זמין זמנית.</string>
+<string name="sip_signin_no_answer">לא נכנסת. השרת לא ענה</string>
+<string name="sip_signin_no_internet">אין אינטרנט</string>
+ origin/main
 </resources>

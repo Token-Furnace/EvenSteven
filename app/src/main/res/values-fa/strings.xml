@@ -1058,13 +1058,23 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <!-- #1382 Contacts & recents -->
-    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
-    <string name="settings_contact_list_title">Contact list</string>
-    <string name="settings_contact_list_grouped">One row per person</string>
-    <string name="settings_contact_list_per_number">One row per number</string>
-    <string name="settings_manage_contacts">Manage contacts</string>
-    <string name="contacts_new_contact">New contact</string>
-    <string name="contacts_choose_number">Choose a number</string>
 
+<string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_new_contact">New contact</string>
+<string name="settings_contact_list_grouped">One row per person</string>
+<string name="settings_contact_list_per_number">One row per number</string>
+<string name="settings_contact_list_title">Contact list</string>
+<string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+<string name="settings_manage_contacts">Manage contacts</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">ورود ناموفق بود. سرور دلیلی ارائه نکرد</string>
+<string name="sip_signin_failed_server_said">ورود ناموفق بود. سرور گفت: \"%1$s\"</string>
+<string name="sip_signin_invalid_address">نشانی SIP این خط معتبر نیست.</string>
+<string name="sip_signin_meaning_401">SIP 401: سرور یک ورود معتبر می‌خواهد. اگر این پس از ارسال ورود برگردد، سرور آن را نپذیرفت.</string>
+<string name="sip_signin_meaning_403">SIP 403: سرور درخواست را فهمید اما آن را رد کرد.</string>
+<string name="sip_signin_meaning_404">SIP 404: این حساب روی سرور وجود ندارد، یا سرور دامنه آن را مدیریت نمی‌کند.</string>
+<string name="sip_signin_meaning_503">SIP 503: سرور موقتاً در دسترس نیست.</string>
+<string name="sip_signin_no_answer">وارد نشده‌اید. سرور پاسخ نداد</string>
+<string name="sip_signin_no_internet">بدون اینترنت</string>
+ origin/main
 </resources>

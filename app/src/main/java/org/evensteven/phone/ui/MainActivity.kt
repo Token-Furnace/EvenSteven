@@ -188,11 +188,15 @@ import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.telecom.decideScreeningRoleAction
 import org.evensteven.phone.ui.components.CallFailureDialog
+import org.evensteven.phone.ui.components.failureVerdictForSignIn
+import org.evensteven.phone.ui.components.sipSignInMeaningLine
+import org.evensteven.phone.ui.components.sipSignInUiText
 import org.evensteven.phone.calls.FailureBlame
 import org.evensteven.phone.calls.FailureVerdict
 import org.evensteven.phone.calls.RetryAdvice
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.isFailureClass
+import org.evensteven.phone.sip.sipUri
 import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.ui.contacts.ContactCardSheet
 import org.evensteven.phone.ui.contacts.GroupedContact
@@ -428,6 +432,7 @@ private fun EvenStevenMainScreen(
     val tailscaleStatus by app.tailscaleMonitor.status.collectAsState()
     val embeddedTsStatus by app.embeddedTailscaleManager.status.collectAsState()
     val callFailure by app.callCoordinator.lastCallFailure.collectAsState()
+    val signInFailure by app.callCoordinator.lastSignInFailure.collectAsState()
     // #833 slice b: failure-class-only trigger (not any-chain). The gate is
     // direction-agnostic, so incoming failure-class chains can qualify (see
     // CauseChainFailureGate KDoc). A ringing or running call comes first: the
@@ -848,11 +853,23 @@ private fun EvenStevenMainScreen(
                         applyNav(snapshotNav().closeDialpad())
                     }
                     is CallPlacementResult.Blocked -> {
-                        // #750 race: no modal, no call screen. With the dialpad
-                        // open, show the reason inline; otherwise CallNotices
-                        // shows it once.
-                        if (showDialpad) {
-                            app.callCoordinator.consumeCallError()
+                        // #864 part 1: a refused dial because the SIP line is not
+                        // signed in is carried by the sign-in dialog, never by a
+                        // toast or the inline dialpad line, whatever the dialpad
+                        // state; the notice slot is consumed so nothing duplicates
+                        // it. Every other refusal keeps the inline dialpad line
+                        // while the dialpad is open.
+                        // Only when this dial actually published a sign-in
+                        // message (slot set synchronously in placeCall): a
+                        // line still registering has none, and keeps the
+                        // previous inline dialpad line / notice instead of
+                        // failing silently behind a dialog that never comes.
+                        val signInDialogShown = result.lineOffline &&
+                            app.callCoordinator.lastSignInFailure.value != null
+                        if (signInDialogShown) {
+                            dialpadCallFailure = null
+                            dialpadRefusedLine = null
+                        } else if (showDialpad) {
                             dialpadRefusedLine = lineId
                             dialpadCallFailure = if (result.lineOffline) {
                                 val label = availableLines.labelFor(lineId) ?: context.getString(R.string.sip_badge)
@@ -860,6 +877,9 @@ private fun EvenStevenMainScreen(
                             } else {
                                 result.message
                             }
+                        }
+                        if (signInDialogShown || showDialpad) {
+                            app.callCoordinator.consumeCallError()
                         }
                     }
                 }
@@ -2455,6 +2475,31 @@ private fun EvenStevenMainScreen(
                     placeCallAndCloseDialpad(target.number, target.lineId, target.displayName, target.withVideo)
                 }
             }
+        )
+    }
+
+    // #864 part 1: the sign-in failure behind a refused SIP dial. The dialog
+    // owns the slot; Close/back dismisses and consumes it. No Call again: the
+    // line still has not signed in.
+    signInFailure?.let { info ->
+        val context = LocalContext.current
+        // #864: meaning line first in More info (code stays on the message).
+        val meaningLine = sipSignInMeaningLine(context, info.message)
+        val account = sipAccounts.firstOrNull { it.id == info.accountId }
+        val factsLines = callFailureDetails(context, info.facts, info.atMs)
+        val verdict = failureVerdictForSignIn(
+            sipSignInUiText(info.message),
+            info.message,
+            meaningLine = meaningLine,
+            lineDetail = info.facts.line?.let {
+                context.getString(R.string.label_value_format, context.getString(R.string.recents_call_card_line), it)
+            },
+            addressDetail = account?.sipUri,
+            restDetails = factsLines.drop(if (info.facts.line == null) 0 else 1),
+        )
+        CallFailureDialog(
+            verdict = verdict,
+            onDismiss = { app.callCoordinator.consumeLastSignInFailure() },
         )
     }
 }

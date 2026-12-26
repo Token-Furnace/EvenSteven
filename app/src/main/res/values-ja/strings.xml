@@ -1046,13 +1046,23 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <!-- #1382 Contacts & recents -->
-    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
-    <string name="settings_contact_list_title">Contact list</string>
-    <string name="settings_contact_list_grouped">One row per person</string>
-    <string name="settings_contact_list_per_number">One row per number</string>
-    <string name="settings_manage_contacts">Manage contacts</string>
-    <string name="contacts_new_contact">New contact</string>
-    <string name="contacts_choose_number">Choose a number</string>
 
+<string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_new_contact">New contact</string>
+<string name="settings_contact_list_grouped">One row per person</string>
+<string name="settings_contact_list_per_number">One row per number</string>
+<string name="settings_contact_list_title">Contact list</string>
+<string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+<string name="settings_manage_contacts">Manage contacts</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">サインインに失敗しました。サーバーは理由を示しませんでした</string>
+<string name="sip_signin_failed_server_said">サインインに失敗しました。サーバーの応答: \"%1$s\"</string>
+<string name="sip_signin_invalid_address">この回線のSIPアドレスは有効ではありません。</string>
+<string name="sip_signin_meaning_401">SIP 401: サーバーは有効なログインを求めています。ログイン送信後にこれが返ってきた場合、サーバーはそれを受け付けませんでした。</string>
+<string name="sip_signin_meaning_403">SIP 403: サーバーはリクエストを理解しましたが、拒否しました。</string>
+<string name="sip_signin_meaning_404">SIP 404: このアカウントはサーバーに存在しないか、サーバーがそのドメインを扱っていません。</string>
+<string name="sip_signin_meaning_503">SIP 503: サーバーは一時的に利用できません。</string>
+<string name="sip_signin_no_answer">サインインされていません。サーバーが応答しませんでした</string>
+<string name="sip_signin_no_internet">インターネットなし</string>
+ origin/main
 </resources>

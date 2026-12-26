@@ -125,6 +125,21 @@
     <string name="dialpad_sim_absent">%1$s is unavailable</string>
     <string name="dialpad_call_failed_offline">Couldn\'t start the call: %1$s went offline</string>
 
+    <!-- #864 part 1: SIP sign-in failures behind a refused dial -->
+    <string name="sip_signin_failed_server_said">Sign-in failed. Server said: \"%1$s\"</string>
+    <string name="sip_signin_failed_no_reason">Sign-in failed. The server gave no reason</string>
+    <string name="sip_signin_no_answer">Not signed in. The server didn\'t answer</string>
+    <string name="sip_signin_no_internet">No internet</string>
+    <string name="sip_signin_code">SIP %1$d</string>
+    <string name="sip_signin_meaning_401">SIP 401: The server wants a valid login. If this comes back after the login was sent, the server didn\'t accept it.</string>
+    <string name="sip_signin_meaning_403">SIP 403: The server understood the request but refused it.</string>
+    <string name="sip_signin_meaning_404">SIP 404: This account doesn\'t exist on the server, or the server doesn\'t handle its domain.</string>
+    <string name="sip_signin_meaning_503">SIP 503: The server is temporarily unavailable.</string>
+    <!-- #864 invalid-address carve-out (Shri approved wording): the line's own
+         SIP address is not valid and no server was contacted. The small line
+         is the engine's own text verbatim, never translated. -->
+    <string name="sip_signin_invalid_address">This line\'s SIP address isn\'t valid</string>
+
     <!-- InCall -->
     <string name="decline">Decline</string>
     <string name="answer">Answer</string>

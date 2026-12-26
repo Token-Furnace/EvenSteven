@@ -10,6 +10,7 @@ import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
+import org.evensteven.phone.model.ProviderWords
 import org.evensteven.phone.model.RecordState
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipFailureText
@@ -1036,18 +1037,10 @@ object SipCallTransitions {
      * characters, so every control character (C0/C1 including NEL), line or
      * paragraph separator and bidi override collapses to a space. The bound
      * counts code points, so truncation can never leave a lone surrogate in
-     * the text handed to Telecom.
+     * the text handed to Telecom. Delegates to [ProviderWords.bound], the one
+     * shared bound for provider text (#1235): same behaviour, one helper.
      */
-    public fun boundedSipText(text: String): String {
-        val clean = UNSAFE_DISPLAY_CHARS.replace(text, " ").trim()
-        if (clean.codePointCount(0, clean.length) <= MAX_REASON_TEXT) return clean
-        return clean.substring(0, clean.offsetByCodePoints(0, MAX_REASON_TEXT))
-    }
-
-    private const val MAX_REASON_TEXT = 120
-
-    private val UNSAFE_DISPLAY_CHARS =
-        Regex("""[\p{Cntrl}\u2028\u2029\u202A-\u202E\u2066-\u2069]""")
+    public fun boundedSipText(text: String): String = ProviderWords.bound(text)
 
     /**
      * Issue #532: one-slot summary of the most recently ended SIP call, as

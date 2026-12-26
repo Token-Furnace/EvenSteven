@@ -1082,13 +1082,23 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <!-- #1382 Contacts & recents -->
-    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
-    <string name="settings_contact_list_title">Contact list</string>
-    <string name="settings_contact_list_grouped">One row per person</string>
-    <string name="settings_contact_list_per_number">One row per number</string>
-    <string name="settings_manage_contacts">Manage contacts</string>
-    <string name="contacts_new_contact">New contact</string>
-    <string name="contacts_choose_number">Choose a number</string>
 
+<string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_new_contact">New contact</string>
+<string name="settings_contact_list_grouped">One row per person</string>
+<string name="settings_contact_list_per_number">One row per number</string>
+<string name="settings_contact_list_title">Contact list</string>
+<string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+<string name="settings_manage_contacts">Manage contacts</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">Уваход не ўдалося. Сервер не назваў прычыну</string>
+<string name="sip_signin_failed_server_said">Уваход не ўдалося. Сервер сказаў: \"%1$s\"</string>
+<string name="sip_signin_invalid_address">SIP-адрас гэтай лініі недапушчальны.</string>
+<string name="sip_signin_meaning_401">SIP 401: сервер патрабуе сапраўдны ўваход. Калі гэта вяртаецца пасля адпраўкі ўваходу, сервер яго не прыняў.</string>
+<string name="sip_signin_meaning_403">SIP 403: сервер зразумеў запыт, але адмовіўся ад яго.</string>
+<string name="sip_signin_meaning_404">SIP 404: гэты ўліковы запіс не існуе на серверы, альбо сервер не апрацоўвае яго дамен.</string>
+<string name="sip_signin_meaning_503">SIP 503: сервер часова недаступны.</string>
+<string name="sip_signin_no_answer">Не ўвайшлі. Сервер не адказаў</string>
+<string name="sip_signin_no_internet">Няма інтэрнэту</string>
+ origin/main
 </resources>

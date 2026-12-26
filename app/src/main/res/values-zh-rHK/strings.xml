@@ -1046,13 +1046,23 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <!-- #1382 Contacts & recents -->
-    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
-    <string name="settings_contact_list_title">Contact list</string>
-    <string name="settings_contact_list_grouped">One row per person</string>
-    <string name="settings_contact_list_per_number">One row per number</string>
-    <string name="settings_manage_contacts">Manage contacts</string>
-    <string name="contacts_new_contact">New contact</string>
-    <string name="contacts_choose_number">Choose a number</string>
 
+<string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_new_contact">New contact</string>
+<string name="settings_contact_list_grouped">One row per person</string>
+<string name="settings_contact_list_per_number">One row per number</string>
+<string name="settings_contact_list_title">Contact list</string>
+<string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+<string name="settings_manage_contacts">Manage contacts</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">登入失敗。伺服器沒有給出原因</string>
+<string name="sip_signin_failed_server_said">登入失敗。伺服器說：\"%1$s\"</string>
+<string name="sip_signin_invalid_address">此線路的 SIP 地址無效。</string>
+<string name="sip_signin_meaning_401">SIP 401: 伺服器需要有效的登入。如果這是在登入已發送後返回的，表示伺服器不接受它。</string>
+<string name="sip_signin_meaning_403">SIP 403: 伺服器理解該請求但拒絕了它。</string>
+<string name="sip_signin_meaning_404">SIP 404: 此帳戶在伺服器上不存在，或伺服器不處理其網域。</string>
+<string name="sip_signin_meaning_503">SIP 503: 伺服器暫時無法使用。</string>
+<string name="sip_signin_no_answer">未登入。伺服器沒有回應</string>
+<string name="sip_signin_no_internet">沒有網絡</string>
+ origin/main
 </resources>
