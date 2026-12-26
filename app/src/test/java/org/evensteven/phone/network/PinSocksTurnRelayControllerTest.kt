@@ -60,8 +60,6 @@ class PinSocksTurnRelayControllerTest {
         override fun rebindRelays() = Unit
         override fun stop() = Unit
         override fun logout() = Unit
-        override fun ensureRemoteControlRelay(localPort: Long, tailnetPort: Long, requiredTag: String): Long = -1L
-        override fun stopRemoteControlRelay() = Unit
     }
 
     @Test
