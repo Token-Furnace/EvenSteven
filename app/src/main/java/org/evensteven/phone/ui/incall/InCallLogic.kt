@@ -576,7 +576,11 @@ fun reportedRouteDisplay(
         confirmedAtMs != null &&
         actualAtMs != null &&
         confirmedAtMs > actualAtMs &&
-        actualAgeMs != null && actualAgeMs <= ACTUAL_ROUTE_CONFIRM_GRACE_MS
+        actualAgeMs != null &&
+        // #1344: the grace cap is gone — a pre-switch sample older than the
+        // newest confirmation never wins, whatever its age (the 2 s grace let
+        // the old observation win again from 2 s until settle-window expiry).
+        actualAgeMs <= ACTUAL_ROUTE_SETTLE_WINDOW_MS
     if (ruleBStalePlayback) effectiveActualPlayback = null
     // #831-followup Q1 (rule B request-stamp extension): rule B above cannot
     // fire on an honest UNAVAILABLE report — there is no confirmed playback
@@ -595,7 +599,10 @@ fun reportedRouteDisplay(
         requestedAtMs != null &&
         actualAtMs != null &&
         requestedAtMs > actualAtMs &&
-        actualAgeMs != null && actualAgeMs <= ACTUAL_ROUTE_CONFIRM_GRACE_MS
+        actualAgeMs != null &&
+        // #1344: same cap removal — a pre-request sample older than the
+        // newest request never wins, whatever its age.
+        actualAgeMs <= ACTUAL_ROUTE_SETTLE_WINDOW_MS
     if (ruleBRequestStalePlayback) effectiveActualPlayback = null
     val playback = effectiveActualPlayback ?: confirmedPlayback
     val capture = effectiveActualCapture ?: confirmedCapture
@@ -882,6 +889,11 @@ fun recordingTileEnabled(
         consentGiven &&
         engineSupports &&
         recordAudioGranted
+
+internal fun engineRecordingSupported(
+    reported: Boolean,
+    verifiedOnDevice: Boolean
+): Boolean = reported && verifiedOnDevice
 
 /** Null call never enables the tile; otherwise delegates to the primitive predicate. */
 fun recordingTileEnabled(

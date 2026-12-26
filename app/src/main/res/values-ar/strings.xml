@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">حسابات SIP</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">عبر %1$s</string>
     <string name="emergency_override_hint">رقم طوارئ — سيتم الاتصال عبر الشبكة الخلوية</string>
@@ -389,6 +391,7 @@
     <string name="msg_status_sending">جارٍ الإرسال</string>
     <string name="msg_status_sent">تم الإرسال</string>
     <string name="msg_status_delivered">تم التسليم</string>
+    <string name="msg_status_rejected">مرفوض</string>
     <string name="msg_status_failed">فشل</string>
     <string name="msg_status_not_confirmed">غير مؤكد</string>
     <string name="notif_carrier_reply">رد</string>
@@ -503,6 +506,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">لا يمكن للمكالمات الواردة استخدام الشاشة الكاملة</string>
     <string name="fsi_explainer_subtitle">اسمح للمكالمات الواردة باستخدام الشاشة الكاملة حتى تتمكن شاشة المكالمة من الظهور فوق شاشة القفل. بدون هذا الإذن، أجب من الإشعار.</string>
+    <string name="notifications_denied_title">الإشعارات متوقفة</string>
+    <string name="notifications_denied_subtitle">قد لا تظهر المكالمات الواردة. شغّل الإشعارات.</string>
     <string name="sip_log_copy">نسخ السجل</string>
     <string name="sip_log_copied">تم نسخ سجل SIP</string>
     <plurals name="notif_connecting">
@@ -896,7 +901,7 @@
     <string name="captions_consent_body">ما تقوله أنت والطرف الآخر في مكالمات SIP يُحوَّل إلى نص على هذا الهاتف ويُحفظ مع المكالمة إلى أن تحذف المكالمة. لا يتم إبلاغ الطرف الآخر. أخبره، واطلب موافقته أولاً حيث يشترط القانون ذلك.\n\nلا يُرسَل النص إلى أي أحد.</string>
     <string name="captions_consent_confirm">تشغيل</string>
     <string name="captions_no_engine">لا توجد تسميات توضيحية مباشرة: محرك الكلام غير جاهز. تحقق من \"التسميات التوضيحية المباشرة\" في الإعدادات.</string>
-    <string name="captions_in_use_by_held_call">لا توجد تسميات توضيحية في هذه المكالمة: المكالمة المعلّقة تستخدمها.</string>
+    <string name="captions_in_use_by_held_call">لا توجد تسميات توضيحية في هذه المكالمة بينما هناك مكالمة أخرى معلّقة.</string>
     <string name="captions_none_this_call">لا توجد تسميات توضيحية في هذه المكالمة.</string>
     <string name="captions_download_progress">جارٍ تنزيل نموذج الكلام: %1$d%% من %2$d MB</string>
     <string name="captions_download_failed_network">توقف التنزيل: لا يوجد اتصال. حاول مرة أخرى للمتابعة من حيث توقف.</string>
@@ -1098,15 +1103,23 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <!-- #864 part 1: SIP sign-in failures behind a refused dial -->
-    <string name="sip_signin_failed_server_said">فشل تسجيل الدخول. قال الخادم: \"%1$s\"</string>
-    <string name="sip_signin_failed_no_reason">فشل تسجيل الدخول. لم يذكر الخادم سببًا</string>
-    <string name="sip_signin_no_answer">لم يتم تسجيل الدخول. لم يجب الخادم</string>
-    <string name="sip_signin_no_internet">لا يوجد إنترنت</string>
-    <string name="sip_signin_code">SIP %1$d</string>
-    <string name="sip_signin_meaning_401">SIP 401: يريد الخادم تسجيل دخول صالحًا. إذا عاد هذا بعد إرسال بيانات الدخول، لم يقبلها الخادم.</string>
-    <string name="sip_signin_meaning_403">SIP 403: فهم الخادم الطلب لكنه رفضه.</string>
-    <string name="sip_signin_meaning_404">SIP 404: هذا الحساب غير موجود على الخادم، أو الخادم لا يتعامل مع نطاقه.</string>
-    <string name="sip_signin_meaning_503">SIP 503: الخادم غير متاح مؤقتًا.</string>
-    <string name="sip_signin_invalid_address">عنوان SIP لهذا الخط غير صالح.</string>
+
+<string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_new_contact">New contact</string>
+<string name="settings_contact_list_grouped">One row per person</string>
+<string name="settings_contact_list_per_number">One row per number</string>
+<string name="settings_contact_list_title">Contact list</string>
+<string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+<string name="settings_manage_contacts">Manage contacts</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">فشل تسجيل الدخول. لم يذكر الخادم سببًا</string>
+<string name="sip_signin_failed_server_said">فشل تسجيل الدخول. قال الخادم: \"%1$s\"</string>
+<string name="sip_signin_invalid_address">عنوان SIP لهذا الخط غير صالح.</string>
+<string name="sip_signin_meaning_401">SIP 401: يريد الخادم تسجيل دخول صالحًا. إذا عاد هذا بعد إرسال بيانات الدخول، لم يقبلها الخادم.</string>
+<string name="sip_signin_meaning_403">SIP 403: فهم الخادم الطلب لكنه رفضه.</string>
+<string name="sip_signin_meaning_404">SIP 404: هذا الحساب غير موجود على الخادم، أو الخادم لا يتعامل مع نطاقه.</string>
+<string name="sip_signin_meaning_503">SIP 503: الخادم غير متاح مؤقتًا.</string>
+<string name="sip_signin_no_answer">لم يتم تسجيل الدخول. لم يجب الخادم</string>
+<string name="sip_signin_no_internet">لا يوجد إنترنت</string>
+ origin/main
 </resources>

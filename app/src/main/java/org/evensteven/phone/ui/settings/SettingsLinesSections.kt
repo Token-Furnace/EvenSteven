@@ -637,17 +637,29 @@ internal fun SipEngineSection(
     // absent default). Mirror its availability gate so a row reads as selected
     // exactly when that default would actually be constructed.
     val defaultKind = sipEngineDefaultKind(state.available.toSet())
+    // #1300: in a build without the Baresip native library the Baresip row
+    // stays visible and tappable, but tapping it only explains (owner
+    // popup text) — the selection never changes. Other unavailable kinds
+    // keep the disabled row.
+    var showBaresipUnavailableDialog by remember { mutableStateOf(false) }
     SipEngineKind.entries.forEach { kind ->
         val available = kind in state.available
+        val tappableForPopup = kind == SipEngineKind.BARESIP && !available
         val selected = (state.requested ?: state.active ?: defaultKind) == kind
         Row(
             modifier = Modifier
                 .fillMaxWidth().heightIn(min = 48.dp)
                 .selectable(
                     selected = selected,
-                    enabled = available,
+                    enabled = available || tappableForPopup,
                     role = Role.RadioButton,
-                    onClick = { onSelect(kind) }
+                    onClick = {
+                        if (tappableForPopup) {
+                            showBaresipUnavailableDialog = true
+                        } else {
+                            onSelect(kind)
+                        }
+                    }
                 )
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -655,7 +667,7 @@ internal fun SipEngineSection(
             RadioButton(
                 selected = selected,
                 onClick = null,
-                enabled = available,
+                enabled = available || tappableForPopup,
                 modifier = Modifier.padding(12.dp).testTag(if (kind == SipEngineKind.LINPHONE) "sip_engine_radio_linphone" else "sip_engine_radio_baresip")
             )
             Column(Modifier.weight(1f)) {
@@ -673,6 +685,17 @@ internal fun SipEngineSection(
                 }
             }
         }
+    }
+    if (showBaresipUnavailableDialog) {
+        AlertDialog(
+            onDismissRequest = { showBaresipUnavailableDialog = false },
+            confirmButton = {
+                TextButton(onClick = { showBaresipUnavailableDialog = false }) {
+                    Text(stringResource(R.string.close))
+                }
+            },
+            text = { Text(stringResource(R.string.sip_engine_baresip_unavailable_message)) }
+        )
     }
     val active = state.active
     if (state.switchPending && active != null) {

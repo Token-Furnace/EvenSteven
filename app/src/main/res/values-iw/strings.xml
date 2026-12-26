@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">חשבונות SIP</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">דרך %1$s</string>
     <string name="emergency_override_hint">מספר חירום — יחויג דרך הרשת הסלולרית</string>
@@ -378,6 +380,7 @@
     <string name="msg_status_sending">שולח</string>
     <string name="msg_status_sent">נשלח</string>
     <string name="msg_status_delivered">נמסר</string>
+    <string name="msg_status_rejected">נדחה</string>
     <string name="msg_status_failed">נכשל</string>
     <string name="msg_status_not_confirmed">לא אושר</string>
     <string name="notif_carrier_reply">השב</string>
@@ -486,6 +489,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">שיחות נכנסות אינן יכולות להשתמש במסך מלא</string>
     <string name="fsi_explainer_subtitle">אפשרו לשיחות נכנסות להשתמש במסך מלא כדי שמסך השיחה יוכל להופיע מעל מסך הנעילה. בלי אישור זה, ענו מההתראה.</string>
+    <string name="notifications_denied_title">ההתראות כבויות</string>
+    <string name="notifications_denied_subtitle">שיחות נכנסות עלולות שלא להופיע. הפעל התראות.</string>
     <string name="sip_log_copy">העתק יומן</string>
     <string name="sip_log_copied">יומן SIP הועתק</string>
     <plurals name="notif_connecting">
@@ -861,7 +866,7 @@
     <string name="captions_consent_body">מה שאתם והצד השני אומרים בשיחות SIP הופך לטקסט בטלפון הזה ונשמר עם השיחה עד שתמחקו את השיחה. הצד השני לא מקבל על כך הודעה. ספרו לו, ובקשו קודם רשות במקום שהחוק דורש זאת.\n\nהטקסט לא נשלח לאף אחד.</string>
     <string name="captions_consent_confirm">הפעלה</string>
     <string name="captions_no_engine">אין כתוביות בזמן אמת: מנוע הדיבור לא מוכן. בדקו את \"כתוביות בזמן אמת\" בהגדרות.</string>
-    <string name="captions_in_use_by_held_call">אין כתוביות בשיחה הזו: השיחה שבהמתנה משתמשת בהן.</string>
+    <string name="captions_in_use_by_held_call">אין כתוביות בשיחה הזו בזמן ששיחה אחרת בהמתנה.</string>
     <string name="captions_none_this_call">אין כתוביות בשיחה הזו.</string>
     <string name="captions_download_progress">מוריד מודל דיבור: %1$d%% מתוך %2$d MB</string>
     <string name="captions_download_failed_network">ההורדה נעצרה: אין חיבור. נסו שוב כדי להמשיך מהמקום שבו נעצרה.</string>
@@ -1071,15 +1076,23 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <!-- #864 part 1: SIP sign-in failures behind a refused dial -->
-    <string name="sip_signin_failed_server_said">הכניסה נכשלה. השרת אמר: \"%1$s\"</string>
-    <string name="sip_signin_failed_no_reason">הכניסה נכשלה. השרת לא נתן סיבה</string>
-    <string name="sip_signin_no_answer">לא נכנסת. השרת לא ענה</string>
-    <string name="sip_signin_no_internet">אין אינטרנט</string>
-    <string name="sip_signin_code">SIP %1$d</string>
-    <string name="sip_signin_meaning_401">SIP 401: השרת רוצה כניסה תקינה. אם זה חוזר לאחר שליחת הכניסה, השרת לא קיבל אותה.</string>
-    <string name="sip_signin_meaning_403">SIP 403: השרת הבין את הבקשה אך סירב לה.</string>
-    <string name="sip_signin_meaning_404">SIP 404: חשבון זה לא קיים בשרת, או שהשרת לא מטפל בדומיין שלו.</string>
-    <string name="sip_signin_meaning_503">SIP 503: השרת לא זמין זמנית.</string>
-    <string name="sip_signin_invalid_address">כתובת SIP של קו זה אינה חוקית.</string>
+
+<string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_new_contact">New contact</string>
+<string name="settings_contact_list_grouped">One row per person</string>
+<string name="settings_contact_list_per_number">One row per number</string>
+<string name="settings_contact_list_title">Contact list</string>
+<string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+<string name="settings_manage_contacts">Manage contacts</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">הכניסה נכשלה. השרת לא נתן סיבה</string>
+<string name="sip_signin_failed_server_said">הכניסה נכשלה. השרת אמר: \"%1$s\"</string>
+<string name="sip_signin_invalid_address">כתובת SIP של קו זה אינה חוקית.</string>
+<string name="sip_signin_meaning_401">SIP 401: השרת רוצה כניסה תקינה. אם זה חוזר לאחר שליחת הכניסה, השרת לא קיבל אותה.</string>
+<string name="sip_signin_meaning_403">SIP 403: השרת הבין את הבקשה אך סירב לה.</string>
+<string name="sip_signin_meaning_404">SIP 404: חשבון זה לא קיים בשרת, או שהשרת לא מטפל בדומיין שלו.</string>
+<string name="sip_signin_meaning_503">SIP 503: השרת לא זמין זמנית.</string>
+<string name="sip_signin_no_answer">לא נכנסת. השרת לא ענה</string>
+<string name="sip_signin_no_internet">אין אינטרנט</string>
+ origin/main
 </resources>

@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">Cuentas SIP</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Vía %1$s</string>
     <string name="emergency_override_hint">Número de emergencia — se marcará por red móvil</string>
@@ -369,6 +371,7 @@
     <string name="msg_status_sending">Enviando</string>
     <string name="msg_status_sent">Enviado</string>
     <string name="msg_status_delivered">Entregado</string>
+    <string name="msg_status_rejected">Rechazado</string>
     <string name="msg_status_failed">Fallido</string>
     <string name="msg_status_not_confirmed">Sin confirmar</string>
     <string name="notif_carrier_reply">Responder</string>
@@ -475,6 +478,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Las llamadas no pueden usar la pantalla completa</string>
     <string name="fsi_explainer_subtitle">Permite las llamadas entrantes a pantalla completa para que la pantalla de llamada pueda aparecer sobre la pantalla de bloqueo. Sin este permiso, responde desde la notificación.</string>
+    <string name="notifications_denied_title">Notificaciones desactivadas</string>
+    <string name="notifications_denied_subtitle">Las llamadas entrantes pueden no mostrarse. Activa las notificaciones.</string>
     <string name="sip_log_copy">Copiar registro</string>
     <string name="sip_log_copied">Registro SIP copiado</string>
     <plurals name="notif_connecting">
@@ -851,7 +856,7 @@
     <string name="captions_consent_body">Lo que tú y la otra persona decís en las llamadas SIP se convierte en texto en este teléfono y se guarda con la llamada hasta que borres la llamada. No se avisa a la otra persona. Díselo, y pide permiso antes donde la ley lo exija.\n\nEl texto no se envía a nadie.</string>
     <string name="captions_consent_confirm">Activar</string>
     <string name="captions_no_engine">No hay subtítulos en directo: el motor de voz no está listo. Revisa \"Subtítulos en directo\" en Ajustes.</string>
-    <string name="captions_in_use_by_held_call">No hay subtítulos en esta llamada: los usa la llamada en espera.</string>
+    <string name="captions_in_use_by_held_call">No hay subtítulos en esta llamada mientras otra llamada está en espera.</string>
     <string name="captions_none_this_call">No hay subtítulos en esta llamada.</string>
     <string name="captions_download_progress">Descargando el modelo de voz: %1$d%% de %2$d MB</string>
     <string name="captions_download_failed_network">Descarga detenida: no hay conexión. Inténtalo de nuevo para continuar donde se detuvo.</string>
@@ -1053,15 +1058,23 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <!-- #864 part 1: SIP sign-in failures behind a refused dial -->
-    <string name="sip_signin_failed_server_said">Error al iniciar sesión. El servidor dijo: \"%1$s\"</string>
-    <string name="sip_signin_failed_no_reason">Error al iniciar sesión. El servidor no dio ningún motivo</string>
-    <string name="sip_signin_no_answer">No has iniciado sesión. El servidor no respondió</string>
-    <string name="sip_signin_no_internet">Sin internet</string>
-    <string name="sip_signin_code">SIP %1$d</string>
-    <string name="sip_signin_meaning_401">SIP 401: El servidor quiere un inicio de sesión válido. Si esto vuelve después de enviar el inicio de sesión, el servidor no lo aceptó.</string>
-    <string name="sip_signin_meaning_403">SIP 403: El servidor entendió la solicitud pero la rechazó.</string>
-    <string name="sip_signin_meaning_404">SIP 404: Esta cuenta no existe en el servidor, o el servidor no gestiona su dominio.</string>
-    <string name="sip_signin_meaning_503">SIP 503: El servidor no está disponible temporalmente.</string>
-    <string name="sip_signin_invalid_address">La dirección SIP de esta línea no es válida.</string>
+
+<string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_new_contact">New contact</string>
+<string name="settings_contact_list_grouped">One row per person</string>
+<string name="settings_contact_list_per_number">One row per number</string>
+<string name="settings_contact_list_title">Contact list</string>
+<string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+<string name="settings_manage_contacts">Manage contacts</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">Error al iniciar sesión. El servidor no dio ningún motivo</string>
+<string name="sip_signin_failed_server_said">Error al iniciar sesión. El servidor dijo: \"%1$s\"</string>
+<string name="sip_signin_invalid_address">La dirección SIP de esta línea no es válida.</string>
+<string name="sip_signin_meaning_401">SIP 401: El servidor quiere un inicio de sesión válido. Si esto vuelve después de enviar el inicio de sesión, el servidor no lo aceptó.</string>
+<string name="sip_signin_meaning_403">SIP 403: El servidor entendió la solicitud pero la rechazó.</string>
+<string name="sip_signin_meaning_404">SIP 404: Esta cuenta no existe en el servidor, o el servidor no gestiona su dominio.</string>
+<string name="sip_signin_meaning_503">SIP 503: El servidor no está disponible temporalmente.</string>
+<string name="sip_signin_no_answer">No has iniciado sesión. El servidor no respondió</string>
+<string name="sip_signin_no_internet">Sin internet</string>
+ origin/main
 </resources>

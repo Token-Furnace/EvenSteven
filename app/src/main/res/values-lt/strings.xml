@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">SIP paskyros</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Per %1$s</string>
     <string name="emergency_override_hint">Skubios pagalbos numeris — bus skambinama per mobilųjį tinklą</string>
@@ -379,6 +381,7 @@
     <string name="msg_status_sending">Siunčiama</string>
     <string name="msg_status_sent">Išsiųsta</string>
     <string name="msg_status_delivered">Pristatyta</string>
+    <string name="msg_status_rejected">Atmestas</string>
     <string name="msg_status_failed">Nepavyko</string>
     <string name="msg_status_not_confirmed">Nepatvirtinta</string>
     <string name="notif_carrier_reply">Atsakyti</string>
@@ -489,6 +492,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Įeinantiems skambučiams neleidžiama naudoti viso ekrano</string>
     <string name="fsi_explainer_subtitle">Leiskite įeinantiems skambučiams naudoti visą ekraną, kad skambučio ekranas galėtų pasirodyti užrakinimo ekrane. Kitaip atsakykite į skambutį iš pranešimo.</string>
+    <string name="notifications_denied_title">Pranešimai išjungti</string>
+    <string name="notifications_denied_subtitle">Įeinantys skambučiai gali nebūti rodomi. Įjunkite pranešimus.</string>
     <string name="sip_log_copy">Kopijuoti žurnalą</string>
     <string name="sip_log_copied">SIP žurnalas nukopijuotas</string>
     <plurals name="notif_connecting">
@@ -864,7 +869,7 @@
     <string name="captions_consent_body">Tai, ką jūs ir pašnekovas sakote per SIP skambučius, šiame telefone paverčiama tekstu ir saugoma su skambučiu, kol ištrinsite skambutį. Pašnekovui apie tai nepranešama. Pasakykite jam, o kur to reikalauja įstatymas, pirmiausia atsiklauskite.\n\nTekstas niekam nesiunčiamas.</string>
     <string name="captions_consent_confirm">Įjungti</string>
     <string name="captions_no_engine">Tiesioginių subtitrų nėra: kalbos variklis neparuoštas. Patikrinkite „Tiesioginiai subtitrai“ nustatymuose.</string>
-    <string name="captions_in_use_by_held_call">Šiame skambutyje subtitrų nėra: juos naudoja sulaikytas skambutis.</string>
+    <string name="captions_in_use_by_held_call">Šiame skambutyje subtitrų nėra, kol kitas skambutis yra sulaikytas.</string>
     <string name="captions_none_this_call">Šiame skambutyje subtitrų nėra.</string>
     <string name="captions_download_progress">Atsisiunčiamas kalbos modelis: %1$d%% iš %2$d MB</string>
     <string name="captions_download_failed_network">Atsisiuntimas sustojo: nėra ryšio. Bandykite dar kartą, kad tęstumėte nuo tos vietos, kur sustojo.</string>
@@ -1074,15 +1079,23 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <!-- #864 part 1: SIP sign-in failures behind a refused dial -->
-    <string name="sip_signin_failed_server_said">Prisijungti nepavyko. Serveris pasakė: \"%1$s\"</string>
-    <string name="sip_signin_failed_no_reason">Prisijungti nepavyko. Serveris nenurodė priežasties</string>
-    <string name="sip_signin_no_answer">Neprisijungta. Serveris neatsakė</string>
-    <string name="sip_signin_no_internet">Nėra interneto</string>
-    <string name="sip_signin_code">SIP %1$d</string>
-    <string name="sip_signin_meaning_401">SIP 401: Serveris nori galiojančio prisijungimo. Jei tai grįžta po prisijungimo išsiuntimo, serveris jo nepriėmė.</string>
-    <string name="sip_signin_meaning_403">SIP 403: Serveris suprato užklausą, bet jos atsisakė.</string>
-    <string name="sip_signin_meaning_404">SIP 404: Ši paskyra serveryje neegzistuoja arba serveris netvarko jos domeno.</string>
-    <string name="sip_signin_meaning_503">SIP 503: Serveris laikinai nepasiekiamas.</string>
-    <string name="sip_signin_invalid_address">Šios linijos SIP adresas netinkamas.</string>
+
+<string name="contacts_choose_number">Choose a number</string>
+<string name="contacts_new_contact">New contact</string>
+<string name="settings_contact_list_grouped">One row per person</string>
+<string name="settings_contact_list_per_number">One row per number</string>
+<string name="settings_contact_list_title">Contact list</string>
+<string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+<string name="settings_manage_contacts">Manage contacts</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">Prisijungti nepavyko. Serveris nenurodė priežasties</string>
+<string name="sip_signin_failed_server_said">Prisijungti nepavyko. Serveris pasakė: \"%1$s\"</string>
+<string name="sip_signin_invalid_address">Šios linijos SIP adresas netinkamas.</string>
+<string name="sip_signin_meaning_401">SIP 401: Serveris nori galiojančio prisijungimo. Jei tai grįžta po prisijungimo išsiuntimo, serveris jo nepriėmė.</string>
+<string name="sip_signin_meaning_403">SIP 403: Serveris suprato užklausą, bet jos atsisakė.</string>
+<string name="sip_signin_meaning_404">SIP 404: Ši paskyra serveryje neegzistuoja arba serveris netvarko jos domeno.</string>
+<string name="sip_signin_meaning_503">SIP 503: Serveris laikinai nepasiekiamas.</string>
+<string name="sip_signin_no_answer">Neprisijungta. Serveris neatsakė</string>
+<string name="sip_signin_no_internet">Nėra interneto</string>
+ origin/main
 </resources>
