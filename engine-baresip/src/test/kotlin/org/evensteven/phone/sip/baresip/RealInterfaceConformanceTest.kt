@@ -31,7 +31,7 @@ class RealInterfaceConformanceTest {
         "setHangUpOnSilence", // off during an emergency call; Baresip never ends a silent call itself
         "canUseVideo", // #834 whether video can run on hardware here
         "makeEmergencyCall", // emergency call with the user's unencrypted/path-skip choices
-        "refreshGate", // #1314 refresh gate - the only new public operation; callUpdateOpen/hasReallyBrokenRegistrations stay private Linphone-engine internals behind it (Baresip keeps the default true)
+        "refreshGate", // #1314 refresh gate - the only new public operation before #1330's marker pair; callUpdateOpen/hasReallyBrokenRegistrations stay private Linphone-engine internals behind it (Baresip keeps the default true)
     )
 
     private val callbacks = setOf(
@@ -75,7 +75,7 @@ class RealInterfaceConformanceTest {
         // + canNativeRelay (#53) + setPcmTapSink/setPcmTapEnabled (#834 captions G1+G2)
         // + movePlayerOffBluetooth (#831) + setHangUpOnSilence + canUseVideo (#834)
         // + makeEmergencyCall = 47, + refreshGate (#1314) = 48, + owesHangup/noteOwedHangup (#1330) = 50.
-        // refreshGate is the only new public operation: #1314's callUpdateOpen and
+        // refreshGate was the only new public operation of #1314: callUpdateOpen and
         // hasReallyBrokenRegistrations stay private Linphone-engine internals behind
         // the gate, so the engine-neutral interface exposes just the gate contract
         // (false only while an in-dialog call update is unanswered and no line is
