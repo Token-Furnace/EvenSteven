@@ -633,8 +633,6 @@
     <string name="screening_reason_number">在您的黑名单中</string>
     <string name="screening_reason_contacts">不在联系人中</string>
     <string name="spam_list_covers_callshield">SysAdminDoc 的 CallShield 将美国 FTC/FCC 投诉与社区报告相结合。也包含美国和加拿大共用的免费电话号码。</string>
-    <string name="spam_list_covers_colombia">jhonsu01 的 OpenCallShield 使用社区提交的内容</string>
-    <string name="spam_list_covers_chile">racuna 的 SpamChile（自 2024 年起）主要关注智利的骚扰来电</string>
     <string name="spam_list_covers_paraguay">Marcelo Elizeche Landó 的 Lista Hũ 收集巴拉圭的社区报告</string>
     <string name="spam_lists_title">骚扰号码列表</string>
     <string name="spam_lists_intro">您的手机会从发布者处下载您选择的列表，并在手机上核对来电。联系人和允许的号码始终会响铃。</string>
@@ -936,8 +934,6 @@
     <string name="legacy_history_title">未能迁移以前的通话记录</string>
     <string name="legacy_history_message">无法将以前的通话记录、收藏和来电者标签迁移到新的加密存储。没有删除任何内容：旧副本仍在此手机上。EvenSteven 每次启动时都会重试。</string>
     <string name="spam_list_license_callshield">代码采用 MIT；上游数据规则因来源而异 — 请参阅发布者的 README</string>
-    <string name="spam_list_license_opencallshield">项目采用 MIT；分享时请保留声明</string>
-    <string name="spam_list_license_spamchile">列表采用 GPL-2.0；请保留声明，并在 GPL 下分享修改</string>
     <string name="spam_list_license_listahu">CC BY-NC-SA 4.0：署名 Marcelo Elizeche Landó，非商业使用，相同方式共享</string>
     <string name="spam_list_freshness">截至 %1$s 的已验证更新</string>
     <string name="spam_list_terms_govern">发布者网站上的条款适用于此列表。</string>

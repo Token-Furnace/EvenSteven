@@ -633,8 +633,6 @@
     <string name="screening_reason_number">ブロックリストの番号</string>
     <string name="screening_reason_contacts">連絡先にない番号</string>
     <string name="spam_list_covers_callshield">SysAdminDocのCallShieldは、米国FTC/FCCの苦情とコミュニティの報告を統合します。米国とカナダで共通のフリーダイヤル番号も含みます。</string>
-    <string name="spam_list_covers_colombia">jhonsu01のOpenCallShieldはコミュニティからの投稿を使用します</string>
-    <string name="spam_list_covers_chile">racunaのSpamChile（2024年以降）は、主にチリの迷惑電話に焦点を当てています</string>
     <string name="spam_list_covers_paraguay">Marcelo Elizeche LandóのLista Hũは、パラグアイのコミュニティ報告を収集します</string>
     <string name="spam_lists_title">迷惑電話番号リスト</string>
     <string name="spam_lists_intro">選択したリストをスマートフォンが発行元からダウンロードし、発信者を端末上で照合します。連絡先と許可した番号は常に着信音が鳴ります。</string>
@@ -936,8 +934,6 @@
     <string name="legacy_history_title">以前の通話履歴を移行できませんでした</string>
     <string name="legacy_history_message">以前の通話履歴、お気に入り、発信者ラベルを新しい暗号化ストレージに移行できませんでした。何も削除されていません。古いコピーはこの端末に残っています。EvenSteven は起動するたびに再試行します。</string>
     <string name="spam_list_license_callshield">コードはMIT。上流データのルールは提供元によって異なります — 発行元のREADMEを参照してください</string>
-    <string name="spam_list_license_opencallshield">プロジェクトはMIT。共有時には通知を保持してください</string>
-    <string name="spam_list_license_spamchile">リストはGPL-2.0。通知を保持し、変更はGPLの下で共有してください</string>
     <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: Marcelo Elizeche Landóの表示、非営利利用、同一条件での共有</string>
     <string name="spam_list_freshness">%1$s時点の検証済み更新</string>
     <string name="spam_list_terms_govern">このリストには、発行元のウェブサイト上の規約が適用されます。</string>
