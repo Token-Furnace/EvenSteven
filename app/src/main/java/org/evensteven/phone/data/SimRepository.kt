@@ -172,7 +172,7 @@ class SimRepository(context: Context) {
         prefs.getString(legacyCustomNameKey(legacy), "").orEmpty()
 
     /** Looks up the slot index for a SIM id, falling back to a stored mapping if the SIM is not currently bound. */
-    private fun slotIndexForId(id: CallLineId.Sim): Int {
+    fun slotIndexForId(id: CallLineId.Sim): Int {
         val fromBindings = current.value.bindings
             .firstOrNull { it.descriptor.id == id }
             ?.descriptor?.slotIndex
@@ -231,6 +231,7 @@ class SimRepository(context: Context) {
         // 3. Slot inheritance: if same slot had previous SIM with user name,
         //    inherit it instead of seeding with carrier name. Carrier-name
         //    seeds are never inherited (userSetKey is false for seeded names).
+        if (prefs.getBoolean(slotClearedKey(slotIndex), false)) return ""
         val inherited = getInheritedSlotName(slotIndex)
         if (inherited.isNotBlank()) {
             prefs.edit()
