@@ -224,6 +224,10 @@
     <string name="show_password">Показать пароль</string>
     <string name="hide_password">Скрыть пароль</string>
     <string name="refresh_button">Обновить</string>
+    <string name="contacts_recents_section_title">Контакты и недавние</string>
+    <string name="group_repeat_calls_title">Группировать повторяющиеся вызовы</string>
+    <string name="group_repeat_calls_subtitle">Показывать повторяющиеся вызовы с одного номера одной строкой со счётчиком</string>
+    <string name="recents_grouped_calls_title">Вызовы в этой группе</string>
     <string name="access_state_on">Включено</string>
     <string name="access_state_off">Выключено</string>
     <string name="server_hint">Сервер / IP</string>

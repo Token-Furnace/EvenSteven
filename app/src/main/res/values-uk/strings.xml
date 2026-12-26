@@ -213,6 +213,10 @@
     <string name="show_password">Показати пароль</string>
     <string name="hide_password">Приховати пароль</string>
     <string name="refresh_button">Оновити</string>
+    <string name="contacts_recents_section_title">Контакти та недавні</string>
+    <string name="group_repeat_calls_title">Групувати повторювані дзвінки</string>
+    <string name="group_repeat_calls_subtitle">Показувати повторювані дзвінки з одного номера одним рядком із лічильником</string>
+    <string name="recents_grouped_calls_title">Дзвінки в цій групі</string>
     <string name="access_state_on">Увімкнено</string>
     <string name="access_state_off">Вимкнено</string>
     <string name="server_hint">Сервер / IP</string>

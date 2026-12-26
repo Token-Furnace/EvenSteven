@@ -210,6 +210,10 @@
     <string name="show_password">显示密码</string>
     <string name="hide_password">隐藏密码</string>
     <string name="refresh_button">刷新</string>
+    <string name="contacts_recents_section_title">联系人与最近通话</string>
+    <string name="group_repeat_calls_title">将重复通话分组</string>
+    <string name="group_repeat_calls_subtitle">将同一号码的重复通话显示为一行并带计数</string>
+    <string name="recents_grouped_calls_title">本组中的通话</string>
     <string name="access_state_on">开</string>
     <string name="access_state_off">关</string>
     <string name="server_hint">服务器 / IP</string>

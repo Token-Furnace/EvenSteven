@@ -213,6 +213,10 @@
     <string name="show_password">Паказаць пароль</string>
     <string name="hide_password">Схаваць пароль</string>
     <string name="refresh_button">Абнавіць</string>
+    <string name="contacts_recents_section_title">Кантакты і нядаўнія выклікі</string>
+    <string name="group_repeat_calls_title">Групаваць паўторныя выклікі</string>
+    <string name="group_repeat_calls_subtitle">Паказваць паўторныя выклікі з аднаго нумара адным радком з лічбай</string>
+    <string name="recents_grouped_calls_title">Выклікі ў гэтай групе</string>
     <string name="access_state_on">Уключана</string>
     <string name="access_state_off">Выключана</string>
     <string name="server_hint">Сервер / IP</string>

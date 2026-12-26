@@ -211,6 +211,10 @@
     <string name="show_password">Näytä salasana</string>
     <string name="hide_password">Piilota salasana</string>
     <string name="refresh_button">Päivitä</string>
+    <string name="contacts_recents_section_title">Yhteystiedot ja viimeisimmät</string>
+    <string name="group_repeat_calls_title">Ryhmitä toistuvat puhelut</string>
+    <string name="group_repeat_calls_subtitle">Näytä samasta numerosta toistuvat puhelut yhtenä rivinä laskurin kera</string>
+    <string name="recents_grouped_calls_title">Tämän ryhmän puhelut</string>
     <string name="access_state_on">Päällä</string>
     <string name="access_state_off">Pois päältä</string>
     <string name="server_hint">Palvelin / IP</string>

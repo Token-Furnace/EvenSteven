@@ -212,6 +212,10 @@
     <string name="show_password">Rādīt paroli</string>
     <string name="hide_password">Slēpt paroli</string>
     <string name="refresh_button">Atsvaidzināt</string>
+    <string name="contacts_recents_section_title">Kontakti un jaunākie</string>
+    <string name="group_repeat_calls_title">Grupēt atkārtotos zvanus</string>
+    <string name="group_repeat_calls_subtitle">Rādīt atkārtotos zvanus no tā paša numura kā vienu rindu ar skaitītāju</string>
+    <string name="recents_grouped_calls_title">Šīs grupas zvani</string>
     <string name="access_state_on">Ieslēgts</string>
     <string name="access_state_off">Izslēgts</string>
     <string name="server_hint">Serveris / IP</string>
