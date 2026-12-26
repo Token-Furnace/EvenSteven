@@ -1792,7 +1792,10 @@ class UnifiedCallCoordinator(
         return recordingTileEnabled(
             call = info,
             consentGiven = settingsRepository.isRecordingConsentEnabled(),
-            engineSupports = engine?.canRecordCall() ?: false,
+            engineSupports = org.evensteven.phone.ui.incall.engineRecordingSupported(
+                reported = engine?.canRecordCall() ?: false,
+                verifiedOnDevice = false
+            ),
             recordAudioGranted = recordAudioGranted
         )
     }
@@ -1810,7 +1813,16 @@ class UnifiedCallCoordinator(
         val consent = recordingConsentGiven(
             settingsRepository.isRecordingConsentEnabled(), explicitTapConsent
         )
-        if (!recordingTileEnabled(info, consent, eng.canRecordCall(), recordAudioGranted)) {
+        if (!recordingTileEnabled(
+                info,
+                consent,
+                org.evensteven.phone.ui.incall.engineRecordingSupported(
+                    reported = eng.canRecordCall(),
+                    verifiedOnDevice = false
+                ),
+                recordAudioGranted
+            )
+        ) {
             onSipLog("sip_recording_start_refused")
             return false
         }
