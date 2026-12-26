@@ -306,6 +306,9 @@
     <string name="messages_empty_subtitle">向任意 SIP URI 或 PBX 分机号发送 SIP MESSAGE</string>
     <string name="messages_no_sip_hint">请在设置中启用并注册 SIP 账号以收发 SIP 消息</string>
     <string name="messages_new">新建 SIP 消息</string>
+    <string name="messages_all_caught_up">全部已读</string>
+    <string name="messages_state_new">新</string>
+    <string name="messages_state_unread">未读</string>
     <string name="messages_from_account">通过 SIP 账号发送</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>
@@ -473,6 +476,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">来电无法使用全屏显示</string>
     <string name="fsi_explainer_subtitle">允许来电全屏显示，以便通话界面能出现在锁屏之上。否则请从通知中接听。</string>
+    <string name="notifications_denied_title">通知已关闭</string>
+    <string name="notifications_denied_subtitle">来电可能不会显示。请开启通知。</string>
     <string name="sip_log_copy">复制日志</string>
     <string name="sip_log_copied">已复制 SIP 日志</string>
     <plurals name="notif_connecting">
@@ -1044,4 +1049,13 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
 </resources>

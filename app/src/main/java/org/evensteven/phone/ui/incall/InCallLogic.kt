@@ -890,6 +890,11 @@ fun recordingTileEnabled(
         engineSupports &&
         recordAudioGranted
 
+internal fun engineRecordingSupported(
+    reported: Boolean,
+    verifiedOnDevice: Boolean
+): Boolean = reported && verifiedOnDevice
+
 /** Null call never enables the tile; otherwise delegates to the primitive predicate. */
 fun recordingTileEnabled(
     call: UnifiedCallInfo?,

@@ -603,7 +603,7 @@ class SipForegroundService : Service() {
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val caller = Person.Builder()
-                    .setName(call.remoteName.ifBlank { call.remoteNumber })
+                    .setName(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
                     .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
                     .setImportant(true)
                     .build()
@@ -616,15 +616,19 @@ class SipForegroundService : Service() {
                     .build()
                 val notif = Notification.Builder(context, channelId)
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
-                    .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
+                    .setContentTitle(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
                     .setContentText(
                         withScreeningNotice(
                             warning,
-                            context.getString(
-                                R.string.incoming_call_sip_line_number,
-                                call.lineLabel,
-                                call.remoteNumber
-                            )
+                            if (call.remoteNumber.isNotBlank()) {
+                                context.getString(
+                                    R.string.incoming_call_sip_line_number,
+                                    call.lineLabel,
+                                    call.remoteNumber
+                                )
+                            } else {
+                                context.getString(R.string.incoming_call_sip_line, call.lineLabel)
+                            }
                         )
                     )
                     .setStyle(Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent))
@@ -658,7 +662,7 @@ class SipForegroundService : Service() {
                 .build()
             val fallback = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
+                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
                 .setContentText(
                     withScreeningNotice(
                         warning, context.getString(R.string.incoming_call_sip_line, call.lineLabel)
@@ -756,7 +760,7 @@ class SipForegroundService : Service() {
             val markerSuffix = markerTexts.joinToString(
                 context.getString(R.string.display_separator_bullet)
             )
-            val displayName = call.remoteName.ifBlank { call.remoteNumber }
+            val displayName = call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) }
             val displayTitle = if (markerSuffix.isEmpty()) {
                 displayName
             } else {
@@ -764,7 +768,7 @@ class SipForegroundService : Service() {
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && service != null) {
                 val caller = Person.Builder()
-                    .setName(call.remoteName.ifBlank { call.remoteNumber })
+                    .setName(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
                     .setImportant(true)
                     .build()
                 val callStyleNotif = Notification.Builder(context, CHANNEL_ONGOING_CALL)
@@ -857,7 +861,7 @@ class SipForegroundService : Service() {
 
             val fallback = NotificationCompat.Builder(context, CHANNEL_ONGOING_CALL)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
+                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
                 .setContentText(
                     context.getString(
                         R.string.line_status_format,
@@ -911,7 +915,13 @@ class SipForegroundService : Service() {
             )
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(context.getString(R.string.app_name))
-                .setContentText(context.getString(R.string.notif_missed_call, lineLabel, caller))
+                .setContentText(
+                    context.getString(
+                        R.string.notif_missed_call,
+                        lineLabel,
+                        caller.ifBlank { context.getString(R.string.history_unknown) }
+                    )
+                )
                 .setContentIntent(openMain)
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)

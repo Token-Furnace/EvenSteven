@@ -15,6 +15,7 @@ fun mapPhase(state: Int): CallPhase = when (state) {
     2 -> CallPhase.INCOMING // Call.STATE_RINGING
     1 -> CallPhase.DIALING // Call.STATE_DIALING
     9 -> CallPhase.CONNECTING // Call.STATE_CONNECTING
+    11 -> CallPhase.CONNECTING // Call.STATE_SELECT_PHONE_ACCOUNT (#895): act via chooser, do not sit idle
     4 -> CallPhase.ACTIVE // Call.STATE_ACTIVE
     3 -> CallPhase.ON_HOLD // Call.STATE_HOLDING
     10 -> CallPhase.DISCONNECTING // Call.STATE_DISCONNECTING

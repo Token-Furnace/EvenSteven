@@ -696,6 +696,39 @@
       "dataRefAlso": "sdkInt, canUseFullScreenIntent, isKeyguardLocked, isDeviceLocked, isInteractive"
     },
     {
+      "id": "banner_notifications_denied",
+      "parent": "LinesAndSettingsSheet",
+      "kind": "settings_row",
+      "role": "notifications_denied_banner",
+      "label": {
+        "text": "Notifications are disabled / Enable notifications to receive incoming calls / Allow",
+        "stringResource": "R.string.notifications_denied_title; R.string.notifications_denied_subtitle; R.string.allow",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible when notifications are denied",
+        "Allow opens notification settings for the app"
+      ],
+      "actions": [
+        "Allow (R.string.allow) -> onOpenNotificationSettings"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`NotificationsDeniedBanner|call:FilledTonalButton|onClick=onOpenNotificationSettings`",
+      "dataSource": "Notification permission state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`NotificationsDeniedBanner|call:FilledTonalButton|onClick=onOpenNotificationSettings`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "Shown when notifications are denied; Allow opens the app's notification settings.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`NotificationsDeniedBanner|call:FilledTonalButton|onClick=onOpenNotificationSettings`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`NotificationsDeniedBanner`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`NotificationsDeniedBanner|call:FilledTonalButton|onClick=onOpenNotificationSettings`",
+      "dataRefAlso": "notification permission state"
+    },
+    {
       "id": "fsi_explainer_banner",
       "parent": "LinesAndSettingsSheet",
       "kind": "settings_row",
