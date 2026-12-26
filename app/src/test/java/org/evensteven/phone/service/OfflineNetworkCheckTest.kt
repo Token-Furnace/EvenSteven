@@ -34,4 +34,38 @@ class OfflineNetworkCheckTest {
         assertTrue("network check must iterate connected networks", source.contains("cm.allNetworks"))
         assertTrue("network availability must use the non-VPN Internet decision", source.contains("hasNonVpnInternetNetwork"))
     }
+
+    @Test
+    fun nonVpnInternetCountsWhenMixedWithValidatedVpn() {
+        assertTrue(
+            hasNonVpnInternetNetwork(
+                listOf(
+                    OfflineNetworkCheck(vpn = true, internet = true, validated = true),
+                    OfflineNetworkCheck(vpn = false, internet = true, validated = false),
+                )
+            )
+        )
+    }
+
+    @Test
+    fun nonVpnWithoutInternetDoesNotCountOnline() {
+        assertFalse(
+            hasNonVpnInternetNetwork(listOf(OfflineNetworkCheck(vpn = false, internet = false, validated = false)))
+        )
+        assertFalse(
+            hasNonVpnInternetNetwork(
+                listOf(
+                    OfflineNetworkCheck(vpn = true, internet = true, validated = true),
+                    OfflineNetworkCheck(vpn = false, internet = false, validated = false),
+                )
+            )
+        )
+    }
+
+    @Test
+    fun unvalidatedVpnAloneDoesNotCountAsOnline() {
+        assertFalse(
+            hasNonVpnInternetNetwork(listOf(OfflineNetworkCheck(vpn = true, internet = true, validated = false)))
+        )
+    }
 }
