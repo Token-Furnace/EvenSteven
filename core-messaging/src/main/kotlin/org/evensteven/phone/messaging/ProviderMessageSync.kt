@@ -148,10 +148,10 @@ class ProviderMessageSync(
             ProviderStatus.PENDING -> return
             ProviderStatus.ACCEPTED -> VoipMessageStatus.SENT
             ProviderStatus.DELIVERED -> VoipMessageStatus.DELIVERED
-            ProviderStatus.REFUSED -> VoipMessageStatus.FAILED
+            ProviderStatus.REFUSED -> VoipMessageStatus.REJECTED
             ProviderStatus.UNKNOWN -> VoipMessageStatus.UNKNOWN
         }
-        if (next == current) return
+        if (next == current && reason.isBlank()) return
         // Stale/out-of-order reports never regress a settled state (J4b):
         // a proven delivery or an explicit failure is final here — an
         // explicit user retry re-enters SENDING through the service,
@@ -161,7 +161,7 @@ class ProviderMessageSync(
         // Only a handset receipt corrects a failure: the carrier can call a
         // message undelivered and still deliver it later.
         if (current == VoipMessageStatus.DELIVERED) return
-        if (current == VoipMessageStatus.FAILED && next != VoipMessageStatus.DELIVERED) return
+        if ((current == VoipMessageStatus.FAILED || current == VoipMessageStatus.REJECTED) && next != VoipMessageStatus.DELIVERED && next != current) return
         // With the carrier's words it is not ambiguous: not delivered (yet). No
         // words, or only our own broken-off send, never undoes an acceptance.
         val carrierSays = reason.isNotEmpty() && reason != ProviderSendAttempts.SEND_ERROR

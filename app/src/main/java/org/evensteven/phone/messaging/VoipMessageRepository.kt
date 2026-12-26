@@ -953,7 +953,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                     Log.w(TAG, "message status update ignored current=${row.status} incoming=$status")
                     false
                 } else {
-                    writeStatusLocked(messageId, next.first, next.second)
+                    // A wordless refusal report must not erase the provider's words already
+                    // stored for this try (#757): keep them, show the refusal, never Sent.
+                    val detail = if (next.first == VoipMessageStatus.REJECTED && next.second.isBlank() && row.errorDetail.isNotEmpty()) {
+                        row.errorDetail
+                    } else next.second
+                    writeStatusLocked(messageId, next.first, detail)
                     true
                 }
             }
@@ -983,6 +988,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 SipMessageOutcomePolicy.Outcome.Accepted
             VoipMessageStatus.FAILED ->
                 SipMessageOutcomePolicy.Outcome.Failed(errorDetail)
+            VoipMessageStatus.REJECTED ->
+                SipMessageOutcomePolicy.Outcome.Refused(errorDetail)
             VoipMessageStatus.UNKNOWN ->
                 SipMessageOutcomePolicy.Outcome.NotConfirmed
             else -> return null

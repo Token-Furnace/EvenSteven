@@ -1797,6 +1797,7 @@ private fun EvenStevenMainScreen(
                 }
             },
             onOpenEmbeddedTailscaleLogin = { app.embeddedTailscaleManager.openLoginUrl(context) },
+            onAskNewSignInAddress = { app.embeddedTailscaleManager.askNewSignInAddress() },
             onConfigureEmbeddedTailscale = { hostname, authKey, controlUrl ->
                 app.settingsRepository.setEmbeddedTailscaleConfig(hostname, controlUrl)
                 // A new key is the user's own choice of sign-in: it replaces a restored one (#783).

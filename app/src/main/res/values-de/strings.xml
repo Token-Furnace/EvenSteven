@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">SIP-Konten</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Über %1$s</string>
     <string name="emergency_override_hint">Notrufnummer — wird über Mobilfunk gewählt</string>
@@ -270,6 +272,7 @@
     <string name="sip_video_support_message">Hallo %1$s-Support, bitte aktivieren Sie SIP-Videoanrufe für mein Konto. Bei einem Videoangebot antworten Ihre Server mit %2$s. Danke.</string>
     <string name="sip_video_open_portal">Öffnen Sie ein Supportticket in Ihrem %1$s-Kundenportal und fügen Sie diese Nachricht ein.</string>
     <string name="ts_embedded_sign_in">Anmelden</string>
+    <string name="ts_embedded_ask_new_signin">Neue Anmeldeadresse anfordern</string>
     <string name="ts_embedded_login_explainer">Um dich bei deinem Tailnet anzumelden, öffne den Browser oder kopiere den Link unten. Gerätehostname und Steuerungs-URL werden in Konfigurieren festgelegt.</string>
     <string name="ts_embedded_copy">Kopieren</string>
     <string name="ts_embedded_configure">Konfigurieren</string>
@@ -368,6 +371,7 @@
     <string name="msg_status_sending">Wird gesendet</string>
     <string name="msg_status_sent">Gesendet</string>
     <string name="msg_status_delivered">Zugestellt</string>
+    <string name="msg_status_rejected">Abgelehnt</string>
     <string name="msg_status_failed">Fehlgeschlagen</string>
     <string name="msg_status_not_confirmed">Nicht bestätigt</string>
     <string name="notif_carrier_reply">Antworten</string>
@@ -852,7 +856,7 @@
     <string name="captions_consent_body">Was du und die andere Person bei SIP-Anrufen sagen, wird auf diesem Telefon in Text umgewandelt und beim Anruf gespeichert, bis du den Anruf löschst. Die andere Person wird nicht informiert. Sag es ihr, und frag vorher, wo das Gesetz es verlangt.\n\nDer Text wird an niemanden gesendet.</string>
     <string name="captions_consent_confirm">Aktivieren</string>
     <string name="captions_no_engine">Keine Live-Untertitel: Die Spracherkennung ist nicht bereit. Prüfe „Live-Untertitel“ in den Einstellungen.</string>
-    <string name="captions_in_use_by_held_call">Keine Untertitel in diesem Anruf: Der gehaltene Anruf nutzt sie.</string>
+    <string name="captions_in_use_by_held_call">Keine Untertitel in diesem Anruf, während ein anderer Anruf gehalten wird.</string>
     <string name="captions_none_this_call">Keine Untertitel in diesem Anruf.</string>
     <string name="captions_download_progress">Sprachmodell wird heruntergeladen: %1$d%% von %2$d MB</string>
     <string name="captions_download_failed_network">Download angehalten: keine Verbindung. Versuche es noch einmal, um dort weiterzumachen, wo er angehalten hat.</string>

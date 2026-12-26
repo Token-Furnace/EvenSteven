@@ -129,11 +129,23 @@ def check_manifest(root: Path) -> list[str]:
                 _line_findings(MANIFEST, i, "sms-manifest-component",
                                "manifest must not declare smsRoleProof entry points.")
             )
+    whole = "\n".join(
+        line for line in text.splitlines()
+    )
     for perm in SMS_PERMISSIONS:
         if perm not in declared:
             findings.append(
                 _line_findings(MANIFEST, 0, "sms-manifest-permission",
                                f"role-eligible permission {perm.rsplit('.', 1)[-1]} missing.")
+            )
+        # unbound: the permission string anywhere outside its uses-permission
+        # binding (component guard, <permission> tag, prose) must fail.
+        bound = len(re.findall(rf'uses-permission[^>]*name="{re.escape(perm)}"', whole))
+        total = len(re.findall(re.escape(perm), whole))
+        if total > bound:
+            findings.append(
+                _line_findings(MANIFEST, 0, "sms-permission-unbound",
+                               f"permission {perm.rsplit('.', 1)[-1]} appears {total - bound}x unbound outside uses-permission.")
             )
     return findings
 
@@ -169,6 +181,12 @@ def check_entry_points(root: Path) -> list[str]:
             s = s[:start] + s[end + 3:]
         clean.append(s)
     joined = "\n".join(clean)
+    # A commented block still matches the patterns above unless the comment
+    # marker survives stripping; assert the markers are gone so a commented
+    # line can never satisfy an entry-point check.
+    if "<!--" in joined or "-->" in joined:
+        findings.append(_line_findings(MANIFEST, 0, "sms-comment-leftover",
+                                       "comment markers survived stripping; entry-point check unreliable"))
 
     def has(pattern: str) -> bool:
         return re.search(pattern, joined) is not None
