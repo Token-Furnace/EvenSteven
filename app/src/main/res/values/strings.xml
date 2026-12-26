@@ -19,7 +19,6 @@
     <string name="lines_badge">Lines</string>
     <string name="sip_badge">SIP</string>
     <string name="sim_badge">SIM</string>
-    <string name="sim_slot_label">SIM %1$d</string>
     <string name="dialpad_desc">Dialpad</string>
     <string name="active_call_banner">Active call: %1$s</string>
     <string name="return_to_call">Return</string>

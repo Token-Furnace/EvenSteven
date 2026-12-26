@@ -3,26 +3,19 @@ package org.evensteven.phone.ui.settings
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Tests for [simSubtitle] - SIM card subtitle composition under settings cards. */
+/** Tests for [simSubtitle] - SIM card subtitle composition under settings cards.
+ *
+ * The subtitle shows systemLabel (when different from effectiveLabel), phone number,
+ * then SIM N slot label - joined by the display separator. The effectiveLabel itself
+ * is NOT part of the subtitle (it's the card title above).
+ */
 class SimSubtitleTest {
 
     @Test
-    fun carrierNamePlusSlotNumber() {
+    fun customNameDifferentFromCarrierShowsBoth() {
+        // Settings card: separate live subscription carrier subtitle under editable name
         assertEquals(
             "Rogers • SIM 1",
-            simSubtitle(
-                effectiveLabel = "Rogers",
-                systemLabel = "Rogers",
-                phoneNumber = "",
-                slotIndex = 0
-            )
-        )
-    }
-
-    @Test
-    fun customNameDifferentFromCarrierShowsBoth() {
-        assertEquals(
-            "Personal • Rogers • SIM 1",
             simSubtitle(
                 effectiveLabel = "Personal",
                 systemLabel = "Rogers",
@@ -33,9 +26,10 @@ class SimSubtitleTest {
     }
 
     @Test
-    fun customNameSameAsCarrierShowsOnce() {
+    fun customNameSameAsCarrierShowsSlotOnly() {
+        // Same carrier shown once via SIM N, not repeated
         assertEquals(
-            "Bell • SIM 2",
+            "SIM 2",
             simSubtitle(
                 effectiveLabel = "Bell",
                 systemLabel = "Bell",
@@ -46,22 +40,9 @@ class SimSubtitleTest {
     }
 
     @Test
-    fun noCarrierNameShowsSlotNumberOnly() {
-        assertEquals(
-            "SIM 1",
-            simSubtitle(
-                effectiveLabel = "SIM 1",
-                systemLabel = "",
-                phoneNumber = "",
-                slotIndex = 0
-            )
-        )
-    }
-
-    @Test
     fun phoneNumberIncludedWithCarrier() {
         assertEquals(
-            "Personal • Rogers • +1 555 0100 • SIM 1",
+            "Rogers • +1 555 0100 • SIM 1",
             simSubtitle(
                 effectiveLabel = "Personal",
                 systemLabel = "Rogers",
@@ -75,7 +56,7 @@ class SimSubtitleTest {
     fun duplicateCarriersShowSlotNumberOnly() {
         // Two SIMs both "Bell": distinct via SIM N, not repeated carrier
         assertEquals(
-            "Bell • SIM 1",
+            "SIM 1",
             simSubtitle(
                 effectiveLabel = "Bell",
                 systemLabel = "Bell",
@@ -84,7 +65,7 @@ class SimSubtitleTest {
             )
         )
         assertEquals(
-            "Bell • SIM 2",
+            "SIM 2",
             simSubtitle(
                 effectiveLabel = "Bell",
                 systemLabel = "Bell",
@@ -110,9 +91,9 @@ class SimSubtitleTest {
     @Test
     fun negativeSlotIndexNoSlotNumber() {
         assertEquals(
-            "Personal • Rogers",
+            "Rogers",
             simSubtitle(
-                effectiveLabel = "Personal",
+                effectiveLabel = "Rogers",
                 systemLabel = "Rogers",
                 phoneNumber = "",
                 slotIndex = -1
@@ -138,7 +119,7 @@ class SimSubtitleTest {
         assertEquals(
             "Rogers | SIM 1",
             simSubtitle(
-                effectiveLabel = "Rogers",
+                effectiveLabel = "Personal",
                 systemLabel = "Rogers",
                 phoneNumber = "",
                 slotIndex = 0,
