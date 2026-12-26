@@ -127,7 +127,8 @@ fun RecentsCallCardSheet(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = record.remoteName.ifBlank { record.remoteNumber },
+                text = record.remoteName.ifBlank { record.remoteNumber }
+                    .ifBlank { stringResource(R.string.history_unknown) },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,

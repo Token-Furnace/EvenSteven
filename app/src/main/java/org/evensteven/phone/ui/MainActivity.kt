@@ -1341,6 +1341,7 @@ private fun EvenStevenMainScreen(
                                 text = stringResource(
                                     R.string.active_call_banner,
                                     call.remoteName.ifBlank { call.remoteNumber }
+                                        .ifBlank { stringResource(R.string.history_unknown) }
                                 ),
                                 color = Color.White,
                                 style = MaterialTheme.typography.titleSmall,
