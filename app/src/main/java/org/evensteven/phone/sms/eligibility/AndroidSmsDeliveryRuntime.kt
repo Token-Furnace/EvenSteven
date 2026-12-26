@@ -74,8 +74,10 @@ internal fun deliverOnAndroid(
         // blocked folder + audit trail only (never the system inbox,
         // never an alert); Allow/NoResponse fail open into the existing
         // durable path unchanged. Texts-list AllowWithWarn delivers to the
-        // inbox and posts exactly one warning notice; the coordinator's
-        // outcome is trusted (no list block is applied after it).
+        // inbox; its may-be-spam warning rides the single carrier arrival
+        // alert inside postCarrierAlert (spamListName), gated exactly once
+        // after every gate as before; the coordinator's outcome is trusted
+        // (no list block is applied after it).
         val result = screenIncomingSms(context, complete)
         when (val outcome = result.outcome) {
             is org.evensteven.phone.screening.ScreeningOutcome.Reject,
@@ -123,25 +125,19 @@ internal fun deliverOnAndroid(
                 )
                 return
             }
-            is org.evensteven.phone.screening.ScreeningOutcome.AllowWithWarn -> {
-                // Texts-list WARN: deliver to the inbox and post exactly one
-                // warning notice, tagged by thread so repeats replace rather
-                // than duplicate.
-                val threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper
-                    .carrierThreadKey(complete.message.key.subscriptionId, complete.message.key.sender)
-                result.warnListName?.let { listName ->
-                    runCatching { postTextsWarnNotice(context, complete, listName) }
-                        .onFailure { failure ->
-                            log.logSafely("TEXTS_WARN_NOTICE category=failed error=${failure.javaClass.simpleName}")
-                        }
-                }
-            }
-            else -> Unit // Allow / NoResponse: fail open, existing path
+            else -> Unit // Allow / AllowWithWarn / NoResponse: fail open, existing path;
+            // the WARN may-be-spam warning rides the single arrival alert (#1391)
         }
         // Alert mode from the same persisted setting the intake used
         // (default OFF = alert all senders; §1-B.5 + missing-notification
         // fix). Screening suppression still applies upstream via
         // complete.alertAllowed (blocked/screened senders stay silent).
+        // #1391: the WARN warning rides the single carrier arrival alert;
+        // name the list only when the coordinator's outcome is AllowWithWarn
+        // (protections/immunities downgrade it to Allow/AllowRing first, and
+        // the warning must not fire then — the same gate the pre-post had).
+        val warnListName =
+            if (result.outcome is org.evensteven.phone.screening.ScreeningOutcome.AllowWithWarn) result.warnListName else null
         DurableSmsDelivery(
             store, journal, gateway, role, log = log,
             alertMode = smsAlertModeFor(context),
@@ -150,7 +146,7 @@ internal fun deliverOnAndroid(
             // DurableSmsDelivery's one-per-decision emit (spec B.5).
             when (role.checkHeld("delivery_runtime", log)) {
                 GateCheck.HELD -> {
-                    val posted = postCarrierSmsAlert(context, complete)
+                    val posted = postCarrierSmsAlert(context, complete, warnListName)
                     if (posted) AlertOutcome.Posted
                     else AlertOutcome.Suppressed("notification_permission_off_or_channel_blocked")
                 }
@@ -271,7 +267,10 @@ private fun screenIncomingSms(
     // TextsListChoice, then take the strongest action. Default OFF => null
     // action (legacy no-list behaviour).
     val choices = matchingLists.map { list ->
-        list.id to settings.effectiveTextsChoice(list.id).toTextsListChoice()
+        // chooseListName's contract is name-first (screening-core TextsLists.kt):
+        // pair the human list name with the choice; the per-list choice lookup
+        // stays keyed by list.id (#1391 fault 2: the internal UUID was shown).
+        list.offer.name.ifBlank { list.id } to settings.effectiveTextsChoice(list.id).toTextsListChoice()
     }
     val textsAction = strongestTextsAction(choices.map { it.second })
     // Name the strongest-choice list for the single warning notice (WARN only).
@@ -327,19 +326,18 @@ private fun TextsChoice.toTextsListChoice(): TextsListChoice = when (this) {
 }
 
 /**
- * Exactly one warning notice for a texts-list WARN decision. Reuses the
- * carrier-SMS alert channel/permission/role path (no body-text logging) and
- * tags the notice by thread so repeats replace rather than duplicate.
+ * The one warn-aware post for a texts-list WARN decision (#1391): the
+ * may-be-spam wording rides this single carrier arrival alert, warning-first,
+ * while the expanded notice and the thread carry the text. The wording is the
+ * locale-complete call-side key R.string.spam_warning (%1$s = the list name),
+ * applied inside postCarrierAlert's builder from spamListName; no body-text
+ * logging anywhere on this path.
  */
 private fun postTextsWarnNotice(context: Context, complete: IntakeOutcome.Complete, listName: String): Boolean {
     val message = complete.message
-    return postCarrierAlert(
-        context,
-        message.key.subscriptionId,
-        message.key.sender,
-        message.displayName,
-        "Possible spam ($listName)",
-    )
+    // Wording comes from R.string.spam_warning (%1$s = listName), applied inside
+    // postCarrierAlert's builder from spamListName — never a fixed English literal.
+    return postCarrierAlert(context, message.key.subscriptionId, message.key.sender, message.displayName, message.body, spamListName = listName)
 }
 
 /**
@@ -484,8 +482,18 @@ internal const val EXTRA_CARRIER_SUBSCRIPTION_ID = "carrier_subscription_id"
 internal const val EXTRA_CARRIER_ADDRESS = "carrier_address"
 internal const val EXTRA_CARRIER_NOTIF_ID = "carrier_notif_id"
 
-private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Complete): Boolean = complete.message.let {
-    postCarrierAlert(context, it.key.subscriptionId, it.key.sender, it.displayName, it.body)
+private fun postCarrierSmsAlert(
+    context: Context,
+    complete: IntakeOutcome.Complete,
+    warnListName: String?,
+): Boolean = complete.message.let {
+    when (warnListName) {
+        // #1391: a WARN-listed text posts through the warn-aware helper so the
+        // may-be-spam wording rides the single arrival alert (same slot, same
+        // tag/id contract); every other arrival keeps today's notice.
+        null -> postCarrierAlert(context, it.key.subscriptionId, it.key.sender, it.displayName, it.body)
+        else -> postTextsWarnNotice(context, complete, warnListName)
+    }
 }
 
 internal fun postCarrierAlert(
@@ -495,6 +503,7 @@ internal fun postCarrierAlert(
     displayName: String?,
     body: String,
     failureNotice: Boolean = false,
+    spamListName: String? = null,
 ): Boolean {
     // POST_NOTIFICATIONS is API 33, exactly the #851 floor: always checked
     // (main's `SDK_INT >= 33` gate inlined; identical behaviour on 33+).
@@ -573,11 +582,19 @@ internal fun postCarrierAlert(
             .build(),
     ).build()
 
+    // #1391: a texts-list WARN arrival carries its may-be-spam wording inside
+    // this single carrier alert — warning-first, so the collapsed shade shows
+    // the warning while the expanded notice and the thread carry the text.
+    // Non-WARN arrivals keep today's notice bytes verbatim.
+    val warning = if (spamListName != null) context.getString(R.string.spam_warning, spamListName) else null
     val notification = Notification.Builder(context, channel)
         .setSmallIcon(android.R.drawable.stat_notify_chat)
         .setContentTitle(displayName?.takeIf { it.isNotBlank() } ?: sender)
-        .setContentText(body.take(120))
-        .setStyle(Notification.BigTextStyle().bigText(body))
+        .setContentText(if (warning != null) warning else body.take(120))
+        .setStyle(
+            Notification.BigTextStyle()
+                .bigText(if (warning != null) "$warning\n\n$body" else body),
+        )
         .setContentIntent(openPending)
         .setAutoCancel(true)
         .setVisibility(Notification.VISIBILITY_PRIVATE)
