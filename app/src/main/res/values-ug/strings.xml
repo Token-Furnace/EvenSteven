@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">SIP ھېساباتلىرى</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">%1$s ئارقىلىق</string>
     <string name="emergency_override_hint">جىددىي نومۇر — كۆچمە تور ئارقىلىق ئۇلىنىدۇ</string>
@@ -270,6 +272,7 @@
     <string name="sip_video_support_message">سالام %1$s قوللاش گۇرۇپپىسى، ھېساباتىمدا SIP سىنلىق چاقىرىشنى قوزغىتىڭ. سىن تەكلىپ قىلىنغاندا سېرۋېرلىرىڭىز %2$s دەپ جاۋاب بېرىدۇ. رەھمەت.</string>
     <string name="sip_video_open_portal">%1$s خېرىدار پورتالىدا قوللاش بېلىتى ئېچىپ بۇ ئۇچۇرنى چاپلاڭ.</string>
     <string name="ts_embedded_sign_in">كىرىش</string>
+    <string name="ts_embedded_ask_new_signin">يېڭى كىرىش ئادىرسىنى تەلەپ قىلىش</string>
     <string name="ts_embedded_login_explainer">Tailnet ىڭىزغا كىرىش ئۈچۈن توركۆرگۈنى ئېچىڭ ياكى تۆۋەندىكى ئۇلانمىنى كۆچۈرۈڭ. ئۈسكۈنە ھوسىت نامى ۋە كونترول URL ى تەڭشەكتە بەلگىلىنىدۇ.</string>
     <string name="ts_embedded_copy">كۆچۈرۈش</string>
     <string name="ts_embedded_configure">تەڭشەش</string>
@@ -368,6 +371,7 @@
     <string name="msg_status_sending">ئەۋەتىۋاتىدۇ</string>
     <string name="msg_status_sent">ئەۋەتىلدى</string>
     <string name="msg_status_delivered">يەتكۈزۈلدى</string>
+    <string name="msg_status_rejected">رەت قىلىندى</string>
     <string name="msg_status_failed">مەغلۇپ بولدى</string>
     <string name="msg_status_not_confirmed">جەزملەشتۈرۈلمىدى</string>
     <string name="notif_carrier_reply">جاۋاب</string>
@@ -839,7 +843,7 @@
     <string name="captions_consent_body">SIP چاقىرىقلىرىدا سىز ۋە قارشى تەرەپ دېگەن سۆزلەر بۇ تېلېفوندا تېكىستكە ئايلاندۇرۇلۇپ، چاقىرىقنى ئۆچۈرگۈچە چاقىرىق بىلەن بىللە ساقلىنىدۇ. قارشى تەرەپكە ئۇقتۇرۇلمايدۇ. ئۇنىڭغا ئېيتىڭ، قانۇن تەلەپ قىلغان جايلاردا ئاۋۋال رۇخسەت سوراڭ.\n\nتېكىست ھېچكىمگە ئەۋەتىلمەيدۇ.</string>
     <string name="captions_consent_confirm">ئېچىش</string>
     <string name="captions_no_engine">نەق مەيدان خەت ئاستى يوق: ئاۋاز ماتورى تەييار ئەمەس. تەڭشەكلەردىن «نەق مەيدان خەت ئاستى» نى تەكشۈرۈڭ.</string>
-    <string name="captions_in_use_by_held_call">بۇ چاقىرىقتا خەت ئاستى يوق: ئۇنى كۈتۈش ھالىتىدىكى چاقىرىق ئىشلىتىۋاتىدۇ.</string>
+    <string name="captions_in_use_by_held_call">بۇ چاقىرىقتا خەت ئاستى يوق، باشقا بىر چاقىرىق كۈتۈش ھالىتىدە تۇرغاندا.</string>
     <string name="captions_none_this_call">بۇ چاقىرىقتا خەت ئاستى يوق.</string>
     <string name="captions_download_progress">ئاۋاز مودېلى چۈشۈرۈلۈۋاتىدۇ: %1$d%% / %2$d MB</string>
     <string name="captions_download_failed_network">چۈشۈرۈش توختاپ قالدى: ئۇلىنىش يوق. توختىغان يېرىدىن داۋاملاشتۇرۇش ئۈچۈن قايتا سىناڭ.</string>

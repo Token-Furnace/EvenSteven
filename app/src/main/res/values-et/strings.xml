@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">SIP-kontod</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Kaudu: %1$s</string>
     <string name="emergency_override_hint">Hädaabinumber — valitakse mobiilivõrgu kaudu</string>
@@ -270,6 +272,7 @@
     <string name="sip_video_support_message">Tere, %1$s tugi, palun lubage SIP-videokõned minu kontol. Kui videot pakutakse, vastavad teie serverid %2$s. Aitäh.</string>
     <string name="sip_video_open_portal">Avage %1$s kliendiportaalis tugipilet ja kleepige see sõnum.</string>
     <string name="ts_embedded_sign_in">Logi sisse</string>
+    <string name="ts_embedded_ask_new_signin">Küsi uut sisselogimise aadressi</string>
     <string name="ts_embedded_login_explainer">Tailneti sisselogimiseks ava brauser või kopeeri allolev link. Seadme hostinimi ja juhtimis-URL määratakse seadetes.</string>
     <string name="ts_embedded_copy">Kopeeri</string>
     <string name="ts_embedded_configure">Seadista</string>
@@ -368,6 +371,7 @@
     <string name="msg_status_sending">Saatmine</string>
     <string name="msg_status_sent">Saadetud</string>
     <string name="msg_status_delivered">Edastatud</string>
+    <string name="msg_status_rejected">Tagasi lükatud</string>
     <string name="msg_status_failed">Ebaõnnestus</string>
     <string name="msg_status_not_confirmed">Kinnitamata</string>
     <string name="notif_carrier_reply">Vasta</string>
@@ -847,7 +851,7 @@
     <string name="captions_consent_body">Mida sina ja teine osapool SIP-kõnedes ütlete, muudetakse selles telefonis tekstiks ja hoitakse kõne juures, kuni kõne kustutad. Teisele osapoolele sellest ei teatata. Ütle talle ja kui seadus seda nõuab, küsi enne luba.\n\nTeksti ei saadeta kellelegi.</string>
     <string name="captions_consent_confirm">Lülita sisse</string>
     <string name="captions_no_engine">Reaalajas subtiitreid pole: kõnemootor pole valmis. Kontrolli seadetes valikut „Reaalajas subtiitrid“.</string>
-    <string name="captions_in_use_by_held_call">Sellel kõnel pole subtiitreid: neid kasutab ootel kõne.</string>
+    <string name="captions_in_use_by_held_call">Sellel kõnel pole subtiitreid, kui teine kõne on ootel.</string>
     <string name="captions_none_this_call">Sellel kõnel pole subtiitreid.</string>
     <string name="captions_download_progress">Kõnemudeli allalaadimine: %1$d%% / %2$d MB</string>
     <string name="captions_download_failed_network">Allalaadimine peatus: ühendus puudub. Proovi uuesti, et jätkata sealt, kus pooleli jäi.</string>

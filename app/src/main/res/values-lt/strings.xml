@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">SIP paskyros</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Per %1$s</string>
     <string name="emergency_override_hint">Skubios pagalbos numeris — bus skambinama per mobilųjį tinklą</string>
@@ -278,6 +280,7 @@
     <string name="sip_video_support_message">Sveiki, %1$s pagalba, įjunkite SIP vaizdo skambučius mano paskyroje. Kai siūlomas vaizdas, jūsų serveriai atsako %2$s. Ačiū.</string>
     <string name="sip_video_open_portal">Atidarykite pagalbos užklausą %1$s klientų portale ir įklijuokite šią žinutę.</string>
     <string name="ts_embedded_sign_in">Prisijungti</string>
+    <string name="ts_embedded_ask_new_signin">Prašyti naujo prisijungimo adreso</string>
     <string name="ts_embedded_login_explainer">Norėdami prisijungti prie Tailnet, atidarykite naršyklę arba nukopijuokite žemiau esančią nuorodą. Įrenginio prieglobos vardas ir valdymo URL nustatomi konfigūracijoje.</string>
     <string name="ts_embedded_copy">Kopijuoti</string>
     <string name="ts_embedded_configure">Nustatyti</string>
@@ -378,6 +381,7 @@
     <string name="msg_status_sending">Siunčiama</string>
     <string name="msg_status_sent">Išsiųsta</string>
     <string name="msg_status_delivered">Pristatyta</string>
+    <string name="msg_status_rejected">Atmestas</string>
     <string name="msg_status_failed">Nepavyko</string>
     <string name="msg_status_not_confirmed">Nepatvirtinta</string>
     <string name="notif_carrier_reply">Atsakyti</string>
@@ -863,7 +867,7 @@
     <string name="captions_consent_body">Tai, ką jūs ir pašnekovas sakote per SIP skambučius, šiame telefone paverčiama tekstu ir saugoma su skambučiu, kol ištrinsite skambutį. Pašnekovui apie tai nepranešama. Pasakykite jam, o kur to reikalauja įstatymas, pirmiausia atsiklauskite.\n\nTekstas niekam nesiunčiamas.</string>
     <string name="captions_consent_confirm">Įjungti</string>
     <string name="captions_no_engine">Tiesioginių subtitrų nėra: kalbos variklis neparuoštas. Patikrinkite „Tiesioginiai subtitrai“ nustatymuose.</string>
-    <string name="captions_in_use_by_held_call">Šiame skambutyje subtitrų nėra: juos naudoja sulaikytas skambutis.</string>
+    <string name="captions_in_use_by_held_call">Šiame skambutyje subtitrų nėra, kol kitas skambutis yra sulaikytas.</string>
     <string name="captions_none_this_call">Šiame skambutyje subtitrų nėra.</string>
     <string name="captions_download_progress">Atsisiunčiamas kalbos modelis: %1$d%% iš %2$d MB</string>
     <string name="captions_download_failed_network">Atsisiuntimas sustojo: nėra ryšio. Bandykite dar kartą, kad tęstumėte nuo tos vietos, kur sustojo.</string>
