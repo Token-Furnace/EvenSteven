@@ -821,7 +821,6 @@ class CellularCallManager(
         unregisterContactsObserver()
         lookupGuard.invalidateAll()
         contacts.clear()
-        builtInNames.clear()
         cancelBoundTasks()
         if (callbacks.isEmpty() && calls.isEmpty()) return
         captureTrackedCallsAtTeardown()
@@ -835,6 +834,7 @@ class CellularCallManager(
         lingerRegistered.forEach { (call, cb) ->
             runCatching { call.unregisterCallback(cb) }
         }
+        builtInNames.clear()
         calls.clear()
         callIds.clear()
         screened.clear()

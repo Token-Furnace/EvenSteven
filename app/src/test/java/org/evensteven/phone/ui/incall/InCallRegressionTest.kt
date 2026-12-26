@@ -595,7 +595,8 @@ class InCallRegressionTest {
     fun callerSourceLabelVisibleHidesEverySourceWhenNamePresentationDisallows() {
         // Taxonomy pinned at the A1 (#37) merge: a new CallerNameSource value
         // must be deliberately classified in callerSourceLabelVisible and here.
-        assertEquals(7, CallerNameSource.entries.size)
+        // BUILT_IN (#1381) is deliberately hidden from caller-source labels.
+        assertEquals(8, CallerNameSource.entries.size)
         for (source in CallerNameSource.entries) {
             assertFalse(
                 "$source must be hidden when the name may not show",
