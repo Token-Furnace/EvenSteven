@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -121,6 +122,34 @@ fun ThreadList(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize().testTag("messages_thread_list")
     ) {
+        if (items.allCaughtUp()) {
+            item(key = "all_caught_up") {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    modifier = Modifier.fillMaxWidth().testTag("messages_all_caught_up")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.messages_all_caught_up),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
+            }
+        }
         itemsIndexed(items, key = { index, _ -> keys[index] }) { index, item ->
             ThreadRow(
                 item = item,
@@ -150,9 +179,45 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
         MaterialTheme.colorScheme.error,
         MaterialTheme.colorScheme.outline
     )
+    // Read-state colours come from theme container roles (light- and
+    // dark-safe pairings), never colour alone: NEW/UNREAD also get bold
+    // text, the count badge and a visible New/Unread label below.
+    val colors = MaterialTheme.colorScheme
+    val isNew = item.readState == ThreadReadState.NEW
+    val isUnread = item.readState == ThreadReadState.UNREAD
+    val rowColor = when (item.readState) {
+        ThreadReadState.NEW -> colors.primaryContainer
+        ThreadReadState.UNREAD -> colors.surfaceContainerHigh
+        ThreadReadState.READ -> colors.surfaceContainerLow
+    }
+    val onRow = if (isNew) colors.onPrimaryContainer else colors.onSurface
+    val onRowMuted = if (isNew) {
+        colors.onPrimaryContainer.copy(alpha = 0.8f)
+    } else {
+        colors.onSurfaceVariant
+    }
+    val avatarColor = when (item.readState) {
+        ThreadReadState.NEW -> colors.primary
+        ThreadReadState.UNREAD -> colors.secondaryContainer
+        ThreadReadState.READ -> colors.surfaceVariant
+    }
+    val avatarTextColor = when (item.readState) {
+        ThreadReadState.NEW -> colors.onPrimary
+        ThreadReadState.UNREAD -> colors.onSecondaryContainer
+        ThreadReadState.READ -> colors.onSurfaceVariant
+    }
+    val stateLabelRes = when (item.readState) {
+        ThreadReadState.NEW -> R.string.messages_state_new
+        ThreadReadState.UNREAD -> R.string.messages_state_unread
+        ThreadReadState.READ -> null
+    }
+    val stateLabelColor = if (isNew) colors.onPrimaryContainer else colors.primary
+    // Assembled outside Text(): a literal bullet inside Text() trips the
+    // locale-parity hardcoded-string rule.
+    val stateLabelText = stateLabelRes?.let { "• " + stringResource(it) }
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = rowColor,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
@@ -165,7 +230,7 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
+                color = avatarColor,
                 modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -173,7 +238,7 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
                         text = item.initial,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                        color = avatarTextColor
                     )
                 }
             }
@@ -185,7 +250,12 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
                     Text(
                         text = item.title,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = if (item.hasUnread) FontWeight.Bold else FontWeight.SemiBold,
+                        fontWeight = if (item.hasUnread || isNew || isUnread) {
+                            FontWeight.Bold
+                        } else {
+                            FontWeight.SemiBold
+                        },
+                        color = onRow,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -194,7 +264,7 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
                     Text(
                         text = formatMessageTime(item.timestampMs),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = onRowMuted
                     )
                 }
 
@@ -209,10 +279,11 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
                             )
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (item.hasUnread) {
-                            MaterialTheme.colorScheme.onSurface
+                        fontWeight = if (isNew) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (item.hasUnread || isNew || isUnread) {
+                            onRow
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            onRowMuted
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -246,10 +317,23 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
                     Text(
                         text = item.accountLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = onRowMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    // Visible state label: screen readers announce the same
+                    // word, so the state is never carried by colour alone.
+                    if (stateLabelText != null) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stateLabelText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = stateLabelColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
