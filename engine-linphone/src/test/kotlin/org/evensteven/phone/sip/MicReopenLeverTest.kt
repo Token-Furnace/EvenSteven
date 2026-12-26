@@ -4,12 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * #1249mic2 pure-seam pins for the lever selection (luna-pipe patch, test+seam
- * only): micReopenLever(streaming, sdkInt, hasAlternateCaptureDevice) must
- * select !streaming -> NONE; API 30 (Android-11 floor) -> PAUSE_RESUME regardless
- * of an alternate capture device; API 31+ -> DEVICE_SWITCH when an alternate
- * record-capable capture device exists, else REINVITE as the fallback.
- * Pure seam: the selection function alone, no engine wiring.
+ * #1249mic2 pure-seam pins for the lever selection (luna-pipe patch lineage,
+ * RECONCILED; assertion helper lives in test source MicReopenLeverSeam):
+ * micReopenLever(streaming, sdkInt, hasAlternateCaptureDevice) is
+ * API-independent — !streaming -> NONE; streaming -> PAUSE_RESUME on every API
+ * level and every alternate-device state (the proven lever universal per the
+ * Android-11 floor-pin; the device-proven FAIL branches DEVICE_SWITCH /
+ * REINVITE are gone). Pure seam: the selection function alone, no engine wiring.
  */
 class MicReopenLeverTest {
 
@@ -30,10 +31,15 @@ class MicReopenLeverTest {
     }
 
     @Test
-    fun api31PlusSelectsDeviceSwitchWithAlternateElseReinvite() {
-        assertEquals(MicReopenLever.DEVICE_SWITCH, micReopenLever(streaming = true, sdkInt = 31, hasAlternateCaptureDevice = true))
-        assertEquals(MicReopenLever.REINVITE, micReopenLever(streaming = true, sdkInt = 31, hasAlternateCaptureDevice = false))
-        assertEquals(MicReopenLever.DEVICE_SWITCH, micReopenLever(streaming = true, sdkInt = 36, hasAlternateCaptureDevice = true))
-        assertEquals(MicReopenLever.REINVITE, micReopenLever(streaming = true, sdkInt = 36, hasAlternateCaptureDevice = false))
+    fun apiIndependentUniversalPauseResumeAboveFloor() {
+        // RECONCILED: API 31+ must keep the proven PAUSE_RESUME lever — the
+        // DEVICE_SWITCH-when-alternate / REINVITE-fallback branches are rejected
+        // per device evidence (round-1 switch-and-back FAIL S25 3-of-3 then
+        // 2-of-2 notice-gone-0-packets; Android-11 0 packets 2-of-2), so an
+        // API31+ alternate-device grant still selects PAUSE_RESUME universal.
+        assertEquals(MicReopenLever.PAUSE_RESUME, micReopenLever(streaming = true, sdkInt = 31, hasAlternateCaptureDevice = true))
+        assertEquals(MicReopenLever.PAUSE_RESUME, micReopenLever(streaming = true, sdkInt = 31, hasAlternateCaptureDevice = false))
+        assertEquals(MicReopenLever.PAUSE_RESUME, micReopenLever(streaming = true, sdkInt = 36, hasAlternateCaptureDevice = true))
+        assertEquals(MicReopenLever.PAUSE_RESUME, micReopenLever(streaming = true, sdkInt = 36, hasAlternateCaptureDevice = false))
     }
 }
