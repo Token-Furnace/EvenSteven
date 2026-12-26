@@ -125,28 +125,24 @@ class VideoSwitchFollowupTest {
         val rebuild = coordinator.substringAfter("private fun rebuildSipCallInfo(")
             .substringBefore("private fun publishSipCall")
         assertTrue(
-            "rebuild must carry the lost slot's last published videoEnabled",
-            rebuild.contains("lastPublishedVideoEnabled[callKey] ?: false")
+            "rebuild must carry the INVITE pin's videoEnabled",
+            rebuild.contains("videoEnabled = pins.videoEnabled")
         )
         assertFalse(
             "rebuild must not live-read the account repository for the video verdict",
             rebuild.contains("account?.videoEnabled")
         )
-        // The dial pin is stashed when the outgoing call publishes.
+        assertFalse("the removed C1 side-channel must not remain", coordinator.contains("lastPublishedVideo" + "Enabled"))
+        // The INVITE pins are recorded for both outgoing and incoming calls.
         assertTrue(
-            coordinator.contains("lastPublishedVideoEnabled[outgoingInfo.callId] = outgoingInfo.videoEnabled")
+            coordinator.contains("publishedSipCallPins[id] = outgoingInfo")
         )
-        // The INVITE verdict is stashed when the incoming call publishes.
         assertTrue(
-            coordinator.contains("lastPublishedVideoEnabled[callKey] = callInfo.videoEnabled")
+            coordinator.contains(
+                "_sipActiveCall.value = callInfo\n" +
+                    "        // #49 fix: record the INVITE pins once, before any slot can be lost.\n" +
+                    "        publishedSipCallPins[callKey] = callInfo"
+            )
         )
-        // Every funnel publish keeps the pin current.
-        assertTrue(
-            coordinator.substringAfter("private fun publishSipCall(")
-                .substringBefore("private fun sipRingAccountKey")
-                .contains("lastPublishedVideoEnabled[callId] = info.videoEnabled")
-        )
-        // Per-call state dies with the call.
-        assertTrue(coordinator.contains("lastPublishedVideoEnabled.remove(callKey)"))
     }
 }
