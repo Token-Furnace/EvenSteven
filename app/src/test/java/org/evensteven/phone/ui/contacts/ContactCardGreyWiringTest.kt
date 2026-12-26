@@ -55,9 +55,9 @@ class ContactCardGreyWiringTest {
     fun defaultCallCircleIsEnabledFromDualRuleWithReason() {
         val callCircleAt = cardSource.indexOf("icon = Icons.Rounded.Call")
         assertTrue("default Call circle exists", callCircleAt >= 0)
-        val onClickAt = cardSource.indexOf("onClick = onCallDefault", callCircleAt)
+        val onClickAt = cardSource.indexOf("onClick = { onCallDefault(primary) }", callCircleAt)
         assertTrue("default Call circle is wired", onClickAt > callCircleAt)
-        val block = cardSource.substring(callCircleAt, onClickAt + "onClick = onCallDefault".length)
+        val block = cardSource.substring(callCircleAt, onClickAt + "onClick = { onCallDefault(primary) }".length)
         assertTrue(
             "default Call uses the dual-rule helper",
             block.contains("ContactCardAvailability.defaultCall(") ||
@@ -81,7 +81,7 @@ class ContactCardGreyWiringTest {
         )
         assertTrue(
             "SIM row click is guarded",
-            cardSource.contains("onClick = { if (lineEnabled) onCallViaLine(sim.lineId) }")
+            cardSource.contains("onClick = { if (lineEnabled) onCallViaLine(sim.lineId, primary) }")
         )
         assertTrue(
             "SIM row has a reason line",
@@ -93,7 +93,7 @@ class ContactCardGreyWiringTest {
         )
         assertTrue(
             "SIP row click is guarded",
-            cardSource.contains("onClick = { if (sipEnabled) onCallViaLine(sip.lineId) }")
+            cardSource.contains("onClick = { if (sipEnabled) onCallViaLine(sip.lineId, primary) }")
         )
         assertTrue(
             "SIP row has a reason line",
