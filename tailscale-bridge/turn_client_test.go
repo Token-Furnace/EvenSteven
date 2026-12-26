@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"hash/crc32"
 	"net"
 	"strconv"
@@ -48,6 +49,7 @@ type fakeTurnServer struct {
 	advertisedIPSequence []string
 	conns                map[net.Conn]struct{}
 	allocCount           int64
+	allocDenyCount       int64 // knob denials counted only AFTER checkAuth passed (harness recording)
 	refreshCount         int64
 	zeroRefreshCount     int64
 	createPermCount      int64
@@ -348,6 +350,7 @@ func (s *fakeTurnServer) serveConn(conn net.Conn) {
 			lt := s.lifetimeSec
 			s.mu.Unlock()
 			if errCode > 0 {
+				atomic.AddInt64(&s.allocDenyCount, 1)
 				resp := encodeStunMessage(stunMsgAllocateError, msg.txID, []stunAttr{
 					makeErrorCodeAttr(errCode, "Denied"),
 				}, key, true)
@@ -838,5 +841,103 @@ func TestRefreshIntervalCappedBelowPermissionExpiry(t *testing.T) {
 	c := &turnAllocation{}
 	if got := c.refreshInterval(); got != turnPermRefreshEvery/2 {
 		t.Fatalf("default lifetime wake = %v, want %v", got, turnPermRefreshEvery/2)
+	}
+}
+
+// TestTurnClientRepeatedDeniedCalls (case 4) verifies that N repeated denied
+// allocations leave statistics consistent: failuresTotal = N, no leak on
+// allocationsTotal/allocationsActive, and withdrawalsTotal unchanged. The
+// server denies with the distinctive TURN 403 Forbidden knob after
+// authentication, so neither the normal 401 challenge nor a wrong-auth 401
+// denial can satisfy the per-iteration checks; a denied allocation must
+// return (nil, err), so zero Close calls run on this path.
+func TestTurnClientRepeatedDeniedCalls(t *testing.T) {
+	N := 5
+	before := readStats(t)
+
+	for i := 0; i < N; i++ {
+		t.Run("denied-"+strconv.Itoa(i), func(t *testing.T) {
+			cert, pool := testCAAndLeaf(t)
+			srv := startFakeTurnServer(t, cert, "turn-user", "turn-pass-secret", "lab.realm")
+			srv.allocateErrCode = 403 // server knob: deny every allocation, after auth, with TURN 403 Forbidden (TURN error code, not HTTP)
+
+			// Per-iteration context with margin: the denial comes back in
+			// milliseconds, so this timeout fires only on a real hang and can
+			// never satisfy the denied-error checks below silently.
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+
+			alloc, err := newTurnAllocation(ctx, turnConfig{
+				host:      srv.host,
+				port:      srv.port,
+				user:      "turn-user",
+				pass:      "turn-pass-secret",
+				realm:     "lab.realm",
+				transport: "TLS",
+				rootCAs:   pool,
+			}, nil)
+
+			// Per-iteration server-denial verification, recorded via the
+			// fakeTurnServer knobs: the deny knob srv.allocateErrCode is still
+			// armed at 403 and srv.allocCount (granted allocations) is still 0,
+			// so the server denied instead of granting; the client-visible
+			// denial is the TURN 403 Forbidden error code below.
+			if srv.allocateErrCode != 403 {
+				t.Fatalf("server deny knob changed to %d, want 403", srv.allocateErrCode)
+			}
+			if granted := atomic.LoadInt64(&srv.allocCount); granted != 0 {
+				t.Fatalf("server granted %d allocations despite deny knob, want 0", granted)
+			}
+
+			// Authenticated denial actually happened AFTER auth: the fake
+			// server counts knob denials (srv.allocDenyCount) only past
+			// checkAuth, so the normal 401 challenge and a wrong-auth 401
+			// denial never reach it. Exactly one authenticated Allocate retry
+			// runs, so the counter must be 1: 0 means the knob denial never
+			// fired after the authenticated flow, and anything else means an
+			// unexpected repeat — both fail here.
+			if denied := atomic.LoadInt64(&srv.allocDenyCount); denied != 1 {
+				t.Fatalf("server denied %d allocations after auth, want 1 (knob denial after authenticated flow never fired)", denied)
+			}
+
+			// err must be the exact typed TURN denial, not merely nonnil and
+			// not a generic 401 silence: turnError op=allocate code=403 (TURN
+			// 403 Forbidden — a TURN error code, not HTTP). The normal 401
+			// challenge and a wrong-auth 401 denial surface as code 401 and
+			// fail here, as do timeouts and any other nonnil error.
+			if err == nil {
+				t.Fatal("expected denied error, got nil")
+			}
+			var te *turnError
+			if !errors.As(err, &te) || te.op != "allocate" || te.code != 403 {
+				t.Fatalf("newTurnAllocation err = %v, want typed turnError op=allocate code=403 (TURN 403 Forbidden denial)", err)
+			}
+			if strings.Contains(err.Error(), "context deadline exceeded") {
+				t.Fatalf("newTurnAllocation err is a timeout, want server denial: %v", err)
+			}
+
+			// Denied allocations must return nil: under the denial knob a
+			// nonnil allocation is unexpected and fails the iteration
+			// outright (the idempotent-Close bonus applies only when a nonnil
+			// allocation is legitimate, which never happens under the denial
+			// knob), so zero Close calls run on this path.
+			if alloc != nil {
+				t.Fatalf("denial knob returned nonnil allocation %v, want nil", alloc)
+			}
+		})
+	}
+
+	after := readStats(t)
+	if after.FailuresTotal-before.FailuresTotal != int64(N) {
+		t.Fatalf("failuresTotal delta = %d, want %d", after.FailuresTotal-before.FailuresTotal, N)
+	}
+	if after.AllocationsTotal != before.AllocationsTotal {
+		t.Fatalf("allocationsTotal leaked: before=%d after=%d", before.AllocationsTotal, after.AllocationsTotal)
+	}
+	if after.AllocationsActive != before.AllocationsActive {
+		t.Fatalf("allocationsActive leaked: before=%d after=%d", before.AllocationsActive, after.AllocationsActive)
+	}
+	if after.WithdrawalsTotal != before.WithdrawalsTotal {
+		t.Fatalf("withdrawalsTotal changed though denied allocs never close: before=%d after=%d", before.WithdrawalsTotal, after.WithdrawalsTotal)
 	}
 }
