@@ -1263,6 +1263,12 @@ class UnifiedCallLogRepository(
             !repaired -> MergedSeqOrdering.renumberByWallTimePlan(seqs, encounterWalls, highWater)
             MergedSeqOrdering.hasOldArrival(newKeys.toSet(), encounterWalls, nowMs) ->
                 MergedSeqOrdering.renumberByWallTimePlan(seqs, encounterWalls, highWater)
+            // #1328/#1321 self-heal: a key inserted earlier but never placed by
+            // wall time (missed decision / renumber did not follow the insert)
+            // is no longer "new", so hasOldArrival cannot catch it again. Detect
+            // an old-vs-now misplaced row by its persisted seq vs wall time.
+            MergedSeqOrdering.hasMisplacedOldArrival(seqs, encounterWalls, nowMs) ->
+                MergedSeqOrdering.renumberByWallTimePlan(seqs, encounterWalls, highWater)
             else -> emptyMap()
         }
         if (plan.isNotEmpty() || !repaired) {

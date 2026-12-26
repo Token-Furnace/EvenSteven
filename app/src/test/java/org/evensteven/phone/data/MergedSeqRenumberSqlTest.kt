@@ -141,6 +141,10 @@ class MergedSeqRenumberSqlTest {
             !repaired -> MergedSeqOrdering.renumberByWallTimePlan(seqs, encounter, highWater())
             MergedSeqOrdering.hasOldArrival(newKeyList.toSet(), encounter, nowMs) ->
                 MergedSeqOrdering.renumberByWallTimePlan(seqs, encounter, highWater())
+            // #1328/#1321 self-heal: old key inserted but never renumbered is no
+            // longer "new"; detect misplaced old-vs-recent by seq vs wall time.
+            MergedSeqOrdering.hasMisplacedOldArrival(seqs, encounter, nowMs) ->
+                MergedSeqOrdering.renumberByWallTimePlan(seqs, encounter, highWater())
             else -> emptyMap()
         }
         updatesExecuted = 0

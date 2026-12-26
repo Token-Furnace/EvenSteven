@@ -151,6 +151,40 @@ object MergedSeqOrdering {
         val cutoff = nowMs - OLD_ARRIVAL_WINDOW_MS
         return newKeys.any { key -> (walls[key] ?: Long.MAX_VALUE) < cutoff }
     }
+
+    /**
+     * #1328/#1321 self-heal: a row whose call-log wall time is more than one
+     * day older than the phone clock NOW must not sit above rows that are
+     * recent relative to NOW. This catches a previously-inserted key that was
+     * given a top AUTOINCREMENT seq but never renumbered by wall time (e.g.
+     * the old-arrival decision was missed, or the renumber did not follow the
+     * insert) so it is no longer "new" and [hasOldArrival] cannot see it again.
+     * When such a misplaced old row exists, the caller renumbers by wall time.
+     * Recent-vs-recent ordering is left to #609 arrival order when no old row
+     * is misplaced.
+     */
+    fun hasMisplacedOldArrival(
+        seqs: Map<MergedSeqKey, Long>,
+        encounter: List<Pair<MergedSeqKey, Long>>,
+        nowMs: Long,
+    ): Boolean {
+        val cutoff = nowMs - OLD_ARRIVAL_WINDOW_MS
+        var maxOldSeq = Long.MIN_VALUE
+        var minRecentSeq = Long.MAX_VALUE
+        var hasOld = false
+        var hasRecent = false
+        for ((key, wall) in encounter) {
+            val seq = seqs[key] ?: continue
+            if (wall < cutoff) {
+                hasOld = true
+                if (seq > maxOldSeq) maxOldSeq = seq
+            } else {
+                hasRecent = true
+                if (seq < minRecentSeq) minRecentSeq = seq
+            }
+        }
+        return hasOld && hasRecent && maxOldSeq > minRecentSeq
+    }
 }
 
 /** Call-recents rows keyed by their per-store persisted insert id. */

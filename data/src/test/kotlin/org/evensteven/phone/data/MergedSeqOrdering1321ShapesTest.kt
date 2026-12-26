@@ -32,6 +32,8 @@ class MergedSeqOrdering1321ShapesTest {
             !marker -> MergedSeqOrdering.renumberByWallTimePlan(seqs, walls, highWater)
             MergedSeqOrdering.hasOldArrival(newKeys, walls, nowMs) ->
                 MergedSeqOrdering.renumberByWallTimePlan(seqs, walls, highWater)
+            MergedSeqOrdering.hasMisplacedOldArrival(seqs, walls, nowMs) ->
+                MergedSeqOrdering.renumberByWallTimePlan(seqs, walls, highWater)
             else -> emptyMap()
         }
         val after = seqs + plan

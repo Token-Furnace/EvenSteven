@@ -78,4 +78,81 @@ class MergedSeqOrdering1321Test {
         )
         assertFalse(MergedSeqOrdering.hasOldArrival(emptySet(), encounter, nowMs))
     }
+
+    /**
+     * #1328/#1321 regression (S25 proof 2026-12-26): after the one-time repair
+     * has already run, an OLD call (30 days ago) is added/listed later. Its key
+     * was inserted (got a top AUTOINCREMENT seq) but the renumber-by-wall-time did
+     * not follow, so on the next refresh the key is no longer "new" and the
+     * hasOldArrival(newKeys,...) gate cannot catch it. The row must NOT stay at
+     * position 1; it must be ordered by its date within its source.
+     *
+     * Mirrors the adapter decision with marker=true (repair already done).
+     */
+    @Test
+    fun oldCallAddedAfterRepairIsPlacedByDateNotAtTop() {
+        val nowMs = 1_770_000_000_000L
+        val recent1 = key("cellular", 100L) to nowMs - 60_000L          // 1 min ago
+        val recent2 = key("sip", 200L) to nowMs - 30_000L               // 30s ago
+        val old30d = key("cellular", 999L) to nowMs - 30L * 86_400_000L // 30 days ago
+        // Encounter is newest-first by wall (as the repository lists).
+        val encounter = listOf(recent2, recent1, old30d)
+
+        // State after repair already ran: recent rows have correct seqs; the old
+        // call was inserted earlier (separate tx) and got TOP AUTOINCREMENT seq but
+        // renumber-by-wall-time did NOT follow. Key is now "known" (not new).
+        val seqs = linkedMapOf(
+            recent1.first to 19L,
+            recent2.first to 20L,
+            old30d.first to 21L, // wrongly on top (inserted last, never renumbered)
+        )
+        val existingKeys = seqs.keys
+        val newKeys = encounter.map { it.first }.filter { it !in existingKeys }.toSet()
+        assertTrue("the old key is no longer new (this is the bug precondition)", newKeys.isEmpty())
+
+        // Adapter decision as on head: marker already set.
+        val repaired = true
+        val highWater = seqs.values.maxOrNull() ?: 0L
+        val plan = when {
+            !repaired -> MergedSeqOrdering.renumberByWallTimePlan(seqs, encounter, highWater)
+            MergedSeqOrdering.hasOldArrival(newKeys, encounter, nowMs) ->
+                MergedSeqOrdering.renumberByWallTimePlan(seqs, encounter, highWater)
+            // #1328/#1321 self-heal (present on fixed code): detect old row that was
+            // inserted but never renumbered (no longer "new"). Reflection keeps this
+            // test compilable on unfixed head where the method does not exist.
+            misplacedOldArrivalCompat(seqs, encounter, nowMs) ->
+                MergedSeqOrdering.renumberByWallTimePlan(seqs, encounter, highWater)
+            else -> emptyMap()
+        }
+        val after = seqs + plan
+        val shown = MergedSeqOrdering.sortByMergedSeq(encounter, after, { it.first }, { it.second })
+            .map { it.first }
+
+        assertEquals(
+            "old 30-day call added after repair must be ordered by date, not at position 1",
+            listOf(recent2.first, recent1.first, old30d.first),
+            shown,
+        )
+    }
+
+    /**
+     * Calls MergedSeqOrdering.hasMisplacedOldArrival when present (fixed code).
+     * Returns false on unfixed head where the method does not exist, so the test
+     * compiles and FAILS on head (reproducing the bug) and PASSES with the fix.
+     */
+    private fun misplacedOldArrivalCompat(
+        seqs: Map<MergedSeqKey, Long>,
+        encounter: List<Pair<MergedSeqKey, Long>>,
+        nowMs: Long,
+    ): Boolean {
+        return runCatching {
+            val m = MergedSeqOrdering::class.java.getMethod(
+                "hasMisplacedOldArrival",
+                Map::class.java,
+                List::class.java,
+                Long::class.javaPrimitiveType,
+            )
+            m.invoke(MergedSeqOrdering, seqs, encounter, nowMs) as Boolean
+        }.getOrDefault(false)
+    }
 }
