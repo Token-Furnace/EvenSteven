@@ -454,7 +454,8 @@ fun ContactCardSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = pinnedRecord.remoteName.ifBlank { pinnedRecord.remoteNumber },
+                            text = pinnedRecord.remoteName.ifBlank { pinnedRecord.remoteNumber }
+                                .ifBlank { stringResource(R.string.history_unknown) },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
