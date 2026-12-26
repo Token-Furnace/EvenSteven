@@ -34,6 +34,7 @@ class ReportClientCertificateTest {
     private lateinit var serverStore: KeyStore
     private lateinit var clientStore: KeyStore
     private lateinit var server: SSLServerSocket
+    private var acceptor: Thread? = null
     private val threads = Executors.newCachedThreadPool()
     private val seen = CopyOnWriteArrayList<Request>()
 
@@ -52,12 +53,12 @@ class ReportClientCertificateTest {
         }
         server = tls.serverSocketFactory.createServerSocket(0, 5, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
         server.needClientAuth = true
-        threads.execute {
+        acceptor = Thread {
             while (!server.isClosed) {
                 val socket = try { server.accept() } catch (_: IOException) { break }
                 threads.execute { runCatching { socket.use(::serve) } }
             }
-        }
+        }.apply { isDaemon = true; start() }
     }
 
     /** One request per connection, which is all these tests need. */
@@ -75,6 +76,7 @@ class ReportClientCertificateTest {
     @After
     fun stopServer() {
         server.close()
+        acceptor?.join(2_000)
         threads.shutdownNow()
     }
 
@@ -112,6 +114,7 @@ class ReportClientCertificateTest {
         assertEquals(2, seen.size)
         val port = server.localPort
         server.close()
+        acceptor?.join(10_000) // until then one more request could still be answered
         assertThrows(NotConnectedException::class.java) { transport(1_000, port).post("/v1/reports", emptyMap(), body) }
     }
 
