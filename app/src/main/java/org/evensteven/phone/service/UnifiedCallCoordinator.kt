@@ -3886,10 +3886,38 @@ class UnifiedCallCoordinator(
         // Telecom false re-deliveries cannot forward-unmute it. A muted=false
         // push that Telecom already reflects clears the mute=true ack
         // (applySipMute reset it first); a refused push leaves unacked.
-        val pushAccepted = sipConnections[info.callId]?.setMuted(next) == true
-        sipConnections[info.callId]?.let { connection ->
-            connection.telecomAckedMuted = pushAccepted && telecomOracleMuted()
+        // #1230 D1-channel (independent review @87f1fb183): while a cellular
+        // call is answered/active the reverse-sync push would service-wide
+        // mute the answered SIM leg (VoipConnection.setMuted(true) ->
+        // InCallService.setMuted) — the same invariant as the funnel/handler
+        // seams. Gate it through decideMuteReassert: armed-leg semantics here
+        // are the toggle itself (next is our own mute request; the leg is
+        // primary by construction), userUnmutedLongBefore false (we just
+        // applied it), simCallActive closes the gate -> LOCAL_APPLY already
+        // happened above (applySipMute next), so defer the Telecom push
+        // instead of pushing service-wide now; the deferred flush and the
+        // re-opened seam re-push when the SIM call ends / next delivery.
+        val simActive = cellularCallManager.simCallAnsweredOrActive()
+        val action = SipCallTransitions.decideMuteReassert(
+            legIsPrimary = true,
+            armed = true,
+            userUnmutedLongBefore = false,
+            simCallActive = simActive,
+        )
+        if (action == SipCallTransitions.MuteReassertAction.TELECOM_PUSH) {
+            val pushAccepted = sipConnections[info.callId]?.setMuted(next) == true
+            sipConnections[info.callId]?.let { connection ->
+                connection.telecomAckedMuted = pushAccepted && telecomOracleMuted()
+            }
+        } else {
+            // gate closed: LOCAL_APPLY/NONE — keep Telecom ack bookkeeping
+            // consistent with the deferred flush (never a blind ack here).
+            sipConnections[info.callId]?.let { connection ->
+                connection.telecomAckedMuted = connection.telecomAckedMuted && !next
+            }
+            deferTelecomRepush()
         }
+
     }
 
     /**
