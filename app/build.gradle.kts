@@ -954,3 +954,7 @@ if (reportClientCert != null && reportClientKey != null) {
         variant.sources.assets?.addGeneratedSourceDirectory(generate, GenerateReportClientCertificate::outputDir)
     }
 }
+
+// The scripted mailbox server is shared with voicemail-omtp's tests.
+android.sourceSets.getByName("test").java.srcDir("../voicemail-omtp/src/sharedTest/kotlin")
+android.sourceSets.getByName("androidTest").java.srcDir("../voicemail-omtp/src/sharedTest/kotlin")

@@ -18,3 +18,6 @@ kotlin {
 dependencies {
     testImplementation(libs.junit)
 }
+
+// The scripted mailbox server is shared with the app's device tests.
+sourceSets.test { kotlin.srcDir("src/sharedTest/kotlin") }
