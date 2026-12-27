@@ -437,6 +437,20 @@ class UnifiedCallCoordinator(
         }
     }
 
+    // #1371: SIP Call-IDs of refused-busy second calls already recorded as
+    // missed/blocked, bounded FIFO. Prevents double-record when a lib
+    // early-refusal report and any other path describe the same INVITE.
+    private val recordedBusyDeclinedCallIds = object : LinkedHashSet<String>() {
+        override fun add(element: String): Boolean {
+            val added = super.add(element)
+            while (size > ENDED_SIP_CALL_KEY_CAP) {
+                val eldest = iterator().next()
+                remove(eldest)
+            }
+            return added
+        }
+    }
+
     private val pendingSipOutgoing = PendingSipOutgoing(SystemClock::elapsedRealtime)
     /**
      * #844/#827: the SIP call the app put on hold because the user answered a
@@ -753,6 +767,56 @@ class UnifiedCallCoordinator(
         started = SharingStarted.Eagerly,
         initialValue = AvailableLinesSnapshot(emptyList(), emptyList())
     )
+
+    /**
+     * Issue #1262 (owner rule): after ONE refusal the video button is gone for
+     * good, also after a restart: persist videoEnabled=false on the account.
+     * The 'Video' switch in the line settings turns it back on. No in-memory
+     * set as the only memory; when local video actually connects again the
+     * refusal is lifted so video is offered again.
+     */
+    private fun recordVideoRefusedAccount(accountId: String) {
+        val account = sipAccountRepository.getAccount(accountId) ?: return
+        if (!account.videoEnabled) return
+        sipAccountRepository.saveAccount(account.copy(videoEnabled = false))
+    }
+
+    private fun liftVideoRefusedAccount(accountId: String) {
+        val account = sipAccountRepository.getAccount(accountId) ?: return
+        if (account.videoEnabled) return
+        sipAccountRepository.saveAccount(account.copy(videoEnabled = true))
+    }
+
+    /**
+     * Issue #1262: whether [accountId]'s line may be offered video right now:
+     * account video permission on, provider domain not audio-only, no recorded
+     * media-rejected outgoing video invite. Live read; surfaces read the flows
+     * for recomposition.
+     */
+    fun sipAccountCanOfferVideo(accountId: String?): Boolean {
+        if (accountId.isNullOrBlank()) return false
+        val account = sipAccountRepository.getAccount(accountId) ?: return false
+        return account.videoEnabled &&
+            !SipCallTransitions.isAudioOnlyProviderDomain(account.domain)
+    }
+
+    /**
+     * Issue #1262: the same gate for a live call, honouring the INVITE-pinned
+     * audio-only verdict exactly like [answerSipCall] does: pinned true refuses,
+     * pinned false wins over a live domain edit, null falls back to the live
+     * account domain read.
+     */
+    fun sipCallCanOfferVideo(info: UnifiedCallInfo?): Boolean {
+        if (info == null) return false
+        val pinned = info.pinnedAudioOnlyProvider
+        if (pinned == true) return false
+        val accountId = (info.lineId as? CallLineId.Sip)?.accountId
+        if (accountId.isNullOrBlank()) return false
+        val account = sipAccountRepository.getAccount(accountId) ?: return false
+        if (!account.videoEnabled) return false
+        val audioOnly = pinned ?: SipCallTransitions.isAudioOnlyProviderDomain(account.domain)
+        return !audioOnly
+    }
 
     val callState: StateFlow<UnifiedCallState> = combine(
         cellularCallManager.snapshot,
@@ -5502,16 +5566,61 @@ class UnifiedCallCoordinator(
         hasDisplayName: Boolean,
         accountSnapshot: IncomingAccountSnapshot?
     ) {
+        recordBusyDeclinedCallInternal(accountId, number, name, hasDisplayName, accountSnapshot, dedupeCallId = null)
+    }
+
+    /**
+     * #1371: same as [recordBusyDeclinedCall] but deduped by SIP Call-ID so a
+     * lib-early-refusal report and any other path cannot record the same
+     * refused INVITE twice (retransmissions share Call-ID).
+     */
+    private fun recordBusyDeclinedCallInternal(
+        accountId: String,
+        number: String,
+        name: String,
+        hasDisplayName: Boolean,
+        accountSnapshot: IncomingAccountSnapshot?,
+        dedupeCallId: String?
+    ) {
+        val dedupeKey = dedupeCallId?.takeIf { it.isNotBlank() }
+        if (dedupeKey != null && !recordedBusyDeclinedCallIds.add(dedupeKey)) return
         val account = if (accountSnapshot == null) sipAccountRepository.getAccount(accountId) else null
         val usable = accountSnapshot?.enabledAtPin
             ?: SipCallGuards.canAcceptIncoming(accountId, account?.enabled ?: false)
         if (!usable) return
         val lineLabel = accountSnapshot?.lineLabel ?: account?.effectiveLabel ?: "SIP"
-        val caller = name.ifBlank { number }
+        val caller = name.ifBlank { number }.ifBlank { appContext.getString(R.string.history_unknown) }
         // Decision matrix: only true refusals (Reject/SilentReject) record BLOCKED
         // with no notice. Apply WARN/TONE keep an ordinary missed trace + notice;
         // SILENT_NOTIFY records the reason but still notifies; SILENT records the
         // reason silently. Fail-open (exception) keeps the missed trace + notice.
+        recordBusyDeclinedCallRow(
+            accountId = accountId,
+            number = number,
+            name = name,
+            hasDisplayName = hasDisplayName,
+            caller = caller,
+            lineLabel = lineLabel,
+            accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip),
+        )
+    }
+
+    /**
+     * #1371/#1057 decision matrix shared by every refused-call recording: the
+     * screening rules decide BLOCKED-without-notice vs missed-with-notice, and
+     * the block list applies regardless of which line (empty accountId still
+     * screens the number). [accountKey] selects the line for the notice; null
+     * keeps the notice line-neutral.
+     */
+    private fun recordBusyDeclinedCallRow(
+        accountId: String,
+        number: String,
+        name: String,
+        hasDisplayName: Boolean,
+        caller: String,
+        lineLabel: String,
+        accountKey: String?,
+    ) {
         val decision = runCatching { screenSipCall(number, name, accountId) }
             .onFailure { onSipLog("Screening failed, busy call kept as missed: ${it.javaClass.simpleName}") }
             .getOrNull()
@@ -5549,7 +5658,7 @@ class UnifiedCallCoordinator(
                 appContext,
                 lineLabel,
                 caller,
-                accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip),
+                accountKey = accountKey,
                 duringCall = true,
                 callerNumber = number
             )
@@ -5628,6 +5737,66 @@ class UnifiedCallCoordinator(
             direction = CallDirection.MISSED,
             timestampMs = System.currentTimeMillis(),
             durationSec = 0L
+        )
+    }
+
+    /**
+<     * #1371: the stack refused an incoming INVITE before it ever surfaced as a
+     * live call (no IncomingReceived -> no onIncomingCall). This happens when
+     * liblinphone declines a second call as busy/duplicated (486) before
+     * creating a Call object. Record it as a missed/blocked call with the same
+     * decision matrix as a normal busy decline; never fabricate a number.
+     *
+     * Dedupe by SIP Call-ID: retransmissions share it, and the control path
+     * (onIncomingCall busy decline) cannot produce this callback (it requires
+     * no IncomingReceived), but we still guard against double delivery.
+     */
+    override fun onIncomingCallRefusedBeforeNotify(
+        callId: String,
+        accountId: String,
+        number: String,
+        name: String,
+        hasDisplayName: Boolean,
+        accountSnapshot: IncomingAccountSnapshot?
+    ) {
+        // Only refused-before-notify reports reach this hook (engine filters to
+        // EarlyAborted Incoming refusals: busy class Busy/486 always, widened
+        // NotAcceptable/488 only while another call is live). Record even though
+        // there was no IncomingReceived; do not widen the refusal set.
+        if (callId.isBlank()) return
+        if (callId in recordedBusyDeclinedCallIds) return
+        // no raw call identifier in logs
+        onSipLog("Incoming SIP early-refused (busy, before notify)")
+        val account = if (accountSnapshot == null) sipAccountRepository.getAccount(accountId) else null
+        val usable = accountSnapshot?.enabledAtPin
+            ?: SipCallGuards.canAcceptIncoming(accountId, account?.enabled ?: false)
+        if (!usable) {
+            // Disabled/off account: record nothing (same as busy-decline path).
+            val accountKnownButOff = (accountSnapshot != null && !accountSnapshot.enabledAtPin) || account != null
+            if (accountKnownButOff) return
+            // Truly unbindable: no account could be named, but the refused call
+            // must still leave its trace whoever calls. Same decision matrix as
+            // any refused call (the block list applies regardless of account),
+            // neutral SIP line and no account key; dedupe by callId first.
+            if (!recordedBusyDeclinedCallIds.add(callId)) return
+            recordBusyDeclinedCallRow(
+                accountId = "",
+                number = number,
+                name = name,
+                hasDisplayName = hasDisplayName,
+                caller = name.ifBlank { number }.ifBlank { appContext.getString(R.string.history_unknown) },
+                lineLabel = "SIP",
+                accountKey = null,
+            )
+            return
+        }
+        recordBusyDeclinedCallInternal(
+            accountId = accountId,
+            number = number,
+            name = name,
+            hasDisplayName = hasDisplayName,
+            accountSnapshot = accountSnapshot,
+            dedupeCallId = callId
         )
     }
 
@@ -5714,6 +5883,12 @@ class UnifiedCallCoordinator(
             isIncoming = info.isIncoming,
             connectedAtMs = updated.connectedAtMs,
         )
+        // Issue #1262: local video connected on this account - a previous media
+        // rejection no longer describes the line, stop hiding video offers.
+        if (updated.isVideoCall && updated.localVideoEnabled) {
+            (info.lineId as? CallLineId.Sip)?.accountId?.takeIf { it.isNotBlank() }
+                ?.let(::liftVideoRefusedAccount)
+        }
         CustomRingbackManager.stop()
         if (info.connectedAtMs <= 0L && !updated.isOnHold && !updated.holdPending) {
             glyphManager.onCallConnected(settingsRepository.isNothingGlyphEnabled())
@@ -5869,6 +6044,16 @@ class UnifiedCallCoordinator(
             _sipActiveCall.value,
             _sipSecondaryLeg.value,
         )
+        // Issue #1262 (owner rule): a media-rejected outgoing video invite means
+        // the line cannot do video; persist videoEnabled=false on the account so
+        // every video offer surface hides until the settings switch turns video
+        // back on or local video connects again on that account.
+        if (!alreadyEnded &&
+            SipCallTransitions.outgoingVideoInviteMediaRefused(endedInfo, reason, locallyEnded)
+        ) {
+            (endedInfo?.lineId as? CallLineId.Sip)?.accountId?.takeIf { it.isNotBlank() }
+                ?.let(::recordVideoRefusedAccount)
+        }
         // #833 item 5: media-lost local ends keep their existing lostText path
         // (never the timeout class). The publish gate is captured here, before
         // any cleanup, mirroring endSummaryTarget's gating pattern so a

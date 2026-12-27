@@ -128,7 +128,7 @@ fun DialpadSheet(
         filterKind: LineTransportKind?,
         withVideo: Boolean
     ) -> Unit = { _, _, _, _ -> },
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var number by rememberSaveable(initialNumber) { mutableStateOf(DialpadInput.seeded(initialNumber)) }
@@ -208,7 +208,7 @@ fun DialpadSheet(
         isEmergencyNumber = isEmergencyNumber,
         forceEmergencyViaSim = forceEmergencyViaSim,
         listTapBehavior = listTapBehavior,
-        sessionPickedLine = sessionPickedLine
+        sessionPickedLine = sessionPickedLine,
     )
     // The selected line a dual button dials directly; null while it would ask.
     val dialsSelected = listTapBehavior != ListTapBehavior.ALWAYS_ASK || sessionPickedLine
@@ -270,7 +270,7 @@ fun DialpadSheet(
         forceEmergencyViaSim = forceEmergencyViaSim,
         listTapBehavior = listTapBehavior,
         sessionPickedLine = sessionPickedLine,
-        quickMatches = quickMatches
+        quickMatches = quickMatches,
     )
 
     fun execute(action: DialAction) {
@@ -629,7 +629,13 @@ fun DialpadSheet(
                     ),
                     onSimClick = { execute(decideDualSimCall(currentActionInput())) },
                     onSipAudioClick = { execute(decideDualSipCall(currentActionInput(), withVideo = false)) },
-                    onSipVideoClick = { execute(decideDualSipCall(currentActionInput(), withVideo = true)) }
+                    onSipVideoClick = { execute(decideDualSipCall(currentActionInput(), withVideo = true)) },
+                    showVideoButton = dialpadDualSipVideoAllowed(
+                        lines = lines,
+                        resolved = resolved,
+                        listTapBehavior = listTapBehavior,
+                        sessionPickedLine = sessionPickedLine,
+                                    )
                 )
             } else if (singleButtonState.showSipAudioVideoButtons) {
                 // An explicitly selected SIP account gets dedicated Audio and Video call buttons
