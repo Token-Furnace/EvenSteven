@@ -63,6 +63,11 @@ class VoicemailStore(context: Context) {
         get() = prefs.getLong("uid_validity", 0)
         set(value) = prefs.edit().putLong("uid_validity", value).apply()
 
+    /** A provisioning verification in flight, remembered across process recreation. */
+    var verificationPending: Boolean
+        get() = prefs.getBoolean("verification_pending", false)
+        set(value) = prefs.edit().putBoolean("verification_pending", value).apply()
+
     @Synchronized
     fun update(change: (VoicemailState) -> VoicemailState) {
         val next = change(mutable.value)

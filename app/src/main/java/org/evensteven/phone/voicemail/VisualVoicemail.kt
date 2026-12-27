@@ -38,6 +38,8 @@ class VisualVoicemail private constructor(private val app: Context) {
     val appContext: Context get() = app
     val store = VoicemailStore(app)
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "visual-voicemail") }
+    /** Read-only binding of the provisioning verification in flight, if any, kept across recreation. */
+    private val verification = ProvisioningVerification(PrefsVerificationPersist(store))
 
     /** The SIM that can use the service, or null when no active SIM's carrier is supported. */
     @SuppressLint("MissingPermission")
@@ -57,6 +59,7 @@ class VisualVoicemail private constructor(private val app: Context) {
     fun turnOn() {
         if (!DefaultDialerHelper.isDefaultDialer(app)) return fail(VoicemailProblem.NOT_DEFAULT_DIALER)
         val (subId, carrier) = supportedSim() ?: return fail(VoicemailProblem.SIM_NOT_FOUND)
+        verification.provisioningEntry()
         setServiceEnabled(true)
         store.update {
             it.copy(
@@ -86,6 +89,7 @@ class VisualVoicemail private constructor(private val app: Context) {
 
     /** Local cleanup only: the SIM is gone, or the user turned the service off. */
     fun forget(subId: Int) {
+        verification.abandon()
         release(subId)
         worker.execute { store.clear() }
     }
@@ -177,6 +181,9 @@ class VisualVoicemail private constructor(private val app: Context) {
                 val old = store.readLogin()
                 Log.i(TAG, "login saved: first=${old == null} changed=${old != null && old != reply}")
                 if (!store.saveLogin(reply)) return fail(VoicemailProblem.INCOMPLETE_REPLY)
+                // A Ready STATUS is a provisioning verification entry, also for new or changed
+                // credentials: its first listing stays read-only until it completes cleanly.
+                verification.provisioningEntry()
                 store.update { it.copy(phase = VoicemailPhase.READY, problem = null) }
                 sync()
             }
@@ -190,6 +197,9 @@ class VisualVoicemail private constructor(private val app: Context) {
     /** The user read the warning about the missing encryption and wants to go on. */
     fun acceptUnencrypted() {
         store.update { it.copy(unencryptedAccepted = true) }
+        // The cleartext-consent retry stays part of the provisioning verification in flight: the
+        // binding survived recreation, and re-entering keeps the retry read-only until clean.
+        if (store.state.value.problem == VoicemailProblem.NOT_ENCRYPTED) verification.provisioningEntry()
         refresh()
     }
 
@@ -217,12 +227,25 @@ class VisualVoicemail private constructor(private val app: Context) {
         }
     }
 
-    private fun sync() = withMailbox { mailbox ->
-        openInbox(mailbox)
-        store.state.value.messages.filter { it.heardNotSent }.forEach { m ->
-            mailbox.markSeen(m.uid)
-            store.update { s ->
-                s.copy(messages = s.messages.map { if (it.uid == m.uid) it.copy(heardNotSent = false) else it })
+    private fun sync() = sync(firstAuth = verification.listing() == ListingMode.READ_ONLY)
+
+    /**
+     * Lists the inbox. While a provisioning verification is in flight the listing stays read-only:
+     * it opens the mailbox with EXAMINE and never issues STORE/EXPUNGE, so a pending local heard
+     * write (heardNotSent) is deferred to an ordinary sync instead of being flushed at the carrier
+     * during that first listing. The binding ends with the provisioning's first clean listing and
+     * survives process recreation, so a plaintext-consent pause cannot turn the retry writable;
+     * playback, delete and every other sync keep their existing behaviour.
+     */
+    private fun sync(firstAuth: Boolean) = withMailbox { mailbox ->
+        if (firstAuth) {
+            openInboxReadOnly(mailbox)
+        } else {
+            openInbox(mailbox)
+            verification.flushPendingHeard(OmptMailboxSession(mailbox), store.state.value.messages) { uid ->
+                store.update { s ->
+                    s.copy(messages = s.messages.map { if (it.uid == uid) it.copy(heardNotSent = false) else it })
+                }
             }
         }
         val onServer = mailbox.listFlags()
@@ -246,10 +269,16 @@ class VisualVoicemail private constructor(private val app: Context) {
         }
         store.update { it.copy(lastSyncAtMs = System.currentTimeMillis()) }
         Log.i(TAG, "sync done")
+        if (firstAuth) verification.cleanListing()
     }
 
-    private fun openInbox(mailbox: VvmImapClient) {
-        val validity = mailbox.selectInbox()
+    private fun openInbox(mailbox: VvmImapClient) = openInboxWith(mailbox) { it.selectInbox() }
+
+    /** Read-only mailbox open for the read-only listing; the server rejects STORE/EXPUNGE itself. */
+    private fun openInboxReadOnly(mailbox: VvmImapClient) = openInboxWith(mailbox) { it.examineInbox() }
+
+    private fun openInboxWith(mailbox: VvmImapClient, open: (VvmImapClient) -> Long) {
+        val validity = open(mailbox)
         if (validity != store.uidValidity) {
             store.state.value.messages.forEach(store::deleteAudio)
             store.update { it.copy(messages = emptyList()) }
@@ -330,7 +359,10 @@ class VisualVoicemail private constructor(private val app: Context) {
             val phase = if (it.phase == VoicemailPhase.WAITING_FOR_CARRIER) VoicemailPhase.OFF else it.phase
             it.copy(phase = phase, problem = problem)
         }
-        if (store.state.value.phase == VoicemailPhase.OFF) release(store.state.value.subscriptionId)
+        if (store.state.value.phase == VoicemailPhase.OFF) {
+            verification.abandon()
+            release(store.state.value.subscriptionId)
+        }
     }
 
     private fun setServiceEnabled(enabled: Boolean) {
