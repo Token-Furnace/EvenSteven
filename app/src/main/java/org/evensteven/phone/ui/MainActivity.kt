@@ -212,6 +212,7 @@ import org.evensteven.phone.ui.messages.PrefsComposerSimLossStore
 import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.CarrierListState
 import org.evensteven.phone.ui.messages.CarrierReadFailure
+import org.evensteven.phone.ui.messages.CARRIER_READ_TIME_LIMIT_MS
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.ui.messages.WithMessageStoreNotice
 import org.evensteven.phone.ui.messages.SmsRoleLostNotice
@@ -513,7 +514,7 @@ private fun EvenStevenMainScreen(
             // state3: another app as default texting app is known before the read.
             carrierNotDefaultApp = org.evensteven.phone.sms.defaultTextingAppOtherThanOwn(context)
             val accessOff = !org.evensteven.phone.sms.textReadAccessAllowed(context)
-            val timer = kotlinx.coroutines.launch {
+            val timer = launch {
                 kotlinx.coroutines.delay(CARRIER_READ_TIME_LIMIT_MS)
                 if (carrierReadLoading) {
                     carrierReadTimedOut = true
@@ -1812,7 +1813,7 @@ private fun EvenStevenMainScreen(
                     carrierLoading = carrierReadLoading,
                     carrierState = carrierListState,
                     emptyOkMoreInfo = emptyOkInfo,
-                    onTryAgain = { carrierVersion++ }
+                    onTryAgain = { carrierVersion++ },
                     onOpenConversation = { conv ->
                         applyNav(snapshotNav().openMessageThread(conv.threadKey))
                     },
