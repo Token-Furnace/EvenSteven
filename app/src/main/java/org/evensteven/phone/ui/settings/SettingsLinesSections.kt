@@ -132,7 +132,9 @@ internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean, discoveryErr
     var showDiscoveryError by remember { mutableStateOf(false) }
     if (!hasLines && (notDefaultDialer || discoveryError != null)) {
         Text(
-            text = stringResource(R.string.sim_not_default_phone_app),
+            text = stringResource(
+                if (notDefaultDialer) R.string.sim_not_default_phone_app else R.string.sim_discovery_denied
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
