@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -31,6 +32,7 @@ internal fun Context.callerIdLine(peer: PeerIdentity): String? =
  * [CellularCallManager]; a SIP leg uses [ContactNames].
  */
 internal object CallPeers {
+    private const val NOTICE_LISTED_MS = 500L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val notices = ConcurrentHashMap<String, Job>()
 
@@ -97,8 +99,9 @@ internal object CallPeers {
             ContactNames.changes.collect { version ->
                 val name = ContactNames.nameFor(context, number)
                 if (name == shown) return@collect
-                // The first lookup follows the post at once; the system may not list it yet.
-                if (version != postedAt && !stillShown()) return@collect cancel()
+                // The system may list a notice only a moment after it was posted.
+                if (version == postedAt) delay(NOTICE_LISTED_MS)
+                if (!stillShown()) return@collect cancel()
                 shown = name
                 post(name, true)
             }
