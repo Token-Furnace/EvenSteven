@@ -233,6 +233,8 @@ class SettingsBackupManager internal constructor(
         try {
             var spamUrlsBefore = emptySet<String>()
             val applySettings = {
+                val fileTexts = extractTextsKeysFromBackupPrefs(parts.prefs)
+                val withPrivate = parts.sipPart.optJSONObject("credentials") != null
                 RestoreTransaction.run(listOfNotNull(
                     RestoreTransaction.Step(sip::checkpoint) { sip.restoreSnapshot(parts.sipPart) },
                     RestoreTransaction.Step(settings::checkpoint) { restorePrefs(parts) },
@@ -242,8 +244,17 @@ class SettingsBackupManager internal constructor(
                     parts.simNames?.let { RestoreTransaction.Step(sims::checkpoint) { sims.restoreCustomNames(it) } },
                     parts.spamPart?.let { RestoreTransaction.Step(spamLists::checkpoint) {
                         spamUrlsBefore = spamLists.lists.value.mapTo(HashSet()) { list -> list.offer.url }
-                        spamLists.restoreBackup(it, withPrivate = parts.sipPart.optJSONObject("credentials") != null)
+                        if (!spamLists.restoreBackup(it, withPrivate = withPrivate)) false
+                        else if (!withPrivate) {
+                            // Plain (unauthenticated) import: never activate Texts filtering from file.
+                            true
+                        } else if (fileTexts.isEmpty()) true
+                        else settings.alignTextsKeysAfterSpamRestore(spamLists.restoredIds, fileTexts)
                     } },
+                    // No spamLists part: still apply file texts on protected restore (same-device round-trip).
+                    if (parts.spamPart == null && withPrivate && fileTexts.isNotEmpty()) RestoreTransaction.Step(settings::checkpoint) {
+                        settings.alignTextsKeysAfterSpamRestore(emptyMap(), fileTexts)
+                    } else null,
                 ))
             }
             if (parts.nodeState == null) {
@@ -306,6 +317,28 @@ class SettingsBackupManager internal constructor(
         var files = 0
         part.keys().forEach { name -> files += part.getJSONObject(name).getJSONObject("files").length() }
         return files
+    }
+
+    /**
+     * Extract the file's own texts-choice keys from the backup prefs envelope.
+     * This reads only texts keys (all-lines default + per-list cells) so remap never touches
+     * unrelated local keys. Values are kept as raw Any? for normalized validation in the store.
+     */
+    private fun extractTextsKeysFromBackupPrefs(prefsObj: JSONObject): Map<String, Any?> {
+        val settingsObj = prefsObj.optJSONObject("settings") ?: return emptyMap()
+        val out = linkedMapOf<String, Any?>()
+        for (k in settingsObj.keys()) {
+            if (!org.evensteven.phone.data.isTextsChoiceKey(k)) continue
+            val entry = settingsObj.optJSONObject(k) ?: continue
+            val t = entry.optString("t")
+            val v = entry.opt("v") ?: continue
+            // texts choices are stored as strings; tolerate wrong type -> pass through for fail-closed normalization
+            out[k] = when (t) {
+                "s" -> v as? String ?: v.toString()
+                else -> v
+            }
+        }
+        return out
     }
 
     /**

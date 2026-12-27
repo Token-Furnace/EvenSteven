@@ -25,11 +25,25 @@ permissions `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_PHONE_CALL`,
   below.
 - `FOREGROUND_SERVICE_TYPE_SPECIAL_USE` — idle registration (start and
   restore after a call): keeps the SIP account registered so incoming
-  calls ring. Unlike `dataSync` and `phoneCall` it may be started from
-  `BOOT_COMPLETED` on Android 15+, and unlike `dataSync` it has no 6 h
-  limit. The reason is declared in the service's
-  `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` and must be repeated in the Play
-  Console declaration.
+  calls ring. The idle start can be boot-originated (`BootReceiver`
+  starts the service from `BOOT_COMPLETED` when auto-start on boot is
+  enabled and an enabled SIP account, embedded Tailscale, or direct
+  push needs it), and apps targeting Android 15+ may not launch a
+  `dataSync`, `phoneCall`, or `camera` foreground service from a
+  `BOOT_COMPLETED` broadcast receiver ("Changes to foreground service
+  types for Android 15", sections Data sync, Phone call, Camera),
+  which makes those types incompatible with a boot-originated start.
+  `specialUse` is not on that restricted list, but no explicit exemption
+  or time limit for it is stated on either page checked (the Android 15
+  changes page and the Android 14 foreground-service-type pages); the
+  follow-up page to check is "Restrictions on BOOT_COMPLETED broadcast
+  receivers launching foreground services". For apps targeting Android 15+,
+  background `dataSync` and `mediaProcessing` foreground services each have
+  a separate 6 h in 24 h timeout budget
+  (https://developer.android.com/develop/background-work/services/fgs/timeout),
+  which rules `dataSync` out for a long-lived idle start as well. The reason is
+  declared in the service's `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` and must
+  be repeated in the Play Console declaration.
 - `FOREGROUND_SERVICE_TYPE_CAMERA` — added only for video calls whose
   `CAMERA` permission is granted (see `showOngoingCallNotification`).
 - `FOREGROUND_SERVICE_TYPE_MICROPHONE` — added for every active call
@@ -86,7 +100,10 @@ relies on them for its typed paths.
 - **Refused while-in-use types: microphone and camera.** Android 14+ throws a
   `SecurityException` for the `microphone` type when the app is off
   screen, for example a call answered with the screen off, and likewise
-  for `camera` on a video call off screen. Losing the call's service
+  for `camera` on a video call off screen. On API 36 the platform routes
+  the same refusal as `ForegroundServiceStartNotAllowedException`
+  instead (issue #2 emulator evidence); both are treated as type
+  refusals (`FgsTypePolicy.isStartRefused`). Losing the call's service
   would be worse, so the service logs `microphone_type_refused state=<state>
   mask=<decimal>` (or `camera_type_refused` for the camera bit) and asserts
   the same mask without that bit. `onAppVisible` (called when the main or

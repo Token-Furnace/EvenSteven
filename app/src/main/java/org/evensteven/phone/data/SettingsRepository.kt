@@ -13,6 +13,8 @@ import kotlinx.coroutines.launch
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.ContactListStyle
+import org.evensteven.phone.model.GroupRepeatCalls
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
@@ -30,6 +32,8 @@ import org.evensteven.shell.settings.ShellPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+
+internal var textsRemapBeforeCommit: (() -> Unit)? = null
 
 
     val AppSettings.routingPolicy: RoutingPolicy
@@ -107,6 +111,9 @@ class SettingsRepository(
 
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    private val _textsSignal = MutableStateFlow(0)
+    val textsSignal: StateFlow<Int> = _textsSignal.asStateFlow()
 
     val current: AppSettings get() = _settings.value
 
@@ -210,6 +217,11 @@ class SettingsRepository(
         _settings.value = _settings.value.copy(listTapBehavior = behavior)
     }
 
+    fun setGroupRepeatCalls(choice: GroupRepeatCalls) {
+        prefs.edit().putString(KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS, SettingsValueEncoder.encodeGroupRepeatCalls(choice)).apply()
+        _settings.value = _settings.value.copy(groupRepeatCalls = choice)
+    }
+
     fun setDialpadCallButtonMode(mode: DialpadCallButtonMode) {
         prefs.edit().putString(KEY_DIALPAD_BUTTON_MODE, SettingsValueEncoder.encodeDialpadCallButtonMode(mode)).apply()
         _settings.value = _settings.value.copy(dialpadCallButtonMode = mode)
@@ -261,6 +273,82 @@ class SettingsRepository(
     }
 
     fun isAutoStartSipOnBoot(): Boolean = _settings.value.autoStartSipOnBoot
+
+    // ---- Texts choice storage (PR-2 #958 texts spam protection) ----
+
+    fun textsChoice(listId: String): TextsChoice = readTextsChoice(textsChoiceKey(listId))
+
+    fun setTextsChoice(listId: String, choice: TextsChoice) {
+        prefs.edit().putString(textsChoiceKey(listId), choice.name).apply()
+        bumpTextsSignal()
+    }
+
+    /** Reset-to-inherited: clear the list's Texts cell so the all-lines default applies. */
+    fun removeTextsChoice(listId: String) {
+        prefs.edit().remove(textsChoiceKey(listId)).apply()
+        bumpTextsSignal()
+    }
+
+    /** All-lines default Texts choice; wrong-type/absent -> OFF (fail-open default, fail-closed malformed). */
+    fun allLineDefaultTextsChoice(): TextsChoice = readTextsChoice(TEXTS_ALL_DEFAULT_KEY)
+
+    fun setAllLineDefaultTextsChoice(choice: TextsChoice) {
+        prefs.edit().putString(TEXTS_ALL_DEFAULT_KEY, choice.name).apply()
+        bumpTextsSignal()
+    }
+
+    /** Effective Texts choice: per-list over all-lines default. Absent falls through. Malformed => OFF. */
+    fun effectiveTextsChoice(listId: String?): TextsChoice =
+        resolveTextsChoice(textsPrefsSnapshot(), listId)
+
+    private fun readTextsChoice(key: String): TextsChoice {
+        val values = textsPrefsSnapshot()
+        if (!values.containsKey(key)) return TextsChoice.OFF
+        return parseTextsValue(values[key]) ?: TextsChoice.OFF
+    }
+
+    private fun bumpTextsSignal() {
+        _textsSignal.value = _textsSignal.value + 1
+    }
+
+    private fun textsPrefsSnapshot(): Map<String, Any?> = runCatching { prefs.all }.onFailure {
+        try { android.util.Log.w("EvenStevenSettings", "TEXTS_PREFS category=snapshot_failed") } catch (_: Throwable) {}
+    }.getOrDefault(emptyMap())
+
+    /**
+     * Remap texts-choice keys after a spam-list restore. Only the file's own texts keys are
+     * remapped; other local texts keys remain untouched (unless replaceAllLocal=false, default).
+     * Interruption-safe: stage + validate, invoke seam, then single atomic commit. On commit
+     * failure returns false (caller rolls back).
+     */
+    internal fun alignTextsKeysAfterSpamRestore(
+        restoredIds: Map<String, String>,
+        fileTexts: Map<String, Any?>,
+    ): Boolean {
+        val staged = remapTextsChoiceKeys(fileTexts, restoredIds)
+        // Build atomic update: remove stale old-id keys; apply remapped keys.
+        val edit = prefs.edit()
+        for ((k, _) in fileTexts) {
+            if (!isTextsChoiceKey(k)) continue
+            if (k != TEXTS_ALL_DEFAULT_KEY) {
+                val oldId = k.removePrefix("sms_texts_choice_")
+                val newId = restoredIds[oldId]
+                if (newId == null || textsChoiceKey(newId) != k) {
+                    edit.remove(k)
+                }
+            }
+        }
+        // When file carries no all-lines default key, preserve local default (absence means no change).
+        // When it does carry it, staged contains normalized value (including malformed=>OFF).
+        for ((k, v) in staged) {
+            edit.putString(k, v as String)
+        }
+        // Interruption safety seam: tests may throw here to simulate kill between stage and commit.
+        textsRemapBeforeCommit?.invoke()
+        if (!edit.commit()) return false
+        bumpTextsSignal()
+        return true
+    }
 
     fun setNothingGlyphEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_GLYPH_ENABLED, SettingsValueEncoder.encodeBoolean(enabled)).apply()
@@ -416,7 +504,44 @@ class SettingsRepository(
     }
 
     fun removePushToken(distributorPackage: String) {
-        prefs.edit().remove("push_up_token:$distributorPackage").apply()
+        prefs.edit().remove("push_up_token:$distributorPackage").remove("push_up_token_adopted:$distributorPackage").apply()
+    }
+
+    fun tokenAdoptedFromLegacy(distributorPackage: String, token: String): Boolean =
+        token.isNotBlank() && token == prefs.getString("push_up_token_adopted:$distributorPackage", null)
+
+    fun saveSwitchPending(state: org.evensteven.phone.push.PushSettingsProvider.SwitchPendingState?) {
+        val encoded = state?.let {
+            listOf(
+                it.distributors.joinToString(","),
+                it.target,
+                it.epoch.toString(),
+                it.endpointReceived.toString(),
+                it.armEpoch.toString(),
+                it.deviceToken,
+            ).joinToString("|")
+        } ?: ""
+        prefs.edit().putString(KEY_PUSH_SWITCH_PENDING, encoded).apply()
+    }
+
+    fun loadSwitchPending(): org.evensteven.phone.push.PushSettingsProvider.SwitchPendingState? {
+        val raw = prefs.getString(KEY_PUSH_SWITCH_PENDING, null) ?: return null
+        if (raw.isBlank()) return null
+        val parts = raw.split("|", limit = 6)
+        val distributors = parts.getOrNull(0).orEmpty().split(",").filter { it.isNotBlank() }
+        val target = parts.getOrNull(1).orEmpty()
+        val epoch = parts.getOrNull(2)?.toIntOrNull() ?: 0
+        val endpointReceived = parts.getOrNull(3)?.toBoolean() ?: false
+        val armEpoch = parts.getOrNull(4)?.toIntOrNull() ?: -1
+        val deviceToken = parts.getOrNull(5).orEmpty()
+        return org.evensteven.phone.push.PushSettingsProvider.SwitchPendingState(
+            distributors = distributors,
+            target = target,
+            epoch = epoch,
+            endpointReceived = endpointReceived,
+            armEpoch = armEpoch,
+            deviceToken = deviceToken,
+        )
     }
 
     fun setPushNtfyConfig(serverUrl: String, topic: String) {
@@ -508,6 +633,15 @@ class SettingsRepository(
     }
 
     fun isDebugEventStreamEnabled(): Boolean = _settings.value.debugEventStreamEnabled
+
+    /**
+     * #1382 contact-list display style. Persisted under contact_list_style and applied at
+     * once: the settings StateFlow emits the new value immediately, no restart needed.
+     */
+    fun setContactListStyle(style: ContactListStyle) {
+        prefs.edit().putString(KEY_CONTACT_LIST_STYLE, SettingsValueEncoder.encodeContactListStyle(style)).apply()
+        _settings.value = _settings.value.copy(contactListStyle = style)
+    }
 
     /** Stores the raw value verbatim; unknown strings are preserved, never mapped to a default. Null removes the key (absent). */
     fun setSipEngineChoiceRaw(raw: String?) {
@@ -611,19 +745,39 @@ class SettingsRepository(
      * screening choices for the ones on this phone stay. No lookup is turned on, whatever
      * the file says ([screeningAfterRestore]).
      */
-    fun restorePrefs(backup: JSONObject, keepSimHandles: Boolean): Boolean {
+    fun restorePrefs(backup: JSONObject, keepSimHandles: Boolean, listsInFile: Boolean = false): Boolean {
         val main = backup.optJSONObject("settings") ?: return false
         val sms = backup.optJSONObject("smsScreening") ?: JSONObject()
         val parsed = try { parseTyped(main) } catch (_: Exception) { return false }
         val mainOps = screeningAfterRestore(parsed, current.screeningActions, keepSimHandles)
         val smsOps = try { parseTyped(sms) } catch (_: Exception) { return false }
         val keep = prefs.all.filterKeys(::isDeviceOnlyKey)
-        if (!prefs.edit().clear().putAll(mainOps + keep).commit()) return false
+        val localTexts = prefs.all.filterKeys(::isTextsChoiceKey)
+        val fileTexts = parsed.filterKeys(::isTextsChoiceKey)
+        // Conservative / interruption-safe:
+        // - Plain import (keepSimHandles true): never activate Texts filtering from file; keep local.
+        // - Protected restore: do NOT apply file per-list keys by old IDs (can be wrong phone's IDs).
+        //   Keep local texts. Accept file all-lines default only as normalized value (malformed => OFF).
+        //   Per-list file keys are remapped+committed atomically by alignTextsKeysAfterSpamRestore after
+        //   spam-list restore (or after prefs restore when no spam list part but texts keys exist).
+        val textsOps: Map<String, Any?> = if (keepSimHandles) {
+            // Plain import: never activate Texts filtering from file.
+            localTexts
+        } else {
+            // Protected restore: keep local texts now; alignment commits file texts atomically
+            // (remapped per-list + normalized all-lines default) after spam restore / as its own step.
+            localTexts
+        }
+        val merged = mainOps.filterKeys { !isTextsChoiceKey(it) }.toMutableMap<String, Any?>().apply {
+            putAll(textsOps)
+        }
+        if (!prefs.edit().clear().putAll(merged + keep).commit()) return false
         if (!smsPrefs.edit().clear().putAll(smsOps).commit()) return false
         shellPreferences.themeMode = runCatching {
             ThemeMode.valueOf(mainOps["theme_mode"] as? String ?: "")
         }.getOrDefault(ThemeMode.SYSTEM)
         _settings.value = load()
+        bumpTextsSignal()
         return true
     }
 
@@ -684,7 +838,10 @@ class SettingsRepository(
             // is consumed so the NEXT distributor mints its own fresh token
             // (per-registration tokens, spec: "the token is different for each
             // registration"); the first-touch distributor keeps working.
-            prefs.edit().putString(key, legacy).remove(KEY_PUSH_UP_TOKEN).apply()
+            // Fault H5: remember the adopted legacy value so stale echoes from
+            // pre-migration registrations sharing it can be told from the
+            // current distributor's own callbacks.
+            prefs.edit().putString(key, legacy).putString("push_up_token_adopted:$pkg", legacy).remove(KEY_PUSH_UP_TOKEN).apply()
             return legacy
         }
         val created = UUID.randomUUID().toString()
@@ -703,6 +860,7 @@ class SettingsRepository(
         private const val KEY_EMERGENCY_ALLOW_UNENCRYPTED = SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_UNENCRYPTED
         private const val KEY_EMERGENCY_ALLOW_PATH_SKIP = SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_PATH_SKIP
         private const val KEY_LIST_TAP_BEHAVIOR = SettingsSnapshotMapper.KEY_LIST_TAP_BEHAVIOR
+        private const val KEY_CONTACT_LIST_STYLE = SettingsSnapshotMapper.KEY_CONTACT_LIST_STYLE
         private const val KEY_DIALPAD_BUTTON_MODE = SettingsSnapshotMapper.KEY_DIALPAD_BUTTON_MODE
         private const val KEY_DIALPAD_SKIN = SettingsSnapshotMapper.KEY_DIALPAD_SKIN
         private const val KEY_OPEN_DIALPAD_ON_START = SettingsSnapshotMapper.KEY_OPEN_DIALPAD_ON_START
@@ -738,8 +896,10 @@ class SettingsRepository(
         private const val KEY_SMS_SAVED_SENDERS_ONLY = SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY
         private const val KEY_FSI_EXPLAINER_DISMISSED = SettingsSnapshotMapper.KEY_FSI_EXPLAINER_DISMISSED
         private const val KEY_DEBUG_EVENT_STREAM = SettingsSnapshotMapper.KEY_DEBUG_EVENT_STREAM
+        private const val KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS = SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS
         private const val KEY_SIP_ENGINE_CHOICE = SettingsSnapshotMapper.KEY_SIP_ENGINE_CHOICE
         private const val KEY_PUSH_UP_TOKEN = "push_up_token"
+        private const val KEY_PUSH_SWITCH_PENDING = "push_switch_pending"
         private const val KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING = "embedded_ts_restored_signin_pending"
         /** Not exported and kept across a restore: they describe this install, not the user's choices. */
         private val DEVICE_ONLY_KEYS = setOf(
@@ -750,6 +910,7 @@ class SettingsRepository(
             KEY_CAPTION_SPEED_KEY,
             KEY_CAPTION_CALLS_BEHIND,
             KEY_PUSH_UP_TOKEN,
+            KEY_PUSH_SWITCH_PENDING,
             KEY_RINGBACK_ENABLED,
             KEY_RINGBACK_PATH,
             KEY_RINGBACK_NAME,
@@ -764,6 +925,6 @@ class SettingsRepository(
 
         /** Push tokens exist once per distributor (`push_up_token:<package>`), so match the prefix too. */
         private fun isDeviceOnlyKey(key: String): Boolean =
-            key in DEVICE_ONLY_KEYS || key.startsWith("$KEY_PUSH_UP_TOKEN:")
+            key in DEVICE_ONLY_KEYS || key.startsWith("$KEY_PUSH_UP_TOKEN:") || key.startsWith("push_up_token_adopted:")
     }
 }

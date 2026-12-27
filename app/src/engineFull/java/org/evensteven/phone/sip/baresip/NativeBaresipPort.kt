@@ -286,6 +286,30 @@ class NativeBaresipPort internal constructor(
         /** Native library name, loaded lazily behind this adapter only. */
         const val LIBRARY_NAME = "baresip"
 
+        @Volatile
+        private var libraryLoadableCache: Boolean? = null
+
+        /**
+         * #1300: whether the staged libbaresip actually loads here.
+         * Probed once and cached (loadLibrary is a no-op success for an
+         * already-loaded library); any load failure reads false so
+         * discovery can withhold the BARESIP factory in builds that do
+         * not stage the library (-PbaresipNative off).
+         */
+        fun libraryLoadable(): Boolean {
+            libraryLoadableCache?.let { return it }
+            val result = try {
+                System.loadLibrary(LIBRARY_NAME)
+                true
+            } catch (_: UnsatisfiedLinkError) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
+            libraryLoadableCache = result
+            return result
+        }
+
         /** Upstream source a pinned build must be attributed to. */
         const val SOURCE_REPOSITORY = "https://github.com/baresip/baresip"
 

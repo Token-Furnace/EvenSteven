@@ -3,8 +3,10 @@ package org.evensteven.phone.data
 import org.evensteven.phone.screening.ScreeningActions
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.ContactListStyle
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
+import org.evensteven.phone.model.GroupRepeatCalls
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.ThemeMode
@@ -20,6 +22,10 @@ data class AppSettings(
     val emergencyAllowUnencrypted: Boolean = true,
     val emergencyAllowPathSkip: Boolean = true,
     val listTapBehavior: ListTapBehavior = ListTapBehavior.SMART_REMEMBER,
+    // #1382 Contacts & recents display style: grouped by person unless the user
+    // picks one row per number. Default grouped; persisted under contact_list_style.
+    val contactListStyle: ContactListStyle = ContactListStyle.GROUPED_BY_PERSON,
+    val groupRepeatCalls: GroupRepeatCalls = GroupRepeatCalls.ON,
     val dialpadCallButtonMode: DialpadCallButtonMode = DialpadCallButtonMode.SELECTED_LINE,
     val dialpadSkin: DialpadSkin = DialpadSkin.MATERIAL_PILLS,
     val openDialpadOnStart: Boolean = false,

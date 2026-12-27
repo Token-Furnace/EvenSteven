@@ -92,7 +92,8 @@ fun isOnline(account: SipAccount?, accountStatus: AccountStatus?): Boolean =
 
 fun VoipConversation.toThreadListItemUi(
     accountLabel: String?,
-    registrationKind: RegistrationKind
+    registrationKind: RegistrationKind,
+    seenLastMessageIdByThread: Map<String, String> = emptyMap()
 ): ThreadListItemUi = ThreadListItemUi(
     threadKey = threadKey,
     accountId = accountId,
@@ -105,6 +106,15 @@ fun VoipConversation.toThreadListItemUi(
     timestampMs = lastTimestampMs,
     accountLabel = accountLabelOrFallback(accountLabel),
     registrationKind = registrationKind,
+    // Null only for stub conversations with no row behind them (MMS registry
+    // stubs), whose ordering identity is the threadKey itself (see model).
+    lastMessageId = lastMessageId?.takeIf { it.isNotEmpty() } ?: threadKey,
+    readState = threadReadState(
+        unreadCount = unreadCount,
+        threadKey = threadKey,
+        lastMessageId = lastMessageId?.takeIf { it.isNotEmpty() } ?: threadKey,
+        seenLastMessageIdByThread = seenLastMessageIdByThread,
+    ),
     // #1114: a blank preview on a plain SIP thread is a text-less arrival
     // stored as a placeholder row, never a picture message.
     previewIsCannotShow = lastMessagePreview.isBlank() &&
@@ -119,10 +129,12 @@ fun List<VoipConversation>.toThreadListItems(
     sipAccounts: List<SipAccount>,
     sipStatuses: Map<String, AccountStatus>,
     carrierAccountLabel: String? = null,
+    seenLastMessageIdByThread: Map<String, String> = emptyMap(),
 ): List<ThreadListItemUi> {
     val accountLabels = sipAccounts.toAccountLabels()
     return map { conversation ->
         conversation.toThreadListItemUi(
+            seenLastMessageIdByThread = seenLastMessageIdByThread,
             // Carrier threads have no SIP account; label them from the
             // caller-resolved SIM badge instead of the "SIP" fallback.
             accountLabel = accountLabels[conversation.accountId]
