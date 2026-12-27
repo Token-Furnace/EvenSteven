@@ -308,6 +308,7 @@ private fun screenIncomingSms(
             body = message.body,
             afterEmergencyCall = afterEmergencyCall,
             recentlyDialled = recentlyDialled,
+            homeCountry = homeCountry(context),
         ),
         textsListAction = textsAction,
     )
@@ -748,7 +749,7 @@ internal fun postCarrierAlert(
     ) return false
 
     val threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper
-        .carrierThreadKey(subscriptionId, sender)
+        .carrierThreadKey(subscriptionId, sender, homeCountry(context))
     val notifId = threadKey.hashCode()
 
     // #1159: a SIM text for the conversation that is on screen is read, not
@@ -861,7 +862,7 @@ internal fun postRefusedSmsAlert(context: Context, intent: android.content.Inten
     // subscription would deep-link to a thread that does not exist.
     val subscriptionId = runCatching { intent.getIntExtra("subscription", -1) }.getOrDefault(-1)
     val threadKey = if (sender != null && subscriptionId >= 0) {
-        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, sender)
+        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, sender, homeCountry(context))
     } else {
         null
     }

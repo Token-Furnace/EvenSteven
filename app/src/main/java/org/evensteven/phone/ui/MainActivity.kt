@@ -227,6 +227,7 @@ import org.evensteven.phone.report.CrashPromptState
 import org.evensteven.phone.ui.settings.isNumberBlocked
 import org.evensteven.phone.ui.settings.withScreenedNumber
 import org.evensteven.phone.ui.theme.EvenStevenTheme
+import org.evensteven.phone.telecom.homeCountry
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -2395,7 +2396,7 @@ private fun EvenStevenMainScreen(
                                 if (pictureResult is VoipMessageSendResult.Dispatched) {
                                     VoipMessageSendResult.Dispatched(
                                         "carrier-mms",
-                                        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target),
+                                        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target, homeCountry(app)),
                                     )
                                 } else {
                                     // #1153: the holder's category travels on (a lost
@@ -2440,7 +2441,7 @@ private fun EvenStevenMainScreen(
                 val key = threadKey.ifBlank {
                     accountId.removePrefix("carrier:").toIntOrNull()
                         ?.takeIf { accountId.startsWith("carrier:") }
-                        ?.let { org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(it, target) }
+                        ?.let { org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(it, target, homeCountry(app)) }
                         ?: VoipMessageRepository.threadKeyOf(accountId, target)
                 }
                 applyNav(snapshotNav().openMessageThread(key))

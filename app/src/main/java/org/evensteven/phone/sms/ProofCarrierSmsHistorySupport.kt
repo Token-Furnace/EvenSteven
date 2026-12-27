@@ -163,7 +163,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             val started = MmsLive.send(context.applicationContext, subscriptionId, people, null, body)
             cache = null; blockedCache = null
             return if (started) {
-                VoipMessageSendResult.Dispatched("carrier-mms", CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address))
+                VoipMessageSendResult.Dispatched("carrier-mms", CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address, homeCountry(context)))
             } else {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     android.widget.Toast.makeText(
@@ -212,7 +212,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         return settledResult(result, settled) {
             VoipMessageSendResult.Dispatched(
                 externalMessageId = "carrier:$subscriptionId:$rowId",
-                threadKey = CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address),
+                threadKey = CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address, homeCountry(context)),
             )
         }
     }

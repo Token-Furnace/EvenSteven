@@ -92,6 +92,8 @@ data class IncomingSms(
     val afterEmergencyCall: Boolean = false,
     /** The user dialled this sender within [RecentlyDialled.WINDOW_MS], mirroring [IncomingCall.recentlyDialled]. */
     val recentlyDialled: Boolean = false,
+    /** ISO country of this phone, needed to read senders without a `+` (#1473 repair). */
+    val homeCountry: String? = null,
 )
 
 /** SMS screening configuration (Issue #448). */
@@ -458,15 +460,18 @@ object ScreeningRules {
         // that are not withheld-with-opt-in.
         if (normalized.isEmpty()) return ScreeningDecision.AllowRing
 
-        // Per-number deny wins over allow (NANP-canonical matching)
+        // Per-number deny wins over allow (NANP-canonical matching); #1473 repair:
+        // country-aware through the shared reader when the sender carries a home country.
+        val region = sms.homeCountry
         val canonical = canonicalNumber(normalized)
         val digits = normalized.removePrefix("+")
         val canonicalDigits = canonical.removePrefix("+")
 
         val denyMatch = config.explicitDeny.any {
             val d = normalize(it)
-            canonicalNumber(d).removePrefix("+") == canonicalDigits ||
-            d.removePrefix("+") == digits
+            if (region != null) numbersMatch(normalized, it, region)
+            else canonicalNumber(d).removePrefix("+") == canonicalDigits ||
+                d.removePrefix("+") == digits
         }
         if (denyMatch) return ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY)
 
@@ -479,7 +484,8 @@ object ScreeningRules {
         // user explicitly allowed is never keyword-rejected.
         val allowMatch = config.explicitAllow.any {
             val a = normalize(it)
-            canonicalNumber(a).removePrefix("+") == canonicalDigits ||
+            if (region != null) numbersMatch(normalized, it, region)
+            else canonicalNumber(a).removePrefix("+") == canonicalDigits ||
             a.removePrefix("+") == digits
         }
         if (allowMatch) return ScreeningDecision.AllowRing
