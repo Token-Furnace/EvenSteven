@@ -29,6 +29,7 @@ import kotlinx.coroutines.withContext
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import org.evensteven.phone.sip.CallQualitySummary
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallFailureFields
 import org.evensteven.phone.screening.RecentlyDialled
@@ -247,33 +248,34 @@ class UnifiedCallLogRepository(
                 // HistoryPublication resolves names on Main; do all platform
                 // built-in lookups here while this refresh is still on IO.
                 val builtInNames = BuiltInNumberNames(appContext)
+                if (gen != refreshGeneration.get()) return@withLock
                 // Keys go through builtInNumberNameKey: applyBuiltInName
                 // canonicalizes the row's remoteNumber, so raw data-class keys
                 // would miss formatted numbers (defect #1381 review).
                 // #1489: SIP addresses the number map misses, asked of the
                 // platform's PhoneLookup like the notices do.
                 val sipNames = HashMap<String, String>()
-                val builtInByKey = buildMap {
-                    (labeledSip.orEmpty() + labeledMerged).forEach { record ->
-                        val contacted = applyContactName(record, contactLookup.orEmpty(), homeCountry(appContext))
-                        if (contacted.nameSource != CallerNameSource.CONTACT) {
-                            if (contactLookup != null && record.transportType == CallTransportType.SIP) {
-                                val user = record.remoteNumber.removePrefix("sips:").removePrefix("sip:")
-                                    .substringBefore('@')
-                                if (user.any(Char::isDigit) && user.all { it.isDigit() || it in "+ ().-" }) {
-                                    ContactNames.nameFor(appContext, user)
-                                        ?.let { sipNames[record.remoteNumber] = it }
-                                }
-                            }
-                            val wording = builtInNames.nameFor(contacted.remoteNumber, contacted.lineId)
-                            if (wording != null) {
-                                put(builtInNumberNameKey(contacted.lineId, contacted.remoteNumber), wording)
-                            }
-                            builtInNames.nameFor(contacted.remoteNumber, null)?.let { fallback ->
-                                put(builtInNumberNameKey(null, contacted.remoteNumber), fallback)
+                val distinct = linkedSetOf<Pair<CallLineId?, String>>()
+                (labeledSip.orEmpty() + labeledMerged).forEach { record ->
+                    val contacted = applyContactName(record, contactLookup.orEmpty(), homeCountry(appContext))
+                    if (contacted.nameSource != CallerNameSource.CONTACT) {
+                        if (contactLookup != null && record.transportType == CallTransportType.SIP) {
+                            val user = record.remoteNumber.removePrefix("sips:").removePrefix("sip:")
+                                .substringBefore('@')
+                            if (user.any(Char::isDigit) && user.all { it.isDigit() || it in "+ ().-" }) {
+                                ContactNames.nameFor(appContext, user)
+                                    ?.let { sipNames[record.remoteNumber] = it }
                             }
                         }
+                        distinct += contacted.lineId to contacted.remoteNumber
                     }
+                }
+                val builtInByKey = mutableMapOf<BuiltInNumberNameKey, String>()
+                val ctx = builtInNames.snapshot()
+                val seq = distinct.asSequence().map { (lineId, number) -> number to lineId }
+                for (entry in ctx.resolveAll(seq)) {
+                    if (gen != refreshGeneration.get()) return@withLock
+                    builtInByKey[entry.key] = entry.value
                 }
                 withContext(Dispatchers.Main.immediate) {
                     if (gen != refreshGeneration.get()) return@withContext
