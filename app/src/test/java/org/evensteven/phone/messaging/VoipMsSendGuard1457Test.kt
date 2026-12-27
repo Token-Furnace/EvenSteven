@@ -1,0 +1,305 @@
+package org.evensteven.phone.messaging
+
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
+
+/**
+ * #1457 send guard: voip.ms ambiguous recipient sink guard. Every server here
+ * is a loopback sink on 127.0.0.1 that records every request; nothing may
+ * leave for a refused recipient, on any route.
+ */
+class VoipMsSendGuard1457Test {
+
+    private class FakeSink {
+        private val socket = ServerSocket(0, 0, InetAddress.getByName("127.0.0.1"))
+        val requests = CopyOnWriteArrayList<String>()
+        @Volatile var code = 200
+        @Volatile var body = ByteArray(0)
+
+        val url: String get() = "http://127.0.0.1:${socket.localPort}"
+
+        fun start() {
+            thread(isDaemon = true) {
+                try {
+                    while (true) socket.accept().use { client ->
+                        val input = client.getInputStream()
+                        val head = StringBuilder()
+                        while (!head.endsWith("\r\n\r\n")) head.append(input.read().toChar())
+                        val size = Regex("Content-Length: (\\d+)").find(head)?.groupValues?.get(1)?.toInt() ?: 0
+                        requests += head.toString() + String(input.readNBytes(size))
+                        client.getOutputStream().run {
+                            write("HTTP/1.1 $code X\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                            write(body)
+                            flush()
+                        }
+                    }
+                } catch (_: IOException) {
+                    // closed by the test
+                }
+            }
+        }
+
+        fun stop() = socket.close()
+    }
+
+    private val directToken = "tok-" + "d".repeat(40)
+    private val relayToken = "tok-" + "r".repeat(40)
+    private val direct = FakeSink()
+    private val relay = FakeSink()
+    private val accepted = """{"data": {"id": 1160000001, "eventType": "message.sent",
+        |"payload": {"id": 1160000001, "to": {"phone_number": "5195550001", "status": "sent"}, "medias": [], "type": "SMS"}}}""".trimMargin()
+    private val relayAccepted = """{"status": "accepted"}"""
+
+    private val config = VoipMsDirectConfig(directToken, "2265550100")
+    private fun directPort() = VoipMsDirectPort(config, endpoint = "${direct.url}/api/3cx/msg", readTimeoutMs = 500)
+    private fun relayPort() = RelayMessagePort(MessageRelayConfig("${relay.url}/", relayToken))
+    private fun dualPort(): VoipMsDualPort =
+        VoipMsDualPort(config, directPort(), relayPort())
+
+    @After
+    fun stop() {
+        direct.stop(); relay.stop()
+    }
+
+    private fun picture() = ProviderMedia("image/jpeg", byteArrayOf(1, 2, 3))
+    private fun longText() = "x".repeat(161)
+
+    private fun assertRefused(outcome: ProviderSendOutcome, sink: FakeSink, other: FakeSink) {
+        assertEquals(ProviderStatus.REFUSED, (outcome as ProviderSendOutcome.Answered).status)
+        assertTrue("reason must be actionable and non-empty", outcome.reason.isNotBlank())
+        assertTrue("direct sink must stay empty", sink.requests.isEmpty())
+        assertTrue("relay sink must stay empty", other.requests.isEmpty())
+    }
+
+    // ── MUST-CASE 1: ambiguous foreign shapes never leave through any route ──
+
+    private val foreignShapes = listOf(
+        "98765 43210" to "IN mobile",
+        "912 345-67-89" to "RU mobile no 8",
+        "55 2234 5678" to "MX",
+        "532 234 5678" to "TR no 0",
+        "917 234 5678" to "PH no 0",
+        "321 123 4567" to "CO mobile",
+        "(987) 654-3210" to "formatted parens",
+        "987-654-3210" to "formatted dashes",
+        "9876543210@toronto.example" to "formatted host",
+        "8 912 345-67-89" to "RU with trunk",
+        "0 532 234 5678" to "TR with trunk",
+    )
+
+    @Test
+    fun `ambiguous foreign shapes never reach the direct sink on any route`() {
+        direct.start()
+        direct.body = accepted.toByteArray()
+        var n = 0
+        for ((peer, why) in foreignShapes) {
+            val port = VoipMsDirectPort(config, endpoint = "${direct.url}/api/3cx/msg", readTimeoutMs = 500)
+            val picture = port.send(ProviderOutgoing("g1457-p-$n", peer, "hi", listOf(picture())))
+            assertRefused(picture, direct, relay)
+            val plain = port.send(ProviderOutgoing("g1457-t-$n", peer, longText(), emptyList()))
+            assertRefused(plain, direct, relay)
+            val short = port.send(ProviderOutgoing("g1457-s-$n", peer, "hi", emptyList()))
+            assertRefused(short, direct, relay)
+            n++
+        }
+        assertTrue("nothing may leave", direct.requests.isEmpty())
+    }
+
+    @Test
+    fun `ambiguous foreign shapes never reach the relay or dual sink`() {
+        direct.start(); relay.start()
+        relay.body = relayAccepted.toByteArray()
+        direct.body = accepted.toByteArray()
+        var n = 0
+        for ((peer, why) in foreignShapes) {
+            val dual = dualPort()
+            val picture = dual.send(ProviderOutgoing("g1457d-p-$n", peer, "hi", listOf(picture())))
+            assertRefused(picture, direct, relay)
+            val long = dual.send(ProviderOutgoing("g1457d-l-$n", peer, longText(), emptyList()))
+            assertRefused(long, direct, relay)
+            val plain = dual.send(ProviderOutgoing("g1457d-s-$n", peer, "hi", emptyList()))
+            assertRefused(plain, direct, relay)
+            val rp = relayPort()
+            val viaRelay = rp.send(ProviderOutgoing("g1457r-$n", peer, longText(), emptyList()))
+            assertRefused(viaRelay, direct, relay)
+            n++
+        }
+        assertTrue("direct sink must stay empty", direct.requests.isEmpty())
+        assertTrue("relay sink must stay empty", relay.requests.isEmpty())
+    }
+
+    @Test
+    fun `no request contains the plus one rewrite of a refused foreign shape`() {
+        direct.start()
+        direct.body = accepted.toByteArray()
+        val port = VoipMsDirectPort(config, endpoint = "${direct.url}/api/3cx/msg", readTimeoutMs = 500)
+        port.send(ProviderOutgoing("g1457-hard", "98765 43210", "hi", emptyList()))
+        assertTrue(direct.requests.isEmpty())
+        for (r in direct.requests) assertFalse(r.contains("+1987"))
+    }
+
+    // ── MUST-CASE 2: explicit +1 reaches exactly one correct sink ──
+
+    @Test
+    fun `explicit plus one picture sends once to direct and never to the relay`() {
+        direct.start(); relay.start()
+        direct.body = accepted.toByteArray()
+        val dual = dualPort()
+        val out = dual.send(ProviderOutgoing("g1457-e1", "+1 226 555 0100", "hi", listOf(picture())))
+        assertEquals(ProviderStatus.ACCEPTED, (out as ProviderSendOutcome.Answered).status)
+        assertEquals(1, direct.requests.size)
+        assertTrue("relay must stay untouched", relay.requests.isEmpty())
+        val json = JSONObject(direct.requests.single().substringAfter("\r\n\r\n"))
+        assertEquals("+12265550100", json.getString("to"))
+    }
+
+    @Test
+    fun `explicit plus one with picture and long text sends exactly once across sinks`() {
+        direct.start(); relay.start()
+        direct.body = accepted.toByteArray()
+        relay.body = relayAccepted.toByteArray()
+        val dual = dualPort()
+        val out = dual.send(ProviderOutgoing("g1457-e2", "(+1) 234-567-8901", longText(), listOf(picture())))
+        assertEquals(ProviderStatus.ACCEPTED, (out as ProviderSendOutcome.Answered).status)
+        assertEquals(1, direct.requests.size)
+        assertTrue("relay sink zero when direct can serve", relay.requests.isEmpty())
+        val json = JSONObject(direct.requests.single().substringAfter("\r\n\r\n"))
+        assertEquals("+12345678901", json.getString("to"))
+        // A long text without a picture the direct address cannot serve goes once to the relay.
+        val viaRelay = dual.send(ProviderOutgoing("g1457-e2b", "+1 226 555 0100", longText(), emptyList()))
+        assertEquals(ProviderStatus.ACCEPTED, (viaRelay as ProviderSendOutcome.Answered).status)
+        assertEquals("the relay took it once, direct untouched", 1, relay.requests.size)
+        assertEquals(1, direct.requests.size)
+    }
+
+    @Test
+    fun `explicit plus one variants keep working one thread one sink`() {
+        direct.start(); relay.start()
+        direct.body = accepted.toByteArray()
+        val dual = dualPort()
+        for ((i, peer) in listOf("+ 1 234 567 8901", "+12265550100@toronto.example").withIndex()) {
+            val out = dual.send(ProviderOutgoing("g1457-e3-$i", peer, "hi", listOf(picture())))
+            assertEquals(ProviderStatus.ACCEPTED, (out as ProviderSendOutcome.Answered).status)
+        }
+        assertEquals(2, direct.requests.size)
+        assertTrue(relay.requests.isEmpty())
+        val repeat = dual.send(ProviderOutgoing("g1457-e3-0", "+ 1 234 567 8901", "different", emptyList()))
+        assertEquals(ProviderStatus.ACCEPTED, (repeat as ProviderSendOutcome.Answered).status)
+        assertEquals("same clientRef repeat answered from cache, no second request", 2, direct.requests.size)
+    }
+
+    // ── MUST-CASE 3: legitimate supported national use with trusted context ──
+
+    @Test
+    fun `bare attributable NANP still sends once via the correct sink`() {
+        direct.start(); relay.start()
+        direct.body = accepted.toByteArray()
+        val dual = dualPort()
+        val out = dual.send(ProviderOutgoing("g1457-n1", "2265550100", "hi", emptyList()))
+        assertEquals(ProviderStatus.ACCEPTED, (out as ProviderSendOutcome.Answered).status)
+        assertEquals(1, direct.requests.size)
+        assertTrue(relay.requests.isEmpty())
+        val json = JSONObject(direct.requests.single().substringAfter("\r\n\r\n"))
+        assertEquals("+12265550100", json.getString("to"))
+        val out2 = dual.send(ProviderOutgoing("g1457-n2", "9025550100", "hi", emptyList()))
+        assertEquals(ProviderStatus.ACCEPTED, (out2 as ProviderSendOutcome.Answered).status)
+        assertEquals(2, direct.requests.size)
+        assertTrue(relay.requests.isEmpty())
+        val json2 = JSONObject(direct.requests[1].substringAfter("\r\n\r\n"))
+        assertEquals("+19025550100", json2.getString("to"))
+    }
+
+    // ── MUST-CASE 6: absent and conflicting context refuse ──
+
+    @Test
+    fun `absent line context refuses a bare national even attributable`() {
+        assertEquals(
+            VoipMsDirectPort.NO_LINE_COUNTRY,
+            VoipMsRecipientGuard.refusal("2265550100", lineDidNorthAmerican = false),
+        )
+        direct.start(); relay.start()
+        relay.body = relayAccepted.toByteArray()
+        val foreignDid = VoipMsDirectConfig(directToken, "555")
+        val dual = VoipMsDualPort(foreignDid, VoipMsDirectPort(foreignDid, endpoint = "${direct.url}/api/3cx/msg"), relayPort())
+        val out = dual.send(ProviderOutgoing("g1457-c1", "2265550100", "hi", emptyList()))
+        assertEquals(ProviderStatus.REFUSED, (out as ProviderSendOutcome.Answered).status)
+        assertTrue(out.reason.isNotBlank())
+        assertTrue(direct.requests.isEmpty())
+        assertTrue(relay.requests.isEmpty())
+    }
+
+    @Test
+    fun `overlapping national shapes refuse with and without context`() {
+        assertEquals(VoipMsDirectPort.AMBIGUOUS_COUNTRY, VoipMsRecipientGuard.refusal("9123456789"))
+        assertEquals(VoipMsDirectPort.AMBIGUOUS_COUNTRY, VoipMsRecipientGuard.refusal("9172345678"))
+        assertEquals(VoipMsDirectPort.UNASSIGNED_AREA, VoipMsRecipientGuard.refusal("9876543210"))
+        assertEquals(VoipMsDirectPort.UNASSIGNED_AREA, VoipMsRecipientGuard.refusal("5522345678"))
+        assertEquals(VoipMsDirectPort.UNASSIGNED_AREA, VoipMsRecipientGuard.refusal("5322345678"))
+    }
+
+    @Test
+    fun `formatting variants of an allowed explicit plus one keep working`() {
+        direct.start(); relay.start()
+        direct.body = accepted.toByteArray()
+        val port = directPort()
+        val out = port.send(ProviderOutgoing("g1457-f1", "+1 (226) 555-0100", "hi", emptyList()))
+        assertEquals(ProviderStatus.ACCEPTED, (out as ProviderSendOutcome.Answered).status)
+        assertEquals(1, direct.requests.size)
+    }
+
+    // ── MUST-CASE 7: refusal idempotent across retries ──
+
+    @Test
+    fun `a refused ambiguous message re-refuses with zero new requests`() {
+        direct.start(); relay.start()
+        direct.body = accepted.toByteArray()
+        relay.body = relayAccepted.toByteArray()
+        val dual = dualPort()
+        val first = dual.send(ProviderOutgoing("g1457-r1", "98765 43210", "hi", emptyList()))
+        assertRefused(first, direct, relay)
+        val again = dual.send(ProviderOutgoing("g1457-r1", "98765 43210", "anything", emptyList()))
+        assertRefused(again, direct, relay)
+        val fresh = dualPort()
+        val retried = fresh.send(ProviderOutgoing("g1457-r1", "98765 43210", "resend", emptyList()))
+        assertRefused(retried, direct, relay)
+        assertTrue(direct.requests.isEmpty())
+        assertTrue(relay.requests.isEmpty())
+    }
+}
+
+class VoipMsSendGuardSeamSourcePinTest {
+    private val source: String = listOf(
+        File("src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"),
+        File("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"),
+    ).first { it.exists() }.readText()
+
+    @Test
+    fun `sendSipMessage refuses an ambiguous recipient before any SIP dispatch`() {
+        val guard = source.indexOf("VoipMsRecipientGuard.refusal(cleanTarget)")
+        assertTrue("guard present in sendSipMessage", guard >= 0)
+        val sip = source.indexOf("eng.sendSipMessage(accountId, cleanTarget, cleanBody)")
+        assertTrue(sip > guard)
+        val pieces = source.indexOf("sendCounterJoinPieces(")
+        assertTrue(pieces > guard)
+    }
+
+    @Test
+    fun `counterJoinOffer offers nothing for a refused recipient`() {
+        val guard = source.indexOf("VoipMsRecipientGuard.refusal(target.trim())")
+        assertTrue("guard present in counterJoinOffer", guard >= 0)
+        val choose = source.indexOf("ProviderSendPolicy.Way.SIP) return null", guard)
+        assertTrue(choose > guard)
+    }
+}
