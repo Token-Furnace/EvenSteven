@@ -1727,6 +1727,15 @@ private fun EvenStevenMainScreen(
                         onDismiss = { smsRoleLostNoticeDismissed = true },
                         onRequestSmsRole = requestSmsRole,
                     )
+                    // #1509: what the tab was given, for Report a problem.
+                    androidx.compose.runtime.SideEffect {
+                        org.evensteven.phone.sms.MessageLoadDiagnostics.shared.onScreen(
+                            sim = carrierConversations.size,
+                            total = conversations.size,
+                            shown = filteredConversations.size,
+                            searching = searchQuery.isNotBlank(),
+                        )
+                    }
                     WithMessageStoreNotice(app.voipMessageRepository) { MessagesTab(
                     conversations = filteredConversations,
                     listState = messagesListState,

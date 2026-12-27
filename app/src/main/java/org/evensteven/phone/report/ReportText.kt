@@ -26,6 +26,7 @@ data class ReportText(val text: String, val removedPrivateDetails: Boolean) {
             environment: ReportEnvironment,
             crash: CrashRecord?,
             stoppedCalls: List<StoppedCall>? = null,
+            messages: String? = null,
         ): ReportText {
             var removed = false
             val text = buildString {
@@ -39,6 +40,7 @@ data class ReportText(val text: String, val removedPrivateDetails: Boolean) {
                     if (clean.text.isNotBlank()) append("### $heading\n${clean.text}\n\n")
                 }
                 appendEnvironment(environment)
+                if (!messages.isNullOrBlank()) append("\n### Messages\n$messages\n")
                 if (crash != null) appendCrash(crash)
                 if (!stoppedCalls.isNullOrEmpty()) appendStoppedCalls(stoppedCalls)
             }
