@@ -5651,7 +5651,7 @@ class UnifiedCallCoordinator(
         accountSnapshot: IncomingAccountSnapshot?,
         reason: String
     ) {
-        onSipLog("Incoming SIP suppressed by engine: $reason ($number)")
+        onSipLog("Incoming SIP suppressed by engine; refused busy kept as missed")
         recordBusyDeclinedCall(accountId, number, name, hasDisplayName, accountSnapshot)
     }
 

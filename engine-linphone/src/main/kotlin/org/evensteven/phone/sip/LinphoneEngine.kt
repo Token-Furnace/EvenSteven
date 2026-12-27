@@ -4448,15 +4448,14 @@ class LinphoneEngine(
                         // Cannot attribute the line; keep the refusal visible as a
                         // rejected incoming call (row only, no line-specific notice)
                         // instead of dropping it.
-                        log("SIP incoming suppressed: unresolved account for $number")
+                        log("SIP incoming suppressed: unresolved account line")
                         listener.onIncomingRejected(
                             UUID.randomUUID().toString(), number, name, "ambiguous", 0
                         )
                         runCatching { call.decline(Reason.Busy) }
                         return
                     }
-                    log("SIP incoming suppressed: second call from same endpoint " +
-                        "(existing=$existing, account=$accountId, number=$number)")
+                    log("SIP incoming suppressed: second call same endpoint refused busy")
                     listener.onIncomingCallSuppressed(
                         UUID.randomUUID().toString(),
                         accountId.orEmpty(),
