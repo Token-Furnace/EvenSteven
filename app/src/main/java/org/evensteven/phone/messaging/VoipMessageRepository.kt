@@ -9,6 +9,7 @@ import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.evensteven.counterjoin.counterOf
 import org.evensteven.phone.data.MergedSeqKey
 import org.evensteven.phone.data.MergedSeqOrdering
 import org.evensteven.phone.eventlog.KeyLoad
@@ -25,8 +26,10 @@ import org.evensteven.phone.eventlog.messages.MessagesOpenResult
 import org.evensteven.phone.eventlog.messages.openMessagesStore
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
+import org.evensteven.phone.model.VoipMessageDirection
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
+import org.evensteven.phone.service.JoinNotificationPolicy
 import java.io.File
 import java.util.Collections
 import java.util.UUID
@@ -1197,9 +1200,50 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 lastMessageId = row.id
             )
         }
-        _conversations.value = list
+        val previewed = list.map { conversation ->
+            // #747: the list preview derives from the assembled message when the
+            // latest-inserted row is a piece of a completed counter-join set; an
+            // incomplete set keeps its individual piece with its counter. Only a
+            // row that can be a counter-join piece is looked at; every other
+            // conversation keeps the stored latest-row body untouched.
+            if (conversation.transport == VoipMessageTransport.SIP_SIMPLE &&
+                counterOf(conversation.lastMessagePreview) != null
+            ) {
+                conversation.copy(
+                    lastMessagePreview = counterJoinListPreviewOf(
+                        threadKey = conversation.threadKey,
+                        latestRowId = conversation.lastMessageId ?: "",
+                        fallback = conversation.lastMessagePreview
+                    )
+                )
+            } else {
+                conversation
+            }
+        }
+        _conversations.value = previewed
         _totalUnreadCount.value = unreadTotal
         _messagesVersion.value = _messagesVersion.value + 1L
+    }
+
+    /**
+     * #747 Messages-list preview behind [VoipConversation.lastMessagePreview]: the
+     * assembled message when the latest-inserted row is a piece of a completed
+     * counter-join set, else that row's body unchanged. The rule is the receive
+     * notification's ([JoinNotificationPolicy.notificationBody]), so the list shows
+     * what the shade shows; an incomplete set keeps its individual piece with its
+     * counter visible. Recomputed from the stored rows on every refresh, so a set
+     * that completes later updates the preview without a new row of its own.
+     */
+    private fun counterJoinListPreviewOf(threadKey: String, latestRowId: String, fallback: String): String {
+        val latest = dao?.byId(latestRowId)?.let(VoipMessageRowMapper::fromRow) ?: return fallback
+        if (latest.transport != VoipMessageTransport.SIP_SIMPLE ||
+            latest.direction != VoipMessageDirection.INCOMING ||
+            counterOf(latest.body) == null
+        ) {
+            return fallback
+        }
+        val threadRows = getMessagesForThread(threadKey)
+        return JoinNotificationPolicy.notificationBody(latest, threadRows)
     }
 
     /**
