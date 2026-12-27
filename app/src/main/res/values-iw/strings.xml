@@ -1167,4 +1167,6 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+    <string name="peer_caller_id_name">שם בשיחה המזוהה: %1$s</string>
+    <string name="peer_sender_name">שם השולח: %1$s</string>
 </resources>

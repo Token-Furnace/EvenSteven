@@ -729,6 +729,10 @@ private fun EvenStevenMainScreen(
     )
 
     fun refreshContactsPermission() {
+        // Names looked up without the permission, or kept past its loss, are stale (#1489).
+        if (hasContactsPermission != hasPermission(context, Manifest.permission.READ_CONTACTS)) {
+            org.evensteven.phone.telecom.ContactNames.invalidate()
+        }
         hasContactsPermission = hasPermission(context, Manifest.permission.READ_CONTACTS)
         if (!hasContactsPermission) {
             contactDirectoryState.onPermissionRevoked()
@@ -1190,10 +1194,19 @@ private fun EvenStevenMainScreen(
         }
     }
 
-    val filteredConversations = remember(conversations, searchQuery) {
+    val searchNames = org.evensteven.phone.ui.messages.rememberContactNames(
+        remember(conversations, searchQuery) {
+            if (searchQuery.isBlank()) emptyList()
+            else conversations.flatMap(org.evensteven.phone.messaging.TextPeer::addresses)
+        }
+    )
+    val filteredConversations = remember(conversations, searchQuery, searchNames) {
         if (searchQuery.isBlank()) conversations
         else conversations.filter { c ->
-            TelephoneSearch.literalContains(c.remoteDisplayName, searchQuery) ||
+            org.evensteven.phone.messaging.TextPeer.addresses(c).any {
+                TelephoneSearch.literalContains(searchNames[it].orEmpty(), searchQuery)
+            } ||
+                TelephoneSearch.literalContains(c.remoteDisplayName, searchQuery) ||
                 TelephoneSearch.literalContains(c.remoteAddress, searchQuery) ||
                 TelephoneSearch.literalContains(c.lastMessagePreview, searchQuery)
         }
@@ -2509,7 +2522,8 @@ private fun EvenStevenMainScreen(
 
     heldRow?.let { held ->
         HeldTextDialog(
-            sender = held.sender,
+            sender = org.evensteven.phone.ui.messages.rememberContactNames(listOf(held.sender))[held.sender]
+                ?: held.sender,
             body = held.body,
             reason = held.reason,
             trace = held.trace,

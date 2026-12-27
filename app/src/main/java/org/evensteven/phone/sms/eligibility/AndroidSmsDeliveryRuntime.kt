@@ -1,5 +1,7 @@
 package org.evensteven.phone.sms.eligibility
 
+import org.evensteven.phone.messaging.TextNoticeNames
+import org.evensteven.phone.messaging.TextPeer
 import org.evensteven.phone.sms.isUnconfirmedSend
 import android.Manifest
 import android.app.Notification
@@ -573,7 +575,7 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
         },
         android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
     )
-    fun build(text: String): Notification = Notification.Builder(context, channel)
+    fun builder(text: String) = Notification.Builder(context, channel)
         .setSmallIcon(android.R.drawable.stat_notify_chat)
         .setContentTitle(display)
         .setContentText(text)
@@ -585,7 +587,6 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
         .setAutoCancel(false)
         .setOngoing(true)
         .setVisibility(Notification.VISIBILITY_PRIVATE)
-        .build()
     // Both kinds carry the whole text, chunked so a long text is never cut
     // off inside a single notification (Shri-approved wording: arrived but
     // not saved -> notif_sms_not_saved + sender and text; small error name;
@@ -601,7 +602,13 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
     parts.forEachIndexed { index, chunk ->
         val text = UnsavedTextNotice.noticeText(header + "\n" + small, chunk, index, parts.size) + "\n" + moreInfo
         val tag = baseTag + ":" + index
-        if (runCatching { manager.notify(tag, 0, build(text)) }.isSuccess) postedTags += tag
+        val notice = builder(text)
+        if (runCatching { manager.notify(tag, 0, notice.build()) }.isSuccess) {
+            postedTags += tag
+            TextNoticeNames.update(context, tag, 0, listOf(display)) { contactOf ->
+                notice.setContentTitle(contactOf(display) ?: display).setOnlyAlertOnce(true).build()
+            }
+        }
     }
     if (postedTags.size == parts.size) return AlertOutcome.Posted
     // A partial set would leave orphan ongoing fragments and a lying
@@ -809,9 +816,10 @@ internal fun postCarrierAlert(
     // the warning while the expanded notice and the thread carry the text.
     // Non-WARN arrivals keep today's notice bytes verbatim.
     val warning = if (spamListName != null) context.getString(R.string.spam_warning, spamListName) else null
-    val notification = Notification.Builder(context, channel)
+    val from = displayName?.takeIf { it.isNotBlank() } ?: sender
+    val builder = Notification.Builder(context, channel)
         .setSmallIcon(android.R.drawable.stat_notify_chat)
-        .setContentTitle(displayName?.takeIf { it.isNotBlank() } ?: sender)
+        .setContentTitle(from)
         .setContentText(if (warning != null) warning else body.take(120))
         .setStyle(
             Notification.BigTextStyle()
@@ -821,8 +829,10 @@ internal fun postCarrierAlert(
         .setAutoCancel(true)
         .setVisibility(Notification.VISIBILITY_PRIVATE)
         .addAction(replyAction)
-        .build()
-    manager.notify(threadKey, notifId, notification)
+    manager.notify(threadKey, notifId, builder.build())
+    TextNoticeNames.update(context, threadKey, notifId, listOf(from)) { contactOf ->
+        builder.setContentTitle(contactOf(from) ?: from).setOnlyAlertOnce(true).build()
+    }
     return true
 }
 
@@ -882,7 +892,7 @@ internal fun postRefusedSmsAlert(context: Context, intent: android.content.Inten
         android.app.PendingIntent.FLAG_UPDATE_CURRENT or
             android.app.PendingIntent.FLAG_IMMUTABLE,
     )
-    val notification = Notification.Builder(context, channel)
+    val builder = Notification.Builder(context, channel)
         .setSmallIcon(android.R.drawable.stat_notify_chat)
         .setContentTitle(sender ?: context.getString(R.string.tab_messages))
         .setContentText(context.getString(R.string.notif_refused_sms))
@@ -893,8 +903,12 @@ internal fun postRefusedSmsAlert(context: Context, intent: android.content.Inten
         .apply {
             if (body.isNotBlank()) setStyle(Notification.BigTextStyle().bigText(body.take(400)))
         }
-        .build()
-    manager.notify(notifTag, notifId, notification)
+    manager.notify(notifTag, notifId, builder.build())
+    if (sender != null) {
+        TextNoticeNames.update(context, notifTag, notifId, listOf(sender)) { contactOf ->
+            builder.setContentTitle(contactOf(sender) ?: sender).build()
+        }
+    }
     return true
 }
 
@@ -957,9 +971,7 @@ internal fun postCarrierSendResult(
         },
         android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
     )
-    manager.notify(
-        threadKey, notifId,
-        Notification.Builder(context, channel)
+    val builder = Notification.Builder(context, channel)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(address)
             .setContentText(if (sent) text else carrierSendProblem(context, text, result))
@@ -968,8 +980,13 @@ internal fun postCarrierSendResult(
             .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .apply { if (sent) setTimeoutAfter(1_000) }
-            .build(),
-    )
+    manager.notify(threadKey, notifId, builder.build())
+    // A "sent" notice is gone in a second: not worth a rename.
+    if (!sent) {
+        TextNoticeNames.update(context, threadKey, notifId, listOf(address)) { contactOf ->
+            builder.setContentTitle(contactOf(address) ?: address).build()
+        }
+    }
     return manager.areNotificationsEnabled() &&
         manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
 }
@@ -1028,9 +1045,7 @@ internal fun postMmsSendFailure(
         },
         android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
     )
-    manager.notify(
-        threadKey, row.toInt(),
-        Notification.Builder(context, channel)
+    val builder = Notification.Builder(context, channel)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(title)
             .setContentText(
@@ -1042,8 +1057,10 @@ internal fun postMmsSendFailure(
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .build(),
-    )
+    manager.notify(threadKey, row.toInt(), builder.build())
+    TextNoticeNames.update(context, threadKey, row.toInt(), TextPeer.members(title)) { contactOf ->
+        builder.setContentTitle(TextPeer.group(contactOf, title)).build()
+    }
     return manager.areNotificationsEnabled() &&
         manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
 }

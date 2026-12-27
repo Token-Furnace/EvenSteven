@@ -268,6 +268,16 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
                     )
                 }
 
+                item.sentName?.let { sent ->
+                    Text(
+                        text = stringResource(R.string.peer_sender_name, sent),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = onRowMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
                 Spacer(Modifier.height(2.dp))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
