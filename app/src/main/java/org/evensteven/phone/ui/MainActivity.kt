@@ -2531,9 +2531,17 @@ private fun EvenStevenMainScreen(
         // interim verdict composition to the agreed Steve+Shri layout until the
         // engine slice lands its verdict (PENDING-SHRI-RULING wording/format marks).
         val context = LocalContext.current
+        val facts = app.callCoordinator.failedCallFactsOf(chain)
+        val details = callFailureDetails(context, facts, chain.endedAtMs)
+        val fullDetails = if (chain.sipStatus == 486) {
+            listOf(
+                context.getString(R.string.call_failure_486_explained),
+                context.getString(R.string.call_failure_network_said, "Busy Here")
+            ) + details
+        } else details
         val verdict = chainToFailureVerdict(chain, callFailureWords(LocalContext.current))
             .withRefusedVideo(context, chain, app.callCoordinator.placedWithVideo(chain))
-            .copy(details = callFailureDetails(context, app.callCoordinator.failedCallFactsOf(chain), chain.endedAtMs))
+            .copy(details = fullDetails)
         // #851 interim emit via the existing category-only log seam (codes only,
         // never raw text/numbers per capture privacy rule); #851 in-app event log
         // hookup pending owner Shri-SMU - do not build #851 here.
@@ -2642,6 +2650,7 @@ internal fun callFailureWords(context: Context) = CallFailureDisplay.Words(
     notConnected = context.getString(R.string.call_not_connected),
     declined = context.getString(R.string.call_declined),
     numberNotFound = context.getString(R.string.call_number_not_found),
+    busy = context.getString(R.string.call_line_is_busy),
 )
 
 /**
@@ -2790,7 +2799,7 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
         blame = blame,
         rawChainEcho = rawEcho,
         networkSaid = networkText.takeIf { chain.sipStatus == null },
-        serverSaid = phrase.takeIf { chain.sipStatus != null && !localIoError },
+        serverSaid = if (chain.sipStatus == 486) null else phrase.takeIf { chain.sipStatus != null && !localIoError },
         androidSaid = androidText.takeIf { chain.sipStatus == null && !localIoError },
         details = if (localIoError) listOf("Reported by the app: I/O error") else emptyList(),
     )

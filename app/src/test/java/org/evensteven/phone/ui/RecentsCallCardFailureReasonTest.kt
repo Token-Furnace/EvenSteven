@@ -33,7 +33,7 @@ class RecentsCallCardFailureReasonTest {
     private val cardSource = source("src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt")
     private val contactSource = source("src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt")
 
-    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found", "The line is busy")
 
     /** Mirror of the row wiring (RecentsTab RecentRowItem): lines from the captured cause chain. */
     private fun rowLines(fields: CallFailureFields?, transport: CallTransportType): CallFailureDisplay.Lines? =
@@ -44,7 +44,7 @@ class RecentsCallCardFailureReasonTest {
         // Synthetic failed-call fakes: SIP 486 Busy Here, exactly the measured shape.
         val fields = CallFailureFields(sipStatus = 486, sipPhrase = "Busy Here")
         val lines = rowLines(fields, CallTransportType.SIP)
-        assertEquals("Busy Here", lines?.main)
+        assertEquals("The line is busy", lines?.main)
         assertEquals("SIP 486", lines?.small)
 
         // The card must derive the pair from the row's own source, never re-word it.
@@ -77,6 +77,15 @@ class RecentsCallCardFailureReasonTest {
         assertTrue("small code line must render", smallAt >= 0)
         assertTrue("Reason entry must sit below Direction", mainAt > directionAt)
         assertTrue("main reason line before small code line", mainAt < smallAt)
+    }
+
+    @Test
+    fun failedSip486NoPhrase_cardShowsBusyMain_sip486Small() {
+        // Code-only end (486, no reason phrase): main is "The line is busy", small is "SIP 486".
+        val fields = CallFailureFields(sipStatus = 486)
+        val lines = rowLines(fields, CallTransportType.SIP)
+        assertEquals("The line is busy", lines?.main)
+        assertEquals("SIP 486", lines?.small)
     }
 
     @Test

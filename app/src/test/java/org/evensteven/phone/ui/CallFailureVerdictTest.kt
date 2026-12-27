@@ -22,7 +22,7 @@ import org.junit.Test
 class CallFailureVerdictTest {
 
     /** The app passes the translated text; the tests use the English one. */
-    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found", "The line is busy")
 
     private fun chainToFailureVerdict(chain: CauseChain) = chainToFailureVerdict(chain, words)
 
@@ -91,7 +91,7 @@ class CallFailureVerdictTest {
     @Test
     fun lineForToastAndBanner_isTwoLines_andNeverCutsTheCode() {
         val busy = CauseChain(telecomCode = 7, telecomLabel = "SIP 486", telecomDescription = "Busy Here", sipStatus = 486)
-        assertEquals("Busy Here\nSIP 486", callFailureLine(chainToFailureVerdict(busy)))
+        assertEquals("The line is busy\nSIP 486", callFailureLine(chainToFailureVerdict(busy)))
         val long = callFailureLine(chainToFailureVerdict(busy.copy(telecomDescription = "x".repeat(200))))
         assertEquals("x".repeat(39) + "…\nSIP 486", long)
     }
@@ -146,8 +146,39 @@ class CallFailureVerdictTest {
                 sipReasonCause = 486,
             )
         )
-        assertEquals("Busy Here", verdict.plainMessage)
+        assertEquals("The line is busy", verdict.plainMessage)
         assertEquals("SIP 486", verdict.exactCode)
+        assertNull(verdict.networkSaid)
+        assertNull(verdict.serverSaid)
+        assertTrue(verdict.details.isNotEmpty())
+    }
+
+    @Test
+    fun sip486_mainIsTheLineIs_busySmallLineSip486() {
+        val verdict = chainToFailureVerdict(
+            CauseChain(
+                telecomCode = 3,
+                telecomLabel = "SIP 486",
+                telecomDescription = "Busy Here",
+                sipStatus = 486,
+            )
+        )
+        assertEquals("The line is busy", verdict.plainMessage)
+        assertEquals("SIP 486", verdict.exactCode)
+        assertNull(verdict.networkSaid)
+        assertNull(verdict.serverSaid)
+        assertTrue(verdict.details.isNotEmpty())
+        assertEquals("The line is busy\nSIP 486", verdict.plainMessage + "\n" + verdict.exactCode)
+    }
+
+    @Test
+    fun sip600_unchanged_mainIsPhrase_smallLineSip600() {
+        assertEquals("Busy Everywhere" to "SIP 600", sip(600, "Busy Everywhere"))
+    }
+
+    @Test
+    fun sip503_unchanged_mainIsPhrase_smallLineSip503() {
+        assertEquals("Service Unavailable" to "SIP 503", sip(503, "Service Unavailable"))
     }
 
     private fun sip(status: Int, phrase: String?, q850: Int? = null) = chainToFailureVerdict(

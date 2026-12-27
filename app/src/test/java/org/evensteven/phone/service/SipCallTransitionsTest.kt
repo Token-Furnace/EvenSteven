@@ -3775,7 +3775,7 @@ class SipCallTransitionsTest {
         assertEquals("Connection lost", ended.failureReasonMain)
         assertEquals("Connection lost", CallFailureDisplay.lines(
             ended.failureFields, CallTransportType.SIP,
-            CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")).main)
+            CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found", "The line is busy")).main)
         assertEquals("code 1", ended.failureCodeLine)
     }
 

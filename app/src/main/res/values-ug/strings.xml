@@ -112,8 +112,10 @@
     <string name="call_not_connected">تېلېفون ئۇلانمىدى</string>
     <string name="call_declined">تېلېفون رەت قىلىندى</string>
     <string name="call_number_not_found">نومۇر تېپىلمىدى</string>
+    <string name="call_line_is_busy">قۇرغۇن مەشغۇل</string>
     <string name="call_failure_more_info">تېخىمۇ كۆپ ئۇچۇر</string>
     <string name="call_failure_network_said">تور جاۋابى: %1$s</string>
+    <string name="call_failure_486_explained">486 Busy Here بىر كىشى مەشغۇل بوپ، تېلېفون قوبىلىمىدۇ.</string>
     <string name="call_failure_android_said">Android جاۋابى: %1$s</string>
     <string name="call_failure_server_said">مۇلازىمېتىر جاۋابى: %1$s</string>
     <string name="video_call_not_connected">سىنلىق تېلېفون ئۇلانمىدى</string>

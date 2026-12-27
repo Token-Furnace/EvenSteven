@@ -112,8 +112,10 @@
     <string name="call_not_connected">تماس برقرار نشد</string>
     <string name="call_declined">تماس رد شد</string>
     <string name="call_number_not_found">شماره پیدا نشد</string>
+    <string name="call_line_is_busy">خط اشغال است</string>
     <string name="call_failure_more_info">اطلاعات بیشتر</string>
     <string name="call_failure_network_said">پاسخ شبکه: %1$s</string>
+    <string name="call_failure_486_explained">486 Busy Here یعنی طرف مقاصد مشغول است و نمی‌تواند تماس را بپذیرد.</string>
     <string name="call_failure_android_said">پاسخ Android: %1$s</string>
     <string name="call_failure_server_said">پاسخ سرور: %1$s</string>
     <string name="video_call_not_connected">تماس ویدیویی برقرار نشد</string>
