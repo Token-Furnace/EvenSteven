@@ -431,9 +431,10 @@ func TestTokenGateOnFreshConnUnchanged(t *testing.T) {
 	if _, err := orphRead(reg, 5*time.Second); err != nil {
 		t.Fatalf("registrar never received REGISTER: %v", err)
 	}
-	_, _ = reg.Write([]byte(orphInvite("u1", "held-g", "z9hG4bK-inv-g")))
 	_ = engine.Close()
 	time.Sleep(700 * time.Millisecond)
+	_, _ = reg.Write([]byte(orphInvite("u1", "held-g", "z9hG4bK-inv-g")))
+	time.Sleep(300 * time.Millisecond)
 
 	engineBad := h.engineConn()
 	go func() { _, _ = engineBad.Write([]byte(orphRegFrame("u1", "reg-orph-gbad", false))) }()
