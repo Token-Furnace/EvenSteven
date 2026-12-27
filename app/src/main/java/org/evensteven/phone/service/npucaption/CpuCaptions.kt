@@ -24,6 +24,12 @@ object CpuCaptions {
     fun eligible(enabled: Boolean, arm64: Boolean, sdk: Int, totalMemBytes: Long, hasNpuPack: Boolean): Boolean =
         enabled && !hasNpuPack && arm64 && sdk >= Build.VERSION_CODES.S && totalMemBytes >= MIN_RAM_BYTES
 
+    /**
+     * The phone's own processor is 64-bit ARM. Only the first ABI counts: an
+     * x86_64 device also lists arm64-v8a when it can translate it.
+     */
+    fun nativeArm64(): Boolean = Build.SUPPORTED_ABIS.orEmpty().firstOrNull() == "arm64-v8a"
+
     fun deviceRoute(context: Context): Boolean {
         val sdk = Build.VERSION.SDK_INT
         if (!ENABLED || sdk < Build.VERSION_CODES.S) return false
@@ -32,7 +38,7 @@ object CpuCaptions {
         val soc = Build.SOC_MODEL
         return eligible(
             enabled = true,
-            arm64 = "arm64-v8a" in Build.SUPPORTED_ABIS.orEmpty(),
+            arm64 = nativeArm64(),
             sdk = sdk,
             totalMemBytes = memory.totalMem,
             hasNpuPack = soc != null && NpuModelPacks.forChip(soc) != null,

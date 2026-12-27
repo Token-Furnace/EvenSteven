@@ -150,7 +150,7 @@ object NpuModelPacks {
     fun selected(): NpuModelPack = selected(
         deviceSoc(),
         // The engine library exists for 64-bit ARM only.
-        CpuCaptions.ENABLED && "arm64-v8a" in Build.SUPPORTED_ABIS.orEmpty(),
+        CpuCaptions.ENABLED && CpuCaptions.nativeArm64(),
     )
 
     /**
