@@ -294,6 +294,15 @@ class RecentsLabelVisibleTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("caller_label_cancel").performClick()
         composeRule.waitForIdle()
-        assertEquals(1, dismissed)
+        // #1399 corrected expectation: Cancel closes only the dialog; the open
+        // card must stay open (issue: card keeps old label while open), so the
+        // outer sheet's onDismiss is never invoked by Cancel.
+        composeRule.onNodeWithTag("caller_label_field").assertDoesNotExist()
+        composeRule.onNodeWithTag("recents_call_card_label_action").assertIsDisplayed()
+        assertEquals(0, dismissed)
+        // Cancel added no writes: remove count still exactly the one Remove click.
+        assertEquals(1, removed)
+        // Cancel did not resurrect the stale label on the still-open card.
+        composeRule.onNodeWithText("Workshop van").assertDoesNotExist()
     }
 }
