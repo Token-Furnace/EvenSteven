@@ -67,8 +67,20 @@ class VisualVoicemail private constructor(private val app: Context) {
             )
         }
         try {
-            setFilter(subId, carrier)
-            send(subId, carrier, carrier.activationText)
+            manualActivation(
+                object : VvmLifecycleSink {
+                    // The components are already enabled before the activation state is stored.
+                    override fun setComponents(enabled: Boolean) = Unit
+                    override fun setFilter(subId: Int, activationNumber: String) = setFilter(subId, carrier)
+                    override fun clearFilter(subId: Int) {
+                        runCatching { phone(subId).setVisualVoicemailSmsFilterSettings(null) }
+                    }
+                    override fun sendActivation(subId: Int, activationNumber: String, text: String) =
+                        send(subId, carrier, carrier.activationText)
+                },
+                subId,
+                carrier,
+            )
         } catch (e: RuntimeException) {
             Log.w(TAG, "activation text failed: ${e.javaClass.simpleName}")
             fail(VoicemailProblem.TEXT_NOT_SENT)
@@ -346,6 +358,34 @@ class VisualVoicemail private constructor(private val app: Context) {
         }
     }
 
+    /**
+     * Normal local app component lifecycle for the VVM components: reconcile them with the
+     * persisted explicit opt-in and the current default-dialer role. An in-place install onto a
+     * build that lacked these components leaves EvenSteven's own service disabled (the manifest
+     * ships them disabled), so this repairs the enabled state without sending any activation text;
+     * opt-out and role loss disable again.
+     */
+    fun reconcileComponents() {
+        val phase = store.state.value.phase
+        val roleHeld = DefaultDialerHelper.isDefaultDialer(app)
+        val sim = supportedSim()
+        reconcileLifecycle(
+            object : VvmLifecycleSink {
+                override fun setComponents(enabled: Boolean) = setServiceEnabled(enabled)
+                override fun setFilter(subId: Int, activationNumber: String) = restoreFilter()
+                override fun clearFilter(subId: Int) {
+                    runCatching { phone(subId).setVisualVoicemailSmsFilterSettings(null) }
+                }
+                override fun sendActivation(subId: Int, activationNumber: String, text: String) =
+                    throw IllegalStateException("lifecycle reconciliation never sends")
+            },
+            phase,
+            roleHeld,
+            sim,
+            store.state.value.subscriptionId,
+        )
+    }
+
     private fun phone(subId: Int): TelephonyManager =
         app.getSystemService(TelephonyManager::class.java).createForSubscriptionId(subId)
 
@@ -397,3 +437,5 @@ internal fun callerNumber(from: String): String? {
     return address.substringBefore('@').trim().trim('"')
         .takeIf { it.isNotEmpty() && it.trimStart('+').all(Char::isDigit) }
 }
+
+

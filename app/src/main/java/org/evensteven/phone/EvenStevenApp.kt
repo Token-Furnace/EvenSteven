@@ -2,6 +2,7 @@ package org.evensteven.phone
 
 import org.evensteven.phone.ui.withRefusedVideo
 import org.evensteven.phone.ui.MainActivity
+import org.evensteven.phone.voicemail.VisualVoicemail
 import org.evensteven.phone.service.IncomingCallUiVisibility
 import org.evensteven.phone.service.CallNotices
 import org.evensteven.phone.service.MainScreenVisibility
@@ -40,6 +41,7 @@ import org.evensteven.phone.sip.SipTrustStore
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.ScreeningCoordinator
+import org.evensteven.phone.telecom.DefaultDialerHelper
 import org.evensteven.phone.telecom.ScreeningRoleSnapshotSource
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.RingSettingsRepository
@@ -479,6 +481,19 @@ class EvenStevenApp : Application() {
         // driver probe lands (the repository must not persist off for
         // unknown), and a build without the engine never probes.
         LiveCaptionsSupport.startCheck(this)
+        // Issue #1471 lifecycle: the VVM components ship disabled in the manifest, so an in-place
+        // install onto a build that lacked them leaves EvenSteven's own voicemail service off even
+        // when the opt-in persisted and EvenSteven still holds the default-dialer role. Reconcile
+        // with the normal local app component lifecycle; this sends no activation text, and opt-out
+        // or role loss disables again.
+        runCatching {
+            if (isMainProcess()) {
+                VisualVoicemail.get(this).reconcileComponents()
+                DefaultDialerHelper.registerDefaultDialerChangedReceiver(this) {
+                    VisualVoicemail.get(applicationContext).reconcileComponents()
+                }
+            }
+        }
         settingsRepository = SettingsRepository(this, transcriptTapAllowed = BuildConfig.DEBUG)
         // #844: per-account ring settings (each SIP account / SIM), read by
         // the incoming-ring controller and the settings sheet.
