@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,80 +46,154 @@ import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.ui.KeepNewestRowVisible
 
-/** Empty state shown when there are no conversations. Rendering only: no model/SDK types. */
+/** #1509 state1: texts are still being read. No buttons, no More info. */
 @Composable
-fun MessagesEmptyState(hasEnabledSip: Boolean, onComposeNew: () -> Unit, hasSim: Boolean = false) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 32.dp),
-        contentAlignment = Alignment.Center
+private fun MessagesStateOneLoading() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxSize()
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = Icons.Rounded.ChatBubbleOutline,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier.size(48.dp)
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = stringResource(
-                    if (hasSim) R.string.messages_empty_carrier_title else R.string.messages_empty_title
-                ),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center
-            )
-            if (!hasSim) {
-                Spacer(Modifier.height(6.dp))
+        androidx.compose.material3.CircularProgressIndicator(
+            modifier = Modifier.testTag("messages_loading")
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.messages_loading_title),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+/** #1509 state2: loading finished, nothing EvenSteven can show. */
+@Composable
+private fun MessagesStateTwoEmpty(moreInfo: String?) {
+    var open by remember { mutableStateOf(false) }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.messages_empty_evensteven),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center
+        )
+        moreInfo?.let { info ->
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = { open = !open }) {
+                Text(stringResource(R.string.call_failure_more_info))
+            }
+            if (open) {
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = stringResource(
-                        if (hasEnabledSip) R.string.messages_empty_subtitle else R.string.messages_no_sip_hint
-                    ),
+                    text = info,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
             }
-            if (hasEnabledSip) {
-                Spacer(Modifier.height(16.dp))
-                Button(onClick = onComposeNew) {
-                    Text(stringResource(R.string.messages_new))
-                }
-            }
         }
     }
 }
 
-/** #1509: the carrier history read is in flight; never render "empty" meanwhile. */
+/** #1509 state3 (another app default texting app) or state4 (could not be loaded). */
 @Composable
-private fun MessagesLoading() {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
+private fun MessagesStateCard(state: CarrierListState, onTryAgain: (() -> Unit)?) {
+    var open by remember { mutableStateOf(false) }
+    val title = stringResource(
+        when (state) {
+            is CarrierListState.NotDefault -> R.string.messages_state3_title
+            is CarrierListState.Failed -> R.string.messages_state4_title
+        }
+    )
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp)
     ) {
-        androidx.compose.material3.CircularProgressIndicator(
-            modifier = Modifier.testTag("messages_loading")
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center
         )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (state is CarrierListState.Failed) {
+                onTryAgain?.let {
+                    TextButton(onClick = it) {
+                        Text(stringResource(R.string.messages_try_again))
+                    }
+                }
+            }
+            TextButton(onClick = { open = !open }) {
+                Text(stringResource(R.string.call_failure_more_info))
+            }
+        }
+        if (open) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = when (state) {
+                    is CarrierListState.NotDefault -> stringResource(
+                        R.string.messages_state3_default_app, state.label
+                    )
+                    is CarrierListState.Failed -> state.detail
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 
-/** #1509: the carrier history read failed; say so instead of an empty list. */
+/** #1509 the carrier-list states behind the four approved wordings. */
+sealed class CarrierListState {
+    data class NotDefault(val label: String) : CarrierListState()
+    data class Failed(val detail: String) : CarrierListState()
+}
+
+/** #1509 compact banner over the thread rows: internet lines stay visible. */
 @Composable
-private fun MessagesReadError(error: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 32.dp),
-        contentAlignment = Alignment.Center
+private fun MessagesStateBanner(
+    state: CarrierListState?,
+    loading: Boolean,
+    onTryAgain: (() -> Unit)?,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Text(
-            text = error,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
-            textAlign = TextAlign.Center
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = when {
+                    loading -> stringResource(R.string.messages_loading_title)
+                    state is CarrierListState.NotDefault -> stringResource(R.string.messages_state3_title)
+                    state is CarrierListState.Failed -> stringResource(R.string.messages_state4_title)
+                    else -> ""
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                maxLines = 2
+            )
+            if (state is CarrierListState.Failed && onTryAgain != null) {
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onTryAgain) {
+                    Text(stringResource(R.string.messages_try_again))
+                }
+            }
+        }
     }
 }
 
@@ -134,22 +207,24 @@ fun ThreadList(
     items: List<ThreadListItemUi>,
     listState: LazyListState,
     previousNewestKey: MutableState<String?>,
-    hasEnabledSip: Boolean,
     onOpen: (Int, ThreadListItemUi) -> Unit,
     onDeleteConversation: (String) -> Unit,
     onComposeNew: () -> Unit,
-    // #1509: carrier-history read lifecycle. Defaults keep every existing caller.
-    loading: Boolean = false,
-    readError: String? = null,
-    hasSim: Boolean = false
+    // #1509: carrier-history read lifecycle drives the four states. Defaults keep every existing caller.
+    carrierLoading: Boolean = false,
+    carrierState: CarrierListState? = null,
+    emptyOkMoreInfo: String? = null,
+    onTryAgain: (() -> Unit)? = null
 ) {
     if (items.isEmpty()) {
         when {
-            // #1509: a failed read says so instead of an empty list.
-            readError != null -> MessagesReadError(readError)
-            // #1509: never render the empty state while the read is in flight.
-            loading -> MessagesLoading()
-            else -> MessagesEmptyState(hasEnabledSip = hasEnabledSip, onComposeNew = onComposeNew, hasSim = hasSim)
+            // #1509 state1: texts are still being read; never render "empty" meanwhile.
+            carrierLoading -> MessagesStateOneLoading()
+            carrierState != null -> MessagesStateCard(
+                state = carrierState,
+                onTryAgain = onTryAgain,
+            )
+            else -> MessagesStateTwoEmpty(moreInfo = emptyOkMoreInfo)
         }
         return
     }
@@ -167,6 +242,11 @@ fun ThreadList(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize().testTag("messages_thread_list")
     ) {
+        if (carrierLoading || carrierState != null) {
+            item(key = "carrier_state_banner") {
+                MessagesStateBanner(state = carrierState, loading = carrierLoading, onTryAgain = onTryAgain)
+            }
+        }
         if (items.allCaughtUp()) {
             item(key = "all_caught_up") {
                 Surface(

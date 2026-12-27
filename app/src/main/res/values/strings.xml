@@ -334,12 +334,18 @@
     <string name="channel_sip_messages">SIP Messages</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">No SIP messages yet</string>
-    <string name="messages_empty_subtitle">Send a SIP MESSAGE to any SIP URI or extension on your PBX</string>
     <string name="messages_no_sip_hint">Enable and register a SIP account in Settings to send or receive SIP messages</string>
-    <!-- #1509: a SIM user is never told to set up SIP; the carrier history read may also fail. -->
-    <string name="messages_empty_carrier_title">No messages yet</string>
-    <string name="messages_read_error">Could not read your messages</string>
+    <!-- #1509 four approved states (Shri, 27 Dec evening) replace "No SIP messages yet". -->
+    <string name="messages_loading_title">Loading messages</string>
+    <string name="messages_empty_evensteven">No messages in EvenSteven yet</string>
+    <string name="messages_state2_zero_texts">Android returned 0 texts. Chats from other apps may not show here.</string>
+    <string name="messages_state3_title">SIM texts not shown. EvenSteven is not the default texting app</string>
+    <string name="messages_state3_default_app">Default texting app: %s</string>
+    <string name="messages_state4_title">SIM texts could not be loaded</string>
+    <string name="messages_state4_access_off">Access to texts is off</string>
+    <string name="messages_state4_too_long">Loading took too long</string>
+    <string name="messages_state4_no_reason">Android gave no reason</string>
+    <string name="messages_try_again">Try again</string>
     <string name="messages_new">New SIP Message</string>
     <string name="messages_all_caught_up">All caught up</string>
     <string name="messages_state_new">New</string>

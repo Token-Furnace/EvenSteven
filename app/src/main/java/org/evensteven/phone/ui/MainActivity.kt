@@ -210,6 +210,8 @@ import org.evensteven.phone.ui.incall.InCallActivity
 import org.evensteven.phone.ui.messages.MessageThreadSheet
 import org.evensteven.phone.ui.messages.PrefsComposerSimLossStore
 import org.evensteven.phone.ui.messages.MessagesTab
+import org.evensteven.phone.ui.messages.CarrierListState
+import org.evensteven.phone.ui.messages.CarrierReadFailure
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.ui.messages.WithMessageStoreNotice
 import org.evensteven.phone.ui.messages.SmsRoleLostNotice
@@ -488,33 +490,73 @@ private fun EvenStevenMainScreen(
     var carrierConversations by remember { mutableStateOf<List<org.evensteven.phone.model.VoipConversation>>(emptyList()) }
     var blockedCarrierMessages by remember { mutableStateOf<List<org.evensteven.phone.model.VoipMessage>>(emptyList()) }
     var carrierVersion by remember { mutableIntStateOf(0) }
-    // #1509: the carrier read runs off-main and, with a large SIM/MMS history,
-    // takes seconds; until it settles the list must never look empty. The flag
-    // is also what the tab renders while a refresh (new texts) is in flight.
+    // #1509 four states: the carrier read lifecycle drives what the empty area
+    // says instead of the old SIP empty text. [carrierReadGen] stamps each
+    // attempt; a completion that arrives after a timeout or a retry is stale
+    // and ignored.
+    var carrierReadGen by remember { mutableIntStateOf(0) }
     var carrierReadLoading by remember { mutableStateOf(false) }
-    var carrierReadError by remember { mutableStateOf<String?>(null) }
+    var carrierReadFailed: CarrierReadFailure? by remember { mutableStateOf<CarrierReadFailure?>(null) }
+    var carrierReadSucceededEmpty by remember { mutableStateOf(false) }
+    var carrierNotDefaultApp by remember { mutableStateOf<String?>(null) }
+    var carrierReadTimedOut by remember { mutableStateOf(false) }
     // A picture from the new-message dialog is read off-main, then leaves on the main scope (#1106).
     val newMessagePictureScope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(selectedTab, carrierVersion) {
-        if (selectedTab == MainTab.MESSAGES.index &&
-            org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
-        ) {
-            carrierReadLoading = true
-            carrierReadError = null
-            val outcome = runCatching {
-                withContext(Dispatchers.IO) {
-                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app) to
-                        org.evensteven.phone.sms.CarrierSmsHistoryHolder.blockedMessages(app)
+        if (selectedTab == MainTab.MESSAGES.index) {
+            val gen = carrierReadGen + 1
+            carrierReadGen = gen
+            carrierReadLoading = org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
+            carrierReadFailed = null
+            carrierReadSucceededEmpty = false
+            carrierReadTimedOut = false
+            // state3: another app as default texting app is known before the read.
+            carrierNotDefaultApp = org.evensteven.phone.sms.defaultTextingAppOtherThanOwn(context)
+            val accessOff = !org.evensteven.phone.sms.textReadAccessAllowed(context)
+            val timer = kotlinx.coroutines.launch {
+                kotlinx.coroutines.delay(CARRIER_READ_TIME_LIMIT_MS)
+                if (carrierReadLoading) {
+                    carrierReadTimedOut = true
+                    carrierReadLoading = false
+                    carrierReadFailed = CarrierReadFailure.TimeLimit
                 }
             }
-            outcome.fold(
-                onSuccess = { (convs, blocked) ->
-                    carrierConversations = convs
-                    blockedCarrierMessages = blocked
-                },
-                onFailure = { carrierReadError = context.getString(R.string.messages_read_error) },
-            )
-            carrierReadLoading = false
+            val outcome = if (org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()) {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app) to
+                            org.evensteven.phone.sms.CarrierSmsHistoryHolder.blockedMessages(app)
+                    }
+                }
+            } else null
+            if (!carrierReadTimedOut && gen == carrierReadGen) {
+                outcome?.fold(
+                    onSuccess = { (convs, blocked) ->
+                        if (accessOff) {
+                            // access off reads as an empty cursor: never state2, never a wiped list
+                            carrierReadFailed = CarrierReadFailure.AccessOff
+                            carrierReadSucceededEmpty = false
+                        } else {
+                            carrierConversations = convs
+                            blockedCarrierMessages = blocked
+                            carrierReadSucceededEmpty = convs.isEmpty() && blockedCarrierMessages.isEmpty()
+                        }
+                    },
+                    onFailure = { e ->
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        val detail = when (e.message) {
+                            "carrier_sms_null_cursor" -> CarrierReadFailure.NoReason
+                            else -> CarrierReadFailure.AndroidError(
+                                e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+                            )
+                        }
+                        carrierReadFailed = detail
+                        carrierReadSucceededEmpty = false
+                    },
+                )
+            }
+            timer.cancel()
+            if (!carrierReadTimedOut) carrierReadLoading = false
         }
     }
     // New carrier texts appear without reopening Messages (overnight §1-B.1).
@@ -1735,12 +1777,31 @@ private fun EvenStevenMainScreen(
                 )
 
                 MainTab.MESSAGES -> Column {
+                    // #1509 four states: derived from the carrier read lifecycle.
+                    val carrierListState = carrierNotDefaultApp
+                        ?.let { CarrierListState.NotDefault(it) }
+                        ?: carrierReadFailed?.let { failure ->
+                            CarrierListState.Failed(
+                                when (failure) {
+                                    CarrierReadFailure.AccessOff -> context.getString(R.string.messages_state4_access_off)
+                                    CarrierReadFailure.TimeLimit -> context.getString(R.string.messages_state4_too_long)
+                                    CarrierReadFailure.NoReason -> context.getString(R.string.messages_state4_no_reason)
+                                    is CarrierReadFailure.AndroidError -> failure.error
+                                }
+                            )
+                        }
+                    val emptyOkInfo = if (
+                        carrierReadSucceededEmpty &&
+                        carrierReadFailed == null &&
+                        carrierNotDefaultApp == null
+                    ) context.getString(R.string.messages_state2_zero_texts) else null
                     SmsRoleLostNotice(
                         action = smsRoleAction,
                         accountsExist = accountsExist,
                         dismissed = smsRoleLostNoticeDismissed,
                         onDismiss = { smsRoleLostNoticeDismissed = true },
                         onRequestSmsRole = requestSmsRole,
+                        hidden = carrierNotDefaultApp != null,
                     )
                     WithMessageStoreNotice(app.voipMessageRepository) { MessagesTab(
                     conversations = filteredConversations,
@@ -1749,7 +1810,9 @@ private fun EvenStevenMainScreen(
                     sipAccounts = sipAccounts,
                     sipStatuses = sipStatuses,
                     carrierLoading = carrierReadLoading,
-                    carrierReadError = carrierReadError,
+                    carrierState = carrierListState,
+                    emptyOkMoreInfo = emptyOkInfo,
+                    onTryAgain = { carrierVersion++ }
                     onOpenConversation = { conv ->
                         applyNav(snapshotNav().openMessageThread(conv.threadKey))
                     },

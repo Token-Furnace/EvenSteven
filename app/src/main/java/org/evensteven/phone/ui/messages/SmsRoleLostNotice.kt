@@ -49,8 +49,9 @@ fun SmsRoleLostNotice(
     dismissed: Boolean,
     onDismiss: () -> Unit,
     onRequestSmsRole: () -> Unit,
+    hidden: Boolean = false,
 ) {
-    if (!smsRoleLostNoticeShown(action, accountsExist, dismissed)) return
+    if (hidden || !smsRoleLostNoticeShown(action, accountsExist, dismissed)) return
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
@@ -73,17 +74,9 @@ fun SmsRoleLostNotice(
                         maxLines = 3,
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(
-                        onClick = onRequestSmsRole,
-                        modifier = Modifier.testTag(TAG_SMS_ROLE_LOST_NOTICE_SET_DEFAULT),
-                    ) {
-                        Text(stringResource(R.string.set_default))
-                    }
-                }
+                // #1509/#1513: [Set default] stays absent until #1513 is fixed and
+                // verified; the row keeps no action button here.
+                Spacer(Modifier.height(4.dp))
             }
             // Close composed LAST (overlay) so TalkBack order stays
             // title -> body -> button -> close in both layouts.

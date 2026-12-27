@@ -393,9 +393,11 @@ fun MessagesTab(
     onDeleteConversation: (String) -> Unit,
     onComposeNew: () -> Unit,
     seenStore: SeenThreadStore = PrefsSeenThreadStore(LocalContext.current),
-    // #1509: carrier-history read lifecycle, forwarded to the thread list.
+    // #1509: carrier-history read lifecycle drives the four states.
     carrierLoading: Boolean = false,
-    carrierReadError: String? = null
+    carrierState: CarrierListState? = null,
+    emptyOkMoreInfo: String? = null,
+    onTryAgain: (() -> Unit)? = null
 ) {
     val carrierLabel = stringResource(org.evensteven.phone.R.string.sim_badge)
     // One snapshot per list visit (this tab is composed only while the
@@ -414,23 +416,19 @@ fun MessagesTab(
     LaunchedEffect(items) {
         items.forEach { seenStore.saveSeen(it.threadKey, it.lastMessageId) }
     }
-    val hasEnabledSip = remember(sipAccounts) { hasEnabledSipAccount(sipAccounts) }
-    // #1509: a SIM user is never shown the SIP empty text, whatever the SIP state.
-    val hasSim = simOrPhoneAccountsExist(LocalContext.current)
-
     ThreadList(
         items = items,
         listState = listState,
         previousNewestKey = previousNewestKey,
-        hasEnabledSip = hasEnabledSip,
         onOpen = { index, _ ->
             conversations.getOrNull(index)?.let(onOpenConversation)
         },
         onDeleteConversation = onDeleteConversation,
         onComposeNew = onComposeNew,
-        loading = carrierLoading,
-        readError = carrierReadError,
-        hasSim = hasSim
+        carrierLoading = carrierLoading,
+        carrierState = carrierState,
+        emptyOkMoreInfo = emptyOkMoreInfo,
+        onTryAgain = onTryAgain
     )
 }
 

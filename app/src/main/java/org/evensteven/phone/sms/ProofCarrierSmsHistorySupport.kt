@@ -58,10 +58,19 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     /** #1509: the last SMS-provider query failure loadHistory swallowed. */
     private val lastReadFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
 
+    /** #1509: Android returned a null cursor: no type, no message ("Android gave no reason"). */
+    private class NullCursorException : Exception()
+
     override fun conversations(context: Context): List<VoipConversation> {
         val carrier = loadHistory(context).first
         // #1509: a failed SMS query must not read as "no messages": say so.
-        lastReadFailure.getAndSet(null)?.let { throw IllegalStateException("carrier_sms_query_failed", it) }
+        lastReadFailure.getAndSet(null)?.let { cause ->
+            throw IllegalStateException(
+                if (cause is NullCursorException) "carrier_sms_null_cursor"
+                else cause.message?.takeIf { it.isNotBlank() } ?: cause.javaClass.simpleName,
+                cause,
+            )
+        }
         // MMS registry threads surface as stub conversations only while the
         // SMS role is held — the same fail-closed gate loadHistory applies
         // (gate closed: no stubs at all, exactly like carrier rows).
@@ -609,7 +618,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             unconfirmed = cursor.getInt(8) == ERROR_UNCONFIRMED,
         )
         val smsRows = runCatching {
-            context.contentResolver.query(
+            val q = context.contentResolver.query(
                 Telephony.Sms.CONTENT_URI,
                 projection,
                 null,
@@ -622,11 +631,13 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 // every row loads, so no conversation (or older message inside
                 // one) can vanish behind the cap.
                 "${Telephony.Sms._ID} DESC",
-            )?.use { cursor ->
+            )
+            if (q == null) throw NullCursorException()
+            q.use { cursor ->
                 val out = mutableListOf<CarrierSmsHistoryMapper.CarrierSmsRow>()
                 while (cursor.moveToNext()) out += smsRow(cursor)
                 out
-            }.orEmpty()
+            }
         }.getOrElse {
             // #1509: a failed query is a read failure, never a silent empty list.
             lastReadFailure.compareAndSet(null, it)
