@@ -16,3 +16,8 @@ data class PlaybackState(
 
 /** Who left a message. [name] is the saved contact's name; [number] is null for a hidden number. */
 data class VoicemailCaller(val number: String?, val name: String? = null, val photoUri: String? = null)
+
+/** Machine-made text of a message (#1476). No entry for a message means: show only the player. */
+data class VoicemailTranscript(val status: Status, val text: String = "") {
+    enum class Status { WAITING, DONE, NO_SPEECH, FAILED }
+}
