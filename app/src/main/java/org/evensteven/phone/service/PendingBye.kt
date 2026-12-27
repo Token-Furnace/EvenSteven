@@ -1,16 +1,18 @@
 package org.evensteven.phone.service
 
+import android.telecom.DisconnectCause
+
 /**
  * Deferred BYE bookkeeping for calls ended locally while the network was
  * gone (#1227). RFC 3261 section 15.1: a BYE is an in-dialog request; when
- * the transport dies mid-call, the BYE transaction (section 17.1.1) cannot
+ * the transport dies mid-call, the BYE transaction (section 17.1.2) cannot
  * be delivered and the dialog state held by the stack is gone with it, so
  * the far end keeps its leg up. This tracker remembers, per ended call,
  * that a BYE is still owed, so the coordinator can re-issue the hangup
  * once the account registers again (fresh transport, same dialog target
  * per the route set, RFC 3261 section 12). The window is bounded by
  * [WINDOW_MS]: past it the far end's own session/retransmission timers
- * (RFC 4028 section 5 when negotiated) are the remaining cleanup, and
+ * (RFC 4028 section 10 when negotiated) are the remaining cleanup, and
  * retrying would only resurrect stale dialog state. Pure: callers pass a
  * monotonic clock (elapsedRealtime).
  *
@@ -29,6 +31,7 @@ internal class PendingByeTracker {
         val accountId: String,
         var deadlineMs: Long,
         var failures: Int = 0,
+        val cause: Int = DisconnectCause.ERROR,
     )
 
     private val pending = Companion.registry
@@ -37,8 +40,14 @@ internal class PendingByeTracker {
     /** Remember an owed BYE for [callId] on [accountId]; re-recording refreshes the deadline. */
     @Synchronized
     fun record(callId: String, accountId: String, nowMs: Long) {
+        record(callId, accountId, nowMs, DisconnectCause.ERROR)
+    }
+
+    /** Remember an owed end for [callId] with its [cause] (REJECTED declines retry decline). */
+    @Synchronized
+    fun record(callId: String, accountId: String, nowMs: Long, cause: Int) {
         if (callId.isBlank() || accountId.isBlank()) return
-        pending[callId] = Pending(accountId, nowMs + WINDOW_MS)
+        pending[callId] = Pending(accountId, nowMs + WINDOW_MS, cause = cause)
         removed.remove(callId)
     }
 
@@ -120,6 +129,10 @@ internal class PendingByeTracker {
     @Synchronized
     fun hasPending(callId: String): Boolean = callId in pending
 
+    /** The cause recorded with [callId]'s debt, or ERROR when absent. */
+    @Synchronized
+    fun causeOf(callId: String): Int = pending[callId]?.cause ?: removed[callId]?.cause ?: DisconnectCause.ERROR
+
     /** All call ids holding debt right now (peek; expiry decisions upstream). */
     @Synchronized
     fun allPending(): List<String> = pending.keys.toList()
@@ -132,7 +145,7 @@ internal class PendingByeTracker {
         /**
          * Retry window: 600 s (10 minutes), chosen so an owed BYE survives a
          * 10-minute server outage; bounded so a never-reconnecting device does
-         * not retain dialog debt forever (RFC 4028 section 5 Min-SE is the
+         * not retain dialog debt forever (RFC 4028 section 10 Min-SE is the
          * floor for session timers, not a hard cap for retry windows).
          */
         const val WINDOW_MS = 600_000L
