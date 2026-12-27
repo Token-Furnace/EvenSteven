@@ -36,6 +36,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import org.evensteven.phone.messaging.TextNoticeNames
+import org.evensteven.phone.messaging.TextPeer
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.ui.ring.NoticeAlert
@@ -1043,7 +1045,9 @@ class SipForegroundService : Service() {
             body: String,
             threadKey: String,
             accountKey: String? = null,
-            tag: String? = null
+            tag: String? = null,
+            address: String = "",
+            sentName: String? = null
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val identity = SipMessageNotificationIdentity.of(threadKey)
@@ -1056,16 +1060,22 @@ class SipForegroundService : Service() {
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val notif = NotificationCompat.Builder(context, messageChannelId(accountKey))
+            // #1489: saved name or number as the title, the sent name only labelled.
+            fun NotificationCompat.Builder.named(contactOf: (String) -> String?) = apply {
+                val peer = TextPeer.of(contactOf, address, sentName)
+                setContentTitle("${peer.title ?: senderName} ($lineLabel)")
+                setSubText(peer.sentName?.let { context.getString(R.string.peer_sender_name, it) })
+            }
+            val builder = NotificationCompat.Builder(context, messageChannelId(accountKey))
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle("$senderName ($lineLabel)")
+                .named { null }
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setContentIntent(openThread)
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .build()
+            val notif = builder.build()
             // #1155: an unsaved text is not in its thread, so the caller tags it
             // with the message id and the next text must not replace it. #1158:
             // saved texts use the thread-key identity instead (tag + full-hash
@@ -1078,6 +1088,11 @@ class SipForegroundService : Service() {
                 runCatching { nm.cancel(null, SipMessageNotificationIdentity.legacyId(threadKey)) }
             }
             runCatching { nm.notify(effectiveTag, identity.id, notif) }
+            if (address.isNotBlank()) {
+                TextNoticeNames.update(context, effectiveTag, identity.id, listOf(address)) { contactOf ->
+                    builder.named(contactOf).setOnlyAlertOnce(true).build()
+                }
+            }
         }
 
         /**

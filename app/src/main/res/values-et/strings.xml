@@ -1149,4 +1149,6 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+    <string name="peer_caller_id_name">Helistaja ID nimi: %1$s</string>
+    <string name="peer_sender_name">Saatja nimi: %1$s</string>
 </resources>
