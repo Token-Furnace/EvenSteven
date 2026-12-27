@@ -2,7 +2,7 @@
 
 **This is an early test version. It isn't on Google Play yet, and this guide is only for people who were invited to try it.**
 
-Updated 27 December 2026. Written for EvenSteven 1.1.9-dev. This guide applies until the app is on Google Play.
+Updated 27 December 2026. Written for EvenSteven 1.1.9-dev. The app shows a short build code after that number, which is normal. This guide applies until the app is on Google Play.
 
 EvenSteven is a phone app for Android. Use it for ordinary calls, then tell us what worked, what didn't and what confused you. You don't need any technical knowledge.
 
@@ -86,18 +86,7 @@ The person who invited you will send you a new file or link. Install it over the
 
 ### When version 1.2.0 comes out
 
-The released version, 1.2.0, won't install over a test version. You'll need to uninstall the test version once, which deletes your EvenSteven settings. Back them up first:
-
-1. Wait until the person who invited you tells you the release is out. Don't do this before then.
-2. In EvenSteven, tap the gear to open **Lines & Settings**. Under **Back up and restore**, tap **Back up settings**.
-3. Choose a passphrase and remember it. It can't be recovered. Save the file outside the app, such as in your phone's Downloads folder.
-4. Go back to your old phone app, so your phone always has one.
-5. Uninstall the test version, then install the released one and set it up again.
-6. Under **Back up and restore**, tap **Restore settings**. Choose the same file and enter your passphrase.
-
-The backup covers your phone lines, Tailscale sign-in and preferences. Texts on internet lines, call history and favorites may not come back. Texts you sent or received with your SIM stay on your phone.
-
-Can't find **Back up settings**, or it didn't save? Ask the person who invited you before you uninstall.
+Before version 1.2.0 comes out, we'll add steps here for moving to it. Please don't uninstall the test version until then.
 
 ## Make these five calls
 
@@ -185,6 +174,7 @@ As of 27 December 2026. You don't need to report these unless yours is different
 - **Headsets and cars:** with Bluetooth, the sound can start late or drop out. If that happens, switch to the phone's own sound. We're working on this now, so your results help a lot.
 - **Two SIM cards:** if your phone asks which SIM to use for every call, a call started from another app can get stuck on "Connecting...". End it and call from EvenSteven instead.
 - **Missed calls:** a missed call can take about 15 seconds to show in Recents. On some Samsung phones, both EvenSteven and Samsung's phone app tell you about the same missed call.
+- **Messages:** if you use EvenSteven for texts, the list can look empty for a minute or two while it loads. Your texts are still on your phone.
 - **Failed calls:** the app now tells you when a call fails, but some reasons are still technical.
 - **Internet lines (SIP):** calls and texts may show a number even when the person is in your contacts. If you're on an internet call and answer a SIM call with a headset button, the internet call ends. Use the Answer button on the screen.
 
