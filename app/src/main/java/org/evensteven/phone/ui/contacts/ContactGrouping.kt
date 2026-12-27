@@ -21,7 +21,11 @@ data class GroupedContact(
     /** Blank/blank searches match all groups; otherwise any number, name, or email may match. */
     fun matchesSearch(queryDigits: String, queryText: String): Boolean {
         if (queryDigits.isBlank() && queryText.isBlank()) return true
-        return (queryDigits.isNotBlank() && numbers.any { it.digitsOnly.contains(queryDigits) }) ||
+        val query = DeviceContact.nationalDigits(queryDigits)
+        return (query.isNotBlank() && numbers.any { contact ->
+            DeviceContact.nationalDigits(contact.digitsOnly).contains(query)
+                || query.contains(DeviceContact.nationalDigits(contact.digitsOnly))
+        }) ||
             (queryText.isNotBlank() && (
                 name.contains(queryText, ignoreCase = true) ||
                     emails.any { it.contains(queryText, ignoreCase = true) }

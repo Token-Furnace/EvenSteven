@@ -116,9 +116,12 @@ fun quickContactMatches(
 ): List<DeviceContact> {
     val digits = DeviceContact.searchDigits(number, dialpadOnly = true)
     if (digits.length < 2 || limit <= 0) return emptyList()
+    val query = DeviceContact.nationalDigits(digits)
     val matches = mutableListOf<DeviceContact>()
     for (contact in contacts) {
-        if (contact.digitsOnly.contains(digits) || contact.t9Name.contains(digits)) {
+        val contactDigits = DeviceContact.nationalDigits(contact.digitsOnly)
+        if (contactDigits.contains(query) || query.contains(contactDigits)
+            || contact.t9Name.contains(digits)) {
             matches.add(contact)
             if (matches.size >= limit) break
         }
