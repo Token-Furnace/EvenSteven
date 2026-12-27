@@ -255,6 +255,11 @@ class UnifiedCallLogRepository(
                 // #1489: SIP addresses the number map misses, asked of the
                 // platform's PhoneLookup like the notices do.
                 val sipNames = HashMap<String, String>()
+                // #1475 trace: ContactNames.nameFor is a provider lookup; SIP rows
+                // repeat users across rows, so resolve each distinct user once per
+                // refresh and reuse the result (failure/permission semantics and
+                // SIP name precedence unchanged).
+                val sipNameMemo = HashMap<String, String?>()
                 val distinct = linkedSetOf<Pair<CallLineId?, String>>()
                 (labeledSip.orEmpty() + labeledMerged).forEach { record ->
                     val contacted = applyContactName(record, contactLookup.orEmpty(), homeCountry(appContext))
@@ -263,8 +268,12 @@ class UnifiedCallLogRepository(
                             val user = record.remoteNumber.removePrefix("sips:").removePrefix("sip:")
                                 .substringBefore('@')
                             if (user.any(Char::isDigit) && user.all { it.isDigit() || it in "+ ().-" }) {
-                                ContactNames.nameFor(appContext, user)
-                                    ?.let { sipNames[record.remoteNumber] = it }
+                                val name = if (sipNameMemo.containsKey(user)) {
+                                    sipNameMemo[user]
+                                } else {
+                                    ContactNames.nameFor(appContext, user).also { sipNameMemo[user] = it }
+                                }
+                                name?.let { sipNames[record.remoteNumber] = it }
                             }
                         }
                         distinct += contacted.lineId to contacted.remoteNumber
