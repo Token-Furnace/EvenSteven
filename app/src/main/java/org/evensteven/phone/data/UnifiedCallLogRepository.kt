@@ -1,6 +1,7 @@
 package org.evensteven.phone.data
 
 import org.evensteven.phone.telecom.DefaultDialerHelper
+import org.evensteven.phone.telecom.BuiltInNumberNames
 import android.Manifest
 import android.content.ContentValues
 import android.content.Context
@@ -26,6 +27,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import net.zetetic.database.sqlcipher.SQLiteDatabase
+import org.evensteven.phone.sip.CallQualitySummary
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallFailureFields
@@ -240,6 +242,26 @@ class UnifiedCallLogRepository(
                 // empty), same rule as the SIP rows above.
                 val transcriptIds = readTranscriptCallIds()
                 publishNearWriteUps()
+                // HistoryPublication resolves names on Main; do all platform
+                // built-in lookups here while this refresh is still on IO.
+                val builtInNames = BuiltInNumberNames(appContext)
+                // Keys go through builtInNumberNameKey: applyBuiltInName
+                // canonicalizes the row's remoteNumber, so raw data-class keys
+                // would miss formatted numbers (defect #1381 review).
+                val builtInByKey = buildMap {
+                    (labeledSip.orEmpty() + labeledMerged).forEach { record ->
+                        val contacted = applyContactName(record, contactLookup)
+                        if (contacted.nameSource != CallerNameSource.CONTACT) {
+                            val wording = builtInNames.nameFor(contacted.remoteNumber, contacted.lineId)
+                            if (wording != null) {
+                                put(builtInNumberNameKey(contacted.lineId, contacted.remoteNumber), wording)
+                            }
+                            builtInNames.nameFor(contacted.remoteNumber, null)?.let { fallback ->
+                                put(builtInNumberNameKey(null, contacted.remoteNumber), fallback)
+                            }
+                        }
+                    }
+                }
                 withContext(Dispatchers.Main.immediate) {
                     if (gen != refreshGeneration.get()) return@withContext
                     if (transcriptIds != null) _transcriptCallIds.value = transcriptIds
@@ -251,7 +273,22 @@ class UnifiedCallLogRepository(
                         contactsAccess = ContextCompat.checkSelfPermission(
                             appContext, Manifest.permission.READ_CONTACTS
                         ) == PackageManager.PERMISSION_GRANTED,
-                        resolveName = { applyContactName(it, contactLookup) }
+                        resolveName = { rec ->
+                            val contacted = applyContactName(rec, contactLookup)
+                            if (contacted.nameSource == CallerNameSource.CONTACT) contacted
+                            else {
+                                val wording = builtInByKey[builtInNumberNameKey(contacted.lineId, contacted.remoteNumber)]
+                                    ?: builtInByKey[builtInNumberNameKey(null, contacted.remoteNumber)]
+                                    ?: return@visible contacted
+                                applyBuiltInName(
+                                    contacted,
+                                    mapOf(
+                                        builtInNumberNameKey(contacted.lineId, contacted.remoteNumber) to wording,
+                                        builtInNumberNameKey(null, contacted.remoteNumber) to wording,
+                                    )
+                                )
+                            }
+                        }
                     )
                     // #1296: publish the truncation hint with the rows. A failed
                     // local SIP read keeps the previous flag, exactly like the
@@ -297,6 +334,7 @@ class UnifiedCallLogRepository(
         // Additive defaulted param LAST so all existing callers are unchanged
         // compile-wise; null stores NULL (legacy decode exactly as before).
         causeJson: String? = null,
+        quality: CallQualitySummary? = null,
     ) {
         ioScope.launch {
             var rowId = -1L
@@ -318,6 +356,15 @@ class UnifiedCallLogRepository(
                 try {
                     rowId = db.insert("sip_call_logs", null, values)
                     check(rowId != -1L) { "sip_call_logs insert failed" }
+                    // Neither may the quality figures cost the call its row.
+                    quality?.let {
+                        runCatching {
+                            db.execSQL(
+                                "INSERT INTO call_quality (call_id, summary) VALUES (?, ?)",
+                                arrayOf<Any?>(rowId, it.encode()),
+                            )
+                        }
+                    }
                     // A reason that cannot be stored must not cost the call its row.
                     blockReason?.let {
                         runCatching { insertScreenedCall(db, CallTransportType.SIP, timestampMs, it) }
@@ -371,6 +418,16 @@ class UnifiedCallLogRepository(
     fun transcriptForCall(callId: Long): ClosedTranscript? {
         if (!store.isReady) return null
         return runCatching { transcripts.read(callId) }.getOrNull()
+    }
+
+    /** Quality of one saved call, null when none was measured. Reads the database: not on the main thread. */
+    fun qualityForCall(callId: Long): CallQualitySummary? {
+        if (!store.isReady) return null
+        return runCatching {
+            readableDatabase.rawQuery(
+                "SELECT summary FROM call_quality WHERE call_id = ?", arrayOf(callId.toString()),
+            ).use { if (it.moveToFirst()) CallQualitySummary.decode(it.getString(0)) else null }
+        }.getOrNull()
     }
 
     private fun publishNearWriteUps() {
@@ -456,6 +513,7 @@ class UnifiedCallLogRepository(
                     db.delete("sip_call_transcript_segments", null, null)
                     db.delete("sip_call_transcript_meta", null, null)
                     db.delete("near_write_up", null, null)
+                    db.delete("call_quality", null, null)
                     // Telemetry 2 (#851): a cleared history must not keep in-flight traces.
                     db.delete("sip_call_trace", null, null)
                     db.delete("sip_call_logs", null, null)
@@ -676,6 +734,7 @@ class UnifiedCallLogRepository(
                             db.delete("sip_call_transcript_segments", "call_id IN ($placeholders)", args)
                             db.delete("sip_call_transcript_meta", "call_id IN ($placeholders)", args)
                             db.delete("near_write_up", "call_id IN ($placeholders)", args)
+                            db.delete("call_quality", "call_id IN ($placeholders)", args)
                             db.delete("sip_call_logs", "id IN ($placeholders)", args)
                             // #609: the row is gone for good (AUTOINCREMENT ids are
                             // never reused), so its merged-order key is dead weight;

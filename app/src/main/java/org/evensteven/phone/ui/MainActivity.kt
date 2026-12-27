@@ -106,6 +106,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -144,6 +145,7 @@ import org.evensteven.phone.appseam.AppSeamCallCoordinator
 import org.evensteven.phone.appseam.AppSeamCanUseFullScreenIntent
 import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.appseam.AppSeamForegroundServiceStarter
+import org.evensteven.phone.sip.CallQualitySummary
 import org.evensteven.phone.appseam.AppSeamProviderMessages
 import org.evensteven.phone.appseam.AppSeamPushUi
 import org.evensteven.phone.appseam.AppSeamRingSettings
@@ -188,6 +190,7 @@ import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.telecom.decideScreeningRoleAction
 import org.evensteven.phone.ui.components.CallFailureDialog
+import org.evensteven.phone.ui.components.HeldTextDialog
 import org.evensteven.phone.calls.FailureBlame
 import org.evensteven.phone.calls.FailureVerdict
 import org.evensteven.phone.calls.RetryAdvice
@@ -195,6 +198,10 @@ import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.isFailureClass
 import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.ui.contacts.ContactCardSheet
+import org.evensteven.phone.ui.contacts.GroupedContact
+import org.evensteven.phone.ui.contacts.groupContactsForStyle
+import org.evensteven.phone.ui.contacts.loadSimContacts
+import org.evensteven.phone.ui.contacts.mergeSimContacts
 import org.evensteven.phone.ui.dialpad.DialpadSheet
 import org.evensteven.phone.ui.incall.InCallActivity
 import org.evensteven.phone.ui.messages.MessageThreadSheet
@@ -226,6 +233,9 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
 
     private val intentEvents = MutableStateFlow<IncomingIntentEvent?>(null)
+    private val showHeldTextDialog = MutableStateFlow(false)
+    private val heldTextRow = MutableStateFlow<HeldTextRow?>(null)
+    private val showReportProblemHeld = MutableStateFlow(false)
     private val shareRequest = MutableStateFlow<ShareRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -246,6 +256,16 @@ class MainActivity : ComponentActivity() {
                     EvenStevenMainScreen(
                         incomingEvent = pendingEvent,
                         sharePending = shareRequest.collectAsState().value,
+                        heldRow = heldTextRow.collectAsState().value,
+                        heldDismiss = {
+                            val id = heldTextRow.value?.id ?: -1L
+                            heldTextRow.value = null
+                            showHeldTextDialog.value = false
+                            if (id >= 0) org.evensteven.phone.sms.eligibility.removeHeldTextRow(this@MainActivity, id)
+                        },
+                        onReportHeld = { showReportProblemHeld.value = true },
+                        showReportHeld = showReportProblemHeld.collectAsState().value,
+                        onCloseReportHeld = { showReportProblemHeld.value = false },
                         onConsumeIncomingEvent = { intentEvents.value = null },
                         onShareConsumed = {
                             shareRequest.value?.deliveryId?.let { shareRememberConsumed(it) }
@@ -357,12 +377,26 @@ class MainActivity : ComponentActivity() {
             decodeTel = { Uri.decode(it) }
         )
         MainIntentRouter.toEvent(route)?.let { intentEvents.value = it }
+        // Held-text dialog request from the storage-failure heads-up (PR #1098).
+        // The dialog data rides the intent extras from the flavor notification;
+        // the shared build never reads the proof database here.
+        if (intent?.getBooleanExtra(EXTRA_OPEN_HELD_TEXT, false) == true) {
+            showHeldTextDialog.value = true
+            heldTextRow.value = HeldTextRow(
+                sender = intent.getStringExtra(HeldTextRow.EXTRA_SENDER).orEmpty(),
+                body = intent.getStringExtra(HeldTextRow.EXTRA_BODY).orEmpty(),
+                reason = intent.getStringExtra(HeldTextRow.EXTRA_REASON).orEmpty(),
+                trace = intent.getStringExtra(HeldTextRow.EXTRA_TRACE).orEmpty(),
+                id = intent.getLongExtra(HeldTextRow.EXTRA_ROW_ID, -1L),
+            )
+        }
     }
 
     companion object {
         const val EXTRA_INITIAL_NUMBER = "extra_initial_number"
         const val EXTRA_OPEN_LINE_PICKER = "extra_open_line_picker"
         const val EXTRA_OPEN_MESSAGE_THREAD = "extra_open_message_thread"
+        const val EXTRA_OPEN_HELD_TEXT = "extra_open_held_text"
         /** #1152 share entry: the shared stream uri (string) and its caption words, set by ComposeEligibilityActivity. */
         const val EXTRA_SHARE_STREAM = "evensteven_share_stream"
         const val EXTRA_SHARE_CAPTION = "evensteven_share_caption"
@@ -400,6 +434,11 @@ private const val TAG_MAIN_DISMISS_DEFAULT_BANNER = "main_dismiss_default_banner
 private fun EvenStevenMainScreen(
     incomingEvent: IncomingIntentEvent?,
     sharePending: ShareRequest? = null,
+    heldRow: HeldTextRow? = null,
+    heldDismiss: () -> Unit = {},
+    onReportHeld: () -> Unit = {},
+    showReportHeld: Boolean = false,
+    onCloseReportHeld: () -> Unit = {},
     onConsumeIncomingEvent: () -> Unit,
     onShareConsumed: () -> Unit = {}
 ) {
@@ -415,6 +454,7 @@ private fun EvenStevenMainScreen(
     val sipStatuses by app.callCoordinator.accountStatuses.collectAsState()
     val availableLines by app.callCoordinator.availableLines.collectAsState()
     val callState by app.callCoordinator.callState.collectAsState()
+    val selectPhoneAccountRequest by app.callCoordinator.selectPhoneAccountRequest.collectAsState()
     val callLogs by app.callLogRepository.callLogs.collectAsState()
     val callLogsTruncated by app.callLogRepository.callLogsTruncated.collectAsState()
     val favorites by app.callLogRepository.favorites.collectAsState()
@@ -521,7 +561,7 @@ private fun EvenStevenMainScreen(
             restore = { (it as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet() }
         )
     ) { mutableStateOf<Set<String>>(emptySet()) }
-    var selectedContactForCard by remember { mutableStateOf<DeviceContact?>(null) }
+    var selectedContactForCard by remember { mutableStateOf<GroupedContact?>(null) }
     // #834: the exact Recents row that opened the contact card (kept even when
     // a contact matched) and the row whose transcript sheet is open.
     var detailsRecord by remember { mutableStateOf<UnifiedCallRecord?>(null) }
@@ -636,6 +676,7 @@ private fun EvenStevenMainScreen(
     }
     val contactDirectoryState = remember { org.evensteven.phone.ui.contacts.ContactDirectoryState<DeviceContact>() }
     var deviceContacts by remember { mutableStateOf<List<DeviceContact>>(emptyList()) }
+    var contactEmails by remember { mutableStateOf<Map<Long, List<String>>>(emptyMap()) }
 
     // Navigation transitions go through the pure MainNavigationState reducer; Compose vars
     // remain the storage (showDialpad/dialpadNumber stay rememberSaveable for recreation).
@@ -688,22 +729,38 @@ private fun EvenStevenMainScreen(
         if (!hasContactsPermission) {
             contactDirectoryState.onPermissionRevoked()
             deviceContacts = emptyList()
+            contactEmails = emptyMap()
             selectedContactForCard = null
         }
     }
 
-    fun selectContact(contact: DeviceContact?) {
+    fun selectContact(contact: GroupedContact?) {
         if (contact != null) refreshContactsPermission()
         // #834: any card opened through this path starts without a pinned
         // "this call" record; the Recents details path sets it right after.
         detailsRecord = null
-        contactDirectoryState.onContactSelected(contact)
-        selectedContactForCard = contactDirectoryState.selectedContact
+        // Keep the provider-derived directory selection in sync (entry level)
+        // so the post-reload re-pin below can resolve the grouped row again.
+        // The row's number may be a grouping copy, so resolve the live entry by id.
+        val chosen = contact?.defaultNumber ?: contact?.numbers?.firstOrNull()
+        val entry = chosen?.let { c -> deviceContacts.firstOrNull { it.id == c.id } ?: c }
+        contactDirectoryState.onContactSelected(entry)
+        selectedContactForCard = contact
     }
 
     val permissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
+    ) { result ->
+        // #1402: say it at setup, not only in Settings: a denied notification
+        // permission means incoming SIP calls may show nowhere.
+        if (result[Manifest.permission.POST_NOTIFICATIONS] == false) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.notifications_denied_title) + ": " +
+                    context.getString(R.string.notifications_denied_subtitle),
+                Toast.LENGTH_LONG
+            ).show()
+        }
         refreshContactsPermission()
         hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
         app.simRepository.refreshSims()
@@ -985,12 +1042,23 @@ private fun EvenStevenMainScreen(
         if (MainPermissionDecisions.shouldLoadDeviceContacts(hasContactsPermission)) {
             val generation = contactDirectoryState.onPermissionGranted()
             val loaded = withContext(Dispatchers.IO) { loadDeviceContacts(context) }
+            val entries = withContext(Dispatchers.IO) {
+                mergeSimContacts(loaded.entries, loadSimContacts(context))
+            }
             refreshContactsPermission()
             if (hasContactsPermission && contactDirectoryState.loadGeneration == generation) {
-                contactDirectoryState.onContactsLoaded(generation, loaded)
+                contactDirectoryState.onContactsLoaded(generation, entries)
                 deviceContacts = contactDirectoryState.contacts
+                contactEmails = loaded.emailsByContactId
                 if (selectedContactForCard?.contactId != null) {
-                    selectedContactForCard = contactDirectoryState.selectedContact
+                    val entry = contactDirectoryState.selectedContact
+                    selectedContactForCard = entry?.takeIf { it.contactId != null }?.let { e ->
+                        groupContactsForStyle(
+                            deviceContacts,
+                            settings.contactListStyle,
+                            contactEmails
+                        ).firstOrNull { it.contactId == e.contactId }
+                    }
                 }
             }
         }
@@ -1101,12 +1169,18 @@ private fun EvenStevenMainScreen(
         filteredLogs.any { it.transportType == CallTransportType.SIP }
     }
 
-    val filteredContacts = remember(deviceContacts, query) {
-        if (query.raw.isBlank()) deviceContacts
-        else deviceContacts.filter { contact ->
-            TelephoneSearch.matchesContact(contact, query) ||
-                TelephoneSearch.matchesContactT9(contact, query) ||
-                TelephoneSearch.literalContains(contact.name, query.raw)
+    // #1382 grouped rows: raw per-number entries stay the source for every other
+    // surface; only the Contacts tab renders grouped rows for the chosen style.
+    val contactRows = remember(deviceContacts, contactEmails, settings.contactListStyle) {
+        groupContactsForStyle(deviceContacts, settings.contactListStyle, contactEmails)
+    }
+    val filteredContactRows = remember(contactRows, query) {
+        if (query.raw.isBlank()) contactRows
+        else contactRows.filter { row ->
+            row.matchesSearch(query.normalizedDigits, query.raw) ||
+                row.numbers.any { TelephoneSearch.matchesContactT9(it, query) } ||
+                row.numbers.any { TelephoneSearch.literalContains(it.number, query.raw) } ||
+                TelephoneSearch.literalContains(row.name, query.raw)
         }
     }
 
@@ -1343,6 +1417,7 @@ private fun EvenStevenMainScreen(
                                 text = stringResource(
                                     R.string.active_call_banner,
                                     call.remoteName.ifBlank { call.remoteNumber }
+                                        .ifBlank { stringResource(R.string.history_unknown) }
                                 ),
                                 color = Color.White,
                                 style = MaterialTheme.typography.titleSmall,
@@ -1611,7 +1686,7 @@ private fun EvenStevenMainScreen(
                 )
 
                 MainTab.CONTACTS -> ContactsTab(
-                    contacts = filteredContacts,
+                    rows = filteredContactRows,
                     listState = contactsListState,
                     hasPermission = MainPermissionDecisions.canShowContactsContent(
                         hasContacts = hasContactsPermission,
@@ -1783,6 +1858,7 @@ private fun EvenStevenMainScreen(
                 app.embeddedTailscaleManager.disableAndLogout()
             },
             settings = settings,
+            settingsRepository = app.settingsRepository,
             isDefaultDialer = isDefaultDialer,
             onRequestDefaultDialer = requestDefaultDialer,
             screeningRoleAction = screeningRoleAction,
@@ -1856,7 +1932,7 @@ private fun EvenStevenMainScreen(
                 requestOrOpenAppInfo(arrayOf(Manifest.permission.READ_PHONE_STATE))
             },
             onRenameSim = { id, newName ->
-                app.simRepository.setCustomName(id, newName)
+                app.simRepository.setCustomName(id, newName, app.simRepository.slotIndexForId(id))
                 app.callLogRepository.refreshAll()
             },
             onSaveSipAccount = { acc ->
@@ -1959,23 +2035,23 @@ private fun EvenStevenMainScreen(
             contact = contact,
             lines = availableLines,
             recentHistory = callLogs,
-            onCallDefault = {
+            onCallDefault = { number ->
                 selectContact(null)
-                handleListTap(TapSource.Contact(contact.number, contact.name))
+                handleListTap(TapSource.Contact(number.number, number.name))
             },
-            onCallViaLine = { chosenLine ->
+            onCallViaLine = { chosenLine, number ->
                 selectContact(null)
-                placeWithMicFirstNeed(contact.number) {
-                    app.callCoordinator.placeCall(contact.number, chosenLine, contact.name)
+                placeWithMicFirstNeed(number.number) {
+                    app.callCoordinator.placeCall(number.number, chosenLine, number.name)
                 }
             },
-            onOpenInDialpad = {
+            onOpenInDialpad = { number ->
                 selectContact(null)
-                applyNav(snapshotNav().openDialpad(contact.number))
+                applyNav(snapshotNav().openDialpad(number.number))
             },
-            onAddToFavorites = {
+            onAddToFavorites = { number ->
                 app.callLogRepository.addFavorite(
-                    FavoriteContact(name = contact.name, number = contact.number)
+                    FavoriteContact(name = number.name, number = number.number)
                 )
             },
             onDismiss = { selectContact(null) },
@@ -2003,11 +2079,22 @@ private fun EvenStevenMainScreen(
     }
 
     // Recents call card (#846): one press on a row opens everything behind it.
-    selectedCallForCard?.let { rec ->
+    // #1399: selectedCallForCard holds the record the card was opened with. Resolve
+    // it from the live history instead: a label add/edit/remove republishes the
+    // history, and the open card must show the new label at once, not the snapshot
+    // (the row is right, the open card was not) until the card is reopened.
+    val openCall = selectedCallForCard?.let { snapshot ->
+        callLogs.firstOrNull { it.uniqueKey == snapshot.uniqueKey } ?: snapshot
+    }
+    openCall?.let { rec ->
         // SIP calls are stored with their full address, such as sip:5550100@pbx.example.
         val phoneNumber = SipCaller.phoneNumber(rec.remoteNumber)
+        val quality by produceState<CallQualitySummary?>(null, rec.localDbId) {
+            value = rec.localDbId?.let { withContext(Dispatchers.IO) { app.callLogRepository.qualityForCall(it) } }
+        }
         RecentsCallCardSheet(
             record = rec,
+            quality = quality,
             contacts = deviceContacts,
             onCallBack = {
                 selectedCallForCard = null
@@ -2057,17 +2144,50 @@ private fun EvenStevenMainScreen(
                     transcriptRecord = rec
                 }
             } else null,
-            // #1293: personal label write (blank removes); repo republishes.
+            // #1293: personal label write (blank removes); setLabel republishes,
+            // and #1399 re-resolves the open record from the live history, so the
+            // open card shows the new label at once.
             onSetLabel = { label -> app.callLogRepository.setLabel(rec.remoteNumber, label) },
             onDismiss = { selectedCallForCard = null }
         )
     }
 
+    // #895: Telecom SELECT_PHONE_ACCOUNT (two SIMs, no default) — reuse the
+    // existing LinePickerDialog. Selecting answers the waiting call via the
+    // coordinator; dismiss fails closed (disconnects), never dials another line.
+    selectPhoneAccountRequest?.let { req ->
+        val reqLines = availableLines.copy(
+            sims = availableLines.sims.filter { sim ->
+                val handleId = app.simRepository.inventory.value.bindings
+                    .firstOrNull { it.descriptor.id == sim.id }?.handle?.id
+                handleId != null && handleId in req.candidateHandleIds
+            },
+            sips = emptyList()
+        )
+        LinePickerDialog(
+            targetDisplay = stringResource(R.string.choose_line_title),
+            lines = reqLines,
+            filterKind = LineTransportKind.SIM,
+            onSelectLine = { chosenLine ->
+                val handleId = app.simRepository.inventory.value.bindings
+                    .firstOrNull { it.descriptor.id == chosenLine }?.handle?.id
+                if (handleId != null) {
+                    app.callCoordinator.resolveSelectPhoneAccountRequest(handleId)
+                } else {
+                    app.callCoordinator.dismissSelectPhoneAccountRequest()
+                }
+            },
+            onDismiss = { app.callCoordinator.dismissSelectPhoneAccountRequest() }
+        )
+    }
+
     if (shellPlan.showLinePicker) pendingLinePick?.let { pick ->
         LinePickerDialog(
-            targetDisplay = pick.displayName.ifBlank { pick.number },
+            targetDisplay = pick.displayName.ifBlank { pick.number }
+                .ifBlank { stringResource(R.string.history_unknown) },
             lines = availableLines,
             filterKind = pick.filterKind ?: if (SipTarget.looksLikeSipTarget(pick.number)) LineTransportKind.SIP else null,
+            withVideo = pick.withVideo,
             onSelectLine = { chosenLine ->
                 pendingLinePick = null
                 placeCallAndCloseDialpad(
@@ -2361,6 +2481,23 @@ private fun EvenStevenMainScreen(
         )
     }
 
+    heldRow?.let { held ->
+        HeldTextDialog(
+            sender = held.sender,
+            body = held.body,
+            reason = held.reason,
+            trace = held.trace,
+            onReport = onReportHeld,
+            onDismiss = heldDismiss,
+        )
+    }
+    if (showReportHeld) {
+        ReportProblemDialog(
+            startWithReview = false,
+            onDismiss = { onCloseReportHeld() },
+        )
+    }
+
     if (shellPlan.showCallFailure) callFailure?.let { chain ->
         // #833 slice b: svc-e lands the verbatim capture chain in lastCallFailure;
         // interim verdict composition to the agreed Steve+Shri layout until the
@@ -2381,7 +2518,12 @@ private fun EvenStevenMainScreen(
             onCallAgain = app.callCoordinator.callAgainTarget(chain)?.let { target ->
                 {
                     app.callCoordinator.consumeLastCallFailure()
-                    placeCallAndCloseDialpad(target.number, target.lineId, target.displayName, target.withVideo)
+                    placeCallAndCloseDialpad(
+                        target.number,
+                        target.lineId,
+                        target.displayName,
+                        target.withVideo
+                    )
                 }
             }
         )

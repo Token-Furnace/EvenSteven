@@ -67,6 +67,24 @@ class EngineBinding(
         }
     }
 
+    // #1371: forward the refused-before-notify report; without this override the
+    // interface default no-op would swallow it and the coordinator hook would
+    // never run in production (EngineBinding is what ensureEngine passes).
+    override fun onIncomingCallRefusedBeforeNotify(
+        callId: String,
+        accountId: String,
+        number: String,
+        name: String,
+        hasDisplayName: Boolean,
+        accountSnapshot: IncomingAccountSnapshot?,
+    ) {
+        if (isCurrent()) {
+            delegate.onIncomingCallRefusedBeforeNotify(
+                callId, accountId, number, name, hasDisplayName, accountSnapshot
+            )
+        }
+    }
+
     override fun onCallRinging(callKey: String, earlyMedia: Boolean) {
         if (isCurrent()) delegate.onCallRinging(callKey, earlyMedia)
     }

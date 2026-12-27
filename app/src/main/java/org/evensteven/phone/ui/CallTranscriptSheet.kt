@@ -103,7 +103,8 @@ fun CallTranscriptSheet(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = record.remoteName.ifBlank { record.remoteNumber },
+                text = record.remoteName.ifBlank { record.remoteNumber }
+                    .ifBlank { stringResource(R.string.history_unknown) },
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(

@@ -94,9 +94,18 @@ class CarrierActiveSuppressionShapesWiringTest {
     @Test
     fun smsArrivalRoutesThroughPostCarrierAlertWithoutFailureNotice() {
         // The SMS arrival alert (failureNotice defaults to false) so suppression
-        // applies to plain SIM texts exactly as to picture messages.
+        // applies to plain SIM texts exactly as to picture messages. A WARN-listed
+        // text posts through the warn-aware helper, still without failureNotice
+        // (#1391); every other arrival keeps today's five-arg call (asserted by
+        // the null branch below).
         assertTrue(
-            "SMS arrival must call postCarrierAlert without failureNotice",
+            "WARN SMS arrival must call postCarrierAlert without failureNotice",
+            runtime.contains(
+                "postCarrierAlert(context, message.key.subscriptionId, message.key.sender, message.displayName, message.body, spamListName = listName)"
+            )
+        )
+        assertTrue(
+            "plain SMS arrival must call postCarrierAlert without failureNotice",
             runtime.contains(
                 "postCarrierAlert(context, it.key.subscriptionId, it.key.sender, it.displayName, it.body)"
             )

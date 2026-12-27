@@ -125,7 +125,8 @@ object UnifiedCallComposer {
                 domain = account.domain,
                 enabled = account.enabled,
                 registrationState = st?.state ?: RegistrationState.UNREGISTERED,
-                registrationDetail = st?.detail.orEmpty()
+                registrationDetail = st?.detail.orEmpty(),
+                videoEnabled = account.videoEnabled
             )
         }
     )
