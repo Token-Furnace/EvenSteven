@@ -292,6 +292,16 @@
                 <action android:name="android.telephony.VisualVoicemailService" />
             </intent-filter>
         </service>
+        <receiver
+            android:name=".voicemail.CarrierDataTextReceiver"
+            android:enabled="false"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.intent.action.DATA_SMS_RECEIVED" />
+                <data android:scheme="sms" android:host="*" android:port="5499" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".voicemail.VoicemailActivity"
             android:exported="false"

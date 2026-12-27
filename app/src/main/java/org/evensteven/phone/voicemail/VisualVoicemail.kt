@@ -113,10 +113,13 @@ class VisualVoicemail private constructor(private val app: Context) {
         phone(subId).setVisualVoicemailSmsFilterSettings(
             VisualVoicemailSmsFilterSettings.Builder()
                 .setClientPrefix(OmtpConstants.DEFAULT_CLIENT_PREFIX)
-                .setDestinationPort(carrier.replyPort)
+                // Any port: a carrier may also answer with ordinary texts. Only its own number
+                // counts, so that nobody else can point the app at another server.
+                .setDestinationPort(VisualVoicemailSmsFilterSettings.DESTINATION_PORT_ANY)
+                .setOriginatingNumbers(listOf(carrier.activationNumber))
                 .build(),
         )
-        Log.i(TAG, "filter set for sub $subId port ${carrier.replyPort}")
+        Log.i(TAG, "filter set for sub $subId")
     }
 
     private fun send(subId: Int, carrier: VoicemailCarrier, text: String) {
@@ -145,6 +148,22 @@ class VisualVoicemail private constructor(private val app: Context) {
                     OmtpConstants.SYNC_SMS_PREFIX -> if (store.readLogin() != null) sync()
                     else -> Log.i(TAG, "carrier text ignored")
                 }
+            } finally {
+                done()
+            }
+        }
+    }
+
+    fun isCarrierNumber(sender: String): Boolean =
+        voicemailCarrierFor(phone(store.state.value.subscriptionId).simCarrierId)?.activationNumber == sender
+
+    /** Something may have changed in the mailbox. Looks at most once in half a minute. */
+    fun onMailboxNotice(done: () -> Unit) {
+        val state = store.state.value
+        if (state.phase != VoicemailPhase.READY) return done()
+        worker.execute {
+            try {
+                if (System.currentTimeMillis() - store.state.value.lastSyncAtMs > NOTICE_PAUSE_MS) sync()
             } finally {
                 done()
             }
@@ -315,15 +334,16 @@ class VisualVoicemail private constructor(private val app: Context) {
     }
 
     private fun setServiceEnabled(enabled: Boolean) {
-        app.packageManager.setComponentEnabledSetting(
-            ComponentName(app, CarrierVoicemailService::class.java),
-            if (enabled) {
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            } else {
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-            },
-            PackageManager.DONT_KILL_APP,
-        )
+        val state = if (enabled) {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        } else {
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        }
+        for (part in listOf(CarrierVoicemailService::class.java, CarrierDataTextReceiver::class.java)) {
+            app.packageManager.setComponentEnabledSetting(
+                ComponentName(app, part), state, PackageManager.DONT_KILL_APP,
+            )
+        }
     }
 
     private fun phone(subId: Int): TelephonyManager =
@@ -347,6 +367,7 @@ class VisualVoicemail private constructor(private val app: Context) {
         private const val ACTION_SENT = "org.evensteven.phone.voicemail.TEXT_SENT"
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 20_000
+        private const val NOTICE_PAUSE_MS = 30_000L
 
         @Volatile
         private var instance: VisualVoicemail? = null
