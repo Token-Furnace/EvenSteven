@@ -186,6 +186,7 @@ import org.evensteven.phone.ui.CallPlacementResult
 import org.evensteven.phone.service.CustomRingbackManager
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.telecom.DefaultDialerHelper
+import org.evensteven.phone.telecom.homeCountry
 import org.evensteven.phone.ui.sms.SmsRoleAction
 import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.phone.telecom.ScreeningRoleAction
@@ -227,7 +228,6 @@ import org.evensteven.phone.report.CrashPromptState
 import org.evensteven.phone.ui.settings.isNumberBlocked
 import org.evensteven.phone.ui.settings.withScreenedNumber
 import org.evensteven.phone.ui.theme.EvenStevenTheme
-import org.evensteven.phone.telecom.homeCountry
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -2132,10 +2132,10 @@ private fun EvenStevenMainScreen(
                     )
                 )
             },
-            blocked = phoneNumber?.let { isNumberBlocked(settings.screeningExplicitDeny, it) },
+            blocked = phoneNumber?.let { isNumberBlocked(settings.screeningExplicitDeny, it, homeCountry(context)) },
             onSetBlocked = { block ->
                 val config = app.settingsRepository.current.screeningConfig
-                withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block)
+                withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block, homeCountry(context))
                     ?.let { (deny, allow) ->
                         app.settingsRepository.setScreeningConfig(
                             config.copy(explicitDeny = deny, explicitAllow = allow)

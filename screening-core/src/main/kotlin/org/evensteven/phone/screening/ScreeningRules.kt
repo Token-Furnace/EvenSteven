@@ -419,8 +419,13 @@ object ScreeningRules {
                 val digitsOff = normalizedOff.removePrefix("+")
                 val allowMatchOff = config.explicitAllow.any {
                     val a = normalize(it)
-                    canonicalNumber(a).removePrefix("+") == canonicalDigitsOff ||
-                    a.removePrefix("+") == digitsOff
+                    if (sms.homeCountry != null) {
+                        numbersMatch(normalizedOff, it, sms.homeCountry) ||
+                        a.removePrefix("+") == digitsOff
+                    } else {
+                        canonicalNumber(a).removePrefix("+") == canonicalDigitsOff ||
+                        a.removePrefix("+") == digitsOff
+                    }
                 }
                 if (allowMatchOff) return ScreeningDecision.AllowRing
             }
@@ -469,7 +474,7 @@ object ScreeningRules {
 
         val denyMatch = config.explicitDeny.any {
             val d = normalize(it)
-            if (region != null) numbersMatch(normalized, it, region)
+            if (region != null) numbersMatch(normalized, it, region) || d.removePrefix("+") == digits
             else canonicalNumber(d).removePrefix("+") == canonicalDigits ||
                 d.removePrefix("+") == digits
         }
@@ -484,7 +489,7 @@ object ScreeningRules {
         // user explicitly allowed is never keyword-rejected.
         val allowMatch = config.explicitAllow.any {
             val a = normalize(it)
-            if (region != null) numbersMatch(normalized, it, region)
+            if (region != null) numbersMatch(normalized, it, region) || a.removePrefix("+") == digits
             else canonicalNumber(a).removePrefix("+") == canonicalDigits ||
             a.removePrefix("+") == digits
         }

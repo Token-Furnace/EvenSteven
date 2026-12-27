@@ -300,7 +300,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 "COMPLETE" -> VoipMessageSendResult.Dispatched(
                     externalMessageId = "carrier:$subscriptionId:$messageId",
                     threadKey = CarrierSmsHistoryMapper.carrierThreadKey(
-                        subscriptionId, address,
+                        subscriptionId, address, homeCountry(context),
                     ),
                 )
                 else -> VoipMessageSendResult.Failed(
