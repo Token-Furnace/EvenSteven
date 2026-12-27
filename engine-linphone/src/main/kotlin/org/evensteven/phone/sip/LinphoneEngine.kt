@@ -933,7 +933,16 @@ class LinphoneEngine(
             fromUser.isNotBlank() -> fromUser
             else -> from?.asStringUriOnly().orEmpty()
         }
-        val fromName = from?.displayName.orEmpty().ifBlank { fromUser.ifBlank { fromAddr } }
+        // #1489: fromAddress of a received MESSAGE can come without the display
+        // name the From header carried (RFC 3261 section 20.20), so read the header.
+        val sentName = from?.displayName.orEmpty().ifBlank {
+            runCatching {
+                message.getCustomHeader("From")?.takeIf { '<' in it }?.let {
+                    Factory.instance().createAddress(it.substringBeforeLast('>') + ">")?.displayName
+                }
+            }.getOrNull().orEmpty()
+        }
+        val fromName = sentName.ifBlank { fromUser.ifBlank { fromAddr } }
 
         val local = message.toAddress ?: chatRoom.localAddress
         val localUser = local?.username

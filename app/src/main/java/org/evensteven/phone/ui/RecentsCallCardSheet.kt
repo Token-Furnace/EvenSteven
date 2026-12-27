@@ -220,7 +220,8 @@ fun RecentsCallCardSheet(
                 )
             }
             val numberLine = record.remoteNumber.ifBlank { record.remoteName }
-            if (numberLine.isNotBlank()) {
+            // #1489: an unsaved number is already the title; do not repeat it.
+            if (numberLine.isNotBlank() && numberLine != record.remoteName.ifBlank { record.remoteNumber }) {
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = numberLine,
