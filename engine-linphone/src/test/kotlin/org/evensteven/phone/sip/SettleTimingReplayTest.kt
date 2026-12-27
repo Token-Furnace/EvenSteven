@@ -4,8 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.linphone.core.Call
-import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -19,26 +17,15 @@ class SettleTimingReplayTest {
             .invoke(unsafe, LinphoneEngine::class.java) as LinphoneEngine
     }
 
-    private fun call(stateAt: (Long) -> Call.State?): Call = Proxy.newProxyInstance(
-        Call::class.java.classLoader,
-        arrayOf(Call::class.java),
-    ) { _, method, _ ->
-        when (method.name) {
-            "getState" -> stateAt(now.get())
-            "toString" -> "SettleTimingReplayCall"
-            else -> when (method.returnType) {
-                java.lang.Boolean.TYPE -> false
-                java.lang.Integer.TYPE -> 0
-                java.lang.Long.TYPE -> 0L
-                else -> null
-            }
-        }
-    } as Call
+    private fun call(stateAt: (Long) -> LinphoneEngine.SettleCallState?): LinphoneEngine.SettleCallView = object : LinphoneEngine.SettleCallView {
+        override val state: LinphoneEngine.SettleCallState?
+            get() = stateAt(now.get())
+    }
 
     private val now = AtomicLong()
     private val readCount = AtomicInteger()
 
-    private fun runSettle(call: Call, onSleep: (Long) -> Unit = { tick -> now.addAndGet(tick) }): Boolean = engine.settleStreamsRunning(
+    private fun runSettle(call: LinphoneEngine.SettleCallView, onSleep: (Long) -> Unit = { tick -> now.addAndGet(tick) }): Boolean = engine.settleStreamsRunning(
         call,
         elapsedRealtime = { now.get() },
         sleep = onSleep, // explicit deterministic monotonic tick; no wall sleep
@@ -49,12 +36,12 @@ class SettleTimingReplayTest {
         readCount.set(0)
         val observed = runSettle(call { t ->
             readCount.incrementAndGet()
-            if (t >= thresholdMs) Call.State.StreamsRunning else Call.State.Updating
+            if (t >= thresholdMs) LinphoneEngine.SettleCallState.StreamsRunning else LinphoneEngine.SettleCallState.Other
         }) { tick -> now.set(minOf(now.get() + tick, thresholdMs)) }
-        println("SettleTimingReplayTest thresholdMs=$thresholdMs result=$observed elapsedMs=${now.get()} state=${if (now.get() < thresholdMs) "Updating" else "StreamsRunning"}")
+        println("SettleTimingReplayTest thresholdMs=$thresholdMs result=$observed elapsedMs=${now.get()} state=${if (now.get() < thresholdMs) "Other" else "StreamsRunning"}")
         assertTrue(
             "post-re-INVITE call should settle at $thresholdMs ms; observed=$observed, " +
-                "elapsed=${now.get()} ms, state=${if (now.get() < thresholdMs) "Updating" else "StreamsRunning"}",
+                "elapsed=${now.get()} ms, state=${if (now.get() < thresholdMs) "Other" else "StreamsRunning"}",
             observed,
         )
         assertEquals("settle must report the exact transition epoch", thresholdMs, now.get())
@@ -67,21 +54,21 @@ class SettleTimingReplayTest {
     @Test fun alreadyStreamsRunningExitsImmediately() {
         now.set(0)
         readCount.set(0)
-        assertTrue(runSettle(call { readCount.incrementAndGet(); Call.State.StreamsRunning }))
+        assertTrue(runSettle(call { readCount.incrementAndGet(); LinphoneEngine.SettleCallState.StreamsRunning }))
         assertEquals(1, readCount.get())
         assertEquals(0L, now.get())
     }
 
     @Test fun terminalCancelAndMissingStateFailClosed() {
         now.set(0)
-        assertFalse(runSettle(call { Call.State.End }))
-        assertFalse(runSettle(call { Call.State.Released }))
+        assertFalse(runSettle(call { LinphoneEngine.SettleCallState.End }))
+        assertFalse(runSettle(call { LinphoneEngine.SettleCallState.Released }))
         assertFalse(runSettle(call { null }))
     }
 
     @Test fun neverSettledFailsClosedAtBound() {
         now.set(0)
-        assertFalse(runSettle(call { Call.State.Updating }))
+        assertFalse(runSettle(call { LinphoneEngine.SettleCallState.Other }))
         assertEquals(5_000L, now.get())
     }
 
@@ -92,7 +79,7 @@ class SettleTimingReplayTest {
         // fail closed false exactly at the boundary behaviour.
         now.set(0)
         val overslept = runSettle(
-            call { t -> if (t >= 5_100L) Call.State.StreamsRunning else Call.State.Updating },
+            call { t -> if (t >= 5_100L) LinphoneEngine.SettleCallState.StreamsRunning else LinphoneEngine.SettleCallState.Other },
         ) { tick ->
             val next = now.get() + tick
             now.set(if (next >= 4_975L && now.get() < 4_975L) 5_100L else next)

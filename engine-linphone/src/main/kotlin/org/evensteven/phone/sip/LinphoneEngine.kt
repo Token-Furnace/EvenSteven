@@ -3006,6 +3006,32 @@ class LinphoneEngine(
         return box as T
     }
 
+    /** SDK-free settle view: host-runnable tests must stay SDK-free (check_engine_linphone). */
+    internal interface SettleCallView {
+        val state: SettleCallState?
+    }
+
+    internal enum class SettleCallState {
+        StreamsRunning, Error, End, Released, Other
+    }
+
+    private fun SettleCallState?.isTerminal(): Boolean =
+        this == SettleCallState.Error || this == SettleCallState.End || this == SettleCallState.Released
+
+    private fun Call.State?.toSettleCallState(): SettleCallState? = when (this) {
+        null -> null
+        Call.State.StreamsRunning -> SettleCallState.StreamsRunning
+        Call.State.Error -> SettleCallState.Error
+        Call.State.End -> SettleCallState.End
+        Call.State.Released -> SettleCallState.Released
+        else -> SettleCallState.Other
+    }
+
+    private fun Call.settleView(): SettleCallView = object : SettleCallView {
+        override val state: SettleCallState?
+            get() = runCatching { this@settleView.state }.getOrNull()?.toSettleCallState()
+    }
+
     /**
      * #1385 fail repair scheduling boundary: the bounded settle waits off the
      * calling thread. The poll loop runs as main-looper runnables (serialized
@@ -3019,18 +3045,19 @@ class LinphoneEngine(
      * On the main thread it falls back to the synchronous replay-pinned loop.
      */
     private fun settleStreamsRunningOffThread(call: Call): Boolean {
-        if (Looper.myLooper() == Looper.getMainLooper()) return settleStreamsRunning(call)
+        if (Looper.myLooper() == Looper.getMainLooper()) return settleStreamsRunning(call.settleView())
         val latch = CountDownLatch(1)
         val settled = AtomicBoolean()
+        val view = call.settleView()
         val deadline = SystemClock.elapsedRealtime() + RECORDING_SETTLE_MAX_MS
         val poll = object : Runnable {
             override fun run() {
-                val state = runCatching { call.state }.getOrNull()
+                val state = view.state
                 val now = SystemClock.elapsedRealtime()
                 when {
                     state == null || state.isTerminal() -> settled.set(false)
                     now >= deadline -> settled.set(false)
-                    state == Call.State.StreamsRunning -> settled.set(true)
+                    state == SettleCallState.StreamsRunning -> settled.set(true)
                     else -> {
                         val remaining = deadline - now
                         mainHandler.postDelayed(
@@ -3048,20 +3075,20 @@ class LinphoneEngine(
     }
 
     internal fun settleStreamsRunning(
-        call: Call,
+        call: SettleCallView,
         elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
         sleep: (Long) -> Unit = Thread::sleep,
     ): Boolean {
         val deadline = elapsedRealtime() + RECORDING_SETTLE_MAX_MS
         while (true) {
-            val state = runCatching { call.state }.getOrNull()
+            val state = call.state
             if (state == null || state.isTerminal()) return false
             // Fail closed at the bound before any late success: a
             // StreamsRunning observed at/after the deadline (oversleep wake
             // jitter included) must NOT return true - honest false exactly
             // at the bound, never past it.
             if (elapsedRealtime() >= deadline) return false
-            if (state == Call.State.StreamsRunning) return true
+            if (state == SettleCallState.StreamsRunning) return true
             // Sleep only until the deadline, never a fixed poll past it.
             val remaining = deadline - elapsedRealtime()
             sleep(RECORDING_SETTLE_POLL_MS.coerceAtMost(remaining.coerceAtLeast(0L)))
