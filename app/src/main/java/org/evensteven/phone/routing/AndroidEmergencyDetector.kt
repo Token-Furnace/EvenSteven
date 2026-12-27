@@ -83,6 +83,32 @@ class AndroidEmergencyDetector internal constructor(
         return clean in WELL_KNOWN_EMERGENCY_NUMBERS
     }
 
+    /** One platform-list read for a history-name batch; live callers use the method above. */
+    internal fun emergencyNumbersSnapshot(): Set<String>? = runCatching {
+        platform.emergencyNumbersOrNull()?.takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
+    /** Batch equivalent of [isEmergencyNumber] using the captured list and one cached answer. */
+    internal fun isEmergencyNumberFromSnapshot(
+        normalizedNumber: String,
+        listNumbers: Set<String>?,
+        platformAnswer: Boolean?
+    ): Boolean {
+        val clean = CallRouter.normalizeUnicodeDigits(normalizedNumber).trim()
+        if (clean.isEmpty()) return false
+        if (platformAnswer == true) return true
+        if (listNumbers != null && clean in listNumbers) return true
+        if (clean in WELL_KNOWN_UNIVERSAL_EMERGENCY_NUMBERS) return true
+        if (platformAnswer == false && listNumbers != null) return false
+        if (clean.any { it !in '0'..'9' }) return false
+        return clean in WELL_KNOWN_EMERGENCY_NUMBERS
+    }
+
+    /** One uncached platform verdict for each distinct history number. */
+    internal fun platformEmergencyAnswer(number: String): Boolean? = runCatching {
+        platform.isEmergencyNumber(CallRouter.normalizeUnicodeDigits(number).trim())
+    }.getOrNull()
+
     private class TelephonyManagerLookup(context: Context) : PlatformEmergencyLookup {
         private val telephonyManager: TelephonyManager? =
             context.applicationContext.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager

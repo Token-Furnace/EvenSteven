@@ -29,6 +29,7 @@ import kotlinx.coroutines.withContext
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import org.evensteven.phone.sip.CallQualitySummary
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallFailureFields
 import org.evensteven.phone.screening.RecentlyDialled
@@ -249,26 +250,19 @@ class UnifiedCallLogRepository(
                 // Keys go through builtInNumberNameKey: applyBuiltInName
                 // canonicalizes the row's remoteNumber, so raw data-class keys
                 // would miss formatted numbers (defect #1381 review).
-                val distinct = linkedSetOf<Pair<String?, String>>()
+                val distinct = linkedSetOf<Pair<CallLineId?, String>>()
                 (labeledSip.orEmpty() + labeledMerged).forEach { record ->
                     val contacted = applyContactName(record, contactLookup)
                     if (contacted.nameSource != CallerNameSource.CONTACT) {
                         distinct += contacted.lineId to contacted.remoteNumber
                     }
                 }
-                val builtInByKey = mutableMapOf<String, String>()
-                for ((lineId, number) in distinct) {
-                    // A newer refresh otherwise waits for this entire platform
-                    // lookup batch while holding refreshMutex.
+                val builtInByKey = mutableMapOf<BuiltInNumberNameKey, String>()
+                val ctx = builtInNames.snapshot()
+                val seq = distinct.asSequence().map { (lineId, number) -> number to lineId }
+                for (entry in ctx.resolveAll(seq)) {
                     if (gen != refreshGeneration.get()) return@withLock
-                    val wording = builtInNames.nameFor(number, lineId)
-                    if (wording != null) {
-                        builtInByKey[builtInNumberNameKey(lineId, number)] = wording
-                    } else if (lineId != null) {
-                        builtInNames.nameFor(number, null)?.let { fallback ->
-                            builtInByKey[builtInNumberNameKey(null, number)] = fallback
-                        }
-                    }
+                    builtInByKey[entry.key] = entry.value
                 }
                 withContext(Dispatchers.Main.immediate) {
                     if (gen != refreshGeneration.get()) return@withContext

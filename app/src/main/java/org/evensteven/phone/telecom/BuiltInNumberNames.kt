@@ -9,10 +9,11 @@ import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import org.evensteven.phone.R
 import org.evensteven.phone.data.canonicalFavoriteNumber
+import org.evensteven.phone.data.BuiltInNumberNameKey
+import org.evensteven.phone.data.builtInNumberNameKey
 import org.evensteven.phone.data.lineId
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.routing.AndroidEmergencyDetector
-import org.evensteven.phone.routing.EmergencyNumberDetector
 
 /**
  * Built-in caller-name source for cellular lines (issue #1381 slice 1),
@@ -36,20 +37,24 @@ import org.evensteven.phone.routing.EmergencyNumberDetector
  */
 internal class BuiltInNumberNames(private val context: Context) {
 
-    internal data class BuiltInNumberNameKey(val number: String, val lineId: CallLineId?)
-
     /** Immutable per-refresh view. Live callers continue to use [nameFor] directly. */
     internal inner class LookupContext internal constructor(
         private val byLine: Map<CallLineId, LineSnapshot>,
+        private val emergencyNumbers: Set<String>?,
     ) {
         fun resolveAll(rows: Sequence<Pair<String?, CallLineId?>>): Map<BuiltInNumberNameKey, String> {
             val keys = rows.mapNotNull { (number, line) ->
-                number?.takeIf { it.isNotBlank() }?.let { BuiltInNumberNameKey(it, line) }
+                number?.takeIf { it.isNotBlank() }?.let { builtInNumberNameKey(line, it) }
             }.distinct().toList()
+            val numbers = keys.map { it.number }.distinct()
+            val platformAnswers = numbers.associateWith(emergencyDetector::platformEmergencyAnswer)
+            val verdicts = numbers.associateWith { number ->
+                emergencyDetector.isEmergencyNumberFromSnapshot(number, emergencyNumbers, platformAnswers[number])
+            }
             val resolved = LinkedHashMap<BuiltInNumberNameKey, String>()
             for (key in keys) {
                 val entry = key.lineId?.let(byLine::get) ?: continue
-                resolveFromLine(key.number, entry)?.let { resolved[key] = it }
+                resolveFromLine(key.number, entry, verdicts[key.number] == true)?.let { resolved[key] = it }
             }
             // Null-line emergency fallback runs at most once per distinct number, only
             // when that row had no line-specific result.
@@ -58,8 +63,10 @@ internal class BuiltInNumberNames(private val context: Context) {
             val unresolvedNumbers = keys.asSequence().map { it.number }.distinct()
                 .filterNot { it in lineHits }.toList()
             for (number in unresolvedNumbers) {
-                nameFor(number, null)?.let { name ->
-                    keys.filter { it.number == number && it !in resolved }.forEach { resolved[it] = name }
+                if (verdicts[number] == true) {
+                    val name = runCatching { resources.getString(R.string.history_emergency) }.getOrNull()
+                    if (name != null) keys.filter { it.number == number && it !in resolved }
+                        .forEach { resolved[it] = name }
                 }
             }
             return resolved
@@ -70,7 +77,7 @@ internal class BuiltInNumberNames(private val context: Context) {
     fun snapshot(): LookupContext {
         synchronized(lock) { refreshIfNeeded() }
         val byLine = lineIdToSubId.mapNotNull { (line, subId) -> snapshot[subId]?.let { line to it } }.toMap()
-        return LookupContext(byLine)
+        return LookupContext(byLine, emergencyDetector.emergencyNumbersSnapshot())
     }
 
     private val appContext = context.applicationContext
@@ -86,7 +93,7 @@ internal class BuiltInNumberNames(private val context: Context) {
         runCatching {
             appContext.getSystemService(SubscriptionManager::class.java) as? SubscriptionManager
         }.getOrNull()
-    private val emergencyDetector: EmergencyNumberDetector = AndroidEmergencyDetector(appContext)
+    private val emergencyDetector: AndroidEmergencyDetector = AndroidEmergencyDetector(appContext)
 
     private val lock = Any()
 
@@ -138,7 +145,11 @@ internal class BuiltInNumberNames(private val context: Context) {
         resolveFromLine(number, entry)
     }.getOrNull()
 
-    private fun resolveFromLine(number: String, entry: LineSnapshot): String? = runCatching {
+    private fun resolveFromLine(
+        number: String,
+        entry: LineSnapshot,
+        emergencyVerdict: Boolean? = null,
+    ): String? = runCatching {
         val key = canonicalFavoriteNumber(number)
 
         // (1) SIM / SDN entry name for this subscription.
@@ -159,7 +170,7 @@ internal class BuiltInNumberNames(private val context: Context) {
         }
 
         // (3) Emergency number (platform predicate, no hard-coded list here).
-        if (emergencyDetector.isEmergencyNumber(number)) {
+        if (emergencyVerdict ?: emergencyDetector.isEmergencyNumber(number)) {
             return@runCatching resources.getString(R.string.history_emergency)
         }
 
