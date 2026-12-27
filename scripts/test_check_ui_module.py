@@ -307,14 +307,20 @@ class UiModuleBoundary(unittest.TestCase):
         p.write_text(text + "\nfun RegistrationState.sneakyLabelRes(): Int = 0\n", encoding="utf-8")
         self.assertNotEqual(uimod.problems(self.root), [])
 
-    def test_same_line_failurecategory_bypass_fails(self):
+    def test_same_line_resurrection_is_caught(self):
+        # A same-line resurrection must not be hidden by any carve-out. The
+        # retired Socks5TlsDialer.FailureCategory no longer exists in main, so
+        # there is no legitimate exemption; probe the active boundary with a
+        # RegistrationState.labelRes resurrection.
         p = self.root / APP_UI / "RecentsTab.kt"
         text = p.read_text(encoding="utf-8")
         p.write_text(
-            text + "\nval x = FailureCategory.labelRes; val y = state.labelRes\n",
+            text + "\nval x = state.labelRes; val y = other.labelRes\n",
             encoding="utf-8",
         )
-        self.assertNotEqual(uimod.problems(self.root), [])
+        problems = uimod.problems(self.root)
+        self.assertTrue(any("labelRes/nameRes/wordRes reintroduction" in p for p in problems), problems)
+        self.assertTrue(any("other.labelRes" in p for p in problems), problems)
 
     # ---- #20 slice 3 part G: seam boundary guard extension ----------------
 

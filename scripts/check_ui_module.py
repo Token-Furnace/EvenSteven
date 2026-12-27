@@ -382,12 +382,9 @@ def problems(root):
             continue
         for n, line in enumerate(text.splitlines(), 1):
             # Strip // trailing comments (string-aware enough for label
-            # lines) so comments mentioning old names stay clean, and
-            # exempt only the FailureCategory.labelRes occurrence itself —
-            # not the whole line (ccpump #892 c3 defect 2).
+            # lines) so comments mentioning old names stay clean.
             code = _strip_line_comment(line)
-            probe = code.replace("FailureCategory.labelRes", "")
-            if re.search(r"(?m)\.(labelRes|nameRes|wordRes)\b", probe):
+            if re.search(r"(?m)\.(labelRes|nameRes|wordRes)\b", code):
                 out.append(f"{rel}:{n}: app-side labelRes/nameRes/wordRes reintroduction: {line.strip()[:120]}")
             # Tolerate any Kotlin modifier/annotation prefix before fun
             # (suspend/override/protected/tailrec/inline/@StringRes ...)
