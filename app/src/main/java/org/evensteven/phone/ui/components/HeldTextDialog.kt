@@ -7,6 +7,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -20,7 +25,8 @@ import org.evensteven.phone.R
  *   3) small line: error name, or "Android gave no reason"
  *   4) buttons "More info", "Copy text", "Discard"
  * Discard replaces Close: removes message and notification, no confirmation popup, no retry.
- * Leaving the app or tapping outside must not discard; notification stays until Discard.
+ * Leaving the app or tapping outside does not dismiss; notification stays until Discard.
+ * "Report a problem" sits under More info.
  */
 @Composable
 fun HeldTextDialog(
@@ -32,13 +38,12 @@ fun HeldTextDialog(
     onCopyText: () -> Unit,
     onDiscard: () -> Unit,
 ) {
+    var showMoreInfo by remember { mutableStateOf(false) }
+
     AlertDialog(
-        onDismissRequest = { /* do nothing - tapping outside does not dismiss */ },
+        onDismissRequest = { /* tapping outside does not dismiss */ },
         title = {
-            Column(
-                Modifier.fillMaxWidth(),
-                horizontalAlignment = androidx.compose.ui.Alignment.Start
-            ) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = androidx.compose.ui.Alignment.Start) {
                 Text(
                     text = stringResource(R.string.held_text_warning_top),
                     style = MaterialTheme.typography.titleMedium,
@@ -53,16 +58,14 @@ fun HeldTextDialog(
             }
         },
         text = {
-            Column(
-                Modifier.fillMaxWidth(),
-                horizontalAlignment = androidx.compose.ui.Alignment.Start
-            ) {
-                // "From:" sender line
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = androidx.compose.ui.Alignment.Start) {
+                // From: sender line
                 Text(
                     text = stringResource(R.string.held_text_from_label) + " " + sender,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = androidx.compose.ui.text.style.FontWeight.Bold,
                 )
+                // Full message text
                 Text(
                     text = body,
                     style = MaterialTheme.typography.bodyLarge,
@@ -73,6 +76,18 @@ fun HeldTextDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // More info section
+                if (showMoreInfo) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = androidx.compose.ui.Alignment.Start) {
+                        Text(text = trace, style = MaterialTheme.typography.bodySmall)
+                        TextButton(
+                            onClick = onReport,
+                            modifier = Modifier.testTag("held_text_report_problem"),
+                        ) {
+                            Text(stringResource(R.string.held_text_report_problem))
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
@@ -85,16 +100,16 @@ fun HeldTextDialog(
         },
         dismissButton = {
             TextButton(
-                onClick = { onReport() },
-                modifier = Modifier.testTag("held_text_report"),
+                onClick = { showMoreInfo = true },
+                modifier = Modifier.testTag("held_text_more_info"),
             ) {
-                Text(stringResource(R.string.held_text_report_problem))
+                Text(stringResource(R.string.held_text_more_info))
             }
         },
         secondaryButton = {
             TextButton(
                 onClick = onCopyText,
-                modifier = Modifier.testTag("held_text_copy"),
+                modifier = Modifier.testTag("held_text_copy_text"),
             ) {
                 Text(stringResource(R.string.held_text_copy_text))
             }
