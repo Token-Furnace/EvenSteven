@@ -2328,7 +2328,7 @@
       },
       "states": [
         "visible when showEmbeddedTsConfig",
-        "isRunning = embeddedTailscaleStatus.state == RUNNING"
+        "showLogout = embeddedTailscaleStatus.state != STOPPED (#1241 Sign out reachable while starting)"
       ],
       "actions": [
         "onDismissRequest -> onDismiss (showEmbeddedTsConfig = false)"

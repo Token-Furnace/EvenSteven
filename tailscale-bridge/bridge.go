@@ -18,8 +18,10 @@ import (
 	"time"
 
 	"tailscale.com/client/local"
+	"tailscale.com/health"
 	"tailscale.com/ipn"
 	"tailscale.com/net/netmon"
+	"tailscale.com/tsconst"
 	"tailscale.com/tsnet"
 )
 
@@ -142,6 +144,8 @@ var (
 	loginURLPendingSince   time.Time
 	sawRunningSincePending bool
 	loginURLRefreshedAt    time.Time
+	loginFailureLast       time.Time
+	lastRunningAt          time.Time
 )
 
 // #1241: set true when tsnet transitions into RUNNING from another state (the
@@ -314,6 +318,8 @@ func Start(stateDir, hostname, authKey, controlURL string, cb StatusCallback) er
 	loginURLPendingSince = time.Time{}
 	sawRunningSincePending = false
 	loginURLRefreshedAt = time.Time{}
+	loginFailureLast = time.Time{}
+	lastRunningAt = time.Time{}
 	callback = cb
 	curState = "STARTING"
 	curIP = ""
@@ -543,7 +549,13 @@ func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64, started
 						setStateIfGen(myGen, "NEEDS_LOGIN", "", "", "Device approval pending")
 						emitLog("Tailscale device approval pending")
 					case ipn.Starting:
-						setStateIfGen(myGen, "STARTING", "", "", "Connecting to Tailnet...")
+						// #1241: a watcher re-establishment re-delivers the initial
+						// Starting state over a surfaced login failure; keep the
+						// NEEDS_LOGIN card (and its recovery doors) instead of
+						// regressing to the stuck spinner.
+						if !surfacedLoginFailure() {
+							setStateIfGen(myGen, "STARTING", "", "", "Connecting to Tailnet...")
+						}
 					case ipn.Running:
 						ip := fetchTailscaleIPv4(ctx, srv)
 						setStateIfGen(myGen, "RUNNING", ip, "", "Connected (userspace, no VPN slot)")
@@ -552,6 +564,22 @@ func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64, started
 					case ipn.Stopped:
 						setStateIfGen(myGen, "STOPPED", "", "", "")
 					}
+				}
+
+				// #1241: a rejected login never moves ipn.State (the controlclient
+				// keeps retrying in the background) and reaches us only as
+				// ipn.Notify.ErrMessage (vizerror control errors) or as the
+				// login-state health warning (plain register HTTP errors), which
+				// left the card stuck on STARTING ("Connecting to Tailnet...")
+				// forever. Surface either as the NEEDS_LOGIN guided sign-in
+				// instead. The provider's error text is never echoed anywhere
+				// user-visible (card detail, log panel); only the generic
+				// recovery state reaches the UI.
+				if n.ErrMessage != nil && *n.ErrMessage != "" {
+					surfaceLoginFailure(myGen, lc, &n, false)
+				}
+				if n.Health != nil && loginHealthWarned(n.Health) {
+					surfaceLoginFailure(myGen, lc, nil, true)
 				}
 			}
 		}()
@@ -576,6 +604,131 @@ func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64, started
 			}
 		}
 	}
+}
+
+// surfacedLoginFailure reports whether this server generation already surfaced
+// a login failure as NEEDS_LOGIN (#1241): a watcher re-establishment re-delivers
+// the initial Starting state right after a reconnect; the card must keep the
+// NEEDS_LOGIN recovery doors instead of regressing to the stuck spinner.
+func surfacedLoginFailure() bool {
+	mu.Lock()
+	defer mu.Unlock()
+	return curState == "NEEDS_LOGIN" && !loginFailureLast.IsZero()
+}
+
+// loginHealthWarned reports whether the health state carries the login-state
+// warning: the last login attempt errored (plain register HTTP errors never
+// notify ErrMessage). Only the warnable's presence is read; its text (provider
+// error wording) is never passed on.
+func loginHealthWarned(st *health.State) bool {
+	if st == nil || st.Warnings == nil {
+		return false
+	}
+	_, ok := st.Warnings[tsconst.HealthWarnableLoginState]
+	return ok
+}
+
+// loginFailureNotify reports whether n is a control-plane login failure that
+// must surface as NEEDS_LOGIN instead of leaving the card stuck on STARTING.
+//
+// A controlclient status error arrives exactly as ipn.Notify{ErrMessage} with
+// every other field zero (ipnlocal.setControlClientStatusLocked); ipn.State
+// stays Starting while the client retries. Other ErrMessage carriers must not
+// flip the card: Prefs-save failures carry Prefs, InUseOtherUser is documented
+// non-critical ("just contains the details"), and a lagging watcher is closed
+// right after its fell-behind notice. A node already RUNNING keeps its card:
+// an error there is transient or advisory, not a failed login — and so is one
+// inside a brief re-handshake right after RUNNING (roam/Doze wake), which the
+// app already debounces for TRANSIENT_GRACE; only a failure that outlives that
+// window (or a boot that never reached RUNNING) is a failed connection.
+func loginFailureNotify(curState string, n *ipn.Notify, transientWindow bool) bool {
+	if n.ErrMessage == nil || *n.ErrMessage == "" {
+		return false
+	}
+	if curState == "RUNNING" {
+		return false
+	}
+	if curState == "ERROR" || curState == "STOPPED" {
+		// ERROR arms the auto-reconnect ladder and STOPPED is shut down:
+		// neither is a stuck-Connecting card to recover.
+		return false
+	}
+	if transientWindow {
+		return false
+	}
+	if n.Prefs != nil {
+		return false
+	}
+	if n.State != nil && *n.State == ipn.InUseOtherUser {
+		return false
+	}
+	if *n.ErrMessage == "IPN bus consumer fell behind; closing watch" {
+		return false
+	}
+	return true
+}
+
+// transientRehandshake reports whether the node left RUNNING only moments ago:
+// a roam or Doze wake re-handshake whose control error is transient, not a
+// failed login. The window mirrors the app's TRANSIENT_GRACE_MS debounce so a
+// brief STARTING blip never fails the card.
+func transientRehandshake(curState string) bool {
+	if curState != "STARTING" && curState != "NEEDS_LOGIN" {
+		return false
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	return time.Since(lastRunningAt) < 8*time.Second
+}
+
+// surfaceLoginFailure turns a rejected login into the NEEDS_LOGIN guided
+// sign-in (#1241): the same recovery the ipn.NeedsLogin watch case performs
+// (recover or re-ask for the login URL, then the generic "Sign in required"
+// state), so Logout, the guided Sign in and Ask-new-sign-in-address are all
+// reachable while the client retries. The provider's error text is never
+// passed on: [detail] stays generic and the log line names the failure class
+// only, so no provider error text or credential can leak into the UI.
+//
+// Repeated retries re-notify ErrMessage on every backoff rung; once the card
+// already shows NEEDS_LOGIN the re-notify is swallowed inside the refresh gap
+// so the UI (and the log panel) is not spammed.
+func surfaceLoginFailure(myGen uint64, lc *local.Client, n *ipn.Notify, healthWarn bool) {
+	mu.Lock()
+	cur := curState
+	loginURL := curLoginURL
+	repeat := cur == "NEEDS_LOGIN" && time.Since(loginFailureLast) < loginURLRefreshMinGap
+	mu.Unlock()
+	if healthWarn {
+		if cur == "RUNNING" || cur == "ERROR" || cur == "STOPPED" || transientRehandshake(cur) || repeat {
+			return
+		}
+	} else if !loginFailureNotify(cur, n, transientRehandshake(cur)) {
+		return
+	}
+	if repeat {
+		return
+	}
+	if loginURL == "" && lc != nil {
+		if st, err := lc.Status(context.Background()); err == nil && st != nil && st.AuthURL != "" {
+			loginURL = st.AuthURL
+		}
+	}
+	if loginURL != "" {
+		recordShownLoginURL(loginURL)
+	}
+	// Interactive is the recovery whatever auth key is configured (#366):
+	// the key already failed its own login, and re-asking is debounced by
+	// loginURLRefreshMinGap so repeated retries do not spam control.
+	if loginURL == "" || needsLoginURLRefresh() {
+		if lc != nil {
+			_ = lc.StartLoginInteractive(context.Background())
+		}
+	}
+	setStateIfGen(myGen, "NEEDS_LOGIN", "", loginURL, "Sign in required")
+	emitLog("Tailscale login failed; sign in to continue")
+	mu.Lock()
+	loginFailureLast = time.Now()
+	mu.Unlock()
 }
 
 func isCurrentGen(gen uint64) bool {
@@ -1983,6 +2136,12 @@ func setStateIfGen(myGen uint64, state, ip, loginURL, detail string) {
 			tunnelRebuilt.Store(true)
 		}
 		lossSeenSinceRunning = false
+		lastRunningAt = time.Now()
+	}
+	if state == "STOPPED" {
+		// An explicit stop (logout, toggle off) ends the connection: a restart
+		// right after must not be mistaken for a transient re-handshake.
+		lastRunningAt = time.Time{}
 	}
 	if ip != "" || state != "RUNNING" {
 		curIP = ip

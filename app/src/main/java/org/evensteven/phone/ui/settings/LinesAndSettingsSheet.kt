@@ -883,7 +883,10 @@ fun LinesAndSettingsSheet(
             initialHostname = settings.embeddedTailscaleHostname,
             initialAuthKey = currentTailscaleAuthKey,
             initialControlUrl = settings.embeddedTailscaleControlUrl,
-            isRunning = embeddedTailscaleStatus.state == EmbeddedTailscaleState.RUNNING,
+            // #1241: Sign out stays reachable while the node is starting or needs
+            // sign-in, not only while RUNNING — the stuck-Connecting recovery
+            // (clear key, guided sign-in) must not lose the logout door.
+            showLogout = embeddedTailscaleStatus.state != EmbeddedTailscaleState.STOPPED,
             onSave = { hostname, authKey, controlUrl ->
                 onConfigureEmbeddedTailscale(hostname, authKey, controlUrl)
             },

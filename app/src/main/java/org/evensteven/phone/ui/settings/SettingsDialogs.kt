@@ -24,6 +24,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
@@ -52,6 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -352,7 +358,7 @@ internal fun EmbeddedTailscaleConfigDialog(
     initialHostname: String,
     initialAuthKey: String,
     initialControlUrl: String,
-    isRunning: Boolean,
+    showLogout: Boolean,
     onSave: (hostname: String, authKey: String, controlUrl: String) -> Unit,
     onLogout: () -> Unit,
     onDismiss: () -> Unit
@@ -362,12 +368,25 @@ internal fun EmbeddedTailscaleConfigDialog(
     var controlUrl by remember { mutableStateOf(initialControlUrl) }
     var showKey by remember { mutableStateOf(false) }
 
+    // #1241: while the keyboard is up, BACK hides the keyboard and keeps the
+    // dialog (and the edits) — Cancel is the explicit button, never the back
+    // key with the IME open.
+    val imeShown = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val keyboardController = LocalSoftwareKeyboardController.current
+    BackHandler(enabled = imeShown) { keyboardController?.hide() }
+
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.imePadding(),
         title = { Text(stringResource(R.string.ts_embedded_config_title)) },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    // #1241: the IME must never cover the dialog; imePadding lifts
+                    // the fields (and the button row below) above the keyboard.
+                    .imePadding()
+                    .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(
@@ -375,7 +394,7 @@ internal fun EmbeddedTailscaleConfigDialog(
                     onValueChange = { hostname = it },
                     label = { Text(stringResource(R.string.ts_embedded_hostname_hint)) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("embedded_tailscale_hostname_field")
                 )
                 OutlinedTextField(
                     value = authKey,
@@ -384,46 +403,58 @@ internal fun EmbeddedTailscaleConfigDialog(
                     singleLine = true,
                     visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
-                        IconButton(onClick = { showKey = !showKey }) {
+                        IconButton(
+                            onClick = { showKey = !showKey },
+                            modifier = Modifier.testTag("embedded_tailscale_auth_key_visibility_toggle")
+                        ) {
                             Icon(
                                 imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                 contentDescription = stringResource(if (showKey) R.string.hide_password else R.string.show_password)
                             )
                         }
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("embedded_tailscale_auth_key_field")
                 )
                 OutlinedTextField(
                     value = controlUrl,
                     onValueChange = { controlUrl = it },
                     label = { Text(stringResource(R.string.ts_embedded_control_url_hint)) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("embedded_tailscale_control_url_field")
                 )
             }
         },
         confirmButton = {
-            Button(onClick = {
-                onSave(hostname, authKey, controlUrl)
-                onDismiss()
-            }) {
+            Button(
+                onClick = {
+                    onSave(hostname, authKey, controlUrl)
+                    onDismiss()
+                },
+                modifier = Modifier.testTag("embedded_tailscale_save_button")
+            ) {
                 Text(stringResource(R.string.save))
             }
         },
         dismissButton = {
             Row {
-                if (isRunning) {
-                    TextButton(onClick = {
-                        onLogout()
-                        onDismiss()
-                    }) {
+                if (showLogout) {
+                    TextButton(
+                        onClick = {
+                            onLogout()
+                            onDismiss()
+                        },
+                        modifier = Modifier.testTag("embedded_tailscale_logout_button")
+                    ) {
                         Text(
                             stringResource(R.string.ts_embedded_logout),
                             color = MaterialTheme.colorScheme.error
                         )
                     }
                 }
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("embedded_tailscale_cancel_button")
+                ) {
                     Text(stringResource(R.string.cancel))
                 }
             }

@@ -1770,7 +1770,7 @@
         "linphone": "shared UI; no engine-specific branch",
         "parity": "engine-neutral"
       },
-      "conditions": "Opened by the Tailscale card Configure button (adjacent file included because the requested tailnet login/logout surface lives here). isRunning = EmbeddedTailscaleState.RUNNING controls Sign out visibility.",
+      "conditions": "Opened by the Tailscale card Configure button (adjacent file included because the requested tailnet login/logout surface lives here). showLogout = state != STOPPED keeps Sign out reachable while starting or needs-sign-in (#1241).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmbeddedTailscaleConfigDialog`"
     },
     {
@@ -1953,14 +1953,14 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmbeddedTailscaleConfigDialog`",
-      "dataSource": "isRunning parameter",
+      "dataSource": "showLogout parameter",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmbeddedTailscaleConfigDialog`",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown only while the embedded node is RUNNING; error-colored. Calls onLogout (disable + logout, deleting tsnet state) then dismisses.",
+      "conditions": "Shown whenever the node is not STOPPED (#1241: reachable while starting or needs-sign-in); error-colored. Calls onLogout (disable + logout, deleting tsnet state) then dismisses.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmbeddedTailscaleConfigDialog`",
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmbeddedTailscaleConfigDialog|call:TextButton|onClick={onLogout()}`"
