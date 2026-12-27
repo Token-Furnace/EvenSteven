@@ -27,8 +27,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.model.ContactListStyle
+import org.evensteven.phone.model.GroupRepeatCalls
 import org.evensteven.phone.R
 
 /**
@@ -42,6 +44,8 @@ internal fun SettingsContactsRecentsSection(
     style: ContactListStyle,
     onStyleChange: (ContactListStyle) -> Unit,
     onManageContacts: () -> Unit,
+    groupRepeatCalls: GroupRepeatCalls,
+    onSetGroupRepeatCalls: (GroupRepeatCalls) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Spacer(Modifier.height(16.dp))
@@ -99,6 +103,40 @@ internal fun SettingsContactsRecentsSection(
                 ),
                 style = MaterialTheme.typography.bodyMedium
             )
+        }
+    }
+
+    Spacer(Modifier.height(10.dp))
+    Text(
+        text = stringResource(R.string.group_repeat_calls_title),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Medium
+    )
+    Text(
+        text = stringResource(R.string.group_repeat_calls_subtitle),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(Modifier.height(4.dp))
+    listOf(
+        GroupRepeatCalls.ON to R.string.access_state_on to "settings_group_repeat_calls_on",
+        GroupRepeatCalls.OFF to R.string.access_state_off to "settings_group_repeat_calls_off"
+    ).forEach { (choiceAndLabel, tag) ->
+        val (choice, label) = choiceAndLabel
+        val selected = groupRepeatCalls == choice
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .selectable(selected = selected, role = Role.RadioButton, onClick = { onSetGroupRepeatCalls(choice) })
+                .testTag(tag)
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(12.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(text = stringResource(label), style = MaterialTheme.typography.bodyMedium)
         }
     }
 

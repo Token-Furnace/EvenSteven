@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -87,7 +90,7 @@ import java.util.Locale
  * own fields render as received; a failed call's reason pair (#833 card-reason)
  * comes from the row's own source below Direction.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun RecentsCallCardSheet(
     record: UnifiedCallRecord,
@@ -105,6 +108,9 @@ fun RecentsCallCardSheet(
     // #1293: sets (blank removes) the personal label for this number; null
     // hides the label affordance. The host owns the write (repo.setLabel).
     onSetLabel: ((String) -> Unit)? = null,
+    // #1383: every call of the collapsed group this card was opened from; empty
+    // (or one) keeps the card exactly as before.
+    groupedCalls: List<UnifiedCallRecord> = emptyList(),
     /** How good the call was; null when it was not measured. */
     quality: CallQualitySummary? = null,
 ) {
@@ -264,6 +270,50 @@ fun RecentsCallCardSheet(
                 }
             }
 
+            // #1383: the collapsed group this card was opened from lists every
+            // call under the head's own details; one row per call.
+            if (groupedCalls.size > 1) {
+                val bullet = stringResource(R.string.display_separator_bullet)
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.recents_grouped_calls_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                groupedCalls.forEach { call ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = dateTimeFormat.format(Date(call.timestampMs)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val resultWord = context.screenedRowText(call)
+                            ?: callOutcomeLabelRes(call.outcome.labelKey)?.let { stringResource(it) }
+                        val fields = buildList {
+                            add(stringResource(callDirectionLabelRes(call.direction.labelKey)))
+                            resultWord?.takeIf { it.isNotBlank() }?.let { add(it) }
+                            if (call.durationSec > 0) {
+                                add(stringResource(R.string.duration_seconds_short, call.durationSec))
+                            }
+                            call.remoteNumber
+                                .takeIf { it != record.remoteNumber && it.isNotBlank() }
+                                ?.let { add(it) }
+                        }
+                        Text(
+                            text = fields.joinToString(bullet),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
             quality?.let {
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider()
@@ -298,69 +348,81 @@ fun RecentsCallCardSheet(
 
             Spacer(Modifier.height(16.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                CardActionCircle(
-                    icon = Icons.Rounded.Call,
-                    label = stringResource(R.string.call_back),
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    onClick = {
-                        onDismiss()
-                        onCallBack()
-                    },
-                    testTag = "recents_call_card_call_back"
-                )
-                CardActionCircle(
-                    icon = Icons.AutoMirrored.Rounded.Message,
-                    label = stringResource(R.string.contact_action_sms),
-                    onClick = {
-                        onDismiss()
-                        runCatching {
-                            val sms = ContactActionMapping.smsAction(
-                                DeviceContact(id = "card", name = "", number = record.remoteNumber)
-                            )
-                            val smsIntent = Intent(
-                                Intent.ACTION_SENDTO,
-                                Uri.parse("smsto:${Uri.encode(sms.number)}")
-                            )
-                            context.startActivity(smsIntent)
-                        }
-                    },
-                    testTag = "recents_call_card_message"
-                )
-                CardActionCircle(
-                    icon = Icons.Rounded.ContentCopy,
-                    label = stringResource(R.string.contact_action_copy),
-                    onClick = {
-                        val copy = ContactActionMapping.copyAction(
-                            DeviceContact(id = "card", name = "", number = record.remoteNumber)
+            // #1400/#846: fixed 2x2 grid. Each action gets half the sheet width so
+            // labels wrap fully at 200%/large font and in long locales (e.g. Finnish)
+            // instead of being clipped/ellipsized. No FlowRow measurement edge cases.
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                        CardActionCircle(
+                            icon = Icons.Rounded.Call,
+                            label = stringResource(R.string.call_back),
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            onClick = {
+                                onDismiss()
+                                onCallBack()
+                            },
+                            testTag = "recents_call_card_call_back"
                         )
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText(copy.label, copy.number))
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.contact_number_copied),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    },
-                    testTag = "recents_call_card_copy"
-                )
-                CardActionCircle(
-                    icon = Icons.Rounded.StarBorder,
-                    label = stringResource(R.string.add_to_favorites),
-                    onClick = {
-                        onStar()
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.add_to_favorites),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    },
-                    testTag = "recents_call_card_star"
-                )
+                    }
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                        CardActionCircle(
+                            icon = Icons.AutoMirrored.Rounded.Message,
+                            label = stringResource(R.string.contact_action_sms),
+                            onClick = {
+                                onDismiss()
+                                runCatching {
+                                    val sms = ContactActionMapping.smsAction(
+                                        DeviceContact(id = "card", name = "", number = record.remoteNumber)
+                                    )
+                                    val smsIntent = Intent(
+                                        Intent.ACTION_SENDTO,
+                                        Uri.parse("smsto:${Uri.encode(sms.number)}")
+                                    )
+                                    context.startActivity(smsIntent)
+                                }
+                            },
+                            testTag = "recents_call_card_message"
+                        )
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                        CardActionCircle(
+                            icon = Icons.Rounded.ContentCopy,
+                            label = stringResource(R.string.contact_action_copy),
+                            onClick = {
+                                val copy = ContactActionMapping.copyAction(
+                                    DeviceContact(id = "card", name = "", number = record.remoteNumber)
+                                )
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText(copy.label, copy.number))
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.contact_number_copied),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            testTag = "recents_call_card_copy"
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                        CardActionCircle(
+                            icon = Icons.Rounded.StarBorder,
+                            label = stringResource(R.string.add_to_favorites),
+                            onClick = {
+                                onStar()
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.add_to_favorites),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            testTag = "recents_call_card_star"
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -547,7 +609,9 @@ private fun CardActionCircle(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(62.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp)
     ) {
         Surface(
             shape = CircleShape,
@@ -568,8 +632,10 @@ private fun CardActionCircle(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            softWrap = true,
+            maxLines = Int.MAX_VALUE,
+            overflow = TextOverflow.Clip,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }

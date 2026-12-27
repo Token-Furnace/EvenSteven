@@ -222,6 +222,92 @@ class RecentRowPresentationTest {
         assertEquals(2, recentsTimeValue(now - 120_000L, now))
     }
 
-    // ------------------------------------------------- #833 reason segments
 
+    // --------------------------------------------- #1383 number beneath name
+
+    @Test
+    fun recentNumberBeneathNameShowsNumberWhenNamedContact() {
+        // Named CONTACT with a real number: show the number beneath the name.
+        assertEquals(
+            "+15550100",
+            recentNumberBeneathName(record("Alice", number = "+15550100", source = CallerNameSource.CONTACT))
+        )
+        // Independent of nameSource: cached/unknown named rows also show the number.
+        assertEquals(
+            "+15550100",
+            recentNumberBeneathName(record("Alice", number = "+15550100", source = CallerNameSource.SYSTEM_CACHED))
+        )
+        assertEquals(
+            "+15550100",
+            recentNumberBeneathName(record("Desk", number = "+15550100", source = CallerNameSource.UNKNOWN))
+        )
+    }
+
+    @Test
+    fun recentNumberBeneathNameNullWhenNameEqualsNumber() {
+        assertNull(recentNumberBeneathName(record("+15550100", number = "+15550100", source = CallerNameSource.NUMBER)))
+        assertNull(recentNumberBeneathName(record("+15550100", number = "+15550100", source = CallerNameSource.UNKNOWN)))
+    }
+
+    @Test
+    fun recentNumberBeneathNameNullForBlankNameOrBlankNumber() {
+        assertNull(recentNumberBeneathName(record("", number = "+15550100", source = CallerNameSource.UNKNOWN)))
+        assertNull(recentNumberBeneathName(record("   ", number = "+15550100", source = CallerNameSource.UNKNOWN)))
+        assertNull(recentNumberBeneathName(record("Alice", number = "", source = CallerNameSource.CONTACT)))
+        assertNull(recentNumberBeneathName(record("Alice", number = "   ", source = CallerNameSource.CONTACT)))
+        assertNull(recentNumberBeneathName(record("", number = "", source = CallerNameSource.UNKNOWN)))
+    }
+
+    // --------------------------------------------- #1399 open call card record
+
+    @Test
+    fun openCallCardRecordFollowsCurrentListAfterLabelSave() {
+        // Add: the card was opened with the pre-label snapshot; the current
+        // list carries the republished record with the saved label.
+        val opened = record("Alice", personalLabel = null)
+        val current = listOf(opened.copy(personalLabel = "Workshop van"))
+        val resolved = openCallCardRecord(opened, current)
+        assertEquals("Workshop van", resolved.personalLabel)
+        assertEquals("cell_1", resolved.uniqueKey)
+    }
+
+    @Test
+    fun openCallCardRecordFollowsCurrentListAfterLabelEdit() {
+        // Edit: the opened snapshot still shows the old label.
+        val opened = record("Alice", personalLabel = "Workshop van")
+        val current = listOf(opened.copy(personalLabel = "Depot gate"))
+        val resolved = openCallCardRecord(opened, current)
+        assertEquals("Depot gate", resolved.personalLabel)
+    }
+
+    @Test
+    fun openCallCardRecordFollowsCurrentListAfterLabelRemove() {
+        // Remove: the label row is deleted and the republished record
+        // carries no label; the open card must not keep the removed one.
+        val opened = record("Alice", personalLabel = "Workshop van")
+        val current = listOf(opened.copy(personalLabel = null))
+        val resolved = openCallCardRecord(opened, current)
+        assertNull(resolved.personalLabel)
+    }
+
+    @Test
+    fun openCallCardRecordSelectsByKeyAmongOtherRecords() {
+        // Other records in the list never leak into the open card's record.
+        val opened = record("Alice", personalLabel = null)
+        val other = record("Bob").copy(uniqueKey = "cell_2", personalLabel = "Other label")
+        val current = listOf(other, opened.copy(personalLabel = "Workshop van"))
+        val resolved = openCallCardRecord(opened, current)
+        assertEquals("cell_1", resolved.uniqueKey)
+        assertEquals("Workshop van", resolved.personalLabel)
+    }
+
+    @Test
+    fun openCallCardRecordKeepsSnapshotWhenKeyAbsentFromList() {
+        // The call left the list (deleted elsewhere, access gate): the open
+        // card is not lost and keeps the record it was opened with.
+        val opened = record("Alice", personalLabel = "Workshop van").copy(uniqueKey = "call_gone")
+        val resolved = openCallCardRecord(opened, emptyList())
+        assertEquals("call_gone", resolved.uniqueKey)
+        assertEquals("Workshop van", resolved.personalLabel)
+    }
 }
