@@ -331,8 +331,28 @@ func TestOrphanExpiryClosesLeg(t *testing.T) {
 	if _, err := orphRead(reg, 5*time.Second); err != nil {
 		t.Fatalf("registrar never received REGISTER: %v", err)
 	}
-	_, _ = reg.Write([]byte(orphInvite("u1", "held-d", "z9hG4bK-inv-d")))
 	_ = engine.Close()
+	// close-before-hold (#1385 family): the held INVITE must arrive after the
+	// orphan mark so its engine write cannot race the mark on the dying conn.
+	marked := false
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		h.inst.mu.Lock()
+		var cur *inboundFramedSession
+		if len(h.inst.orphanSessions) > 0 {
+			cur = h.inst.orphanSessions[0]
+		}
+		h.inst.mu.Unlock()
+		if cur != nil && cur.orphanedFlag() {
+			marked = true
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !marked {
+		t.Fatalf("FAIL D: orphan mark never landed before held INVITE")
+	}
+	_, _ = reg.Write([]byte(orphInvite("u1", "held-d", "z9hG4bK-inv-d")))
 	time.Sleep(150 * time.Millisecond)
 	if !orphConnOpen(reg, 150*time.Millisecond) {
 		t.Fatalf("FAIL D: orphan closed before TTL expiry")
@@ -499,7 +519,14 @@ func TestOverflowClosesOrphan(t *testing.T) {
 	for i := 0; i < 200; i++ {
 		msg := fmt.Sprintf("MESSAGE sip:u1@127.0.0.1 SIP/2.0\r\nCall-ID: flood-%d\r\nContent-Length: 0\r\n\r\n", i)
 		if _, err := reg.Write([]byte(msg)); err != nil {
-			t.Fatalf("registrar write failed: %v", err)
+			// The fail-closed overflow close races the flood: once the orphan
+			// closed the remote leg mid-flood the peer resets in-flight writes.
+			// Only acceptable once the hold bound is already reached; earlier
+			// is a real transport failure or a premature close.
+			if i < orphanHoldMaxFrames {
+				t.Fatalf("registrar write failed before overflow bound: %v", err)
+			}
+			break
 		}
 	}
 	closed := false
