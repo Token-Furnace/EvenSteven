@@ -9,7 +9,6 @@ package org.evensteven.phone.voicemail
  * version, `ct` client type, `pt` the port the carrier sends its replies to.
  */
 data class VoicemailCarrier(
-    val name: String,
     val activationNumber: String,
     val activationText: String,
     val deactivationText: String,
@@ -26,7 +25,6 @@ private const val TELUS_CARRIER_ID = 1404
 
 private val CARRIERS = mapOf(
     TELUS_CARRIER_ID to VoicemailCarrier(
-        name = "TELUS",
         activationNumber = "7723",
         // The form Telus is known to accept (observed 2026-12-27).
         activationText = "Activate:pv=11;ct=;pt=5499;",

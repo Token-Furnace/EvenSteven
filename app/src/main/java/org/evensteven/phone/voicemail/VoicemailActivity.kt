@@ -73,7 +73,7 @@ private fun VoicemailScreen(voicemail: VisualVoicemail, modifier: Modifier) {
 
     LazyColumn(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text(stringResource(R.string.vvm_title), style = MaterialTheme.typography.headlineSmall) }
-        state.problem?.let { problem ->
+        state.problem?.takeIf { it != VoicemailProblem.NOT_ENCRYPTED }?.let { problem ->
             item {
                 Text(
                     stringResource(problemText(problem)),
@@ -86,6 +86,9 @@ private fun VoicemailScreen(voicemail: VisualVoicemail, modifier: Modifier) {
             VoicemailPhase.OFF -> item { TurnOnNotice(voicemail) }
             VoicemailPhase.WAITING_FOR_CARRIER -> item { Waiting(state, onRetry = voicemail::turnOn, onCancel = { turningOff = true }) }
             VoicemailPhase.READY -> {
+                if (state.problem == VoicemailProblem.NOT_ENCRYPTED) {
+                    item { NotEncryptedWarning(voicemail, state.subscriptionId, state.mobileDataOnly) }
+                }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { voicemail.refresh() }, enabled = !state.syncing, modifier = Modifier.testTag("vvm_refresh")) {
@@ -94,7 +97,9 @@ private fun VoicemailScreen(voicemail: VisualVoicemail, modifier: Modifier) {
                         OutlinedButton(onClick = { turningOff = true }) { Text(stringResource(R.string.vvm_turn_off)) }
                     }
                 }
-                item { SwitchLine(R.string.vvm_other_networks, state.otherNetworksAllowed, voicemail::allowOtherNetworks) }
+                if (state.problem != VoicemailProblem.NOT_ENCRYPTED) {
+                    item { SwitchLine(R.string.vvm_mobile_only, state.mobileDataOnly, voicemail::useMobileDataOnly) }
+                }
                 item { SwitchLine(R.string.vvm_loudspeaker, loudspeaker) { loudspeaker = it } }
                 if (playFailed) item { Text(stringResource(R.string.vvm_play_failed), color = MaterialTheme.colorScheme.error) }
                 if (state.messages.isEmpty() && state.lastSyncAtMs > 0) item { Text(stringResource(R.string.vvm_empty)) }
@@ -139,16 +144,32 @@ private fun VoicemailScreen(voicemail: VisualVoicemail, modifier: Modifier) {
 
 @Composable
 private fun TurnOnNotice(voicemail: VisualVoicemail) {
-    val carrier = remember { voicemail.supportedSim()?.second }
+    val subId = remember { voicemail.supportedSim()?.first }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (carrier == null) {
+        if (subId == null) {
             Text(stringResource(R.string.vvm_not_supported))
             return@Column
         }
-        Text(stringResource(R.string.vvm_notice_text, carrier.name))
-        Text(stringResource(R.string.vvm_notice_unencrypted, carrier.name), fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.vvm_notice_text, providerName(voicemail, subId)))
         Button(onClick = voicemail::turnOn, modifier = Modifier.testTag("vvm_turn_on")) {
             Text(stringResource(R.string.vvm_turn_on))
+        }
+    }
+}
+
+@Composable
+private fun providerName(voicemail: VisualVoicemail, subId: Int): String =
+    remember(subId) { voicemail.providerName(subId) } ?: stringResource(R.string.vvm_your_provider)
+
+/** Shown only after the server itself offered no encryption, and before any login is sent. */
+@Composable
+private fun NotEncryptedWarning(voicemail: VisualVoicemail, subId: Int, mobileDataOnly: Boolean) {
+    Card(Modifier.fillMaxWidth().testTag("vvm_not_encrypted")) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.vvm_not_encrypted_title), fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.vvm_not_encrypted_text, providerName(voicemail, subId)))
+            SwitchLine(R.string.vvm_mobile_only, mobileDataOnly, voicemail::useMobileDataOnly)
+            Button(onClick = voicemail::acceptUnencrypted) { Text(stringResource(R.string.vvm_continue)) }
         }
     }
 }
@@ -242,6 +263,7 @@ private fun problemText(problem: VoicemailProblem): Int = when (problem) {
     VoicemailProblem.NO_MOBILE_NETWORK -> R.string.vvm_problem_mobile
     VoicemailProblem.CONNECTION -> R.string.vvm_problem_connection
     VoicemailProblem.LOGIN_REFUSED -> R.string.vvm_problem_login
+    VoicemailProblem.NOT_ENCRYPTED -> R.string.vvm_not_encrypted_title
 }
 
 private const val REPLY_WAIT_MS = 60_000L

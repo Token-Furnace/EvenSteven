@@ -28,13 +28,17 @@ enum class VoicemailPhase { OFF, WAITING_FOR_CARRIER, READY }
 enum class VoicemailProblem {
     NOT_DEFAULT_DIALER, SIM_NOT_FOUND, TEXT_NOT_SENT, NOT_SUBSCRIBED, BLOCKED, CLIENT_NOT_ACCEPTED,
     MAILBOX_NOT_SET_UP, CARRIER_ERROR, INCOMPLETE_REPLY, NO_MOBILE_NETWORK, CONNECTION, LOGIN_REFUSED,
+    /** The server offers no encryption and the user has not agreed to go on without it. */
+    NOT_ENCRYPTED,
 }
 
 data class VoicemailState(
     val phase: VoicemailPhase = VoicemailPhase.OFF,
     val subscriptionId: Int = -1,
     val requestedAtMs: Long = 0,
-    val otherNetworksAllowed: Boolean = false,
+    val mobileDataOnly: Boolean = false,
+    /** The user read the warning and agreed to a connection without encryption. */
+    val unencryptedAccepted: Boolean = false,
     val syncing: Boolean = false,
     val lastSyncAtMs: Long = 0,
     val problem: VoicemailProblem? = null,
@@ -75,7 +79,8 @@ class VoicemailStore(context: Context) {
             .putString("phase", next.phase.name)
             .putInt("sub_id", next.subscriptionId)
             .putLong("requested_at", next.requestedAtMs)
-            .putBoolean("other_networks", next.otherNetworksAllowed)
+            .putBoolean("mobile_data_only", next.mobileDataOnly)
+            .putBoolean("unencrypted_ok", next.unencryptedAccepted)
             .putLong("last_sync", next.lastSyncAtMs)
             .putString("problem", next.problem?.name)
             .putString("messages", messages.toString())
@@ -116,7 +121,7 @@ class VoicemailStore(context: Context) {
         login.clear()
         audioDir.deleteRecursively()
         uidValidity = 0
-        update { VoicemailState(otherNetworksAllowed = it.otherNetworksAllowed) }
+        update { VoicemailState() }
     }
 
     private fun load(): VoicemailState {
@@ -138,7 +143,8 @@ class VoicemailStore(context: Context) {
             phase = enumOrNull<VoicemailPhase>(prefs.getString("phase", null)) ?: VoicemailPhase.OFF,
             subscriptionId = prefs.getInt("sub_id", -1),
             requestedAtMs = prefs.getLong("requested_at", 0),
-            otherNetworksAllowed = prefs.getBoolean("other_networks", false),
+            mobileDataOnly = prefs.getBoolean("mobile_data_only", false),
+            unencryptedAccepted = prefs.getBoolean("unencrypted_ok", false),
             lastSyncAtMs = prefs.getLong("last_sync", 0),
             problem = enumOrNull<VoicemailProblem>(prefs.getString("problem", null)),
             messages = messages,

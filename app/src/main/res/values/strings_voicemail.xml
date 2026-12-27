@@ -2,8 +2,11 @@
 <resources>
     <string name="vvm_title">Visual voicemail</string>
     <string name="vvm_not_supported">Visual voicemail is not available for your SIM\'s carrier. You can still call your voicemail.</string>
-    <string name="vvm_notice_text">Read your voicemail as a list and play messages in any order. Turning this on sends a text to %1$s and may change how your mailbox works. %1$s may charge for visual voicemail or for the text. Messages are downloaded with your mobile data and kept on this phone.</string>
-    <string name="vvm_notice_unencrypted">The connection to the %1$s mailbox is not encrypted. Others on the same network could read your messages. EvenSteven uses only the mobile network unless you allow other connections.</string>
+    <string name="vvm_notice_text">Read your voicemail as a list and play messages in any order. Turning this on sends a text to %1$s and may change how your mailbox works. %1$s may charge for visual voicemail or for the text. Messages are downloaded and kept on this phone.</string>
+    <string name="vvm_your_provider">Your phone provider</string>
+    <string name="vvm_not_encrypted_title">Voicemail without encryption</string>
+    <string name="vvm_not_encrypted_text">%1$s does not offer encryption for visual voicemail. This is a limit of your phone provider, not of EvenSteven. On a shared Wi-Fi network, others could listen to your messages. You can choose to use mobile data only.</string>
+    <string name="vvm_continue">Continue</string>
     <string name="vvm_turn_on">Accept and turn on</string>
     <string name="vvm_turn_off">Turn off</string>
     <string name="vvm_turn_off_question">Turn off visual voicemail? The messages saved in EvenSteven are deleted. Messages at your carrier stay.</string>
@@ -12,7 +15,7 @@
     <string name="vvm_send_again">Send again</string>
     <string name="vvm_refresh">Check for messages</string>
     <string name="vvm_checking">Checking…</string>
-    <string name="vvm_other_networks">Also use Wi-Fi or VPN (not encrypted, others on that network could listen)</string>
+    <string name="vvm_mobile_only">Use mobile data only</string>
     <string name="vvm_loudspeaker">Play on loudspeaker</string>
     <string name="vvm_empty">No messages</string>
     <string name="vvm_unknown_caller">Unknown caller</string>
@@ -31,7 +34,7 @@
     <string name="vvm_problem_client">Your carrier does not accept EvenSteven for visual voicemail.</string>
     <string name="vvm_problem_mailbox">Your mailbox is not set up yet. Call your voicemail once, then try again.</string>
     <string name="vvm_problem_carrier">Your carrier\'s mailbox gave an unexpected answer. Try again later.</string>
-    <string name="vvm_problem_mobile">The mobile network could not be used. Turn on mobile data, or allow Wi-Fi and VPN below.</string>
+    <string name="vvm_problem_mobile">The mobile network could not be used. Turn on mobile data, or turn off “Use mobile data only”. A VPN can also block it.</string>
     <string name="vvm_problem_connection">The connection to your mailbox failed. Try again.</string>
     <string name="vvm_problem_login">Your mailbox refused the login. Turn visual voicemail off and on again.</string>
 </resources>

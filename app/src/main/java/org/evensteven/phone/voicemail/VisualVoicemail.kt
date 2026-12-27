@@ -48,6 +48,11 @@ class VisualVoicemail private constructor(private val app: Context) {
             }
     }.getOrNull()
 
+    /** The provider's name as the SIM gives it, for texts shown to the user. */
+    fun providerName(subId: Int): String? =
+        runCatching { phone(subId).simCarrierIdName ?: phone(subId).simOperatorName }.getOrNull()
+            ?.toString()?.takeIf { it.isNotBlank() }
+
     /** Sends the activation text. Call only after the user accepted the notice. */
     fun turnOn() {
         if (!DefaultDialerHelper.isDefaultDialer(app)) return fail(VoicemailProblem.NOT_DEFAULT_DIALER)
@@ -161,7 +166,13 @@ class VisualVoicemail private constructor(private val app: Context) {
 
     fun refresh() = worker.execute { sync() }
 
-    fun allowOtherNetworks(allowed: Boolean) = store.update { it.copy(otherNetworksAllowed = allowed) }
+    fun useMobileDataOnly(only: Boolean) = store.update { it.copy(mobileDataOnly = only) }
+
+    /** The user read the warning about the missing encryption and wants to go on. */
+    fun acceptUnencrypted() {
+        store.update { it.copy(unencryptedAccepted = true) }
+        refresh()
+    }
 
     fun markHeard(uid: Long) {
         val message = store.state.value.messages.firstOrNull { it.uid == uid } ?: return
@@ -252,11 +263,16 @@ class VisualVoicemail private constructor(private val app: Context) {
         val state = store.state.value
         store.update { it.copy(syncing = true, problem = null) }
         val problem = try {
-            VoicemailNetwork(app, state.subscriptionId).use(state.otherNetworksAllowed) { open ->
+            VoicemailNetwork(app, state.subscriptionId).use(state.mobileDataOnly) { open ->
                 val config = VvmImapClient.Config(
                     login.host, login.port, login.userName, login.password,
-                    // Telus offers no encryption; the user was told so before turning this on.
-                    VvmImapClient.TlsPolicy.STARTTLS_IF_OFFERED,
+                    // Without the user's agreement, stop before the login if the server offers no
+                    // encryption. With it, encryption is still used whenever it is offered.
+                    if (state.unencryptedAccepted) {
+                        VvmImapClient.TlsPolicy.STARTTLS_IF_OFFERED
+                    } else {
+                        VvmImapClient.TlsPolicy.REQUIRE_TLS
+                    },
                     null, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, null, null,
                 )
                 VvmImapClient(config) { host, port, timeout ->
@@ -270,6 +286,9 @@ class VisualVoicemail private constructor(private val app: Context) {
             null
         } catch (e: NoMobileNetworkException) {
             VoicemailProblem.NO_MOBILE_NETWORK
+        } catch (e: VvmImapExceptions.TlsRequiredException) {
+            Log.i(TAG, "server offers no encryption, waiting for the user")
+            VoicemailProblem.NOT_ENCRYPTED
         } catch (e: VvmImapExceptions.AuthenticationException) {
             Log.w(TAG, "mailbox login refused")
             VoicemailProblem.LOGIN_REFUSED

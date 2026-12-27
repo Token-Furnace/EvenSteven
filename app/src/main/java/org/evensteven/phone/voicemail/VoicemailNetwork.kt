@@ -17,15 +17,20 @@ import java.util.concurrent.TimeUnit
 class NoMobileNetworkException : IOException("mobile network not available for voicemail")
 
 /**
- * Opens connections to the mailbox server.
- *
- * The carrier's own network comes first, because the server may offer no encryption. Another
- * connection (Wi-Fi, or a VPN that does not let apps choose) is used only if the user allowed it.
+ * Opens connections to the mailbox server: over whatever network the phone uses, or only over
+ * mobile data when the user chose that.
  */
 class VoicemailNetwork(context: Context, private val subscriptionId: Int) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
 
-    fun <T> use(otherNetworksAllowed: Boolean, block: (open: (String, Int, Int) -> Socket) -> T): T {
+    fun <T> use(mobileDataOnly: Boolean, block: (open: (String, Int, Int) -> Socket) -> T): T =
+        if (mobileDataOnly) {
+            useMobile(block)
+        } else {
+            block { host, port, timeoutMs -> connect(InetAddress.getAllByName(host), port, timeoutMs) {} }
+        }
+
+    private fun <T> useMobile(block: (open: (String, Int, Int) -> Socket) -> T): T {
         val found = CompletableFuture<Network>()
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
@@ -48,25 +53,19 @@ class VoicemailNetwork(context: Context, private val subscriptionId: Int) {
         try {
             val mobile = runCatching {
                 found.get(MOBILE_WAIT_MS + 1_000L, TimeUnit.MILLISECONDS)
-            }.getOrNull()
-            return block { host, port, timeoutMs -> open(mobile, otherNetworksAllowed, host, port, timeoutMs) }
+            }.getOrNull() ?: throw NoMobileNetworkException()
+            return block { host, port, timeoutMs ->
+                try {
+                    connect(mobile.getAllByName(host), port, timeoutMs, mobile::bindSocket)
+                } catch (e: IOException) {
+                    // A VPN that does not let apps choose a network also ends here.
+                    Log.i(TAG, "mobile network refused: ${e.javaClass.simpleName}")
+                    throw NoMobileNetworkException()
+                }
+            }
         } finally {
             connectivity.unregisterNetworkCallback(callback)
         }
-    }
-
-    private fun open(mobile: Network?, otherAllowed: Boolean, host: String, port: Int, timeoutMs: Int): Socket {
-        if (mobile != null) {
-            try {
-                return connect(mobile.getAllByName(host), port, timeoutMs, mobile::bindSocket)
-                    .also { Log.i(TAG, "connected over the mobile network") }
-            } catch (e: IOException) {
-                Log.i(TAG, "mobile network refused: ${e.javaClass.simpleName}")
-            }
-        }
-        if (!otherAllowed) throw NoMobileNetworkException()
-        return connect(InetAddress.getAllByName(host), port, timeoutMs) {}
-            .also { Log.i(TAG, "connected over the default network") }
     }
 
     private fun connect(
