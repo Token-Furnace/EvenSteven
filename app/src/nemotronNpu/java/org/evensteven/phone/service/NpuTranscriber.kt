@@ -292,6 +292,11 @@ class NpuTranscriber(
                 npuLoop = loop
                 mode = Mode.NPU
                 core.start()
+                // Before the thread runs: audio kept while the model loaded is
+                // start-up backlog. Handed over later it overflowed the queue,
+                // and the leg took that for a phone that cannot keep up.
+                while (pending.isNotEmpty()) core.pushPcm(pending.removeFirst())
+                pendingSamples = 0L
                 npuThread = Thread({ loop.run() }, "nemotron-npu-decode").apply {
                     isDaemon = true
                     start()

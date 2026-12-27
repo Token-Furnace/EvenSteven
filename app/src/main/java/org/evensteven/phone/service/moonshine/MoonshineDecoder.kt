@@ -46,4 +46,14 @@ interface MoonshineDecoder {
      * Default true keeps scripted JVM fakes unchanged.
      */
     fun isReady(): Boolean = true
+
+    /**
+     * For an engine in another process, where [addAudio] only hands the audio
+     * over (#834): waits until everything fed so far is decoded and says what
+     * that took. Null when [addAudio] already did the work itself.
+     */
+    fun awaitDecoded(handle: Int): DecodeTime? = null
+
+    /** [addedSilenceMs]: silence decoded on top, to carry the last words through. */
+    class DecodeTime(val wallMs: Long, val addedSilenceMs: Long)
 }

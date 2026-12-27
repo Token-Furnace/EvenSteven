@@ -384,7 +384,8 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
                 while (model.isReady(stream)) model.decode(stream)
                 at = end
             }
-            stream.acceptWaveform(FloatArray(FLUSH_SAMPLES), SAMPLE_RATE_HZ)
+            // Same rate as the file: the engine ends the process when a stream's rate changes.
+            stream.acceptWaveform(FloatArray((FLUSH_MS * audio.rateHz / 1000).toInt()), audio.rateHz)
             while (model.isReady(stream)) model.decode(stream)
             sendFile(task, NpuProtocol.FILE_TEXT, model.getResult(stream).text)
         } finally {

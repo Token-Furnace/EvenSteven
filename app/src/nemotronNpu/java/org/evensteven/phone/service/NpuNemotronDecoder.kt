@@ -120,20 +120,33 @@ internal class NpuNemotronDecoder(
     /** Silence carries the last words through in the service; wait briefly for its answer. */
     override fun stopStream(handle: Int) {
         poll()
-        if (unsettledAudio && policy.acceptsEvents()) {
-            val finishedBefore = session.finishedSeq(side)
-            session.enqueueControl(NpuProtocol.MSG_FLUSH, side)
-            val deadline = SystemClock.elapsedRealtime() + STOP_WAIT_MS
-            while (SystemClock.elapsedRealtime() < deadline &&
-                session.finishedSeq(side) == finishedBefore &&
-                policy.acceptsEvents() && !session.binderDead && !session.isClosed()
-            ) {
-                poll()
-                SystemClock.sleep(5)
-            }
-            poll()
-        }
+        if (unsettledAudio && policy.acceptsEvents()) awaitFlushed()
         if (streamOpen) completeLine(lastText)
+    }
+
+    override fun awaitDecoded(handle: Int): MoonshineDecoder.DecodeTime? {
+        if (!policy.acceptsEvents()) return null
+        val startedMs = SystemClock.elapsedRealtime()
+        val answered = awaitFlushed()
+        // No answer in time is the slowest result there is, not a missing one.
+        val wallMs = if (answered) SystemClock.elapsedRealtime() - startedMs else NO_ANSWER_WALL_MS
+        return MoonshineDecoder.DecodeTime(wallMs, NemotronTuning.FLUSH_MS)
+    }
+
+    /** False when the service did not answer in time. */
+    private fun awaitFlushed(): Boolean {
+        val finishedBefore = session.finishedSeq(side)
+        session.enqueueControl(NpuProtocol.MSG_FLUSH, side)
+        val deadline = SystemClock.elapsedRealtime() + STOP_WAIT_MS
+        while (SystemClock.elapsedRealtime() < deadline &&
+            session.finishedSeq(side) == finishedBefore &&
+            policy.acceptsEvents() && !session.binderDead && !session.isClosed()
+        ) {
+            poll()
+            SystemClock.sleep(5)
+        }
+        poll()
+        return session.finishedSeq(side) != finishedBefore
     }
 
     override fun freeStream(handle: Int) {
@@ -221,6 +234,7 @@ internal class NpuNemotronDecoder(
     private companion object {
         const val HANDLE = 1
         const val STOP_WAIT_MS = 2_000L
+        const val NO_ANSWER_WALL_MS = 60_000L
         val SENTENCE_ENDS = listOf(". ", "? ", "! ")
     }
 }

@@ -762,6 +762,16 @@ class LegDecoderCore(
                     pending = 0.0
                 }
             }
+            // An engine in another process answers later: without its real time
+            // every probe would measure nothing and the leg would stay paused.
+            val handle = streamHandle
+            if (!failed && pending > 0.0 && handle != null) {
+                decoder.awaitDecoded(handle)?.let { took ->
+                    audioSec += pending + took.addedSilenceMs / 1000.0
+                    wallSec += took.wallMs / 1000.0
+                }
+                if (takeEngineError()) failed = true
+            }
         } finally {
             suppressEvents = false
             probeBuffer.clear()
