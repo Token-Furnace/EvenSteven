@@ -173,10 +173,43 @@ object ScreeningRules {
      * does NOT use this (it compares raw digits). Any other length or
      * leading digit is unchanged; note any 11-digit leading-`1` number
      * folds the same way (NANP is the only country bloc with that shape).
+     *
+     * When [regionIso] is known, the shared [CountryPhoneReader] is used so
+     * national and +CC forms equate per country (both directions). Without a
+     * region the legacy NANP fold is preserved and ambiguous national numbers
+     * stay separate (never cross-country folded).
      */
-    fun canonicalNumber(normalized: String): String {
+    fun canonicalNumber(normalized: String, regionIso: String? = null): String {
         val digits = normalized.removePrefix("+")
-        return if (digits.length == 11 && digits.startsWith("1")) digits.substring(1) else digits
+        val read = CountryPhoneReader.internationalDigits(normalized, regionIso)
+        if (read != null) {
+            // Keep NANP in the legacy 10-digit key so 10<->11 fold works even
+            // when only one side was reader-attributable (no-region case).
+            if (read.length == 11 && read.startsWith("1")) return read.substring(1)
+            return read
+        }
+        // Legacy NANP fold: 11-digit leading 1 -> 10-digit national.
+        if (digits.length == 11 && digits.startsWith("1")) return digits.substring(1)
+        return digits
+    }
+
+    /**
+     * True when [raw] and [candidate] name the same number for deny/allow
+     * equality. Uses the shared [CountryPhoneReader] (country-aware, both
+     * directions) when either side can be attributed; falls back to legacy
+     * canonical equality so NANP 10<->11 fold works without region and
+     * unattributable numbers stay separate.
+     */
+    private fun numbersMatch(raw: String, candidate: String, regionIso: String?): Boolean {
+        val n = normalize(raw)
+        val c = normalize(candidate)
+        if (n.isEmpty() || c.isEmpty()) return false
+        val rn = CountryPhoneReader.internationalDigits(n, regionIso)
+        val rc = CountryPhoneReader.internationalDigits(c, regionIso)
+        if (rn != null && rc != null) return rn == rc
+        // One or both unattributable: legacy canonical equality (NANP fold,
+        // same-string match); never cross-country fold.
+        return canonicalNumber(n) == canonicalNumber(c)
     }
 
     /**
@@ -244,12 +277,12 @@ object ScreeningRules {
         // Per-number rules are number-certain, so they outrank the contacts
         // identity below: an explicitly blocked saved caller is rejected,
         // and deny wins over allow when a number is on both lists.
-        val canonicalDigits = canonicalNumber(normalized)
-        val denyMatch = config.explicitDeny.any { canonicalNumber(normalize(it)) == canonicalDigits }
+        val regionIso = call.homeCountry
+        val denyMatch = config.explicitDeny.any { numbersMatch(normalized, it, regionIso) }
         if (denyMatch) return CallMatch.Blocked(RejectReason.EXPLICIT_DENY)
         if (!config.enabled) return CallMatch.None
 
-        if (isAllowed(normalized, config) || call.recentlyDialled) return CallMatch.None
+        if (isAllowed(normalized, config, regionIso) || call.recentlyDialled) return CallMatch.None
 
         when (call.identity) {
             is CallerIdentity.Saved,
@@ -290,9 +323,8 @@ object ScreeningRules {
         }
 
     /** True when the user put this number on the allowed list. */
-    fun isAllowed(number: String, config: ScreeningConfig): Boolean {
-        val canonicalDigits = canonicalNumber(normalize(number))
-        return config.explicitAllow.any { canonicalNumber(normalize(it)) == canonicalDigits }
+    fun isAllowed(number: String, config: ScreeningConfig, regionIso: String? = null): Boolean {
+        return config.explicitAllow.any { numbersMatch(number, it, regionIso) }
     }
 
     /**
