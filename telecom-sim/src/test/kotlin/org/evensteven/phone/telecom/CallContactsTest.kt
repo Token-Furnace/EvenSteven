@@ -125,4 +125,51 @@ class CallContactsTest {
         assertTrue(pending[1]("Alicia"))
         assertEquals("Alicia", read("1"))
     }
+
+    @Test fun nullKeyResultDoesNotSatisfyAssignedLineRead() {
+        assertNull(contacts.resolve(call, "1") { pending.add(it) })
+        assertTrue(pending[0](null))
+        assertNull(contacts.resolve(call, "1", key = "SIM-A") { pending.add(it) })
+        assertEquals(2, pending.size)
+        assertTrue(pending[1]("Voicemail"))
+        assertEquals("Voicemail", contacts.resolve(call, "1", key = "SIM-A") { pending.add(it) })
+    }
+
+    @Test fun simChangeRelaunchesAndDoesNotReusePriorSimResult() {
+        assertNull(contacts.resolve(call, "1", key = "SIM-A") { pending.add(it) })
+        assertTrue(pending[0]("A-name"))
+        assertEquals("A-name", contacts.resolve(call, "1", key = "SIM-A") { pending.add(it) })
+        assertNull(contacts.resolve(call, "1", key = "SIM-B") { pending.add(it) })
+        assertEquals(2, pending.size)
+        assertTrue(pending[1]("B-name"))
+        assertEquals("B-name", contacts.resolve(call, "1", key = "SIM-B") { pending.add(it) })
+    }
+
+    @Test fun delayedCompletionForSupersededKeyIsDiscarded() {
+        assertNull(contacts.resolve(call, "1", key = "SIM-A") { pending.add(it) })
+        assertNull(contacts.resolve(call, "1", key = "SIM-B") { pending.add(it) })
+        assertEquals(2, pending.size)
+        assertFalse(pending[0]("stale"))
+        assertNull(contacts.resolve(call, "1", key = "SIM-B") { pending.add(it) })
+        assertTrue(pending[1]("B-name"))
+        assertEquals("B-name", contacts.resolve(call, "1", key = "SIM-B") { pending.add(it) })
+    }
+
+    @Test fun sameExtraKeyReusesPendingAndCompletedRequest() {
+        assertNull(contacts.resolve(call, "1", key = "SIM-A") { pending.add(it) })
+        assertNull(contacts.resolve(call, "1", key = "SIM-A") { pending.add(it) })
+        assertEquals(1, pending.size)
+        assertTrue(pending[0]("A-name"))
+        assertEquals("A-name", contacts.resolve(call, "1", key = "SIM-A") { pending.add(it) })
+        assertEquals(1, pending.size)
+    }
+
+    @Test fun omittedExtraKeyRetainsDefaultReuseBehavior() {
+        assertNull(read("1"))
+        assertNull(read("1"))
+        assertEquals(1, pending.size)
+        assertTrue(pending[0]("Alice"))
+        assertEquals("Alice", read("1"))
+        assertEquals(1, pending.size)
+    }
 }

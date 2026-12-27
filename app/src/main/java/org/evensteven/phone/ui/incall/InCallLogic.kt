@@ -334,7 +334,8 @@ fun callerSourceBadge(call: UnifiedCallInfo?, presentationAllowsName: Boolean): 
         CallerNameSource.NETWORK -> CallerSourceBadge.NETWORK
         CallerNameSource.NUMBER -> CallerSourceBadge.NUMBER
         CallerNameSource.UNKNOWN,
-        CallerNameSource.CONFERENCE -> null
+        CallerNameSource.CONFERENCE,
+        CallerNameSource.BUILT_IN -> null
         // SIP_FROM, SYSTEM_CACHED and future values: fail closed until
         // deliberately classified here.
         else -> null
