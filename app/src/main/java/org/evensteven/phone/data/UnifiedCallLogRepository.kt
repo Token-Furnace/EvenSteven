@@ -51,6 +51,7 @@ import org.evensteven.phone.report.CrashReportingOptIn
 import org.evensteven.phone.report.ProcessExitReader
 import org.evensteven.phone.report.StoppedCall
 import org.json.JSONArray
+import org.evensteven.phone.telecom.homeCountry
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.CompletableFuture
@@ -250,7 +251,7 @@ class UnifiedCallLogRepository(
                 // would miss formatted numbers (defect #1381 review).
                 val builtInByKey = buildMap {
                     (labeledSip.orEmpty() + labeledMerged).forEach { record ->
-                        val contacted = applyContactName(record, contactLookup)
+                        val contacted = applyContactName(record, contactLookup, homeCountry(appContext))
                         if (contacted.nameSource != CallerNameSource.CONTACT) {
                             val wording = builtInNames.nameFor(contacted.remoteNumber, contacted.lineId)
                             if (wording != null) {
@@ -274,7 +275,7 @@ class UnifiedCallLogRepository(
                             appContext, Manifest.permission.READ_CONTACTS
                         ) == PackageManager.PERMISSION_GRANTED,
                         resolveName = { rec ->
-                            val contacted = applyContactName(rec, contactLookup)
+                            val contacted = applyContactName(rec, contactLookup, homeCountry(appContext))
                             if (contacted.nameSource == CallerNameSource.CONTACT) contacted
                             else {
                                 val wording = builtInByKey[builtInNumberNameKey(contacted.lineId, contacted.remoteNumber)]
@@ -915,7 +916,7 @@ class UnifiedCallLogRepository(
                     while (cursor.moveToNext()) {
                         yield(cursor.getString(0).orEmpty() to cursor.getString(1).orEmpty())
                     }
-                })
+                }, homeCountry(appContext))
             } ?: emptyMap()
         }.getOrElse { emptyMap() }
     }
