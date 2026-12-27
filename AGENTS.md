@@ -43,18 +43,15 @@ restart, role loss and teardown. Never route a failed feature through another
 engine, transport or SIM without explicit consent. Do not claim download
 savings or optional delivery the one build does not have.
 
-## Invite contributions (rule from Shri, 27 Dec)
+## Invite contributions
 
-Rule from Shri: when you build or change a user message, look for a fitting
-chance to invite the user to contribute to EvenSteven. No donation/money/AI-credit
-wording (#1345). Propose place and words to Shri; add nothing without approval.
-What happened and the code come first. Approved texts stay; no release blocker
-waits for this.
-
-CORRECTION to Shri's contributor rule: invite users to CONTRIBUTE to development
-in fitting spots, errors and unfinished features included. DONATION or money
-asks are only for the happy path or a possible paywall later, never in the app
-now. What happened and the code come first; propose place and words to Shri first.
+When you build or change a user message, look for a fitting chance to invite
+the user to contribute to EvenSteven: invite users to CONTRIBUTE to development
+in fitting spots, errors and unfinished features included. No donation/money/AI-credit
+wording (#1345). DONATION or money asks only for the happy path or a possible
+paywall later, never in the app now. Propose place and words to Shri first, add
+nothing without approval; what happened and the code come first. Approved texts
+stay; no release blocker waits for this.
 
 ## Warning and error notifications (SHRI27, all leads and helpers, effective now)
 
