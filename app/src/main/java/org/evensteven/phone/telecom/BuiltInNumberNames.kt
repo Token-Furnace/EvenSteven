@@ -36,6 +36,43 @@ import org.evensteven.phone.routing.EmergencyNumberDetector
  */
 internal class BuiltInNumberNames(private val context: Context) {
 
+    internal data class BuiltInNumberNameKey(val number: String, val lineId: CallLineId?)
+
+    /** Immutable per-refresh view. Live callers continue to use [nameFor] directly. */
+    internal inner class LookupContext internal constructor(
+        private val byLine: Map<CallLineId, LineSnapshot>,
+    ) {
+        fun resolveAll(rows: Sequence<Pair<String?, CallLineId?>>): Map<BuiltInNumberNameKey, String> {
+            val keys = rows.mapNotNull { (number, line) ->
+                number?.takeIf { it.isNotBlank() }?.let { BuiltInNumberNameKey(it, line) }
+            }.distinct().toList()
+            val resolved = LinkedHashMap<BuiltInNumberNameKey, String>()
+            for (key in keys) {
+                val entry = key.lineId?.let(byLine::get) ?: continue
+                resolveFromLine(key.number, entry)?.let { resolved[key] = it }
+            }
+            // Null-line emergency fallback runs at most once per distinct number, only
+            // when that row had no line-specific result.
+            // Grouping avoids repeat emergency checks for identical numbers on lines.
+            val lineHits = resolved.keys.filter { it.lineId != null }.map { it.number }.toSet()
+            val unresolvedNumbers = keys.asSequence().map { it.number }.distinct()
+                .filterNot { it in lineHits }.toList()
+            for (number in unresolvedNumbers) {
+                nameFor(number, null)?.let { name ->
+                    keys.filter { it.number == number && it !in resolved }.forEach { resolved[it] = name }
+                }
+            }
+            return resolved
+        }
+    }
+
+    /** Read platform subscription state once, then resolve any number of history rows. */
+    fun snapshot(): LookupContext {
+        synchronized(lock) { refreshIfNeeded() }
+        val byLine = lineIdToSubId.mapNotNull { (line, subId) -> snapshot[subId]?.let { line to it } }.toMap()
+        return LookupContext(byLine)
+    }
+
     private val appContext = context.applicationContext
     private val resolver: ContentResolver = appContext.contentResolver
     private val resources = appContext.resources
@@ -60,7 +97,7 @@ internal class BuiltInNumberNames(private val context: Context) {
     private var lineIdToSubId: Map<CallLineId, Int> = emptyMap()
 
     /** One subscription's built-in name sources. */
-    private data class LineSnapshot(
+    internal data class LineSnapshot(
         val subId: Int,
         val voiceMailNumber: String?,
         val voiceMailAlphaTag: String?,
@@ -98,6 +135,10 @@ internal class BuiltInNumberNames(private val context: Context) {
         synchronized(lock) { refreshIfNeeded() }
         val subId = lineIdToSubId[lineId] ?: return@runCatching null
         val entry = snapshot[subId] ?: return@runCatching null
+        resolveFromLine(number, entry)
+    }.getOrNull()
+
+    private fun resolveFromLine(number: String, entry: LineSnapshot): String? = runCatching {
         val key = canonicalFavoriteNumber(number)
 
         // (1) SIM / SDN entry name for this subscription.
