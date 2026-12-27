@@ -5,7 +5,10 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothHeadset
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioAttributes
@@ -353,8 +356,30 @@ class LinphoneEngine(
     @Volatile
     private var bluetoothCommDeviceChangedListener: Any? = null
 
+    // Android 11: the last route report, repeated when the headset's audio
+    // link changes, because there is no communication-device event there.
+    private var lastRouteReport: (() -> Unit)? = null
+    private var legacyScoReceiver: BroadcastReceiver? = null
+
+    private fun registerLegacyScoReceiver() {
+        if (legacyScoReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (closedFlag || shutdownInProgress) return
+                runCatching { lastRouteReport?.invoke() }
+            }
+        }
+        runCatching {
+            appContext.registerReceiver(receiver, IntentFilter(BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED))
+            legacyScoReceiver = receiver
+        }
+    }
+
     private fun registerBluetoothCommDeviceListener() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            registerLegacyScoReceiver()
+            return
+        }
         if (bluetoothCommDeviceChangedListener != null) return
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         val listener = AudioManager.OnCommunicationDeviceChangedListener { _device ->
@@ -373,7 +398,12 @@ class LinphoneEngine(
     }
 
     private fun unregisterBluetoothCommDeviceListener() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            legacyScoReceiver?.let { runCatching { appContext.unregisterReceiver(it) } }
+            legacyScoReceiver = null
+            lastRouteReport = null
+            return
+        }
         val listener = bluetoothCommDeviceChangedListener
             as? AudioManager.OnCommunicationDeviceChangedListener ?: return
         bluetoothCommDeviceChangedListener = null
@@ -4367,6 +4397,22 @@ class LinphoneEngine(
         // replaced during device selection (mirrors the Baresip publish
         // guards); a stale confirmed route must not resurrect.
         if (callKey in endedKeys || calls[callKey] == null) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            lastRouteReport = {
+                publishAudioRouteReport(
+                    callKey, route, selection, commDeviceStillBluetooth,
+                    commDeviceIsBluetooth, appliedIsBluetooth, linkUnproven
+                )
+            }
+        }
+        // Android 11: isBluetoothScoOn is only this app's own request, so a
+        // Bluetooth route also needs the headset to report its audio link.
+        val onBluetooth = BluetoothAudioRoutePolicy.observedOnBluetooth(
+            linkFlagIsRequestOnly = Build.VERSION.SDK_INT < Build.VERSION_CODES.S,
+            appliedIsBluetooth = appliedIsBluetooth,
+            commDeviceIsBluetooth = commDeviceIsBluetooth,
+            headsetAudioConnected = bluetoothAudioConnectedNow()
+        )
         val classes = SipAudioDevicePolicy.effectiveRouteClasses(
             SipAudioDevicePolicy.routeClasses(route, selection) { toAudioDeviceKind(it.type) },
             commDeviceStillBluetooth
@@ -4379,7 +4425,7 @@ class LinphoneEngine(
         // the reverse) is not a confirmed route, whatever the SDK device list
         // says - publish the honest unavailable shape instead of CONFIRMED.
         val honest = BluetoothAudioRoutePolicy.honestRouteClasses(
-            classes, appliedIsBluetooth, commDeviceIsBluetooth, linkUnproven
+            classes, appliedIsBluetooth, onBluetooth, linkUnproven
         )
         if (honest != classes) {
             log("audio route reported unavailable: communication device mismatch")

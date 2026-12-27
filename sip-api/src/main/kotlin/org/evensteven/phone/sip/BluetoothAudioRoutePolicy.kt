@@ -183,6 +183,21 @@ object BluetoothAudioRoutePolicy {
         else SipAudioDevicePolicy.unavailableRouteClasses(classes.requested)
 
     /**
+     * What may be reported as "on Bluetooth". Where the platform flag only
+     * echoes the app's request (Android 11), an applied Bluetooth route also
+     * needs the headset profile's audio link (SCO, Bluetooth HFP 1.8 section
+     * 4.11 "Audio Connection setup"). Elsewhere the flag stands.
+     */
+    fun observedOnBluetooth(
+        linkFlagIsRequestOnly: Boolean,
+        appliedIsBluetooth: Boolean,
+        commDeviceIsBluetooth: Boolean,
+        headsetAudioConnected: Boolean
+    ): Boolean =
+        if (linkFlagIsRequestOnly && appliedIsBluetooth) commDeviceIsBluetooth && headsetAudioConnected
+        else commDeviceIsBluetooth
+
+    /**
      * #831 (S20 repro: Speaker -> Phone lands on Bluetooth): whether a
      * missing playback selection should trigger one sound-device reload
      * + reselect. Any route (was Bluetooth-only at the engine call
