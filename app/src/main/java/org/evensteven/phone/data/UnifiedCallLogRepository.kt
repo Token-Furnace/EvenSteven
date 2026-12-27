@@ -245,20 +245,28 @@ class UnifiedCallLogRepository(
                 // HistoryPublication resolves names on Main; do all platform
                 // built-in lookups here while this refresh is still on IO.
                 val builtInNames = BuiltInNumberNames(appContext)
+                if (gen != refreshGeneration.get()) return@withLock
                 // Keys go through builtInNumberNameKey: applyBuiltInName
                 // canonicalizes the row's remoteNumber, so raw data-class keys
                 // would miss formatted numbers (defect #1381 review).
-                val builtInByKey = buildMap {
-                    (labeledSip.orEmpty() + labeledMerged).forEach { record ->
-                        val contacted = applyContactName(record, contactLookup)
-                        if (contacted.nameSource != CallerNameSource.CONTACT) {
-                            val wording = builtInNames.nameFor(contacted.remoteNumber, contacted.lineId)
-                            if (wording != null) {
-                                put(builtInNumberNameKey(contacted.lineId, contacted.remoteNumber), wording)
-                            }
-                            builtInNames.nameFor(contacted.remoteNumber, null)?.let { fallback ->
-                                put(builtInNumberNameKey(null, contacted.remoteNumber), fallback)
-                            }
+                val distinct = linkedSetOf<Pair<String?, String>>()
+                (labeledSip.orEmpty() + labeledMerged).forEach { record ->
+                    val contacted = applyContactName(record, contactLookup)
+                    if (contacted.nameSource != CallerNameSource.CONTACT) {
+                        distinct += contacted.lineId to contacted.remoteNumber
+                    }
+                }
+                val builtInByKey = mutableMapOf<String, String>()
+                for ((lineId, number) in distinct) {
+                    // A newer refresh otherwise waits for this entire platform
+                    // lookup batch while holding refreshMutex.
+                    if (gen != refreshGeneration.get()) return@withLock
+                    val wording = builtInNames.nameFor(number, lineId)
+                    if (wording != null) {
+                        builtInByKey[builtInNumberNameKey(lineId, number)] = wording
+                    } else if (lineId != null) {
+                        builtInNames.nameFor(number, null)?.let { fallback ->
+                            builtInByKey[builtInNumberNameKey(null, number)] = fallback
                         }
                     }
                 }
