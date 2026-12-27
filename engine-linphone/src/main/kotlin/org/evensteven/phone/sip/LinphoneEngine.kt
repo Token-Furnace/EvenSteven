@@ -4522,11 +4522,55 @@ class LinphoneEngine(
             Call.State.IncomingReceived, Call.State.IncomingEarlyMedia -> {
                 val existing = storedKeyOf(call)
                 if (existing != null) {
-                    // #50 early media: the ringing incoming call already has
-                    // far-end media before the answer.
-                    if (state == Call.State.IncomingEarlyMedia) {
-                        reportEarlyMediaEncryption(existing, call)
+                    val ownership = calls.incomingCallOwnership(
+                        event = call,
+                        key = existing,
+                        pointer = { it.nativePointer },
+                        dialog = { it.callLog?.callId },
+                        sameEndpoint = ::sameEndpointMatch
+                    )
+                    if (ownership == IncomingCallOwnership.SAME_CALL) {
+                        // #50 early media: the ringing incoming call already has
+                        // far-end media before the answer.
+                        if (state == Call.State.IncomingEarlyMedia) {
+                            reportEarlyMediaEncryption(existing, call)
+                        }
+                        return
                     }
+                    // #1371: a second incoming INVITE from the same endpoint (or
+                    // an SDK wrapper with a blank Call-ID and a reused native
+                    // pointer) was folded into the live call. Do not drop it:
+                    // report the refusal so the coordinator leaves a missed row
+                    // + notice, then decline the INVITE.
+                    val remote = call.remoteAddress
+                    val number = remote?.username.orEmpty()
+                    val displayName = remote?.displayName.orEmpty()
+                    val name = displayName.ifBlank { number }
+                    val accountId = resolveIncomingAccountId(call)
+                    if (accountId.isNullOrBlank()) {
+                        // Cannot attribute the line; keep the refusal visible as a
+                        // rejected incoming call (row only, no line-specific notice)
+                        // instead of dropping it.
+                        log("SIP incoming suppressed: unresolved account for $number")
+                        listener.onIncomingRejected(
+                            UUID.randomUUID().toString(), number, name, "ambiguous", 0
+                        )
+                        runCatching { call.decline(Reason.Busy) }
+                        return
+                    }
+                    log("SIP incoming suppressed: second call from same endpoint " +
+                        "(existing=$existing, account=$accountId, number=$number)")
+                    listener.onIncomingCallSuppressed(
+                        UUID.randomUUID().toString(),
+                        accountId.orEmpty(),
+                        number,
+                        name,
+                        hasVideoOffer = runCatching { call.remoteParams?.isVideoEnabled == true }.getOrDefault(false),
+                        hasDisplayName = displayName.isNotBlank(),
+                        accountSnapshot = null,
+                        reason = "same_endpoint_different_or_ambiguous_call"
+                    )
+                    runCatching { call.decline(Reason.Busy) }
                     return
                 }
                 tapBridge?.forceSoftwareEc(call.nativePointer)
@@ -4953,17 +4997,43 @@ class LinphoneEngine(
 
     private fun keyOf(call: Call): String? = storedKeyOf(call)?.takeUnless { it in endedKeys }
 
+    private fun sameEndpointMatch(stored: Call, event: Call): Boolean {
+        val remote = event.remoteAddressAsString
+        return !remote.isNullOrBlank() && stored.dir == event.dir &&
+            stored.remoteAddressAsString == remote
+    }
+
     private fun storedKeyOf(call: Call): String? = runCatching {
         calls.resolveCall(
             event = call,
             pointer = { it.nativePointer },
             dialog = { it.callLog?.callId },
-            sameEndpoint = { stored, event ->
-                val remote = event.remoteAddressAsString
-                !remote.isNullOrBlank() && stored.dir == event.dir && stored.remoteAddressAsString == remote
-            }
+            sameEndpoint = ::sameEndpointMatch
         )
     }.getOrNull()
+
+    /** #1371: account a suppressed incoming INVITE belongs to, or null. */
+    private fun resolveIncomingAccountId(call: Call): String? {
+        val exactAccount = runCatching { call.params?.account }.getOrNull()
+        val exactId = exactAccount?.let { accountIdOf(it) }
+        val to = call.toAddress
+        val entries = accountMeta.entries.map { (id, meta) ->
+            IncomingAccountBinder.Entry(
+                accountId = id,
+                username = meta.cleanUser,
+                domain = meta.domain.trim()
+            )
+        }
+        return when (val resolved = IncomingAccountBinder.resolve(
+            exactId = exactId,
+            toUser = to?.username,
+            toDomain = to?.domain,
+            accounts = entries
+        )) {
+            is IncomingAccountBinder.Result.Exact -> resolved.accountId
+            else -> null
+        }
+    }
 
     private fun accountIdOf(account: Account): String? {
         // Strict reference equality so removed/stale Account objects finishing unregister
