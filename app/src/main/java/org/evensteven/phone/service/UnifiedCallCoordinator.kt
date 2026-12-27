@@ -5741,7 +5741,7 @@ class UnifiedCallCoordinator(
     }
 
     /**
-     * #1371: the stack refused an incoming INVITE before it ever surfaced as a
+<     * #1371: the stack refused an incoming INVITE before it ever surfaced as a
      * live call (no IncomingReceived -> no onIncomingCall). This happens when
      * liblinphone declines a second call as busy/duplicated (486) before
      * creating a Call object. Record it as a missed/blocked call with the same
@@ -5798,6 +5798,30 @@ class UnifiedCallCoordinator(
             accountSnapshot = accountSnapshot,
             dedupeCallId = callId
         )
+    }
+
+    /**
+     * #1371: the engine refused an incoming INVITE before it became
+     * [onIncomingCall] (a second call from the same endpoint was folded into
+     * the live call, or the SDK wrapper had a blank Call-ID with a reused
+     * pointer). The coordinator never sees IncomingReceived, so route the
+     * refusal through the same proven busy-decline bookkeeping: one Recents
+     * row + the per-caller missed notice (silent while a call is up).
+     * The engine has already declined the INVITE; nothing is published as a
+     * call and no second key is added to the active-call slot.
+     */
+    override fun onIncomingCallSuppressed(
+        callKey: String,
+        accountId: String,
+        number: String,
+        name: String,
+        hasVideoOffer: Boolean,
+        hasDisplayName: Boolean,
+        accountSnapshot: IncomingAccountSnapshot?,
+        reason: String
+    ) {
+        onSipLog("Incoming SIP suppressed by engine; refused busy kept as missed")
+        recordBusyDeclinedCall(accountId, number, name, hasDisplayName, accountSnapshot)
     }
 
     override fun onCallRinging(callKey: String, earlyMedia: Boolean) {

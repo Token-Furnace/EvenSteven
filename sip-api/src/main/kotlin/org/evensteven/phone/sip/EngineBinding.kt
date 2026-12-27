@@ -85,6 +85,27 @@ class EngineBinding(
         }
     }
 
+    // #1371: forward the suppressed-incoming report; without this override the
+    // interface default no-op would swallow it and the coordinator hook would
+    // never run in production (EngineBinding is what ensureEngine passes).
+    override fun onIncomingCallSuppressed(
+        callKey: String,
+        accountId: String,
+        number: String,
+        name: String,
+        hasVideoOffer: Boolean,
+        hasDisplayName: Boolean,
+        accountSnapshot: IncomingAccountSnapshot?,
+        reason: String,
+    ) {
+        if (isCurrent()) {
+            delegate.onIncomingCallSuppressed(
+                callKey, accountId, number, name, hasVideoOffer, hasDisplayName,
+                accountSnapshot, reason
+            )
+        }
+    }
+
     override fun onCallRinging(callKey: String, earlyMedia: Boolean) {
         if (isCurrent()) delegate.onCallRinging(callKey, earlyMedia)
     }
