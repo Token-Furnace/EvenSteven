@@ -58,7 +58,9 @@ internal fun DialpadDualCallButtons(
     onSimClick: () -> Unit,
     onSipAudioClick: () -> Unit,
     onSipVideoClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // Issue #1262: no video button on lines that cannot do video.
+    showVideoButton: Boolean = true
 ) {
     val isEmergencyForced = simButtonLabel is DialpadSimButtonLabel.EmergencyCall
     val simVisibleLabel = when (simButtonLabel) {
@@ -121,17 +123,19 @@ internal fun DialpadDualCallButtons(
                 .testTag("dialpad_dual_sip_audio_button")
         )
 
-        SipCallActionButton(
-            label = stringResource(R.string.video),
-            accessibilityLabel = stringResource(R.string.label_value_format, sipTransportLabel, stringResource(R.string.video)),
-            icon = Icons.Rounded.Videocam,
-            enabled = state.canCallSip,
-            onClick = onSipVideoClick,
-            modifier = Modifier
-                .weight(1f)
-                .height(56.dp)
-                .testTag("dialpad_dual_sip_video_button")
-        )
+        if (showVideoButton) {
+            SipCallActionButton(
+                label = stringResource(R.string.video),
+                accessibilityLabel = stringResource(R.string.label_value_format, sipTransportLabel, stringResource(R.string.video)),
+                icon = Icons.Rounded.Videocam,
+                enabled = state.canCallSip,
+                onClick = onSipVideoClick,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(56.dp)
+                    .testTag("dialpad_dual_sip_video_button")
+            )
+        }
     }
 }
 
