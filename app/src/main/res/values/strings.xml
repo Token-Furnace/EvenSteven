@@ -241,6 +241,9 @@
     <string name="refresh_button">Refresh</string>
     <string name="access_state_on">On</string>
     <string name="access_state_off">Off</string>
+    <string name="group_repeat_calls_title">Group repeat calls</string>
+    <string name="group_repeat_calls_subtitle">Show repeated calls from the same number as one row with a count</string>
+    <string name="recents_grouped_calls_title">Calls in this group</string>
     <string name="server_hint">Server / IP</string>
     <string name="port_hint">Port</string>
     <string name="transport_label">Transport</string>
@@ -477,6 +480,10 @@
     <string name="in_call_connection_lost">Connection lost</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Camera permission denied - video not started</string>
     <!-- #1221 mic-missing notice: PROPOSED wording, awaiting Shri's final text decision -->
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -541,7 +548,44 @@
     </plurals>
     <string name="sip_log_toggle">Record logs</string>
     <string name="sip_log_clear">Clear</string>
+    <string name="quality_title">Call quality</string>
+    <string name="quality_you_hear">You hear</string>
+    <string name="quality_your_sound">Your sound</string>
+    <string name="quality_you_see">You see</string>
+    <string name="quality_your_picture">Your picture</string>
+    <string name="quality_good">Good</string>
+    <string name="quality_fair">Fair</string>
+    <string name="quality_poor">Poor</string>
+    <string name="quality_unknown">Not known</string>
+    <string name="quality_no_problems">No problems found.</string>
+    <string name="quality_no_sound">No sound is arriving from the other side.</string>
+    <string name="quality_mic_silent">Your microphone gives no sound. They may not hear you.</string>
+    <string name="quality_no_picture">Their picture did not arrive.</string>
+    <string name="quality_frozen">Their picture froze.</string>
+    <string name="quality_black">Their picture was black or very dark.</string>
+    <string name="quality_loss_in">Some of their sound does not reach you.</string>
+    <string name="quality_loss_out">Some of your sound does not reach them.</string>
+    <string name="quality_delay">There is a long delay between you.</string>
+    <string name="quality_try_again">Hang up and call again. If it keeps happening, switch between Wi-Fi and mobile data.</string>
+    <string name="quality_try_mic">Check that microphone access is on and that no other app is using the microphone.</string>
+    <string name="quality_try_video">Turn video off and on again. The sound can go on without it.</string>
+    <string name="quality_try_camera">Ask them to uncover their camera or turn on a light.</string>
+    <string name="quality_try_network">Move closer to your Wi-Fi or use another network. Turning video off also helps.</string>
+    <string name="quality_details">Details</string>
+    <string name="quality_share">Share report</string>
+    <string name="quality_lost_in">Sound lost on the way to you</string>
+    <string name="quality_lost_out">Sound lost on the way to them</string>
+    <string name="quality_round_trip">Delay there and back</string>
+    <string name="quality_silent_time">No sound arriving</string>
+    <string name="quality_frozen_time">Picture frozen</string>
+    <string name="quality_black_time">Picture black</string>
+    <string name="quality_seconds">%1$s s</string>
+    <string name="quality_score">Estimated sound score</string>
+    <string name="quality_score_value">%1$s of 4.5</string>
+    <string name="quality_score_note">Worked out from codec, loss and delay. An ordinary phone line reaches about 3.3.</string>
     <string name="call_stats_title">Call statistics</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">Waiting for RTP media stream&#8230;</string>
     <string name="call_stats_peer">Peer</string>
     <string name="call_stats_audio">Audio</string>
@@ -564,6 +608,7 @@
     <string name="messages_delete_failed">Not everything could be deleted. Some messages may still be on this phone.</string>
     <string name="history_elsewhere">Answered elsewhere</string>
     <string name="history_voicemail">Voicemail</string>
+    <string name="history_emergency">Emergency</string>
     <string name="history_unknown">Unknown</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
@@ -705,8 +750,6 @@
     <string name="screening_reason_number">on your block list</string>
     <string name="screening_reason_contacts">not in contacts</string>
     <string name="spam_list_covers_callshield">SysAdminDoc’s CallShield combines US FTC/FCC complaints with community reports. Includes toll-free numbers shared across the US and Canada.</string>
-    <string name="spam_list_covers_colombia">jhonsu01’s OpenCallShield uses community submissions</string>
-    <string name="spam_list_covers_chile">racuna’s SpamChile (since 2024) focuses on mostly Chilean spam calls</string>
     <string name="spam_list_covers_paraguay">Marcelo Elizeche Landó’s Lista Hũ collects community reports in Paraguay</string>
     <string name="spam_lists_title">Spam number lists</string>
     <string name="spam_lists_intro">Your phone downloads the lists you choose from their publishers and checks callers on the phone. Contacts and allowed numbers always ring.</string>
@@ -723,8 +766,6 @@
     <string name="spam_list_warns">Listed callers ring with a warning. Turn on to block them</string>
     <string name="spam_list_needs_contacts">Listed callers are not checked until EvenSteven may read your contacts</string>
     <string name="spam_list_license_callshield">Code MIT; upstream data rules vary by source — see the publisher README</string>
-    <string name="spam_list_license_opencallshield">Project MIT; preserve the notice when sharing</string>
-    <string name="spam_list_license_spamchile">GPL-2.0 for the list; preserve notices and share changes under the GPL</string>
     <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: credit Marcelo Elizeche Landó, noncommercial use, share alike</string>
     <string name="spam_list_freshness">Verified update as of %1$s</string>
     <string name="spam_list_terms_govern">The publisher’s terms on their website govern this list.</string>
@@ -734,7 +775,7 @@
     <string name="spam_list_install_valid">Install valid numbers only</string>
     <string name="spam_list_dont_install">Don’t install</string>
     <string name="spam_list_zero_valid">No valid numbers were found in this list, so nothing was installed.</string>
-    <string name="spam_list_unsupported_countries">No numbers from a supported country were found in this list, so nothing was installed. Only US, CA, CL, CO, PY numbers are supported.</string>
+    <string name="spam_list_unsupported_countries">No numbers from a supported country were found in this list, so nothing was installed. Only %1$s numbers are supported.</string>
     <string name="spam_list_add_failed">The list could not be downloaded, so nothing was installed.</string>
     <string name="spam_list_add_too_large">The list is too large, so nothing was installed.</string>
     <string name="spam_list_accepted">Terms accepted %1$s</string>
@@ -742,12 +783,16 @@
     <string name="spam_list_not_downloaded">Not downloaded yet, so no caller is matched. Tap Update now</string>
     <string name="spam_list_update">Update now</string>
     <string name="spam_list_remove">Remove</string>
+    <string name="spam_list_texts_default">Texts from listed numbers: all lists default</string>
+    <string name="spam_list_texts_list">Texts from listed numbers</string>
+    <string name="spam_list_texts_warn">Warn</string>
+    <string name="spam_list_texts_move_blocked">Move to Blocked</string>
     <string name="spam_list_error_download">The last download failed. Any earlier copy is still used.</string>
     <string name="spam_list_error_large">The list is too large. Any earlier copy is still used.</string>
     <string name="spam_list_error_unreadable">The download was not a readable number list. Any earlier copy is still used.</string>
     <string name="spam_list_error_shrank">The new list is less than half the size, so the earlier copy is still used. Update now to accept it.</string>
     <string name="spam_list_error_grew">The new list is much larger than the old one, so the earlier copy is still used. Update now to accept it.</string>
-    <string name="spam_list_error_unsupported">The new list has no numbers from a supported country (US, CA, CL, CO, PY). Any earlier copy is still used.</string>
+    <string name="spam_list_error_unsupported">The new list has no numbers from a supported country (%1$s). Any earlier copy is still used.</string>
     <string name="spam_list_error_save">This phone could not save the list. Check free storage and try again.</string>
     <string name="screening_reason_spam_list">on a spam list</string>
     <string name="spam_warning">Possible spam: on the list %1$s</string>
@@ -766,6 +811,18 @@
         <item quantity="one">%1$d unreadable row skipped</item>
         <item quantity="other">%1$d unreadable rows skipped</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock is an optional community spam directory. Create a free PhoneBlock account at phoneblock.net and log in. Open Settings, choose Create token, select API as the token type (a remark is optional), create the token, then copy your personal API key - it starts with pbt_ - and paste it here.</string>
+    <string name="phoneblock_attribution">Uses the PhoneBlock service by phoneblock.net. EvenSteven is not affiliated with PhoneBlock.</string>
+    <string name="phoneblock_token_label">PhoneBlock API key</string>
+    <string name="phoneblock_paste">Paste key</string>
+    <string name="phoneblock_open_settings">Open PhoneBlock settings</string>
+    <string name="phoneblock_check">Check key</string>
+    <string name="phoneblock_clear">Clear key</string>
+    <string name="phoneblock_check_ok">PhoneBlock key accepted.</string>
+    <string name="phoneblock_check_invalid">PhoneBlock key was not accepted. Check the key and try again.</string>
+    <string name="phoneblock_check_cleared">PhoneBlock key cleared.</string>
+
     <string name="sms_screening_section_title">SMS screening</string>
     <string name="sms_screening_enable_title">Screen incoming texts</string>
     <string name="sms_screening_enable_subtitle">Help decide which incoming text messages deliver.</string>
@@ -1000,6 +1057,8 @@
     <string name="slow_captions_other">Other person only</string>
     <string name="slow_captions_other_body">Nothing is recorded.</string>
     <string name="slow_captions_off">Captions off</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">You can change this in Settings.</string>
     <string name="slow_captions_setting_title">If this phone is too slow for both sides</string>
     <string name="slow_captions_ask">Ask me during a call</string>
@@ -1074,6 +1133,9 @@
     <string name="exit_prompt_title">EvenSteven stopped unexpectedly</string>
     <string name="exit_prompt_body">A short report helps fix it. You can read it before anything is sent.</string>
     <string name="exit_prompt_not_now">Not now</string>
+    <string name="in_call_more">More</string>
+    <string name="video_self_view">Your video</string>
+    <string name="video_move_self_view">Move your video</string>
     <string name="unencrypted_call_title">UNENCRYPTED CALL</string>
     <string name="unencrypted_call_audio">The sound of this call is not encrypted.</string>
     <string name="unencrypted_call_sip_and_audio">SIP is not encrypted, and neither is this call.</string>

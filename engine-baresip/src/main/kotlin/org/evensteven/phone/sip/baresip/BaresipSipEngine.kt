@@ -141,6 +141,11 @@ class BaresipSipEngine(
     // keepalive schedule deterministically. Must not be the last parameter
     // (delayedScheduler stays last for trailing-lambda callsites).
     private val monotonicClockMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    // E5: tunnel-only-at-creation snapshot (SipEngineFactoryContext.monOff).
+    // A healthy switch must not REGISTER on baresip either (F gate): gate
+    // onNetworkAvailable on it; the F-fail path refreshes via
+    // refreshRegistrations -> reregisterAll, which stays ungated.
+    private val monOffAtCreation: Boolean = false,
     // Issue #50: delayed-task seam for the pending-connected encryption
     // timeout. Default is a shared daemon scheduler; JVM tests inject a
     // capturing fake. Stale firings are harmless (identity/epoch guards).
@@ -183,6 +188,9 @@ class BaresipSipEngine(
         /** #55 follow-up: cap on remembered seen native ids (checker note on #581: same unbounded-growth class; ids are minted unique per call). */
         const val SEEN_NATIVE_ID_CAP = 256
 
+        /** #58: cap on remembered ended call keys (FIFO tombstone). */
+        const val ENDED_CALL_KEYS_CAP = 64
+
         /** #50: a mandatory connect held pending encryption times out after this grace. */
         const val ENCRYPTION_PENDING_TIMEOUT_MS = 3_000L
 
@@ -213,6 +221,7 @@ class BaresipSipEngine(
         // account edits cannot orphan re-INVITE or fail-closed TURN termination.
         val pinnedSocksTurnRoute: SignalingRoute.Spec? = null,
         val pinnedSocksTurnSpec: MediaRelayGuard.TurnRelaySpec? = null,
+        var ended: Boolean = false,
     ) {
         var awaitingAnswer = incoming
         var terminating = false
@@ -259,6 +268,18 @@ class BaresipSipEngine(
 
     private val accounts = LinkedHashMap<String, AccountEntry>()
     private val calls = LinkedHashMap<String, CallEntry>()
+    // #58: keys of genuinely ended calls, so sendDtmf can refuse as "call ended"
+    // (not "unknown call") after the entry has been removed from calls.
+    private val endedCallKeys = LinkedHashSet<String>()
+
+    /** #58: record an ended key and evict the oldest once the tombstone is full. */
+    private fun noteEndedCallKey(key: String) {
+        endedCallKeys += key
+        while (endedCallKeys.size > ENDED_CALL_KEYS_CAP) {
+            endedCallKeys.remove(endedCallKeys.first())
+        }
+    }
+
     private val nativeBindings = LinkedHashMap<String, CallBinding>()
     // #834 captions: PCM tap consumers by logical call key (engine thread
     // only). A tap starts when the sink attaches to a live call and stops
@@ -408,6 +429,7 @@ class BaresipSipEngine(
             entry.key !in calls && entry.nativeId !in nativeBindings
         ) {
             endedNativeIds -= pair
+            endedCallKeys -= entry.key
             bind(entry.nativeId, entry.key, entry.epoch)
             calls[entry.key] = entry
             entry.terminating = false
@@ -419,6 +441,7 @@ class BaresipSipEngine(
         }
         // The old incarnation is gone (port accepted, or ended synchronously
         // despite a refusal): deliver the deferred incoming as a fresh one.
+        noteEndedCallKey(entry.key)
         deliverDeferredIncoming(entry.nativeId)
         return TeardownOutcome(portOk = portOk, syncEndReason = syncEndReason, restored = false)
     }
@@ -833,9 +856,55 @@ class BaresipSipEngine(
 
     override fun onAppForeground() = reregisterAll(RefreshTrigger.FOREGROUND)
 
-    override fun onNetworkAvailable() = reregisterAll(RefreshTrigger.NETWORK_CHANGE)
+    override fun onNetworkAvailable() {
+        if (monOffAtCreation) {
+            // E5: tunnel-only at creation snapshot — a healthy switch must not
+            // REGISTER on baresip (F gate); log the skip. The F-fail path still
+            // refreshes via refreshRegistrations -> reregisterAll (ungated).
+            listener.onSipLog("evensteven: onNetworkAvailable skipped: tunnel-only at creation (F gate)")
+            return
+        }
+        reregisterAll(RefreshTrigger.NETWORK_CHANGE)
+    }
 
     override fun onPushWake() = reregisterAll(RefreshTrigger.PUSH_WAKE)
+
+    /**
+     * #1241: the DNS-servers push is not supported on this engine, on purpose.
+     *
+     * There is no DNS-servers API on this engine's adapter surface to pass the
+     * servers through: [BaresipNativePort] has no such operation, and neither
+     * the JNI bridge's external symbols nor the pinned shim's JNI exports
+     * (jni_baresip_shim.c) expose a DNS entry point, so there is nothing
+     * native to call here. Pinned baresip v4.14.0 does export
+     * `net_use_nameserver()`, but wiring it means a new shim export plus a
+     * rebuilt, re-staged libbaresip behind the pinned-revision handshake —
+     * a separate feature landing, not this adapter's default.
+     *
+     * Existing DNS behavior already covers baresip accounts without the push:
+     * the shim forces `net.use_getaddrinfo=true` at init, so libre routes
+     * A/AAAA through the Android system resolver (re/src/dns/client.c
+     * `query()`: use_getaddrinfo -> query_getaddrinfo, nameservers unused for
+     * A/AAAA), which Android itself keeps current per network on link
+     * changes. libre's nameserver list is empty on Android (no
+     * /etc/resolv.conf) and is only consulted by direct SRV/NAPTR queries,
+     * which port-less accounts would need; our accounts always carry explicit
+     * ports (shim init comment), and with no nameservers known a port-less
+     * tp_selected request falls back to addr_lookup/getaddrinfo anyway
+     * (re/src/sip/request.c `sip_request_send`: route->port || addr_only ->
+     * addr_lookup; the !tp_selected NAPTR branch errors ENOTSUP without
+     * nameservers, and our accounts carry an explicit transport). The
+     * notification is therefore
+     * ignored honestly, not pretended: resolution keeps riding the system
+     * resolver exactly as before, and an empty list needs no guard here
+     * because nothing is ever stored.
+     */
+    override fun onDnsServers(dns: List<String>) {
+        // Not supported (see KDoc): no pass-through exists on this engine's
+        // native surface, and baresip DNS rides the Android system resolver,
+        // which link changes already update. Deliberately not silent: the
+        // unsupported decision is stated here and in the conformance count.
+    }
 
     override fun reinviteActiveRelayCalls(relayKey: String) {
         if (closed) return
@@ -873,6 +942,7 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: SOCKS+TURN media relay lost; terminating call (no fallback)")
             val removed = calls.remove(entry.key)
             if (removed != null) {
+                noteEndedCallKey(removed.key)
                 removeBinding(removed)
                 markEnded(removed.nativeId, removed.epoch)
             }
@@ -996,6 +1066,7 @@ class BaresipSipEngine(
             // A synchronous CallEnded still needs the entry to notify the listener.
             release("hangup") { port.hangup(entry.nativeId, entry.epoch) is BaresipNativePort.Result.Ok }
             if (calls.remove(key) != null) {
+                noteEndedCallKey(key)
                 removeBinding(entry)
                 markEnded(entry.nativeId, entry.epoch)
             }
@@ -1248,6 +1319,7 @@ class BaresipSipEngine(
                         val logicalKey = logicalKeyFor(created, epoch)
                         val accEntry = accounts[accountId]
                         bind(created, logicalKey, epoch)
+                        endedCallKeys -= logicalKey
                         calls[logicalKey] = CallEntry(
                             logicalKey, created, epoch, accountId, incoming = false,
                             pinnedRequiredEncryption = account.requiredEncryption,
@@ -1496,6 +1568,7 @@ class BaresipSipEngine(
                     false
                 } else {
                     if (calls.remove(key) != null) {
+                        noteEndedCallKey(key)
                         removeBinding(entry)
                         markEnded(entry.nativeId, entry.epoch)
                     }
@@ -1694,7 +1767,11 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: sendDtmf refused: engine closed")
             return false
         }
-        val entry = calls[key] ?: run {
+        val entry = calls[key]
+        if (entry == null && key in endedCallKeys) {
+            return listener.sendDtmfOnce(digit, ended = true) { false }
+        }
+        if (entry == null) {
             listener.onSipLog("DTMF refused: unknown call")
             return false
         }
@@ -1706,7 +1783,8 @@ class BaresipSipEngine(
         // Issue #58 step 3: this path shares sendDtmfOnce, so the same
         // held-call refusal (one digit-free log line, nothing to the port)
         // applies here via the adapter-local entry.held flag.
-        return listener.sendDtmfOnce(digit, held = entry.held) {
+        // Issue #58 step 4: also respect ended-call refusal via the same path.
+        return listener.sendDtmfOnce(digit, held = entry.held, ended = entry.ended) {
             port.sendDtmf(entry.nativeId, it) is BaresipNativePort.Result.Ok
         }
     }
@@ -1804,6 +1882,7 @@ class BaresipSipEngine(
         }
         val logicalKey = logicalKeyFor(event.callId, event.epoch)
         bind(event.callId, logicalKey, event.epoch)
+        endedCallKeys -= logicalKey
         calls[logicalKey] = CallEntry(
             logicalKey, event.callId, event.epoch, event.accountId,
             incoming = true, pinnedRequiredEncryption = account.requiredEncryption,
@@ -1968,6 +2047,8 @@ class BaresipSipEngine(
                 // terminated (or never-known) call is suppressed.
                 val entry = translatedLiveEntry(event.callId, event.epoch)
                 if (entry != null) {
+                    entry.ended = true
+                    noteEndedCallKey(entry.key)
                     calls.remove(entry.key)
                     removeBinding(entry)
                     markEnded(entry.nativeId, entry.epoch)
@@ -2116,6 +2197,8 @@ class BaresipSipEngine(
         // any deferred connect: the listener never sees this call connected.
         val removed = calls.remove(entry.key)
         if (removed != null) {
+            removed.ended = true
+            noteEndedCallKey(removed.key)
             removeBinding(removed)
             markEnded(removed.nativeId, removed.epoch)
         }

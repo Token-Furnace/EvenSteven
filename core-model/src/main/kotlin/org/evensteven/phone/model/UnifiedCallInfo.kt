@@ -57,6 +57,11 @@ data class UnifiedCallInfo(
     val zrtpSasToken: String = "",
     val isVideoCall: Boolean = false,
     val localVideoEnabled: Boolean = false,
+    /** Whether the own picture PIP is visible in the UI. Hiding it only removes
+     *  the preview UI; video continues to be sent. Defaults to true for backward
+     *  compatibility.
+     */
+    val selfViewVisible: Boolean = true,
     val remoteVideoEnabled: Boolean = false,
     val incomingVideoOffer: Boolean = false,
     val canSwitchCamera: Boolean = false,

@@ -98,6 +98,10 @@
     <string name="in_call_connection_lost">連線已中斷</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">相機權限被拒絕 - 視訊未啟動</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -214,6 +218,9 @@
     <string name="show_password">顯示密碼</string>
     <string name="hide_password">隱藏密碼</string>
     <string name="refresh_button">重新整理</string>
+    <string name="group_repeat_calls_title">將重複通話分組</string>
+    <string name="group_repeat_calls_subtitle">將同一號碼的重複通話顯示為一行並帶計數</string>
+    <string name="recents_grouped_calls_title">本組中的通話</string>
     <string name="access_state_on">開</string>
     <string name="access_state_off">關</string>
     <string name="server_hint">伺服器 / IP</string>
@@ -495,7 +502,41 @@
     </plurals>
     <string name="sip_log_toggle">記錄日誌</string>
     <string name="sip_log_clear">清除</string>
+    <string name="quality_title">通話品質</string>
+    <string name="quality_you_hear">您聽到的聲音</string>
+    <string name="quality_your_sound">您的聲音</string>
+    <string name="quality_you_see">您看到的畫面</string>
+    <string name="quality_your_picture">您的畫面</string>
+    <string name="quality_good">良好</string>
+    <string name="quality_fair">普通</string>
+    <string name="quality_poor">不佳</string>
+    <string name="quality_unknown">不明</string>
+    <string name="quality_no_problems">未發現問題。</string>
+    <string name="quality_no_sound">沒有收到對方的聲音。</string>
+    <string name="quality_mic_silent">您的麥克風沒有聲音，對方可能聽不到您。</string>
+    <string name="quality_no_picture">沒有收到對方的畫面。</string>
+    <string name="quality_frozen">對方的畫面停住了。</string>
+    <string name="quality_black">對方的畫面是黑的或非常暗。</string>
+    <string name="quality_loss_in">對方的部分聲音沒有傳到您這裡。</string>
+    <string name="quality_loss_out">您的部分聲音沒有傳到對方那裡。</string>
+    <string name="quality_delay">你們之間的延遲很長。</string>
+    <string name="quality_try_again">請掛斷後重新撥打。如果問題持續發生，請在 Wi-Fi 和流動數據之間切換。</string>
+    <string name="quality_try_mic">請檢查麥克風存取權是否已開啟，以及是否有其他應用程式正在使用麥克風。</string>
+    <string name="quality_try_video">請關閉視像後重新開啟。沒有視像時聲音仍可繼續。</string>
+    <string name="quality_try_camera">請對方不要遮住鏡頭，或打開燈。</string>
+    <string name="quality_try_network">請靠近 Wi-Fi 或使用其他網絡。關閉視像也有幫助。</string>
+    <string name="quality_details">詳細資料</string>
+    <string name="quality_share">分享報告</string>
+    <string name="quality_lost_in">傳給您時遺失的聲音</string>
+    <string name="quality_lost_out">傳給對方時遺失的聲音</string>
+    <string name="quality_round_trip">往返延遲</string>
+    <string name="quality_silent_time">沒有收到聲音的時間</string>
+    <string name="quality_frozen_time">畫面停住的時間</string>
+    <string name="quality_black_time">黑畫面時間</string>
+    <string name="quality_seconds">%1$s 秒</string>
     <string name="call_stats_title">通話統計</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">正在等待 RTP 媒體串流&#8230;</string>
     <string name="call_stats_peer">對方</string>
     <string name="call_stats_audio">音訊</string>
@@ -518,6 +559,7 @@
     <string name="messages_delete_failed">未能全部刪除。部分訊息可能仍保留在此手機上。</string>
     <string name="history_elsewhere">已在其他裝置接聽</string>
     <string name="history_voicemail">留言信箱</string>
+    <string name="history_emergency">緊急通話</string>
     <string name="history_unknown">未知</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
@@ -647,8 +689,6 @@
     <string name="screening_reason_number">在您的封鎖清單中</string>
     <string name="screening_reason_contacts">不在聯絡人中</string>
     <string name="spam_list_covers_callshield">SysAdminDoc 的 CallShield 結合美國 FTC/FCC 投訴與社群報告。也包含美國和加拿大共用的免費電話號碼。</string>
-    <string name="spam_list_covers_colombia">jhonsu01 的 OpenCallShield 使用社群提交的資料</string>
-    <string name="spam_list_covers_chile">racuna 的 SpamChile（自 2024 年起）主要針對智利的垃圾來電</string>
     <string name="spam_list_covers_paraguay">Marcelo Elizeche Landó 的 Lista Hũ 收集巴拉圭的社群報告</string>
     <string name="spam_lists_title">滋擾號碼清單</string>
     <string name="spam_lists_intro">您的手機會從發布者下載您所選的清單，並在手機上核對來電者。聯絡人及允許的號碼一律響鈴。</string>
@@ -668,12 +708,16 @@
     <string name="spam_list_not_downloaded">尚未下載，因此不會比對任何來電者。請輕按「立即更新」</string>
     <string name="spam_list_update">立即更新</string>
     <string name="spam_list_remove">移除</string>
+    <string name="spam_list_texts_default">清單上號碼的短訊：所有清單的預設</string>
+    <string name="spam_list_texts_list">清單上號碼的短訊</string>
+    <string name="spam_list_texts_warn">警告</string>
+    <string name="spam_list_texts_move_blocked">移至封鎖</string>
     <string name="spam_list_error_download">上次下載失敗。如有先前的副本，會繼續使用。</string>
     <string name="spam_list_error_large">清單過大。如有先前的副本，會繼續使用。</string>
     <string name="spam_list_error_unreadable">下載內容並非可讀取的號碼清單。如有先前的副本，會繼續使用。</string>
     <string name="spam_list_error_shrank">新清單的大小不足原來的一半，因此仍使用先前的副本。點按「立即更新」即可接受新清單。</string>
     <string name="spam_list_error_grew">新清單比原來大得多，因此仍使用先前的副本。點按「立即更新」即可接受新清單。</string>
-    <string name="spam_list_error_unsupported">新清單中沒有受支援國家/地區（US, CA, CL, CO, PY）的號碼。如有先前的副本，仍繼續使用。</string>
+    <string name="spam_list_error_unsupported">新清單中沒有受支援國家/地區（%1$s）的號碼。如有先前的副本，仍繼續使用。</string>
     <string name="spam_list_error_save">無法在此手機上儲存清單。請檢查可用儲存空間後再試一次。</string>
     <string name="screening_reason_spam_list">在滋擾號碼清單中</string>
     <string name="spam_warning">疑似滋擾來電：在清單 %1$s 中</string>
@@ -689,6 +733,17 @@
     <plurals name="spam_list_skipped">
         <item quantity="other">已略過 %1$d 行無法讀取的內容</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock 是一個可選的社群滋擾號碼目錄。建立免費 PhoneBlock 帳戶，然後從帳戶設定複製你的個人 API 密鑰。</string>
+    <string name="phoneblock_attribution">使用 phoneblock.net 的 PhoneBlock 服務。EvenSteven 與 PhoneBlock 沒有關聯。</string>
+    <string name="phoneblock_token_label">PhoneBlock API 密鑰</string>
+    <string name="phoneblock_paste">貼上密鑰</string>
+    <string name="phoneblock_open_settings">開啟 PhoneBlock 設定</string>
+    <string name="phoneblock_check">檢查密鑰</string>
+    <string name="phoneblock_clear">清除密鑰</string>
+    <string name="phoneblock_check_ok">PhoneBlock 密鑰已接受。</string>
+    <string name="phoneblock_check_invalid">PhoneBlock 密鑰未被接受。請檢查密鑰後再試一次。</string>
+    <string name="phoneblock_check_cleared">PhoneBlock 密鑰已清除。</string>
 
     <string name="sms_screening_section_title">短訊篩選</string>
     <string name="sms_screening_enable_title">篩選收到的短訊</string>
@@ -922,6 +977,8 @@
     <string name="slow_captions_other">僅對方</string>
     <string name="slow_captions_other_body">不會錄音。</string>
     <string name="slow_captions_off">關閉字幕</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">您可以在設定中變更。</string>
     <string name="slow_captions_setting_title">如果這部手機速度太慢，無法處理雙方</string>
     <string name="slow_captions_ask">通話時詢問我</string>
@@ -951,8 +1008,6 @@
     <string name="legacy_history_title">未能轉移之前的通話記錄</string>
     <string name="legacy_history_message">無法將之前的通話記錄、收藏和來電者標籤轉移到新的加密儲存空間。沒有刪除任何內容：舊副本仍在此手機上。EvenSteven 每次啟動時都會重試。</string>
     <string name="spam_list_license_callshield">程式碼採用 MIT；上游資料規則因來源而異 — 請參閱發佈者的 README</string>
-    <string name="spam_list_license_opencallshield">專案採用 MIT；分享時請保留聲明</string>
-    <string name="spam_list_license_spamchile">清單採用 GPL-2.0；請保留聲明，並在 GPL 下分享修改</string>
     <string name="spam_list_license_listahu">CC BY-NC-SA 4.0：署名 Marcelo Elizeche Landó，非商業使用，相同方式分享</string>
     <string name="spam_list_freshness">截至 %1$s 的已驗證更新</string>
     <string name="spam_list_terms_govern">發佈者網站上的條款適用於此清單。</string>
@@ -962,7 +1017,7 @@
     <string name="spam_list_install_valid">僅安裝有效號碼</string>
     <string name="spam_list_dont_install">不安裝</string>
     <string name="spam_list_zero_valid">此清單中找不到有效號碼，因此沒有安裝任何內容。</string>
-    <string name="spam_list_unsupported_countries">此清單中找不到受支援國家/地區的號碼，因此沒有安裝任何內容。只支援 US, CA, CL, CO, PY 的號碼。</string>
+    <string name="spam_list_unsupported_countries">此清單中找不到受支援國家/地區的號碼，因此沒有安裝任何內容。只支援 %1$s 的號碼。</string>
     <string name="spam_list_add_failed">無法下載清單，因此沒有安裝任何內容。</string>
     <string name="spam_list_add_too_large">清單過大，因此沒有安裝任何內容。</string>
     <string name="spam_list_back">返回</string>
@@ -1027,6 +1082,9 @@
     <string name="notif_incoming_off_title">你無法接收網絡通話</string>
     <string name="notif_incoming_off_start_blocked">Android 不允許 EvenSteven 繼續在背景執行。請開啟應用程式以重新連線。</string>
     <string name="notif_incoming_off_time_limit">已達到 Android 背景執行時間上限。請開啟應用程式以重新連線。</string>
+    <string name="in_call_more">更多</string>
+    <string name="video_self_view">你的視訊</string>
+    <string name="video_move_self_view">移動你的視訊</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>
@@ -1050,6 +1108,9 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">進階設定</string>
     <string name="emergency_advanced_removed_line">之前選擇的線路 — 已無法使用</string>
+    <string name="quality_score">預計音質分數</string>
+    <string name="quality_score_value">%1$s / 4.5</string>
+    <string name="quality_score_note">根據編解碼器、遺失和延遲估算。一般電話線路約為 3.3。</string>
     <!-- Issue #987: texts and pictures in the backup -->
     <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
     <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>

@@ -49,14 +49,26 @@ object DtmfHoldGuard {
  * is refused before [send] runs: exactly one digit-free refusal line per
  * press and a false (not-sent) result, even if the underlying SDK would
  * report acceptance while paused.
+ *
+ * An ended target call ([ended], supplied from the engine's ended-tombstone
+ * tracking) is refused before [send] runs: exactly one digit-free refusal
+ * line per press and a false (not-sent) result, even if the underlying SDK
+ * would report acceptance while the call is being torn down. This is
+ * distinct from held refusal: ended means the call has been removed from
+ * the registry (call ended), not merely put on hold.
  */
 fun VoipEngineListener.sendDtmfOnce(
     digit: Char,
     held: Boolean = false,
+    ended: Boolean = false,
     send: (Char) -> Boolean,
 ): Boolean {
     if (DtmfHoldGuard.decide(held) == DtmfHoldGuard.Decision.RefuseHeld) {
         onSipLog("DTMF refused: call on hold")
+        return false
+    }
+    if (ended) {
+        onSipLog("DTMF refused: call ended")
         return false
     }
     val tone = DtmfPolicy.normalize(digit)

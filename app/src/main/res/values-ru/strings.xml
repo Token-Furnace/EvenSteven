@@ -104,6 +104,10 @@
     <string name="in_call_connection_lost">Соединение потеряно</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Доступ к камере запрещён — видео не запустилось</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -228,6 +232,9 @@
     <string name="show_password">Показать пароль</string>
     <string name="hide_password">Скрыть пароль</string>
     <string name="refresh_button">Обновить</string>
+    <string name="group_repeat_calls_title">Группировать повторяющиеся вызовы</string>
+    <string name="group_repeat_calls_subtitle">Показывать повторяющиеся вызовы с одного номера одной строкой со счётчиком</string>
+    <string name="recents_grouped_calls_title">Вызовы в этой группе</string>
     <string name="access_state_on">Включено</string>
     <string name="access_state_off">Выключено</string>
     <string name="server_hint">Сервер / IP</string>
@@ -535,7 +542,41 @@
     </plurals>
     <string name="sip_log_toggle">Запись логов</string>
     <string name="sip_log_clear">Очистить</string>
+    <string name="quality_title">Качество звонка</string>
+    <string name="quality_you_hear">Вы слышите</string>
+    <string name="quality_your_sound">Ваш звук</string>
+    <string name="quality_you_see">Вы видите</string>
+    <string name="quality_your_picture">Ваше изображение</string>
+    <string name="quality_good">Хорошо</string>
+    <string name="quality_fair">Средне</string>
+    <string name="quality_poor">Плохо</string>
+    <string name="quality_unknown">Неизвестно</string>
+    <string name="quality_no_problems">Проблем не найдено.</string>
+    <string name="quality_no_sound">От собеседника не приходит звук.</string>
+    <string name="quality_mic_silent">Ваш микрофон не передаёт звук. Вас могут не слышать.</string>
+    <string name="quality_no_picture">Изображение собеседника не пришло.</string>
+    <string name="quality_frozen">Изображение собеседника зависло.</string>
+    <string name="quality_black">Изображение собеседника было чёрным или очень тёмным.</string>
+    <string name="quality_loss_in">Часть звука собеседника не доходит до вас.</string>
+    <string name="quality_loss_out">Часть вашего звука не доходит до собеседника.</string>
+    <string name="quality_delay">Между вами большая задержка.</string>
+    <string name="quality_try_again">Завершите звонок и позвоните снова. Если это повторяется, переключитесь между Wi-Fi и мобильными данными.</string>
+    <string name="quality_try_mic">Проверьте, включён ли доступ к микрофону и не использует ли его другое приложение.</string>
+    <string name="quality_try_video">Выключите и снова включите видео. Звук может продолжаться без него.</string>
+    <string name="quality_try_camera">Попросите собеседника открыть камеру или включить свет.</string>
+    <string name="quality_try_network">Подойдите ближе к Wi-Fi или используйте другую сеть. Отключение видео тоже помогает.</string>
+    <string name="quality_details">Подробности</string>
+    <string name="quality_share">Поделиться отчётом</string>
+    <string name="quality_lost_in">Потери звука на пути к вам</string>
+    <string name="quality_lost_out">Потери звука на пути к собеседнику</string>
+    <string name="quality_round_trip">Задержка туда и обратно</string>
+    <string name="quality_silent_time">Звук не приходил</string>
+    <string name="quality_frozen_time">Изображение зависло</string>
+    <string name="quality_black_time">Изображение чёрное</string>
+    <string name="quality_seconds">%1$s с</string>
     <string name="call_stats_title">Статистика звонка</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">Ожидание RTP медиапотока&#8230;</string>
     <string name="call_stats_peer">Собеседник</string>
     <string name="call_stats_audio">Аудио</string>
@@ -558,6 +599,7 @@
     <string name="messages_delete_failed">Не всё удалось удалить. Некоторые сообщения могли остаться на этом телефоне.</string>
     <string name="history_elsewhere">Ответ на другом устройстве</string>
     <string name="history_voicemail">Голосовая почта</string>
+    <string name="history_emergency">Экстренный вызов</string>
     <string name="history_unknown">Неизвестно</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
@@ -687,8 +729,6 @@
     <string name="screening_reason_number">в вашем чёрном списке</string>
     <string name="screening_reason_contacts">нет в контактах</string>
     <string name="spam_list_covers_callshield">CallShield от SysAdminDoc объединяет жалобы FTC/FCC США с отчётами сообщества. Включает бесплатные номера, общие для США и Канады.</string>
-    <string name="spam_list_covers_colombia">OpenCallShield от jhonsu01 использует материалы сообщества</string>
-    <string name="spam_list_covers_chile">SpamChile от racuna (с 2024 года) сосредоточен в основном на чилийских спам-звонках</string>
     <string name="spam_list_covers_paraguay">Lista Hũ от Marcelo Elizeche Landó собирает отчёты сообщества в Парагвае</string>
     <string name="spam_lists_title">Списки спам-номеров</string>
     <string name="spam_lists_intro">Телефон скачивает выбранные вами списки у их издателей и проверяет звонящих на самом телефоне. Контакты и разрешённые номера проходят всегда.</string>
@@ -708,12 +748,16 @@
     <string name="spam_list_not_downloaded">Ещё не загружен, поэтому ни один абонент не совпадает. Нажмите «Обновить сейчас»</string>
     <string name="spam_list_update">Обновить сейчас</string>
     <string name="spam_list_remove">Удалить</string>
+    <string name="spam_list_texts_default">Сообщения с номеров из списка: по умолчанию для всех списков</string>
+    <string name="spam_list_texts_list">Сообщения с номеров из списка</string>
+    <string name="spam_list_texts_warn">Предупредить</string>
+    <string name="spam_list_texts_move_blocked">Переместить в заблокированные</string>
     <string name="spam_list_error_download">Последняя загрузка не удалась. Прежняя копия, если она есть, по-прежнему используется.</string>
     <string name="spam_list_error_large">Список слишком большой. Прежняя копия, если она есть, по-прежнему используется.</string>
     <string name="spam_list_error_unreadable">Загруженный файл не является читаемым списком номеров. Прежняя копия, если она есть, по-прежнему используется.</string>
     <string name="spam_list_error_shrank">Новый список меньше половины прежнего размера, поэтому используется прежняя копия. Нажмите «Обновить сейчас», чтобы принять его.</string>
     <string name="spam_list_error_grew">Новый список намного больше прежнего, поэтому используется прежняя копия. Нажмите «Обновить сейчас», чтобы принять его.</string>
-    <string name="spam_list_error_unsupported">В новом списке нет номеров из поддерживаемой страны (US, CA, CL, CO, PY). Прежняя копия, если она есть, по-прежнему используется.</string>
+    <string name="spam_list_error_unsupported">В новом списке нет номеров из поддерживаемой страны (%1$s). Прежняя копия, если она есть, по-прежнему используется.</string>
     <string name="spam_list_error_save">Не удалось сохранить список на этом телефоне. Проверьте свободное место и повторите попытку.</string>
     <string name="screening_reason_spam_list">в спам-списке</string>
     <string name="spam_warning">Возможный спам: в списке %1$s</string>
@@ -738,6 +782,17 @@
         <item quantity="many">Пропущено нечитаемых строк: %1$d</item>
         <item quantity="other">Пропущено нечитаемых строк: %1$d</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock — необязательный общественный каталог спам-номеров. Создайте бесплатный аккаунт PhoneBlock, затем скопируйте свой личный API-ключ из настроек аккаунта.</string>
+    <string name="phoneblock_attribution">Использует сервис PhoneBlock от phoneblock.net. EvenSteven не связан с PhoneBlock.</string>
+    <string name="phoneblock_token_label">API-ключ PhoneBlock</string>
+    <string name="phoneblock_paste">Вставить ключ</string>
+    <string name="phoneblock_open_settings">Открыть настройки PhoneBlock</string>
+    <string name="phoneblock_check">Проверить ключ</string>
+    <string name="phoneblock_clear">Очистить ключ</string>
+    <string name="phoneblock_check_ok">Ключ PhoneBlock принят.</string>
+    <string name="phoneblock_check_invalid">Ключ PhoneBlock не был принят. Проверьте ключ и попробуйте снова.</string>
+    <string name="phoneblock_check_cleared">Ключ PhoneBlock очищен.</string>
 
     <string name="sms_screening_section_title">Фильтрация SMS</string>
     <string name="sms_screening_enable_title">Фильтровать входящие SMS</string>
@@ -971,6 +1026,8 @@
     <string name="slow_captions_other">Только собеседник</string>
     <string name="slow_captions_other_body">Ничего не записывается.</string>
     <string name="slow_captions_off">Без субтитров</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">Это можно изменить в настройках.</string>
     <string name="slow_captions_setting_title">Если этот телефон слишком медленный для обеих сторон</string>
     <string name="slow_captions_ask">Спрашивать во время звонка</string>
@@ -1000,8 +1057,6 @@
     <string name="legacy_history_title">Прежний журнал вызовов не перенесён</string>
     <string name="legacy_history_message">Не удалось перенести прежний журнал вызовов, избранное и подписи абонентов в новое зашифрованное хранилище. Ничего не удалено: старая копия осталась на этом телефоне. EvenSteven повторяет попытку при каждом запуске.</string>
     <string name="spam_list_license_callshield">Код MIT; правила исходных данных зависят от источника — см. README издателя</string>
-    <string name="spam_list_license_opencallshield">Проект MIT; сохраняйте уведомление при распространении</string>
-    <string name="spam_list_license_spamchile">GPL-2.0 для списка; сохраняйте уведомления и распространяйте изменения под GPL</string>
     <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: укажите Marcelo Elizeche Landó, некоммерческое использование, с сохранением условий</string>
     <string name="spam_list_freshness">Проверенное обновление по состоянию на %1$s</string>
     <string name="spam_list_terms_govern">Для этого списка действуют условия издателя на его сайте.</string>
@@ -1011,7 +1066,7 @@
     <string name="spam_list_install_valid">Установить только допустимые номера</string>
     <string name="spam_list_dont_install">Не устанавливать</string>
     <string name="spam_list_zero_valid">В этом списке не найдено допустимых номеров, поэтому ничего не установлено.</string>
-    <string name="spam_list_unsupported_countries">В этом списке не найдено номеров из поддерживаемой страны, поэтому ничего не установлено. Поддерживаются только номера US, CA, CL, CO, PY.</string>
+    <string name="spam_list_unsupported_countries">В этом списке не найдено номеров из поддерживаемой страны, поэтому ничего не установлено. Поддерживаются только номера %1$s.</string>
     <string name="spam_list_add_failed">Не удалось скачать список, поэтому ничего не установлено.</string>
     <string name="spam_list_add_too_large">Список слишком большой, поэтому ничего не установлено.</string>
     <string name="spam_list_back">Назад</string>
@@ -1076,6 +1131,9 @@
     <string name="notif_incoming_off_title">Вы не можете принимать интернет-вызовы</string>
     <string name="notif_incoming_off_start_blocked">Android не позволил EvenSteven продолжить работу в фоне. Откройте приложение, чтобы переподключиться.</string>
     <string name="notif_incoming_off_time_limit">Достигнут лимит времени фоновой работы Android. Откройте приложение, чтобы переподключиться.</string>
+    <string name="in_call_more">Ещё</string>
+    <string name="video_self_view">Ваше видео</string>
+    <string name="video_move_self_view">Переместить ваше видео</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>
@@ -1099,6 +1157,9 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">Расширенные</string>
     <string name="emergency_advanced_removed_line">Ранее выбранная линия — больше недоступна</string>
+    <string name="quality_score">Оценка качества звука</string>
+    <string name="quality_score_value">%1$s из 4.5</string>
+    <string name="quality_score_note">Рассчитано по кодеку, потерям и задержке. Обычная телефонная линия даёт около 3,3.</string>
     <!-- Issue #987: texts and pictures in the backup -->
     <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
     <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>

@@ -275,6 +275,143 @@ class SpamListStoreTest {
         assertTrue(other.lists.value.all { it.hasCopy && it.error == null })
     }
 
+    @Test fun retiredPrivateBackupKeepsAllowlistedScopeAcrossReloadAndRefresh() {
+        // The synthetic number must be valid under the strict validator for its
+        // country: +56912345678 starts with 91, which the in-tree CL metadata
+        // rejects, so the fixture uses a valid Chilean number instead.
+        val retired = listOf(
+            "https://raw.githubusercontent.com/jhonsu01/OpenCallShield/main/spam_numbers.json" to ("57" to "+573001234567"),
+            "https://raw.githubusercontent.com/racuna/SpamChile/main/ChileSpam.csv" to ("56" to "+56961234567"),
+        )
+        for ((url, countryAndNumber) in retired) {
+            val (country, allowed) = countryAndNumber
+            answer = { ok("$allowed\n+12025550143\n") }
+            val source = open(folder.newFolder())
+            val typed = SpamListCatalog.fromAddress(url, country)!!
+            val installed = source.add(typed)!!
+            source.setBlock(installed.id, true)
+            val backup = source.exportBackup(includePrivate = true)
+            assertTrue("backup should carry declared scope", backup.getJSONObject(0).has("scopeCountries"))
+            backup.getJSONObject(0).put("scopeCountries", "US,CO,CL") // untrusted and intentionally wider
+
+            val destinationRoot = folder.newFolder()
+            val destination = open(destinationRoot)
+            assertTrue(destination.restoreBackup(backup, withPrivate = true))
+            destination.refreshMissing()
+            val loaded = open(destinationRoot)
+            assertEquals(setOf(if (country == "57") "CO" else "CL"), loaded.lists.value.single().scopeCountries)
+            assertTrue(loaded.lists.value.single().block)
+            assertNotNull("$country ${loaded.lists.value.single()}", loaded.hit(allowed, null))
+            assertNull("foreign number must not pass scope", loaded.hit("+12025550143", null))
+            // Consent is carried, not silently re-accepted, and no second list
+            // appears for the foreign row.
+            assertEquals("consent is carried", 1_000L, loaded.lists.value.single().termsAcceptedMs)
+            assertEquals(1, loaded.lists.value.size)
+            // Refresh and reload keep the enforced scope and both controls.
+            loaded.refresh(loaded.lists.value.single().id)
+            assertNotNull("allowed must still match after refresh", loaded.hit(allowed, null))
+            assertNull("foreign must still not match after refresh", loaded.hit("+12025550143", null))
+            val reloaded = open(destinationRoot)
+            assertEquals(setOf(if (country == "57") "CO" else "CL"), reloaded.lists.value.single().scopeCountries)
+            assertNotNull("allowed must still match after reload", reloaded.hit(allowed, null))
+            assertNull("foreign must still not match after reload", reloaded.hit("+12025550143", null))
+        }
+    }
+
+    @Test fun retiredLegacyEmptyScopeFallsBackToCatalogScope() {
+        val url = "https://raw.githubusercontent.com/racuna/SpamChile/main/ChileSpam.csv"
+        val allowed = "+56961234567"
+        val foreign = "+12025550143"
+        answer = { ok("$allowed\n$foreign\n") }
+        val source = open(folder.newFolder())
+        val typed = SpamListCatalog.fromAddress(url, "56")!!
+        val installed = source.add(typed)!!
+        source.setBlock(installed.id, true)
+        // An old backup may have no scope key at all; the retired URL must still
+        // restore its reviewed scope, not an empty or wider one.
+        val backup = source.exportBackup(includePrivate = true)
+        backup.getJSONObject(0).remove("scopeCountries")
+
+        val destinationRoot = folder.newFolder()
+        val destination = open(destinationRoot)
+        assertTrue(destination.restoreBackup(backup, withPrivate = true))
+        destination.refreshMissing()
+        val loaded = open(destinationRoot)
+        assertEquals(setOf("CL"), loaded.lists.value.single().scopeCountries)
+        assertTrue(loaded.lists.value.single().block)
+        assertNotNull("allowed number must still match", loaded.hit(allowed, null))
+        assertNull("foreign number must not pass scope", loaded.hit(foreign, null))
+
+        // An index saved by an affected build can hold scopeCountries as an
+        // empty string instead of missing the key: it must still resolve to
+        // the catalog scope, not to "nothing is scoped".
+        val legacyIndex = org.json.JSONArray(destinationRoot.resolve("lists.json").readText())
+        legacyIndex.getJSONObject(0).put("scopeCountries", "")
+        destinationRoot.resolve("lists.json").writeText(legacyIndex.toString())
+        val emptyScope = open(destinationRoot)
+        assertEquals("empty scope string falls back to catalog scope", setOf("CL"), emptyScope.lists.value.single().scopeCountries)
+        assertNotNull("allowed number still matches", emptyScope.hit(allowed, null))
+        assertNull("foreign number still not matched", emptyScope.hit(foreign, null))
+        // The user's own REJECT choice stays theirs; the foreign row is not added
+        // to the list and never matches, and no extra list appears.
+        assertEquals("user choice kept", CallAction.REJECT, emptyScope.lists.value.single().actions[ScreeningActions.ALL_LINES])
+        assertEquals(1, emptyScope.lists.value.size)
+    }
+
+    @Test fun retiredPreScopeCopyNeverMatchesForeign() {
+        val url = "https://raw.githubusercontent.com/racuna/SpamChile/main/ChileSpam.csv"
+        val allowed = "+56961234567"
+        val foreign = "+12025550143"
+        answer = { ok("$allowed\n$foreign\n") }
+        val source = open(folder.newFolder())
+        val typed = SpamListCatalog.fromAddress(url, "56")!!
+        val installed = source.add(typed)!!
+        source.setBlock(installed.id, true)
+        val backup = source.exportBackup(includePrivate = true)
+        backup.getJSONObject(0).put("scopeCountries", "US,CO,CL") // untrusted and intentionally wider
+
+        val destinationRoot = folder.newFolder()
+        val destination = open(destinationRoot)
+        assertTrue(destination.restoreBackup(backup, withPrivate = true))
+        destination.refreshMissing()
+        val loaded = open(destinationRoot)
+        // The backup's wider scope must not reach the restored list.
+        assertEquals(setOf("CL"), loaded.lists.value.single().scopeCountries)
+        assertTrue(loaded.lists.value.single().block)
+        assertNotNull("allowed number must still match", loaded.hit(allowed, null))
+        assertNull("foreign number must not pass scope", loaded.hit(foreign, null))
+
+        // Simulate a copy saved before scope validation: it still holds a foreign
+        // row, and the index keeps the enforced CL scope. The lookup must re-check.
+        val id = loaded.lists.value.single().id
+        destinationRoot.resolve("$id.txt").writeText("$allowed\n$foreign\n")
+        val poisoned = open(destinationRoot)
+        assertEquals(setOf("CL"), poisoned.lists.value.single().scopeCountries)
+        assertTrue(poisoned.lists.value.single().block)
+        assertNotNull("allowed number must still match", poisoned.hit(allowed, null))
+        assertNull("a pre-scope copy must not leak a foreign number", poisoned.hit(foreign, null))
+    }
+
+    @Test fun retiredBackupWiderScopeIsNotTrusted() {
+        val url = "https://raw.githubusercontent.com/jhonsu01/OpenCallShield/main/spam_numbers.json"
+        val allowed = "+573001234567"
+        val foreign = "+12025550143"
+        answer = { ok("$allowed\n$foreign\n") }
+        val source = open(folder.newFolder())
+        val installed = source.add(SpamListCatalog.fromAddress(url, "57")!!)!!
+        source.setBlock(installed.id, true)
+        val backup = source.exportBackup(includePrivate = true)
+        backup.getJSONObject(0).put("scopeCountries", "US,CL") // wider than the reviewed CO scope
+        val destinationRoot = folder.newFolder()
+        val destination = open(destinationRoot)
+        assertTrue(destination.restoreBackup(backup, withPrivate = true))
+        destination.refreshMissing()
+        val loaded = open(destinationRoot)
+        assertEquals(setOf("CO"), loaded.lists.value.single().scopeCountries)
+        assertNotNull("allowed number must still match", loaded.hit(allowed, null))
+        assertNull("foreign number must not pass scope", loaded.hit(foreign, null))
+    }
+
     @Test fun restoreWithoutATermsAcceptanceAddsAndDownloadsNothing() {
         val saved = twoLists().exportBackup(includePrivate = true).toString()
         for (accepted in listOf(null, 0, -1, "yes")) {
@@ -662,6 +799,22 @@ class SpamListStoreTest {
             assertNull(bad, SpamListCatalog.fromAddress(bad, "1"))
         }
         assertTrue(SpamListCatalog.offers.all { it.url.startsWith("https://") && it.termsUrl.startsWith("https://") })
+        assertEquals(listOf("CallShield", "Lista Hũ"), SpamListCatalog.offers.map { it.name })
+    }
+
+    @Test fun retiredSourcesAreNotSuggestedButStillResolveForLegacyBackups() {
+        val retired = listOf(
+            "https://raw.githubusercontent.com/jhonsu01/OpenCallShield/main/spam_numbers.json" to "57",
+            "https://raw.githubusercontent.com/racuna/SpamChile/main/ChileSpam.csv" to "56",
+        )
+        // Retired feeds stay off the suggestion list, but exact URLs still
+        // resolve to their reviewed scope so old indexes and backups validate.
+        assertTrue(SpamListCatalog.offers.none { it.url in retired.map { it.first } })
+        retired.forEach { (url, country) ->
+            val offer = SpamListCatalog.fromAddress(url, country)!!
+            assertEquals(country, offer.countryCode)
+            assertEquals(setOf(if (country == "57") "CO" else "CL"), offer.scopeCountries)
+        }
     }
 
     private fun actionsOf(store: SpamListStore) = store.lists.value.map { it.actions }

@@ -98,6 +98,10 @@
     <string name="in_call_connection_lost">Savienojums zaudēts</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Kameras atļauja noraidīta - video netika sākts</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -216,6 +220,9 @@
     <string name="show_password">Rādīt paroli</string>
     <string name="hide_password">Slēpt paroli</string>
     <string name="refresh_button">Atsvaidzināt</string>
+    <string name="group_repeat_calls_title">Grupēt atkārtotos zvanus</string>
+    <string name="group_repeat_calls_subtitle">Rādīt atkārtotos zvanus no tā paša numura kā vienu rindu ar skaitītāju</string>
+    <string name="recents_grouped_calls_title">Šīs grupas zvani</string>
     <string name="access_state_on">Ieslēgts</string>
     <string name="access_state_off">Izslēgts</string>
     <string name="server_hint">Serveris / IP</string>
@@ -513,7 +520,44 @@
     </plurals>
     <string name="sip_log_toggle">Ierakstīt žurnālu</string>
     <string name="sip_log_clear">Notīrīt</string>
+    <string name="quality_title">Zvana kvalitāte</string>
+    <string name="quality_you_hear">Jūs dzirdat</string>
+    <string name="quality_your_sound">Jūsu skaņa</string>
+    <string name="quality_you_see">Jūs redzat</string>
+    <string name="quality_your_picture">Jūsu attēls</string>
+    <string name="quality_good">Laba</string>
+    <string name="quality_fair">Viduvēja</string>
+    <string name="quality_poor">Slikta</string>
+    <string name="quality_unknown">Nav zināms</string>
+    <string name="quality_no_problems">Problēmas netika atrastas.</string>
+    <string name="quality_no_sound">No otras puses nepienāk skaņa.</string>
+    <string name="quality_mic_silent">Jūsu mikrofons nedod skaņu. Jūs var nedzirdēt.</string>
+    <string name="quality_no_picture">Otras puses attēls nepienāca.</string>
+    <string name="quality_frozen">Otras puses attēls sastinga.</string>
+    <string name="quality_black">Otras puses attēls bija melns vai ļoti tumšs.</string>
+    <string name="quality_loss_in">Daļa otras puses skaņas jūs nesasniedz.</string>
+    <string name="quality_loss_out">Daļa jūsu skaņas nesasniedz otru pusi.</string>
+    <string name="quality_delay">Starp jums ir liela aizkave.</string>
+    <string name="quality_try_again">Beidziet zvanu un zvaniet vēlreiz. Ja tas atkārtojas, pārslēdzieties starp Wi-Fi un mobilajiem datiem.</string>
+    <string name="quality_try_mic">Pārbaudiet, vai piekļuve mikrofonam ir ieslēgta un to neizmanto cita lietotne.</string>
+    <string name="quality_try_video">Izslēdziet un atkal ieslēdziet video. Skaņa var turpināties bez tā.</string>
+    <string name="quality_try_camera">Lūdziet otrai pusei atsegt kameru vai ieslēgt gaismu.</string>
+    <string name="quality_try_network">Pārvietojieties tuvāk Wi-Fi vai izmantojiet citu tīklu. Palīdz arī video izslēgšana.</string>
+    <string name="quality_details">Detaļas</string>
+    <string name="quality_share">Kopīgot pārskatu</string>
+    <string name="quality_lost_in">Skaņa, kas zuda ceļā pie jums</string>
+    <string name="quality_lost_out">Skaņa, kas zuda ceļā pie otras puses</string>
+    <string name="quality_round_trip">Aizkave turp un atpakaļ</string>
+    <string name="quality_silent_time">Skaņa nepienāca</string>
+    <string name="quality_frozen_time">Attēls sastindzis</string>
+    <string name="quality_black_time">Attēls melns</string>
+    <string name="quality_seconds">%1$s s</string>
+    <string name="quality_score">Paredzamais skaņas vērtējums</string>
+    <string name="quality_score_value">%1$s no 4.5</string>
+    <string name="quality_score_note">Aprēķināts no kodeka, zudumiem un aizkaves. Parasta tālruņa līnija sasniedz aptuveni 3,3.</string>
     <string name="call_stats_title">Zvana statistika</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">Gaida RTP multivides straumi&#8230;</string>
     <string name="call_stats_peer">Sarunas biedrs</string>
     <string name="call_stats_audio">Audio</string>
@@ -536,6 +580,7 @@
     <string name="messages_delete_failed">Ne visu izdevās izdzēst. Dažas ziņas, iespējams, joprojām ir šajā tālrunī.</string>
     <string name="history_elsewhere">Atbildēts citur</string>
     <string name="history_voicemail">Balss pasts</string>
+    <string name="history_emergency">Ārkārtas zvans</string>
     <string name="history_unknown">Nezināms</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
@@ -665,8 +710,6 @@
     <string name="screening_reason_number">jūsu bloķēto sarakstā</string>
     <string name="screening_reason_contacts">nav kontaktos</string>
     <string name="spam_list_covers_callshield">SysAdminDoc izstrādātais CallShield apvieno ASV FTC/FCC sūdzības ar kopienas ziņojumiem. Ietver arī ASV un Kanādai kopīgos bezmaksas numurus.</string>
-    <string name="spam_list_covers_colombia">jhonsu01 izstrādātais OpenCallShield izmanto kopienas iesniegtos datus</string>
-    <string name="spam_list_covers_chile">racuna izstrādātais SpamChile (kopš 2024) galvenokārt pievēršas Čīles spama zvaniem</string>
     <string name="spam_list_covers_paraguay">Marcelo Elizeche Landó izstrādātais Lista Hũ vāc kopienas ziņojumus Paragvajā</string>
     <string name="spam_lists_title">Surogātzvanu numuru saraksti</string>
     <string name="spam_lists_intro">Tālrunis lejupielādē jūsu izvēlētos sarakstus no to izdevējiem un pārbauda zvanītājus pašā tālrunī. Kontaktpersonas un atļautie numuri vienmēr zvana.</string>
@@ -686,12 +729,16 @@
     <string name="spam_list_not_downloaded">Vēl nav lejupielādēts, tāpēc neviens zvanītājs netiek atpazīts. Pieskarieties “Atjaunināt tūlīt”</string>
     <string name="spam_list_update">Atjaunināt tagad</string>
     <string name="spam_list_remove">Noņemt</string>
+    <string name="spam_list_texts_default">Sarakstā iekļauto numuru īsziņas: visu sarakstu noklusējums</string>
+    <string name="spam_list_texts_list">Sarakstā iekļauto numuru īsziņas</string>
+    <string name="spam_list_texts_warn">Brīdināt</string>
+    <string name="spam_list_texts_move_blocked">Pārvietot uz bloķētajiem</string>
     <string name="spam_list_error_download">Pēdējā lejupielāde neizdevās. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
     <string name="spam_list_error_large">Saraksts ir pārāk liels. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
     <string name="spam_list_error_unreadable">Lejupielādētais fails nebija lasāms numuru saraksts. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
     <string name="spam_list_error_shrank">Jaunais saraksts ir mazāks par pusi no iepriekšējā, tāpēc joprojām tiek izmantota iepriekšējā kopija. Pieskarieties “Atjaunināt tagad”, lai to pieņemtu.</string>
     <string name="spam_list_error_grew">Jaunais saraksts ir daudz lielāks par iepriekšējo, tāpēc joprojām tiek izmantota iepriekšējā kopija. Pieskarieties “Atjaunināt tagad”, lai to pieņemtu.</string>
-    <string name="spam_list_error_unsupported">Jaunajā sarakstā nav atbalstītas valsts (US, CA, CL, CO, PY) numuru. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
+    <string name="spam_list_error_unsupported">Jaunajā sarakstā nav atbalstītas valsts (%1$s) numuru. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
     <string name="spam_list_error_save">Šajā tālrunī sarakstu neizdevās saglabāt. Pārbaudiet brīvo vietu un mēģiniet vēlreiz.</string>
     <string name="screening_reason_spam_list">surogātzvanu sarakstā</string>
     <string name="spam_warning">Iespējams surogātzvans: sarakstā %1$s</string>
@@ -713,6 +760,17 @@
         <item quantity="one">Izlaistas nelasāmas rindas: %1$d</item>
         <item quantity="other">Izlaistas nelasāmas rindas: %1$d</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock ir izvēles kopienas surogātzvanu numuru katalogs. Izveidojiet bezmaksas PhoneBlock kontu, pēc tam kopējiet savu personisko API atslēgu no konta iestatījumiem.</string>
+    <string name="phoneblock_attribution">Izmanto PhoneBlock pakalpojumu no phoneblock.net. EvenSteven nav saistīts ar PhoneBlock.</string>
+    <string name="phoneblock_token_label">PhoneBlock API atslēga</string>
+    <string name="phoneblock_paste">Ielīmēt atslēgu</string>
+    <string name="phoneblock_open_settings">Atvērt PhoneBlock iestatījumus</string>
+    <string name="phoneblock_check">Pārbaudīt atslēgu</string>
+    <string name="phoneblock_clear">Notīrīt atslēgu</string>
+    <string name="phoneblock_check_ok">PhoneBlock atslēga pieņemta.</string>
+    <string name="phoneblock_check_invalid">PhoneBlock atslēga netika pieņemta. Pārbaudiet atslēgu un mēģiniet vēlreiz.</string>
+    <string name="phoneblock_check_cleared">PhoneBlock atslēga notīrīta.</string>
 
     <string name="sms_screening_section_title">SMS filtrēšana</string>
     <string name="sms_screening_enable_title">Filtrēt ienākošos tekstus</string>
@@ -946,6 +1004,8 @@
     <string name="slow_captions_other">Tikai otra persona</string>
     <string name="slow_captions_other_body">Nekas netiek ierakstīts.</string>
     <string name="slow_captions_off">Bez subtitriem</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">To var mainīt iestatījumos.</string>
     <string name="slow_captions_setting_title">Ja šis tālrunis ir pārāk lēns abām pusēm</string>
     <string name="slow_captions_ask">Jautāt man zvana laikā</string>
@@ -975,8 +1035,6 @@
     <string name="legacy_history_title">Iepriekšējā zvanu vēsture nav pārvietota</string>
     <string name="legacy_history_message">Iepriekšējo zvanu vēsturi, izlasi un zvanītāju iezīmes neizdevās pārvietot uz jauno šifrēto krātuvi. Nekas netika izdzēsts: vecā kopija joprojām ir šajā tālrunī. EvenSteven mēģina vēlreiz katrā palaišanas reizē.</string>
     <string name="spam_list_license_callshield">Kods MIT; avota datu noteikumi atšķiras atkarībā no avota — skatiet izdevēja README</string>
-    <string name="spam_list_license_opencallshield">Projekts MIT; kopīgojot saglabājiet paziņojumu</string>
-    <string name="spam_list_license_spamchile">Sarakstam GPL-2.0; saglabājiet paziņojumus un kopīgojiet izmaiņas saskaņā ar GPL</string>
     <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: norādiet Marcelo Elizeche Landó, nekomerciāla lietošana, kopīgojiet ar tādiem pašiem noteikumiem</string>
     <string name="spam_list_freshness">Pārbaudīts atjauninājums uz %1$s</string>
     <string name="spam_list_terms_govern">Šim sarakstam piemērojami izdevēja noteikumi viņa vietnē.</string>
@@ -986,7 +1044,7 @@
     <string name="spam_list_install_valid">Instalēt tikai derīgus numurus</string>
     <string name="spam_list_dont_install">Neinstalēt</string>
     <string name="spam_list_zero_valid">Šajā sarakstā netika atrasti derīgi numuri, tāpēc nekas netika instalēts.</string>
-    <string name="spam_list_unsupported_countries">Šajā sarakstā netika atrasti atbalstītas valsts numuri, tāpēc nekas netika instalēts. Tiek atbalstīti tikai US, CA, CL, CO, PY numuri.</string>
+    <string name="spam_list_unsupported_countries">Šajā sarakstā netika atrasti atbalstītas valsts numuri, tāpēc nekas netika instalēts. Tiek atbalstīti tikai %1$s numuri.</string>
     <string name="spam_list_add_failed">Sarakstu neizdevās lejupielādēt, tāpēc nekas netika instalēts.</string>
     <string name="spam_list_add_too_large">Saraksts ir pārāk liels, tāpēc nekas netika instalēts.</string>
     <string name="spam_list_back">Atpakaļ</string>
@@ -1051,6 +1109,9 @@
     <string name="notif_incoming_off_title">Jūs nevarat saņemt interneta zvanus</string>
     <string name="notif_incoming_off_start_blocked">Android neļāva EvenSteven darboties fonā. Atveriet lietotni, lai atjaunotu savienojumu.</string>
     <string name="notif_incoming_off_time_limit">Sasniegts Android fona darbības laika ierobežojums. Atveriet lietotni, lai atjaunotu savienojumu.</string>
+    <string name="in_call_more">Vairāk</string>
+    <string name="video_self_view">Jūsu video</string>
+    <string name="video_move_self_view">Pārvietot jūsu video</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>
