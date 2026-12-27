@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Telephony
 import org.evensteven.phone.R
+import org.evensteven.phone.messaging.TextNoticeNames
 import org.evensteven.phone.ui.MainActivity
 
 /**
@@ -92,7 +93,7 @@ internal object FlashSms {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val title = if (sender.isNotBlank()) sender else context.getString(R.string.app_name)
-        val notification = Notification.Builder(context, CHANNEL_ID)
+        val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(title)
             .setContentText(body.take(120))
@@ -104,9 +105,12 @@ internal object FlashSms {
             .setAutoCancel(false)
             .setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .build()
         // Not stored anywhere, so a second flash text must not replace the first.
-        manager.notify("flash:" + System.nanoTime(), NOTIFICATION_ID, notification)
+        val tag = "flash:" + System.nanoTime()
+        manager.notify(tag, NOTIFICATION_ID, builder.build())
+        TextNoticeNames.update(context, tag, NOTIFICATION_ID, listOf(sender)) { contactOf ->
+            builder.setContentTitle(contactOf(sender) ?: title).setOnlyAlertOnce(true).build()
+        }
         return true
     }
 }

@@ -1145,4 +1145,6 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+    <string name="peer_caller_id_name">来电显示名称：%1$s</string>
+    <string name="peer_sender_name">发件人名称：%1$s</string>
 </resources>
