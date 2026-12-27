@@ -52,6 +52,7 @@ import org.evensteven.phone.report.CrashReportingOptIn
 import org.evensteven.phone.report.ProcessExitReader
 import org.evensteven.phone.report.StoppedCall
 import org.json.JSONArray
+import org.evensteven.phone.telecom.homeCountry
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.CompletableFuture
@@ -252,7 +253,7 @@ class UnifiedCallLogRepository(
                 // would miss formatted numbers (defect #1381 review).
                 val distinct = linkedSetOf<Pair<CallLineId?, String>>()
                 (labeledSip.orEmpty() + labeledMerged).forEach { record ->
-                    val contacted = applyContactName(record, contactLookup)
+                    val contacted = applyContactName(record, contactLookup, homeCountry(appContext))
                     if (contacted.nameSource != CallerNameSource.CONTACT) {
                         distinct += contacted.lineId to contacted.remoteNumber
                     }
@@ -276,7 +277,7 @@ class UnifiedCallLogRepository(
                             appContext, Manifest.permission.READ_CONTACTS
                         ) == PackageManager.PERMISSION_GRANTED,
                         resolveName = { rec ->
-                            val contacted = applyContactName(rec, contactLookup)
+                            val contacted = applyContactName(rec, contactLookup, homeCountry(appContext))
                             if (contacted.nameSource == CallerNameSource.CONTACT) contacted
                             else {
                                 val wording = builtInByKey[builtInNumberNameKey(contacted.lineId, contacted.remoteNumber)]
@@ -917,7 +918,7 @@ class UnifiedCallLogRepository(
                     while (cursor.moveToNext()) {
                         yield(cursor.getString(0).orEmpty() to cursor.getString(1).orEmpty())
                     }
-                })
+                }, homeCountry(appContext))
             } ?: emptyMap()
         }.getOrElse { emptyMap() }
     }
@@ -1438,7 +1439,11 @@ class UnifiedCallLogRepository(
      * [callLogs] is still empty then. A failed read throws, so that the caller can
      * let the call ring instead of taking the number for never dialled.
      */
-    fun wasRecentlyDialled(number: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+    fun wasRecentlyDialled(
+        number: String,
+        nowMs: Long = System.currentTimeMillis(),
+        region: String? = null,
+    ): Boolean {
         val since = (nowMs - RecentlyDialled.WINDOW_MS).toString()
         return dialledLately(
             number,
@@ -1447,6 +1452,7 @@ class UnifiedCallLogRepository(
             simHistoryAllowed = ContextCompat.checkSelfPermission(
                 appContext, Manifest.permission.READ_CALL_LOG
             ) == PackageManager.PERMISSION_GRANTED,
+            region = region,
         )
     }
 

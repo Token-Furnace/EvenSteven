@@ -270,7 +270,7 @@ private fun screenIncomingSms(
     // A failed read fails open (false) — never invents a second window.
     val afterEmergencyCall = runCatching { settings.isAfterEmergencyCall() }.getOrDefault(false)
     val recentlyDialled =
-        runCatching { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(sender) }
+        runCatching { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(sender, region = homeCountry(context)) }
             .getOrDefault(false)
 
     // SMS-role membership gate: if ROLE_SMS is not held, fail open (no list
@@ -308,6 +308,7 @@ private fun screenIncomingSms(
             body = message.body,
             afterEmergencyCall = afterEmergencyCall,
             recentlyDialled = recentlyDialled,
+            homeCountry = homeCountry(context),
         ),
         textsListAction = textsAction,
     )
@@ -421,7 +422,7 @@ internal fun deletePrivateInboundCopies(
     // Both create their tables on a phone that never received a text.
     SqliteSmsStore(sql)
     SqliteDeliveryJournal(sql)
-    org.evensteven.phone.sms.PrivateInboundCopies(sql).remove(threadKey, smsIds, texts)
+    org.evensteven.phone.sms.PrivateInboundCopies(sql).remove(threadKey, smsIds, texts, homeCountry(context))
 }
 
 /** Deletes one blocked text, or with a null [id] the whole blocked folder. */
@@ -748,7 +749,7 @@ internal fun postCarrierAlert(
     ) return false
 
     val threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper
-        .carrierThreadKey(subscriptionId, sender)
+        .carrierThreadKey(subscriptionId, sender, homeCountry(context))
     val notifId = threadKey.hashCode()
 
     // #1159: a SIM text for the conversation that is on screen is read, not
@@ -861,7 +862,7 @@ internal fun postRefusedSmsAlert(context: Context, intent: android.content.Inten
     // subscription would deep-link to a thread that does not exist.
     val subscriptionId = runCatching { intent.getIntExtra("subscription", -1) }.getOrDefault(-1)
     val threadKey = if (sender != null && subscriptionId >= 0) {
-        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, sender)
+        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, sender, homeCountry(context))
     } else {
         null
     }

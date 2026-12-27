@@ -6093,7 +6093,7 @@ class UnifiedCallCoordinator(
                 homeCountry = homeCountry(appContext),
                 afterEmergencyCall = settingsRepository.isAfterEmergencyCall(),
                 recentlyDialled = {
-                    config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it) }
+                    config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it, region = homeCountry(appContext)) }
                 },
             ).let { call ->
                 if (config.enabled) call.copy(spamLists = spamListHits(appContext, call.number).map { it.rule }) else call
