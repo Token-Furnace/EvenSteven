@@ -3,6 +3,7 @@ package org.evensteven.phone.sip.baresip
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.VoipEngineListener
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,6 +32,8 @@ class RealInterfaceConformanceTest {
         "canUseVideo", // #834 whether video can run on hardware here
         "makeEmergencyCall", // emergency call with the user's unencrypted/path-skip choices
         "onDnsServers", // #1241 DNS-servers push; Baresip decision below
+        "setRecordingWiringEnabled", // #1385 consent-safe wiring arm; interface default no-op
+        "armedRecordingPath", // #1385 armed recording path lookup; interface default no-op
     )
 
     private val callbacks = setOf(
@@ -69,16 +72,17 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realEngineSurfaceIsExactlyThe48Operations() {
+    fun realEngineSurfaceIsExactlyThe50Operations() {
         // 34 original operations + isLiveIncomingCall (#55) + canHold (#57) + canConference (#59)
         // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53)
         // + canNativeRelay (#53) + setPcmTapSink/setPcmTapEnabled (#834 captions G1+G2)
         // + movePlayerOffBluetooth (#831) + setHangUpOnSilence + canUseVideo (#834)
-        // + makeEmergencyCall = 47, plus onDnsServers (#1241) = 48.
+        // + makeEmergencyCall = 47, plus onDnsServers (#1241, main) = 48,
+        // plus setRecordingWiringEnabled/armedRecordingPath (#1385, default no-ops) = 50.
         //
-        // onDnsServers is the one operation this PR added to SipEngine (base..head
-        // interface diff: exactly `fun onDnsServers(dns: List<String>) {}`, nothing
-        // else added or removed). Linphone implements it for real via
+        // onDnsServers was added by main (base..head interface diff: exactly
+        // `fun onDnsServers(dns: List<String>) {}`, nothing else added or
+        // removed). Linphone implements it for real via
         // Core.setDnsServersApp (gated monOff, empty list keeps the previous set).
         //
         // Baresip decision: explicit unsupported no-op in BaresipSipEngine, on
@@ -91,8 +95,34 @@ class RealInterfaceConformanceTest {
         // only consulted by SRV/NAPTR for port-less accounts, which always carry
         // explicit ports here. The override documents "not supported" instead of
         // silently inheriting the interface default.
-        assertEquals(48, operations.size)
+        //
+        // #1385's two operations are interface defaults with no-op bodies
+        // (`= Unit` / `= null`); BaresipSipEngine must not override them, so the
+        // pinned adapter keeps today's behaviour and the coordinator arms per
+        // call (see recordingWiringOperationsAreDefaultNoOps below).
+        assertEquals(50, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
+    }
+
+    @Test
+    fun recordingWiringOperationsAreDefaultNoOps() {
+        // #1385 explicit conformance + default no-op checks: both operations are
+        // in the exact SipEngine surface above, and a real BaresipSipEngine
+        // inherits the interface defaults (no wiring logic), so arming is a
+        // no-op and the armed path stays null until an engine implements it.
+        val engine = BaresipSipEngine(FakeBaresipPort(), RecordingVoipListener())
+        engine.setRecordingWiringEnabled(true)
+        assertNull(
+            "default armedRecordingPath must be null after arming",
+            engine.armedRecordingPath("k-call-1385"),
+        )
+        engine.setRecordingWiringEnabled(false)
+        assertNull(
+            "default armedRecordingPath must stay null after disarming",
+            engine.armedRecordingPath("k-call-1385"),
+        )
+        assertTrue("setRecordingWiringEnabled" in operations)
+        assertTrue("armedRecordingPath" in operations)
     }
 
     @Test
