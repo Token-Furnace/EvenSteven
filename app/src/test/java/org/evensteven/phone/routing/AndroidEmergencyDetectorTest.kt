@@ -230,7 +230,7 @@ class AndroidEmergencyDetectorTest {
     // --- #1362 behaviour preserved ---
 
     @Test
-    fun `1362: 101-104 follow the platform list when it can answer`() {
+    fun `1362 101-104 follow the platform list when it can answer`() {
         val d = detector(platformAnswer = { false }, list = setOf("112", "999", "000", "110"))
         assertFalse(d.isEmergencyNumber("101"))
         assertFalse(d.isEmergencyNumber("102"))
@@ -239,7 +239,7 @@ class AndroidEmergencyDetectorTest {
     }
 
     @Test
-    fun `1362: universal numbers stay emergency when the platform cannot answer`() {
+    fun `1362 universal numbers stay emergency when the platform cannot answer`() {
         val d = detector(platformAnswer = { null }, list = null)
         assertTrue(d.isEmergencyNumber("112"))
         assertTrue(d.isEmergencyNumber("911"))
