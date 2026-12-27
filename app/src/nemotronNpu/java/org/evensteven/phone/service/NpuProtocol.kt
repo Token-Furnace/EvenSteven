@@ -53,6 +53,30 @@ object NpuProtocol {
     const val MSG_HARDWARE_PROBE = 14
     const val MSG_HARDWARE_RESULT = 15
 
+    /** CPU route: the service decodes made-up audio and answers SELF_TEST_* in [KEY_REASON]. */
+    const val MSG_SELF_TEST = 16
+    const val MSG_SELF_TEST_RESULT = 17
+
+    const val SELF_TEST_PASSED = 0
+    const val SELF_TEST_TOO_SLOW = 1
+    const val SELF_TEST_NOT_RUN = 2
+    const val SELF_TEST_FAILED = 3
+
+    /**
+     * A recorded file of this app ([KEY_PATH]) into text: one request, one
+     * answer with FILE_* in [KEY_REASON] and the words in [KEY_TEXT]. No
+     * session is opened, so a call's OPEN takes the engine at once.
+     */
+    const val MSG_FILE = 18
+    const val MSG_FILE_RESULT = 19
+
+    const val FILE_TEXT = 0
+    const val FILE_BUSY = 1
+    const val FILE_NOT_ALLOWED = 2
+    const val FILE_FAILED = 3
+
+    const val KEY_PATH = "path"
+
     const val SIDE_NEAR = 0
     const val SIDE_FAR = 1
 

@@ -78,6 +78,8 @@ internal class NpuSession(
     @Volatile private var canRunReason = -1
     @Volatile private var openedOk = false
     @Volatile private var hardwareOk = false
+    @Volatile private var selfTestResult: Int? = null
+    @Volatile private var fileResult: Pair<Int, String>? = null
 
     private val callbackThread = HandlerThread("npu-binder-in").apply { start() }
     private val callbackHandler = Handler(callbackThread.looper, ::onBinderMessage)
@@ -182,6 +184,32 @@ internal class NpuSession(
         }
         policy.noteProgress()
         return true
+    }
+
+    /**
+     * Sends one file for transcription and waits for the answer: a
+     * NpuProtocol.FILE_* value and the words, or null without an answer.
+     */
+    fun transcribe(path: String, deadlineMs: Long): Pair<Int, String>? {
+        if (!awaitLatch(latches.connected, deadlineMs) || !connected || binderDead) return null
+        val request = message(NpuProtocol.MSG_FILE, replyTo = true) {
+            data.putString(NpuProtocol.KEY_PATH, path)
+        }
+        if (!sendDirect(request)) return null
+        if (!awaitLatchOrLog(latches.file, "file", deadlineMs)) return null
+        return fileResult
+    }
+
+    /**
+     * CPU route: asks the service to time itself. The answer is one of the
+     * NpuProtocol.SELF_TEST_* values, or null without an answer. Probing
+     * thread only.
+     */
+    fun selfTest(deadlineMs: Long): Int? {
+        if (!awaitLatch(latches.connected, deadlineMs) || !connected || binderDead) return null
+        if (!sendDirect(message(NpuProtocol.MSG_SELF_TEST, replyTo = true))) return null
+        if (!awaitLatchOrLog(latches.selfTest, "selfTest", deadlineMs)) return null
+        return selfTestResult
     }
 
     /**
@@ -371,6 +399,15 @@ internal class NpuSession(
                 if (openedOk) opened = true
                 policy.noteProgress()
                 latches.opened.countDown()
+            }
+            NpuProtocol.MSG_FILE_RESULT -> {
+                fileResult = data.getInt(NpuProtocol.KEY_REASON, NpuProtocol.FILE_FAILED) to
+                    data.getString(NpuProtocol.KEY_TEXT).orEmpty()
+                latches.file.countDown()
+            }
+            NpuProtocol.MSG_SELF_TEST_RESULT -> {
+                selfTestResult = data.getInt(NpuProtocol.KEY_REASON, NpuProtocol.SELF_TEST_NOT_RUN)
+                latches.selfTest.countDown()
             }
             NpuProtocol.MSG_HARDWARE_RESULT -> {
                 hardwareOk = data.getBoolean(NpuProtocol.KEY_OK, false)

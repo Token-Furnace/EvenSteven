@@ -23,6 +23,9 @@ class NpuModelFiles(private val filesDir: File) {
 
     fun path(name: String): String = File(dir, name).absolutePath
 
+    /** The pack's file for one part of the model: "encoder", "decoder", "joiner" or "tokens". */
+    fun part(prefix: String): String = path(pack.files.first { it.name.startsWith(prefix) }.name)
+
     fun present(): Boolean = presentFor(pack.dirName, FILES)
 
     /** The one rule for "the model is complete" for a [NpuChipModels] row, in both processes. */

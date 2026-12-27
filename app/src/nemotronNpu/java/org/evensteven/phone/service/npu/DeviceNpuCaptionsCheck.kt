@@ -7,8 +7,13 @@ import android.os.SystemClock
 import android.util.Log
 import java.security.MessageDigest
 import java.util.UUID
+import org.evensteven.phone.service.NpuProtocol
 import org.evensteven.phone.service.NpuSession
+import org.evensteven.phone.service.PhoneHeat
 import org.evensteven.phone.service.nemotron.NpuRetryPolicy
+import org.evensteven.phone.service.npucaption.CaptionBackend
+import org.evensteven.phone.service.npucaption.CpuCaptions
+import org.evensteven.phone.service.npucaption.NpuModelPacks
 
 /**
  * The device implementation of [NpuCaptionsCheck] (#834). The primary
@@ -40,6 +45,11 @@ class DeviceNpuCaptionsCheck(
     private val hardwareProbe: () -> BackendProbeOutcome = backendProbe,
     /** Differs after every start of the app process. */
     private val appStart: () -> String = { APP_START },
+    /** Experimental CPU route (#834): a capable phone without an NPU model. */
+    private val cpuRoute: () -> Boolean = { false },
+    private val selfTest: () -> BackendProbeOutcome = backendProbe,
+    /** A hot phone is throttled: its self-test would say nothing about it. */
+    private val tooHot: () -> Boolean = { false },
 ) : NpuCaptionsCheck {
 
     /** Outcome of one `:npu` binder probe, before it becomes a [NpuCaptionsCheck.Result]. */
@@ -49,6 +59,7 @@ class DeviceNpuCaptionsCheck(
         BIND_FAILED,
         OPEN_FAILED,
         TIMED_OUT,
+        TOO_SLOW,
     }
 
     constructor(
@@ -70,11 +81,17 @@ class DeviceNpuCaptionsCheck(
         cache = SharedPreferencesNpuSupportCache(context.applicationContext),
         hardwareProbe = { probeNpuHardware(context.applicationContext, log) },
         log = log,
+        cpuRoute = { CpuCaptions.deviceRoute(context.applicationContext) },
+        selfTest = { probeSelfTest(context.applicationContext, log) },
+        tooHot = { PhoneHeat(context.applicationContext).hot() },
     )
 
     override fun result(): NpuCaptionsCheck.Result {
         cheapGateFailure()?.let { return it }
-        val compiled = NpuChipModels.forSocModel(socModel())
+        // CPU route: a phone that failed its self-test stays failed. The test
+        // itself is never run from here, which is on the way into a call.
+        if (onCpu()) remembered(SELF_TEST)?.let { if (it is NpuCaptionsCheck.Result.Unsupported) return it }
+        val compiled = compiled()
             ?: return unsupported(NpuCaptionsCheck.Reason.NO_COMPILED_MODEL_FOR_CHIP)
         if (!runCatching { modelPresent(compiled) }.getOrElse { false }) {
             return unsupported(NpuCaptionsCheck.Reason.MODEL_FILES_MISSING)
@@ -84,14 +101,32 @@ class DeviceNpuCaptionsCheck(
 
     override fun hardwareResult(): NpuCaptionsCheck.Result {
         cheapGateFailure()?.let { return it }
-        return probedVerdict(HARDWARE, hardwareProbe)
+        if (!onCpu()) return probedVerdict(HARDWARE, hardwareProbe)
+        remembered(SELF_TEST)?.let { return it }
+        // Without the model there is nothing to measure yet: offer the download.
+        val present = runCatching { modelPresent(NpuChipModels.CPU) }.getOrElse { false }
+        if (!present || runCatching { tooHot() }.getOrDefault(true)) return NpuCaptionsCheck.Result.Supported
+        val measured = probedVerdict(SELF_TEST, selfTest)
+        // Not measured (a call came first, or no answer in time) is no reason to
+        // withhold captions: nothing is remembered and it is asked again.
+        val notMeasured = measured is NpuCaptionsCheck.Result.Unsupported &&
+            measured.reason == NpuCaptionsCheck.Reason.PROBE_TIMEOUT
+        return if (notMeasured) NpuCaptionsCheck.Result.Supported else measured
     }
+
+    private fun onCpu(): Boolean = NpuChipModels.forSocModel(socModel()) == null && cpuRoute()
+
+    private fun compiled(): NpuChipModels.CompiledModel? =
+        NpuChipModels.forSocModel(socModel()) ?: NpuChipModels.CPU.takeIf { cpuRoute() }
+
+    private fun remembered(question: String): NpuCaptionsCheck.Result? =
+        cache.get(cacheKey(question, fingerprint(), versionCode()))
 
     /** The cheap gates both questions share; null when they pass. */
     private fun cheapGateFailure(): NpuCaptionsCheck.Result.Unsupported? = when {
         "arm64-v8a" !in supportedAbis() ->
             unsupported(NpuCaptionsCheck.Reason.NOT_ARM64)
-        NpuChipModels.forSocModel(socModel()) == null ->
+        compiled() == null ->
             unsupported(NpuCaptionsCheck.Reason.NO_COMPILED_MODEL_FOR_CHIP)
         else -> null
     }
@@ -117,6 +152,7 @@ class DeviceNpuCaptionsCheck(
                 unsupported(NpuCaptionsCheck.Reason.PROBE_TIMEOUT)
             BackendProbeOutcome.OPEN_FAILED ->
                 unsupported(NpuCaptionsCheck.Reason.BACKEND_OPEN_FAILED)
+            BackendProbeOutcome.TOO_SLOW -> unsupported(NpuCaptionsCheck.Reason.TOO_SLOW)
         }
         // Remembered per question, fingerprint and versionCode. No answer (a
         // busy phone) proves nothing and is asked again next time.
@@ -149,9 +185,13 @@ class DeviceNpuCaptionsCheck(
     companion object {
         private const val TAG = "NpuCaptionsCheck"
 
+        /** Load plus a few seconds of made-up speech on both sides. */
+        private const val SELF_TEST_TIMEOUT_MS = 60_000L
+
         /** The two questions and their separate memories: can the chip do it, does the model open. */
         const val HARDWARE = "hardware"
         const val MODEL = "model"
+        const val SELF_TEST = "cpu_self_test"
 
         private val APP_START: String = UUID.randomUUID().toString()
 
@@ -190,16 +230,42 @@ class DeviceNpuCaptionsCheck(
         private fun probeNpuHardware(context: Context, log: (String) -> Unit): BackendProbeOutcome =
             runBinderProbe(context, log) { session, deadline -> session.handshakeHardware(deadline) }
 
+        /** CPU route: the service times itself on made-up audio and says whether it keeps up. */
+        private fun probeSelfTest(context: Context, log: (String) -> Unit): BackendProbeOutcome {
+            val policy = NpuRetryPolicy(SystemClock::elapsedRealtime, SELF_TEST_TIMEOUT_MS)
+            val session = NpuSession(context, policy, log)
+            val deadlineMs = SystemClock.elapsedRealtime() + SELF_TEST_TIMEOUT_MS
+            val verdict = try {
+                if (session.bind()) session.selfTest(deadlineMs) else null
+            } catch (e: Exception) {
+                log("npu self test failed category=${e.javaClass.simpleName}")
+                null
+            }
+            val outcome = when {
+                session.binderDead -> BackendProbeOutcome.DRIVER_DIED
+                verdict == NpuProtocol.SELF_TEST_PASSED -> BackendProbeOutcome.OPENED
+                verdict == NpuProtocol.SELF_TEST_TOO_SLOW -> BackendProbeOutcome.TOO_SLOW
+                verdict == NpuProtocol.SELF_TEST_FAILED -> BackendProbeOutcome.OPEN_FAILED
+                // Not run (a call came first) or no answer in time: asked again later.
+                else -> BackendProbeOutcome.TIMED_OUT
+            }
+            runCatching { session.close() }
+            return outcome
+        }
+
         private fun runBinderProbe(
             context: Context,
             log: (String) -> Unit,
             handshake: (NpuSession, Long) -> Boolean,
         ): BackendProbeOutcome {
-            val policy = NpuRetryPolicy(SystemClock::elapsedRealtime)
+            val loadTimeoutMs =
+                if (NpuModelPacks.selected().backend == CaptionBackend.CPU) CpuCaptions.LOAD_TIMEOUT_MS
+                else NpuRetryPolicy.PROBE_LOAD_TIMEOUT_MS
+            val policy = NpuRetryPolicy(SystemClock::elapsedRealtime, loadTimeoutMs)
             policy.beginProbe()
             val session = NpuSession(context, policy, log)
             val startedMs = SystemClock.elapsedRealtime()
-            val deadlineMs = startedMs + NpuRetryPolicy.PROBE_LOAD_TIMEOUT_MS
+            val deadlineMs = startedMs + loadTimeoutMs
             var bound = false
             val opened = try {
                 bound = session.bind()
@@ -215,7 +281,7 @@ class DeviceNpuCaptionsCheck(
                 }
                 session.binderDead -> BackendProbeOutcome.DRIVER_DIED
                 !bound -> BackendProbeOutcome.BIND_FAILED
-                SystemClock.elapsedRealtime() - startedMs >= NpuRetryPolicy.PROBE_LOAD_TIMEOUT_MS ->
+                SystemClock.elapsedRealtime() - startedMs >= loadTimeoutMs ->
                     BackendProbeOutcome.TIMED_OUT
                 else -> BackendProbeOutcome.OPEN_FAILED
             }

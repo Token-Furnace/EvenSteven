@@ -3,7 +3,7 @@ package org.evensteven.phone.service.nemotron
 /**
  * Per-call retry policy for the NPU captions service (#834), NPU only.
  *
- * There is no CPU fallback: the first failure of a call (binder death, an
+ * There is no fallback to another engine: the first failure of a call (binder death, an
  * engine error event, no answer while audio waits, a sustained high load, or
  * a probe/model load that overruns its budget) buys exactly one retry of the
  * `:npu` process. A second failure is terminal ([State.DEAD]); the caller
@@ -15,7 +15,13 @@ package org.evensteven.phone.service.nemotron
  * [State.CLOSED] (the call ended, also while a bind was still running)
  * ignores every later trigger.
  */
-class NpuRetryPolicy(private val nowMs: () -> Long) {
+class NpuRetryPolicy(
+    private val nowMs: () -> Long,
+    /** Model-load (whole probe handshake) budget per attempt; the CPU route needs more. */
+    val loadTimeoutMs: Long,
+) {
+    constructor(nowMs: () -> Long) : this(nowMs, PROBE_LOAD_TIMEOUT_MS)
+
 
     enum class State { UNDECIDED, PROBING, READY, DEAD, CLOSED }
 
@@ -173,7 +179,7 @@ class NpuRetryPolicy(private val nowMs: () -> Long) {
     fun checkTimeouts(): Decision {
         val now = nowMs()
         val probeStart = probeStartedAtMs
-        if (state == State.PROBING && probeStart != null && now - probeStart > PROBE_LOAD_TIMEOUT_MS) {
+        if (state == State.PROBING && probeStart != null && now - probeStart > loadTimeoutMs) {
             return fail(Reason.PROBE_TIMEOUT)
         }
         val waitingSince = audioWaitingSinceMs

@@ -11,7 +11,10 @@ import android.os.Message
 import android.os.Messenger
 import android.system.Os
 import android.util.Log
+import java.io.File
 import org.evensteven.phone.service.NpuProtocol
+import org.evensteven.phone.service.npucaption.CaptionBackend
+import org.evensteven.phone.service.npucaption.CpuCaptions
 import org.evensteven.phone.service.npucaption.NpuCaptionModel
 import org.evensteven.phone.service.npucaption.NpuModelPacks
 
@@ -76,7 +79,10 @@ class NpuCaptionsService : Service() {
                 } else {
                     null
                 }
+                // CPU route: the main process's gate has judged memory and
+                // Android version; this repeats it in this process.
                 val compiled = NpuChipModels.forSocModel(socModel)
+                    ?: NpuChipModels.CPU.takeIf { CpuCaptions.deviceRoute(applicationContext) }
                 val socOk = compiled != null
                 // The pack gates loading: acceptance (when the licence
                 // needs it) plus staged files - see NpuCaptionModel.mayLoad.
@@ -104,8 +110,8 @@ class NpuCaptionsService : Service() {
                 val ok = try {
                     val libs = applicationContext.applicationInfo.nativeLibraryDir
                     Os.setenv("ADSP_LIBRARY_PATH", libs, true)
-                    System.load(java.io.File(libs, "libQnnSystem.so").absolutePath)
-                    System.load(java.io.File(libs, "libQnnHtp.so").absolutePath)
+                    System.load(File(libs, "libQnnSystem.so").absolutePath)
+                    System.load(File(libs, "libQnnHtp.so").absolutePath)
                     true
                 } catch (e: Throwable) {
                     Log.i(TAG, "npu hardware driver load failed category=${e.javaClass.simpleName}")
@@ -113,6 +119,38 @@ class NpuCaptionsService : Service() {
                 }
                 reply(msg.replyTo, NpuProtocol.MSG_HARDWARE_RESULT, sessionId) {
                     putBoolean(NpuProtocol.KEY_OK, ok)
+                }
+            }
+
+            NpuProtocol.MSG_SELF_TEST -> {
+                val pack = NpuModelPacks.selected()
+                if (activeSessionId != -1 || pack.backend != CaptionBackend.CPU ||
+                    !NpuCaptionModel.mayLoad(applicationContext, pack)
+                ) {
+                    reply(msg.replyTo, NpuProtocol.MSG_SELF_TEST_RESULT, sessionId) {
+                        putInt(NpuProtocol.KEY_REASON, NpuProtocol.SELF_TEST_NOT_RUN)
+                    }
+                } else {
+                    engine?.selfTest(sessionId, msg.replyTo)
+                }
+            }
+
+            NpuProtocol.MSG_FILE -> {
+                val path = data.getString(NpuProtocol.KEY_PATH)
+                val refusal = when {
+                    // A call has the engine.
+                    activeSessionId != -1 -> NpuProtocol.FILE_BUSY
+                    !NpuCaptionModel.mayLoad(applicationContext, NpuModelPacks.selected()) ->
+                        NpuProtocol.FILE_NOT_ALLOWED
+                    path == null -> NpuProtocol.FILE_FAILED
+                    else -> null
+                }
+                if (refusal != null) {
+                    reply(msg.replyTo, NpuProtocol.MSG_FILE_RESULT, sessionId) {
+                        putInt(NpuProtocol.KEY_REASON, refusal)
+                    }
+                } else {
+                    engine?.transcribeFile(sessionId, File(path!!), msg.replyTo)
                 }
             }
 

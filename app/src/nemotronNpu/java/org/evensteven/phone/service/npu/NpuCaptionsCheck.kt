@@ -45,6 +45,9 @@ interface NpuCaptionsCheck {
         DRIVER_UNAVAILABLE("driver_unavailable"),
         BACKEND_OPEN_FAILED("backend_open_failed"),
         PROBE_TIMEOUT("probe_timeout"),
+
+        /** CPU route: the self-test could not keep up with two people speaking. */
+        TOO_SLOW("too_slow"),
     }
 
     /** Engine-ready: hardware plus the model's pinned files on disk. */
