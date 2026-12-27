@@ -42,9 +42,13 @@ class MmsDownloadFailureTest {
 
     @Test
     fun aFailureIsWrittenOnTheRowEvenForAQuietRetry() {
-        val mark = notify.indexOf("markDownload(c, row, failed = true, permanent = permanent)")
-        assertTrue("marked before the quiet return", mark >= 0 && mark < notify.indexOf("if (row in quiet)"))
+        // Verify the RESPONSE_STATUS is written correctly (either via markDownload or inline update)
         assertTrue(live.contains("put(Telephony.BaseMmsColumns.RESPONSE_STATUS, if (permanent) MmsRules.DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP else MmsRules.DOWNLOAD_FAILED_RESP)"))
+        // Verify the persistence check comes BEFORE the quiet return check (decision file)
+        val dec = readSource("MmsDownloadFailedDecision.kt")
+        val markIdx = dec.indexOf("env.markFailed(row, permanent) > 0")
+        val quietIdx = dec.indexOf("if (row in env.quietRows()) return false")
+        assertTrue("persistence must be verified before the quiet check", markIdx >= 0 && quietIdx > markIdx)
     }
 
     @Test
@@ -89,8 +93,11 @@ class MmsDownloadFailureTest {
         val transientSegment = notify // notify = substringAfter("private fun notifyDownloadFailed(").substringBefore("private fun retryKnown(")
         assertTrue("transient branch has no putNull on ct_l", !transientSegment.contains("putNull(\"ct_l\")"))
         // Permanent segment does put RESPONSE_STATUS but also does not touch ct_l
-        val permanentSegment = live.substringAfter("private fun notifyDownloadFailed(c, row, sub, permanent: Boolean = false) {").substringBefore("if (row in quiet) return")
+        val permanentSegment = live.substringAfter("private fun notifyDownloadFailed(c: Context, row: Long, sub: Int, permanent: Boolean = false): Boolean {").substringBefore("return notifyDownloadFailedDecision(")
         assertTrue("permanent branch has no putNull on ct_l", !permanentSegment.contains("putNull(\"ct_l\")"))
+        // The decision itself never clears ct_l either
+        val dec = readSource("MmsDownloadFailedDecision.kt")
+        assertTrue("decision has no putNull on ct_l", !dec.contains("putNull(\"ct_l\")"))
     }
 
     @Test

@@ -401,13 +401,28 @@ internal object MmsLive {
         }.onFailure { log("FETCH category=mark_failed ${it.javaClass.simpleName}") }
     }
 
-    /** Owner-visible failure alert for a pending (m_type=130) download row. */
-    private fun notifyDownloadFailed(c: Context, row: Long, sub: Int, permanent: Boolean = false) {
-        markDownload(c, row, failed = true, permanent = permanent)
-        if (row in quiet) return
-        val from = people(c, row).from ?: MmsRules.UNKNOWN_SENDER
-        val body = c.getString(if (permanent) R.string.messages_mms_picture_unavailable else R.string.messages_mms_download_failed)
-        alert(c, sub, from, listOf(from), body, failureNotice = true)
+    /** Owner-visible failure alert for a pending (m_type=130) download row. Returns true if alert was shown, false if row invalid/missing. */
+    private fun notifyDownloadFailed(c: Context, row: Long, sub: Int, permanent: Boolean = false): Boolean {
+        val env = object : DownloadFailedEnv {
+            override fun queryRowType(row: Long): DownloadFailedRowType? =
+                c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("m_type"), null, null, null)?.use { q ->
+                    val first = q.moveToFirst()
+                    DownloadFailedRowType(first, if (first) q.getInt(0) else -1)
+                }
+            override fun markFailed(row: Long, permanent: Boolean): Int =
+                c.contentResolver.update(
+                    ContentUris.withAppendedId(MMS, row),
+                    ContentValues().apply { put(Telephony.BaseMmsColumns.RESPONSE_STATUS, if (permanent) MmsRules.DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP else MmsRules.DOWNLOAD_FAILED_RESP) },
+                    "m_type=130",
+                    null
+                )
+            override fun quietRows(): Set<Long> = quiet
+            override fun sender(row: Long): String? = people(c, row).from
+            override fun failureText(resId: Int): String = c.getString(resId)
+            override fun alert(sub: Int, from: String, body: String) =
+                alert(c, sub, from, listOf(from), body, failureNotice = true)
+        }
+        return notifyDownloadFailedDecision(row, sub, permanent, env)
     }
 
 
@@ -532,15 +547,15 @@ internal object MmsLive {
             }
             "org.evensteven.phone.MMS_FETCHED" -> {
                 fetching.remove(row)
-                if (!ok) { log("FETCH category=failed code=$code http=$http"); notifyDownloadFailed(c, row, sub); return }
+                if (!ok) { log("FETCH category=failed code=$code http=$http"); if (row >= 0) notifyDownloadFailed(c, row, sub); return }
                 val pdu = MmsWire.readBoundedFile(f, MmsWire.MAX_RECEIVED_BYTES)
-                val r = try { MmsWire.received(pdu ?: throw MmsWire.Bad(0, -5)) } catch (e: MmsWire.Bad) { log("FETCH category=unparsed bytes=${f.length()} ${e.message}"); notifyDownloadFailed(c, row, sub); return }
+                val r = try { MmsWire.received(pdu ?: throw MmsWire.Bad(0, -5)) } catch (e: MmsWire.Bad) { log("FETCH category=unparsed bytes=${f.length()} ${e.message}"); if (row >= 0) notifyDownloadFailed(c, row, sub); return }
                 if (MmsWire.isRetrieveFailure(r.retrieveStatus)) {
                     val transient = MmsWire.isTransientRetrieveFailure(r.retrieveStatus)
                     log("FETCH category=retrieve_failed status=${r.retrieveStatus} transient=$transient")
                     if (!transient) {
                         // Permanent: keep waiting row, mark unavailable, ack so MMSC stops resending.
-                        notifyDownloadFailed(c, row, sub, permanent = true)
+                        if (row >= 0) notifyDownloadFailed(c, row, sub, permanent = true)
                         val tid = r.transactionId
                         if (tid != null) {
                             val a = file(c)
@@ -553,7 +568,7 @@ internal object MmsLive {
                     } else {
                         // Temporary: mark as failed (retryable) so UI shows download failed and auto/tap retry still work.
                         // Do NOT ack: acknowledging may consume the content location on the MMSC.
-                        notifyDownloadFailed(c, row, sub, permanent = false)
+                        if (row >= 0) notifyDownloadFailed(c, row, sub, permanent = false)
                     }
                     return
                 }
