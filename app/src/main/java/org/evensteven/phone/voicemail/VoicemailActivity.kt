@@ -1,7 +1,11 @@
 package org.evensteven.phone.voicemail
 
+import android.annotation.SuppressLint
 import android.os.Bundle
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
 import android.text.format.DateUtils
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -38,7 +42,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.ui.theme.EvenStevenTheme
@@ -60,9 +66,38 @@ class VoicemailActivity : ComponentActivity() {
     }
 }
 
+/** Report only the framework's selection. It does not prove delivery of a carrier SMS. */
+internal fun waitingVoicemailPackage(
+    state: VoicemailState,
+    activeCarrierId: (Int) -> Int?,
+    selectedPackage: (Int) -> String?,
+): String? {
+    if (state.phase != VoicemailPhase.WAITING_FOR_CARRIER) return null
+    val subId = state.subscriptionId
+    return try {
+        val carrierId = activeCarrierId(subId) ?: return "unavailable"
+        if (voicemailCarrierFor(carrierId) == null) return "unavailable"
+        selectedPackage(subId) ?: "null"
+    } catch (_: RuntimeException) {
+        "unavailable"
+    }
+}
+
+@SuppressLint("MissingPermission")
 @Composable
 private fun VoicemailScreen(voicemail: VisualVoicemail, modifier: Modifier) {
     val state by voicemail.store.state.collectAsState()
+    LaunchedEffect(state.phase, state.subscriptionId, state.requestedAtMs) {
+        val app = voicemail.appContext
+        val result = withContext(Dispatchers.IO) {
+            waitingVoicemailPackage(
+                voicemail.store.state.value,
+                { app.getSystemService(SubscriptionManager::class.java).getActiveSubscriptionInfo(it)?.carrierId },
+                { app.getSystemService(TelephonyManager::class.java).createForSubscriptionId(it).visualVoicemailPackageName },
+            )
+        }
+        if (result != null) Log.i("EsVoicemail", "framework VVM package=$result")
+    }
     val player = remember { VoicemailPlayer(voicemail.appContext) }
     var playing by remember { mutableStateOf<Long?>(null) }
     var playFailed by remember { mutableStateOf(false) }
