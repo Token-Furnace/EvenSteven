@@ -504,6 +504,16 @@ func TestTokenGateOnFreshConnUnchanged(t *testing.T) {
 
 // H: held-queue overflow closes the orphan fail-closed.
 func TestOverflowClosesOrphan(t *testing.T) {
+	sc := &captureStatusCallback{}
+	mu.Lock()
+	oldCb := callback
+	callback = sc
+	mu.Unlock()
+	t.Cleanup(func() {
+		mu.Lock()
+		callback = oldCb
+		mu.Unlock()
+	})
 	h := newOrphanHarness(t)
 	engine := h.engineConn()
 	go func() { _, _ = engine.Write([]byte(orphRegFrame("u1", "reg-orph-h", true))) }()
@@ -548,6 +558,17 @@ func TestOverflowClosesOrphan(t *testing.T) {
 	h.inst.mu.Unlock()
 	if orphans != 0 || ins != 0 {
 		t.Fatalf("FAIL H: orphan cleanup incomplete orphans=%d inbound=%d", orphans, ins)
+	}
+	// Cause proof: the close must be the held-queue overflow, not an unrelated
+	// transport error or premature close; the held queue reaches the frame bound
+	// exactly (held-frames-lost count) before the overflow close fires.
+	logs := sc.allLogs()
+	if !strings.Contains(logs, "reason=overflow") {
+		t.Fatalf("FAIL H: orphan closed without overflow cause, logs:\n%s", logs)
+	}
+	wantHeld := "held-frames-lost count=" + fmt.Sprintf("%d", orphanHoldMaxFrames)
+	if !strings.Contains(logs, wantHeld) {
+		t.Fatalf("FAIL H: overflow close without held queue at frame bound, logs:\n%s", logs)
 	}
 }
 

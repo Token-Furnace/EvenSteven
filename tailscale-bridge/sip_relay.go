@@ -1092,8 +1092,11 @@ type sipRelayInstance struct {
 	// recently; orphan deliveries go to it (single-current-conn rule).
 	currentAuthed net.Conn
 	orphanWriteMu sync.Mutex
-	dupDelivered  map[string]bool
-	dupLogged     map[string]bool
+	// rerouteHits counts inbound-pump write-before-mark reroutes into the
+	// orphan window (test observability only; carries no behavior).
+	rerouteHits  atomic.Int64
+	dupDelivered map[string]bool
+	dupLogged    map[string]bool
 	// Route-hiding state (#53 Slice B): per-dialog upstream Contact /
 	// Record-Route sets and REGISTER 200 OK Service-Route URIs, hidden
 	// from the local engine and restored on outbound frames. Guarded by mu.
@@ -3936,6 +3939,7 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 					}
 				}
 				if sess.orphanedFlag() {
+					s.rerouteHits.Add(1)
 					if !s.orphanDeliverable(sess, frame) {
 						emitLog("SIP relay orphan-dropped-response remote=" + remoteAddrString(sess.remoteConn))
 						continue
