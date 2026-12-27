@@ -113,6 +113,8 @@ class VoicemailRestartWindowTest {
         assertTrue(restarted.store.state.value.messages.single().heardNotSent)
         restarted.refresh()
         drain(restarted)
+        // Without this a restart that never reaches the server would look like a safe one.
+        assertTrue("the restarted app listed the mailbox", rig.server.sent("UID ").isNotEmpty())
         assertEquals("the listing after the restart", emptyList<String>(), rig.server.sent("UID STORE"))
     }
 }

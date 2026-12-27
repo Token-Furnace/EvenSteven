@@ -79,4 +79,16 @@ class CarrierTextMatrixTest {
     fun aTrailingLineBreakIsNotPartOfTheLastValue() {
         assertEquals("R", parseCarrierText("//VVM:STATUS:rc=0;st=R\r\n")!!.fields["st"])
     }
+
+    // Field names and order as seen on a live Telus line on 2026-12-27; values are made up.
+    @Test
+    fun theFieldsTelusSendsAreAllKept() {
+        val status = parseCarrierText(
+            "//VVM:STATUS:st=R;rc=0;dn=5550100100;srv=vvm.example.net;u=a@b;ipt=143;pw=x;pw_len=4",
+        )!!
+        assertEquals(listOf("st", "rc", "dn", "srv", "u", "ipt", "pw", "pw_len"), status.fields.keys.toList())
+        val arrived = parseCarrierText("//VVM:SYNC:ev=NM;id=8;c=2;t=v;s=5550100100;dt=27/12/2026 17:47 -0500;l=6")!!
+        assertEquals(listOf("ev", "id", "c", "t", "s", "dt", "l"), arrived.fields.keys.toList())
+        assertEquals("MBU", parseCarrierText("//VVM:SYNC:ev=MBU;id=8;c=1")!!.fields["ev"])
+    }
 }

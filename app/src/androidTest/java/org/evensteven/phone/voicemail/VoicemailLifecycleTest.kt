@@ -42,7 +42,7 @@ class VoicemailLifecycleTest {
     private fun parts() = listOf(CarrierVoicemailService::class.java, CarrierDataTextReceiver::class.java)
 
     @Test
-    fun turningOnWithoutBeingThePhoneAppSendsNothingAndEnablesNothing() {
+    fun a1TurningOnWithoutBeingThePhoneAppSendsNothingAndEnablesNothing() {
         assumeTrue("already the phone app", !dialer)
         rig.voicemail.turnOn()
         assertEquals(VoicemailPhase.OFF, rig.state.phase)
@@ -113,7 +113,7 @@ class VoicemailLifecycleTest {
     }
 
     @Test
-    fun aWithoutThePhoneAppRoleItIsDisabledButTheChoiceIsKept() {
+    fun a0WithoutThePhoneAppRoleItIsDisabledButTheChoiceIsKept() {
         // Taking the role away from inside a test would kill the app, so this runs first, before
         // another test takes the role, and is skipped on a device where the app already holds it.
         assumeTrue("already the phone app", !dialer)

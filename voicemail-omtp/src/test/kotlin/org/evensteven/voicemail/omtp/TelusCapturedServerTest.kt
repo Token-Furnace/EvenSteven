@@ -110,4 +110,21 @@ class TelusCapturedServerTest {
             assertTrue(isHeard(flags.getValue(33), serverUsesUnheardFlag = true))
         }
     }
+
+    @Test
+    fun aFullLiveMailboxListingKeepsHeardAndUnheardApart() {
+        // 24 messages in a 25 message mailbox, one of them heard, two recent (live line, 2026-12-27).
+        for (uid in 1L..24L) {
+            val flags = mutableListOf("\\Flagged", if (uid == 24L) "\\Seen" else "\\UNHEARD")
+            if (uid <= 2L) flags += "\\Recent"
+            server.messages[uid] = Mail(captured, flags)
+        }
+        client().use {
+            it.connectAndAuthenticate()
+            it.selectInbox()
+            val listed = it.listFlags()
+            assertEquals(24, listed.size)
+            assertEquals(listOf(24L), listed.filterValues { flags -> isHeard(flags, true) }.keys.toList())
+        }
+    }
 }
