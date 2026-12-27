@@ -334,6 +334,24 @@ interface SipEngine {
 
     /** Staged default-off; see [canRecordCall]. */
     fun stopRecording(key: String): Boolean = false
+
+    /**
+     * #1385 senior media engineer (Kotlin/SDK boundary): consent-safe recording
+     * wiring arm. The pinned SDK wires the mixed recorder only when the audio
+     * stream starts with AUDIO_STREAM_FEATURE_MIXED_RECORDING present (recordFile
+     * params before stream start); a mid-call re-INVITE render early-returns on
+     * a Running stream with no media changes, so params alone cannot retrofit
+     * the wiring. The coordinator arms wiring for opted-in SIP calls before the
+     * INVITE/answer so the recorder exists at stream start; recording itself
+     * still starts only on the per-call consent tap (startRecording gates
+     * unchanged, fail-closed staging kept). Default no-op: engines without
+     * wiring support keep today's behaviour (honest fail-closed start-confirm).
+     */
+    fun setRecordingWiringEnabled(enabled: Boolean): Unit = Unit
+
+    /** The armed recording target path for [key], or null when not armed. */
+    fun armedRecordingPath(key: String): String? = null
+
     /**
      * Issue #59: explicit conference capability. True only when this engine
      * build has a device-verified conference implementation; the

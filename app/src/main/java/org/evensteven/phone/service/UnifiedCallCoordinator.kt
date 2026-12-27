@@ -1843,7 +1843,13 @@ class UnifiedCallCoordinator(
             return false
         }
         val partialName = recordingPartialName(recordingFileName(info.callId, System.currentTimeMillis()))
-        val target = File(dir, partialName)
+        // #1385 senior media engineer: when the engine armed consent-safe
+        // pre-stream wiring for this call, reuse the armed target so the SDK's
+        // recorder file name equals the store's publish name exactly; fall back
+        // to the tap-time name only when nothing was armed (honest fail-closed
+        // start-confirm stays possible, never a silent substitution).
+        val armed = eng.armedRecordingPath(info.callId)
+        val target = armed?.let { File(it) } ?: File(dir, partialName)
         startRecordingInFlight = true
         // #1385 fail repair scheduling boundary: the engine start settles the
         // re-INVITE streams bounded on the calling thread (settleStreamsRunning
@@ -1862,13 +1868,13 @@ class UnifiedCallCoordinator(
                 val callStillActive = _sipActiveCall.value?.callId == info.callId &&
                     recordingCallId == null && !_sipRecordingActive.value
                 if (!started || !callStillActive) {
-                    discardRecordingPartial(dir, partialName)
+                    discardRecordingPartial(dir, target.name)
                     onSipLog("sip_recording_start_failed")
                     publishRecordingFailed(info.callId)
                     return@withContext
                 }
                 recordingCallId = info.callId
-                currentRecordingName = partialName
+                currentRecordingName = target.name
                 _sipRecordingActive.value = true
                 updateSipCallById(info.callId) { current ->
                     SipCallTransitions.recordingStarted(current, info.callId)
@@ -2973,6 +2979,13 @@ class UnifiedCallCoordinator(
             }
             launchInCallActivity()
         }
+        // #1385 senior media engineer: consent-safe pre-stream recording wiring
+        // arm for opted-in SIP calls before the INVITE (engine wires the mixed
+        // recorder at stream start; recording itself still starts only on the
+        // per-call consent tap). Emergency calls stay unwired.
+        eng.setRecordingWiringEnabled(
+            !emergency && settingsRepository.isRecordingConsentEnabled() && eng.canRecordCall()
+        )
         val key = if (emergency) {
             eng.makeEmergencyCall(
                 account.id,
@@ -3120,6 +3133,12 @@ class UnifiedCallCoordinator(
             SipForegroundService.showOngoingCallNotification(appContext, updated)
         }
         sipConnections[callId]?.setActive()
+        // #1385 senior media engineer: consent-safe pre-stream recording wiring
+        // arm for opted-in SIP calls before accept (non-conference; recording
+        // itself still starts only on the per-call consent tap).
+        engine?.setRecordingWiringEnabled(
+            !info.isConference && settingsRepository.isRecordingConsentEnabled() && engine?.canRecordCall() == true
+        )
         engine?.answer(callId, withVideo = canVideo)
         launchInCallActivity()
     }

@@ -1912,6 +1912,12 @@ class LinphoneEngine(
         if (btWantedForDial) preselectCommDeviceForDial()
         val key = UUID.randomUUID().toString()
         if (btWantedForDial) holdLocalPlayback(key)
+        // #1385 senior media engineer: consent-safe pre-stream recording wiring
+        // arm before the INVITE (params carry recordFile at stream start).
+        val armedRecordPath = armRecordingWiring(key)
+        if (armedRecordPath != null) {
+            runCatching { params.setRecordFile(armedRecordPath) }
+        }
         // #831: an exception anywhere inside INVITE (create/bind/publish)
         // must release the armed hold before it propagates — otherwise
         // the hold strands with no gate scheduled, and because the gain
@@ -2042,6 +2048,9 @@ class LinphoneEngine(
             // preselectBluetoothDevices). Ringing already stopped in the
             // coordinator, so no ringtone reroutes.
             if (!labActive) preselectBluetoothDevices(key, call)
+            // #1385 senior media engineer: consent-safe pre-stream recording
+            // wiring arm before accept (params carry recordFile at stream start).
+            armRecordingWiring(key)?.let { runCatching { params.setRecordFile(it) } }
             log("Accepting SIP call (state=${st.name}, video=$video)")
             call.acceptWithParams(params)
         }.onFailure { err ->
@@ -2684,6 +2693,7 @@ class LinphoneEngine(
         return when (state) {
             Call.State.Error, Call.State.End, Call.State.Released -> {
                 finishCall(key, "Call ended")
+                armedRecordingPaths.remove(key)
                 if (state == Call.State.Released && calls.remove(key, call)) endedKeys.remove(key)
                 false
             }
@@ -2889,6 +2899,38 @@ class LinphoneEngine(
      * the start call; a future indicator must key off that, never a tap.
      */
     override fun canRecordCall(): Boolean = true
+
+    // #1385 senior media engineer wiring arm: true only while the coordinator
+    // arms consent-safe pre-stream recording wiring for opted-in SIP calls.
+    private var recordingWiringEnabled = false
+    private val armedRecordingPaths = mutableMapOf<String, String>()
+
+    override fun setRecordingWiringEnabled(enabled: Boolean) {
+        recordingWiringEnabled = enabled
+    }
+
+    override fun armedRecordingPath(key: String): String? = armedRecordingPaths[key]
+
+    /**
+     * #1385 senior media engineer: arm the mixed-recording wiring for [key]
+     * before its audio stream starts (INVITE/answer params carry recordFile, so
+     * the SDK wires AUDIO_STREAM_FEATURE_MIXED_RECORDING + setup_recorder at
+     * audio_stream_start). Recording itself still starts only on the per-call
+     * consent tap; arming captures nothing (recorder filter created muted,
+     * MS_RECORDER_OPEN runs only inside startRecording). Naming mirrors
+     * data/RecordingConsent.kt rec-<callId>-<ts>.partial.wav (drift note: twin
+     * kept local to avoid a :data dependency in this module).
+     */
+    private fun armRecordingWiring(key: String): String? {
+        if (!recordingWiringEnabled || emergencyDialing) return null
+        val ts = System.currentTimeMillis()
+        val stem = key.map { if (it.isLetterOrDigit() || it == '-' || it == '_') it else '_' }
+            .joinToString("").trim('_', '-').take(40).ifBlank { "call" }
+        val name = "rec-$stem-$ts.partial.wav"
+        val path = File(appContext.filesDir, "recordings").resolve(name).absolutePath
+        armedRecordingPaths[key] = path
+        return path
+    }
 
     override fun startRecording(key: String, path: String): Boolean {
         val call = calls[key] ?: return false
