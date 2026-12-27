@@ -34,6 +34,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.ui.ring.NoticeAlert
 import org.evensteven.phone.ui.ring.NoticeChannelPolicy
 import org.evensteven.phone.sip.SipDiagMarker
@@ -294,29 +295,60 @@ class SipForegroundService : Service() {
                         initialNetworkSeen = true
                         return
                     }
-                    // Issue #755 REDIRECT: network transition is a 7.6 clock dimension.
-                    EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.NETWORK_TRANSITION)
-                    pendingNetworkRefresh?.let { mainHandler.removeCallbacks(it) }
-                    val task = Runnable {
-                        pendingNetworkRefresh = null
-                        runCatching {
-                            val app = EvenStevenApp.instance
-                            app.callCoordinator.onNetworkAvailable()
-                            app.pushLifecycle.onNetworkAvailable()
-                        }
-                    }
-                    pendingNetworkRefresh = task
-                    mainHandler.postDelayed(task, 1200L)
+                    scheduleNetworkRefresh(delayMs = 1200L)
+                }
+
+                override fun onLost(network: Network) {
+                    if (!initialNetworkSeen) return
+                    // #755: Wi-Fi/lower transport loss must trigger refresh even when a
+                    // separate VPN app keeps its VPN network up (it can still report
+                    // INTERNET while the SIP server is unreachable). Without this the
+                    // line stays "Online" until registration expiry/timeout (~71-77s).
+                    // Refresh at once; the runnable is debounced via pendingNetworkRefresh.
+                    scheduleNetworkRefresh(delayMs = 0L)
                 }
             }
-            cm.registerNetworkCallback(req, cb)
+            // Run callbacks on mainHandler so debounce state (pendingNetworkRefresh /
+            // pendingNetworkRefreshAtUptimeMs) is single-threaded with the posted Runnable.
+            cm.registerNetworkCallback(req, cb, mainHandler)
             networkCallback = cb
         }
+    }
+
+    @Volatile
+    private var pendingNetworkRefreshAtUptimeMs: Long = Long.MAX_VALUE
+
+    private fun scheduleNetworkRefresh(delayMs: Long) {
+        // Issue #755 REDIRECT: network transition is a 7.6 clock dimension.
+        EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.NETWORK_TRANSITION)
+        val nowUptimeMs = android.os.SystemClock.uptimeMillis()
+        val targetUptimeMs = NetworkRefreshScheduler.targetUptimeMs(nowUptimeMs, delayMs)
+        // Don't postpone an already-scheduled earlier/immediate refresh (e.g. onLost
+        // scheduled 0ms, then onAvailable tries to schedule 1200ms).
+        // Map Long.MAX_VALUE sentinel to null so shouldReplace treats "no pending" correctly.
+        val pendingTarget = if (pendingNetworkRefresh == null || pendingNetworkRefreshAtUptimeMs == Long.MAX_VALUE) null else pendingNetworkRefreshAtUptimeMs
+        if (!NetworkRefreshScheduler.shouldReplace(pendingTarget, targetUptimeMs)) {
+            return
+        }
+        pendingNetworkRefresh?.let { mainHandler.removeCallbacks(it) }
+        val task = Runnable {
+            pendingNetworkRefresh = null
+            pendingNetworkRefreshAtUptimeMs = Long.MAX_VALUE
+            runCatching {
+                val app = EvenStevenApp.instance
+                app.callCoordinator.onNetworkAvailable()
+                app.pushLifecycle.onNetworkAvailable()
+            }
+        }
+        pendingNetworkRefresh = task
+        pendingNetworkRefreshAtUptimeMs = targetUptimeMs
+        mainHandler.postAtTime(task, targetUptimeMs)
     }
 
     private fun unregisterNetworkRecoveryCallback() {
         pendingNetworkRefresh?.let { mainHandler.removeCallbacks(it) }
         pendingNetworkRefresh = null
+        pendingNetworkRefreshAtUptimeMs = Long.MAX_VALUE
         networkCallback?.let { cb ->
             runCatching {
                 val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -469,7 +501,6 @@ class SipForegroundService : Service() {
         private val NOTICE_VIBRATION_PATTERN = longArrayOf(0, 250)
         private const val STATUS_NOTIFICATION_ID = 1001
         private const val CALL_NOTIFICATION_ID = 1002
-        private const val MISSED_NOTIFICATION_ID = 1003
         private const val ONGOING_FOREGROUND_NOTIFICATION_ID = 1004
 
         // One structured greppable line per successful transition; the same
@@ -585,27 +616,47 @@ class SipForegroundService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            // Video answer PendingIntent: only when there's an incoming video offer.
+            // Video answer PendingIntent: only when there's an incoming video offer
+            // on a line that can actually do video (issue #1262).
             // Uses request code 4 to avoid collision with answer (1) and decline (2).
             // Mirrors answer/decline pattern: per-call sipActionUri, extras for id/transport.
+            // #750 Part B (planner): the INVITE-pinned videoEnabled decides the
+            // video answer action; a pinned audio-only provider hides it too,
+            // and a null pin (legacy / account-only read) keeps the live domain
+            // check exactly like the answer-time verdict.
+            val domainAudioOnly = (call.lineId as? CallLineId.Sip)?.accountId
+                ?.let { EvenStevenApp.instance.sipAccountRepository.getAccount(it) }
+                ?.domain?.let(SipCallTransitions::isAudioOnlyProviderDomain) ?: false
+            // #1262 split-source-of-truth fix: a persisted refusal (account
+            // videoEnabled=false) hides the video answer action even when the
+            // INVITE snapshot still says video-enabled.
+            val accountVideoLive = (call.lineId as? CallLineId.Sip)?.accountId
+                ?.let { EvenStevenApp.instance.sipAccountRepository.getAccount(it) }?.videoEnabled ?: true
+            val lineCanDoVideo =
+                call.videoEnabled && accountVideoLive &&
+                    (call.pinnedAudioOnlyProvider ?: domainAudioOnly) != true
             val answerVideoIntent = if (call.incomingVideoOffer) {
-                PendingIntent.getBroadcast(
-                    context,
-                    4,
-                    Intent(context, CallActionReceiver::class.java).apply {
-                        action = CallActionReceiver.ACTION_ANSWER_WITH_VIDEO
-                        data = Uri.parse(sipActionUri(call.callId))
-                        putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
-                        putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
-                    },
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
+                if (lineCanDoVideo) {
+                    PendingIntent.getBroadcast(
+                        context,
+                        4,
+                        Intent(context, CallActionReceiver::class.java).apply {
+                            action = CallActionReceiver.ACTION_ANSWER_WITH_VIDEO
+                            data = Uri.parse(sipActionUri(call.callId))
+                            putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
+                            putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
+                        },
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                } else {
+                    null
+                }
             } else {
                 null
             }
 
             val caller = Person.Builder()
-                .setName(call.remoteName.ifBlank { call.remoteNumber })
+                .setName(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
                 .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
                 .setImportant(true)
                 .build()
@@ -618,15 +669,19 @@ class SipForegroundService : Service() {
                 .build()
             val notif = Notification.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
+                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
                 .setContentText(
                     withScreeningNotice(
                         warning,
-                        context.getString(
-                            R.string.incoming_call_sip_line_number,
-                            call.lineLabel,
-                            call.remoteNumber
-                        )
+                        if (call.remoteNumber.isNotBlank()) {
+                            context.getString(
+                                R.string.incoming_call_sip_line_number,
+                                call.lineLabel,
+                                call.remoteNumber
+                            )
+                        } else {
+                            context.getString(R.string.incoming_call_sip_line, call.lineLabel)
+                        }
                     )
                 )
                 .setStyle(Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent))
@@ -659,7 +714,7 @@ class SipForegroundService : Service() {
                 .build()
             val fallback = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
+                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
                 .setContentText(
                     withScreeningNotice(
                         warning, context.getString(R.string.incoming_call_sip_line, call.lineLabel)
@@ -757,7 +812,7 @@ class SipForegroundService : Service() {
             val markerSuffix = markerTexts.joinToString(
                 context.getString(R.string.display_separator_bullet)
             )
-            val displayName = call.remoteName.ifBlank { call.remoteNumber }
+            val displayName = call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) }
             val displayTitle = if (markerSuffix.isEmpty()) {
                 displayName
             } else {
@@ -765,7 +820,7 @@ class SipForegroundService : Service() {
             }
             if (service != null) {
                 val caller = Person.Builder()
-                    .setName(call.remoteName.ifBlank { call.remoteNumber })
+                    .setName(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
                     .setImportant(true)
                     .build()
                 val callStyleNotif = Notification.Builder(context, CHANNEL_ONGOING_CALL)
@@ -809,7 +864,9 @@ class SipForegroundService : Service() {
                     // through untouched on every version.
                     service.startForeground(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
                 }
-                if (attempt.exceptionOrNull() is SecurityException && FgsTypePolicy.hasMicrophone(fgsType)) {
+                if (FgsTypePolicy.isStartRefused(attempt.exceptionOrNull()?.javaClass?.simpleName) &&
+                    FgsTypePolicy.hasMicrophone(fgsType)
+                ) {
                     // Android 14+ refuses the microphone type while the app is off screen (a call answered
                     // with the screen off). Keep the call's service; onAppVisible asks for it again.
                     Log.w(TAG, "microphone_type_refused state=$fgsState mask=$fgsType running=${service.activeFgsType}")
@@ -824,7 +881,9 @@ class SipForegroundService : Service() {
                         service.startForeground(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
                     }
                 }
-                if (attempt.exceptionOrNull() is SecurityException && FgsTypePolicy.hasCamera(fgsType)) {
+                if (FgsTypePolicy.isStartRefused(attempt.exceptionOrNull()?.javaClass?.simpleName) &&
+                    FgsTypePolicy.hasCamera(fgsType)
+                ) {
                     // Android 14+ refuses the camera type while the app is off screen (a video call
                     // answered with the screen off). Keep the call's service; onAppVisible asks for it again.
                     Log.w(TAG, "camera_type_refused state=$fgsState mask=$fgsType running=${service.activeFgsType}")
@@ -854,7 +913,7 @@ class SipForegroundService : Service() {
 
             val fallback = NotificationCompat.Builder(context, CHANNEL_ONGOING_CALL)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
+                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
                 .setContentText(
                     context.getString(
                         R.string.line_status_format,
@@ -887,6 +946,13 @@ class SipForegroundService : Service() {
          * ring key ("sip:<id>"); null/unknown keeps the legacy channel.
          * [duringCall]: another call rings or is up, so no sound and no banner
          * over its buttons (#1057).
+         *
+         * #1380: the notice is posted under a per-(line, caller) identity so
+         * several missed calls stay visible instead of replacing each other
+         * in one fixed slot. [callerNumber] is the caller's number (not the
+         * display name) so repeat calls from one caller update their own
+         * notice. The legacy single-slot notice is cancelled once so an
+         * upgrade does not leave a stale collapsed notice beside the new ones.
          */
         fun showMissedCallNotification(
             context: Context,
@@ -894,12 +960,14 @@ class SipForegroundService : Service() {
             caller: String,
             accountKey: String? = null,
             quiet: Boolean = false,
-            duringCall: Boolean = false
+            duringCall: Boolean = false,
+            callerNumber: String = caller
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val identity = MissedCallNotificationIdentity.of(accountKey, callerNumber)
             val openMain = PendingIntent.getActivity(
                 context,
-                11,
+                identity.requestCode,
                 Intent(context, MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
@@ -908,13 +976,23 @@ class SipForegroundService : Service() {
             )
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(context.getString(R.string.app_name))
-                .setContentText(context.getString(R.string.notif_missed_call, lineLabel, caller))
+                .setContentText(
+                    context.getString(
+                        R.string.notif_missed_call,
+                        lineLabel,
+                        caller.ifBlank { context.getString(R.string.history_unknown) }
+                    )
+                )
                 .setContentIntent(openMain)
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
                 .setSilent(duringCall)
                 .build()
-            runCatching { nm.notify(MISSED_NOTIFICATION_ID, notif) }
+            // #1380: per-caller slot (tag, id); one fixed id replaced the
+            // previous caller's notice. The legacy untagged slot is retired so
+            // an upgrade does not leave a stale collapsed notice beside it.
+            runCatching { nm.cancel(null, MissedCallNotificationIdentity.legacyId()) }
+            runCatching { nm.notify(identity.tag, identity.id, notif) }
         }
 
         /**

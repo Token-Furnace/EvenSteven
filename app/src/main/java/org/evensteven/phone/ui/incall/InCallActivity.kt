@@ -54,11 +54,13 @@ import androidx.core.content.ContextCompat
 import org.evensteven.phone.R
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import org.evensteven.phone.service.CallActionReceiver
+import org.evensteven.phone.service.SipCallTransitions
 import org.evensteven.phone.service.notificationTarget
 import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.ui.components.callFailureLine
@@ -213,14 +215,23 @@ class InCallActivity : ComponentActivity() {
                     // Also reached with no prompt when the denial is permanent.
                     // "Answer with video" must not leave the call ringing.
                     val current = currentPrimary
-                    if (current != null &&
-                        pending.answersWithAudioOnDenial(current.callId, current.transportType)
-                    ) {
-                        app.callCoordinator.answerCurrentOrById(
-                            pending.callId,
-                            pending.transport,
-                            withVideo = false
-                        )
+                    when {
+                        current != null &&
+                            pending.answersWithAudioOnDenial(current.callId, current.transportType) ->
+                            app.callCoordinator.answerCurrentOrById(
+                                pending.callId,
+                                pending.transport,
+                                withVideo = false
+                            )
+                        // Issue #750 Part B follow-up (G2): CAMERA refused while
+                        // accepting the remote video upgrade request - the
+                        // request is never answered by the granted branch, so
+                        // the refusal goes out here instead of leaving the
+                        // remote re-INVITE ringing unanswered behind a cleared
+                        // banner. The stale-call guard keeps it on this call.
+                        current != null &&
+                            pending.refusesRemoteUpgradeOnDenial(current.callId, current.transportType) ->
+                            app.callCoordinator.respondToRemoteVideoUpgrade(false)
                     }
                     Toast.makeText(
                         this@InCallActivity,
@@ -308,6 +319,7 @@ class InCallActivity : ComponentActivity() {
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor
             ) {
+                val callProblems by app.callCoordinator.callProblems.collectAsState()
                 var spareHeightPx by remember { mutableStateOf(0) }
                 var bannerUp by remember { mutableStateOf(false) }
                 val room = with(androidx.compose.ui.platform.LocalDensity.current) {
@@ -330,8 +342,28 @@ class InCallActivity : ComponentActivity() {
                 androidx.compose.runtime.SideEffect { bannerUp = failureBanner != null }
                 NoticesAboveCall(ownSpace = failureBanner != null, screen = {
                 if (primary != null) {
+                    // #750 Part B (planner): the in-call buttons read the
+                    // INVITE-pinned verdicts first (no second pin of our own);
+                    // a pinned audio-only provider also hides video offers, and
+                    // a null pin (legacy / outgoing) keeps the live domain read.
+                    val pinnedCanVideo = InCallLogic.videoOfferAllowed(
+                        primary,
+                        accountVideoLive = {
+                            val id = (primary.lineId as? CallLineId.Sip)?.accountId
+                            id?.let(app.sipAccountRepository::getAccount)?.videoEnabled ?: true
+                        },
+                        audioOnlyDomain = {
+                            val id = (primary.lineId as? CallLineId.Sip)?.accountId
+                            val account = id?.let(app.sipAccountRepository::getAccount)
+                            account?.domain?.let(SipCallTransitions::isAudioOnlyProviderDomain) == true
+                        }
+                    )
+                    val videoTileAllowed = primary.localVideoEnabled || pinnedCanVideo
                     PixelInCallScreen(
                         call = primary,
+                        videoTileAllowed = videoTileAllowed,
+                        answerVideoAllowed = pinnedCanVideo,
+                        upgradeAcceptAllowed = pinnedCanVideo,
                         secondary = callState.secondaryCall,
                         isOled = settings.themeMode == ThemeMode.OLED_BLACK,
                         showKeypad = showKeypad,
@@ -414,7 +446,17 @@ class InCallActivity : ComponentActivity() {
                             }
                         },
                         onSwitchCamera = {
-                            if (currentPrimary != null) app.callCoordinator.switchSipCamera()
+                            // #529: switchSipCamera() is a callId-less engine op on
+                            // _sipActiveCall. It must fire only while the rendered call
+                            // IS the SIP call: a cellular-primary swap (or a null
+                            // primary) must not flip a camera on a leg the user is not
+                            // looking at. Same decision class as the video toggle's
+                            // disable branch, with the rendered call's transport made
+                            // explicit; called side, only a SIP call, still reaches it.
+                            val current = currentPrimary
+                            if (current != null && current.transportType == CallTransportType.SIP) {
+                                app.callCoordinator.switchSipCamera()
+                            }
                         },
                         onBindVideoWindows = { remote, preview ->
                             app.callCoordinator.setSipVideoWindows(remote, preview)
@@ -422,6 +464,8 @@ class InCallActivity : ComponentActivity() {
                         onVerifyZrtp = { verified ->
                             if (currentPrimary != null) app.callCoordinator.verifyZrtpSas(verified)
                         },
+                        callProblems = callProblems,
+                        onLoadCallQuality = app.callCoordinator::callQuality,
                         onLoadSipCallStats = { callId ->
                             val current = currentPrimary
                             if (current != null && InCallLogic.isCurrentCall(

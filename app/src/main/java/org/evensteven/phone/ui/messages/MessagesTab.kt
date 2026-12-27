@@ -143,6 +143,57 @@ class PrefsComposerSimLossStore(context: android.content.Context) : ComposerSimL
     }
 }
 
+/**
+ * Which last message of each thread was already shown in the Messages
+ * list. This is NOT a read flag: unread state stays with the SIP store
+ * (`is_read`) and, for SIM threads, the phone provider's own read flag.
+ * The seen record only tells NEW apart from UNREAD on the next list
+ * visit, and survives restarts in per-thread keys like the composer store.
+ */
+interface SeenThreadStore {
+    /** threadKey -> last message id recorded as seen in the list. */
+    fun seenSnapshot(): Map<String, String>
+
+    /** Record [lastMessageId] as seen for [threadKey]; blank ids store nothing. */
+    fun saveSeen(threadKey: String, lastMessageId: String)
+}
+
+/** SharedPreferences-backed [SeenThreadStore] (composer-store pattern). */
+class PrefsSeenThreadStore(context: android.content.Context) : SeenThreadStore {
+    private val prefs = context.applicationContext.getSharedPreferences(
+        PREFS_NAME, android.content.Context.MODE_PRIVATE
+    )
+
+    override fun seenSnapshot(): Map<String, String> =
+        prefs.all.entries
+            .filter { it.key.startsWith(PREFIX) }
+            .mapNotNull { (key, value) ->
+                (value as? String)?.takeIf { it.isNotEmpty() }
+                    ?.let { key.removePrefix(PREFIX) to it }
+            }.toMap()
+
+    override fun saveSeen(threadKey: String, lastMessageId: String) {
+        if (lastMessageId.isEmpty()) return
+        prefs.edit().putString(PREFIX + threadKey, lastMessageId).apply()
+    }
+
+    private companion object {
+        const val PREFS_NAME = "evensteven_messages_seen"
+        const val PREFIX = "seen:"
+    }
+}
+
+/** In-memory [SeenThreadStore] fakes use; also the process-restart simulation seam. */
+class MemorySeenThreadStore : SeenThreadStore {
+    private val seen = mutableMapOf<String, String>()
+
+    override fun seenSnapshot(): Map<String, String> = seen.toMap()
+
+    override fun saveSeen(threadKey: String, lastMessageId: String) {
+        if (lastMessageId.isNotEmpty()) seen[threadKey] = lastMessageId
+    }
+}
+
 /** In-memory [ComposerSimLossStore] fakes use; also the process-restart simulation seam. */
 class MemoryComposerSimLossStore : ComposerSimLossStore {
     private val drafts = mutableMapOf<String, String>()
@@ -340,11 +391,25 @@ fun MessagesTab(
     sipStatuses: Map<String, AccountStatus>,
     onOpenConversation: (VoipConversation) -> Unit,
     onDeleteConversation: (String) -> Unit,
-    onComposeNew: () -> Unit
+    onComposeNew: () -> Unit,
+    seenStore: SeenThreadStore = PrefsSeenThreadStore(LocalContext.current)
 ) {
     val carrierLabel = stringResource(org.evensteven.phone.R.string.sim_badge)
-    val items = remember(conversations, sipAccounts, sipStatuses, carrierLabel) {
-        conversations.toThreadListItems(sipAccounts, sipStatuses, carrierLabel)
+    // One snapshot per list visit (this tab is composed only while the
+    // Messages tab is selected): NEW means "not the last message recorded
+    // as seen at the previous visit". Frozen for the visit, so a text
+    // arriving while the list is open reads NEW here and UNREAD next time.
+    val visitSeen = remember { seenStore.seenSnapshot() }
+    val items = remember(conversations, sipAccounts, sipStatuses, carrierLabel, visitSeen) {
+        conversations.toThreadListItems(
+            sipAccounts, sipStatuses, carrierLabel,
+            seenLastMessageIdByThread = visitSeen,
+        )
+    }
+    // Record what this visit showed, per thread, for the next visit.
+    // Per-key writes: a still-loading or empty list erases nothing.
+    LaunchedEffect(items) {
+        items.forEach { seenStore.saveSeen(it.threadKey, it.lastMessageId) }
     }
     val hasEnabledSip = remember(sipAccounts) { hasEnabledSipAccount(sipAccounts) }
 

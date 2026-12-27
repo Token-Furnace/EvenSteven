@@ -44,6 +44,8 @@ class RealInterfaceConformanceTest {
         "onSipCameraNotWorking", "onSipVideoDisplayError", // media item (b)
         "onSipVideoUnavailable", // #834 audio only, with the reason
         "onCallTransactionsIdle", // #1314 settle: transactions-idle signal
+        "onIncomingCallRefusedBeforeNotify", // #1371 refused-before-notify report
+        "onIncomingCallSuppressed", // #1371 suppressed second call kept as missed
     )
 
     private fun names(type: Class<*>): Set<String> {
@@ -93,12 +95,15 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realListenerSurfaceIsExactlyThe20Callbacks() {
+    fun realListenerSurfaceIsExactlyThe22Callbacks() {
         // 14 original callbacks + onIncomingRejected (#49)
         // + onSipVideoUpgradeRejected (#532)
         // + onSipCameraNotWorking/onSipVideoDisplayError (media item b)
-        // + onSipVideoUnavailable (#834) + onCallTransactionsIdle (#1314 settle) = 20.
-        assertEquals(20, callbacks.size)
+        // + onSipVideoUnavailable (#834)
+        // + onCallTransactionsIdle (#1314 settle) + onIncomingCallRefusedBeforeNotify
+        //   and onIncomingCallSuppressed (#1371) = 22. Both #1314 and #1371
+        // callbacks default no-op; names() derives defaults via DefaultImpls.
+        assertEquals(22, callbacks.size)
         assertEquals(callbacks, names(VoipEngineListener::class.java))
     }
 }

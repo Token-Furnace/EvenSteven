@@ -1,6 +1,7 @@
 package org.evensteven.phone
 
 import org.evensteven.phone.ui.withRefusedVideo
+import org.evensteven.phone.ui.MainActivity
 import org.evensteven.phone.service.IncomingCallUiVisibility
 import org.evensteven.phone.service.CallNotices
 import org.evensteven.phone.service.MainScreenVisibility
@@ -17,9 +18,14 @@ import android.util.Log
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.PendingIntent
+import androidx.core.app.NotificationCompat
 import org.evensteven.counterjoin.CounterJoinSplitSeamAdapter
 import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.MediaRelayGuard
 import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.sip.SipEngine
@@ -283,6 +289,13 @@ class EvenStevenApp : Application() {
         for ((kind, discovered) in byKind) {
             if (discovered.size != 1) continue
             val provider = discovered.single()
+            // #1300: a provider whose native library this build does not
+            // carry (or that does not load) is not available — withheld
+            // here so selection, the picker and startup share one truth.
+            if (!runCatching { provider.isConstructible() }.getOrDefault(false)) {
+                Log.w(TAG, "sip engine provider unavailable kind=$kind")
+                continue
+            }
             factories[kind] = { listener: VoipEngineListener ->
                 provider.create(sipEngineContext(listener))
             }
@@ -636,6 +649,12 @@ class EvenStevenApp : Application() {
             val power = getSystemService(android.os.PowerManager::class.java)
             val keyguard = getSystemService(android.app.KeyguardManager::class.java)
             val notifications = getSystemService(android.app.NotificationManager::class.java)
+            val failureNoticeText: (CauseChain) -> String = { chain ->
+                val verdict = org.evensteven.phone.ui.chainToFailureVerdict(
+                    chain, org.evensteven.phone.ui.callFailureWords(this@EvenStevenApp)
+                ).withRefusedVideo(this@EvenStevenApp, chain, callCoordinator.placedWithVideo(chain), short = true)
+                org.evensteven.phone.ui.components.callFailureLine(verdict)
+            }
             CallNotices.relayFailures(
                 failures = callCoordinator.lastCallFailure,
                 mainScreens = MainScreenVisibility.started,
@@ -649,12 +668,11 @@ class EvenStevenApp : Application() {
                 },
                 consume = callCoordinator::consumeLastCallFailure,
                 show = { chain ->
-                    val verdict = org.evensteven.phone.ui.chainToFailureVerdict(
-                        chain, org.evensteven.phone.ui.callFailureWords(this@EvenStevenApp)
-                    ).withRefusedVideo(this@EvenStevenApp, chain, callCoordinator.placedWithVideo(chain), short = true)
-                    val text = org.evensteven.phone.ui.components.callFailureLine(verdict)
-                    Toast.makeText(this@EvenStevenApp, text, Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@EvenStevenApp, failureNoticeText(chain), Toast.LENGTH_LONG).show()
                 },
+                // #486: still locked or dark past the settle bound, the failure
+                // is surfaced as a lock-screen notice instead of waiting unseen.
+                showLocked = { chain -> postLockedFailureNotice(this@EvenStevenApp, failureNoticeText(chain)) },
             )
         }
 
@@ -697,6 +715,39 @@ class EvenStevenApp : Application() {
         wireFlightRecorder()
         callCoordinator.sipTelecomHelper.registerPhoneAccount()
         providerMessages.start()
+    }
+
+    /** #486: lock-screen notice for a failure no toast could reach. */
+    private fun postLockedFailureNotice(context: Context, text: String) {
+        val nm = context.getSystemService(android.app.NotificationManager::class.java) ?: return
+        runCatching {
+            val channelId = org.evensteven.phone.service.SipForegroundService.missedChannelId(null)
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    channelId,
+                    context.getString(R.string.channel_essential_missed),
+                    android.app.NotificationManager.IMPORTANCE_HIGH,
+                ).apply { lockscreenVisibility = Notification.VISIBILITY_PUBLIC }
+            )
+            val open = PendingIntent.getActivity(
+                context,
+                LOCKED_FAILURE_NOTICE_ID,
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            nm.notify(
+                LOCKED_FAILURE_NOTICE_ID,
+                NotificationCompat.Builder(context, channelId)
+                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setContentTitle(context.getString(R.string.app_name))
+                    .setContentText(text)
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                    .setOnlyAlertOnce(true)
+                    .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
+                    .build(),
+            )
+        }
     }
 
     /** #1280: a call, also while another app uses audio, would make the speed check look slow. */
@@ -748,6 +799,7 @@ class EvenStevenApp : Application() {
 
     companion object {
         private const val TAG = "EvenStevenApp"
+        private const val LOCKED_FAILURE_NOTICE_ID = 1006
 
         lateinit var instance: EvenStevenApp
             private set

@@ -3,6 +3,7 @@ package org.evensteven.phone.spamlist
 import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.CallRule
+import org.evensteven.phone.screening.CallerCountry
 import org.evensteven.phone.screening.ScreeningActions
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -131,27 +132,41 @@ internal class SpamListStore(
 
     private val loaded = CountDownLatch(1)
 
+    /** True after the first successful read of the saved index. Later [load] calls keep that copy. */
+    @Volatile
+    private var ready = false
+
     /** Waits until [load] has finished, at most [timeoutMs]. */
     fun awaitLoaded(timeoutMs: Long): Boolean = loaded.await(timeoutMs, TimeUnit.MILLISECONDS)
 
-    fun load() = try {
-        readSaved()
-    } finally {
-        loaded.countDown()
+    fun load() {
+        if (ready) return
+        try {
+            ready = readSaved()
+        } finally {
+            loaded.countDown()
+        }
     }
 
     @Synchronized
-    private fun readSaved() {
-        val saved = runCatching { JSONArray(index().readText()) }.getOrNull() ?: return
+    private fun readSaved(): Boolean {
+        val kept = numbers
+        val saved = runCatching { JSONArray(index().readText()) }.getOrNull() ?: return false
         val lists = (0 until saved.length()).mapNotNull { runCatching { fromJson(saved.getJSONObject(it)) }.getOrNull() }
         numbers = lists.mapNotNull { list ->
-            val text = runCatching { copyOf(list.id).readText() }.getOrNull() ?: return@mapNotNull null
-            (SpamListParser.parse(text, null) as? SpamListParse.Ok)?.let { list.id to it.list }
+            val text = runCatching { copyOf(list.id).readText() }.getOrNull()
+            val parsed = text?.let { SpamListParser.parse(it, null) as? SpamListParse.Ok }
+            when {
+                parsed != null -> list.id to parsed.list
+                kept[list.id] != null -> list.id to kept.getValue(list.id)
+                else -> null
+            }
         }.toMap()
         _lists.value = lists.map { list ->
             val copy = numbers[list.id]
             list.copy(hasCopy = copy != null, coveredCount = copy?.coveredCount ?: list.coveredCount)
         }
+        return true
     }
 
     /**
@@ -172,6 +187,7 @@ internal class SpamListStore(
             JSONObject()
                 .put("id", it.id).put("offOnSim", it.actions.isOffOnSim())
                 .put("url", it.offer.url).putOpt("countryCode", it.offer.countryCode)
+                .put("scopeCountries", it.scopeCountries.joinToString(","))
                 .put("termsAcceptedMs", it.termsAcceptedMs).put("block", it.block)
                 // A SIM handle names the SIM card, so it is left out of a readable file, as for the other rules.
                 .put("actions", actionsJson(it.actions.filterKeys { line -> includePrivate || !isSimHandle(line) }))
@@ -463,9 +479,9 @@ internal class SpamListStore(
         _lists.value.fold(others) { all, list -> all.withRule(list.rule, list.actions) }
 
     /**
-     * [userAsked] is for a refresh the user started: the list may really have
-     * shrunk or grown, so both size guards are off. Unattended refreshes keep
-     * the old copy when the new one looks implausible.
+     * A copy that looks implausibly smaller or larger never replaces the old one unasked.
+     * [userAsked] is for a refresh the user started: it accepts such a copy only when
+     * the list already shows that size warning, so the first "Update now" only warns.
      */
     fun refresh(id: String, userAsked: Boolean = false) {
         val list = _lists.value.firstOrNull { it.id == id } ?: return
@@ -502,8 +518,9 @@ internal class SpamListStore(
         when (val result = SpamListParser.parseValidated(body.toString(Charsets.UTF_8), list.scopeCountries, list.offer.countryCode)) {
             is SpamListValidation.Failed -> return fail(id, errorFor(result.problem))
             is SpamListValidation.Accepted -> {
-                if (!userAsked && result.valid.size * 2 < list.count) return fail(id, SpamListError.SHRANK)
-                if (!userAsked && grew(list, result.valid)) return fail(id, SpamListError.GREW)
+                fun accepted(warning: SpamListError) = userAsked && list.error == warning
+                if (result.valid.size * 2 < list.count && !accepted(SpamListError.SHRANK)) return fail(id, SpamListError.SHRANK)
+                if (grew(list, result.valid) && !accepted(SpamListError.GREW)) return fail(id, SpamListError.GREW)
                 // A refresh installs the readable rows at once; the invalid
                 // ones are only counted for the settings note.
                 store(id, result.valid, response, result.rejectedCount)
@@ -526,16 +543,27 @@ internal class SpamListStore(
 
     fun refreshAll() = _lists.value.forEach { refresh(it.id) }
 
-    /** Every list naming this number. */
+    /** Every list naming this number, within the list's declared scope. */
     fun find(number: String?, homeCountryCode: String?): List<SubscribedSpamList> {
         val digits = SpamListParser.internationalDigits(number ?: return emptyList(), homeCountryCode) ?: return emptyList()
         val loaded = numbers
-        return _lists.value.filter { loaded[it.id]?.contains(digits) == true }
+        val iso = CallerCountry.countryForInternationalDigits(digits)
+        return _lists.value.filter { list ->
+            // A copy saved before scope validation (or by a build that did not
+            // enforce it) can hold rows from any country. Re-check the declared
+            // scope here so a cached or stale copy cannot leak a foreign number.
+            // Shared toll-free needs the explicit US+CA declaration the parser admits.
+            val inScope = list.scopeCountries.isEmpty() ||
+                (iso != null && iso in list.scopeCountries) ||
+                (iso == null && CallerCountry.isSharedTollFree(digits) && list.scopeCountries.containsAll(listOf("US", "CA")))
+            inScope && loaded[list.id]?.contains(digits) == true
+        }
     }
 
     /** Scope of a list saved before scopes were recorded: what the catalog declares for that address. */
     private fun catalogScope(url: String): Set<String> =
-        SpamListCatalog.offers.firstOrNull { it.url == url }?.scopeCountries.orEmpty()
+        SpamListCatalog.offers.firstOrNull { it.url == url }?.scopeCountries
+            ?: SpamListCatalog.retiredScope(url)
 
     private fun errorFor(failed: SpamListParse.Failed) = errorFor(failed.problem)
 
@@ -638,6 +666,11 @@ internal class SpamListStore(
 
     private fun fromJson(o: JSONObject): SubscribedSpamList {
         fun text(key: String) = if (o.has(key)) o.getString(key) else null
+        val url = o.getString("url")
+        // An empty scope string is the same as a missing key: an index saved by
+        // an affected build must not lose the catalog scope for a known URL.
+        val savedScope = text("scopeCountries")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+        val scopeCountries = savedScope?.takeIf { it.isNotEmpty() } ?: catalogScope(url)
         // Older indexes also carried pendingValid/pendingRejected/... for a held
         // refresh. They are no longer read, and unknown keys are ignored, so
         // such an index still loads (its current copy stays in use).
@@ -651,8 +684,7 @@ internal class SpamListStore(
             actions = readActions(o), count = o.getInt("count"), updatedMs = o.getLong("updatedMs"),
             etag = text("etag"), lastModified = text("lastModified"),
             error = SpamListError.entries.firstOrNull { it.name == text("error") },
-            scopeCountries = text("scopeCountries")?.split(',')?.filter { it.isNotEmpty() }?.toSet()
-                ?: catalogScope(o.getString("url")),
+            scopeCountries = scopeCountries,
             skipped = if (o.has("skipped")) o.getInt("skipped") else 0,
             // An older index has only the row count; the span stays unknown until a copy is read.
             coveredCount = o.optLong("coveredCount"),

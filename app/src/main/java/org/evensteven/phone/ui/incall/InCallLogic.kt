@@ -334,7 +334,8 @@ fun callerSourceBadge(call: UnifiedCallInfo?, presentationAllowsName: Boolean): 
         CallerNameSource.NETWORK -> CallerSourceBadge.NETWORK
         CallerNameSource.NUMBER -> CallerSourceBadge.NUMBER
         CallerNameSource.UNKNOWN,
-        CallerNameSource.CONFERENCE -> null
+        CallerNameSource.CONFERENCE,
+        CallerNameSource.BUILT_IN -> null
         // SIP_FROM, SYSTEM_CACHED and future values: fail closed until
         // deliberately classified here.
         else -> null
@@ -576,7 +577,11 @@ fun reportedRouteDisplay(
         confirmedAtMs != null &&
         actualAtMs != null &&
         confirmedAtMs > actualAtMs &&
-        actualAgeMs != null && actualAgeMs <= ACTUAL_ROUTE_CONFIRM_GRACE_MS
+        actualAgeMs != null &&
+        // #1344: the grace cap is gone — a pre-switch sample older than the
+        // newest confirmation never wins, whatever its age (the 2 s grace let
+        // the old observation win again from 2 s until settle-window expiry).
+        actualAgeMs <= ACTUAL_ROUTE_SETTLE_WINDOW_MS
     if (ruleBStalePlayback) effectiveActualPlayback = null
     // #831-followup Q1 (rule B request-stamp extension): rule B above cannot
     // fire on an honest UNAVAILABLE report — there is no confirmed playback
@@ -595,7 +600,10 @@ fun reportedRouteDisplay(
         requestedAtMs != null &&
         actualAtMs != null &&
         requestedAtMs > actualAtMs &&
-        actualAgeMs != null && actualAgeMs <= ACTUAL_ROUTE_CONFIRM_GRACE_MS
+        actualAgeMs != null &&
+        // #1344: same cap removal — a pre-request sample older than the
+        // newest request never wins, whatever its age.
+        actualAgeMs <= ACTUAL_ROUTE_SETTLE_WINDOW_MS
     if (ruleBRequestStalePlayback) effectiveActualPlayback = null
     val playback = effectiveActualPlayback ?: confirmedPlayback
     val capture = effectiveActualCapture ?: confirmedCapture
@@ -883,6 +891,11 @@ fun recordingTileEnabled(
         engineSupports &&
         recordAudioGranted
 
+internal fun engineRecordingSupported(
+    reported: Boolean,
+    verifiedOnDevice: Boolean
+): Boolean = reported && verifiedOnDevice
+
 /** Null call never enables the tile; otherwise delegates to the primitive predicate. */
 fun recordingTileEnabled(
     call: UnifiedCallInfo?,
@@ -1080,6 +1093,36 @@ class StaleCallGuard(
  *   equals only null. Use [callIdMatches] for an explicit id-only check.
  */
 object InCallLogic {
+
+    /**
+     * Issue #1262/#750 Part B: whether this call's line may be offered video
+     * right now. Account video permission is the INVITE-pinned
+     * [UnifiedCallInfo.videoEnabled] (fail-closed false without a snapshot),
+     * AND the live account read [accountVideoLive]: a persisted refusal
+     * (account videoEnabled=false after ONE media-rejected outgoing video
+     * invite) hides video offers even when the snapshot still says enabled;
+     * the audio-only-provider verdict is [UnifiedCallInfo.pinnedAudioOnlyProvider]
+     * exactly like [answerIsAudioOnlyProvider]: pinned true refuses video
+     * offers, pinned false wins over any live domain edit, and null (legacy
+     * no-snapshot path, outgoing calls) keeps the live repository domain read
+     * through [audioOnlyDomain]. The button must not exist when this is false.
+     */
+    fun videoOfferAllowed(
+        call: UnifiedCallInfo?,
+        accountVideoLive: (() -> Boolean)? = null,
+        audioOnlyDomain: (() -> Boolean)? = null,
+    ): Boolean {
+        if (call == null || !call.videoEnabled) return false
+        // #1262 split-source-of-truth fix: a persisted refusal (account
+        // videoEnabled=false saved after ONE media-rejected outgoing video
+        // invite) must hide video offers even when the INVITE snapshot still
+        // says video-enabled; the line settings switch turns it back on.
+        if (accountVideoLive?.invoke() == false) return false
+        val pinned = call.pinnedAudioOnlyProvider
+        if (pinned == true) return false
+        if (pinned == false) return true
+        return (audioOnlyDomain ?: { false }).invoke() != true
+    }
 
     /**
      * #833: an unread failed call shows as a banner on the call screen, but not
