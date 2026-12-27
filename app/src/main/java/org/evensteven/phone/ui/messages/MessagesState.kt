@@ -218,7 +218,7 @@ data class MessageItemUi(
  * shown as localized sentences by the bubble; every other detail —
  * including the token port's already-plain sentences — shows as stored.
  */
-enum class ProviderDetailKind { SEND_ERROR, NO_SOURCE, RELAY_REFUSED, RELAY_AUTH_REFUSED, PICTURE_NOT_READY, RAW }
+enum class ProviderDetailKind { SEND_ERROR, NO_SOURCE, RELAY_REFUSED, RELAY_AUTH_REFUSED, PICTURE_NOT_READY, OFFLINE, RAW }
 
 fun providerDetailKind(detail: String?): ProviderDetailKind = when (detail) {
     ProviderSendAttempts.SEND_ERROR -> ProviderDetailKind.SEND_ERROR
@@ -226,6 +226,7 @@ fun providerDetailKind(detail: String?): ProviderDetailKind = when (detail) {
     ProviderSendAttempts.RELAY_REFUSED -> ProviderDetailKind.RELAY_REFUSED
     ProviderSendAttempts.RELAY_AUTH_REFUSED -> ProviderDetailKind.RELAY_AUTH_REFUSED
     ProviderSendAttempts.PICTURE_NOT_READY -> ProviderDetailKind.PICTURE_NOT_READY
+    ProviderSendAttempts.OFFLINE -> ProviderDetailKind.OFFLINE
     else -> ProviderDetailKind.RAW
 }
 

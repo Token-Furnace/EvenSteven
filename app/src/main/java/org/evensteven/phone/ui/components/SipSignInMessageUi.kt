@@ -71,7 +71,7 @@ fun sipSignInUiText(message: SipSignInMessage): SipSignInUiText {
         SipSignInKind.NO_ANSWER -> stringResource(R.string.sip_signin_no_answer)
         SipSignInKind.NO_INTERNET -> stringResource(R.string.sip_signin_no_internet)
         // #864 invalid-address carve-out: the line's own SIP address is not
-        // valid, no server was contacted — never "The server didn't answer".
+        // valid, no server was contacted — never "The server did not answer".
         SipSignInKind.LOCAL_INVALID_ADDRESS -> stringResource(R.string.sip_signin_invalid_address)
     }
     val smallLines = when (message.kind) {

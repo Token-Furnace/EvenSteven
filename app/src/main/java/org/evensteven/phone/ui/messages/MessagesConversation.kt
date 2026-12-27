@@ -337,6 +337,7 @@ private fun providerDetailText(item: MessageItemUi, detail: String): String = wh
     ProviderDetailKind.RELAY_REFUSED -> stringResource(R.string.msg_err_relay_refused)
     ProviderDetailKind.RELAY_AUTH_REFUSED -> stringResource(R.string.msg_err_relay_auth)
     ProviderDetailKind.PICTURE_NOT_READY -> stringResource(R.string.msg_err_picture_not_ready)
+    ProviderDetailKind.OFFLINE -> stringResource(R.string.msg_err_offline_no_network)
     ProviderDetailKind.RAW -> detail
 }
 
@@ -508,6 +509,18 @@ private fun MessageBubble(
                                         // keeps room for Retry on the same row.
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
+                                    if (item.visibleErrorDetailKind == ProviderDetailKind.OFFLINE && detail.contains("408")) {
+                                        Text(
+                                            text = stringResource(R.string.msg_err_offline_code, 408),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.msg_err_offline_408_meaning),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
                                 }
                                 IconButton(
                                     onClick = onRetry,

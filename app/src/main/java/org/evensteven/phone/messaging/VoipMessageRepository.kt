@@ -75,6 +75,8 @@ enum class SipTextKept { STORED, HELD, MEMORY_ONLY }
 class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     private val appContext = context.applicationContext
+    /** #864 offline guard: the app context for the connectivity read. */
+    fun appContext(): android.content.Context = appContext
     private val providerPrefs = appContext.getSharedPreferences("provider_messages", Context.MODE_PRIVATE)
     // Lazy: KeyStore access can throw and must not escape Application.onCreate (#946).
     private val keyManager by lazy { VoipMessagesKeyManager(appContext) }

@@ -89,7 +89,7 @@ class SipSignInVerdictTest {
     @Test
     fun noAnswer_exactCodeIsDetail_noMeaningDetails() {
         val uiText = SipSignInUiText(
-            main = "Not signed in. The server didn't answer",
+            main = "Not signed in. The server did not answer",
             smallLines = listOf("Connection timed out"),
         )
         val message = SipSignInMessage(
@@ -108,7 +108,7 @@ class SipSignInVerdictTest {
 
     @Test
     fun noInternet_mainOnlyWhenNoDetail() {
-        val uiText = SipSignInUiText(main = "No internet", smallLines = emptyList())
+        val uiText = SipSignInUiText(main = "No network connection", smallLines = emptyList())
         val message = SipSignInMessage(
             kind = SipSignInKind.NO_INTERNET,
             sipCode = null,

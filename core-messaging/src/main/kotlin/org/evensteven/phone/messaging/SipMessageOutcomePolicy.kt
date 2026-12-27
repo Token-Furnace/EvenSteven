@@ -1,6 +1,7 @@
 package org.evensteven.phone.messaging
 
 import org.evensteven.phone.model.VoipMessageStatus
+import org.evensteven.phone.messaging.ProviderSendAttempts
 
 /**
  * Honest outcome rules for an outgoing SIP MESSAGE.
@@ -43,6 +44,15 @@ object SipMessageOutcomePolicy {
      * [Outcome.Failed] or [Outcome.NotConfirmed].
      */
     fun decide(current: VoipMessageStatus, outcome: Outcome): Update? =
+        decideCore(current, outcome)
+
+    /** #864 offline case: [offlineConfirmed] true stops the send with the exact offline verdict. */
+    fun decideOffline(current: VoipMessageStatus, outcome: Outcome, offlineConfirmed: Boolean): Update? {
+        if (offlineConfirmed) return Update(VoipMessageStatus.FAILED, ProviderSendAttempts.OFFLINE)
+        return decideCore(current, outcome)
+    }
+
+    private fun decideCore(current: VoipMessageStatus, outcome: Outcome): Update? =
         when (outcome) {
             is Outcome.Accepted -> when (current) {
                 VoipMessageStatus.QUEUED,
