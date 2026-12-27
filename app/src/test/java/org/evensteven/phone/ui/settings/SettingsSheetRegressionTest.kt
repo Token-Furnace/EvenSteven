@@ -495,6 +495,26 @@ class SettingsSheetRegressionTest {
     }
 
     @Test
+    fun isValidVoicemailNumber_rules() {
+        // Issue #1462: empty valid (no voicemail number); digits, *, #, + codes;
+        // sip: URIs (explicit scheme or user@domain) via the SIP target rules.
+        assertTrue(isValidVoicemailNumber(""))
+        assertTrue(isValidVoicemailNumber("  "))
+        assertTrue(isValidVoicemailNumber("*97"))
+        assertTrue(isValidVoicemailNumber("*98#"))
+        assertTrue(isValidVoicemailNumber("12345"))
+        assertTrue(isValidVoicemailNumber("+15550100"))
+        assertTrue(isValidVoicemailNumber("sip:vm@pbx.example"))
+        assertTrue(isValidVoicemailNumber("sips:vm@pbx.example"))
+        assertTrue(isValidVoicemailNumber("vm@pbx.example"))
+        // Letters without a URI shape rejected.
+        assertFalse(isValidVoicemailNumber("voicemailbox"))
+        assertFalse(isValidVoicemailNumber("bad name"))
+        assertFalse(isValidVoicemailNumber("sip:"))
+        assertFalse(isValidVoicemailNumber("123 456"))
+    }
+
+    @Test
     fun isValidSipAccountForm_requiresNonBlankUsernameAndDomain() {
         assertTrue(isValidSipAccountForm("101", "pbx.example.com"))
         assertTrue(isValidSipAccountForm(" 101 ", " pbx.example.com "))

@@ -90,6 +90,8 @@ data class SipAccountRow(
     val registerExpirySec: Int,
     @ColumnInfo(name = "keep_alive_interval_sec")
     val keepAliveIntervalSec: Int,
+    @ColumnInfo(name = "voicemail_number", defaultValue = "")
+    val voicemailNumber: String = "",
 )
 
 /**
@@ -131,6 +133,7 @@ fun SipAccount.toRow(): SipAccountRow = SipAccountRow(
     turnRelayTransport = turnRelayTransport.name,
     registerExpirySec = registerExpirySec,
     keepAliveIntervalSec = keepAliveIntervalSec,
+    voicemailNumber = voicemailNumber,
 )
 
 /**
@@ -184,5 +187,6 @@ fun SipAccountRow.toAccount(): SipAccount {
         turnRelayTransport = turnRelayTransportValue ?: TurnRelayTransport.TLS,
         registerExpirySec = registerExpirySec,
         keepAliveIntervalSec = keepAliveIntervalSec,
+        voicemailNumber = voicemailNumber,
     )
 }

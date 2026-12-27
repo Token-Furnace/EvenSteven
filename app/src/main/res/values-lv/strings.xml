@@ -1157,5 +1157,8 @@
     <string name="settings_manage_contacts">Manage contacts</string>
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
-
+    <string name="account_voicemail_number">Voicemail number</string>
+    <string name="account_voicemail_number_hint">Optional. Digits, *, #, or a sip: URI. Empty = none set.</string>
+    <string name="account_voicemail_number_error">Use digits, *, #, or a sip: URI.</string>
+    <string name="voicemail_number_not_set">No voicemail number is set for %1$s</string>
 </resources>

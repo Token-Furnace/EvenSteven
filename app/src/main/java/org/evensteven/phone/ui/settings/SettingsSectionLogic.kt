@@ -12,6 +12,7 @@ import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.push.PushConfigHelper
 import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.model.AudioOnlyProviderPolicy
+import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.sip.EngineSelection
 import org.evensteven.phone.sip.SipEndReason
 import org.evensteven.phone.sip.SipEngineKind
@@ -448,6 +449,25 @@ fun isValidCallerIdName(raw: String): Boolean =
 /** The editor's Save button is enabled only when both username and domain are non-blank. */
 fun isValidSipAccountForm(username: String, domain: String): Boolean =
     username.isNotBlank() && domain.isNotBlank()
+
+/**
+ * Voicemail number validity (issue #1462): empty is valid (no voicemail
+ * number); otherwise digits / `*` / `#` / `+` dial codes, or a sip: URI
+ * (explicit scheme, or user@domain) checked with the existing SIP target rules.
+ */
+fun isValidVoicemailNumber(raw: String): Boolean {
+    val t = raw.trim()
+    if (t.isEmpty()) return true
+    val lower = t.lowercase()
+    if (lower.startsWith("sip:") || lower.startsWith("sips:")) {
+        return SipTarget.resolve(t, "local.invalid") !is SipTarget.Result.Invalid
+    }
+    if ('@' in t) {
+        return SipTarget.resolve(t, "local.invalid") !is SipTarget.Result.Invalid
+    }
+    return t.all { it.isDigit() || it == '*' || it == '#' || it == '+' || it == ',' || it == ';' } &&
+        t.any { it.isDigit() || it == '*' || it == '#' }
+}
 
 /** Editor switch for the required SOCKS5 signaling proxy (issue #51 surface, #52 dialer). */
 fun signalingProxyTypeForSave(enabled: Boolean): SignalingProxyType =

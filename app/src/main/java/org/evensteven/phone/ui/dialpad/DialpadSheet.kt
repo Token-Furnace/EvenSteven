@@ -129,6 +129,11 @@ fun DialpadSheet(
         withVideo: Boolean
     ) -> Unit = { _, _, _, _ -> },
     onDismiss: () -> Unit,
+    // Issue #1461: voicemail long-press outcome; SIM dials the `voicemail:` URI
+    // with the line's phone account, SIP dials the account's voicemail number.
+    onVoicemail: (number: String, lineId: CallLineId, displayName: String) -> Unit = { _, _, _ -> },
+    // Message resource + label for a blocked voicemail; resolved outside Compose.
+    onVoicemailMessage: (Int, String) -> Unit = { _, _ -> },
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var number by rememberSaveable(initialNumber) { mutableStateOf(DialpadInput.seeded(initialNumber)) }
@@ -277,6 +282,13 @@ fun DialpadSheet(
         when (action) {
             is DialAction.PlaceCall ->
                 onCall(action.number, action.lineId, action.displayName, action.withVideo)
+            is DialAction.PlaceVoicemailCall -> {
+                val saved = contacts.firstOrNull { it.number == action.number.trim() }?.name
+                    ?.takeIf { it.isNotBlank() }
+                onVoicemail(action.number, action.lineId, saved.orEmpty())
+            }
+            is DialAction.ShowVoicemailMessage ->
+                onVoicemailMessage(action.messageRes, action.label)
             is DialAction.AskLine ->
                 onAskLine(action.number, action.displayName, action.filterKind, action.withVideo)
             is DialAction.OpenLineMenu -> {
@@ -285,6 +297,18 @@ fun DialpadSheet(
             }
             DialAction.None -> Unit
         }
+    }
+
+    /** Holding `1` (issue #1461): voicemail on an empty field, nothing otherwise. */
+    fun voicemailLongPress() {
+        val action = decideVoicemailCall(
+            fieldEmpty = number.isEmpty(),
+            lines = lines,
+            selectedLineId = selectedLineId
+        )
+        if (action is DialAction.None) return
+        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        execute(action)
     }
 
     ModalBottomSheet(
@@ -592,9 +616,12 @@ fun DialpadSheet(
                             number = DialpadInput.appendDigit(number, key.digit)
                         },
                         onKeyLongPress = { key ->
-                            if (longPressDialOutput(key.digit) != null) {
-                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                number = DialpadInput.appendLongPress(number, key.digit)
+                            when {
+                                key.digit == "1" -> voicemailLongPress()
+                                longPressDialOutput(key.digit) != null -> {
+                                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                    number = DialpadInput.appendLongPress(number, key.digit)
+                                }
                             }
                         }
                     )

@@ -7,6 +7,7 @@ import android.provider.SimPhonebookContract
 import android.telecom.TelecomManager
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
+import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.data.canonicalFavoriteNumber
 import org.evensteven.phone.data.lineId
@@ -95,6 +96,13 @@ internal class BuiltInNumberNames(private val context: Context) {
             }
         }
 
+        // Issue #1462: a SIP account's voicemail number names the call
+        // "Voicemail" on that line only; a saved contact still wins (callers
+        // gate on the contact source before asking here).
+        if (lineId is CallLineId.Sip) {
+            return@runCatching sipVoicemailWording(number, lineId.accountId)
+        }
+
         synchronized(lock) { refreshIfNeeded() }
         val subId = lineIdToSubId[lineId] ?: return@runCatching null
         val entry = snapshot[subId] ?: return@runCatching null
@@ -123,6 +131,30 @@ internal class BuiltInNumberNames(private val context: Context) {
         }
 
         return@runCatching null
+    }.getOrNull()
+
+    /**
+     * Issue #1462: the account's stored voicemail number names the call
+     * "Voicemail" on that SIP line only; empty number or no match = no wording.
+     * Number matching mirrors the subscription voicemail rule: trimmed-exact,
+     * then digits-only.
+     */
+    private fun sipVoicemailWording(number: String, accountId: String): String? = runCatching {
+        val accounts =
+            runCatching { EvenStevenApp.instance.sipAccountRepository.getAccounts() }.getOrNull()
+                .orEmpty()
+        val account = accounts.firstOrNull { it.id == accountId } ?: return@runCatching null
+        val vm = account.voicemailNumber.trim()
+        if (vm.isEmpty()) return@runCatching null
+        val inputTrimmed = number.trim()
+        val inputDigits = inputTrimmed.filter { it in '0'..'9' }
+        val exact = vm == inputTrimmed
+        val digits =
+            inputDigits.isNotEmpty() && vm.filter { it in '0'..'9' } == inputDigits
+        if (exact || digits) {
+            return@runCatching resources.getString(R.string.history_voicemail)
+        }
+        null
     }.getOrNull()
 
     /** Rebuilds the snapshot when the active subscription set changed. Caller holds [lock]. */

@@ -59,7 +59,12 @@ data class SipAccount(
     val mediaEncryptionMandatory: Boolean = false,
     val registerExpirySec: Int = 180,
     val keepAliveIntervalSec: Int = 25,
-    val requiresPolicyReview: Boolean = false
+    val requiresPolicyReview: Boolean = false,
+    // Per-account voicemail number (issue #1462): digits, `*`, `#` or a sip: URI,
+    // dialled with the existing SIP target rules. Empty by default; per account;
+    // survives upgrades and account export/import like the other account fields.
+    // Added last so positional constructions keep their field order.
+    val voicemailNumber: String = ""
 ) {
     val cleanUser: String
         get() = username.trim().substringBefore('@')

@@ -918,6 +918,39 @@ private fun EvenStevenMainScreen(
             placeWithMicFirstNeed(number, dialWithCamera)
         }
 
+    // Issue #1461: holding `1` on an empty field. SIM lines dial the `voicemail:`
+    // URI with the line's phone account; SIP lines dial the account's voicemail
+    // number through the normal call path.
+    val voicemailDial: (String, CallLineId, String) -> Unit = { number, lineId, displayName ->
+        if (lineId is CallLineId.Sim) {
+            val place = {
+                val result = app.callCoordinator.placeVoicemail(lineId)
+                when (result) {
+                    CallPlacementResult.Placed -> {
+                        app.callCoordinator.consumeCallError()
+                        dialpadCallFailure = null
+                        applyNav(snapshotNav().closeDialpad())
+                    }
+                    is CallPlacementResult.Blocked -> {
+                        if (showDialpad) {
+                            app.callCoordinator.consumeCallError()
+                            dialpadRefusedLine = lineId
+                            dialpadCallFailure = if (result.lineOffline) {
+                                val label = availableLines.labelFor(lineId) ?: context.getString(R.string.sip_badge)
+                                context.getString(R.string.dialpad_call_failed_offline, isolateLtr(label))
+                            } else {
+                                result.message
+                            }
+                        }
+                    }
+                }
+            }
+            placeWithMicFirstNeed(number, place)
+        } else {
+            placeCallAndCloseDialpad(number, lineId, displayName, false)
+        }
+    }
+
     // #750: refresh SIM/service availability when the dialpad opens so the
     // grey/reason state is current before the first tap (SIP statuses are live).
     LaunchedEffect(showDialpad) {
@@ -1783,6 +1816,19 @@ private fun EvenStevenMainScreen(
             onDismiss = {
                 dialpadCallFailure = null
                 applyNav(snapshotNav().closeDialpad())
+            },
+            onVoicemail = { number, lineId, displayName ->
+                dialpadCallFailure = null
+                val display = displayName.ifBlank { context.getString(R.string.history_voicemail) }
+                voicemailDial(number, lineId, display)
+            },
+            onVoicemailMessage = { messageRes, label ->
+                val message = if (label.isBlank()) {
+                    context.getString(messageRes)
+                } else {
+                    context.getString(messageRes, isolateLtr(label))
+                }
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             }
         )
     }

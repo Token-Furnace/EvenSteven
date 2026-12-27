@@ -30,6 +30,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import org.evensteven.phone.R
 import org.evensteven.phone.ui.KEY_MAX_FONT_SCALE
 import androidx.compose.ui.unit.sp
 import org.evensteven.phone.model.DialpadSkin
@@ -87,7 +89,8 @@ internal fun DialpadKeypadRows(
                             key = key,
                             skin = skin,
                             onTap = { onKeyTap(key) },
-                            onLongPress = { onKeyLongPress(key) }
+                            onLongPress = { onKeyLongPress(key) },
+                            onLongClickLabel = if (key.digit == "1") stringResource(R.string.history_voicemail) else null
                         )
                     }
                 }
@@ -102,7 +105,8 @@ private fun RowScope.DialpadKey(
     key: DialKeySpec,
     skin: DialpadSkin,
     onTap: () -> Unit,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    onLongClickLabel: String? = null
 ) {
     when (skin) {
         DialpadSkin.MINIMAL_FLAT -> {
@@ -112,7 +116,7 @@ private fun RowScope.DialpadKey(
                     .weight(1f)
                     .height(54.dp * LocalDensity.current.fontScale.coerceIn(1f, KEY_MAX_FONT_SCALE))
                     .clip(RoundedCornerShape(18.dp))
-                    .combinedClickable(onClick = onTap, onLongClick = onLongPress)
+                    .combinedClickable(onClick = onTap, onLongClick = onLongPress, onLongClickLabel = onLongClickLabel)
                     .semantics(mergeDescendants = true) {}
                     .testTag(dialpadKeyTag(key.digit))
             ) {
@@ -138,7 +142,7 @@ private fun RowScope.DialpadKey(
                     modifier = Modifier
                         .size(64.dp * LocalDensity.current.fontScale.coerceIn(1f, KEY_MAX_FONT_SCALE))
                         .clip(CircleShape)
-                        .combinedClickable(onClick = onTap, onLongClick = onLongPress)
+                        .combinedClickable(onClick = onTap, onLongClick = onLongPress, onLongClickLabel = onLongClickLabel)
                         .semantics(mergeDescendants = true) {}
                     .testTag(dialpadKeyTag(key.digit))
                 ) {
@@ -168,7 +172,7 @@ private fun RowScope.DialpadKey(
                     .weight(1f)
                     .height(58.dp * LocalDensity.current.fontScale.coerceIn(1f, KEY_MAX_FONT_SCALE))
                     .clip(RoundedCornerShape(20.dp))
-                    .combinedClickable(onClick = onTap, onLongClick = onLongPress)
+                    .combinedClickable(onClick = onTap, onLongClick = onLongPress, onLongClickLabel = onLongClickLabel)
                     .semantics(mergeDescendants = true) {}
                     .testTag(dialpadKeyTag(key.digit))
             ) {
@@ -195,7 +199,7 @@ private fun RowScope.DialpadKey(
                     .weight(1f)
                     .height(60.dp * LocalDensity.current.fontScale.coerceIn(1f, KEY_MAX_FONT_SCALE))
                     .clip(RoundedCornerShape(28.dp))
-                    .combinedClickable(onClick = onTap, onLongClick = onLongPress)
+                    .combinedClickable(onClick = onTap, onLongClick = onLongPress, onLongClickLabel = onLongClickLabel)
                     .semantics(mergeDescendants = true) {}
                     .testTag(dialpadKeyTag(key.digit))
             ) {

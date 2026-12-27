@@ -126,6 +126,7 @@ private fun writeAccount(acc: SipAccount, base: JSONObject? = null): JSONObject 
     put("turnRelayTransport", acc.turnRelayTransport.name)
     put("registerExpirySec", acc.registerExpirySec)
     put("keepAliveIntervalSec", acc.keepAliveIntervalSec)
+    put("voicemailNumber", acc.voicemailNumber)
     }
 }
 
@@ -222,6 +223,8 @@ private fun readAccount(obj: JSONObject): SipAccount {
         turnRelayRealm = obj.optString("turnRelayRealm", ""),
         turnRelayTransport = turnRelayTransport ?: TurnRelayTransport.TLS,
         registerExpirySec = obj.optInt("registerExpirySec", 180),
-        keepAliveIntervalSec = obj.optInt("keepAliveIntervalSec", 25)
+        keepAliveIntervalSec = obj.optInt("keepAliveIntervalSec", 25),
+        // Issue #1462: absent key predates the field: empty, nothing else changes.
+        voicemailNumber = obj.optString("voicemailNumber", "")
     )
 }

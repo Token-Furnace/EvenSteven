@@ -126,7 +126,8 @@ object UnifiedCallComposer {
                 enabled = account.enabled,
                 registrationState = st?.state ?: RegistrationState.UNREGISTERED,
                 registrationDetail = st?.detail.orEmpty(),
-                videoEnabled = account.videoEnabled
+                videoEnabled = account.videoEnabled,
+                voicemailNumber = account.voicemailNumber
             )
         }
     )

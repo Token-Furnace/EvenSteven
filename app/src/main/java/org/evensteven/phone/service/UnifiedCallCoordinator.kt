@@ -1262,6 +1262,69 @@ class UnifiedCallCoordinator(
         triedLabel = null
     )
 
+    /**
+     * Issue #1461 SIM voicemail: place a `voicemail:` URI call with that line's
+     * phone account so Android supplies the carrier voicemail number. No number
+     * is hard-coded or stored by the app.
+     */
+    @SuppressLint("MissingPermission")
+    fun placeVoicemail(simLineId: CallLineId.Sim): CallPlacementResult {
+        if (ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.CALL_PHONE
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            val msg = appContext.getString(R.string.route_err_sim_permission)
+            _lastCallError.value = StrictErrorState(message = msg)
+            return CallPlacementResult.Blocked(msg, attemptedLineId = simLineId)
+        }
+        val binding =
+            simRepository.inventory.value.bindings.singleOrNull { it.descriptor.id == simLineId }
+        val handle = binding?.handle
+        if (handle == null) {
+            val label = binding?.descriptor?.effectiveLabel
+                ?: appContext.getString(R.string.sim_badge)
+            val msg = appContext.getString(R.string.route_err_sim_unavailable, label)
+            _lastCallError.value = StrictErrorState(message = msg)
+            return CallPlacementResult.Blocked(msg, attemptedLineId = simLineId)
+        }
+        leaveQuietSipCallToDial()
+        val sipToHold = _sipActiveCall.value
+        var cellularDialToken: Long? = null
+        if (sipToHold != null && (!sipToHold.isOnHold || sipToHold.holdPending)) {
+            val token = crossTransportHolds.register(
+                kind = CrossTransportHoldTracker.Kind.SIP_HOLD_FOR_CELLULAR_DIAL,
+                sipCallId = sipToHold.callId,
+                cellularCallId = null,
+                baselineCellularCallId = cellularCallManager.snapshot.value.primary?.callId
+            )
+            scheduleCrossTransportTimeout(token)
+            cellularDialToken = token
+            val accepted = sipToHold.holdPending || setSipHold(sipToHold.callId, true)
+            if (!accepted) {
+                crossTransportHolds.cancel(token)
+                val msg = appContext.getString(R.string.route_err_sip_busy)
+                _lastCallError.value = StrictErrorState(message = msg)
+                return CallPlacementResult.Blocked(msg, attemptedLineId = simLineId)
+            }
+        }
+        val placed = runCatching {
+            val uri = Uri.parse("voicemail:")
+            val extras = Bundle().apply {
+                putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle)
+            }
+            val hook = cellularPlacementHookForTest
+            if (hook != null) hook(handle, uri, extras) else telecomManager.placeCall(uri, extras)
+        }.isSuccess
+        if (placed) {
+            return CallPlacementResult.Placed
+        }
+        cellularDialToken?.let { crossTransportHolds.cancel(it) }
+        val msg = appContext.getString(R.string.route_err_cellular_failed)
+        _lastCallError.value = StrictErrorState(message = msg)
+        return CallPlacementResult.Blocked(msg, attemptedLineId = simLineId)
+    }
+
     private fun placeCallWithEmergencyRetry(
         rawNumber: String,
         requestedLine: CallLineId?,

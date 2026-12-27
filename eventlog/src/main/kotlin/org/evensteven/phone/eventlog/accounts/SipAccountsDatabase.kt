@@ -33,7 +33,7 @@ import java.io.File
         VoipMsDidRow::class,
         QuarantinedRow::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class SipAccountsDatabase : RoomDatabase() {
@@ -55,6 +55,19 @@ abstract class SipAccountsDatabase : RoomDatabase() {
             File(context.noBackupFilesDir, "accounts/$FILE_NAME")
 
         /**
+         * Issue #1462: the voicemail-number column; old rows load with it empty.
+         * Public only for the migration test; old rows keep every other field.
+         */
+        const val ADD_VOICEMAIL_NUMBER_SQL =
+            "ALTER TABLE sip_accounts ADD COLUMN voicemail_number TEXT NOT NULL DEFAULT ''"
+
+        private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
+                database.execSQL(ADD_VOICEMAIL_NUMBER_SQL)
+            }
+        }
+
+        /**
          * Opens the encrypted database. [passphrase] is the random SQLCipher
          * key unwrapped from the Android Keystore; the factory takes ownership
          * of the array and clears it after keying.
@@ -74,6 +87,7 @@ abstract class SipAccountsDatabase : RoomDatabase() {
                 file.absolutePath,
             )
                 .openHelperFactory(SupportOpenHelperFactory(passphrase))
+                .addMigrations(MIGRATION_1_2)
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                 .allowMainThreadQueries()
                 .build()

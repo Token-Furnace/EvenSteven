@@ -96,6 +96,8 @@ internal fun SipAccountEditorDialog(
     var callerIdName by remember(existing) {
         mutableStateOf(existing?.callerIdName?.let { sanitizeCallerIdName(it) } ?: "")
     }
+    // Issue #1462: per-account voicemail number, empty by default.
+    var voicemailNumber by remember(existing) { mutableStateOf(existing?.voicemailNumber ?: "") }
     var username by remember(existing) { mutableStateOf(existing?.username ?: "") }
     var password by remember(existing) { mutableStateOf(existing?.password ?: "") }
     var domain by remember(existing) { mutableStateOf(existing?.domain ?: preset.defaultDomain) }
@@ -312,6 +314,26 @@ internal fun SipAccountEditorDialog(
                     stringResource(R.string.account_caller_id_provider_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                // Issue #1462: per-account voicemail number; empty = none set.
+                OutlinedTextField(
+                    value = voicemailNumber,
+                    onValueChange = { voicemailNumber = it },
+                    label = { Text(stringResource(R.string.account_voicemail_number)) },
+                    singleLine = true,
+                    isError = voicemailNumber.isNotBlank() && !isValidVoicemailNumber(voicemailNumber),
+                    supportingText = {
+                        Text(
+                            stringResource(
+                                if (voicemailNumber.isNotBlank() && !isValidVoicemailNumber(voicemailNumber)) {
+                                    R.string.account_voicemail_number_error
+                                } else {
+                                    R.string.account_voicemail_number_hint
+                                }
+                            )
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("account_voicemail_number")
                 )
                 OutlinedTextField(
                     value = username,
@@ -707,6 +729,7 @@ internal fun SipAccountEditorDialog(
         confirmButton = {
             val valid = isValidSipAccountForm(username, domain) &&
                 isValidCallerIdName(callerIdName) &&
+                isValidVoicemailNumber(voicemailNumber) &&
                 transport != null && mediaEncryption != null
             Button(
                 enabled = valid,
@@ -729,6 +752,7 @@ internal fun SipAccountEditorDialog(
                     )).copy(
                         displayName = effectiveSipDisplayName(displayName, domain),
                         callerIdName = sanitizeCallerIdName(callerIdName),
+                        voicemailNumber = voicemailNumber.trim(),
                         username = username.trim(),
                         authUsername = authUsername.trim(),
                         password = password,

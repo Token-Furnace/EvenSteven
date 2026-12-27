@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.dialpad
 
+import org.evensteven.phone.R
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.DeviceContact
@@ -209,6 +210,19 @@ sealed interface DialAction {
         val displayName: String,
         val withVideo: Boolean
     ) : DialAction
+
+    /**
+     * Place the line's voicemail: [number] is `voicemail:` for a SIM line (Android
+     * supplies the carrier number) or the SIP account's voicemail number.
+     */
+    data class PlaceVoicemailCall(
+        val number: String,
+        val lineId: CallLineId,
+        val displayName: String
+    ) : DialAction
+
+    /** Show why voicemail cannot be called; never a silent no-op (issue #1461). */
+    data class ShowVoicemailMessage(val messageRes: Int, val label: String = "") : DialAction
 
     /** Ask the user to pick a line, optionally restricted to [filterKind]. */
     data class AskLine(
@@ -462,6 +476,55 @@ fun decideKeyboardGoCall(input: DialpadActionInput): DialAction {
             withVideo = false
         )
     }
+}
+
+/**
+ * Voicemail decision for holding `1` on an empty dial field (issue #1461): call
+ * voicemail on the line the dialpad would use. A non-empty field changes nothing.
+ * SIM: `voicemail:` URI with that line's phone account so Android supplies the
+ * number; SIP: the account's voicemail number (issue #1462), empty = message.
+ * Never a silent no-op: every blocking reason shows a message.
+ */
+fun decideVoicemailCall(
+    fieldEmpty: Boolean,
+    lines: AvailableLinesSnapshot,
+    selectedLineId: CallLineId?
+): DialAction {
+    if (!fieldEmpty) return DialAction.None
+    val resolved = resolveDialpadLines(lines, selectedLineId)
+    val sim = resolved.selectedSim
+    if (sim != null) {
+        val avail = simLineAvailability(sim)
+        if (!avail.enabled) {
+            return DialAction.ShowVoicemailMessage(offlineMessageRes(avail.cause), sim.effectiveLabel)
+        }
+        return DialAction.PlaceVoicemailCall(
+            number = "voicemail:",
+            lineId = sim.id,
+            displayName = ""
+        )
+    }
+    val sip = resolved.selectedSip
+    if (sip != null) {
+        val number = sip.voicemailNumber.trim()
+        if (number.isEmpty()) {
+            return DialAction.ShowVoicemailMessage(R.string.voicemail_number_not_set, sip.effectiveLabel)
+        }
+        return DialAction.PlaceVoicemailCall(
+            number = number,
+            lineId = sip.id,
+            displayName = ""
+        )
+    }
+    return DialAction.ShowVoicemailMessage(R.string.route_err_no_line)
+}
+
+/** String resource template for a line's offline reason, exactly like the dialpad reason line. */
+private fun offlineMessageRes(cause: LineUnavailableCause?): Int = when (cause) {
+    LineUnavailableCause.SIM_NO_SERVICE -> R.string.dialpad_sim_no_service
+    LineUnavailableCause.SIM_AIRPLANE_MODE -> R.string.dialpad_sim_airplane
+    LineUnavailableCause.SIM_ABSENT -> R.string.dialpad_sim_absent
+    else -> R.string.dialpad_line_offline
 }
 
 /** Enablement of the dual-mode SIM and SIP buttons. */

@@ -56,6 +56,7 @@ class SipAccountRowTest {
         mediaEncryptionMandatory = true,
         registerExpirySec = 300,
         keepAliveIntervalSec = 40,
+        voicemailNumber = "*97",
     )
 
     @Test

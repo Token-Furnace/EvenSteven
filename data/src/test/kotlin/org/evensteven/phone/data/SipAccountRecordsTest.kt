@@ -40,6 +40,19 @@ class SipAccountRecordsTest {
         assertEquals(TurnRelayTransport.TLS, account.turnRelayTransport)
         // Caller ID name (issue #516) predates legacy rows: absent = empty.
         assertEquals("", account.callerIdName)
+        // Issue #1462: voicemail number predates legacy rows: absent = empty,
+        // nothing else changed.
+        assertEquals("", account.voicemailNumber)
+    }
+
+    @Test fun voicemailNumberRoundTripsPerAccount() {
+        val records = SipAccountRecords.decode(JSONArray().put(line("a")).put(line("b")).toString())
+        val a = records.accounts.single { it.id == "a" }.copy(voicemailNumber = "*97")
+        val b = records.accounts.single { it.id == "b" }.copy(voicemailNumber = "sip:vm@pbx.example")
+        val saved = records.save(a).save(b).encode()
+        val reread = SipAccountRecords.decode(saved).accounts
+        assertEquals("*97", reread.single { it.id == "a" }.voicemailNumber)
+        assertEquals("sip:vm@pbx.example", reread.single { it.id == "b" }.voicemailNumber)
     }
 
     @Test fun callerIdNameRoundTripsAndSanitizes() {

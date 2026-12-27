@@ -15,7 +15,10 @@ data class SipLineDescriptor(
     val registrationDetail: String = "",
     // Issue #1262: per-account video permission carried on the line so the UI can
     // stop offering video on lines that cannot do video (false = hide video).
-    val videoEnabled: Boolean = true
+    val videoEnabled: Boolean = true,
+    // Issue #1462: the account's voicemail number, carried on the line so the
+    // dialpad voicemail decision stays pure and line-scoped. Empty = none set.
+    val voicemailNumber: String = ""
 ) {
     val id: CallLineId.Sip get() = CallLineId.Sip(accountId)
 

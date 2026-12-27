@@ -862,6 +862,10 @@
     <string name="account_caller_id_provider_note">The caller ID number is set by your provider. Many carriers show their own CNAM lookup instead of the name sent.</string>
     <string name="account_caller_id_name_error">Use up to 15 ASCII characters, no quotes or control characters.</string>
     <string name="account_caller_id_name_counter">%1$d/%2$d</string>
+    <string name="account_voicemail_number">Voicemail number</string>
+    <string name="account_voicemail_number_hint">Optional. Digits, *, #, or a sip: URI. Empty = none set.</string>
+    <string name="account_voicemail_number_error">Use digits, *, #, or a sip: URI.</string>
+    <string name="voicemail_number_not_set">No voicemail number is set for %1$s</string>
     <string name="messages_mms_attachment_placeholder">Attachment</string>
     <string name="messages_mms_download_now">Download now</string>
     <string name="messages_mms_retry_download">Retry download</string>
