@@ -84,7 +84,9 @@ import org.evensteven.phone.sip.sendDtmfOnce
 import org.evensteven.phone.sip.toSignalingRouteInput
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
 import org.linphone.core.RegistrationState as LinRegState
 
 /**
@@ -2891,13 +2893,23 @@ class LinphoneEngine(
     override fun startRecording(key: String, path: String): Boolean {
         val call = calls[key] ?: return false
         val result = runCatching {
-            val params = core.createCallParams(call)
+            // #1385 fail repair SDK thread-safety: org.linphone objects are
+            // synchronized against the main-looper CoreImpl.iterate (the SDK
+            // posts iterate on the main looper), so every SDK touch must run
+            // serialized on the main looper; the calling thread only waits
+            // latches. Polling call.state from a foreign thread deadlocks
+            // ABBA with the iterate callback (observed device-level x1).
+            val params = sdkOnMain<CallParams?> {
+                val p = core.createCallParams(call)
+                p?.apply {
+                    recordFile = path
+                    // Issue #50: never drop mandatory encryption on re-INVITE.
+                    requiredByKey[key]?.let { mediaEncryption = toLinphoneEncryption(it) }
+                }
+            }
             if (params == null) {
                 false
             } else {
-                params.recordFile = path
-                // Issue #50: never drop mandatory encryption on re-INVITE.
-                requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
                 // Issue #4: MediaSession::setParams skips the params store for
                 // connected calls (state>3 guard), so the record file set on the
                 // params never lands via the setter and Call.startRecording()
@@ -2909,23 +2921,24 @@ class LinphoneEngine(
                 // session moves into StreamsRunning (call-session.cpp isUpdateAllowed),
                 // so settle to StreamsRunning before the re-INVITE; fail-closed honest
                 // false on null/terminal/timeout, rc!=0 still honest false category log.
-                if (!settleStreamsRunning(call)) {
+                if (!settleStreamsRunningOffThread(call)) {
                     log("Recording settle before re-INVITE failed: streams not running")
                     false
                 } else {
-                    val updateRc = call.update(params)
+                    val updateRc = sdkOnMain { call.update(params) }
                     if (updateRc != 0) {
                         log("Recording params re-INVITE failed rc=$updateRc")
                         false
                     } else {
                         // Settle the renegotiated streams before the SDK start call
                         // attaches the recorder to them.
-                        if (!settleStreamsRunning(call)) {
+                        if (!settleStreamsRunningOffThread(call)) {
                             log("Recording start not settled: streams not running")
                             false
                         } else {
-                            call.startRecording()
-                            call.isRecording && calls[key] === call
+                            sdkOnMain { call.startRecording() }
+                            val isRecording = sdkOnMain { call.isRecording }
+                            isRecording && calls[key] === call
                         }
                     }
                 }
@@ -2965,6 +2978,75 @@ class LinphoneEngine(
      * production behaviour) so the bounded replay can drive the deadline
      * without real time.
      */
+    /**
+     * #1385 fail repair SDK thread-safety: every org.linphone touch must run
+     * serialized on the main looper (the SDK posts CoreImpl.iterate there, and
+     * CallImpl monitors deadlock ABBA against a foreign polling thread -
+     * observed device-level). Runs [block] on the main looper and awaits it
+     * from the calling thread with latches only; when already on main it runs
+     * inline (direct callers keep the old behaviour).
+     */
+    private fun <T> sdkOnMain(block: () -> T): T {
+        if (Looper.myLooper() == Looper.getMainLooper()) return block()
+        val latch = CountDownLatch(1)
+        var box: Any? = null
+        var failure: Throwable? = null
+        mainHandler.post {
+            try {
+                box = block()
+            } catch (e: Throwable) {
+                failure = e
+            } finally {
+                latch.countDown()
+            }
+        }
+        latch.await()
+        failure?.let { throw it }
+        @Suppress("UNCHECKED_CAST")
+        return box as T
+    }
+
+    /**
+     * #1385 fail repair scheduling boundary: the bounded settle waits off the
+     * calling thread. The poll loop runs as main-looper runnables (serialized
+     * with the SDK iterate, thread-safe) while the calling thread only awaits
+     * the latch - never sleeps through the settle window, so a miss cannot
+     * cross the system ANR window on any calling thread. Boundary semantics
+     * mirror [settleStreamsRunning] exactly: terminal/null fail closed
+     * immediately; a StreamsRunning observed at/after the deadline - oversleep
+     * wake jitter included - fails closed false before late success; success
+     * only while elapsed < deadline; the poll sleeps only until the deadline.
+     * On the main thread it falls back to the synchronous replay-pinned loop.
+     */
+    private fun settleStreamsRunningOffThread(call: Call): Boolean {
+        if (Looper.myLooper() == Looper.getMainLooper()) return settleStreamsRunning(call)
+        val latch = CountDownLatch(1)
+        val settled = AtomicBoolean()
+        val deadline = SystemClock.elapsedRealtime() + RECORDING_SETTLE_MAX_MS
+        val poll = object : Runnable {
+            override fun run() {
+                val state = runCatching { call.state }.getOrNull()
+                val now = SystemClock.elapsedRealtime()
+                when {
+                    state == null || state.isTerminal() -> settled.set(false)
+                    now >= deadline -> settled.set(false)
+                    state == Call.State.StreamsRunning -> settled.set(true)
+                    else -> {
+                        val remaining = deadline - now
+                        mainHandler.postDelayed(
+                            this, RECORDING_SETTLE_POLL_MS.coerceAtMost(remaining.coerceAtLeast(0L))
+                        )
+                        return
+                    }
+                }
+                latch.countDown()
+            }
+        }
+        mainHandler.post(poll)
+        latch.await()
+        return settled.get()
+    }
+
     internal fun settleStreamsRunning(
         call: Call,
         elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
