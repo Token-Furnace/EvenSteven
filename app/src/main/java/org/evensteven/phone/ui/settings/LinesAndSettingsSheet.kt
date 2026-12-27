@@ -597,7 +597,8 @@ fun LinesAndSettingsSheet(
                     onSetPerLine = { settingPerLine = true },
                     roleMissing = screeningRoleAction == ScreeningRoleAction.REQUEST_SCREENING ||
                         screeningRoleAction == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS,
-                    onRequestScreeningRole = onRequestScreeningRole
+                    onRequestScreeningRole = onRequestScreeningRole,
+                    regionIso = homeCountry(context),
                 )
                 SpamListsSettings(canAdd = settings.screeningEnabled, spamLists = spamListsSeam)
             }

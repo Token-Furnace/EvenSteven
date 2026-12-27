@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui.settings
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class ScreeningNumberKeyTest {
@@ -43,5 +44,42 @@ class ScreeningNumberKeyTest {
             assertEquals(false, canScreenNumber(caller))
             assertEquals(null, withScreenedNumber(emptySet(), emptySet(), caller, block = true))
         }
+    }
+
+    @Test
+    fun countryAwareKey_equatesNationalAndInternational_withHomeCountry() {
+        val national = screeningNumberKey("07400123456", "GB")
+        val international = screeningNumberKey("+447400123456", "GB")
+        assertEquals(national, international)
+    }
+
+    @Test
+    fun countryAwareKey_neverFoldsDifferentCountries() {
+        val gbNational = screeningNumberKey("07400123456", "GB")
+        val frInternational = screeningNumberKey("+33612345678", "GB")
+        assertNotEquals(gbNational, frInternational)
+    }
+
+    @Test
+    fun countryAwareKey_withoutRegion_keepsLegacyNanpBehaviour() {
+        assertEquals(screeningNumberKey("5199144202"), screeningNumberKey("+15199144202"))
+    }
+
+    @Test
+    fun isNumberBlocked_isCountryAware() {
+        val deny = setOf("07400123456")
+        assertEquals(true, isNumberBlocked(deny, "+447400123456", "GB"))
+        assertEquals(false, isNumberBlocked(deny, "+33612345678", "GB"))
+    }
+
+    @Test
+    fun withScreenedNumber_isCountryAwareAndStoresAsTyped() {
+        val (deny, allow) = withScreenedNumber(
+            emptySet(), setOf("+447400123456"), "07400123456", block = true, regionIso = "GB"
+        )!!
+        assertEquals(setOf("07400123456"), deny)
+        assertEquals(emptySet<String>(), allow)
+        // Stored as typed (the national form the user typed), not rewritten.
+        assertEquals(true, isNumberBlocked(deny, "+447400123456", "GB"))
     }
 }
