@@ -49,7 +49,7 @@ class BlankCallerNotificationWiringTest {
             "Notification.CallStyle.forIncomingCall(caller"
         )
         val ongoingPerson = section(
-            "if (service != null)",
+            "service != null",
             "Notification.CallStyle.forOngoingCall(caller"
         )
         assertTrue(

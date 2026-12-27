@@ -543,10 +543,10 @@ class IncomingRingController(
         val notifications = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         if (notifications == null) return null
         val caller = callerUri ?: Uri.fromParts("tel", "", null)
-        // API 31+ (S, S_MR1): matchesCallFilter exists on the platform; call directly.
+        // API 33+ (TIRAMISU): matchesCallFilter exists on the platform; call directly.
         // The SDK stub throws RuntimeException, caught by runCatching -> null fail-safe.
-        // Below API 31: method absent; early return null (fail-safe, unchanged semantics).
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        // Below API 33: method absent; early return null (fail-safe, unchanged semantics).
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             runCatching {
                 notifications.matchesCallFilter(caller)
             }.onFailure {
