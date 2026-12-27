@@ -2820,13 +2820,106 @@
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList`"
     },
     {
+      "parent": "SpamListsSection",
+      "kind": "chip",
+      "role": "select",
+      "states": [
+        "spam list section shown"
+      ],
+      "actions": [
+        "click -> set texts choice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips|call:FilterChip|onClick={onSelect(choice)},label={Text(stringResource(choice.label}`",
+      "dataSource": "SpamListsSeam",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "spam list section shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "id": "spam_list_texts_all_off",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.access_state_off; R.string.spam_list_texts_default",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      }
+    },
+    {
+      "parent": "SpamListsSection",
+      "kind": "chip",
+      "role": "select",
+      "states": [
+        "spam list section shown"
+      ],
+      "actions": [
+        "click -> set texts choice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips|call:FilterChip|onClick={onSelect(choice)},label={Text(stringResource(choice.label}`",
+      "dataSource": "SpamListsSeam",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "spam list section shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "id": "spam_list_texts_all_warn",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_warn",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      }
+    },
+    {
+      "parent": "SpamListsSection",
+      "kind": "chip",
+      "role": "select",
+      "states": [
+        "spam list section shown"
+      ],
+      "actions": [
+        "click -> set texts choice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips|call:FilterChip|onClick={onSelect(choice)},label={Text(stringResource(choice.label}`",
+      "dataSource": "SpamListsSeam",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "spam list section shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TextsChoiceChips`",
+      "id": "spam_list_texts_all_move_to_blocked",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_move_blocked; R.string.spam_list_texts_list",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      }
+    },
+    {
       "id": "spam_list_publisher",
       "parent": "SpamListsSection",
       "kind": "text",
       "role": "description",
       "label": {
         "text": null,
-        "stringResource": "R.string.spam_list_covers_callshield; R.string.spam_list_covers_colombia; R.string.spam_list_covers_chile; R.string.spam_list_covers_paraguay",
+        "stringResource": "R.string.spam_list_covers_callshield; R.string.spam_list_covers_paraguay",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
@@ -3126,68 +3219,6 @@
         "parityNote": "same"
       },
       "conditions": "CallShield card",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`ChoiceStep`",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`ChoiceStep`"
-    },
-    {
-      "id": "spam_list_license_opencallshield_text",
-      "parent": "SpamListsSection",
-      "kind": "text",
-      "role": "description",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.spam_list_license_opencallshield",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "OpenCallShield card"
-      ],
-      "actions": [
-        "none"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`ChoiceStep`",
-      "dataSource": "SpamListCatalog",
-      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt#`SpamListCatalog`",
-      "enginePaths": {
-        "baresip": "shared",
-        "linphone": "shared",
-        "parity": "identical",
-        "parityNote": "same"
-      },
-      "conditions": "OpenCallShield card",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`ChoiceStep`",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`ChoiceStep`"
-    },
-    {
-      "id": "spam_list_license_spamchile_text",
-      "parent": "SpamListsSection",
-      "kind": "text",
-      "role": "description",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.spam_list_license_spamchile",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "SpamChile card"
-      ],
-      "actions": [
-        "none"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`ChoiceStep`",
-      "dataSource": "SpamListCatalog",
-      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt#`SpamListCatalog`",
-      "enginePaths": {
-        "baresip": "shared",
-        "linphone": "shared",
-        "parity": "identical",
-        "parityNote": "same"
-      },
-      "conditions": "SpamChile card",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`ChoiceStep`",
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`ChoiceStep`"
     },

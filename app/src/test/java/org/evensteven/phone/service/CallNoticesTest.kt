@@ -265,4 +265,21 @@ class CallNoticesTest {
         settle()
         assertEquals(emptyList<Int?>(), shown)
     }
+
+    @Test
+    fun locked486FailureToastsOnceOnUnlockWhenNoScreenOpens() = failureTest { settle ->
+        inCall.value = true
+        fail(486)
+        settle()
+        assertEquals(emptyList<Int?>(), shown)
+        inCall.value = false
+        canShow = false
+        settle()
+        assertEquals(emptyList<Int?>(), shown)
+        assertEquals(486, failures.value?.sipStatus)
+        canShow = true
+        settle()
+        assertEquals(listOf<Int?>(486), shown)
+        assertNull(failures.value)
+    }
 }

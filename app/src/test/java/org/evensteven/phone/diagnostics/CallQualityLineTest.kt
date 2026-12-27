@@ -36,7 +36,7 @@ class CallQualityLineTest {
     fun `audio call`() {
         assertEquals(
             "sip_call_quality engine_rating=4.2 audio=opus a_loss_rx=1.3 a_loss_tx=unknown " +
-                "a_far_age_ms=unknown a_jitter_ms=20.0 rtt_ms=30.0 a_kbps=40.0/41.5",
+                "a_far_age_ms=unknown a_late=unknown mic_silenced=unknown a_jitter_ms=20.0 rtt_ms=30.0 a_kbps=40.0/41.5",
             audioOnly.qualityLine(),
         )
     }
@@ -62,7 +62,7 @@ class CallQualityLineTest {
     fun `fresh far report makes the audio sending loss numeric and carries its age`() {
         assertEquals(
             "sip_call_quality engine_rating=4.2 audio=opus a_loss_rx=1.3 a_loss_tx=0.0 " +
-                "a_far_age_ms=500 a_jitter_ms=20.0 rtt_ms=30.0 a_kbps=40.0/41.5",
+                "a_far_age_ms=500 a_late=unknown mic_silenced=unknown a_jitter_ms=20.0 rtt_ms=30.0 a_kbps=40.0/41.5",
             audioOnly.copy(farReportAgeMs = 500).qualityLine(),
         )
     }
@@ -71,7 +71,7 @@ class CallQualityLineTest {
     fun `far report age at the stale boundary still measures`() {
         assertEquals(
             "sip_call_quality engine_rating=4.2 audio=opus a_loss_rx=1.3 a_loss_tx=0.0 " +
-                "a_far_age_ms=15000 a_jitter_ms=20.0 rtt_ms=30.0 a_kbps=40.0/41.5",
+                "a_far_age_ms=15000 a_late=unknown mic_silenced=unknown a_jitter_ms=20.0 rtt_ms=30.0 a_kbps=40.0/41.5",
             audioOnly.copy(farReportAgeMs = FAR_REPORT_STALE_MS).qualityLine(),
         )
     }
@@ -80,7 +80,7 @@ class CallQualityLineTest {
     fun `one ms past the stale boundary the audio sending loss is unknown`() {
         assertEquals(
             "sip_call_quality engine_rating=4.2 audio=opus a_loss_rx=1.3 a_loss_tx=unknown " +
-                "a_far_age_ms=15001 a_jitter_ms=20.0 rtt_ms=30.0 a_kbps=40.0/41.5",
+                "a_far_age_ms=15001 a_late=unknown mic_silenced=unknown a_jitter_ms=20.0 rtt_ms=30.0 a_kbps=40.0/41.5",
             audioOnly.copy(farReportAgeMs = FAR_REPORT_STALE_MS + 1).qualityLine(),
         )
     }
