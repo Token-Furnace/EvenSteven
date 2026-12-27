@@ -71,6 +71,38 @@ class Linphone1314LastPushGuardsTest {
     }
 
     @Test
+    fun keepaliveTickDrainsPostponedRemovalsWithoutTerminalCallback() {
+        val idx = engine.indexOf("private fun keepaliveTick()")
+        assertTrue("missing keepaliveTick", idx >= 0)
+        val window = engine.substring(idx, idx + 1600)
+        // Post-call cleanup must not depend on the terminal callback arriving:
+        // the periodic heartbeat applies a postponed removal/rebuild once its
+        // call ended, and keeps a line that still has a live call.
+        val pendingAt = window.indexOf("pendingRemovals.isNotEmpty() || pendingRebuilds.isNotEmpty()")
+        assertTrue("heartbeat must be gated on pending work", pendingAt >= 0)
+        val drainAt = window.indexOf("drainRemovals()", pendingAt)
+        assertTrue("heartbeat must drain postponed removals", drainAt > pendingAt)
+        val rebuildAt = window.indexOf("drainPendingRebuilds()", pendingAt)
+        assertTrue("heartbeat must drain postponed rebuilds", rebuildAt > pendingAt && rebuildAt < drainAt)
+        assertTrue("drain must run on the main handler (no re-entrant SDK callback)",
+            window.indexOf("mainHandler.post", pendingAt) in pendingAt until drainAt)
+    }
+
+    @Test
+    fun reconciledEndDrainsPostponedRemovals() {
+        val idx = engine.indexOf("override fun reconcileEnd(key: String)")
+        assertTrue("missing reconcileEnd", idx >= 0)
+        val window = engine.substring(idx, idx + 2200)
+        val finishAt = window.indexOf("finishCall(key, \"Call ended\")")
+        assertTrue("reconcileEnd must finish the call", finishAt >= 0)
+        val drainAt = window.indexOf("drainRemovals()", finishAt)
+        assertTrue("reconciled end must drain postponed removals",
+            drainAt > finishAt && drainAt >= 0)
+        assertTrue("drain must be gated on pending work",
+            window.indexOf("pendingRemovals.isNotEmpty()", finishAt) in finishAt until drainAt)
+    }
+
+    @Test
     fun reenteredSyncAccountsCancelsPostponementForReaddedLine() {
         val idx = engine.indexOf("override fun syncAccounts(list: List<SipAccount>)")
         assertTrue("missing syncAccounts", idx >= 0)

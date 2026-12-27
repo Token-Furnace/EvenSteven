@@ -2412,6 +2412,18 @@ class LinphoneEngine(
     }
 
     private fun keepaliveTick() {
+        // #1314: a postponed removal/rebuild must be applied once its call
+        // ended even if the terminal call-state callback was missed - post-call
+        // cleanup cannot depend on callback timing. The tick is the engine's
+        // periodic heartbeat (30 s); the drain is posted exactly like the
+        // call-state path so a re-entrant SDK callback cannot re-enter it
+        // mid-removal. A line that still has a live call is kept by the drain.
+        if (pendingRemovals.isNotEmpty() || pendingRebuilds.isNotEmpty()) {
+            mainHandler.post {
+                drainPendingRebuilds()
+                drainRemovals()
+            }
+        }
         // Prune bookkeeping for accounts removed since the last tick.
         keepaliveLastTrafficMs.keys.retainAll(accounts.keys)
         keepaliveDeadReported.retainAll(accounts.keys)
@@ -3545,6 +3557,15 @@ class LinphoneEngine(
         return when (state) {
             Call.State.Error, Call.State.End, Call.State.Released -> {
                 finishCall(key, "Call ended")
+                // #1314: a reconciled end still applies a postponed removal or
+                // rebuild if the terminal callback did not - the app's reconcile
+                // path must not strand a line past its cleanup either.
+                if (pendingRemovals.isNotEmpty() || pendingRebuilds.isNotEmpty()) {
+                    mainHandler.post {
+                        drainPendingRebuilds()
+                        drainRemovals()
+                    }
+                }
                 if (state == Call.State.Released && calls.remove(key, call)) {
                     endedKeys.remove(key)
                     callAccountByKey.remove(key)
