@@ -72,7 +72,7 @@ class VideoRefusalPersistenceWiringTest {
 
     @Test
     fun onCallEnded_recordsOnlyActualMediaRefusedOutgoingVideoInvite() {
-        val ended = section("val locallyEnded = cause == DisconnectCause.LOCAL", "val mediaLostEnd")
+        val ended = section("val locallyEnded = !platformEnd && (cause == DisconnectCause.LOCAL", "val mediaLostEnd")
         assertBefore(
             ended, "!alreadyEnded &&",
             "SipCallTransitions.outgoingVideoInviteMediaRefused(endedInfo, reason, locallyEnded)",
