@@ -183,6 +183,31 @@ interface VoipEngineListener {
      * video was just switched off; [failure] says why.
      */
     fun onSipVideoUnavailable(callKey: String, failure: VideoFailure) = Unit
+
+    /**
+     * #1371: the engine/SIP stack refused an incoming INVITE before the app
+     * ever saw it as a live call (no [onIncomingCall]). Typical case:
+     * liblinphone declines a second incoming call as busy/duplicated before
+     * creating a Call object, so the coordinator's normal busy-decline path
+     * never runs and the refused call would leave no trace.
+     *
+     * [callId] is the SIP Call-ID when known (stable across retransmissions;
+     * empty when unavailable). [accountId]/[accountSnapshot] identify the
+     * local account resolved the same way as an ordinary incoming INVITE
+     * (empty accountId + null snapshot when unbindable). The coordinator owns
+     * screening, missed-call recording, notification and dedupe.
+     *
+     * Default no-op keeps engine adapters that have no such early-refusal
+     * surface (e.g. baresip) source-compatible.
+     */
+    fun onIncomingCallRefusedBeforeNotify(
+        callId: String,
+        accountId: String,
+        number: String,
+        name: String,
+        hasDisplayName: Boolean,
+        accountSnapshot: IncomingAccountSnapshot? = null
+    ) = Unit
     fun onSipMessageReceived(
         accountId: String,
         fromAddress: String,
