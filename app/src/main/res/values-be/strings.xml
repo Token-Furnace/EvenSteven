@@ -329,7 +329,7 @@
     <string name="messages_loading_title">Загрузка паведамленняў</string>
     <string name="messages_empty_evensteven">Пакуль няма паведамленняў у EvenSteven</string>
     <string name="messages_state2_zero_texts">Android вярнуў 0 тэкстаў.</string>
-    <string name="messages_state3_title">SIM-паведамленні не паказаны. EvenSteven не з'яўляецца праграмай тэкставых паведамленняў па змаўчанні</string>
+    <string name="messages_state3_title">SIM-паведамленні не паказаны. EvenSteven не з\'яўляецца праграмай тэкставых паведамленняў па змаўчанні</string>
     <string name="messages_state3_default_app">Праграма тэкставых паведамленняў па змаўчанні: %s</string>
     <string name="messages_state4_title">Не ўдалося загрузіць SIM-паведамленні</string>
     <string name="messages_state4_access_off">Доступ да тэкстаў адключаны</string>
