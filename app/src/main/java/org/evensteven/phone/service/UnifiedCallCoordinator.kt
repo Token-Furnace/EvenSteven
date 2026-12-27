@@ -2592,7 +2592,23 @@ class UnifiedCallCoordinator(
 
     fun syncSipAccounts(accounts: List<SipAccount>) {
         if (accounts.none { it.enabled }) {
-            engine?.removeAll()
+            // #LEGc (1325): a none-enabled reset must not tear down accounts
+            // that hold live calls - the reset is unguarded (the #1314
+            // postponement lives downstream in the orphan purge, so
+            // bypassing it here tore live-call lines down mid-call). Fall through
+            // to the guarded path: an all-disabled list makes every account
+            // an orphan, and the pinned orphan purge
+            // postpones live-call lines (pendingRemovals + postpone log) until
+            // their calls ended while removing the rest. Only a null engine
+            // keeps the plain reset (nothing to sync); the side effects and
+            // statuses still apply.
+            val eng = engine
+            if (eng == null) {
+                _accountStatuses.value = emptyMap()
+                SipForegroundService.updateStatusNotification(appContext)
+                return
+            }
+            eng.syncAccounts(accounts)
             _accountStatuses.value = emptyMap()
             SipForegroundService.updateStatusNotification(appContext)
             return
