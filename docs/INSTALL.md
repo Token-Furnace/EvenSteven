@@ -8,6 +8,8 @@ EvenSteven is a phone app for Android. Use it for ordinary calls, then tell us w
 
 ## Try it if a missed call now and then won't hurt
 
+This version is shared before our full testing is finished. Expect to run into problems, and tell us about anything that goes wrong, even if you think we know.
+
 **A good fit**
 
 - You have an Android phone with Android 11 or newer, and a working SIM.
@@ -68,6 +70,8 @@ Only do this for an app you trust. It lets the app ask for access to sensitive t
 
 **If Android refuses,** you'll see a message like "App was denied access to be default Phone app". Nothing is broken. Do step 2, then try this step again.
 
+**If the app says "No active SIM lines",** do steps 2 and 3 again.
+
 What each permission is for:
 
 - **Phone and call history:** to make and answer calls and show your recent ones.
@@ -78,7 +82,9 @@ What each permission is for:
 
 ### Skip these for now
 
-Keep your usual texting app. You also don't need to turn on call screening or add an internet phone line (SIP). If you already use SIP, there's an [optional part](#optional-only-if-you-already-use-sip) for you.
+**Keep your usual texting app. Don't make EvenSteven your default texting app yet, because some incoming messages may not be saved.**
+
+You also don't need to turn on call screening or add an internet phone line (SIP). If you already use SIP, there's an [optional part](#optional-only-if-you-already-use-sip) for you.
 
 ### Getting a new test version
 
@@ -165,18 +171,6 @@ You can also just tell the person who invited you, in your own words.
 - you couldn't answer or hang up.
 
 If it keeps happening, switch back to your old phone app first, then report it.
-
-## Problems we already know about
-
-As of 27 December 2026. You don't need to report these unless yours is different or worse.
-
-- **"No active SIM lines":** the app may say this even though your SIM works. First check that EvenSteven is your phone app (steps 2 and 3 above) and that it has the Phone permission. Then close the app and open it again. If the message stays, switch back to your old phone app and tell the person who invited you your phone model.
-- **Headsets and cars:** with Bluetooth, the sound can start late or drop out. If that happens, switch to the phone's own sound. We're working on this now, so your results help a lot.
-- **Two SIM cards:** if your phone asks which SIM to use for every call, a call started from another app can get stuck on "Connecting...". End it and call from EvenSteven instead.
-- **Missed calls:** a missed call can take about 15 seconds to show in Recents. On some Samsung phones, both EvenSteven and Samsung's phone app tell you about the same missed call.
-- **Messages:** if you use EvenSteven for texts, the list can look empty for a minute or two while it loads. Your texts are still on your phone.
-- **Failed calls:** the app now tells you when a call fails, but some reasons are still technical.
-- **Internet lines (SIP):** calls and texts may show a number even when the person is in your contacts. If you're on an internet call and answer a SIM call with a headset button, the internet call ends. Use the Answer button on the screen.
 
 ## Three questions after a few days
 
