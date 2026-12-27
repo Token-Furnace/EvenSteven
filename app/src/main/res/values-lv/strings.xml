@@ -98,6 +98,10 @@
     <string name="in_call_connection_lost">Savienojums zaudēts</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Kameras atļauja noraidīta - video netika sākts</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -218,6 +222,9 @@
     <string name="show_password">Rādīt paroli</string>
     <string name="hide_password">Slēpt paroli</string>
     <string name="refresh_button">Atsvaidzināt</string>
+    <string name="group_repeat_calls_title">Grupēt atkārtotos zvanus</string>
+    <string name="group_repeat_calls_subtitle">Rādīt atkārtotos zvanus no tā paša numura kā vienu rindu ar skaitītāju</string>
+    <string name="recents_grouped_calls_title">Šīs grupas zvani</string>
     <string name="access_state_on">Ieslēgts</string>
     <string name="access_state_off">Izslēgts</string>
     <string name="server_hint">Serveris / IP</string>
@@ -551,6 +558,8 @@
     <string name="quality_score_value">%1$s no 4.5</string>
     <string name="quality_score_note">Aprēķināts no kodeka, zudumiem un aizkaves. Parasta tālruņa līnija sasniedz aptuveni 3,3.</string>
     <string name="call_stats_title">Zvana statistika</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">Gaida RTP multivides straumi&#8230;</string>
     <string name="call_stats_peer">Sarunas biedrs</string>
     <string name="call_stats_audio">Audio</string>
@@ -573,6 +582,7 @@
     <string name="messages_delete_failed">Ne visu izdevās izdzēst. Dažas ziņas, iespējams, joprojām ir šajā tālrunī.</string>
     <string name="history_elsewhere">Atbildēts citur</string>
     <string name="history_voicemail">Balss pasts</string>
+    <string name="history_emergency">Ārkārtas zvans</string>
     <string name="history_unknown">Nezināms</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
@@ -997,6 +1007,8 @@
     <string name="slow_captions_other">Tikai otra persona</string>
     <string name="slow_captions_other_body">Nekas netiek ierakstīts.</string>
     <string name="slow_captions_off">Bez subtitriem</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">To var mainīt iestatījumos.</string>
     <string name="slow_captions_setting_title">Ja šis tālrunis ir pārāk lēns abām pusēm</string>
     <string name="slow_captions_ask">Jautāt man zvana laikā</string>
@@ -1100,6 +1112,9 @@
     <string name="notif_incoming_off_title">Jūs nevarat saņemt interneta zvanus</string>
     <string name="notif_incoming_off_start_blocked">Android neļāva EvenSteven darboties fonā. Atveriet lietotni, lai atjaunotu savienojumu.</string>
     <string name="notif_incoming_off_time_limit">Sasniegts Android fona darbības laika ierobežojums. Atveriet lietotni, lai atjaunotu savienojumu.</string>
+    <string name="in_call_more">Vairāk</string>
+    <string name="video_self_view">Jūsu video</string>
+    <string name="video_move_self_view">Pārvietot jūsu video</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>

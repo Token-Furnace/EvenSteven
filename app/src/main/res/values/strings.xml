@@ -228,6 +228,9 @@
     <string name="refresh_button">Refresh</string>
     <string name="access_state_on">On</string>
     <string name="access_state_off">Off</string>
+    <string name="group_repeat_calls_title">Group repeat calls</string>
+    <string name="group_repeat_calls_subtitle">Show repeated calls from the same number as one row with a count</string>
+    <string name="recents_grouped_calls_title">Calls in this group</string>
     <string name="server_hint">Server / IP</string>
     <string name="port_hint">Port</string>
     <string name="transport_label">Transport</string>
@@ -464,6 +467,10 @@
     <string name="in_call_connection_lost">Connection lost</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Camera permission denied - video not started</string>
     <!-- #1221 mic-missing notice: PROPOSED wording, awaiting Shri's final text decision -->
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -564,6 +571,8 @@
     <string name="quality_score_value">%1$s of 4.5</string>
     <string name="quality_score_note">Worked out from codec, loss and delay. An ordinary phone line reaches about 3.3.</string>
     <string name="call_stats_title">Call statistics</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">Waiting for RTP media stream&#8230;</string>
     <string name="call_stats_peer">Peer</string>
     <string name="call_stats_audio">Audio</string>
@@ -586,6 +595,7 @@
     <string name="messages_delete_failed">Not everything could be deleted. Some messages may still be on this phone.</string>
     <string name="history_elsewhere">Answered elsewhere</string>
     <string name="history_voicemail">Voicemail</string>
+    <string name="history_emergency">Emergency</string>
     <string name="history_unknown">Unknown</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
@@ -1035,6 +1045,8 @@
     <string name="slow_captions_other">Other person only</string>
     <string name="slow_captions_other_body">Nothing is recorded.</string>
     <string name="slow_captions_off">Captions off</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">You can change this in Settings.</string>
     <string name="slow_captions_setting_title">If this phone is too slow for both sides</string>
     <string name="slow_captions_ask">Ask me during a call</string>
@@ -1109,6 +1121,9 @@
     <string name="exit_prompt_title">EvenSteven stopped unexpectedly</string>
     <string name="exit_prompt_body">A short report helps fix it. You can read it before anything is sent.</string>
     <string name="exit_prompt_not_now">Not now</string>
+    <string name="in_call_more">More</string>
+    <string name="video_self_view">Your video</string>
+    <string name="video_move_self_view">Move your video</string>
     <string name="unencrypted_call_title">UNENCRYPTED CALL</string>
     <string name="unencrypted_call_audio">The sound of this call is not encrypted.</string>
     <string name="unencrypted_call_sip_and_audio">SIP is not encrypted, and neither is this call.</string>

@@ -240,7 +240,7 @@ data class DialpadActionInput(
     val forceEmergencyViaSim: Boolean,
     val listTapBehavior: ListTapBehavior,
     val sessionPickedLine: Boolean,
-    val quickMatches: List<DeviceContact> = emptyList()
+    val quickMatches: List<DeviceContact> = emptyList(),
 )
 
 private val DialpadActionInput.isEmergencyForced: Boolean
@@ -307,18 +307,21 @@ fun decideSelectedSipCall(input: DialpadActionInput, withVideo: Boolean): DialAc
     if (trimmed.isEmpty()) return DialAction.None
     val displayName = dialDisplayName(trimmed, input.quickMatches)
     val selectedSip = input.resolved.selectedSip
+    // Issue #1262: never start video on a line that cannot do video; the button
+    // is hidden anyway, this clamps any other caller that asks for video.
+    val video = withVideo && (selectedSip?.canOfferVideo() ?: false)
     return when {
         input.askOnDial -> DialAction.AskLine(
             number = trimmed,
             displayName = displayName,
             filterKind = LineTransportKind.SIP,
-            withVideo = withVideo
+            withVideo = video
         )
         selectedSip != null -> DialAction.PlaceCall(
             number = trimmed,
             lineId = selectedSip.id,
             displayName = displayName,
-            withVideo = withVideo
+            withVideo = video
         )
         else -> DialAction.None
     }
@@ -341,7 +344,7 @@ fun decideDualSipCall(input: DialpadActionInput, withVideo: Boolean): DialAction
             number = trimmed,
             lineId = enabledSips.first().id,
             displayName = displayName,
-            withVideo = withVideo
+            withVideo = withVideo && enabledSips.first().canOfferVideo()
         )
         selectedSip != null &&
             (input.listTapBehavior != ListTapBehavior.ALWAYS_ASK || input.sessionPickedLine) ->
@@ -349,13 +352,13 @@ fun decideDualSipCall(input: DialpadActionInput, withVideo: Boolean): DialAction
                 number = trimmed,
                 lineId = selectedSip.id,
                 displayName = displayName,
-                withVideo = withVideo
+                withVideo = withVideo && selectedSip.canOfferVideo()
             )
         enabledSips.isNotEmpty() -> DialAction.AskLine(
             number = trimmed,
             displayName = displayName,
             filterKind = LineTransportKind.SIP,
-            withVideo = withVideo
+            withVideo = withVideo && enabledSips.any { it.canOfferVideo() }
         )
         else -> DialAction.None
     }
@@ -688,12 +691,39 @@ data class DialpadSingleButtonState(
 )
 
 /**
+ * Dual-mode SIP video button visibility (issue #1262): the button may exist only
+ * when the video call it starts can actually carry video on the line it would
+ * use - the same line [decideDualSipCall] places on. Ask-line flows keep video
+ * while any enabled SIP line can do video; the video pick then lists only the
+ * capable lines, so no pick can land on a line that cannot.
+ */
+fun dialpadDualSipVideoAllowed(
+    lines: AvailableLinesSnapshot,
+    resolved: ResolvedDialpadLines,
+    listTapBehavior: ListTapBehavior,
+    sessionPickedLine: Boolean
+): Boolean {
+    val enabledSips = lines.enabledSips
+    val selectedSip = resolved.selectedSip
+    return when {
+        enabledSips.size == 1 -> enabledSips.first().canOfferVideo()
+        selectedSip != null &&
+            (listTapBehavior != ListTapBehavior.ALWAYS_ASK || sessionPickedLine) ->
+            selectedSip.canOfferVideo()
+        enabledSips.isNotEmpty() -> enabledSips.any { it.canOfferVideo() }
+        else -> false
+    }
+}
+
+/**
  * Single-button state preserved exactly: flavour precedence SIP-needs-line >
  * emergency-forced > ask-on-dial > selected SIM > selected SIP > no line;
  * `canPlace` tests the *untrimmed* [rawNumber] for blankness and needs
  * ask-on-dial, a valid selected line, or emergency-forced (and never
  * SIP-needs-line); the dedicated SIP Audio/Video buttons show for a selected
- * SIP on a non-emergency number (using [isEmergencyNumber], not emergency-forced);
+ * SIP on a non-emergency number (using [isEmergencyNumber], not emergency-forced)
+ * whose line can actually carry video (issue #1262: account video permission,
+ * not an audio-only provider domain, no previous 488/415/606 video refusal);
  * action-kind precedence SIP-needs-line → ask-on-dial → no valid line → place.
  */
 fun dialpadSingleButtonState(
@@ -736,6 +766,7 @@ fun dialpadSingleButtonState(
             (askOnDial || resolved.hasValidSelectedLine || isEmergencyForced),
         askOnDial = askOnDial,
         sipNeedsLine = sipNeedsLine,
-        showSipAudioVideoButtons = resolved.selectedSip != null && !isEmergencyNumber
+        showSipAudioVideoButtons = resolved.selectedSip != null && !isEmergencyNumber &&
+            resolved.selectedSip.canOfferVideo()
     )
 }

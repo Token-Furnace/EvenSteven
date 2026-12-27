@@ -46,6 +46,30 @@ class EngineBindingTest {
             calls += "onIncomingRejected:$callKey:$number:$tier:$candidates"
         }
 
+        override fun onIncomingCallRefusedBeforeNotify(
+            callId: String,
+            accountId: String,
+            number: String,
+            name: String,
+            hasDisplayName: Boolean,
+            accountSnapshot: IncomingAccountSnapshot?,
+        ) {
+            calls += "onIncomingCallRefusedBeforeNotify:$callId:$accountId:$number:$name:$hasDisplayName:$accountSnapshot"
+        }
+
+        override fun onIncomingCallSuppressed(
+            callKey: String,
+            accountId: String,
+            number: String,
+            name: String,
+            hasVideoOffer: Boolean,
+            hasDisplayName: Boolean,
+            accountSnapshot: IncomingAccountSnapshot?,
+            reason: String,
+        ) {
+            calls += "onIncomingCallSuppressed:$callKey:$accountId:$number:$name:$hasVideoOffer:$hasDisplayName:$accountSnapshot:$reason"
+        }
+
         override fun onCallRinging(callKey: String, earlyMedia: Boolean) {
             calls += "onCallRinging:$callKey:$earlyMedia"
         }
@@ -142,6 +166,8 @@ class EngineBindingTest {
     private fun fireAll(binding: VoipEngineListener) {
         binding.onRegistrationChanged(AccountStatus("acc-1", RegistrationState.REGISTERED, "OK"))
         binding.onIncomingCall("key-1", "acc-1", "+15551234", "Bob", hasVideoOffer = true, hasDisplayName = true)
+        binding.onIncomingCallRefusedBeforeNotify("call-1371", "acc-1", "+15551234", "Bob", hasDisplayName = true)
+        binding.onIncomingCallSuppressed("key-1371", "acc-1", "+15551234", "Bob", hasVideoOffer = true, hasDisplayName = false, accountSnapshot = null, reason = "same_endpoint_different_or_ambiguous_call")
         binding.onCallRinging("key-1", earlyMedia = true)
         binding.onCallConnected("key-1", "opus")
         binding.onCallEnded("key-1", "normal")
@@ -163,6 +189,8 @@ class EngineBindingTest {
     private val expectedForwarded = listOf(
         "onRegistrationChanged:acc-1:REGISTERED",
         "onIncomingCall:key-1:acc-1:+15551234:Bob:true:true:null",
+        "onIncomingCallRefusedBeforeNotify:call-1371:acc-1:+15551234:Bob:true:null",
+        "onIncomingCallSuppressed:key-1371:acc-1:+15551234:Bob:true:false:null:same_endpoint_different_or_ambiguous_call",
         "onCallRinging:key-1:true",
         "onCallConnected:key-1:opus",
         "onCallEnded:key-1:normal",

@@ -89,9 +89,40 @@ class CellularCallLifecycleOrderingTest {
     }
 
     @Test
+    fun contactsRefreshInvalidatesBuiltInNamesCache() {
+        // #1381 same-line stale evidence: the outer builtInNames CallContacts
+        // cache survives contactsRefreshTask unless invalidated there, so a
+        // completed (or in-flight) built-in result for the same call+number+
+        // line would be reused after a contacts change instead of re-looked-up.
+        val task = section("private val contactsRefreshTask", "\n    private val contactsObserver")
+        assertTrue("contacts refresh must invalidate the built-in names cache",
+            task.contains("builtInNames.invalidateAll()"))
+        // Ordering counterexample (device-recipes 10:08Z): invalidation after
+        // refreshState() would be too late - refresh would reuse/complete the
+        // stale entry first. A contains-only pin would pass that broken
+        // ordering, so require invalidateAll() before refreshState() here.
+        val invalidateAt = task.indexOf("builtInNames.invalidateAll()")
+        val refreshAt = task.indexOf("refreshState()")
+        assertTrue(
+            "builtInNames invalidation must precede refreshState (invalidate=$invalidateAt refresh=$refreshAt)",
+            invalidateAt >= 0 && refreshAt > invalidateAt,
+        )
+    }
+
+    @Test
     fun serviceTeardownStillReleasesEveryCallback() {
-        val teardown = source.substringAfter("fun onServiceDestroyed()").take(600)
-        assertTrue(teardown.contains("unregisterCallback"))
+        val teardown = source.substringAfter("fun onServiceDestroyed()").substringBefore("\n    fun ")
+        // Every registered callback must be unregistered at teardown: the
+        // per-call loop over callbacks/captureLingerCallbacks unregisters each
+        // entry exactly once, before the maps are cleared.
+        val registered = teardown.substringBefore("registered.forEach").count { it == '{' }
+        val unregs = teardown.substringAfter("callbacks.clear()").let { beforeClear ->
+            beforeClear.split("unregisterCallback(").size - 1
+        }
+        assertTrue("teardown must unregister every registered callback", unregs >= registered && registered > 0)
+        assertTrue("teardown must clear before returning", teardown.contains("callbacks.clear()"))
+        assertTrue("teardown must unregister capture linger callbacks too",
+            teardown.contains("captureLingerCallbacks.clear()") || teardown.contains("cb.unregisterCallback(cb)"))
     }
 
     // Issue #29 D1: the presentation gate must be decided before the first

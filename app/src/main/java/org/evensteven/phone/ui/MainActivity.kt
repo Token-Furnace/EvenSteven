@@ -174,6 +174,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.ContactMatch
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.FavoriteContact
+import org.evensteven.phone.model.GroupRepeatCalls
 import org.evensteven.phone.model.LineTransportKind
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.UnifiedCallRecord
@@ -575,6 +576,9 @@ private fun EvenStevenMainScreen(
             nearWriteUps.filterValues { it == NearWriteUp.PENDING || it == NearWriteUp.FAILED }.keys
     }
     var selectedCallForCard by remember { mutableStateOf<UnifiedCallRecord?>(null) }
+    // #1383: every call of the collapsed group the open card belongs to; a
+    // single call keeps the list at one entry and the card unchanged.
+    var selectedGroupCalls by remember { mutableStateOf<List<UnifiedCallRecord>>(emptyList()) }
     // Saveable like showDialpad/dialpadNumber below: a locale/config change
     // (activity recreation) must not silently drop the typed query (#9).
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -1077,6 +1081,7 @@ private fun EvenStevenMainScreen(
     }
     BackHandler(enabled = selectedCallForCard != null) {
         selectedCallForCard = null
+        selectedGroupCalls = emptyList()
     }
     LaunchedEffect(selectedTab) {
         applyNav(snapshotNav().selectTab(MainTab.fromIndex(selectedTab)))
@@ -1156,6 +1161,7 @@ private fun EvenStevenMainScreen(
         else callLogs.filterIndexed { i, rec ->
             val matchesFilter = when (recentsFilter) {
                 RecentsFilter.ALL -> true
+                RecentsFilter.MISSED -> recentCallIsMissed(rec)
                 RecentsFilter.SIM -> rec.transportType == CallTransportType.CELLULAR
                 RecentsFilter.SIP -> rec.transportType == CallTransportType.SIP
             }
@@ -1661,11 +1667,18 @@ private fun EvenStevenMainScreen(
                     filter = recentsFilter,
                     selectedKeys = selectedRecentKeys,
                     multiLine = availableLines.sims.size + availableLines.enabledSips.size > 1,
+                    groupedCallsEnabled = settings.groupRepeatCalls == GroupRepeatCalls.ON,
                     onFilterChange = {
                         applyNav(snapshotNav().changeRecentsFilter(it))
                     },
-                    onToggleSelect = { key ->
-                        applyNav(snapshotNav().toggleRecentSelection(key))
+                    onToggleSelect = { keys ->
+                        val keySet = keys.toSet()
+                        val next = if (keySet.all { it in selectedRecentKeys }) {
+                            selectedRecentKeys - keySet
+                        } else {
+                            selectedRecentKeys + keySet
+                        }
+                        applyNav(snapshotNav().copy(selectedRecentKeys = next))
                     },
                     onSelectAll = {
                         applyNav(
@@ -1680,7 +1693,10 @@ private fun EvenStevenMainScreen(
                         app.callLogRepository.deleteCallRecords(toDelete)
                         applyNav(snapshotNav().clearRecentSelection())
                     },
-                    onOpenCard = { rec -> selectedCallForCard = rec },
+                    onOpenCard = { calls ->
+                        selectedCallForCard = calls.firstOrNull()
+                        selectedGroupCalls = calls
+                    },
                     onClearSip = { app.callLogRepository.clearSipCallLogs() },
                     truncated = callLogsTruncated,
                     truncatedCap = app.callLogRepository.recentsHistoryCap
@@ -1859,6 +1875,7 @@ private fun EvenStevenMainScreen(
                 app.embeddedTailscaleManager.disableAndLogout()
             },
             settings = settings,
+            onSetGroupRepeatCalls = { app.settingsRepository.setGroupRepeatCalls(it) },
             settingsRepository = app.settingsRepository,
             isDefaultDialer = isDefaultDialer,
             onRequestDefaultDialer = requestDefaultDialer,
@@ -1933,7 +1950,7 @@ private fun EvenStevenMainScreen(
                 requestOrOpenAppInfo(arrayOf(Manifest.permission.READ_PHONE_STATE))
             },
             onRenameSim = { id, newName ->
-                app.simRepository.setCustomName(id, newName)
+                app.simRepository.setCustomName(id, newName, app.simRepository.slotIndexForId(id))
                 app.callLogRepository.refreshAll()
             },
             onSaveSipAccount = { acc ->
@@ -2080,7 +2097,12 @@ private fun EvenStevenMainScreen(
     }
 
     // Recents call card (#846): one press on a row opens everything behind it.
-    selectedCallForCard?.let { rec ->
+    // #1399: selectedCallForCard holds the record the card was opened with. Resolve
+    // it from the live history instead: a label add/edit/remove republishes the
+    // history, and the open card must show the new label at once, not the snapshot
+    // (the row is right, the open card was not) until the card is reopened.
+    selectedCallForCard?.let { selected ->
+        val rec = openCallCardRecord(selected, callLogs)
         // SIP calls are stored with their full address, such as sip:5550100@pbx.example.
         val phoneNumber = SipCaller.phoneNumber(rec.remoteNumber)
         val quality by produceState<CallQualitySummary?>(null, rec.localDbId) {
@@ -2092,6 +2114,7 @@ private fun EvenStevenMainScreen(
             contacts = deviceContacts,
             onCallBack = {
                 selectedCallForCard = null
+                selectedGroupCalls = emptyList()
                 handleListTap(
                     TapSource.Recent(
                         number = rec.remoteNumber,
@@ -2129,18 +2152,30 @@ private fun EvenStevenMainScreen(
                     }
             },
             onDelete = {
-                app.callLogRepository.deleteCallRecord(rec)
+                if (selectedGroupCalls.size > 1) {
+                    app.callLogRepository.deleteCallRecords(selectedGroupCalls)
+                } else {
+                    app.callLogRepository.deleteCallRecord(rec)
+                }
                 selectedCallForCard = null
+                selectedGroupCalls = emptyList()
             },
             onViewTranscript = if (rec.localDbId?.let { it in transcriptCallIds } == true) {
                 {
                     selectedCallForCard = null
+                    selectedGroupCalls = emptyList()
                     transcriptRecord = rec
                 }
             } else null,
-            // #1293: personal label write (blank removes); repo republishes.
+            // #1293: personal label write (blank removes); setLabel republishes,
+            // and #1399 re-resolves the open record from the live history, so the
+            // open card shows the new label at once.
             onSetLabel = { label -> app.callLogRepository.setLabel(rec.remoteNumber, label) },
-            onDismiss = { selectedCallForCard = null }
+            onDismiss = {
+                selectedCallForCard = null
+                selectedGroupCalls = emptyList()
+            },
+            groupedCalls = selectedGroupCalls
         )
     }
 
@@ -2179,6 +2214,7 @@ private fun EvenStevenMainScreen(
                 .ifBlank { stringResource(R.string.history_unknown) },
             lines = availableLines,
             filterKind = pick.filterKind ?: if (SipTarget.looksLikeSipTarget(pick.number)) LineTransportKind.SIP else null,
+            withVideo = pick.withVideo,
             onSelectLine = { chosenLine ->
                 pendingLinePick = null
                 placeCallAndCloseDialpad(
@@ -2509,7 +2545,12 @@ private fun EvenStevenMainScreen(
             onCallAgain = app.callCoordinator.callAgainTarget(chain)?.let { target ->
                 {
                     app.callCoordinator.consumeLastCallFailure()
-                    placeCallAndCloseDialpad(target.number, target.lineId, target.displayName, target.withVideo)
+                    placeCallAndCloseDialpad(
+                        target.number,
+                        target.lineId,
+                        target.displayName,
+                        target.withVideo
+                    )
                 }
             }
         )
@@ -2658,6 +2699,18 @@ internal fun callFailureDetails(context: Context, facts: FailedCallFacts, endedA
  * shape and falls through to the no-reason main line above.
  */
 internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.Words): FailureVerdict {
+    val localIoError = chain.telecomDescription?.contains("io error", ignoreCase = true) == true ||
+        chain.telecomDescription?.contains("i/o error", ignoreCase = true) == true ||
+        chain.telecomReason?.contains("io error", ignoreCase = true) == true ||
+        chain.telecomReason?.contains("i/o error", ignoreCase = true) == true
+    val rangRinging = chain.lastProvisionalCodes?.contains(180) == true ||
+        chain.lastProvisionalCodes?.contains(183) == true ||
+        chain.farSideRang == true
+    val returnedNoAnswerCode = rangRinging && chain.neverConnected &&
+        (chain.sipStatus == 480 || chain.sipStatus == 408)
+    val androidEndedNoAnswer = rangRinging && chain.neverConnected &&
+        chain.waitDurationMs >= 120_000L && chain.sipStatus == null
+    val farSideRangNoAnswer = returnedNoAnswerCode || androidEndedNoAnswer
     // Q.850 cause only for a Q.850-protocol Reason (or the legacy shape
     // where the protocol was not recorded); a SIP-protocol cause is a SIP
     // status code and is never relabelled Q.850.
@@ -2688,7 +2741,7 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
         // Android's (Shri, 24 December 2026).
         networkText ?: androidText
     }
-    val (main, codeLine) = CallFailureDisplay.lines(
+    val (ordinaryMain, ordinaryCodeLine) = CallFailureDisplay.lines(
         reported = phrase,
         code = reportedCodeLine,
         sipStatus = chain.sipStatus,
@@ -2698,6 +2751,16 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
         q850Causes = listOfNotNull(q850Cause, chain.preciseCause?.takeIf { !chain.preciseCauseDefaulted }),
         words = words,
     )
+    val main = when {
+        localIoError -> "Call not connected. This phone lost its network connection."
+        farSideRangNoAnswer -> "No answer"
+        else -> ordinaryMain
+    }
+    val codeLine = when {
+        localIoError -> chain.sipStatus?.let { "SIP $it" }
+        farSideRangNoAnswer -> chain.sipStatus?.takeIf { it == 480 || it == 408 }?.let { "SIP $it" }
+        else -> ordinaryCodeLine
+    }
     val retryAdvice = when (chain.retryAdvice) {
         "retry-now" -> RetryAdvice.retryNow
         "retry-later" -> RetryAdvice.retryLater
@@ -2721,13 +2784,14 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
     }
     return FailureVerdict(
         plainMessage = main,
-        exactCode = codeLine ?: reportedCodeLine,
+        exactCode = codeLine ?: if (farSideRangNoAnswer || localIoError) "" else reportedCodeLine,
         retryAdvice = retryAdvice,
         blame = blame,
         rawChainEcho = rawEcho,
         networkSaid = networkText.takeIf { chain.sipStatus == null },
-        serverSaid = phrase.takeIf { chain.sipStatus != null },
-        androidSaid = androidText.takeIf { chain.sipStatus == null },
+        serverSaid = phrase.takeIf { chain.sipStatus != null && !localIoError },
+        androidSaid = androidText.takeIf { chain.sipStatus == null && !localIoError },
+        details = if (localIoError) listOf("Reported by the app: I/O error") else emptyList(),
     )
 }
 

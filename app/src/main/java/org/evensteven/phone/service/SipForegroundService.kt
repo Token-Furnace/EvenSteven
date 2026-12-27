@@ -1,5 +1,7 @@
 package org.evensteven.phone.service
 
+import java.net.InetAddress
+
 import android.Manifest
 import android.app.KeyguardManager
 import android.app.Notification
@@ -14,6 +16,7 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -34,6 +37,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.ui.ring.NoticeAlert
 import org.evensteven.phone.ui.ring.NoticeChannelPolicy
 import org.evensteven.phone.sip.SipDiagMarker
@@ -291,29 +295,87 @@ class SipForegroundService : Service() {
                         initialNetworkSeen = true
                         return
                     }
-                    // Issue #755 REDIRECT: network transition is a 7.6 clock dimension.
-                    EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.NETWORK_TRANSITION)
-                    pendingNetworkRefresh?.let { mainHandler.removeCallbacks(it) }
-                    val task = Runnable {
-                        pendingNetworkRefresh = null
-                        runCatching {
-                            val app = EvenStevenApp.instance
-                            app.callCoordinator.onNetworkAvailable()
-                            app.pushLifecycle.onNetworkAvailable()
+                    scheduleNetworkRefresh(delayMs = 1200L)
+                }
+
+                override fun onLost(network: Network) {
+                    if (!initialNetworkSeen) return
+                    // #755: Wi-Fi/lower transport loss must trigger refresh even when a
+                    // separate VPN app keeps its VPN network up (it can still report
+                    // INTERNET while the SIP server is unreachable). Without this the
+                    // line stays "Online" until registration expiry/timeout (~71-77s).
+                    // Refresh at once; the runnable is debounced via pendingNetworkRefresh.
+                    scheduleNetworkRefresh(delayMs = 0L)
+                }
+                override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                    // #1241: with Linphone's own watcher off, the app passes DNS
+                    // servers on every link change (empty list keeps the previous
+                    // set; the SDK watcher no longer does this for us).
+                    // ConnectivityManager delivers this callback on its binder
+                    // thread; the push reaches the Linphone core
+                    // (setDnsServersApp), which is main-thread-only — marshal to
+                    // main exactly like onAvailable above.
+                    // E4: the callback arg can be stale/foreign-network by the time
+                    // main runs; resolve the CURRENT active default network's link
+                    // properties inside the posted runnable and push those DNS, so a
+                    // late lost-network callback cannot clobber the active network's
+                    // servers. Empty-list guard kept (before the push).
+                    runCatching {
+                        val push = Runnable {
+                            runCatching {
+                                val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                                val active = cm.activeNetwork ?: return@runCatching
+                                val props = cm.getLinkProperties(active) ?: return@runCatching
+                                val dns = dnsServerStrings(props.dnsServers)
+                                if (dns.isEmpty()) return@runCatching
+                                EvenStevenApp.instance.callCoordinator.onDnsServersChanged(dns)
+                            }
                         }
+                        mainHandler.post(push)
                     }
-                    pendingNetworkRefresh = task
-                    mainHandler.postDelayed(task, 1200L)
                 }
             }
-            cm.registerNetworkCallback(req, cb)
+            // Run callbacks on mainHandler so debounce state (pendingNetworkRefresh /
+            // pendingNetworkRefreshAtUptimeMs) is single-threaded with the posted Runnable.
+            cm.registerNetworkCallback(req, cb, mainHandler)
             networkCallback = cb
         }
+    }
+
+    @Volatile
+    private var pendingNetworkRefreshAtUptimeMs: Long = Long.MAX_VALUE
+
+    private fun scheduleNetworkRefresh(delayMs: Long) {
+        // Issue #755 REDIRECT: network transition is a 7.6 clock dimension.
+        EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.NETWORK_TRANSITION)
+        val nowUptimeMs = android.os.SystemClock.uptimeMillis()
+        val targetUptimeMs = NetworkRefreshScheduler.targetUptimeMs(nowUptimeMs, delayMs)
+        // Don't postpone an already-scheduled earlier/immediate refresh (e.g. onLost
+        // scheduled 0ms, then onAvailable tries to schedule 1200ms).
+        // Map Long.MAX_VALUE sentinel to null so shouldReplace treats "no pending" correctly.
+        val pendingTarget = if (pendingNetworkRefresh == null || pendingNetworkRefreshAtUptimeMs == Long.MAX_VALUE) null else pendingNetworkRefreshAtUptimeMs
+        if (!NetworkRefreshScheduler.shouldReplace(pendingTarget, targetUptimeMs)) {
+            return
+        }
+        pendingNetworkRefresh?.let { mainHandler.removeCallbacks(it) }
+        val task = Runnable {
+            pendingNetworkRefresh = null
+            pendingNetworkRefreshAtUptimeMs = Long.MAX_VALUE
+            runCatching {
+                val app = EvenStevenApp.instance
+                app.callCoordinator.onNetworkAvailable()
+                app.pushLifecycle.onNetworkAvailable()
+            }
+        }
+        pendingNetworkRefresh = task
+        pendingNetworkRefreshAtUptimeMs = targetUptimeMs
+        mainHandler.postAtTime(task, targetUptimeMs)
     }
 
     private fun unregisterNetworkRecoveryCallback() {
         pendingNetworkRefresh?.let { mainHandler.removeCallbacks(it) }
         pendingNetworkRefresh = null
+        pendingNetworkRefreshAtUptimeMs = Long.MAX_VALUE
         networkCallback?.let { cb ->
             runCatching {
                 val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -438,6 +500,11 @@ class SipForegroundService : Service() {
     companion object {
         @Volatile
         private var activeInstance: SipForegroundService? = null
+
+        // #1241: pure DNS mapping LinkProperties.dnsServers -> host strings.
+        // Empty result keeps the previous set (callers skip the core call).
+        fun dnsServerStrings(dns: List<InetAddress>): List<String> =
+            dns.mapNotNull { it.hostAddress }
 
         // #1187: fingerprint of the line-status notification (id 1001) last
         // posted by updateStatusNotification's notify, seeded when
@@ -581,21 +648,41 @@ class SipForegroundService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            // Video answer PendingIntent: only when there's an incoming video offer.
+            // Video answer PendingIntent: only when there's an incoming video offer
+            // on a line that can actually do video (issue #1262).
             // Uses request code 4 to avoid collision with answer (1) and decline (2).
             // Mirrors answer/decline pattern: per-call sipActionUri, extras for id/transport.
+            // #750 Part B (planner): the INVITE-pinned videoEnabled decides the
+            // video answer action; a pinned audio-only provider hides it too,
+            // and a null pin (legacy / account-only read) keeps the live domain
+            // check exactly like the answer-time verdict.
+            val domainAudioOnly = (call.lineId as? CallLineId.Sip)?.accountId
+                ?.let { EvenStevenApp.instance.sipAccountRepository.getAccount(it) }
+                ?.domain?.let(SipCallTransitions::isAudioOnlyProviderDomain) ?: false
+            // #1262 split-source-of-truth fix: a persisted refusal (account
+            // videoEnabled=false) hides the video answer action even when the
+            // INVITE snapshot still says video-enabled.
+            val accountVideoLive = (call.lineId as? CallLineId.Sip)?.accountId
+                ?.let { EvenStevenApp.instance.sipAccountRepository.getAccount(it) }?.videoEnabled ?: true
+            val lineCanDoVideo =
+                call.videoEnabled && accountVideoLive &&
+                    (call.pinnedAudioOnlyProvider ?: domainAudioOnly) != true
             val answerVideoIntent = if (call.incomingVideoOffer) {
-                PendingIntent.getBroadcast(
-                    context,
-                    4,
-                    Intent(context, CallActionReceiver::class.java).apply {
-                        action = CallActionReceiver.ACTION_ANSWER_WITH_VIDEO
-                        data = Uri.parse(sipActionUri(call.callId))
-                        putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
-                        putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
-                    },
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
+                if (lineCanDoVideo) {
+                    PendingIntent.getBroadcast(
+                        context,
+                        4,
+                        Intent(context, CallActionReceiver::class.java).apply {
+                            action = CallActionReceiver.ACTION_ANSWER_WITH_VIDEO
+                            data = Uri.parse(sipActionUri(call.callId))
+                            putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
+                            putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
+                        },
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                } else {
+                    null
+                }
             } else {
                 null
             }

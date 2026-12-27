@@ -52,6 +52,7 @@ of the stored rows and can be recomputed at any time.
 | Join complete sets | `joinPresentation` in `CounterJoinJoiner.kt` |
 | Show one bubble in the thread | `toJoinPresentedItems` in `MessagesMapping.kt`, used by `MessageThreadSheet` |
 | Notification: the piece, then the joined text when the set completes | `JoinNotificationPolicy` |
+| Messages-list preview: the assembled message when the latest row joins a completed set, else the piece with its counter | `JoinNotificationPolicy.notificationBody`, applied in `VoipMessageRepository.refreshConversations` |
 | Delete a joined bubble: all its piece rows | `resolveDeleteMessageIds` |
 
 - A candidate ends with ` ?(n/m)`, 1 <= n <= m <= 20 and m >= 2.

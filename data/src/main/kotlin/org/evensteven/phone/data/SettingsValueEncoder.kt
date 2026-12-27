@@ -6,6 +6,7 @@ import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.ContactListStyle
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
+import org.evensteven.phone.model.GroupRepeatCalls
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.push.PushConfigHelper
 import org.evensteven.phone.push.PushMode
@@ -55,6 +56,7 @@ object SettingsValueEncoder {
     const val KEY_EMERGENCY_LINE_FAIL_LINE = SettingsSnapshotMapper.KEY_EMERGENCY_LINE_FAIL_LINE
     const val KEY_EMERGENCY_ALLOW_UNENCRYPTED = SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_UNENCRYPTED
     const val KEY_EMERGENCY_ALLOW_PATH_SKIP = SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_PATH_SKIP
+    const val KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS = SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS
 
     fun encodeBoolean(value: Boolean): Boolean = value
 
@@ -100,4 +102,6 @@ object SettingsValueEncoder {
     fun encodeSmsSavedSendersOnly(value: Boolean): Boolean = value
 
     fun encodeEmergencyLineKey(lineId: CallLineId?): String? = lineId?.storageKey
+
+    fun encodeGroupRepeatCalls(groupRepeatCalls: GroupRepeatCalls): String = groupRepeatCalls.name
 }
