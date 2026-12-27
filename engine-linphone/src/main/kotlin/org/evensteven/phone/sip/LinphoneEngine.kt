@@ -520,9 +520,14 @@ class LinphoneEngine(
         core.setVideoCaptureEnabled(true)
         core.setVideoDisplayEnabled(true)
         core.videoActivationPolicy?.let { policy ->
-            policy.automaticallyInitiate = false
-            policy.automaticallyAccept = false
-            core.videoActivationPolicy = policy
+            // #1451: the pinned SDK returns a const policy, and mutating it in
+            // place logs two CoreExceptions ("is const! ... clone it first").
+            // Clone first (the supported writable path), set the flags on the
+            // clone and install that; read-back then reflects the flags.
+            val writable = policy.clone()
+            writable.automaticallyInitiate = false
+            writable.automaticallyAccept = false
+            core.videoActivationPolicy = writable
         }
         selectPreferredFrontCamera()
         core.setKeepAliveEnabled(true)
