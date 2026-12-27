@@ -1458,6 +1458,13 @@ func (s *sipRelayInstance) orphanInboundSession(sess *inboundFramedSession) bool
 	}
 	s.orphanSessions = append(s.orphanSessions, sess)
 	s.mu.Unlock()
+	// #1385: the dying engine conn must stop being the orphan window's
+	// delivery target BEFORE the session looks orphaned: orphanDeliverOrHold
+	// writes held-class frames straight to s.currentAuthed, and a Write to the
+	// just-closed peer can still return nil (first write after FIN is buffered
+	// by the kernel), silently losing the frame instead of holding it for the
+	// tokened reconnect.
+	s.clearCurrentAuthed(sess.initialClient)
 	sess.mu.Lock()
 	if sess.closed || sess.orphaned {
 		sess.mu.Unlock()
@@ -1485,7 +1492,6 @@ func (s *sipRelayInstance) orphanInboundSession(sess *inboundFramedSession) bool
 			_ = c.Close()
 		}
 	}
-	s.clearCurrentAuthed(sess.initialClient)
 	emitLog("SIP relay orphan-marked remote=" + remoteAddrString(sess.remoteConn) + " reason=client-eof")
 	return true
 }

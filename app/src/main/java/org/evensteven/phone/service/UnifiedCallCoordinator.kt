@@ -77,6 +77,7 @@ import org.evensteven.phone.messaging.ProviderSendPolicy
 import org.evensteven.phone.messaging.SipMessageOutcomePolicy
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
+import org.evensteven.phone.messaging.VoipMsRecipientGuard
 import org.evensteven.phone.model.FailedCallFacts
 import org.evensteven.phone.model.FailedCallTarget
 import org.evensteven.phone.model.AccountStatus
@@ -2806,6 +2807,14 @@ class UnifiedCallCoordinator(
             ProviderSendPolicy.Way.TOO_LARGE -> return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_too_large))
         }
 
+        // #1457: an ambiguous recipient must not leave through SIP either, and
+        // no fallback re-route (provider, SIP split) may carry it. The provider
+        // route above already refuses inside the port, before any request.
+        if (providerMessages?.isReady(accountId) == true) {
+            val refusedReason = VoipMsRecipientGuard.refusal(cleanTarget)
+            if (refusedReason != null) return VoipMessageSendResult.Failed(refusedReason)
+        }
+
         val eng = ensureEngine()
             ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_engine_unavailable, engineInitReason))
         val canonicalRemote = VoipMessageRepository.canonicalizeRemoteAddress(cleanTarget, usableAccount.domain)
@@ -2949,6 +2958,8 @@ class UnifiedCallCoordinator(
         if (sipAccountRepository.getAccount(accountId) == null) return null
         val text = body.trim()
         val ready = providerMessages?.isReady(accountId) == true
+        // #1457: no split-offer for a recipient this line must not target.
+        if (ready && VoipMsRecipientGuard.refusal(target.trim()) != null) return null
         if (ProviderSendPolicy.choose(target.trim(), text, emptyList(), ready) != ProviderSendPolicy.Way.SIP) return null
         return seam.analysis(text)?.takeIf { it.savesPieces }
     }
