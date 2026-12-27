@@ -13,32 +13,91 @@ import androidx.compose.ui.text.style.TextAlign
 import org.evensteven.phone.R
 
 /**
- * Held-text dialog (PR #1098, owner spec): app open = dialog with the friendly
- * line, small reason, message text, More info = trace, Report, Close.
- * Shri wording pending for the friendly line; plumbing stays working.
+ * Held-text dialog (#1098, owner spec SHRI27 update 2):
+ * App open = popup with:
+ *   1) warning box at top: "This message is not saved" / "It will be gone when you discard it."
+ *   2) "From:" sender, then full text
+ *   3) small line: error name, or "Android gave no reason"
+ *   4) buttons "More info", "Copy text", "Discard"
+ * Discard replaces Close: removes message and notification, no confirmation popup, no retry.
+ * Leaving the app or tapping outside must not discard; notification stays until Discard.
  */
 @Composable
 fun HeldTextDialog(
     sender: String,
     body: String,
     reason: String,
-    trace: String,
+    trace: String?,
     onReport: () -> Unit,
-    onDismiss: () -> Unit,
+    onCopyText: () -> Unit,
+    onDiscard: () -> Unit,
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = sender, style = MaterialTheme.typography.titleMedium) },
+        onDismissRequest = { /* do nothing - tapping outside does not dismiss */ },
+        title = {
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = androidx.compose.ui.Alignment.Start
+            ) {
+                Text(
+                    text = stringResource(R.string.held_text_warning_top),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = androidx.compose.ui.text.style.FontWeight.Bold,
+                )
+                Text(
+                    text = stringResource(R.string.held_text_warning_second),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        },
         text = {
-            Column {
-                Text(text = stringResource(R.string.held_text_friendly_line), textAlign = TextAlign.Start)
-                Text(text = reason, style = MaterialTheme.typography.bodySmall)
-                Text(text = body)
-                TextButton(onClick = onReport, modifier = Modifier.testTag("held_text_report")) { Text(stringResource(R.string.report_title)) }
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = androidx.compose.ui.Alignment.Start
+            ) {
+                // "From:" sender line
+                Text(
+                    text = stringResource(R.string.held_text_from_label) + " " + sender,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = androidx.compose.ui.text.style.FontWeight.Bold,
+                )
+                Text(
+                    text = body,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                // Small line: error name or "Android gave no reason"
+                Text(
+                    text = reason.takeIf { it.isNotEmpty() } ?: stringResource(R.string.held_text_android_no_reason),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.testTag("held_text_close")) { Text(stringResource(R.string.close)) }
+            TextButton(
+                onClick = onDiscard,
+                modifier = Modifier.testTag("held_text_discard"),
+            ) {
+                Text(stringResource(R.string.held_text_discard))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = { onReport() },
+                modifier = Modifier.testTag("held_text_report"),
+            ) {
+                Text(stringResource(R.string.held_text_report_problem))
+            }
+        },
+        secondaryButton = {
+            TextButton(
+                onClick = onCopyText,
+                modifier = Modifier.testTag("held_text_copy"),
+            ) {
+                Text(stringResource(R.string.held_text_copy_text))
+            }
         },
     )
 }

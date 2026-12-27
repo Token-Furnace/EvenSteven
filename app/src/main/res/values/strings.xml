@@ -410,7 +410,14 @@
     <string name="notif_carrier_not_sent">Not sent: %1$s</string>
     <string name="notif_sms_role_lost_title">EvenSteven is not your default texting app</string>
     <string name="notif_sms_role_lost">New SIM texts will not show here. To get them here again, make EvenSteven the default texting app.</string>
-    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
+    <string name="held_text_warning_top">This message is not saved</string>
+    <string name="held_text_warning_second">It will be gone when you discard it.</string>
+    <string name="held_text_from_label">From:</string>
+    <string name="held_text_android_no_reason">Android gave no reason</string>
+    <string name="held_text_discard">Discard</string>
+    <string name="held_text_copy_text">Copy text</string>
+    <string name="held_text_report_problem">Report a problem</string>
+    <string name="held_text_notif_title">This message is not saved</string>
     <string name="held_text_close">Close</string>
     <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
     <string name="notif_sms_not_saved">This text could not be saved. It is only in this notice. Free some storage. The text:</string>
