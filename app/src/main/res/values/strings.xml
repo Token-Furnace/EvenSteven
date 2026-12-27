@@ -1168,4 +1168,7 @@
     <string name="settings_manage_contacts">Manage contacts</string>
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
+    <!-- #1489: the far end chooses this name; it is never the saved contact. -->
+    <string name="peer_caller_id_name">Caller ID name: %1$s</string>
+    <string name="peer_sender_name">Sender name: %1$s</string>
 </resources>
