@@ -269,23 +269,30 @@ object SpamListParser {
      * Full international digits, or null when the country cannot be told.
      * Ten digits alone could be Colombian or American, so numbers without a
      * country code are read only when [countryCode] says where they belong.
+     *
+     * #1458: national forms are read country-aware through the ONE shared
+     * reader [CountryPhoneReader] (trunk prefixes, significant zeros); explicit
+     * international numbers keep their old gates byte-for-byte.
      */
     fun internationalDigits(number: String, countryCode: String?): String? {
         val trimmed = number.trim()
         val all = trimmed.filter { it in '0'..'9' }
         val explicit = trimmed.startsWith("+") || all.startsWith("00")
         val digits = if (trimmed.startsWith("+")) all else all.removePrefix("00")
-        return when {
-            explicit && digits.startsWith("1") -> digits.takeIf(::isPlusOneNumber)
-            explicit -> digits.takeIf { it.length in 8..15 && it[0] != '0' }
-            // A Chinese 139... number has the shape of a +1 number, so the home country decides.
-            (countryCode == null || countryCode == "1") && isPlusOneNumber(digits) -> digits
-            countryCode == "1" && isPlusOneNumber("1$digits") -> "1$digits"
-            digits.length in 11..15 && digits[0] !in "01" -> digits
-            countryCode != null && countryCode != "1" ->
-                (countryCode + digits.removePrefix("0")).takeIf { it.length in 10..15 }
-            else -> null
+        if (explicit) {
+            return when {
+                digits.startsWith("1") -> digits.takeIf(::isPlusOneNumber)
+                else -> digits.takeIf { it.length in 8..15 && it[0] != '0' }
+            }
         }
+        // A Chinese 139... number has the shape of a +1 number, so the home country decides.
+        if ((countryCode == null || countryCode == "1") && isPlusOneNumber(digits)) return digits
+        if (countryCode == "1" && isPlusOneNumber("1$digits")) return "1$digits"
+        val iso = CountryPhoneReader.isoOfCallingCode(countryCode)
+        val read = CountryPhoneReader.internationalDigits(number, iso)
+        if (read != null) return read
+        // Legacy fallbacks the reader deliberately refuses (ambiguous shapes) stay refused: null.
+        return null
     }
 
     private fun isPlusOneNumber(digits: String) =
