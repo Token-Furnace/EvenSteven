@@ -504,6 +504,41 @@
     </plurals>
     <string name="sip_log_toggle">Salvesta logid</string>
     <string name="sip_log_clear">Tühjenda</string>
+    <string name="quality_title">Kõne kvaliteet</string>
+    <string name="quality_you_hear">Sina kuuled</string>
+    <string name="quality_your_sound">Teie heli</string>
+    <string name="quality_you_see">Sina näed</string>
+    <string name="quality_your_picture">Teie pilt</string>
+    <string name="quality_good">Hea</string>
+    <string name="quality_fair">Rahuldav</string>
+    <string name="quality_poor">Halb</string>
+    <string name="quality_unknown">Pole teada</string>
+    <string name="quality_no_problems">Probleeme ei leitud.</string>
+    <string name="quality_no_sound">Teiselt poolelt ei tule heli.</string>
+    <string name="quality_mic_silent">Sinu mikrofon ei anna heli. Sind ei pruugita kuulda.</string>
+    <string name="quality_no_picture">Teise poole pilt ei jõudnud kohale.</string>
+    <string name="quality_frozen">Teise poole pilt hangus.</string>
+    <string name="quality_black">Teise poole pilt oli must või väga tume.</string>
+    <string name="quality_loss_in">Osa teise poole helist ei jõua sinuni.</string>
+    <string name="quality_loss_out">Osa sinu helist ei jõua teise pooleni.</string>
+    <string name="quality_delay">Teie vahel on pikk viivitus.</string>
+    <string name="quality_try_again">Lõpeta kõne ja helista uuesti. Kui see kordub, vaheta Wi-Fi ja mobiilse andmeside vahel.</string>
+    <string name="quality_try_mic">Vaata, et mikrofoni kasutamine oleks lubatud ja ükski teine rakendus seda ei kasutaks.</string>
+    <string name="quality_try_video">Lülita video välja ja uuesti sisse. Heli saab ilma videota jätkuda.</string>
+    <string name="quality_try_camera">Palu teisel poolel kaamera vabastada või tuli põlema panna.</string>
+    <string name="quality_try_network">Liigu Wi-Fi-le lähemale või kasuta teist võrku. Aitab ka video väljalülitamine.</string>
+    <string name="quality_details">Üksikasjad</string>
+    <string name="quality_share">Jaga aruannet</string>
+    <string name="quality_lost_in">Sinuni jõudmata heli</string>
+    <string name="quality_lost_out">Teise pooleni jõudmata heli</string>
+    <string name="quality_round_trip">Viivitus edasi-tagasi</string>
+    <string name="quality_silent_time">Heli ei saabunud</string>
+    <string name="quality_frozen_time">Pilt hangunud</string>
+    <string name="quality_black_time">Pilt must</string>
+    <string name="quality_seconds">%1$s s</string>
+    <string name="quality_score">Hinnanguline helihinne</string>
+    <string name="quality_score_value">%1$s / 4.5</string>
+    <string name="quality_score_note">Arvutatud koodeki, kao ja viivituse põhjal. Tavaline telefoniliin saab umbes 3,3.</string>
     <string name="call_stats_title">Kõne statistika</string>
     <string name="call_stats_unavailable">RTP meediavoo ootamine&#8230;</string>
     <string name="call_stats_peer">Vestluspartner</string>
@@ -527,6 +562,7 @@
     <string name="messages_delete_failed">Kõike ei õnnestunud kustutada. Mõned sõnumid võivad veel selles telefonis olla.</string>
     <string name="history_elsewhere">Vastatud mujal</string>
     <string name="history_voicemail">Kõnepost</string>
+    <string name="history_emergency">Hädaabikõne</string>
     <string name="history_unknown">Teadmata</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
@@ -684,7 +720,7 @@
     <string name="spam_list_error_unreadable">Allalaaditu ei olnud loetav numbriloend. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
     <string name="spam_list_error_shrank">Uus loend on vähem kui poole väiksema mahuga, seega kasutatakse edasi varasemat koopiat. Selle vastuvõtmiseks puuduta „Uuenda kohe“.</string>
     <string name="spam_list_error_grew">Uus loend on palju suurem kui varasem, seega kasutatakse edasi varasemat koopiat. Selle vastuvõtmiseks puuduta „Uuenda kohe“.</string>
-    <string name="spam_list_error_unsupported">Uues loendis pole toetatud riigi (US, CA, CL, CO, PY) numbreid. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
+    <string name="spam_list_error_unsupported">Uues loendis pole toetatud riigi (%1$s) numbreid. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
     <string name="spam_list_error_save">Loendit ei õnnestunud sellesse telefoni salvestada. Kontrolli vaba salvestusruumi ja proovi uuesti.</string>
     <string name="screening_reason_spam_list">rämpskõnede loendis</string>
     <string name="spam_warning">Võimalik rämpskõne: loendis %1$s</string>
@@ -703,6 +739,17 @@
         <item quantity="one">Vahele jäetud loetamatuid ridu: %1$d</item>
         <item quantity="other">Vahele jäetud loetamatuid ridu: %1$d</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock on valikuline kogukondlik rämpskõnede numbrite kataloog. Loo tasuta PhoneBlocki konto, seejärel kopeeri oma isiklik API-võti konto seadetest.</string>
+    <string name="phoneblock_attribution">Kasutab PhoneBlocki teenust, mida pakub phoneblock.net. EvenSteven ei ole PhoneBlockiga seotud.</string>
+    <string name="phoneblock_token_label">PhoneBlocki API-võti</string>
+    <string name="phoneblock_paste">Kleebi võti</string>
+    <string name="phoneblock_open_settings">Ava PhoneBlocki seaded</string>
+    <string name="phoneblock_check">Kontrolli võtit</string>
+    <string name="phoneblock_clear">Tühjenda võti</string>
+    <string name="phoneblock_check_ok">PhoneBlocki võti võeti vastu.</string>
+    <string name="phoneblock_check_invalid">PhoneBlocki võtit ei võetud vastu. Kontrolli võtit ja proovi uuesti.</string>
+    <string name="phoneblock_check_cleared">PhoneBlocki võti tühjendati.</string>
 
     <string name="sms_screening_section_title">SMS-sõelumine</string>
     <string name="sms_screening_enable_title">Sõelu sissetulevaid sõnumeid</string>
@@ -982,7 +1029,7 @@
     <string name="spam_list_install_valid">Paigalda ainult kehtivad numbrid</string>
     <string name="spam_list_dont_install">Ära paigalda</string>
     <string name="spam_list_zero_valid">Sellest loendist ei leitud ühtegi kehtivat numbrit, seega ei paigaldatud midagi.</string>
-    <string name="spam_list_unsupported_countries">Sellest loendist ei leitud toetatud riigi numbreid, seega ei paigaldatud midagi. Toetatud on ainult US, CA, CL, CO, PY numbrid.</string>
+    <string name="spam_list_unsupported_countries">Sellest loendist ei leitud toetatud riigi numbreid, seega ei paigaldatud midagi. Toetatud on ainult %1$s numbrid.</string>
     <string name="spam_list_add_failed">Loendit ei saanud alla laadida, seega ei paigaldatud midagi.</string>
     <string name="spam_list_add_too_large">Loend on liiga suur, seega ei paigaldatud midagi.</string>
     <string name="spam_list_back">Tagasi</string>

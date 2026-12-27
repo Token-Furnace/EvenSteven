@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -400,6 +401,21 @@ class LinphoneEngine(
     // terminateAllCalls during shutdown must not start a second sequence.
     private var shutdownInProgress = false
 
+    // #1371: SIP Call-IDs of incoming INVITEs the stack refused before the
+    // app saw them as a live call (EarlyAborted/busy), already reported to the
+    // coordinator. Dedupe per engine instance; retransmissions share Call-ID.
+    // Bounded FIFO to avoid unbounded growth over long-lived engine sessions.
+    private val reportedEarlyRefusedCallIds = object : LinkedHashSet<String>() {
+        override fun add(element: String): Boolean {
+            val added = super.add(element)
+            while (size > EARLY_REFUSED_CALL_ID_CAP) {
+                val eldest = iterator().next()
+                remove(eldest)
+            }
+            return added
+        }
+    }
+
     private val coreListener = object : CoreListenerStub() {
         override fun onAccountRegistrationStateChanged(
             core: Core,
@@ -409,6 +425,11 @@ class LinphoneEngine(
         ) {
             if (closedFlag) return
             handleRegistration(account, state, message)
+        }
+
+        override fun onCallLogUpdated(core: Core, callLog: org.linphone.core.CallLog) {
+            if (closedFlag) return
+            handleCallLogUpdated(callLog)
         }
 
         override fun onCallStateChanged(
@@ -638,6 +659,10 @@ class LinphoneEngine(
      * Utility payloads (telephone-event / CN) remain untouched so DTMF always works.
      */
     override fun applyAudioCodecPreferences(preferences: List<AudioCodecPreference>) {
+        if (closedFlag) {
+            listener.onSipLog("evensteven: applyAudioCodecPreferences refused: engine closed")
+            return
+        }
         if (preferences.isEmpty()) return
         val allTypes = core.audioPayloadTypes
         if (allTypes.isEmpty()) return
@@ -1601,6 +1626,30 @@ class LinphoneEngine(
         return size ?: videoReceivedSizes[key]
     }
 
+    /**
+     * Not `Call.getRecordVolume()`: it stayed at -120 dB on the called side of a
+     * call whose other end clearly heard the microphone (24 December 2026).
+     */
+    private fun micSilencedByAndroid(): Boolean? {
+        // isClientSilenced needs API 29 (CaptureEnergyProbe.kt); below it the
+        // platform has no client-silenced concept, so stay honestly null.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return runCatching {
+            // any, not all: activeRecordingConfigurations spans every app
+            // (no public per-client uid to isolate ours with), and in the
+            // documented case — another app holds the microphone so ours is
+            // silenced while theirs is not — `all` would read false forever
+            // and MICROPHONE_SILENT would never fire. With `any`, a foreign
+            // silenced recording during our call could false-positive; that
+            // needs a second VOICE_COMMUNICATION client silenced while ours
+            // is not, which the platform arbitration makes rare.
+            appContext.getSystemService(AudioManager::class.java).activeRecordingConfigurations
+                .filter { it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION }
+                .takeIf { it.isNotEmpty() }
+                ?.any { it.isClientSilenced }
+        }.getOrNull()
+    }
+
     private fun videoStreamStats(key: String, call: Call, stats: CallStats): VideoStreamStats {
         val params = call.currentParams
         val sent = params?.sentVideoDefinition
@@ -1698,6 +1747,89 @@ class LinphoneEngine(
                 if (!sent) keepaliveProbeUptimeMs.remove(id)
             }
         }
+    }
+
+    /**
+     * #1371: liblinphone refused an incoming INVITE before creating a Call
+     * object (e.g. second call while busy / duplicated caller / too many
+     * calls). It reports this as a CallLog with status EarlyAborted, dir
+     * Incoming and a Busy/486 error. No IncomingReceived reaches
+     * onCallStateChanged, so the coordinator's normal busy-decline path
+     * would never record it. Report it so the coordinator can keep a missed
+     * trace + notification. Dedupe by SIP Call-ID (retransmissions share it).
+     */
+    private fun handleCallLogUpdated(callLog: org.linphone.core.CallLog) {
+        val dir = runCatching { callLog.dir }.getOrNull() ?: return
+        if (dir != Call.Dir.Incoming) return
+        val status = runCatching { callLog.status }.getOrNull() ?: return
+        if (status != Call.Status.EarlyAborted) return
+        val error = runCatching { callLog.errorInfo }.getOrNull()
+        val reason = runCatching { error?.reason }.getOrNull()
+        val protocolCode = runCatching { error?.protocolCode }.getOrNull() ?: 0
+        // Refusal class filter. Busy class (486 Busy: duplicated caller, too
+        // many calls) is always a before-notify refusal while a call is live;
+        // liblinphone requires it, so report unconditionally. Widened class:
+        // NotAcceptable 488 (empty negotiated SDP / mandatory-encryption
+        // incompatible offer refused before notify dispatch) and NotAcceptable
+        // code 0 (malformed/zero-stream SDP before call_received) are also
+        // before-notify refusals, but they can hit an idle first call too, so
+        // report them only while the engine actually holds another live call.
+        // App-declined declines (post-IncomingReceived decline busy/488/603)
+        // log status Aborted/Declined, never EarlyAborted, so the status gate
+        // above already excludes them; no double report of the control path.
+        val busyClass = reason == Reason.Busy || protocolCode == 486
+        val widenedClass = !busyClass &&
+            ((reason == Reason.NotAcceptable) || protocolCode == 488 || protocolCode == 0)
+        val anotherCallLive = runCatching { core.calls.isNotEmpty() }.getOrDefault(false)
+        if (!busyClass && !(widenedClass && anotherCallLive)) return
+        val callId = runCatching { callLog.callId }.getOrNull().orEmpty()
+        if (callId.isBlank()) return
+        if (!reportedEarlyRefusedCallIds.add(callId)) return
+        val remote = runCatching { callLog.remoteAddress }.getOrNull()
+            ?: runCatching { callLog.fromAddress }.getOrNull()
+        val number = runCatching { remote?.username }.getOrNull().orEmpty()
+        val displayName = runCatching { remote?.displayName }.getOrNull().orEmpty()
+        val name = displayName.ifBlank { number }
+        val hasDisplayName = displayName.isNotBlank()
+        // Resolve local account like the IncomingReceived path: prefer the To
+        // address bound to a known account; never guess.
+        val to = runCatching { callLog.toAddress }.getOrNull()
+        val entries = accountMeta.entries.map { (id, meta) ->
+            IncomingAccountBinder.Entry(
+                accountId = id,
+                username = meta.cleanUser,
+                domain = meta.domain.trim()
+            )
+        }
+        val resolved = IncomingAccountBinder.resolve(
+            exactId = null,
+            toUser = runCatching { to?.username }.getOrNull(),
+            toDomain = runCatching { to?.domain }.getOrNull(),
+            accounts = entries
+        )
+        val accountId = (resolved as? IncomingAccountBinder.Result.Exact)?.accountId.orEmpty()
+        val pinnedMeta = accountId.takeIf { it.isNotBlank() }?.let { accountMeta[it] }
+        val snapshot = pinnedMeta?.let { meta ->
+            incomingAccountSnapshot(meta, meta.mediaEncryption)
+        }
+        val causeText = reason?.name.orEmpty()
+        // No raw call identifier / remote phrase in logs (private diagnostics guard).
+        log(
+            "SIP early-refused incoming (no IncomingReceived): " +
+                "cause=$causeText code=$protocolCode"
+        )
+        val report = Runnable {
+            if (closedFlag) return@Runnable
+            listener.onIncomingCallRefusedBeforeNotify(
+                callId = callId,
+                accountId = accountId,
+                number = number,
+                name = name,
+                hasDisplayName = hasDisplayName,
+                accountSnapshot = snapshot
+            )
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) report.run() else mainHandler.post(report)
     }
 
     private fun handleRegistration(account: Account, state: LinRegState, message: String) {
@@ -2812,6 +2944,8 @@ class LinphoneEngine(
                 micEnabled = micEnabled,
                 microphoneMuted = microphoneMuted,
                 engineRating = LinphoneStatsMapping.rating(runCatching { call.currentQuality }.getOrNull()),
+                lateRatePercent = audio?.localLateRate?.coerceAtLeast(0f),
+                micSilenced = micSilencedByAndroid(),
                 videoStream = video?.let { runCatching { videoStreamStats(key, call, it) }.getOrNull() },
                 farReportAgeMs = farAudioAgeMs,
             )
@@ -3214,6 +3348,13 @@ class LinphoneEngine(
     }
 
     override fun sendDtmf(key: String, digit: Char): Boolean {
+        if (closedFlag) {
+            listener.onSipLog("evensteven: sendDtmf refused: engine closed")
+            return false
+        }
+        if (key in endedKeys) {
+            return listener.sendDtmfOnce(digit, ended = true) { false }
+        }
         val call = calls[key] ?: run {
             listener.onSipLog("DTMF refused: unknown call")
             return false
@@ -3223,11 +3364,13 @@ class LinphoneEngine(
         // Issue #58 step 3: while Paused, the SDK returns 0 yet transmits
         // nothing, so a locally held call is refused (one digit-free log
         // line, not sent) before the SDK call via sendDtmfOnce's guard.
+        // Issue #58 step 4: also respect ended-call refusal via the same path.
         // Remote hold is refused too (#58 residual, parity with Baresip
         // which conflates remote hold into its held flag).
         return listener.sendDtmfOnce(
             digit,
-            held = localPauseMarker.isLocallyPaused(key) || key in remoteHeldKeys
+            held = localPauseMarker.isLocallyPaused(key) || key in remoteHeldKeys,
+            ended = key in endedKeys
         ) { call.sendDtmf(it) == 0 }
     }
 
@@ -4387,11 +4530,54 @@ class LinphoneEngine(
             Call.State.IncomingReceived, Call.State.IncomingEarlyMedia -> {
                 val existing = storedKeyOf(call)
                 if (existing != null) {
-                    // #50 early media: the ringing incoming call already has
-                    // far-end media before the answer.
-                    if (state == Call.State.IncomingEarlyMedia) {
-                        reportEarlyMediaEncryption(existing, call)
+                    val ownership = calls.incomingCallOwnership(
+                        event = call,
+                        key = existing,
+                        pointer = { it.nativePointer },
+                        dialog = { it.callLog?.callId },
+                        sameEndpoint = ::sameEndpointMatch
+                    )
+                    if (ownership == IncomingCallOwnership.SAME_CALL) {
+                        // #50 early media: the ringing incoming call already has
+                        // far-end media before the answer.
+                        if (state == Call.State.IncomingEarlyMedia) {
+                            reportEarlyMediaEncryption(existing, call)
+                        }
+                        return
                     }
+                    // #1371: a second incoming INVITE from the same endpoint (or
+                    // an SDK wrapper with a blank Call-ID and a reused native
+                    // pointer) was folded into the live call. Do not drop it:
+                    // report the refusal so the coordinator leaves a missed row
+                    // + notice, then decline the INVITE.
+                    val remote = call.remoteAddress
+                    val number = remote?.username.orEmpty()
+                    val displayName = remote?.displayName.orEmpty()
+                    val name = displayName.ifBlank { number }
+                    val accountId = resolveIncomingAccountId(call)
+                    if (accountId.isNullOrBlank()) {
+                        // Cannot attribute the line; keep the refusal visible as a
+                        // rejected incoming call (row only, no line-specific notice)
+                        // instead of dropping it.
+                        log("SIP incoming suppressed: unresolved account line")
+                        listener.onIncomingRejected(
+                            UUID.randomUUID().toString(), number, name, "ambiguous", 0
+                        )
+                        runCatching { call.decline(Reason.Busy) }
+                        return
+                    }
+                    log("SIP incoming suppressed: second call same endpoint refused busy")
+                    listener.onIncomingCallSuppressed(
+                        UUID.randomUUID().toString(),
+                        accountId.orEmpty(),
+                        number,
+                        name,
+                        hasVideoOffer = runCatching { call.remoteParams?.isVideoEnabled == true }.getOrDefault(false),
+                        hasDisplayName = displayName.isNotBlank(),
+                        accountSnapshot = null,
+                        reason = "same_endpoint_different_or_ambiguous_call"
+                    )
+                    runCatching { call.decline(Reason.Busy) }
                     return
                 }
                 tapBridge?.forceSoftwareEc(call.nativePointer)
@@ -4818,17 +5004,43 @@ class LinphoneEngine(
 
     private fun keyOf(call: Call): String? = storedKeyOf(call)?.takeUnless { it in endedKeys }
 
+    private fun sameEndpointMatch(stored: Call, event: Call): Boolean {
+        val remote = event.remoteAddressAsString
+        return !remote.isNullOrBlank() && stored.dir == event.dir &&
+            stored.remoteAddressAsString == remote
+    }
+
     private fun storedKeyOf(call: Call): String? = runCatching {
         calls.resolveCall(
             event = call,
             pointer = { it.nativePointer },
             dialog = { it.callLog?.callId },
-            sameEndpoint = { stored, event ->
-                val remote = event.remoteAddressAsString
-                !remote.isNullOrBlank() && stored.dir == event.dir && stored.remoteAddressAsString == remote
-            }
+            sameEndpoint = ::sameEndpointMatch
         )
     }.getOrNull()
+
+    /** #1371: account a suppressed incoming INVITE belongs to, or null. */
+    private fun resolveIncomingAccountId(call: Call): String? {
+        val exactAccount = runCatching { call.params?.account }.getOrNull()
+        val exactId = exactAccount?.let { accountIdOf(it) }
+        val to = call.toAddress
+        val entries = accountMeta.entries.map { (id, meta) ->
+            IncomingAccountBinder.Entry(
+                accountId = id,
+                username = meta.cleanUser,
+                domain = meta.domain.trim()
+            )
+        }
+        return when (val resolved = IncomingAccountBinder.resolve(
+            exactId = exactId,
+            toUser = to?.username,
+            toDomain = to?.domain,
+            accounts = entries
+        )) {
+            is IncomingAccountBinder.Result.Exact -> resolved.accountId
+            else -> null
+        }
+    }
 
     private fun accountIdOf(account: Account): String? {
         // Strict reference equality so removed/stale Account objects finishing unregister
@@ -5006,6 +5218,8 @@ class LinphoneEngine(
     companion object {
         private const val TAG = "EvenStevenSip"
         private const val ENCRYPTION_SETTLE_GRACE_MS = 3_000L
+        // #1371: bounded dedupe for pre-notify refused Call-IDs.
+        private const val EARLY_REFUSED_CALL_ID_CAP = 64
         /** A week: the SDK has no documented "off" value for its no-RTP limits. */
         private const val NO_SILENCE_HANGUP_SEC = 604_800
         // #831 D5: settle time before the debug capture probe reads the mic, so

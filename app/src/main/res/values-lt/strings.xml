@@ -522,6 +522,41 @@
     </plurals>
     <string name="sip_log_toggle">Įrašyti žurnalą</string>
     <string name="sip_log_clear">Išvalyti</string>
+    <string name="quality_title">Skambučio kokybė</string>
+    <string name="quality_you_hear">Jūs girdite</string>
+    <string name="quality_your_sound">Jūsų garsas</string>
+    <string name="quality_you_see">Jūs matote</string>
+    <string name="quality_your_picture">Jūsų vaizdas</string>
+    <string name="quality_good">Gera</string>
+    <string name="quality_fair">Vidutinė</string>
+    <string name="quality_poor">Prasta</string>
+    <string name="quality_unknown">Nežinoma</string>
+    <string name="quality_no_problems">Problemų nerasta.</string>
+    <string name="quality_no_sound">Iš kitos pusės negaunama garso.</string>
+    <string name="quality_mic_silent">Jūsų mikrofonas neperduoda garso. Jūsų gali negirdėti.</string>
+    <string name="quality_no_picture">Kitos pusės vaizdas nebuvo gautas.</string>
+    <string name="quality_frozen">Kitos pusės vaizdas sustingo.</string>
+    <string name="quality_black">Kitos pusės vaizdas buvo juodas arba labai tamsus.</string>
+    <string name="quality_loss_in">Dalis kitos pusės garso jūsų nepasiekia.</string>
+    <string name="quality_loss_out">Dalis jūsų garso nepasiekia kitos pusės.</string>
+    <string name="quality_delay">Tarp jūsų yra didelė delsa.</string>
+    <string name="quality_try_again">Baikite pokalbį ir skambinkite dar kartą. Jei tai kartojasi, perjunkite „Wi-Fi“ ir mobiliuosius duomenis.</string>
+    <string name="quality_try_mic">Patikrinkite, ar įjungta prieiga prie mikrofono ir ar jo nenaudoja kita programa.</string>
+    <string name="quality_try_video">Išjunkite ir vėl įjunkite vaizdą. Garsas gali tęstis ir be jo.</string>
+    <string name="quality_try_camera">Paprašykite kitos pusės atidengti kamerą arba įjungti šviesą.</string>
+    <string name="quality_try_network">Prieikite arčiau „Wi-Fi“ arba naudokite kitą tinklą. Padeda ir vaizdo išjungimas.</string>
+    <string name="quality_details">Išsami informacija</string>
+    <string name="quality_share">Bendrinti ataskaitą</string>
+    <string name="quality_lost_in">Garsas, prarastas pakeliui pas jus</string>
+    <string name="quality_lost_out">Garsas, prarastas pakeliui kitai pusei</string>
+    <string name="quality_round_trip">Delsa pirmyn ir atgal</string>
+    <string name="quality_silent_time">Garsas negautas</string>
+    <string name="quality_frozen_time">Vaizdas sustingęs</string>
+    <string name="quality_black_time">Vaizdas juodas</string>
+    <string name="quality_seconds">%1$s s</string>
+    <string name="quality_score">Įvertintas garso balas</string>
+    <string name="quality_score_value">%1$s iš 4.5</string>
+    <string name="quality_score_note">Apskaičiuota pagal kodeką, praradimus ir delsą. Įprasta telefono linija pasiekia apie 3,3.</string>
     <string name="call_stats_title">Skambučio statistika</string>
     <string name="call_stats_unavailable">Laukiama RTP medijos srauto&#8230;</string>
     <string name="call_stats_peer">Pašnekovas</string>
@@ -545,6 +580,7 @@
     <string name="messages_delete_failed">Nepavyko ištrinti visko. Kai kurie pranešimai gali būti likę šiame telefone.</string>
     <string name="history_elsewhere">Atsiliepta kitur</string>
     <string name="history_voicemail">Balso paštas</string>
+    <string name="history_emergency">Skubios pagalbos skambutis</string>
     <string name="history_unknown">Nežinoma</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
@@ -702,7 +738,7 @@
     <string name="spam_list_error_unreadable">Atsisiųstas failas nebuvo nuskaitomas numerių sąrašas. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
     <string name="spam_list_error_shrank">Naujas sąrašas yra mažesnis nei pusė ankstesnio dydžio, todėl vis dar naudojama ankstesnė kopija. Palieskite „Atnaujinti dabar“, kad jį priimtumėte.</string>
     <string name="spam_list_error_grew">Naujas sąrašas yra daug didesnis nei ankstesnis, todėl vis dar naudojama ankstesnė kopija. Palieskite „Atnaujinti dabar“, kad jį priimtumėte.</string>
-    <string name="spam_list_error_unsupported">Naujame sąraše nėra palaikomos šalies (US, CA, CL, CO, PY) numerių. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
+    <string name="spam_list_error_unsupported">Naujame sąraše nėra palaikomos šalies (%1$s) numerių. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
     <string name="spam_list_error_save">Šiame telefone nepavyko išsaugoti sąrašo. Patikrinkite laisvą vietą ir bandykite dar kartą.</string>
     <string name="screening_reason_spam_list">brukalų sąraše</string>
     <string name="spam_warning">Galimas brukalas: sąraše %1$s</string>
@@ -727,6 +763,17 @@
         <item quantity="many">Praleista neįskaitomų eilučių: %1$d</item>
         <item quantity="other">Praleista neįskaitomų eilučių: %1$d</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock yra pasirenkamas bendruomenės brukalų numerių katalogas. Susikurkite nemokamą PhoneBlock paskyrą, tada nukopijuokite savo asmeninį API raktą iš paskyros nustatymų.</string>
+    <string name="phoneblock_attribution">Naudoja PhoneBlock paslaugą iš phoneblock.net. EvenSteven nėra susijęs su PhoneBlock.</string>
+    <string name="phoneblock_token_label">PhoneBlock API raktas</string>
+    <string name="phoneblock_paste">Įklijuoti raktą</string>
+    <string name="phoneblock_open_settings">Atidaryti PhoneBlock nustatymus</string>
+    <string name="phoneblock_check">Patikrinti raktą</string>
+    <string name="phoneblock_clear">Išvalyti raktą</string>
+    <string name="phoneblock_check_ok">PhoneBlock raktas priimtas.</string>
+    <string name="phoneblock_check_invalid">PhoneBlock raktas nebuvo priimtas. Patikrinkite raktą ir bandykite dar kartą.</string>
+    <string name="phoneblock_check_cleared">PhoneBlock raktas išvalytas.</string>
 
     <string name="sms_screening_section_title">SMS filtravimas</string>
     <string name="sms_screening_enable_title">Filtruoti gaunamus tekstus</string>
@@ -998,7 +1045,7 @@
     <string name="spam_list_install_valid">Įdiegti tik galiojančius numerius</string>
     <string name="spam_list_dont_install">Neįdiegti</string>
     <string name="spam_list_zero_valid">Šiame sąraše nerasta galiojančių numerių, todėl nieko neįdiegta.</string>
-    <string name="spam_list_unsupported_countries">Šiame sąraše nerasta palaikomos šalies numerių, todėl nieko neįdiegta. Palaikomi tik US, CA, CL, CO, PY numeriai.</string>
+    <string name="spam_list_unsupported_countries">Šiame sąraše nerasta palaikomos šalies numerių, todėl nieko neįdiegta. Palaikomi tik %1$s numeriai.</string>
     <string name="spam_list_add_failed">Sąrašo atsisiųsti nepavyko, todėl nieko neįdiegta.</string>
     <string name="spam_list_add_too_large">Sąrašas per didelis, todėl nieko neįdiegta.</string>
     <string name="spam_list_back">Atgal</string>

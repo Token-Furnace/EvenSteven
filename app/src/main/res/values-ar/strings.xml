@@ -540,6 +540,38 @@
     </plurals>
     <string name="sip_log_toggle">تسجيل السجل</string>
     <string name="sip_log_clear">مسح</string>
+    <string name="quality_title">جودة المكالمة</string>
+    <string name="quality_you_hear">ما تسمعه</string>
+    <string name="quality_your_sound">صوتك</string>
+    <string name="quality_you_see">ما تراه</string>
+    <string name="quality_your_picture">صورتك</string>
+    <string name="quality_good">جيدة</string>
+    <string name="quality_fair">متوسطة</string>
+    <string name="quality_poor">ضعيفة</string>
+    <string name="quality_unknown">غير معروف</string>
+    <string name="quality_no_problems">لم يتم العثور على مشكلات.</string>
+    <string name="quality_no_sound">لا يصل أي صوت من الطرف الآخر.</string>
+    <string name="quality_mic_silent">الميكروفون لديك لا يعطي أي صوت. قد لا يسمعك الطرف الآخر.</string>
+    <string name="quality_no_picture">لم تصل صورة الطرف الآخر.</string>
+    <string name="quality_frozen">تجمدت صورة الطرف الآخر.</string>
+    <string name="quality_black">كانت صورة الطرف الآخر سوداء أو مظلمة جدًا.</string>
+    <string name="quality_loss_in">جزء من صوت الطرف الآخر لا يصل إليك.</string>
+    <string name="quality_loss_out">جزء من صوتك لا يصل إلى الطرف الآخر.</string>
+    <string name="quality_delay">هناك تأخير طويل بينكما.</string>
+    <string name="quality_try_again">أنهِ المكالمة واتصل مرة أخرى. إذا تكرر ذلك، فبدّل بين Wi-Fi وبيانات الجوال.</string>
+    <string name="quality_try_mic">تأكد من تفعيل الوصول إلى الميكروفون ومن عدم استخدام تطبيق آخر له.</string>
+    <string name="quality_try_video">أوقف الفيديو ثم شغّله مرة أخرى. يمكن أن يستمر الصوت بدونه.</string>
+    <string name="quality_try_camera">اطلب من الطرف الآخر كشف الكاميرا أو تشغيل ضوء.</string>
+    <string name="quality_try_network">اقترب من شبكة Wi-Fi أو استخدم شبكة أخرى. إيقاف الفيديو يساعد أيضًا.</string>
+    <string name="quality_details">التفاصيل</string>
+    <string name="quality_share">مشاركة التقرير</string>
+    <string name="quality_lost_in">الصوت المفقود في الطريق إليك</string>
+    <string name="quality_lost_out">الصوت المفقود في الطريق إلى الطرف الآخر</string>
+    <string name="quality_round_trip">التأخير ذهابًا وإيابًا</string>
+    <string name="quality_silent_time">مدة عدم وصول الصوت</string>
+    <string name="quality_frozen_time">مدة تجمد الصورة</string>
+    <string name="quality_black_time">مدة الصورة السوداء</string>
+    <string name="quality_seconds">%1$s ث</string>
     <string name="call_stats_title">إحصائيات المكالمة</string>
     <string name="call_stats_unavailable">في انتظار تدفق وسائط RTP&#8230;</string>
     <string name="call_stats_peer">الطرف الآخر</string>
@@ -563,6 +595,7 @@
     <string name="messages_delete_failed">تعذر حذف كل شيء. ربما ما زالت بعض الرسائل على هذا الهاتف.</string>
     <string name="history_elsewhere">تم الرد على جهاز آخر</string>
     <string name="history_voicemail">البريد الصوتي</string>
+    <string name="history_emergency">طوارئ</string>
     <string name="history_unknown">غير معروفة</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
@@ -720,7 +753,7 @@
     <string name="spam_list_error_unreadable">الملف الذي تم تنزيله ليس قائمة أرقام قابلة للقراءة. لا تزال أي نسخة سابقة مستخدمة.</string>
     <string name="spam_list_error_shrank">القائمة الجديدة أقل من نصف الحجم، لذا لا تزال النسخة السابقة مستخدمة. اضغط «التحديث الآن» لقبولها.</string>
     <string name="spam_list_error_grew">القائمة الجديدة أكبر بكثير من القديمة، لذا لا تزال النسخة السابقة مستخدمة. اضغط «التحديث الآن» لقبولها.</string>
-    <string name="spam_list_error_unsupported">لا تحتوي القائمة الجديدة على أرقام من بلد مدعوم (US, CA, CL, CO, PY). لا تزال أي نسخة سابقة مستخدمة.</string>
+    <string name="spam_list_error_unsupported">لا تحتوي القائمة الجديدة على أرقام من بلد مدعوم (%1$s). لا تزال أي نسخة سابقة مستخدمة.</string>
     <string name="spam_list_error_save">تعذّر على هذا الهاتف حفظ القائمة. تحقق من مساحة التخزين المتاحة وحاول مرة أخرى.</string>
     <string name="screening_reason_spam_list">في قائمة أرقام مزعجة</string>
     <string name="spam_warning">مكالمة مزعجة محتملة: في القائمة %1$s</string>
@@ -751,6 +784,17 @@
         <item quantity="many">الصفوف غير المقروءة التي تم تخطيها: %1$d</item>
         <item quantity="other">الصفوف غير المقروءة التي تم تخطيها: %1$d</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock هو دليل مجتمعي اختياري لأرقام المكالمات المزعجة. أنشئ حساب PhoneBlock مجانيًا، ثم انسخ مفتاح API الشخصي الخاص بك من إعدادات الحساب.</string>
+    <string name="phoneblock_attribution">يستخدم خدمة PhoneBlock من phoneblock.net. EvenSteven ليس تابعًا لـ PhoneBlock.</string>
+    <string name="phoneblock_token_label">مفتاح PhoneBlock API</string>
+    <string name="phoneblock_paste">لصق المفتاح</string>
+    <string name="phoneblock_open_settings">فتح إعدادات PhoneBlock</string>
+    <string name="phoneblock_check">التحقق من المفتاح</string>
+    <string name="phoneblock_clear">مسح المفتاح</string>
+    <string name="phoneblock_check_ok">تم قبول مفتاح PhoneBlock.</string>
+    <string name="phoneblock_check_invalid">لم يُقبل مفتاح PhoneBlock. تحقق من المفتاح وحاول مرة أخرى.</string>
+    <string name="phoneblock_check_cleared">تم مسح مفتاح PhoneBlock.</string>
 
     <string name="sms_screening_section_title">فحص الرسائل النصية</string>
     <string name="sms_screening_enable_title">فحص الرسائل النصية الواردة</string>
@@ -1030,7 +1074,7 @@
     <string name="spam_list_install_valid">تثبيت الأرقام الصالحة فقط</string>
     <string name="spam_list_dont_install">عدم التثبيت</string>
     <string name="spam_list_zero_valid">لم يتم العثور على أرقام صالحة في هذه القائمة، لذلك لم يتم تثبيت أي شيء.</string>
-    <string name="spam_list_unsupported_countries">لم يتم العثور في هذه القائمة على أرقام من بلد مدعوم، لذلك لم يتم تثبيت أي شيء. الأرقام المدعومة هي أرقام US, CA, CL, CO, PY فقط.</string>
+    <string name="spam_list_unsupported_countries">لم يتم العثور في هذه القائمة على أرقام من بلد مدعوم، لذلك لم يتم تثبيت أي شيء. الأرقام المدعومة هي أرقام %1$s فقط.</string>
     <string name="spam_list_add_failed">تعذّر تنزيل القائمة، لذلك لم يتم تثبيت أي شيء.</string>
     <string name="spam_list_add_too_large">القائمة كبيرة جدًا، لذلك لم يتم تثبيت أي شيء.</string>
     <string name="spam_list_back">رجوع</string>
@@ -1110,6 +1154,9 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">متقدم</string>
     <string name="emergency_advanced_removed_line">السطر المختار سابقًا — لم يعد متاحًا</string>
+    <string name="quality_score">درجة الصوت المقدّرة</string>
+    <string name="quality_score_value">%1$s من 4.5</string>
+    <string name="quality_score_note">محسوبة من برنامج الترميز والفقدان والتأخير. يصل خط الهاتف العادي إلى نحو 3.3.</string>
     <!-- Issue #987: texts and pictures in the backup -->
     <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
     <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>

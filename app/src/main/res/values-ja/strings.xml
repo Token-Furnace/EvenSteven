@@ -495,6 +495,38 @@
     </plurals>
     <string name="sip_log_toggle">ログを記録</string>
     <string name="sip_log_clear">クリア</string>
+    <string name="quality_title">通話品質</string>
+    <string name="quality_you_hear">自分に聞こえる音</string>
+    <string name="quality_your_sound">自分の音声</string>
+    <string name="quality_you_see">自分に見える映像</string>
+    <string name="quality_your_picture">自分の映像</string>
+    <string name="quality_good">良好</string>
+    <string name="quality_fair">普通</string>
+    <string name="quality_poor">不良</string>
+    <string name="quality_unknown">不明</string>
+    <string name="quality_no_problems">問題は見つかりませんでした。</string>
+    <string name="quality_no_sound">相手の音声が届いていません。</string>
+    <string name="quality_mic_silent">マイクから音が入っていません。相手に聞こえていない可能性があります。</string>
+    <string name="quality_no_picture">相手の映像が届きませんでした。</string>
+    <string name="quality_frozen">相手の映像が止まりました。</string>
+    <string name="quality_black">相手の映像が真っ黒か、とても暗い状態でした。</string>
+    <string name="quality_loss_in">相手の音声の一部が届いていません。</string>
+    <string name="quality_loss_out">自分の音声の一部が相手に届いていません。</string>
+    <string name="quality_delay">音声の遅れが大きくなっています。</string>
+    <string name="quality_try_again">いったん切って、もう一度かけてください。続く場合は、Wi-Fi とモバイルデータを切り替えてください。</string>
+    <string name="quality_try_mic">マイクへのアクセスがオンになっていて、ほかのアプリがマイクを使っていないか確認してください。</string>
+    <string name="quality_try_video">ビデオをオフにしてから、もう一度オンにしてください。ビデオがなくても音声は続けられます。</string>
+    <string name="quality_try_camera">カメラをふさいでいないか確認するか、明かりをつけるよう相手に頼んでください。</string>
+    <string name="quality_try_network">Wi-Fi に近づくか、別のネットワークを使ってください。ビデオをオフにするのも効果的です。</string>
+    <string name="quality_details">詳細</string>
+    <string name="quality_share">レポートを共有</string>
+    <string name="quality_lost_in">自分に届かなかった音声</string>
+    <string name="quality_lost_out">相手に届かなかった音声</string>
+    <string name="quality_round_trip">往復の遅れ</string>
+    <string name="quality_silent_time">音声が届かなかった時間</string>
+    <string name="quality_frozen_time">映像が止まった時間</string>
+    <string name="quality_black_time">映像が黒かった時間</string>
+    <string name="quality_seconds">%1$s 秒</string>
     <string name="call_stats_title">通話統計</string>
     <string name="call_stats_unavailable">RTP メディアストリーム待機中&#8230;</string>
     <string name="call_stats_peer">通話相手</string>
@@ -518,6 +550,7 @@
     <string name="messages_delete_failed">すべては削除できませんでした。一部のメッセージがこの端末に残っている可能性があります。</string>
     <string name="history_elsewhere">別の端末で応答</string>
     <string name="history_voicemail">留守番電話</string>
+    <string name="history_emergency">緊急通報</string>
     <string name="history_unknown">不明</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
@@ -675,7 +708,7 @@
     <string name="spam_list_error_unreadable">ダウンロードしたファイルは読み取り可能な番号リストではありませんでした。以前のコピーがある場合は引き続き使用されます。</string>
     <string name="spam_list_error_shrank">新しいリストはサイズが半分未満のため、以前のコピーを引き続き使用しています。受け入れるには「今すぐ更新」をタップしてください。</string>
     <string name="spam_list_error_grew">新しいリストは以前よりはるかに大きいため、以前のコピーを引き続き使用しています。受け入れるには「今すぐ更新」をタップしてください。</string>
-    <string name="spam_list_error_unsupported">新しいリストには対応している国（US, CA, CL, CO, PY）の番号がありません。以前のコピーがあれば引き続き使用します。</string>
+    <string name="spam_list_error_unsupported">新しいリストには対応している国（%1$s）の番号がありません。以前のコピーがあれば引き続き使用します。</string>
     <string name="spam_list_error_save">この端末にリストを保存できませんでした。空き容量を確認して、もう一度お試しください。</string>
     <string name="screening_reason_spam_list">迷惑電話リストの番号</string>
     <string name="spam_warning">迷惑電話の可能性: リスト「%1$s」に掲載</string>
@@ -691,6 +724,17 @@
     <plurals name="spam_list_skipped">
         <item quantity="other">読み取れない行を %1$d 行スキップしました</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlockは、オプションのコミュニティ迷惑電話番号リストです。無料のPhoneBlockアカウントを作成し、アカウント設定から個人のAPIキーをコピーしてください。</string>
+    <string name="phoneblock_attribution">phoneblock.netによるPhoneBlockサービスを使用しています。EvenStevenはPhoneBlockとは提携していません。</string>
+    <string name="phoneblock_token_label">PhoneBlock APIキー</string>
+    <string name="phoneblock_paste">キーを貼り付け</string>
+    <string name="phoneblock_open_settings">PhoneBlockの設定を開く</string>
+    <string name="phoneblock_check">キーを確認</string>
+    <string name="phoneblock_clear">キーをクリア</string>
+    <string name="phoneblock_check_ok">PhoneBlockのキーを受け付けました。</string>
+    <string name="phoneblock_check_invalid">PhoneBlockのキーは受け付けられませんでした。キーを確認してもう一度お試しください。</string>
+    <string name="phoneblock_check_cleared">PhoneBlockのキーをクリアしました。</string>
 
     <string name="sms_screening_section_title">SMS選別</string>
     <string name="sms_screening_enable_title">受信テキストを選別</string>
@@ -962,7 +1006,7 @@
     <string name="spam_list_install_valid">有効な番号のみインストール</string>
     <string name="spam_list_dont_install">インストールしない</string>
     <string name="spam_list_zero_valid">このリストに有効な番号が見つからなかったため、何もインストールされませんでした。</string>
-    <string name="spam_list_unsupported_countries">このリストには対応している国の番号がなかったため、何もインストールされませんでした。対応しているのは US, CA, CL, CO, PY の番号のみです。</string>
+    <string name="spam_list_unsupported_countries">このリストには対応している国の番号がなかったため、何もインストールされませんでした。対応しているのは %1$s の番号のみです。</string>
     <string name="spam_list_add_failed">リストをダウンロードできなかったため、何もインストールされませんでした。</string>
     <string name="spam_list_add_too_large">リストが大きすぎるため、何もインストールされませんでした。</string>
     <string name="spam_list_back">戻る</string>
@@ -1050,6 +1094,9 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">詳細設定</string>
     <string name="emergency_advanced_removed_line">以前に選んだ回線 — 利用できなくなりました</string>
+    <string name="quality_score">推定音声スコア</string>
+    <string name="quality_score_value">4.5点中%1$s</string>
+    <string name="quality_score_note">コーデック、損失、遅延から計算した値です。一般的な電話回線は約3.3です。</string>
     <!-- Issue #987: texts and pictures in the backup -->
     <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
     <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>

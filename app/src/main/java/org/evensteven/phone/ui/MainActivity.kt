@@ -106,6 +106,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -144,6 +145,7 @@ import org.evensteven.phone.appseam.AppSeamCallCoordinator
 import org.evensteven.phone.appseam.AppSeamCanUseFullScreenIntent
 import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.appseam.AppSeamForegroundServiceStarter
+import org.evensteven.phone.sip.CallQualitySummary
 import org.evensteven.phone.appseam.AppSeamProviderMessages
 import org.evensteven.phone.appseam.AppSeamPushUi
 import org.evensteven.phone.appseam.AppSeamRingSettings
@@ -1930,7 +1932,7 @@ private fun EvenStevenMainScreen(
                 requestOrOpenAppInfo(arrayOf(Manifest.permission.READ_PHONE_STATE))
             },
             onRenameSim = { id, newName ->
-                app.simRepository.setCustomName(id, newName)
+                app.simRepository.setCustomName(id, newName, app.simRepository.slotIndexForId(id))
                 app.callLogRepository.refreshAll()
             },
             onSaveSipAccount = { acc ->
@@ -2077,11 +2079,22 @@ private fun EvenStevenMainScreen(
     }
 
     // Recents call card (#846): one press on a row opens everything behind it.
-    selectedCallForCard?.let { rec ->
+    // #1399: selectedCallForCard holds the record the card was opened with. Resolve
+    // it from the live history instead: a label add/edit/remove republishes the
+    // history, and the open card must show the new label at once, not the snapshot
+    // (the row is right, the open card was not) until the card is reopened.
+    val openCall = selectedCallForCard?.let { snapshot ->
+        callLogs.firstOrNull { it.uniqueKey == snapshot.uniqueKey } ?: snapshot
+    }
+    openCall?.let { rec ->
         // SIP calls are stored with their full address, such as sip:5550100@pbx.example.
         val phoneNumber = SipCaller.phoneNumber(rec.remoteNumber)
+        val quality by produceState<CallQualitySummary?>(null, rec.localDbId) {
+            value = rec.localDbId?.let { withContext(Dispatchers.IO) { app.callLogRepository.qualityForCall(it) } }
+        }
         RecentsCallCardSheet(
             record = rec,
+            quality = quality,
             contacts = deviceContacts,
             onCallBack = {
                 selectedCallForCard = null
@@ -2131,7 +2144,9 @@ private fun EvenStevenMainScreen(
                     transcriptRecord = rec
                 }
             } else null,
-            // #1293: personal label write (blank removes); repo republishes.
+            // #1293: personal label write (blank removes); setLabel republishes,
+            // and #1399 re-resolves the open record from the live history, so the
+            // open card shows the new label at once.
             onSetLabel = { label -> app.callLogRepository.setLabel(rec.remoteNumber, label) },
             onDismiss = { selectedCallForCard = null }
         )
@@ -2172,6 +2187,7 @@ private fun EvenStevenMainScreen(
                 .ifBlank { stringResource(R.string.history_unknown) },
             lines = availableLines,
             filterKind = pick.filterKind ?: if (SipTarget.looksLikeSipTarget(pick.number)) LineTransportKind.SIP else null,
+            withVideo = pick.withVideo,
             onSelectLine = { chosenLine ->
                 pendingLinePick = null
                 placeCallAndCloseDialpad(
@@ -2502,7 +2518,12 @@ private fun EvenStevenMainScreen(
             onCallAgain = app.callCoordinator.callAgainTarget(chain)?.let { target ->
                 {
                     app.callCoordinator.consumeLastCallFailure()
-                    placeCallAndCloseDialpad(target.number, target.lineId, target.displayName, target.withVideo)
+                    placeCallAndCloseDialpad(
+                        target.number,
+                        target.lineId,
+                        target.displayName,
+                        target.withVideo
+                    )
                 }
             }
         )

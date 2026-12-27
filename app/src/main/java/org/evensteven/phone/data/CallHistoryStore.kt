@@ -292,6 +292,7 @@ class CallHistoryStore(context: Context) {
         override fun onOpen(db: SQLiteDatabase) {
             super.onOpen(db)
             db.execSQL(CallHistorySchema.NEAR_WRITE_UP)
+            db.execSQL(CallHistorySchema.CALL_QUALITY)
             // Telemetry 2 (#851): a pre-existing v2 database (same version, so no
             // upgrade step runs) gets the trace tables here, exactly like
             // NEAR_WRITE_UP above; CREATE TABLE IF NOT EXISTS is a no-op for a

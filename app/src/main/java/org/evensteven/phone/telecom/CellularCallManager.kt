@@ -186,6 +186,7 @@ class CellularCallManager(
     private val finalCaptureTasks = HashMap<Call, Runnable>()
     private val emergencyDetector = AndroidEmergencyDetector(context)
     private val contacts = CallContacts<Call, ResolvedContact>()
+    private val builtInNames = CallContacts<Call, String>()
     // #958: name of the spam list a ringing caller is on, looked up once per call.
     private val spamWarnings = CallContacts<Call, String>()
     // Generation guard for async contact lookups: confined to the same
@@ -205,6 +206,7 @@ class CellularCallManager(
         lookupGuard.invalidateAll()
         contacts.invalidateAll()
         spamWarnings.invalidateAll()
+        builtInNames.invalidateAll()
         refreshState()
     }
     private val contactsObserver = object : ContentObserver(mainHandler) {
@@ -669,6 +671,7 @@ class CellularCallManager(
         // Issue #29/#30: drop the cached contact with the call itself, so a
         // released call can never serve its identity/photo again.
         contacts.forget(call)
+        builtInNames.forget(call)
         spamWarnings.forget(call)
         return true
     }
@@ -1090,6 +1093,7 @@ class CellularCallManager(
         lingerRegistered.forEach { (call, cb) ->
             runCatching { call.unregisterCallback(cb) }
         }
+        builtInNames.clear()
         calls.clear()
         callIds.clear()
         screened.clear()
@@ -1472,6 +1476,9 @@ class CellularCallManager(
             simBadgeFallback = context.getString(R.string.sim_badge),
             historyUnknownFallback = noIdentityLabel(details),
             contactPhotoUri = cached?.photoUri,
+            builtInName = if (CellularSnapshotComposer.shouldRunBuiltInLookup(presentation, cached?.name)) {
+                builtInNameFor(call, number, details.accountHandle?.let(::simLineId))
+            } else null,
         )
 
         val handle = details.accountHandle
@@ -1583,6 +1590,9 @@ class CellularCallManager(
             simBadgeFallback = context.getString(R.string.sim_badge),
             historyUnknownFallback = noIdentityLabel(call.details),
             contactPhotoUri = cached?.photoUri,
+            builtInName = if (CellularSnapshotComposer.shouldRunBuiltInLookup(presentation, cached?.name)) {
+                builtInNameFor(call, number, call.details.accountHandle?.let(::simLineId))
+            } else null,
         )
         return SecondaryCallInfo(
             callId = id,
@@ -1724,6 +1734,15 @@ class CellularCallManager(
         return findContact(context, phoneNumber).getOrNull()
             ?.takeIf { it.name.isNotBlank() || it.photoUri != null }
     }
+
+    /** Built-in lookup runs on IO; completion follows the existing callback-thread cache pattern. */
+    private fun builtInNameFor(call: Call, number: String, lineId: CallLineId?): String? =
+        builtInNames.resolve(call, number, key = lineId) { complete ->
+            lookupScope.launch {
+                val name = BuiltInNumberNames(context).nameFor(number, lineId)
+                mainHandler.post { if (complete(name)) refreshState() }
+            }
+        }
 
     private fun launchInCallScreenIfNeeded(isIncoming: Boolean) {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager

@@ -54,11 +54,13 @@ import androidx.core.content.ContextCompat
 import org.evensteven.phone.R
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import org.evensteven.phone.service.CallActionReceiver
+import org.evensteven.phone.service.SipCallTransitions
 import org.evensteven.phone.service.notificationTarget
 import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.ui.components.callFailureLine
@@ -317,6 +319,7 @@ class InCallActivity : ComponentActivity() {
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor
             ) {
+                val callProblems by app.callCoordinator.callProblems.collectAsState()
                 var spareHeightPx by remember { mutableStateOf(0) }
                 var bannerUp by remember { mutableStateOf(false) }
                 val room = with(androidx.compose.ui.platform.LocalDensity.current) {
@@ -339,8 +342,28 @@ class InCallActivity : ComponentActivity() {
                 androidx.compose.runtime.SideEffect { bannerUp = failureBanner != null }
                 NoticesAboveCall(ownSpace = failureBanner != null, screen = {
                 if (primary != null) {
+                    // #750 Part B (planner): the in-call buttons read the
+                    // INVITE-pinned verdicts first (no second pin of our own);
+                    // a pinned audio-only provider also hides video offers, and
+                    // a null pin (legacy / outgoing) keeps the live domain read.
+                    val pinnedCanVideo = InCallLogic.videoOfferAllowed(
+                        primary,
+                        accountVideoLive = {
+                            val id = (primary.lineId as? CallLineId.Sip)?.accountId
+                            id?.let(app.sipAccountRepository::getAccount)?.videoEnabled ?: true
+                        },
+                        audioOnlyDomain = {
+                            val id = (primary.lineId as? CallLineId.Sip)?.accountId
+                            val account = id?.let(app.sipAccountRepository::getAccount)
+                            account?.domain?.let(SipCallTransitions::isAudioOnlyProviderDomain) == true
+                        }
+                    )
+                    val videoTileAllowed = primary.localVideoEnabled || pinnedCanVideo
                     PixelInCallScreen(
                         call = primary,
+                        videoTileAllowed = videoTileAllowed,
+                        answerVideoAllowed = pinnedCanVideo,
+                        upgradeAcceptAllowed = pinnedCanVideo,
                         secondary = callState.secondaryCall,
                         isOled = settings.themeMode == ThemeMode.OLED_BLACK,
                         showKeypad = showKeypad,
@@ -441,6 +464,8 @@ class InCallActivity : ComponentActivity() {
                         onVerifyZrtp = { verified ->
                             if (currentPrimary != null) app.callCoordinator.verifyZrtpSas(verified)
                         },
+                        callProblems = callProblems,
+                        onLoadCallQuality = app.callCoordinator::callQuality,
                         onLoadSipCallStats = { callId ->
                             val current = currentPrimary
                             if (current != null && InCallLogic.isCurrentCall(

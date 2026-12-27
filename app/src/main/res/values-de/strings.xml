@@ -504,6 +504,41 @@
     </plurals>
     <string name="sip_log_toggle">Protokoll aufzeichnen</string>
     <string name="sip_log_clear">Leeren</string>
+    <string name="quality_title">Anrufqualität</string>
+    <string name="quality_you_hear">Sie hören</string>
+    <string name="quality_your_sound">Ihr Ton</string>
+    <string name="quality_you_see">Sie sehen</string>
+    <string name="quality_your_picture">Ihr Bild</string>
+    <string name="quality_good">Gut</string>
+    <string name="quality_fair">Mittel</string>
+    <string name="quality_poor">Schlecht</string>
+    <string name="quality_unknown">Nicht bekannt</string>
+    <string name="quality_no_problems">Keine Probleme gefunden.</string>
+    <string name="quality_no_sound">Von der anderen Seite kommt kein Ton an.</string>
+    <string name="quality_mic_silent">Ihr Mikrofon liefert keinen Ton. Die andere Seite hört Sie vielleicht nicht.</string>
+    <string name="quality_no_picture">Das Bild der anderen Seite kam nicht an.</string>
+    <string name="quality_frozen">Das Bild der anderen Seite blieb stehen.</string>
+    <string name="quality_black">Das Bild der anderen Seite war schwarz oder sehr dunkel.</string>
+    <string name="quality_loss_in">Ein Teil des Tons der anderen Seite kommt nicht bei Ihnen an.</string>
+    <string name="quality_loss_out">Ein Teil Ihres Tons kommt nicht bei der anderen Seite an.</string>
+    <string name="quality_delay">Zwischen Ihnen gibt es eine lange Verzögerung.</string>
+    <string name="quality_try_again">Legen Sie auf und rufen Sie erneut an. Wenn es wieder passiert, wechseln Sie zwischen WLAN und mobilen Daten.</string>
+    <string name="quality_try_mic">Prüfen Sie, ob der Mikrofonzugriff eingeschaltet ist und keine andere App das Mikrofon benutzt.</string>
+    <string name="quality_try_video">Schalten Sie das Video aus und wieder ein. Der Ton kann ohne Video weiterlaufen.</string>
+    <string name="quality_try_camera">Bitten Sie die andere Seite, die Kamera freizumachen oder Licht einzuschalten.</string>
+    <string name="quality_try_network">Gehen Sie näher an Ihr WLAN oder nutzen Sie ein anderes Netz. Video ausschalten hilft auch.</string>
+    <string name="quality_details">Details</string>
+    <string name="quality_share">Bericht teilen</string>
+    <string name="quality_lost_in">Tonverlust auf dem Weg zu Ihnen</string>
+    <string name="quality_lost_out">Tonverlust auf dem Weg zur anderen Seite</string>
+    <string name="quality_round_trip">Verzögerung hin und zurück</string>
+    <string name="quality_silent_time">Kein Ton angekommen</string>
+    <string name="quality_frozen_time">Bild eingefroren</string>
+    <string name="quality_black_time">Bild schwarz</string>
+    <string name="quality_seconds">%1$s s</string>
+    <string name="quality_score">Geschätzte Tonqualität</string>
+    <string name="quality_score_value">%1$s von 4.5</string>
+    <string name="quality_score_note">Berechnet aus Codec, Verlust und Verzögerung. Ein normales Telefon erreicht etwa 3,3.</string>
     <string name="call_stats_title">Anrufstatistik</string>
     <string name="call_stats_unavailable">Warte auf RTP-Medienstrom&#8230;</string>
     <string name="call_stats_peer">Gegenstelle</string>
@@ -527,6 +562,7 @@
     <string name="messages_delete_failed">Nicht alles konnte gelöscht werden. Einige Nachrichten sind möglicherweise noch auf diesem Telefon.</string>
     <string name="history_elsewhere">Andernorts angenommen</string>
     <string name="history_voicemail">Mailbox</string>
+    <string name="history_emergency">Notruf</string>
     <string name="history_unknown">Unbekannt</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
@@ -684,7 +720,7 @@
     <string name="spam_list_error_unreadable">Der Download war keine lesbare Nummernliste. Eine frühere Kopie wird weiterhin verwendet.</string>
     <string name="spam_list_error_shrank">Die neue Liste ist weniger als halb so groß, daher wird weiterhin die frühere Kopie verwendet. Tippe auf „Jetzt aktualisieren“, um sie zu übernehmen.</string>
     <string name="spam_list_error_grew">Die neue Liste ist viel größer als die alte, daher wird weiterhin die frühere Kopie verwendet. Tippe auf „Jetzt aktualisieren“, um sie zu übernehmen.</string>
-    <string name="spam_list_error_unsupported">Die neue Liste enthält keine Nummern aus einem unterstützten Land (US, CA, CL, CO, PY). Eine frühere Kopie wird weiterhin verwendet.</string>
+    <string name="spam_list_error_unsupported">Die neue Liste enthält keine Nummern aus einem unterstützten Land (%1$s). Eine frühere Kopie wird weiterhin verwendet.</string>
     <string name="spam_list_error_save">Die Liste konnte auf diesem Telefon nicht gespeichert werden. Prüfe den freien Speicherplatz und versuche es erneut.</string>
     <string name="screening_reason_spam_list">auf einer Spam-Liste</string>
     <string name="spam_warning">Möglicher Spam: auf der Liste %1$s</string>
@@ -703,6 +739,17 @@
         <item quantity="one">Unlesbare Zeilen übersprungen: %1$d</item>
         <item quantity="other">Unlesbare Zeilen übersprungen: %1$d</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock ist ein optionales Community-Spam-Verzeichnis. Erstelle ein kostenloses PhoneBlock-Konto auf phoneblock.net und melde dich an. Öffne die Einstellungen, wähle Token erzeugen, wähle API als Token-Typ (eine Bemerkung ist optional), erzeuge das Token, kopiere dann deinen persönlichen API-Schlüssel - er beginnt mit pbt_ - und füge ihn hier ein.</string>
+    <string name="phoneblock_attribution">Nutzt den PhoneBlock-Dienst von phoneblock.net. EvenSteven ist nicht mit PhoneBlock verbunden.</string>
+    <string name="phoneblock_token_label">PhoneBlock-API-Schlüssel</string>
+    <string name="phoneblock_paste">Schlüssel einfügen</string>
+    <string name="phoneblock_open_settings">PhoneBlock-Einstellungen öffnen</string>
+    <string name="phoneblock_check">Schlüssel prüfen</string>
+    <string name="phoneblock_clear">Schlüssel löschen</string>
+    <string name="phoneblock_check_ok">PhoneBlock-Schlüssel akzeptiert.</string>
+    <string name="phoneblock_check_invalid">PhoneBlock-Schlüssel wurde nicht akzeptiert. Prüfe den Schlüssel und versuche es erneut.</string>
+    <string name="phoneblock_check_cleared">PhoneBlock-Schlüssel gelöscht.</string>
 
     <string name="sms_screening_section_title">SMS-Prüfung</string>
     <string name="sms_screening_enable_title">Eingehende SMS prüfen</string>
@@ -982,7 +1029,7 @@
     <string name="spam_list_install_valid">Nur gültige Nummern installieren</string>
     <string name="spam_list_dont_install">Nicht installieren</string>
     <string name="spam_list_zero_valid">In dieser Liste wurden keine gültigen Nummern gefunden, daher wurde nichts installiert.</string>
-    <string name="spam_list_unsupported_countries">In dieser Liste wurden keine Nummern aus einem unterstützten Land gefunden, daher wurde nichts installiert. Unterstützt werden nur Nummern aus US, CA, CL, CO, PY.</string>
+    <string name="spam_list_unsupported_countries">In dieser Liste wurden keine Nummern aus einem unterstützten Land gefunden, daher wurde nichts installiert. Unterstützt werden nur Nummern aus %1$s.</string>
     <string name="spam_list_add_failed">Die Liste konnte nicht heruntergeladen werden, daher wurde nichts installiert.</string>
     <string name="spam_list_add_too_large">Die Liste ist zu groß, daher wurde nichts installiert.</string>
     <string name="spam_list_back">Zurück</string>

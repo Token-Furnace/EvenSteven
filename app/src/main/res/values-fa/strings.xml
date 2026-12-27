@@ -504,6 +504,38 @@
     </plurals>
     <string name="sip_log_toggle">ثبت گزارش‌ها</string>
     <string name="sip_log_clear">پاک کردن</string>
+    <string name="quality_title">کیفیت تماس</string>
+    <string name="quality_you_hear">آنچه شما می‌شنوید</string>
+    <string name="quality_your_sound">صدای شما</string>
+    <string name="quality_you_see">آنچه شما می‌بینید</string>
+    <string name="quality_your_picture">تصویر شما</string>
+    <string name="quality_good">خوب</string>
+    <string name="quality_fair">متوسط</string>
+    <string name="quality_poor">ضعیف</string>
+    <string name="quality_unknown">نامشخص</string>
+    <string name="quality_no_problems">مشکلی پیدا نشد.</string>
+    <string name="quality_no_sound">هیچ صدایی از طرف مقابل نمی‌رسد.</string>
+    <string name="quality_mic_silent">میکروفون شما صدایی نمی‌دهد. شاید صدای شما را نشنوند.</string>
+    <string name="quality_no_picture">تصویر طرف مقابل نرسید.</string>
+    <string name="quality_frozen">تصویر طرف مقابل ثابت ماند.</string>
+    <string name="quality_black">تصویر طرف مقابل سیاه یا بسیار تاریک بود.</string>
+    <string name="quality_loss_in">بخشی از صدای طرف مقابل به شما نمی‌رسد.</string>
+    <string name="quality_loss_out">بخشی از صدای شما به طرف مقابل نمی‌رسد.</string>
+    <string name="quality_delay">بین شما تأخیر زیادی هست.</string>
+    <string name="quality_try_again">قطع کنید و دوباره تماس بگیرید. اگر تکرار شد، بین Wi-Fi و داده تلفن همراه جابه‌جا شوید.</string>
+    <string name="quality_try_mic">بررسی کنید دسترسی به میکروفون روشن باشد و برنامه دیگری از آن استفاده نکند.</string>
+    <string name="quality_try_video">ویدیو را خاموش و دوباره روشن کنید. صدا می‌تواند بدون آن ادامه یابد.</string>
+    <string name="quality_try_camera">از طرف مقابل بخواهید جلوی دوربین را باز کند یا چراغی روشن کند.</string>
+    <string name="quality_try_network">به Wi-Fi نزدیک‌تر شوید یا از شبکه دیگری استفاده کنید. خاموش کردن ویدیو هم کمک می‌کند.</string>
+    <string name="quality_details">جزئیات</string>
+    <string name="quality_share">هم‌رسانی گزارش</string>
+    <string name="quality_lost_in">صدای ازدست‌رفته در مسیر شما</string>
+    <string name="quality_lost_out">صدای ازدست‌رفته در مسیر طرف مقابل</string>
+    <string name="quality_round_trip">تأخیر رفت و برگشت</string>
+    <string name="quality_silent_time">مدت نرسیدن صدا</string>
+    <string name="quality_frozen_time">مدت ثابت ماندن تصویر</string>
+    <string name="quality_black_time">مدت سیاه بودن تصویر</string>
+    <string name="quality_seconds">%1$s ثانیه</string>
     <string name="call_stats_title">آمار تماس</string>
     <string name="call_stats_unavailable">در انتظار جریان رسانه RTP&#8230;</string>
     <string name="call_stats_peer">طرف مقابل</string>
@@ -527,6 +559,7 @@
     <string name="messages_delete_failed">همه‌چیز حذف نشد. ممکن است برخی پیام‌ها هنوز در این تلفن باشند.</string>
     <string name="history_elsewhere">پاسخ در دستگاه دیگر</string>
     <string name="history_voicemail">پست صوتی</string>
+    <string name="history_emergency">اضطراری</string>
     <string name="history_unknown">نامشخص</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
@@ -684,7 +717,7 @@
     <string name="spam_list_error_unreadable">پروندهٔ بارگیری‌شده فهرست شمارهٔ خوانایی نبود. نسخهٔ قبلی، در صورت وجود، همچنان استفاده می‌شود.</string>
     <string name="spam_list_error_shrank">اندازهٔ فهرست جدید کمتر از نصف است، بنابراین نسخهٔ قبلی همچنان استفاده می‌شود. برای پذیرفتن آن روی «اکنون به‌روزرسانی شود» بزنید.</string>
     <string name="spam_list_error_grew">فهرست جدید بسیار بزرگ‌تر از فهرست قبلی است، بنابراین نسخهٔ قبلی همچنان استفاده می‌شود. برای پذیرفتن آن روی «اکنون به‌روزرسانی شود» بزنید.</string>
-    <string name="spam_list_error_unsupported">فهرست جدید شماره‌ای از کشورهای پشتیبانی‌شده (US, CA, CL, CO, PY) ندارد. نسخهٔ قبلی، اگر باشد، همچنان استفاده می‌شود.</string>
+    <string name="spam_list_error_unsupported">فهرست جدید شماره‌ای از کشورهای پشتیبانی‌شده (%1$s) ندارد. نسخهٔ قبلی، اگر باشد، همچنان استفاده می‌شود.</string>
     <string name="spam_list_error_save">این تلفن نتوانست فهرست را ذخیره کند. فضای خالی را بررسی کنید و دوباره تلاش کنید.</string>
     <string name="screening_reason_spam_list">در فهرست هرزتماس</string>
     <string name="spam_warning">احتمال هرزتماس: در فهرست %1$s</string>
@@ -703,6 +736,17 @@
         <item quantity="one">%1$d ردیف ناخوانا نادیده گرفته شد</item>
         <item quantity="other">%1$d ردیف ناخوانا نادیده گرفته شد</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock فهرست اجتماعی اختیاری از شماره‌های هرزتماس است. یک حساب رایگان PhoneBlock بسازید، سپس کلید API شخصی خود را از تنظیمات حساب کپی کنید.</string>
+    <string name="phoneblock_attribution">از سرویس PhoneBlock متعلق به phoneblock.net استفاده می‌کند. EvenSteven وابسته به PhoneBlock نیست.</string>
+    <string name="phoneblock_token_label">کلید API PhoneBlock</string>
+    <string name="phoneblock_paste">چسباندن کلید</string>
+    <string name="phoneblock_open_settings">باز کردن تنظیمات PhoneBlock</string>
+    <string name="phoneblock_check">بررسی کلید</string>
+    <string name="phoneblock_clear">پاک کردن کلید</string>
+    <string name="phoneblock_check_ok">کلید PhoneBlock پذیرفته شد.</string>
+    <string name="phoneblock_check_invalid">کلید PhoneBlock پذیرفته نشد. کلید را بررسی کنید و دوباره امتحان کنید.</string>
+    <string name="phoneblock_check_cleared">کلید PhoneBlock پاک شد.</string>
 
     <string name="sms_screening_section_title">غربال پیامک‌ها</string>
     <string name="sms_screening_enable_title">غربال پیامک‌های ورودی</string>
@@ -982,7 +1026,7 @@
     <string name="spam_list_install_valid">فقط شماره‌های معتبر را نصب کنید</string>
     <string name="spam_list_dont_install">نصب نکنید</string>
     <string name="spam_list_zero_valid">در این فهرست هیچ شماره معتبری یافت نشد، بنابراین چیزی نصب نشد.</string>
-    <string name="spam_list_unsupported_countries">در این فهرست شماره‌ای از کشورهای پشتیبانی‌شده یافت نشد، بنابراین چیزی نصب نشد. فقط شماره‌های US, CA, CL, CO, PY پشتیبانی می‌شوند.</string>
+    <string name="spam_list_unsupported_countries">در این فهرست شماره‌ای از کشورهای پشتیبانی‌شده یافت نشد، بنابراین چیزی نصب نشد. فقط شماره‌های %1$s پشتیبانی می‌شوند.</string>
     <string name="spam_list_add_failed">فهرست بارگیری نشد، بنابراین چیزی نصب نشد.</string>
     <string name="spam_list_add_too_large">فهرست بیش از حد بزرگ است، بنابراین چیزی نصب نشد.</string>
     <string name="spam_list_back">بازگشت</string>
@@ -1062,6 +1106,9 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">پیشرفته</string>
     <string name="emergency_advanced_removed_line">خطی که قبلاً انتخاب شده بود — دیگر در دسترس نیست</string>
+    <string name="quality_score">امتیاز تخمینی صدا</string>
+    <string name="quality_score_value">%1$s از ۴.۵</string>
+    <string name="quality_score_note">بر اساس کدک، از دست رفتن و تأخیر محاسبه شده است. یک خط تلفن معمولی حدود ۳٫۳ است.</string>
     <!-- Issue #987: texts and pictures in the backup -->
     <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
     <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>

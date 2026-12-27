@@ -104,6 +104,10 @@ internal fun SipAccountEditorDialog(
     var transport by remember(existing) {
         mutableStateOf<SipTransport?>(if (review) null else existing?.transport ?: preset.defaultTransport)
     }
+    // Issue #1374: true once the user picked a transport themselves (a
+    // transport chip or a provider preset), so typing the domain must not
+    // snap it back on later keystrokes.
+    var transportPicked by remember { mutableStateOf(false) }
     var authUsername by remember(existing) { mutableStateOf(existing?.authUsername ?: "") }
     var outboundProxy by remember(existing) { mutableStateOf(existing?.outboundProxy ?: "") }
     // Required SOCKS5 signaling proxy (issue #52): enabling it routes signaling
@@ -243,6 +247,7 @@ internal fun SipAccountEditorDialog(
                                         domain = applied.domain
                                         port = applied.portText
                                         if (!review) transport = applied.transport
+                                        transportPicked = true
                                         useEmbeddedTailscale = applied.useEmbeddedTailscale || embeddedTailscaleEnabled
                                         displayName = applied.displayName
                                         // #750 Part B: re-seed the video switch from the
@@ -334,7 +339,16 @@ internal fun SipAccountEditorDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = domain,
-                        onValueChange = { domain = it },
+                        onValueChange = {
+                            domain = it
+                            // Issue #1374: new account only, and only while
+                            // the user has not picked a transport themselves;
+                            // the port follows when the transport changes.
+                            val result =
+                                domainTypingResult(existing, it, transportPicked, transport, port)
+                            transport = result.transport
+                            port = result.portText
+                        },
                         label = { Text(stringResource(R.string.server_hint)) },
                         singleLine = true,
                         modifier = Modifier.weight(2f)
@@ -356,6 +370,7 @@ internal fun SipAccountEditorDialog(
                             selected = transport == t,
                             onClick = {
                                 transport = t
+                                transportPicked = true
                                 port = portTextAfterTransportSwitch(port, t)
                             },
                             label = { Text(t.label) }

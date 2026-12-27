@@ -504,6 +504,38 @@
     </plurals>
     <string name="sip_log_toggle">خاتىرە يېزىش</string>
     <string name="sip_log_clear">تازىلاش</string>
+    <string name="quality_title">چاقىرىش سۈپىتى</string>
+    <string name="quality_you_hear">سىز ئاڭلايسىز</string>
+    <string name="quality_your_sound">ئاۋازىڭىز</string>
+    <string name="quality_you_see">سىز كۆرىسىز</string>
+    <string name="quality_your_picture">كۆرۈنۈشىڭىز</string>
+    <string name="quality_good">ياخشى</string>
+    <string name="quality_fair">ئوتتۇراھال</string>
+    <string name="quality_poor">ناچار</string>
+    <string name="quality_unknown">نامەلۇم</string>
+    <string name="quality_no_problems">مەسىلە تېپىلمىدى.</string>
+    <string name="quality_no_sound">قارشى تەرەپتىن ئاۋاز كەلمەيۋاتىدۇ.</string>
+    <string name="quality_mic_silent">مىكروفونىڭىزدىن ئاۋاز چىقمايۋاتىدۇ. ئۇلار سىزنى ئاڭلىيالماسلىقى مۇمكىن.</string>
+    <string name="quality_no_picture">قارشى تەرەپنىڭ كۆرۈنۈشى كەلمىدى.</string>
+    <string name="quality_frozen">قارشى تەرەپنىڭ كۆرۈنۈشى توختاپ قالدى.</string>
+    <string name="quality_black">قارشى تەرەپنىڭ كۆرۈنۈشى قارا ياكى بەك قاراڭغۇ بولدى.</string>
+    <string name="quality_loss_in">قارشى تەرەپ ئاۋازىنىڭ بىر قىسمى سىزگە يەتمەيۋاتىدۇ.</string>
+    <string name="quality_loss_out">ئاۋازىڭىزنىڭ بىر قىسمى قارشى تەرەپكە يەتمەيۋاتىدۇ.</string>
+    <string name="quality_delay">ئارىلىقىڭلاردا ئۇزۇن كېچىكىش بار.</string>
+    <string name="quality_try_again">تېلېفوننى قويۇپ قايتا چاقىرىڭ. يەنە شۇنداق بولسا، Wi-Fi بىلەن كۆچمە سانلىق مەلۇمات ئارىسىدا ئالماشتۇرۇڭ.</string>
+    <string name="quality_try_mic">مىكروفون زىيارىتىنىڭ ئوچۇق ئىكەنلىكىنى ۋە باشقا ئەپنىڭ ئۇنى ئىشلەتمەيۋاتقانلىقىنى تەكشۈرۈڭ.</string>
+    <string name="quality_try_video">سىننى ئېتىپ قايتا ئېچىڭ. ئاۋاز سىنسىزمۇ داۋاملىشالايدۇ.</string>
+    <string name="quality_try_camera">قارشى تەرەپتىن كامېرانى ئېچىۋېتىشنى ياكى چىراغ يېقىشنى سوراڭ.</string>
+    <string name="quality_try_network">Wi-Fi غا يېقىنلىشىڭ ياكى باشقا تور ئىشلىتىڭ. سىننى ئېتىشمۇ ياردەم بېرىدۇ.</string>
+    <string name="quality_details">تەپسىلاتى</string>
+    <string name="quality_share">دوكلاتنى ھەمبەھىرلەش</string>
+    <string name="quality_lost_in">سىزگە كېلىش يولىدا يوقالغان ئاۋاز</string>
+    <string name="quality_lost_out">قارشى تەرەپكە بېرىش يولىدا يوقالغان ئاۋاز</string>
+    <string name="quality_round_trip">بېرىپ-كېلىش كېچىكىشى</string>
+    <string name="quality_silent_time">ئاۋاز كەلمىگەن ۋاقىت</string>
+    <string name="quality_frozen_time">كۆرۈنۈش توختىغان ۋاقىت</string>
+    <string name="quality_black_time">كۆرۈنۈش قارا بولغان ۋاقىت</string>
+    <string name="quality_seconds">%1$s سېكۇنت</string>
     <string name="call_stats_title">تېلېفون سىتاتىستىكىسى</string>
     <string name="call_stats_unavailable">RTP مېدىيا ئېقىمىنى كۈتۈۋاتىدۇ&#8230;</string>
     <string name="call_stats_peer">قارشى تەرەپ</string>
@@ -527,6 +559,7 @@
     <string name="messages_delete_failed">ھەممىنى ئۆچۈرگىلى بولمىدى. بەزى ئۇچۇرلار بۇ تېلېفوندا قالغان بولۇشى مۇمكىن.</string>
     <string name="history_elsewhere">باشقا ئۈسكۈنىدە جاۋاب بېرىلدى</string>
     <string name="history_voicemail">ئاۋازلىق خەت</string>
+    <string name="history_emergency">جىددىي تېلېفون</string>
     <string name="history_unknown">نامەلۇم</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
@@ -684,7 +717,7 @@
     <string name="spam_list_error_unreadable">چۈشۈرۈلگەن ھۆججەت ئوقۇغىلى بولىدىغان نومۇر تىزىملىكى ئەمەس. ئىلگىرىكى نۇسخا بولسا يەنىلا ئىشلىتىلىدۇ.</string>
     <string name="spam_list_error_shrank">يېڭى تىزىملىكنىڭ چوڭلۇقى يېرىمىغىمۇ يەتمەيدۇ، شۇڭا ئىلگىرىكى نۇسخا يەنىلا ئىشلىتىلىدۇ. ئۇنى قوبۇل قىلىش ئۈچۈن «ھازىر يېڭىلاش» نى چېكىڭ.</string>
     <string name="spam_list_error_grew">يېڭى تىزىملىك ئىلگىرىكىدىن بەك چوڭ، شۇڭا ئىلگىرىكى نۇسخا يەنىلا ئىشلىتىلىدۇ. ئۇنى قوبۇل قىلىش ئۈچۈن «ھازىر يېڭىلاش» نى چېكىڭ.</string>
-    <string name="spam_list_error_unsupported">يېڭى تىزىملىكتە قوللىنىدىغان دۆلەتنىڭ (US, CA, CL, CO, PY) نومۇرى يوق. ئىلگىرىكى نۇسخا بولسا يەنىلا ئىشلىتىلىدۇ.</string>
+    <string name="spam_list_error_unsupported">يېڭى تىزىملىكتە قوللىنىدىغان دۆلەتنىڭ (%1$s) نومۇرى يوق. ئىلگىرىكى نۇسخا بولسا يەنىلا ئىشلىتىلىدۇ.</string>
     <string name="spam_list_error_save">بۇ تېلېفون تىزىملىكنى ساقلىيالمىدى. بوش بوشلۇقنى تەكشۈرۈپ قايتا سىناڭ.</string>
     <string name="screening_reason_spam_list">ئەخلەت تېلېفون تىزىملىكىدە</string>
     <string name="spam_warning">ئەخلەت تېلېفون بولۇشى مۇمكىن: %1$s تىزىملىكىدە</string>
@@ -703,6 +736,17 @@
         <item quantity="one">%1$d ئوقۇغىلى بولمايدىغان قۇر ئاتلاپ كېتىلدى</item>
         <item quantity="other">%1$d ئوقۇغىلى بولمايدىغان قۇر ئاتلاپ كېتىلدى</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock بولسا ئىختىيارىي جامائەت ئەخلەت تېلېفون نومۇر تىزىملىكى. ھەقسىز PhoneBlock ھېسابى قۇرۇڭ، ئاندىن شەخسىي API ئاچقۇچىڭىزنى ھېساب تەڭشەكلىرىدىن كۆچۈرۈڭ.</string>
+    <string name="phoneblock_attribution">phoneblock.net دىكى PhoneBlock مۇلازىمىتىنى ئىشلىتىدۇ. EvenSteven PhoneBlock بىلەن ئالاقىسى يوق.</string>
+    <string name="phoneblock_token_label">PhoneBlock API ئاچقۇچى</string>
+    <string name="phoneblock_paste">ئاچقۇچنى چاپلاش</string>
+    <string name="phoneblock_open_settings">PhoneBlock تەڭشەكلىرىنى ئېچىش</string>
+    <string name="phoneblock_check">ئاچقۇچنى تەكشۈرۈش</string>
+    <string name="phoneblock_clear">ئاچقۇچنى تازىلاش</string>
+    <string name="phoneblock_check_ok">PhoneBlock ئاچقۇچى قوبۇل قىلىندى.</string>
+    <string name="phoneblock_check_invalid">PhoneBlock ئاچقۇچى قوبۇل قىلىنمىدى. ئاچقۇچنى تەكشۈرۈپ قايتا سىناپ بېقىڭ.</string>
+    <string name="phoneblock_check_cleared">PhoneBlock ئاچقۇچى تازىلاندى.</string>
 
     <string name="sms_screening_section_title">SMS سۈزۈش</string>
     <string name="sms_screening_enable_title">كىرگەن تېكىستلەرنى سۈزمەك</string>
@@ -974,7 +1018,7 @@
     <string name="spam_list_install_valid">پەقەت ئىناۋەتلىك نومۇرلارنى قاچىلاڭ</string>
     <string name="spam_list_dont_install">قاچىلىمىڭ</string>
     <string name="spam_list_zero_valid">بۇ تىزىملىكتە ئىناۋەتلىك نومۇر تېپىلمىدى، شۇڭا ھېچنەرسە قاچىلانمىدى.</string>
-    <string name="spam_list_unsupported_countries">بۇ تىزىملىكتە قوللىنىدىغان دۆلەتنىڭ نومۇرى تېپىلمىدى، شۇڭا ھېچنەرسە قاچىلانمىدى. پەقەت US, CA, CL, CO, PY نومۇرلىرىلا قوللىنىدۇ.</string>
+    <string name="spam_list_unsupported_countries">بۇ تىزىملىكتە قوللىنىدىغان دۆلەتنىڭ نومۇرى تېپىلمىدى، شۇڭا ھېچنەرسە قاچىلانمىدى. پەقەت %1$s نومۇرلىرىلا قوللىنىدۇ.</string>
     <string name="spam_list_add_failed">تىزىملىكنى چۈشۈرگىلى بولمىدى، شۇڭا ھېچنەرسە قاچىلانمىدى.</string>
     <string name="spam_list_add_too_large">تىزىملىك بەك چوڭ، شۇڭا ھېچنەرسە قاچىلانمىدى.</string>
     <string name="spam_list_back">قايتىش</string>
@@ -1062,6 +1106,9 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">ئالىي</string>
     <string name="emergency_advanced_removed_line">ئىلگىرى تاللانغان سىزىق — ئەمدى يوق</string>
+    <string name="quality_score">مۆلچەرلەنگەن ئاۋاز نومۇرى</string>
+    <string name="quality_score_value">4.5 نىڭ %1$s</string>
+    <string name="quality_score_note">كودېك، يوقىلىش ۋە كېچىكىش بويىچە ھېسابلاندى. ئادەتتىكى تېلېفون لىنىيىسى تەخمىنەن 3.3 كە يېتىدۇ.</string>
     <!-- Issue #987: texts and pictures in the backup -->
     <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
     <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>
