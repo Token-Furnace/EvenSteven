@@ -2,6 +2,7 @@ package org.evensteven.phone.data
 
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
+import org.evensteven.phone.model.ContactListStyle
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -18,6 +19,7 @@ class SettingsValueEncoderTest {
         assertEquals("dynamic_color", SettingsValueEncoder.KEY_DYNAMIC_COLOR)
         assertEquals("force_emergency_via_sim", SettingsValueEncoder.KEY_FORCE_EMERGENCY_SIM)
         assertEquals("list_tap_behavior", SettingsValueEncoder.KEY_LIST_TAP_BEHAVIOR)
+        assertEquals("contact_list_style", SettingsValueEncoder.KEY_CONTACT_LIST_STYLE)
         assertEquals("dialpad_call_button_mode", SettingsValueEncoder.KEY_DIALPAD_BUTTON_MODE)
         assertEquals("dialpad_skin", SettingsValueEncoder.KEY_DIALPAD_SKIN)
         assertEquals("open_dialpad_on_start", SettingsValueEncoder.KEY_OPEN_DIALPAD_ON_START)
@@ -62,6 +64,21 @@ class SettingsValueEncoderTest {
             "UNIFIED_PUSH",
             SettingsValueEncoder.encodePushMode(PushMode.UNIFIED_PUSH)
         )
+    }
+
+    @Test
+    fun contactListStyle_storageKeysRoundTripBothValues() {
+        assertEquals(
+            "grouped_by_person",
+            SettingsValueEncoder.encodeContactListStyle(ContactListStyle.GROUPED_BY_PERSON)
+        )
+        assertEquals(
+            "one_per_number",
+            SettingsValueEncoder.encodeContactListStyle(ContactListStyle.ONE_PER_NUMBER)
+        )
+        ContactListStyle.entries.forEach { style ->
+            assertEquals(style, ContactListStyle.fromStorageKey(SettingsValueEncoder.encodeContactListStyle(style)))
+        }
     }
 
     @Test

@@ -13,6 +13,8 @@ import kotlinx.coroutines.launch
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.ContactListStyle
+import org.evensteven.phone.model.GroupRepeatCalls
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
@@ -213,6 +215,11 @@ class SettingsRepository(
     fun setListTapBehavior(behavior: ListTapBehavior) {
         prefs.edit().putString(KEY_LIST_TAP_BEHAVIOR, SettingsValueEncoder.encodeListTapBehavior(behavior)).apply()
         _settings.value = _settings.value.copy(listTapBehavior = behavior)
+    }
+
+    fun setGroupRepeatCalls(choice: GroupRepeatCalls) {
+        prefs.edit().putString(KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS, SettingsValueEncoder.encodeGroupRepeatCalls(choice)).apply()
+        _settings.value = _settings.value.copy(groupRepeatCalls = choice)
     }
 
     fun setDialpadCallButtonMode(mode: DialpadCallButtonMode) {
@@ -497,7 +504,44 @@ class SettingsRepository(
     }
 
     fun removePushToken(distributorPackage: String) {
-        prefs.edit().remove("push_up_token:$distributorPackage").apply()
+        prefs.edit().remove("push_up_token:$distributorPackage").remove("push_up_token_adopted:$distributorPackage").apply()
+    }
+
+    fun tokenAdoptedFromLegacy(distributorPackage: String, token: String): Boolean =
+        token.isNotBlank() && token == prefs.getString("push_up_token_adopted:$distributorPackage", null)
+
+    fun saveSwitchPending(state: org.evensteven.phone.push.PushSettingsProvider.SwitchPendingState?) {
+        val encoded = state?.let {
+            listOf(
+                it.distributors.joinToString(","),
+                it.target,
+                it.epoch.toString(),
+                it.endpointReceived.toString(),
+                it.armEpoch.toString(),
+                it.deviceToken,
+            ).joinToString("|")
+        } ?: ""
+        prefs.edit().putString(KEY_PUSH_SWITCH_PENDING, encoded).apply()
+    }
+
+    fun loadSwitchPending(): org.evensteven.phone.push.PushSettingsProvider.SwitchPendingState? {
+        val raw = prefs.getString(KEY_PUSH_SWITCH_PENDING, null) ?: return null
+        if (raw.isBlank()) return null
+        val parts = raw.split("|", limit = 6)
+        val distributors = parts.getOrNull(0).orEmpty().split(",").filter { it.isNotBlank() }
+        val target = parts.getOrNull(1).orEmpty()
+        val epoch = parts.getOrNull(2)?.toIntOrNull() ?: 0
+        val endpointReceived = parts.getOrNull(3)?.toBoolean() ?: false
+        val armEpoch = parts.getOrNull(4)?.toIntOrNull() ?: -1
+        val deviceToken = parts.getOrNull(5).orEmpty()
+        return org.evensteven.phone.push.PushSettingsProvider.SwitchPendingState(
+            distributors = distributors,
+            target = target,
+            epoch = epoch,
+            endpointReceived = endpointReceived,
+            armEpoch = armEpoch,
+            deviceToken = deviceToken,
+        )
     }
 
     fun setPushNtfyConfig(serverUrl: String, topic: String) {
@@ -589,6 +633,15 @@ class SettingsRepository(
     }
 
     fun isDebugEventStreamEnabled(): Boolean = _settings.value.debugEventStreamEnabled
+
+    /**
+     * #1382 contact-list display style. Persisted under contact_list_style and applied at
+     * once: the settings StateFlow emits the new value immediately, no restart needed.
+     */
+    fun setContactListStyle(style: ContactListStyle) {
+        prefs.edit().putString(KEY_CONTACT_LIST_STYLE, SettingsValueEncoder.encodeContactListStyle(style)).apply()
+        _settings.value = _settings.value.copy(contactListStyle = style)
+    }
 
     /** Stores the raw value verbatim; unknown strings are preserved, never mapped to a default. Null removes the key (absent). */
     fun setSipEngineChoiceRaw(raw: String?) {
@@ -785,7 +838,10 @@ class SettingsRepository(
             // is consumed so the NEXT distributor mints its own fresh token
             // (per-registration tokens, spec: "the token is different for each
             // registration"); the first-touch distributor keeps working.
-            prefs.edit().putString(key, legacy).remove(KEY_PUSH_UP_TOKEN).apply()
+            // Fault H5: remember the adopted legacy value so stale echoes from
+            // pre-migration registrations sharing it can be told from the
+            // current distributor's own callbacks.
+            prefs.edit().putString(key, legacy).putString("push_up_token_adopted:$pkg", legacy).remove(KEY_PUSH_UP_TOKEN).apply()
             return legacy
         }
         val created = UUID.randomUUID().toString()
@@ -804,6 +860,7 @@ class SettingsRepository(
         private const val KEY_EMERGENCY_ALLOW_UNENCRYPTED = SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_UNENCRYPTED
         private const val KEY_EMERGENCY_ALLOW_PATH_SKIP = SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_PATH_SKIP
         private const val KEY_LIST_TAP_BEHAVIOR = SettingsSnapshotMapper.KEY_LIST_TAP_BEHAVIOR
+        private const val KEY_CONTACT_LIST_STYLE = SettingsSnapshotMapper.KEY_CONTACT_LIST_STYLE
         private const val KEY_DIALPAD_BUTTON_MODE = SettingsSnapshotMapper.KEY_DIALPAD_BUTTON_MODE
         private const val KEY_DIALPAD_SKIN = SettingsSnapshotMapper.KEY_DIALPAD_SKIN
         private const val KEY_OPEN_DIALPAD_ON_START = SettingsSnapshotMapper.KEY_OPEN_DIALPAD_ON_START
@@ -839,8 +896,10 @@ class SettingsRepository(
         private const val KEY_SMS_SAVED_SENDERS_ONLY = SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY
         private const val KEY_FSI_EXPLAINER_DISMISSED = SettingsSnapshotMapper.KEY_FSI_EXPLAINER_DISMISSED
         private const val KEY_DEBUG_EVENT_STREAM = SettingsSnapshotMapper.KEY_DEBUG_EVENT_STREAM
+        private const val KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS = SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS
         private const val KEY_SIP_ENGINE_CHOICE = SettingsSnapshotMapper.KEY_SIP_ENGINE_CHOICE
         private const val KEY_PUSH_UP_TOKEN = "push_up_token"
+        private const val KEY_PUSH_SWITCH_PENDING = "push_switch_pending"
         private const val KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING = "embedded_ts_restored_signin_pending"
         /** Not exported and kept across a restore: they describe this install, not the user's choices. */
         private val DEVICE_ONLY_KEYS = setOf(
@@ -851,6 +910,7 @@ class SettingsRepository(
             KEY_CAPTION_SPEED_KEY,
             KEY_CAPTION_CALLS_BEHIND,
             KEY_PUSH_UP_TOKEN,
+            KEY_PUSH_SWITCH_PENDING,
             KEY_RINGBACK_ENABLED,
             KEY_RINGBACK_PATH,
             KEY_RINGBACK_NAME,
@@ -865,6 +925,6 @@ class SettingsRepository(
 
         /** Push tokens exist once per distributor (`push_up_token:<package>`), so match the prefix too. */
         private fun isDeviceOnlyKey(key: String): Boolean =
-            key in DEVICE_ONLY_KEYS || key.startsWith("$KEY_PUSH_UP_TOKEN:")
+            key in DEVICE_ONLY_KEYS || key.startsWith("$KEY_PUSH_UP_TOKEN:") || key.startsWith("push_up_token_adopted:")
     }
 }

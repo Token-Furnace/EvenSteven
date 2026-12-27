@@ -498,5 +498,8 @@ class ProviderMessageSyncTest {
         assertEquals("", detailToStore(VoipMessageStatus.SENDING, "", "undelivered"))
         assertEquals("", detailToStore(VoipMessageStatus.DELIVERED, "", "undelivered"))
         assertEquals("", detailToStore(rejected, "", ProviderSendAttempts.SEND_ERROR)) // ours, not the provider's
+        assertEquals("", detailToStore(rejected, "", ProviderSendAttempts.RELAY_REFUSED)) // ours, not the provider's
+        assertEquals("", detailToStore(rejected, "", ProviderSendAttempts.RELAY_AUTH_REFUSED)) // ours, not the provider's
+        assertEquals("", detailToStore(rejected, "", ProviderSendAttempts.PICTURE_NOT_READY)) // ours, not the provider's
     }
 }

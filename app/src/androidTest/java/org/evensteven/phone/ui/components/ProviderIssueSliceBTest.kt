@@ -17,6 +17,7 @@ import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.ui.incall.PixelInCallScreen
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -165,7 +166,8 @@ class ProviderIssueSliceBTest {
                     dtmfTyped = "",
                     onDtmfDigit = {},
                     presentationAllowsName = true,
-                    videoUnavailable = true
+                    videoUnavailable = true,
+                    eventsSink = AppSeamEvenStevenEventSink
                 )
             }
         }

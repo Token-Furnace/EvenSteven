@@ -183,7 +183,11 @@ class ProviderMessageSync(
  * Our own markers are not the provider's words. A resend goes through SENDING, which clears them.
  */
 fun detailToStore(status: VoipMessageStatus, detail: String, stored: String): String {
-    val keep = status == VoipMessageStatus.REJECTED && detail.isBlank() &&
-        stored != ProviderSendAttempts.SEND_ERROR && stored != ProviderSendAttempts.NO_SOURCE
+    val ownMarker = stored == ProviderSendAttempts.SEND_ERROR ||
+        stored == ProviderSendAttempts.NO_SOURCE ||
+        stored == ProviderSendAttempts.PICTURE_NOT_READY ||
+        stored == ProviderSendAttempts.RELAY_REFUSED ||
+        stored == ProviderSendAttempts.RELAY_AUTH_REFUSED
+    val keep = status == VoipMessageStatus.REJECTED && detail.isBlank() && !ownMarker
     return if (keep) stored else detail
 }
