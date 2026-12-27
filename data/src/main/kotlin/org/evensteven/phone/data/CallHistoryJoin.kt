@@ -102,6 +102,21 @@ fun applyContactName(
     }
 }
 
+/**
+ * #1489: once contacts have answered and none matched, a SIP row is titled by
+ * its address, never by the name the far end sent (RFC 3261 section 20.20,
+ * From display-name, is chosen by the sender). That name stays in
+ * [UnifiedCallRecord.sentName] to be drawn with a label. Run after
+ * [applyContactName]; publication only, the stored row is not touched.
+ */
+fun applySentNameRule(record: UnifiedCallRecord): UnifiedCallRecord =
+    if (record.transportType != CallTransportType.SIP ||
+        record.nameSource == CallerNameSource.CONTACT ||
+        record.nameSource == CallerNameSource.CONFERENCE ||
+        record.remoteNumber.isBlank() && record.sentName == null
+    ) record
+    else record.copy(remoteName = record.remoteNumber, nameSource = CallerNameSource.NUMBER)
+
 /** A built-in caller-name rule is scoped to one line and one canonical number. */
 data class BuiltInNumberNameKey(val lineId: CallLineId?, val number: String)
 

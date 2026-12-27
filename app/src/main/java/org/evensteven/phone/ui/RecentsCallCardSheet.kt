@@ -48,6 +48,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallIdentityMatcher
+import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.ContactMatch
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.UnifiedCallRecord
@@ -78,6 +81,9 @@ import org.evensteven.phone.model.screenedRowText
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.sip.CallQualitySummary
+import org.evensteven.phone.telecom.ContactNames
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.evensteven.phone.ui.contacts.ContactActionMapping
 import org.evensteven.phone.ui.contacts.ContactEditAction
 import java.text.SimpleDateFormat
@@ -153,7 +159,19 @@ fun RecentsCallCardSheet(
     var showLabelDialog by remember(record.uniqueKey) { mutableStateOf(false) }
     val contactMatch = remember(record, contacts) { CallIdentityMatcher.contactFor(record, contacts) }
     val existingContact = (contactMatch as? ContactMatch.Unique)?.contact
-    val contactName = existingContact?.name?.takeIf { it.isNotBlank() && it != record.remoteName }
+    // #1489: asked again when contacts change, so one added a moment ago by
+    // another app is known before the contacts list and history reload.
+    val contactsVersion by ContactNames.changes.collectAsState()
+    val lookedUpName by produceState<String?>(null, record.remoteNumber, contactsVersion) {
+        value = withContext(Dispatchers.IO) { ContactNames.nameFor(context, record.remoteNumber) }
+    }
+    val savedName = existingContact?.name?.takeIf { it.isNotBlank() } ?: lookedUpName
+    val contactName = savedName?.takeIf { it != record.remoteName }
+    val sentName = recentSentName(record, savedName)
+    // Never offer "Add to contacts" for a saved number.
+    // Several contacts with this number are saved too; none is picked for editing.
+    val offerContactAction = existingContact != null || (contactMatch == ContactMatch.None &&
+        savedName == null && record.nameSource != CallerNameSource.CONTACT)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -185,6 +203,19 @@ fun RecentsCallCardSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            // #1489: the caller ID block: sent name (labelled), then the
+            // number or address; the line or account is the first row below.
+            sentName?.let { name ->
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.peer_caller_id_name, name),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -325,25 +356,27 @@ fun RecentsCallCardSheet(
             HorizontalDivider()
             Spacer(Modifier.height(16.dp))
 
-            FilledTonalButton(
-                onClick = {
-                    onDismiss()
-                    addEditContact(context, record, contacts, existingContact)
-                },
-                modifier = Modifier.fillMaxWidth().testTag("recents_call_card_contact_action")
-            ) {
-                Icon(
-                    imageVector = if (existingContact != null) Icons.Rounded.Edit else Icons.Rounded.PersonAdd,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(
-                        if (existingContact != null) R.string.contact_action_view_edit
-                        else R.string.contact_action_add
+            if (offerContactAction) {
+                FilledTonalButton(
+                    onClick = {
+                        onDismiss()
+                        addEditContact(context, record, contacts, existingContact)
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("recents_call_card_contact_action")
+                ) {
+                    Icon(
+                        imageVector = if (existingContact != null) Icons.Rounded.Edit else Icons.Rounded.PersonAdd,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
                     )
-                )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(
+                            if (existingContact != null) R.string.contact_action_view_edit
+                            else R.string.contact_action_add
+                        )
+                    )
+                }
             }
 
             Spacer(Modifier.height(16.dp))
@@ -657,7 +690,8 @@ private fun addEditContact(
         val action = ContactActionMapping.editAction(
             DeviceContact(
                 id = "card",
-                name = record.remoteName,
+                // The sent name is only a suggestion the user can edit.
+                name = record.sentName ?: record.remoteName,
                 number = record.remoteNumber
             )
         ) as? ContactEditAction.AddNew

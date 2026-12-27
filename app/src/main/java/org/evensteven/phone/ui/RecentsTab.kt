@@ -348,9 +348,11 @@ private fun RecentRowItem(
     val resultWordRes = callOutcomeLabelRes(rec.outcome.labelKey)
     val blockReason = LocalContext.current.screenedRowText(rec)
     val resultWord = blockReason ?: resultWordRes?.let { stringResource(it) }
-    val talkBackTitle = rowTitle + (numberBeneath?.let { ", $it" } ?: "")
+    // #1489: the far end's own name, only ever with its label.
+    val sentNameLine = recentSentName(rec)?.let { stringResource(R.string.peer_caller_id_name, it) }
+    val talkBackTitle = listOfNotNull(rowTitle, numberBeneath, sentNameLine).joinToString(", ")
     val talkBackTime = timeWord + countSuffix
-    val talkBackDescription = remember(rowTitle, numberBeneath, directionWord, resultWord, timeWord, count, personalLabel) {
+    val talkBackDescription = remember(talkBackTitle, directionWord, resultWord, timeWord, count, personalLabel) {
         recentRowContentDescription(talkBackTitle, directionWord, resultWord, talkBackTime, personalLabel)
     }
     val lineIndicator = multiLine && rec.lineLabel.isNotBlank()
@@ -403,6 +405,16 @@ private fun RecentRowItem(
                     Text(
                         text = numberBeneath,
                         style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                }
+                if (sentNameLine != null) {
+                    Text(
+                        text = sentNameLine,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

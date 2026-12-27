@@ -58,7 +58,13 @@ data class UnifiedCallRecord(
      * code line shown under the main reason ([CallFailureDisplay.codeLine]).
      * Null when the call did not fail or no code is known.
      */
-    val failureCodeLine: String? = null
+    val failureCodeLine: String? = null,
+    /**
+     * The name the far end sent for itself (#1489), kept apart from
+     * [remoteName] so a saved contact name never hides it. Draw it only with a
+     * label. Null when none is known. Last for positional compatibility.
+     */
+    val sentName: String? = null
 ) {
     val initialChar: String = remoteName.ifBlank { remoteNumber }
         .firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"
