@@ -77,6 +77,7 @@ import org.evensteven.phone.model.callDirectionLabelRes
 import org.evensteven.phone.model.screenedRowText
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.sip.CallQualitySummary
 import org.evensteven.phone.ui.contacts.ContactActionMapping
 import org.evensteven.phone.ui.contacts.ContactEditAction
 import java.text.SimpleDateFormat
@@ -109,7 +110,9 @@ fun RecentsCallCardSheet(
     onSetLabel: ((String) -> Unit)? = null,
     // #1383: every call of the collapsed group this card was opened from; empty
     // (or one) keeps the card exactly as before.
-    groupedCalls: List<UnifiedCallRecord> = emptyList()
+    groupedCalls: List<UnifiedCallRecord> = emptyList(),
+    /** How good the call was; null when it was not measured. */
+    quality: CallQualitySummary? = null,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -291,6 +294,12 @@ fun RecentsCallCardSheet(
                     }
                     Spacer(Modifier.height(8.dp))
                 }
+            }
+            quality?.let {
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(12.dp))
+                CallQualitySection(it)
             }
 
             Spacer(Modifier.height(20.dp))

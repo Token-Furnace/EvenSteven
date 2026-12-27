@@ -182,6 +182,9 @@ class BaresipSipEngine(
         /** #55 follow-up: cap on remembered seen native ids (checker note on #581: same unbounded-growth class; ids are minted unique per call). */
         const val SEEN_NATIVE_ID_CAP = 256
 
+        /** #58: cap on remembered ended call keys (FIFO tombstone). */
+        const val ENDED_CALL_KEYS_CAP = 64
+
         /** #50: a mandatory connect held pending encryption times out after this grace. */
         const val ENCRYPTION_PENDING_TIMEOUT_MS = 3_000L
 
@@ -212,6 +215,7 @@ class BaresipSipEngine(
         // account edits cannot orphan re-INVITE or fail-closed TURN termination.
         val pinnedSocksTurnRoute: SignalingRoute.Spec? = null,
         val pinnedSocksTurnSpec: MediaRelayGuard.TurnRelaySpec? = null,
+        var ended: Boolean = false,
     ) {
         var awaitingAnswer = incoming
         var terminating = false
@@ -258,6 +262,18 @@ class BaresipSipEngine(
 
     private val accounts = LinkedHashMap<String, AccountEntry>()
     private val calls = LinkedHashMap<String, CallEntry>()
+    // #58: keys of genuinely ended calls, so sendDtmf can refuse as "call ended"
+    // (not "unknown call") after the entry has been removed from calls.
+    private val endedCallKeys = LinkedHashSet<String>()
+
+    /** #58: record an ended key and evict the oldest once the tombstone is full. */
+    private fun noteEndedCallKey(key: String) {
+        endedCallKeys += key
+        while (endedCallKeys.size > ENDED_CALL_KEYS_CAP) {
+            endedCallKeys.remove(endedCallKeys.first())
+        }
+    }
+
     private val nativeBindings = LinkedHashMap<String, CallBinding>()
     // #834 captions: PCM tap consumers by logical call key (engine thread
     // only). A tap starts when the sink attaches to a live call and stops
@@ -289,6 +305,10 @@ class BaresipSipEngine(
     private val closedFlag: Boolean
         get() = closed
     private var initialized = false
+    // #46 honest retry: a port.shutdown() that threw leaves this set, so a
+    // repeat close()/shutdown() re-attempts port.shutdown() instead of the
+    // initialized gate silently skipping it and reporting success.
+    private var portShutdownPending = false
 
     // Newest queued account sync that waits for the old native engine to go.
     private var initRetryToken: Any? = null
@@ -403,6 +423,7 @@ class BaresipSipEngine(
             entry.key !in calls && entry.nativeId !in nativeBindings
         ) {
             endedNativeIds -= pair
+            endedCallKeys -= entry.key
             bind(entry.nativeId, entry.key, entry.epoch)
             calls[entry.key] = entry
             entry.terminating = false
@@ -414,6 +435,7 @@ class BaresipSipEngine(
         }
         // The old incarnation is gone (port accepted, or ended synchronously
         // despite a refusal): deliver the deferred incoming as a fresh one.
+        noteEndedCallKey(entry.key)
         deliverDeferredIncoming(entry.nativeId)
         return TeardownOutcome(portOk = portOk, syncEndReason = syncEndReason, restored = false)
     }
@@ -843,6 +865,7 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: SOCKS+TURN media relay lost; terminating call (no fallback)")
             val removed = calls.remove(entry.key)
             if (removed != null) {
+                noteEndedCallKey(removed.key)
                 removeBinding(removed)
                 markEnded(removed.nativeId, removed.epoch)
             }
@@ -966,6 +989,7 @@ class BaresipSipEngine(
             // A synchronous CallEnded still needs the entry to notify the listener.
             release("hangup") { port.hangup(entry.nativeId, entry.epoch) is BaresipNativePort.Result.Ok }
             if (calls.remove(key) != null) {
+                noteEndedCallKey(key)
                 removeBinding(entry)
                 markEnded(entry.nativeId, entry.epoch)
             }
@@ -988,17 +1012,18 @@ class BaresipSipEngine(
     /**
      * Full teardown of the injected native port. Kept working as
      * before for existing callers/tests; the interface terminal op
-     * is [shutdown], which delegates here. Note the pre-existing
-     * close() semantics are unchanged (issue #46): `closed` is set
-     * before [removeAll], so synchronous CallEnded events raised by
-     * the close-hangups are suppressed by the detach/`closed` guard
+     * is [shutdown], which delegates here. #46 fix A: `closed` is set
+     * only AFTER port.shutdown() completes without throwing (issue
+     * #46 fix A: only mark closed on success), so a failed native
+     * shutdown leaves the engine usable instead of an unusable closed
+     * instance held as current. Synchronous CallEnded events raised by
+     * the close-hangups are still suppressed by the detach/closed guard
      * rather than forwarded as per-call ends.
      */
     fun close() {
         if (closed) return
         // Invalidate queued-but-undelivered events first (#45 F2).
         engineEpoch.incrementAndGet()
-        closed = true
         cancelAllRegistrationRetries()
         try {
             release("detach listener") {
@@ -1009,11 +1034,18 @@ class BaresipSipEngine(
             diagnostics?.engineShutdown("baresip")
             removeAll()
         } finally {
-            if (initialized) {
+            if (initialized || portShutdownPending) {
                 initialized = false
+                portShutdownPending = true
                 port.shutdown()
+                portShutdownPending = false
             }
         }
+        // Only mark closed on success: if port.shutdown() (or removeAll()) threw,
+        // the exception propagates out of close() and closed stays false, so the
+        // engine remains usable instead of being an unusable closed instance held
+        // as current by the coordinator.
+        closed = true
     }
 
     /**
@@ -1025,19 +1057,23 @@ class BaresipSipEngine(
      * re-run teardown. The success log is category-only (engine token
      * + category, no ids), and is emitted only by the call that
      * actually closes the instance.
+     *
+     * Fix for #46: repeat shutdown() always retries teardown (close()),
+     * and returns true iff closed==true at return. A failed attempt
+     * leaves closed=false so the engine remains usable; a repeat
+     * attempt re-runs close() and returns the real result.
      */
     override fun shutdown(): Boolean {
         if (closed) return true
-        val wasClosed = closed
         try {
             close()
         } catch (_: Throwable) {
+            // close() failed: closed stays false (engine still usable),
+            // repeat shutdown will retry teardown on the next call.
             return false
         }
-        if (!wasClosed && closed) {
-            listener.onSipLog("evensteven: engine shutdown engine=baresip category=terminal")
-        }
-        return closed
+        listener.onSipLog("evensteven: engine shutdown engine=baresip category=terminal")
+        return true
     }
 
     // A failed native release must not prevent the remaining releases.
@@ -1206,6 +1242,7 @@ class BaresipSipEngine(
                         val logicalKey = logicalKeyFor(created, epoch)
                         val accEntry = accounts[accountId]
                         bind(created, logicalKey, epoch)
+                        endedCallKeys -= logicalKey
                         calls[logicalKey] = CallEntry(
                             logicalKey, created, epoch, accountId, incoming = false,
                             pinnedRequiredEncryption = account.requiredEncryption,
@@ -1454,6 +1491,7 @@ class BaresipSipEngine(
                     false
                 } else {
                     if (calls.remove(key) != null) {
+                        noteEndedCallKey(key)
                         removeBinding(entry)
                         markEnded(entry.nativeId, entry.epoch)
                     }
@@ -1652,7 +1690,11 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: sendDtmf refused: engine closed")
             return false
         }
-        val entry = calls[key] ?: run {
+        val entry = calls[key]
+        if (entry == null && key in endedCallKeys) {
+            return listener.sendDtmfOnce(digit, ended = true) { false }
+        }
+        if (entry == null) {
             listener.onSipLog("DTMF refused: unknown call")
             return false
         }
@@ -1664,7 +1706,8 @@ class BaresipSipEngine(
         // Issue #58 step 3: this path shares sendDtmfOnce, so the same
         // held-call refusal (one digit-free log line, nothing to the port)
         // applies here via the adapter-local entry.held flag.
-        return listener.sendDtmfOnce(digit, held = entry.held) {
+        // Issue #58 step 4: also respect ended-call refusal via the same path.
+        return listener.sendDtmfOnce(digit, held = entry.held, ended = entry.ended) {
             port.sendDtmf(entry.nativeId, it) is BaresipNativePort.Result.Ok
         }
     }
@@ -1762,6 +1805,7 @@ class BaresipSipEngine(
         }
         val logicalKey = logicalKeyFor(event.callId, event.epoch)
         bind(event.callId, logicalKey, event.epoch)
+        endedCallKeys -= logicalKey
         calls[logicalKey] = CallEntry(
             logicalKey, event.callId, event.epoch, event.accountId,
             incoming = true, pinnedRequiredEncryption = account.requiredEncryption,
@@ -1918,6 +1962,8 @@ class BaresipSipEngine(
                 // terminated (or never-known) call is suppressed.
                 val entry = translatedLiveEntry(event.callId, event.epoch)
                 if (entry != null) {
+                    entry.ended = true
+                    noteEndedCallKey(entry.key)
                     calls.remove(entry.key)
                     removeBinding(entry)
                     markEnded(entry.nativeId, entry.epoch)
@@ -2066,6 +2112,8 @@ class BaresipSipEngine(
         // any deferred connect: the listener never sees this call connected.
         val removed = calls.remove(entry.key)
         if (removed != null) {
+            removed.ended = true
+            noteEndedCallKey(removed.key)
             removeBinding(removed)
             markEnded(removed.nativeId, removed.epoch)
         }

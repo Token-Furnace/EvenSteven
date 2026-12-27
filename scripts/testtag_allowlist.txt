@@ -123,8 +123,10 @@ untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/Settings
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:Switch( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:IconButton( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:IconButton( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:TextButton(onClick={context.openBaresipIssue()}){ # #1300 github button; tag per ui-catalog.json id settings_sip_engine_baresip_popup_dialog, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:TextButton(onClick={showBaresipUnavailableDialog=false}){ # #1300 close button; tag per ui-catalog.json id settings_sip_engine_baresip_popup_dialog, then delete entry
+
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:TextButton( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:TextButton(onClick={showBaresipUnavailableDialog=false}){ # #1300 popup dismiss; tag per ui-catalog.json id settings_sip_engine_baresip_popup_dialog, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:TextButton(onClick={showDeleteConfirm=false}){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:Button(onClick=onRequestDefaultDialer){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:Button(onClick=onRequestDefaultDialer){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry

@@ -194,7 +194,6 @@ object NanpNumber {
 
         val digits = user.filter(Char::isDigit)
         if (plusIndex == 0 && (digits.length != 11 || digits[0] != '1')) return null
-
         val ten = if (digits.length == 11 && digits[0] == '1') digits.drop(1) else digits
         return ten.takeIf { it.length == 10 && it[0] in '2'..'9' && it[3] in '2'..'9' }
     }
