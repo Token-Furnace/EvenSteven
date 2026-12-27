@@ -665,6 +665,7 @@ fun LinesAndSettingsSheet(
                         themeMode = settings.themeMode,
                         dialpadSkin = settings.dialpadSkin,
                         dynamicColor = settings.dynamicColor,
+                        showDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                         customRingbackEnabled = settings.customRingbackEnabled,
                         customRingbackHasPath = !settings.customRingbackPath.isNullOrBlank(),
                         customRingbackName = settings.customRingbackName,

@@ -728,9 +728,8 @@ internal fun postCarrierAlert(
     failureNotice: Boolean = false,
     spamListName: String? = null,
 ): Boolean {
-    // POST_NOTIFICATIONS is API 33, exactly the #851 floor: always checked
-    // (main's `SDK_INT >= 33` gate inlined; identical behaviour on 33+).
-    if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+    if (Build.VERSION.SDK_INT >= 33 &&
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
         PackageManager.PERMISSION_GRANTED
     ) return false
     val manager = context.getSystemService(NotificationManager::class.java) ?: return false

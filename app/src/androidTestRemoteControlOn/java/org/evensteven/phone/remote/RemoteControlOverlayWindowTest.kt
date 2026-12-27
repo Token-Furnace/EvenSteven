@@ -1,5 +1,6 @@
 package org.evensteven.phone.remote
 
+import android.os.Build
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -17,6 +18,7 @@ import org.evensteven.remotecontrol.RemoteControlActionRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicBoolean
@@ -39,6 +41,7 @@ class RemoteControlOverlayWindowTest {
     @OptIn(ExperimentalMaterial3Api::class)
     @Test
     fun sheetWindowIsSeenDispatchedToAndDismissedByBack() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
         val sheetVisible = mutableStateOf(false)
         val sheetComposed = AtomicBoolean(false)
         val dismissRequests = AtomicInteger(0)

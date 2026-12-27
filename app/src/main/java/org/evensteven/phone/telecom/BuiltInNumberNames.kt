@@ -3,6 +3,7 @@ package org.evensteven.phone.telecom
 import android.annotation.SuppressLint
 import android.content.ContentResolver
 import android.content.Context
+import android.os.Build
 import android.provider.SimPhonebookContract
 import android.telecom.TelecomManager
 import android.telephony.SubscriptionManager
@@ -234,6 +235,11 @@ internal class BuiltInNumberNames internal constructor(
     /** Reads name-bearing SIM elementary files for one subscription into a number -> name map. */
     @SuppressLint("MissingPermission")
     private fun readSimEntries(subId: Int): Map<String, String> {
+        // The SIM phonebook provider (SimPhonebookContract) ships with API 31+; on API 30 it is
+        // unavailable, so skip its query path entirely there (newer-only feature greyed out on
+        // Android 11). Voicemail (createForSubscriptionId / getVoiceMailNumber /
+        // getVoiceMailAlphaTag) and the emergency checks stay live on API 30, untouched.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return emptyMap()
         val map = LinkedHashMap<String, String>()
         for (efType in SIM_NAME_EF_TYPES) {
             runCatching {
