@@ -1,5 +1,7 @@
 package org.evensteven.phone.service.npucaption
 
+import android.os.Build
+
 /**
  * The NPU caption model packs (#834). THE MODEL MUST BE SWAPPABLE: the packs
  * are a table below, one constant ([SELECTED_PACK_ID]) picks the pack the app
@@ -13,6 +15,13 @@ package org.evensteven.phone.service.npucaption
  * OpenMDW-1.1 (needsAcceptance = false): the existing captions consent plus
  * size, attribution and a licence link, no tick box.
  */
+/**
+ * What runs the model. [QNN] is the Qualcomm NPU, [CPU] the phone's processor.
+ * [NNAPI] is the seam for Android's accelerator interface; no pack uses it and
+ * the engine refuses it until one is proven on a phone.
+ */
+enum class CaptionBackend { QNN, CPU, NNAPI }
+
 data class NpuModelPack(
     val id: String,
     val displayName: String,
@@ -25,6 +34,7 @@ data class NpuModelPack(
     val dirName: String,
     val language: String?,
     val licence: ModelLicence,
+    val backend: CaptionBackend = CaptionBackend.QNN,
 ) {
     /** Space the unpacked model takes on the phone. */
     val totalMb: Int get() = (storedBytes / 1_000_000L).toInt()
@@ -110,20 +120,68 @@ object NpuModelPacks {
         ),
     )
 
-    /** The selected pack: one constant. */
-    fun selected(): NpuModelPack = ALL.first { it.id == SELECTED_PACK_ID }
+    /**
+     * The CPU pack (#834): the same EN 0.6B model as [EN_06B], int8 ONNX with
+     * the 1120 ms chunk, for phones without a supported NPU.
+     */
+    val CPU_EN = NpuModelPack(
+        id = "nemotron-en-cpu",
+        displayName = EN_06B.displayName,
+        chip = "any",
+        url = CPU_EN_ARCHIVE_URL,
+        archiveBytes = 463945058,
+        archiveSha256 = "840c48deed02d4a5975716e7b12dc0a8b1ba620776c6366f7e5677d8907edd73",
+        files = listOf(
+            NpuModelFile("decoder.int8.onnx", 7257753, "0be9702c2f427a2b6bb241d298e0d3836a558de1f5b9fd3018f1cce6e2b3fa98"),
+            NpuModelFile("encoder.int8.onnx", 652916852, "7d2246da3c077e8b57698d398e09d8ca67f50de73b3468af397b22213ce72117"),
+            NpuModelFile("joiner.int8.onnx", 1735862, "a35eac38a22ebceb04d230ed7afe0d68f446ba6914a036b97f14fece95967e23"),
+            NpuModelFile("tokens.txt", 8952, "dc0b4584ab2e4ddbf888425c076c61b736e7356a015250db7d307e6f1a8188ff"),
+        ),
+        storedBytes = 7257753L + 652916852 + 1735862 + 8952,
+        dirName = "nemotron-cpu-1120",
+        language = "en",
+        licence = EN_06B.licence,
+        backend = CaptionBackend.CPU,
+    )
+
+    val ALL = listOf(NEMOTRON_35, EN_06B, CPU_EN)
+
+    /** The pack of this phone, see the rule below. The same answer in the `:npu` process. */
+    fun selected(): NpuModelPack = selected(
+        deviceSoc(),
+        // The engine library exists for 64-bit ARM only.
+        CpuCaptions.ENABLED && CpuCaptions.nativeArm64(),
+    )
+
+    /**
+     * A chip in [NpuChips] takes its NPU pack. Any other known chip takes the
+     * CPU pack when the CPU route is switched on. Otherwise (chip unknown, or
+     * route off) the default NPU pack, which such a phone is never offered.
+     */
+    fun selected(soc: String?, cpuEnabled: Boolean): NpuModelPack =
+        soc?.let { forChip(it) }
+            ?: CPU_EN.takeIf { cpuEnabled && !soc.isNullOrBlank() }
+            ?: ALL.first { it.id == SELECTED_PACK_ID }
+
+    /** Whether this phone is on the experimental CPU route (see CpuCaptions). */
+    fun cpuRoute(): Boolean = selected().backend == CaptionBackend.CPU
+
+    private fun deviceSoc(): String? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else null
 
     /** The pack the chip table points at for [chip], or null when unsupported. */
     fun forChip(chip: String): NpuModelPack? =
         NpuChips.SUPPORTED.firstOrNull { it.chip.equals(chip, ignoreCase = true) }
             ?.let { ALL.firstOrNull { p -> p.id == it.packId } }
 
-    val ALL = listOf(NEMOTRON_35, EN_06B)
-
-    /** The other pack of the chip, offered for removal while unselected. */
-    fun unselected(): NpuModelPack? = ALL.firstOrNull { it.id != SELECTED_PACK_ID }
+    /** The other pack of the same backend, offered for removal while unselected. */
+    fun unselected(selected: NpuModelPack = selected()): NpuModelPack? =
+        ALL.firstOrNull { it.id != selected.id && it.backend == selected.backend }
 
     /** Release files of the sherpa-onnx project; GitHub answers with a redirect to its file host. */
+    const val CPU_EN_ARCHIVE_URL =
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" +
+            "sherpa-onnx-nemotron-speech-streaming-en-0.6b-1120ms-int8-2026-04-25.tar.bz2"
     const val EN_ARCHIVE_URL =
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models-qnn-binary-2/" +
             "sherpa-onnx-qnn-SM8750-binary-nemotron-speech-streaming-en-0.6b-1120ms.tar.bz2"

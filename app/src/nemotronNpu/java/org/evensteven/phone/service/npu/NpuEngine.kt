@@ -4,26 +4,32 @@ import android.content.Context
 import android.os.Bundle
 import android.os.Message
 import android.os.Messenger
+import android.os.Process
 import android.os.SystemClock
 import android.system.Os
+import android.util.Log
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineRecognizer
 import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OnlineStream
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.QnnConfig
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import org.evensteven.phone.service.NpuProtocol
+import org.evensteven.phone.service.filetranscription.WavAudio
+import org.evensteven.phone.service.nemotron.NemotronTuning
+import org.evensteven.phone.service.npucaption.CaptionBackend
 import org.evensteven.phone.service.npucaption.NpuModelPacks
 
 /**
- * The one loaded model of this service (#834): sherpa-onnx with the Qualcomm
- * provider, one recognizer, two streams, one worker thread (the bench setup
- * that ran on the SM8750). All native calls happen on the worker thread;
+ * The one loaded model of this service (#834): sherpa-onnx with the provider
+ * of the selected pack (Qualcomm NPU or CPU), one recognizer, two streams,
+ * one worker thread (the bench setup that ran on the SM8750). All native calls happen on the worker thread;
  * the binder handler only enqueues into a bounded queue. The recognizer
  * is kept through a CLOSE so a following call within
  * [IDLE_DESTROY_MS] can reuse it (fresh streams), and is destroyed by
@@ -43,6 +49,8 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
         val rateHz: Int,
     ) : Task
 
+    private data class SelfTest(override val sessionId: Int, val reply: Messenger?) : Task
+    private data class Transcribe(override val sessionId: Int, val wav: File, val reply: Messenger?) : Task
     private data class Flush(override val sessionId: Int, val side: Int) : Task
     private data class Reset(override val sessionId: Int, val side: Int, val mode: Int) : Task
     private data class Close(
@@ -58,6 +66,9 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
     @Volatile private var sessionId = -1
     @Volatile private var reply: Messenger? = null
     @Volatile private var droppedAudio = 0L
+
+    /** A call is waiting: work that is not a call (the self-test) stops between passes. */
+    @Volatile private var callWaiting = false
 
     /** When the last session ended (0 = none pending); idle destroy runs off it. */
     @Volatile private var idleSinceMs = 0L
@@ -78,12 +89,25 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
 
     /** Loads the model when the worker gets to it, then answers OPENED. */
     fun open(sessionId: Int, reply: Messenger?) {
+        callWaiting = true
         this.sessionId = sessionId
         this.reply = reply
         // A following session inside the idle window cancels the destroy;
         // the worker is serial, so the check in the loop cannot race this.
         idleSinceMs = 0L
         offerControl(Load(sessionId, reply))
+    }
+
+    /** CPU route (#834): measures, on the worker, whether this phone keeps up. */
+    fun selfTest(sessionId: Int, reply: Messenger?) {
+        callWaiting = false
+        offerControl(SelfTest(sessionId, reply))
+    }
+
+    /** A recorded file, decoded on the worker with the same recognizer; a call goes first. */
+    fun transcribeFile(sessionId: Int, wav: File, reply: Messenger?) {
+        callWaiting = false
+        offerControl(Transcribe(sessionId, wav, reply))
     }
 
     fun offerAudio(sessionId: Int, side: Int, pcm: ByteArray, rateHz: Int) {
@@ -165,10 +189,13 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
                 continue
             }
             val finalClose = task is Close && task.final
-            if (task.sessionId != sessionId && task !is Load && !finalClose) continue
+            val standsAlone = task is Load || task is SelfTest || task is Transcribe
+            if (task.sessionId != sessionId && !standsAlone && !finalClose) continue
             try {
                 when (task) {
                     is Load -> load(task)
+                    is SelfTest -> runSelfTest(task)
+                    is Transcribe -> runFile(task)
                     is Audio -> decode(task.side, task.pcm, task.rateHz)
                     is Flush -> flush(task.side)
                     is Reset -> reset(task)
@@ -181,7 +208,11 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
                     is Reset -> task.side
                     else -> -1
                 }
-                if (task is Load) {
+                if (task is Transcribe) {
+                    sendFile(task, NpuProtocol.FILE_FAILED)
+                } else if (task is SelfTest) {
+                    sendSelfTest(task, NpuProtocol.SELF_TEST_FAILED, 0.0)
+                } else if (task is Load) {
                     send(task.reply, NpuProtocol.MSG_OPENED, task.sessionId) {
                         putBoolean(NpuProtocol.KEY_OK, false)
                         putString(NpuProtocol.KEY_ERROR, e.javaClass.simpleName)
@@ -219,33 +250,7 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
             return
         }
         closeModelLocked()
-        val npuLibs = appContext.applicationInfo.nativeLibraryDir
-        Os.setenv("ADSP_LIBRARY_PATH", npuLibs, true)
-        val recognizer = OnlineRecognizer(
-            null,
-            OnlineRecognizerConfig(
-                modelConfig = OnlineModelConfig(
-                    transducer = OnlineTransducerModelConfig(
-                        qnnConfig = QnnConfig(
-                            backendLib = "$npuLibs/libQnnHtp.so",
-                            contextBinary = listOf(
-                                files.path(NpuModelFiles.ENCODER_BIN),
-                                files.path(NpuModelFiles.DECODER_BIN),
-                                files.path(NpuModelFiles.JOINER_BIN),
-                            ).joinToString(","),
-                            systemLib = "$npuLibs/libQnnSystem.so",
-                            // Lab default on: measured busy share 71% -> 18%.
-                            htpPerfMode = true,
-                        ),
-                    ),
-                    tokens = files.path(NpuModelFiles.TOKENS),
-                    numThreads = 1,
-                    provider = "qnn",
-                    modelType = "nemo_transducer",
-                ),
-                enableEndpoint = false,
-            ),
-        )
+        val recognizer = createRecognizer()
         this.recognizer = recognizer
         streams[0] = recognizer.captionStream()
         streams[1] = recognizer.captionStream()
@@ -257,6 +262,148 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
         windowStartMs = SystemClock.elapsedRealtime()
         send(task.reply, NpuProtocol.MSG_OPENED, task.sessionId) {
             putBoolean(NpuProtocol.KEY_OK, true)
+        }
+    }
+
+    private fun createRecognizer(): OnlineRecognizer {
+        val model = when (files.pack.backend) {
+            CaptionBackend.QNN -> npuModel()
+            CaptionBackend.CPU -> cpuModel()
+            CaptionBackend.NNAPI -> throw UnsupportedOperationException("NNAPI captions are not implemented")
+        }
+        return OnlineRecognizer(null, OnlineRecognizerConfig(modelConfig = model, enableEndpoint = false))
+    }
+
+    private fun npuModel(): OnlineModelConfig {
+        val npuLibs = appContext.applicationInfo.nativeLibraryDir
+        Os.setenv("ADSP_LIBRARY_PATH", npuLibs, true)
+        return OnlineModelConfig(
+            transducer = OnlineTransducerModelConfig(
+                qnnConfig = QnnConfig(
+                    backendLib = "$npuLibs/libQnnHtp.so",
+                    contextBinary = listOf(
+                        files.path(NpuModelFiles.ENCODER_BIN),
+                        files.path(NpuModelFiles.DECODER_BIN),
+                        files.path(NpuModelFiles.JOINER_BIN),
+                    ).joinToString(","),
+                    systemLib = "$npuLibs/libQnnSystem.so",
+                    // Lab default on: measured busy share 71% -> 18%.
+                    htpPerfMode = true,
+                ),
+            ),
+            tokens = files.path(NpuModelFiles.TOKENS),
+            numThreads = 1,
+            provider = "qnn",
+            modelType = "nemo_transducer",
+        )
+    }
+
+    private fun cpuModel(): OnlineModelConfig {
+        // The decoding threads are started by the recognizer and inherit this:
+        // below the call's audio, but not the background group, which would
+        // put them on the small cores only.
+        Process.setThreadPriority(CPU_WORKER_NICE)
+        return OnlineModelConfig(
+            transducer = OnlineTransducerModelConfig(
+                encoder = files.part("encoder"),
+                decoder = files.part("decoder"),
+                joiner = files.part("joiner"),
+            ),
+            tokens = files.part("tokens"),
+            numThreads = NemotronTuning.THREADS,
+            provider = "cpu",
+            modelType = "nemo_transducer",
+        )
+    }
+
+    /**
+     * Two sides speaking at once, on made-up noise: one warm-up round, then the
+     * time of [SELF_TEST_ROUNDS] rounds against the length of the audio. The
+     * same measure as the live load, so [SELF_TEST_MAX_LOAD] leaves room for
+     * the call itself. Gives way to a call between rounds.
+     */
+    private fun runSelfTest(task: SelfTest) {
+        if (sessionId >= 0 || callWaiting) {
+            sendSelfTest(task, NpuProtocol.SELF_TEST_NOT_RUN, 0.0)
+            return
+        }
+        val model = recognizer ?: createRecognizer().also { recognizer = it }
+        val test = Array(2) { model.captionStream() }
+        try {
+            val noise = java.util.Random(1)
+            val round = FloatArray((PASS_MS * SAMPLE_RATE_HZ / 1000).toInt()) {
+                noise.nextGaussian().toFloat() * 0.05f
+            }
+            var startedNs = 0L
+            for (index in 0..SELF_TEST_ROUNDS) {
+                if (callWaiting) {
+                    sendSelfTest(task, NpuProtocol.SELF_TEST_NOT_RUN, 0.0)
+                    return
+                }
+                if (index == 1) startedNs = System.nanoTime()
+                for (stream in test) {
+                    stream.acceptWaveform(round, SAMPLE_RATE_HZ)
+                    while (model.isReady(stream)) model.decode(stream)
+                }
+            }
+            val load = (System.nanoTime() - startedNs) / 1_000_000.0 / (SELF_TEST_ROUNDS * PASS_MS)
+            Log.i(TAG, "cpu caption self test load=$load")
+            val result = if (load <= SELF_TEST_MAX_LOAD) NpuProtocol.SELF_TEST_PASSED
+            else NpuProtocol.SELF_TEST_TOO_SLOW
+            sendSelfTest(task, result, load)
+        } finally {
+            test.forEach { it.release() }
+            idleSinceMs = SystemClock.elapsedRealtime()
+        }
+    }
+
+    /** Chunk by chunk, so a call waits for one chunk at most. */
+    private fun runFile(task: Transcribe) {
+        if (sessionId >= 0 || callWaiting) {
+            sendFile(task, NpuProtocol.FILE_BUSY)
+            return
+        }
+        val audio = WavAudio.read(task.wav)
+        if (audio == null) {
+            sendFile(task, NpuProtocol.FILE_FAILED)
+            return
+        }
+        val model = recognizer ?: createRecognizer().also { recognizer = it }
+        val stream = model.captionStream()
+        try {
+            val chunk = (PASS_MS * audio.rateHz / 1000).toInt()
+            var at = 0
+            while (at < audio.samples.size) {
+                if (callWaiting) {
+                    sendFile(task, NpuProtocol.FILE_BUSY)
+                    return
+                }
+                val end = minOf(at + chunk, audio.samples.size)
+                val floats = FloatArray(end - at) { audio.samples[at + it] / 32768.0f }
+                stream.acceptWaveform(floats, audio.rateHz)
+                while (model.isReady(stream)) model.decode(stream)
+                at = end
+            }
+            stream.acceptWaveform(FloatArray(FLUSH_SAMPLES), SAMPLE_RATE_HZ)
+            while (model.isReady(stream)) model.decode(stream)
+            sendFile(task, NpuProtocol.FILE_TEXT, model.getResult(stream).text)
+        } finally {
+            stream.release()
+            idleSinceMs = SystemClock.elapsedRealtime()
+        }
+    }
+
+    private fun sendFile(task: Transcribe, result: Int, text: String = "") {
+        send(task.reply, NpuProtocol.MSG_FILE_RESULT, task.sessionId) {
+            putInt(NpuProtocol.KEY_REASON, result)
+            putString(NpuProtocol.KEY_TEXT, text)
+        }
+    }
+
+    private fun sendSelfTest(task: SelfTest, result: Int, load: Double) {
+        send(task.reply, NpuProtocol.MSG_SELF_TEST_RESULT, task.sessionId) {
+            putInt(NpuProtocol.KEY_REASON, result)
+            putDouble(NpuProtocol.KEY_LOAD, load)
         }
     }
 
@@ -396,6 +543,10 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
          */
         private val CAPTION_LANGUAGE: String? = NpuModelPacks.selected().language
 
+        const val TAG = "NpuEngine"
+        const val CPU_WORKER_NICE = 5
+        const val SELF_TEST_ROUNDS = 4
+        const val SELF_TEST_MAX_LOAD = 0.6
         const val QUEUE_CAPACITY = 256
         const val SAMPLE_RATE_HZ = 16_000
         const val LOAD_REPORT_MS = 1_000L

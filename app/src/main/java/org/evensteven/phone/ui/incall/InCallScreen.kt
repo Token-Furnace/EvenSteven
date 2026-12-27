@@ -135,6 +135,7 @@ import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CaptionPlan
+import org.evensteven.phone.service.CaptionHeat
 import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.model.NearCaptions
 import org.evensteven.phone.model.NoCaptionsReason
@@ -258,6 +259,11 @@ internal fun PixelInCallScreen(
     eventsSink: EvenStevenEventSinkSeam,
     /** How this call is captioned (#834); null while captions are off. */
     captionPlan: CaptionPlan? = null,
+    /** CPU route (#834): whether the user asked to keep the text; null = no need to ask. */
+    transcriptSave: Boolean? = null,
+    onSaveTranscript: () -> Unit = {},
+    /** CPU route (#834): the temperature limit of this captioned call. */
+    captionHeat: CaptionHeat = CaptionHeat.NONE,
     onSlowPhoneCaptions: (SlowPhoneCaptions) -> Unit = {},
     /**
      * #1221: true when the primary SIP call is answered/active without
@@ -1471,7 +1477,14 @@ internal fun PixelInCallScreen(
                 // vertical flow, after the keypad block and before the controls.
                 // Composes nothing when captions are off for this call.
                 if (!transcript && !askSlowPhone) {
-                    InCallCaptions(captions = captions, near = captionPlan?.near ?: NearCaptions.LIVE, noCaptions = noCaptions)
+                    InCallCaptions(
+                        captions = captions,
+                        near = captionPlan?.near ?: NearCaptions.LIVE,
+                        noCaptions = noCaptions,
+                        transcriptSave = transcriptSave,
+                        onSaveTranscript = onSaveTranscript,
+                        heat = captionHeat,
+                    )
                 }
             }
             }
@@ -1491,6 +1504,9 @@ internal fun PixelInCallScreen(
                         captions = captions,
                         near = captionPlan?.near ?: NearCaptions.LIVE,
                         listMaxHeight = Dp.Infinity,
+                        transcriptSave = transcriptSave,
+                        onSaveTranscript = onSaveTranscript,
+                        heat = captionHeat,
                     )
                 }
             }

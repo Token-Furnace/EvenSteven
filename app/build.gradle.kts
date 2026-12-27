@@ -40,8 +40,9 @@ val baresipNative = providers.gradleProperty("baresipNative").isPresent
 
 // #834, #1299: live captions are in every build. Two builds do without them:
 // engine-free has no call audio, and F-Droid takes no prebuilt closed-source
-// files. The captions run on the phone's NPU only (src/nemotronNpu, process
-// :npu); there is no CPU engine. The model is not packaged: see NpuModelFiles.
+// files. The captions run on the phone's NPU or, experimentally, its CPU
+// (src/nemotronNpu, process :npu; CpuCaptions). The model is not packaged: see
+// NpuModelFiles.
 val npuCaptions = !engineFree && !fdroidWithoutAmr
 
 if (engineFree && baresipNative) {
@@ -391,7 +392,7 @@ android {
             // Issue #834: exactly one NemotronBackends catalog is on the
             // source path: the :npu service client and engine, with the four
             // Qualcomm libraries for arm64-v8a only, or the empty stub.
-            // There is deliberately no CPU catalog.
+            // The one catalog serves both the NPU and the CPU route.
             if (npuCaptions) {
                 java.srcDir("src/nemotronNpu/java")
                 jniLibs.srcDir(npuCaptionsJniDir)

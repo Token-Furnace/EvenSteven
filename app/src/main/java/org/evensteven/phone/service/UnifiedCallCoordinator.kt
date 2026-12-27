@@ -96,6 +96,7 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CaptionPlan
+import org.evensteven.phone.service.npucaption.NpuModelPacks
 import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.LocalHoldState
@@ -296,6 +297,10 @@ class UnifiedCallCoordinator(
     private val counterJoinSplitSeam: CounterJoinSplitSeam? = null,
     /** #834 NPU gate: live captions only on phones with a supported NPU. */
     private val captionsSupported: () -> Boolean = LiveCaptionsSupport::supported,
+    /** #834: on the CPU route a transcript is kept only when the user asks for it. */
+    private val captionsOnCpu: () -> Boolean = NpuModelPacks::cpuRoute,
+    /** #834 CPU route: thermal status and headroom, see [HeatPolicy]. */
+    private val thermalReading: ((Context) -> Pair<Int, Float>) = HeatPolicy.Companion::read,
 ) : VoipEngineListener {
 
     private val engineFactoryRegistry = SipEngineFactoryRegistry(sipEngineFactories)
@@ -403,6 +408,19 @@ class UnifiedCallCoordinator(
     // #834: bounded end-of-call drain completion per call, consumed by the
     // call-history row write so the row lands with its finished transcript.
     private val captionFinalizeFutures = ConcurrentHashMap<String, CompletableFuture<ClosedTranscript?>>()
+
+    // #834 CPU route: per captioned call, whether the user asked to keep its
+    // text. No entry = the call's transcript is kept without asking.
+    private val captionSave = TranscriptSaveChoices()
+    val captionSaveChoices: StateFlow<Map<String, Boolean>> get() = captionSave.choices
+
+    fun saveTranscript(callKey: String) = captionSave.ask(callKey)
+
+    // #834 CPU route: the temperature limit, watched while a call is captioned.
+    private val heatPolicy = HeatPolicy(SystemClock::elapsedRealtime)
+    private var heatWatch: Job? = null
+    private val _captionHeat = MutableStateFlow(CaptionHeat.NONE)
+    val captionHeat: StateFlow<CaptionHeat> = _captionHeat.asStateFlow()
 
     // #834 slow phones: how each live call is captioned.
     private val slowPhoneCalls = SlowPhoneCalls(
@@ -7374,6 +7392,7 @@ class UnifiedCallCoordinator(
         val finalized = CompletableFuture<ClosedTranscript?>()
         captionFinalizeFutures[callKey] = finalized
         slowPhoneCalls.begin(callKey)
+        if (captionsOnCpu()) captionSave.begin(callKey)
         val pipeline = CaptionPipeline(
             callKey = callKey,
             connectElapsedMs = SystemClock.elapsedRealtime(),
@@ -7421,13 +7440,34 @@ class UnifiedCallCoordinator(
                 // call are dropped by the store's key check (the store is
                 // already closed here, after the drain).
                 captionGeneration.incrementAndGet()
-                finalized.complete(transcript)
+                finalized.complete(captionSave.end(callKey, transcript))
             },
             initialPlan = CaptionPlan.of(CaptionSpeed.UNKNOWN, settingsRepository.slowPhoneCaptions()),
             onFallingBehind = { scope.launch(Dispatchers.Main) { onCaptionsFellBehind(callKey) } },
         )
         captionPipelines[callKey] = pipeline
+        if (captionsOnCpu()) {
+            watchCaptionHeat()
+            // A phone already hot: this call starts within the limit.
+            if (slowPhoneCalls.heat != CaptionHeat.NONE) applyCaptionPlan(callKey)
+        }
         return pipeline
+    }
+
+    private fun watchCaptionHeat() {
+        if (heatWatch?.isActive == true) return
+        heatWatch = scope.launch(Dispatchers.Main) {
+            while (captionPipelines.isNotEmpty()) {
+                val (status, headroom) = thermalReading(appContext)
+                val heat = heatPolicy.onReading(status, headroom)
+                if (slowPhoneCalls.onHeat(heat)) {
+                    Log.i(TAG, "captions heat=$heat status=$status")
+                    _captionHeat.value = heat
+                    slowPhoneCalls.callKeys.forEach(::applyCaptionPlan)
+                }
+                delay(HeatPolicy.POLL_MS)
+            }
+        }
     }
 
     /** Main thread. */
@@ -7440,6 +7480,7 @@ class UnifiedCallCoordinator(
     private fun applyCaptionPlan(callKey: String) {
         val pipeline = captionPipelines[callKey] ?: return
         val plan = slowPhoneCalls.wanted(callKey) ?: return
+        pipeline.setHeatOff(slowPhoneCalls.heatOff(callKey))
         pipeline.setPlan(plan)
         if (!plan.far && _sipActiveCall.value?.callId == callKey) {
             _liveCaptions.value = null

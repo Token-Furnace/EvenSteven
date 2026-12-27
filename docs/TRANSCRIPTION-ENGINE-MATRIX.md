@@ -105,6 +105,16 @@ Moonshine on an x86_64 emulator without AVX2 (2026-12-21): two synthetic sentenc
 
 The plan written on 2026-12-21 compared three engines only: Moonshine, ML Kit Basic and ML Kit Advanced. Whisper on CPU and NPU was a separate task; its phone tests were never done. We searched #834, the captions work notes, the work queue, the team board, the `feat/npu-transcripts-tap-spike` branch and the archived SIM experiment, and did not find a complete table of all engines. Chat histories were not searched in full.
 
+## CPU route in the app (experimental, lab builds only)
+
+Owner decision of 2026-12-27: capable phones without a supported NPU caption on the CPU (#834). Code: `CpuCaptions`.
+
+- Model: sherpa-onnx Nemotron Speech Streaming EN 0.6B int8, 1120 ms chunk, 464 MB download, 662 MB installed, NVIDIA Open Model License. 4 threads.
+- Phones: arm64, Android 12 or later, about 6 GB of memory or more, chip without an NPU pack.
+- Self-test once the model is there: two streams of made-up audio must take at most 0.6 of real time. An earlier two-stream bench on the S20 FE measured 0.42; the app's own path has not yet been measured on a phone.
+- Heat: warm (thermal status MODERATE or headroom 0.9) captions the other person only; hot (SEVERE or 1.0) pauses. Not yet tried on a phone.
+- NNAPI is a named backend without a pack; the engine refuses it.
+
 ## Still to measure
 
 The S20 FE has not been benchmarked. On the S25 Ultra: ML Kit, the Android recognisers, repeat runs, runs from a cool start, delay measured the same way for every engine, heat over a long call, and accuracy on real call audio.

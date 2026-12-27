@@ -998,6 +998,14 @@
     <string name="transcript_rtf_line">RTF %1$s</string>
     <string name="captions_experimental">Katseline, sõnu võib puudu jääda</string>
     <string name="captions_restart">Subtiitrid jätkuvad ise.</string>
+    <string name="captions_save_transcript">Salvesta transkriptsioon</string>
+    <string name="captions_transcript_will_be_saved">Transkriptsioon salvestatakse kõne lõppedes.</string>
+    <string name="captions_heat_other_only">Telefon on soe: subtiitrid ainult teisele inimesele.</string>
+    <string name="captions_heat_paused">Subtiitrid on peatatud: telefon on liiga kuum.</string>
+    <string name="captions_cpu_consent_body">Subtiitrid tehakse ainult selles telefonis. Need on masina tehtud ja võivad olla valed. Need kulutavad akut ja võivad telefoni soojendada. Teksti ei salvestata, kui sina seda ei salvesta. Ütle teisele inimesele, kui sinu asukoha seadus seda nõuab.</string>
+    <string name="captions_cpu_subtitle">Muuda SIP-kõned rääkimise ajal tekstiks</string>
+    <string name="captions_cpu_unavailable_title">Telefon on subtiitriteks liiga aeglane</string>
+    <string name="captions_cpu_unavailable_body">Reaalajas subtiitrid ei töötanud selles telefonis kiirustestis piisavalt kiiresti, seetõttu on need välja lülitatud. Ruumi vabastamiseks saad kõnemudeli eemaldada.</string>
     <string name="captions_only_other">Subtiitrid on ainult teise inimese jutul</string>
     <string name="slow_captions_title">See telefon on praegu mõlema poole reaalajas subtitreerimiseks liiga aeglane</string>
     <string name="slow_captions_other">Ainult teine inimene</string>

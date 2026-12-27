@@ -6,12 +6,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.evensteven.phone.service.npucaption.CpuCaptions
 import org.evensteven.phone.service.npucaption.NpuModelPacks
 
 /**
- * Whether this phone can run live captions (#834): only phones with a
- * supported NPU, a chip made for speech and AI work. No CPU speech
- * engine may ever run live captions.
+ * Whether this phone can run live captions (#834): phones with a supported
+ * NPU, a chip made for speech and AI work, and - experimental, see
+ * [CpuCaptions] - capable phones on their CPU. A CPU phone stays supported
+ * only if its self-test, run once the model is there, keeps up with speech.
  *
  * [supported] is cheap, main-thread safe and never loads native code
  * itself: it only reads the current [State]. The state starts
@@ -52,10 +54,17 @@ object LiveCaptionsSupport {
         holder.startCheck(
             engineBundled = npuEngineBundled(),
             arm64 = "arm64-v8a" in Build.SUPPORTED_ABIS.orEmpty(),
-            chipInTable = socModelInTable(),
+            // A compiled NPU model for the chip, or a phone the CPU route takes.
+            chipInTable = socModelInTable() || CpuCaptions.deviceRoute(appContext),
             starter = { work -> Thread(work, "npu-hardware-check").apply { isDaemon = true }.start() },
             check = { runNpuHardwareCheck(appContext) },
         )
+    }
+
+    /** Asks again: the CPU route's self-test needs the model, which has just arrived. */
+    fun recheck(context: Context) {
+        holder.allowRecheck()
+        startCheck(context)
     }
 
     private fun socModelInTable(): Boolean {
@@ -78,6 +87,9 @@ object LiveCaptionsSupport {
         private val started = AtomicBoolean(false)
 
         fun supported(): Boolean = _state.value == State.SUPPORTED
+
+        /** The next [startCheck] runs its check again; the state stays until then. */
+        fun allowRecheck() = started.set(false)
 
         fun publish(next: State) {
             _state.value = next

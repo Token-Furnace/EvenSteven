@@ -96,6 +96,10 @@ object NpuModelProvisioner {
             }
             connection = null
             running.set(false)
+            // The CPU route can only judge the phone once the model is here.
+            if (outcome == NpuModelDownloader.Outcome.Ready && pack.backend == CaptionBackend.CPU) {
+                LiveCaptionsSupport.recheck(appContext)
+            }
         }, "npu-caption-download").apply { isDaemon = true }.start()
     }
 

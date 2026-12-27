@@ -5,11 +5,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The licence assets the screens open offline (#834). NVIDIA's licence text is
- * NOT supplied with this task: this test fails until
- * `app/src/main/assets/licenses/nvidia-open-model-2025-10-24.txt` ships with
- * the exact text (never write licence text from memory). The EN pack refuses
- * selection while it is missing.
+ * The licence assets the screens open offline (#834). NVIDIA's licence text
+ * (`nvidia-open-model-2025-10-24.txt`) is copied from
+ * https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/
+ * (never write licence text from memory). The EN packs refuse selection while
+ * it is missing.
  */
 class NpuLicenceAssetsTest {
 
@@ -38,6 +38,15 @@ class NpuLicenceAssetsTest {
         assertTrue(asset("qnn-runtime-NOTICE.txt").isFile)
         // Linked into the sherpa-onnx library.
         assertTrue(asset("onnxruntime-MIT.txt").isFile)
+    }
+
+    @Test
+    fun cpuPack_shipsTheNvidiaTextWithItsRedistributionNotice() {
+        val licence = NpuModelPacks.CPU_EN.licence
+        val text = asset(licence.assetPath.substringAfterLast('/')).readText()
+        assertTrue(text.startsWith("NVIDIA Open Model License Agreement"))
+        assertTrue(text.contains("Licensed by NVIDIA Corporation under the NVIDIA Open Model License"))
+        assertTrue(text.contains("Version Release Date: October 24, 2025"))
     }
 
     @Test

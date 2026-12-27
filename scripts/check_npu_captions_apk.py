@@ -48,6 +48,7 @@ LICENCE_ASSETS = (
     "assets/licenses/OPENMDW-1.1.txt",
     "assets/licenses/nemotron-NOTICE.txt",
     "assets/licenses/nemotron-en-NOTICE.txt",
+    "assets/licenses/nvidia-open-model-2025-10-24.txt",
     "assets/licenses/sherpa-onnx-APACHE-2.0.txt",
     "assets/licenses/qnn-runtime-NOTICE.txt",
     "assets/licenses/qnn-NOTICE-full.txt",  # staged from app/npu-captions

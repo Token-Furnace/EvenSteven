@@ -105,7 +105,10 @@
         "stringResource": "R.string.captions_title",
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "subtitleResource": "R.string.captions_subtitle"
+        "subtitleResource": "R.string.captions_subtitle",
+        "supportingResources": [
+          "R.string.captions_cpu_subtitle"
+        ]
       },
       "states": [
         "enabled",
@@ -178,7 +181,9 @@
           "R.string.captions_npu_body",
           "R.string.captions_old_android_body",
           "R.string.captions_unavailable_subtitle",
-          "R.string.close"
+          "R.string.close",
+          "R.string.captions_cpu_unavailable_title",
+          "R.string.captions_cpu_unavailable_body"
         ]
       },
       "states": [
@@ -910,7 +915,10 @@
         "text": null,
         "stringResource": "R.string.captions_consent_body",
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.captions_cpu_consent_body"
+        ]
       },
       "states": [
         "default"
@@ -2421,6 +2429,71 @@
       },
       "conditions": "Visible during a video call when the bar is shown (controlsShown=true) and captions are off",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#`MoreRow`"
+    },
+    {
+      "id": "incall_captions_save",
+      "parent": "incall_screen",
+      "kind": "button",
+      "role": "save_transcript_button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.captions_save_transcript",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.captions_transcript_will_be_saved"
+        ]
+      },
+      "states": [
+        "default",
+        "asked"
+      ],
+      "actions": [
+        "tap keeps the transcript when the call ends"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`TranscriptSaveRow|call:TextButton|onClick=onSave`",
+      "dataSource": "UnifiedCallCoordinator captionSaveChoices and captionHeat, passed in by InCallScreen (app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`InCallCaptions`)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`InCallCaptions`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "CPU caption route only; testTag incall_captions_save, replaced by the incall_captions_save_asked text after the tap",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`TranscriptSaveRow|call:TextButton|onClick=onSave`"
+    },
+    {
+      "id": "incall_captions_heat",
+      "parent": "incall_screen",
+      "kind": "text",
+      "role": "heat_status",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.captions_heat_other_only",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.captions_heat_paused"
+        ]
+      },
+      "states": [
+        "hidden",
+        "other_only",
+        "paused"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`InCallCaptions`",
+      "dataSource": "UnifiedCallCoordinator captionSaveChoices and captionHeat, passed in by InCallScreen (app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`InCallCaptions`)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`InCallCaptions`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown while the phone is too warm for both sides (other_only) or for any captions (paused); testTag incall_captions_heat",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`InCallCaptions`"
     }
   ]
 }

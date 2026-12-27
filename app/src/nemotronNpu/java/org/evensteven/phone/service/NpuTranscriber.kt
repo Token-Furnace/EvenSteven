@@ -13,6 +13,8 @@ import org.evensteven.phone.service.nemotron.TwoSideLoop
 import org.evensteven.phone.service.nemotron.startOnce
 import org.evensteven.phone.service.npu.DeviceNpuCaptionsCheck
 import org.evensteven.phone.service.npu.NpuCaptionsCheck
+import org.evensteven.phone.service.npucaption.CaptionBackend
+import org.evensteven.phone.service.npucaption.CpuCaptions
 import org.evensteven.phone.service.npucaption.NpuCaptionLeaseGuard
 import org.evensteven.phone.service.npucaption.NpuModelPacks
 import org.evensteven.phone.sip.BackendAvailability
@@ -26,9 +28,10 @@ import org.evensteven.phone.sip.TranscriberCapability
 import org.evensteven.phone.sip.TranscriptionBackendId
 
 /**
- * Lab Nemotron captions (#834), NPU only: one [Transcriber] with id NEMOTRON
- * backed solely by the `:npu` process service. There is no CPU engine and
- * no fallback of any kind: [NpuRetryPolicy] allows one retry of the `:npu`
+ * Lab Nemotron captions (#834): one [Transcriber] with id NEMOTRON backed
+ * solely by the `:npu` process service, which runs the selected pack on the
+ * NPU or, on the experimental CPU route, on the processor. There is no
+ * fallback from one to the other: [NpuRetryPolicy] allows one retry of the `:npu`
  * process per call after a crash or a lost binder, then captions stop -
  * this backend reports unavailable (the pipeline's existing unavailable
  * state) with a `[gap]` per side for the lost audio, and the call itself
@@ -52,7 +55,7 @@ class NpuTranscriber(
     private enum class Mode { UNDECIDED, NPU, SWITCHING, DEAD, STOPPED }
 
     private val appContext: Context = context.applicationContext
-    private val policy = NpuRetryPolicy(SystemClock::elapsedRealtime)
+    private val policy = NpuRetryPolicy(SystemClock::elapsedRealtime, loadTimeoutMs())
     private val config = NemotronTuning.config()
 
     private val routeLock = Any()
@@ -174,7 +177,7 @@ class NpuTranscriber(
                 }
                 acquireLease()
                 if (policy.state == NpuRetryPolicy.State.UNDECIDED) policy.beginProbe()
-                val deadline = SystemClock.elapsedRealtime() + NpuRetryPolicy.PROBE_LOAD_TIMEOUT_MS
+                val deadline = SystemClock.elapsedRealtime() + policy.loadTimeoutMs
                 val sess = NpuSession(appContext, policy) { Log.i(TAG, it) }
                 session = sess
                 val npuOk = try {
@@ -414,7 +417,7 @@ class NpuTranscriber(
         acquireLease()
         val sess = NpuSession(appContext, policy) { Log.i(TAG, it) }
         session = sess
-        val deadline = SystemClock.elapsedRealtime() + NpuRetryPolicy.PROBE_LOAD_TIMEOUT_MS
+        val deadline = SystemClock.elapsedRealtime() + policy.loadTimeoutMs
         val npuOk = try {
             sess.bind() && sess.handshake(deadline)
         } catch (e: RuntimeException) {
@@ -670,6 +673,10 @@ class NpuTranscriber(
     private fun unavailable(reason: String) = BackendAvailability(id, false, reason)
 
     private companion object {
+        fun loadTimeoutMs(): Long =
+            if (NpuModelPacks.selected().backend == CaptionBackend.CPU) CpuCaptions.LOAD_TIMEOUT_MS
+            else NpuRetryPolicy.PROBE_LOAD_TIMEOUT_MS
+
         const val TAG = "NemotronBackend"
         const val GAP_CATEGORY = "npu_unavailable"
         const val STOP_JOIN_SLACK_MS = 4_000L

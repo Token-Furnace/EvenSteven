@@ -34,6 +34,7 @@ LICENCES = (
     "assets/licenses/qnn-runtime-NOTICE.txt",
     "assets/licenses/qnn-NOTICE-full.txt",
     "assets/licenses/onnxruntime-MIT.txt",
+    "assets/licenses/nvidia-open-model-2025-10-24.txt",
 )
 
 

@@ -65,6 +65,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.evensteven.phone.service.LiveCaptionsSupport
 import org.evensteven.phone.service.NothingDeviceRule
+import org.evensteven.phone.service.npucaption.CaptionBackend
 import org.evensteven.phone.service.npucaption.NpuCaptionConsent
 import org.evensteven.phone.service.npucaption.NpuCaptionModel
 import org.evensteven.phone.service.npucaption.NpuModelPack
@@ -483,7 +484,11 @@ internal fun AppearanceSettingsSection(
     if (captionsSupportedNow) {
         SettingsSwitchRow(
             title = stringResource(R.string.captions_title),
-            subtitle = stringResource(R.string.captions_subtitle),
+            // The CPU route keeps the text only on request.
+            subtitle = stringResource(
+                if (npuPack.backend == CaptionBackend.CPU) R.string.captions_cpu_subtitle
+                else R.string.captions_subtitle,
+            ),
             checked = captionsEnabled,
             // On asks first (licence screen first when the pack needs
             // acceptance); off is always immediate.
@@ -601,6 +606,7 @@ internal fun AppearanceSettingsSection(
     if (captionsSupportedNow && showCaptionsConsent) {
         CaptionsConsentDialog(
             npuPack = npuPack.takeIf { npuDownloadNeeded },
+            cpuRoute = npuPack.backend == CaptionBackend.CPU,
             onConfirm = {
                 onSetCaptionsEnabled(true)
                 // Agreement (licence screen when needed, this dialog

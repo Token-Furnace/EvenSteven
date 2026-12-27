@@ -12,7 +12,8 @@ import org.evensteven.phone.BuildConfig
  *
  * Lab/debug builds (es-ship builds `assembleDebug`) default captions ON so
  * acceptance can run without flipping a switch; release builds default OFF
- * until acceptance signs off.
+ * until acceptance signs off. The experimental CPU route is off by default in
+ * both (see [SettingsRepository]).
  */
 internal object CaptionsBuildDefaults {
     val enabled: Boolean = BuildConfig.DEBUG

@@ -21,12 +21,16 @@ internal class HandshakeLatches {
     private val canRunLatch = CountDownLatch(1)
     private val openedLatch = CountDownLatch(1)
     private val hardwareLatch = CountDownLatch(1)
+    private val selfTestLatch = CountDownLatch(1)
+    private val fileLatch = CountDownLatch(1)
 
     val connected: CountDownLatch get() = connectedLatch
     val version: CountDownLatch get() = versionLatch
     val canRun: CountDownLatch get() = canRunLatch
     val opened: CountDownLatch get() = openedLatch
     val hardware: CountDownLatch get() = hardwareLatch
+    val selfTest: CountDownLatch get() = selfTestLatch
+    val file: CountDownLatch get() = fileLatch
 
     /** Releases every latch so all blocked handshakes wake and fail. */
     fun releaseAll() {
@@ -35,5 +39,7 @@ internal class HandshakeLatches {
         canRunLatch.countDown()
         openedLatch.countDown()
         hardwareLatch.countDown()
+        selfTestLatch.countDown()
+        fileLatch.countDown()
     }
 }

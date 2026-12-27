@@ -7,8 +7,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.evensteven.phone.model.CaptionPlan
 import org.evensteven.phone.model.CaptionSpeed
+import org.evensteven.phone.model.NearCaptions
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.sip.PcmTapDirection
 
 /**
  * How each live call is captioned on a slow phone (#834). It only decides: the
@@ -26,6 +28,29 @@ class SlowPhoneCalls(
     val plans: StateFlow<Map<String, CaptionPlan>> = _plans.asStateFlow()
 
     val callKeys: Set<String> get() = calls.keys.toSet()
+
+    /** CPU route: what the temperature allows, for all calls. */
+    var heat: CaptionHeat = CaptionHeat.NONE
+        private set
+
+    /** True when [value] is new; the plans follow it. */
+    fun onHeat(value: CaptionHeat): Boolean {
+        if (value == heat) return false
+        heat = value
+        callKeys.forEach(::publish)
+        return true
+    }
+
+    /** The sides [callKey] would have if the phone were cool: lost to heat, not by choice. */
+    fun heatOff(callKey: String): Set<PcmTapDirection> {
+        val call = calls[callKey] ?: return emptySet()
+        val cool = CaptionPlan.of(call.speed, choice())
+        val now = heat.limit(cool)
+        return buildSet {
+            if (cool.far && !now.far) add(PcmTapDirection.FAR)
+            if (cool.near == NearCaptions.LIVE && now.near != NearCaptions.LIVE) add(PcmTapDirection.NEAR)
+        }
+    }
 
     fun begin(callKey: String) {
         calls[callKey] = Call(CaptionSpeed.UNKNOWN)
@@ -55,7 +80,7 @@ class SlowPhoneCalls(
         publish(callKey)
     }
 
-    private fun plan(call: Call): CaptionPlan = CaptionPlan.of(call.speed, choice())
+    private fun plan(call: Call): CaptionPlan = heat.limit(CaptionPlan.of(call.speed, choice()))
 
     private fun publish(callKey: String) {
         val call = calls[callKey]

@@ -255,6 +255,28 @@ class LegDecoderCoreRecoveryTest {
         assertEquals("up to the switch", switchMs, gap.key.capturedAtMs + gap.spanMs)
     }
 
+    /** A phone that cools down switches the other side on again (CPU route heat pause). */
+    @Test
+    fun theOtherSideDecodesAgainOnAFreshStreamAfterBeingOff() {
+        val far = LegDecoderCore(PcmTapDirection.FAR, sink, decoder, config, clock::read)
+        val builder = ChunkBuilder(PcmTapDirection.FAR)
+        fun talk(count: Int) = repeat(count) {
+            far.pushPcm(builder.chunk())
+            far.step()
+            clock.advance(config.chunkMs.toLong())
+        }
+        far.start()
+        talk(10)
+        far.setDecoding(false)
+        talk(10)
+        val feeds = decoder.feeds
+        val starts = decoder.startCount
+        far.setDecoding(true)
+        talk(10)
+        assertTrue(decoder.feeds > feeds)
+        assertTrue("not the old stream", decoder.startCount > starts)
+    }
+
     @Test
     fun queuedSilenceIsNoLoss() {
         core.start()

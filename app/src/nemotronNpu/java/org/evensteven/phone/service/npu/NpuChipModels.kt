@@ -33,6 +33,15 @@ object NpuChipModels {
         )
     }
 
+    /** The row of the CPU route (#834): any chip the gate lets through, see CpuCaptions. */
+    val CPU = NpuModelPacks.CPU_EN.let { pack ->
+        CompiledModel(
+            socModel = pack.chip,
+            dirName = pack.dirName,
+            modelFiles = pack.files.map { NpuModelFiles.ModelFile(it.name, it.bytes) },
+        )
+    }
+
     fun forSocModel(socModel: String?): CompiledModel? {
         val chip = socModel?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         return TABLE.firstOrNull { it.socModel.equals(chip, ignoreCase = true) }

@@ -71,7 +71,7 @@ class NpuModelDownloader(
         val parent = archive.parentFile ?: archive
         // A folder that does not exist yet reports no free space at all.
         if (!parent.mkdirs() && !parent.isDirectory) return Outcome.Failed(Reason.STORAGE)
-        if (freeBytes(parent) < FREE_SPACE_BYTES) return Outcome.Failed(Reason.NO_SPACE)
+        if (freeBytes(parent) < freeSpaceNeeded(pack)) return Outcome.Failed(Reason.NO_SPACE)
         val fetch = fetchArchive(archive, isCancelled, onProgress, onReadying)
         if (fetch != null) return fetch
         if (isCancelled()) return Outcome.Cancelled
@@ -229,6 +229,10 @@ class NpuModelDownloader(
         }
 
         const val FREE_SPACE_BYTES = 1_100_000_000L
+
+        /** Archive and unpacked model lie side by side for a moment; a margin on top. */
+        internal fun freeSpaceNeeded(pack: NpuModelPack): Long =
+            maxOf(FREE_SPACE_BYTES, pack.archiveBytes + pack.storedBytes + 50_000_000L)
 
         /** Less than this left after a failed write: the phone is full. */
         private const val FULL_BYTES = 10_000_000L

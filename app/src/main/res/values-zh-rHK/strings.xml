@@ -975,6 +975,14 @@
     <string name="transcript_rtf_line">RTF %1$s</string>
     <string name="captions_experimental">實驗性功能，可能漏字</string>
     <string name="captions_restart">字幕會自動恢復。</string>
+    <string name="captions_save_transcript">儲存逐字稿</string>
+    <string name="captions_transcript_will_be_saved">通話結束時會儲存逐字稿。</string>
+    <string name="captions_heat_other_only">手機發熱：只為對方顯示字幕。</string>
+    <string name="captions_heat_paused">字幕已暫停：手機過熱。</string>
+    <string name="captions_cpu_consent_body">字幕只會在此手機上產生。字幕由機器生成，可能不準確。字幕會耗用電量，並可能令手機發熱。除非你儲存，否則文字不會被儲存。如果你所在地區的法律要求，請告知對方。</string>
+    <string name="captions_cpu_subtitle">通話時將 SIP 通話轉為文字</string>
+    <string name="captions_cpu_unavailable_title">手機太慢，無法提供字幕</string>
+    <string name="captions_cpu_unavailable_body">在速度測試中，即時字幕在此手機上運行不夠快，因此保持關閉。你可以刪除語音模型以騰出空間。</string>
     <string name="captions_only_other">僅顯示對方的字幕</string>
     <string name="slow_captions_title">這部手機目前速度太慢，無法同時為雙方顯示即時字幕</string>
     <string name="slow_captions_other">僅對方</string>
