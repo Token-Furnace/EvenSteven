@@ -3069,6 +3069,11 @@ class UnifiedCallCoordinator(
         eng.refreshRegistrations()
     }
 
+    fun onDnsServersChanged(dns: List<String>) {
+        val eng = engine ?: return
+        eng.onDnsServers(dns)
+    }
+
     fun onAppForeground() {
         providerMessages?.requestSync()
         engine?.onAppForeground()
@@ -3690,6 +3695,14 @@ class UnifiedCallCoordinator(
         }
         videoToggles.commit(info.callId, seq)
         _sipActiveCall.value?.let { SipForegroundService.showOngoingCallNotification(appContext, it) }
+    }
+
+    /** Toggle the own-picture visibility in the UI only; video send path is untouched. */
+    fun toggleSelfView() {
+        val info = _sipActiveCall.value ?: return
+        val nextVisible = !info.selfViewVisible
+        val updated = info.copy(selfViewVisible = nextVisible)
+        _sipActiveCall.value = updated
     }
 
     fun respondToRemoteVideoUpgrade(accept: Boolean) {

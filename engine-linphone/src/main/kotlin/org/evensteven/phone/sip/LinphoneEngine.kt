@@ -128,6 +128,7 @@ class LinphoneEngine(
     private val sipTrustRoots: () -> String,
     private val debugBuild: Boolean,
     private val fdroidWithoutAmr: Boolean,
+    private val monOff: Boolean = false,
 ) : SipEngine {
 
     // Retained for AudioManager communication-device release (BT-SCO
@@ -164,6 +165,13 @@ class LinphoneEngine(
     private val registrationEvidence = HashMap<String, RegistrationEvidence>()
     private val registrationFields = HashMap<String, List<Any>>()
     private val recoveryRunnables = HashMap<String, Runnable>()
+    // Issue #1372: accounts whose native object is still alive while a
+    // REGISTER Expires: 0 sign-off is owed before core.removeAccount().
+    // The id -> Account map lets the orphan purge skip the native object and
+    // lets a re-add finalize it; the runnable map holds the bounded main-handler
+    // task so shutdown can cancel/finalize it.
+    private val pendingUnregisters = HashMap<String, Account>()
+    private val pendingUnregisterRunnables = HashMap<String, Runnable>()
     private val consecutive503Failures = HashMap<String, Int>()
     // Issue #755: transport-liveness bookkeeping. lastTraffic is a monotonic
     // (elapsedRealtime) timestamp of the last successful registration — the
@@ -568,7 +576,6 @@ class LinphoneEngine(
         if (!nativeLibDir.isNullOrBlank()) {
             runCatching { factory.mspluginsDir = nativeLibDir }
         }
-        core = factory.createCore(null, null, context.applicationContext)
         // #1314 fix (1): the SDK's own call repair is switched off BEFORE the core
         // starts (core.start() below). SDK linphone-sdk-android 5.5.52
         // CallSessionPrivate::repairIfBroken() call-session.cpp:1324-1341 gates on
@@ -592,6 +599,19 @@ class LinphoneEngine(
         // :404-413 stays dead because reinviteOnCancelResponseRequested is only set
         // inside the gated switch. The app sends the ONE repair update itself
         // instead (fix (2)-(4)).
+        // #1241 case-split: watcher OFF only for tunnel-only phones (monOff).
+        // [sip] auto_net_state_mon is read at core creation only; setting it
+        // after createCore() has no effect, so it must ride the creation config.
+        // Case 1 (no tunnel line) and mixed phones keep the SDK watcher exactly
+        // as main (creation config absent = default ON).
+        core = if (monOff) {
+            factory.createCoreWithConfig(
+                factory.createConfigFromString("[sip]\nauto_net_state_mon=0\n"),
+                context.applicationContext
+            ).also { it.isNetworkReachable = true }
+        } else {
+            factory.createCore(null, null, context.applicationContext)
+        }
         core.config.setInt("sip", "repair_broken_calls", 0)
         // System store + bundled Mozilla roots + supplement (+ lab CA in debug), never
         // the lab CA alone: replacing the list broke every public TLS provider.
@@ -607,9 +627,14 @@ class LinphoneEngine(
         core.setVideoCaptureEnabled(true)
         core.setVideoDisplayEnabled(true)
         core.videoActivationPolicy?.let { policy ->
-            policy.automaticallyInitiate = false
-            policy.automaticallyAccept = false
-            core.videoActivationPolicy = policy
+            // #1451: the pinned SDK returns a const policy, and mutating it in
+            // place logs two CoreExceptions ("is const! ... clone it first").
+            // Clone first (the supported writable path), set the flags on the
+            // clone and install that; read-back then reflects the flags.
+            val writable = policy.clone()
+            writable.automaticallyInitiate = false
+            writable.automaticallyAccept = false
+            core.videoActivationPolicy = writable
         }
         selectPreferredFrontCamera()
         core.setKeepAliveEnabled(true)
@@ -1519,6 +1544,10 @@ class LinphoneEngine(
                     }
                     pendingRebuilds.remove(acc.id)
                     removeAccount(acc.id)
+                    // Issue #1372: finalize any deferred sign-off for this id
+                    // before the replacement account is installed, so no old
+                    // native Account outlives the swap.
+                    finalizePendingUnregister(acc.id)
                     addAccount(
                         acc = verdict.effectiveAccount,
                         fields = verdict.registrationFields,
@@ -1541,6 +1570,9 @@ class LinphoneEngine(
         // Purge any orphaned accounts in liblinphone Core (e.g. after editing username/domain)
         val liveSet = accounts.values.toList()
         core.accountList.forEach { coreAcc ->
+            // Issue #1372: an account whose native object is still owed a
+            // sign-off is not orphaned yet; skipping keeps the bounded window.
+            if (pendingUnregisters.values.any { it === coreAcc }) return@forEach
             if (liveSet.none { it === coreAcc }) {
                 runCatching {
                     val p = coreAcc.params.clone()
@@ -1567,6 +1599,17 @@ class LinphoneEngine(
         }
         core.refreshRegisters()
     }
+
+    override fun onDnsServers(dns: List<String>) {
+        if (closedFlag) return
+        if (!monOff) return // case 1 / mixed: SDK watcher maintains DNS
+        // #1241: empty list keeps the previous set (guard); never clear DNS on
+        // a transient empty LinkProperties.
+        if (dns.isEmpty()) return
+        runCatching { core.setDnsServersApp(dns.toTypedArray()) }
+    }
+
+
 
     /**
      * Called when the app returns to foreground. Wakes liblinphone out of background throttle
@@ -1658,6 +1701,10 @@ class LinphoneEngine(
     }
 
     override fun removeAll() {
+        // Issue #1372: each removeAccount() detaches the native account behind
+        // a bounded sign-off window and does not block the caller. Those
+        // pending sign-offs are finalized (native drop) by shutdown()/close()
+        // and are bounded by UNREGISTER_SIGNOFF_TIMEOUT_MS in the meantime.
         accounts.keys.toList().forEach { removeAccount(it) }
     }
 
@@ -1809,7 +1856,21 @@ class LinphoneEngine(
             runCatching { core.terminateAllCalls() }
             // Issue #755: this teardown ends every transport by lifetime, not policy.
             runCatching { diagnostics?.engineShutdown("linphone") }
+            // Issue #1372: cancel any sign-off task that has not fired, flush
+            // what liblinphone still queues with one bounded iterate(), then
+            // removeAll() and finalize the pending native drops. Shutdown is
+            // terminal, so no sign-off is owed afterwards; none of this blocks
+            // beyond the existing shutdown work.
+            runCatching {
+                pendingUnregisterRunnables.keys.toList().forEach { id ->
+                    pendingUnregisterRunnables[id]?.let { mainHandler.removeCallbacks(it) }
+                }
+                pendingUnregisters.clear()
+                pendingUnregisterRunnables.clear()
+            }
+            runCatching { core.iterate() }
             runCatching { removeAll() }
+            runCatching { finalizePendingUnregisters() }
             runCatching { core.removeListener(coreListener) }
             val stopSucceeded = runCatching { core.stop() }.isSuccess
             // Set LAST: drops every coreListener callback after this point.
@@ -1984,14 +2045,35 @@ class LinphoneEngine(
         val linAccount = accounts.remove(id) ?: return
         val prevMeta = accountMeta.remove(id)
         registrationFields.remove(id)
+        // Issue #1372: the local delete is complete here — the account is out
+        // of accounts/accountMeta/registrationFields and UNREGISTERED is
+        // emitted below before this method returns. Only the native object is
+        // kept alive briefly so liblinphone can emit the sign-off REGISTER
+        // (Expires: 0, RFC 3261 10.2.2) before core.removeAccount().
+        // isRegisterEnabled=false together with expires=0 queues liblinphone's
+        // own unregister on the next core iterate; the native account must stay
+        // alive long enough for that update to send the REGISTER Expires: 0.
         runCatching {
             val params = linAccount.params.clone()
             if (params.isRegisterEnabled) {
                 params.isRegisterEnabled = false
+                params.expires = 0
                 linAccount.params = params
             }
         }
-        runCatching { core.removeAccount(linAccount) }
+        // The queued sign-off is sent by liblinphone's registration update; if
+        // the stack refuses it (or the engine is closed), drop the native
+        // account immediately, as before.
+        val signoffQueued = if (closedFlag) {
+            false
+        } else {
+            runCatching { linAccount.refreshRegister() }.isSuccess
+        }
+        if (signoffQueued) {
+            schedulePendingUnregister(id, linAccount)
+        } else {
+            runCatching { core.removeAccount(linAccount) }
+        }
         // Remove stale AuthInfo for the old username/authUser so editing a SIP number
         // can never leave previous credentials active in liblinphone Core.
         // Descriptor identity host (issue #51): liblinphone AuthInfo domains
@@ -2031,6 +2113,36 @@ class LinphoneEngine(
             }
         }
         listener.onRegistrationChanged(AccountStatus(id, RegistrationState.UNREGISTERED))
+    }
+
+    // Issue #1372: keep a native Account alive for a bounded window so the
+    // queued REGISTER Expires: 0 can reach the registrar. finalizePendingUnregister
+    // is idempotent and is the single way the native drop is performed early
+    // (re-add) or on shutdown.
+    private fun schedulePendingUnregister(id: String, linAccount: Account) {
+        // A previous sign-off for this id may still be owed: finalize it so the
+        // newest refreshRegister wins and no old native object outlives the swap.
+        finalizePendingUnregister(id)
+        val runnable = Runnable {
+            // The task may have been finalized (or replaced) while queued.
+            if (pendingUnregisters[id] !== linAccount) return@Runnable
+            pendingUnregisters.remove(id)
+            pendingUnregisterRunnables.remove(id)
+            runCatching { core.removeAccount(linAccount) }
+        }
+        pendingUnregisters[id] = linAccount
+        pendingUnregisterRunnables[id] = runnable
+        mainHandler.postDelayed(runnable, UNREGISTER_SIGNOFF_TIMEOUT_MS)
+    }
+
+    private fun finalizePendingUnregister(id: String) {
+        val linAccount = pendingUnregisters.remove(id) ?: return
+        pendingUnregisterRunnables.remove(id)?.let { mainHandler.removeCallbacks(it) }
+        runCatching { core.removeAccount(linAccount) }
+    }
+
+    private fun finalizePendingUnregisters() {
+        pendingUnregisters.keys.toList().forEach { finalizePendingUnregister(it) }
     }
 
     private fun cancelRecovery(id: String) {
@@ -5872,6 +5984,12 @@ class LinphoneEngine(
         private const val RECORDING_SETTLE_MAX_MS = 2_000L
         private const val RECORDING_SETTLE_POLL_MS = 25L
         private const val VIDEO_STATS_LOG_INTERVAL_MS = 5_000L
+        // Issue #1372: bound the window between deleting a line locally and
+        // dropping its native liblinphone Account. refreshRegister() queues a
+        // REGISTER with Expires: 0 (RFC 3261 10.2.2 sign-off); if the stack
+        // does not emit it within this bounded window, the native account is
+        // dropped anyway and the local delete is already complete.
+        private const val UNREGISTER_SIGNOFF_TIMEOUT_MS = 2000L
 
         // Linphone's default video definition (VGA); a codec must support it.
         private const val VIDEO_WIDTH = 640

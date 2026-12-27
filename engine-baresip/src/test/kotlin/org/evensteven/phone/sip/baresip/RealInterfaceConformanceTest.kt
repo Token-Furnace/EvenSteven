@@ -31,6 +31,7 @@ class RealInterfaceConformanceTest {
         "setHangUpOnSilence", // off during an emergency call; Baresip never ends a silent call itself
         "canUseVideo", // #834 whether video can run on hardware here
         "makeEmergencyCall", // emergency call with the user's unencrypted/path-skip choices
+        "onDnsServers", // #1241 DNS-servers push; Baresip decision below
         "refreshGate", // #1314 refresh gate - the only new public operation before #1330's marker pair; callUpdateOpen/hasReallyBrokenRegistrations stay private Linphone-engine internals behind it (Baresip keeps the default true)
     )
 
@@ -71,12 +72,13 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realEngineSurfaceIsExactlyThe50Operations() {
+    fun realEngineSurfaceIsExactlyThe51Operations() {
         // 34 original operations + isLiveIncomingCall (#55) + canHold (#57) + canConference (#59)
         // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53)
         // + canNativeRelay (#53) + setPcmTapSink/setPcmTapEnabled (#834 captions G1+G2)
         // + movePlayerOffBluetooth (#831) + setHangUpOnSilence + canUseVideo (#834)
-        // + makeEmergencyCall = 47, + refreshGate (#1314) = 48, + owesHangup/noteOwedHangup (#1330) = 50.
+        // + makeEmergencyCall = 47, + refreshGate (#1314) = 48, + owesHangup/noteOwedHangup (#1330) = 50,
+        // + onDnsServers (#1241 main) = 51.
         // refreshGate was the only new public operation of #1314: callUpdateOpen and
         // hasReallyBrokenRegistrations stay private Linphone-engine internals behind
         // the gate, so the engine-neutral interface exposes just the gate contract
@@ -90,7 +92,10 @@ class RealInterfaceConformanceTest {
         // hang up first, never repaired or resumed). Both default-off so baresip
         // and the fakes keep today's behaviour; LinphoneEngine implements the
         // storage once behind the two overrides.
-        assertEquals(50, operations.size)
+        // onDnsServers was added by main (#1241): Linphone implements it for real via
+        // Core.setDnsServersApp (gated monOff, empty list keeps the previous set);
+        // Baresip explicit unsupported no-op (no native API on its adapter surface).
+        assertEquals(51, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 
