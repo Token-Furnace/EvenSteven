@@ -99,13 +99,20 @@ fun shouldShowVideoStage(call: UnifiedCallInfo?): Boolean =
             call.remoteVideoEnabled
         )
 
-/** Local PiP preview: shown only on a live video stage with local video on. */
-fun shouldShowLocalVideoPip(showVideoStage: Boolean, localVideoEnabled: Boolean): Boolean =
-    showVideoStage && localVideoEnabled
+/** Local PiP preview: shown only on a live video stage with local video on and the own picture not hidden. */
+fun shouldShowLocalVideoPip(showVideoStage: Boolean, localVideoEnabled: Boolean, selfViewVisible: Boolean = true): Boolean =
+    showVideoStage && localVideoEnabled && selfViewVisible
 
-/** Null call never shows the PiP; otherwise stage predicate plus local video flag. */
+/**
+ * #1360: video captions render only when the reducer says captions are
+ * visible AND the user has not turned captions off from the controls.
+ */
+fun shouldShowVideoCaptions(captionsEnabled: Boolean, captionsVisible: Boolean): Boolean =
+    captionsEnabled && captionsVisible
+
+/** Null call never shows the PiP; otherwise stage predicate plus local video flag plus own-picture visibility. */
 fun shouldShowLocalVideoPip(call: UnifiedCallInfo?): Boolean =
-    call != null && shouldShowVideoStage(call) && call.localVideoEnabled
+    call != null && shouldShowVideoStage(call) && call.localVideoEnabled && call.selfViewVisible
 
 /**
  * Issue #631: the remote picture is live only while remote video is
@@ -172,7 +179,13 @@ fun shouldShowSwitchCameraTile(call: UnifiedCallInfo?): Boolean =
 const val VIDEO_HEADER_SCRIM_ALPHA: Float = 0.62f
 
 /** Idle time before the video-call control deck auto-hides. */
-const val CONTROLS_AUTO_HIDE_MS: Long = 3_000L
+const val CONTROLS_AUTO_HIDE_MS: Long = 4_000L
+
+/** Duration of the slow fade-out once the control deck auto-hides. */
+const val CONTROLS_FADE_OUT_MS: Int = 1_000
+
+/** Duration of the quick fade-in when the control deck comes back. */
+const val CONTROLS_FADE_IN_MS: Int = 150
 
 /**
  * The caller identity is drawn white on the dark scrim exactly while the
