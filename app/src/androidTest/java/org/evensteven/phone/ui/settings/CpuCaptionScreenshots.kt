@@ -106,6 +106,7 @@ class CpuCaptionScreenshots {
             Scene.OFF -> Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
                 AppearanceSettingsSection(
                     state = AppearanceSectionState(
+                        showDynamicColor = true,
                         themeMode = ThemeMode.SYSTEM,
                         dialpadSkin = DialpadSkin.MATERIAL_PILLS,
                         dynamicColor = false,
