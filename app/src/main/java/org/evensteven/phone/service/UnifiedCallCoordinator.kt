@@ -69,6 +69,7 @@ import org.evensteven.phone.lab.LabAudioPolicy
 import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.messaging.IncomingSipText
 import org.evensteven.phone.messaging.SipTextKept
+import org.evensteven.phone.model.PeerIdentity
 import org.evensteven.phone.service.LiveCaptionsSupport
 import org.evensteven.phone.messaging.NanpNumber
 import org.evensteven.phone.messaging.ProviderMedia
@@ -112,6 +113,9 @@ import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.model.NoCaptionsReason
+import org.evensteven.phone.telecom.CallPeers
+import org.evensteven.phone.telecom.ContactNames
+import org.evensteven.phone.telecom.callerIdLine
 import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingCall
 import org.evensteven.phone.ui.ring.RingPolicy
@@ -2084,6 +2088,16 @@ class UnifiedCallCoordinator(
             _sipActiveCall.value?.let { call ->
                 SipForegroundService.showOngoingCallNotification(appContext, call)
             }
+        }
+    }
+
+    // #1489: the saved name arrives after the first post, and contacts change while a call is up.
+    private val contactNameJob = CallPeers.follow(appContext, scope, _sipActiveCall, _sipSecondaryLeg) {
+        _sipActiveCall.value?.let { SipForegroundService.refreshCallNotification(appContext, it) }
+        for (leg in listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value)) {
+            sipConnections[leg.callId]?.setCallerDisplayName(
+                CallPeers.telecomName(leg.remoteNumber), TelecomManager.PRESENTATION_ALLOWED
+            )
         }
     }
 
@@ -5878,10 +5892,10 @@ class UnifiedCallCoordinator(
         SipForegroundService.showMissedCallNotification(
             appContext,
             quiet.lineLabel,
-            quiet.remoteName.ifBlank { quiet.remoteNumber },
+            callerNumber = quiet.remoteNumber,
+            sentName = quiet.remoteName.takeIf { quiet.nameSource == CallerNameSource.SIP_FROM },
             accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip),
-            quiet = true,
-            callerNumber = quiet.remoteNumber
+            quiet = true
         )
         val timestampMs = System.currentTimeMillis()
         recordSilencedSipCall(
@@ -6038,10 +6052,10 @@ class UnifiedCallCoordinator(
             SipForegroundService.showMissedCallNotification(
                 appContext,
                 lineLabel,
-                caller,
+                callerNumber = number,
+                sentName = name.takeIf { hasDisplayName },
                 accountKey = accountKey,
-                duringCall = true,
-                callerNumber = number
+                duringCall = true
             )
         }
     }
@@ -6101,11 +6115,16 @@ class UnifiedCallCoordinator(
         if (tier == EncryptionGuard.REJECTED_UNPROTECTED_OFFER) {
             // Issue #50: say why the call never rang.
             onSipLog("Incoming SIP refused: line requires encryption, caller offered none")
+            // Already refused, so this lookup delays no ringing (#1489).
+            val peer = PeerIdentity.of(ContactNames.nameFor(appContext, number), name, number)
             _lastCallError.value = StrictErrorState(
-                message = appContext.getString(
-                    R.string.sip_incoming_unencrypted_refused,
-                    name.ifBlank { number }.ifBlank { appContext.getString(R.string.history_unknown) }
-                )
+                message = listOfNotNull(
+                    appContext.getString(
+                        R.string.sip_incoming_unencrypted_refused,
+                        peer.title ?: appContext.getString(R.string.history_unknown)
+                    ),
+                    appContext.callerIdLine(peer)
+                ).joinToString("\n")
             )
         } else {
             onSipLog("Incoming SIP refused: $tier local account (candidates=$candidates)")
@@ -6724,10 +6743,10 @@ class UnifiedCallCoordinator(
             SipForegroundService.showMissedCallNotification(
                 appContext,
                 info.lineLabel,
-                info.remoteName.ifBlank { info.remoteNumber },
+                callerNumber = info.remoteNumber,
+                sentName = info.remoteName.takeIf { info.nameSource == CallerNameSource.SIP_FROM },
                 accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip),
-                quiet = info.silencedReason(ended.direction) != null,
-                callerNumber = info.remoteNumber
+                quiet = info.silencedReason(ended.direction) != null
             )
         }
 

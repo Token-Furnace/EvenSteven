@@ -322,14 +322,17 @@ internal fun VideoCallOverlay(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = call.remoteName.ifBlank { call.remoteNumber },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
+                        val peer = rememberPeer(call)
+                        Column(Modifier.weight(1f, fill = false)) {
+                            Text(
+                                text = peer.titleOrUnknown(),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            SentNameLine(peer, Color.White)
+                        }
                         status()
                         if (call.transportType == CallTransportType.SIP && call.mediaEncryption != SipMediaEncryption.NONE) {
                             Icon(
@@ -778,14 +781,16 @@ private fun RemoteVideoOff(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        val peer = rememberPeer(call)
         Text(
-            text = call.remoteName.ifBlank { call.remoteNumber },
+            text = peer.titleOrUnknown(),
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
+        SentNameLine(peer, MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             text = stringResource(
                 when {

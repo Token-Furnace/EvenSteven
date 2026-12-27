@@ -26,7 +26,7 @@ object ContactNames {
     fun nameFor(context: Context, address: String): String? {
         if (address.isBlank()) return null
         observe(context.applicationContext)
-        val number = address.removePrefix("sip:").substringBefore('@')
+        val number = keyOf(address)
         val seen = version.value
         cache[number]?.let { return it.ifEmpty { null } }
         val result = findContact(context, number)
@@ -35,6 +35,11 @@ object ContactNames {
         if (seen == version.value) cache[number] = name
         return name.ifEmpty { null }
     }
+
+    /** The name already looked up, for code that must not wait for the contacts provider. */
+    fun cached(address: String): String? = cache[keyOf(address)]?.ifEmpty { null }
+
+    private fun keyOf(address: String) = address.removePrefix("sip:").substringBefore('@')
 
     /** Forget every name; also call after the contacts permission is granted. */
     fun invalidate() {

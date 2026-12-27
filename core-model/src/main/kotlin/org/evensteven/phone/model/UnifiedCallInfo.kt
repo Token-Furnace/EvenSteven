@@ -140,7 +140,9 @@ data class UnifiedCallInfo(
      * INVITE-time snapshot (incoming) — gates answer-with-video/upgrade
      * offers in UI. Fail-closed false when no snapshot supplied it.
      */
-    val videoEnabled: Boolean = false
+    val videoEnabled: Boolean = false,
+    /** The carrier's caller ID, when another name took [remoteName] (#1489). */
+    val sentName: String = ""
 ) {
     /**
      * Display only. The two sources stay independent: [localHold] is our
@@ -218,7 +220,9 @@ data class SecondaryCallInfo(
      * secondary leg. Defaults true; the cellular manager and
      * `cellularAsSecondary` set it from the presentation decision.
      */
-    val callerNameAllowsName: Boolean = true
+    val callerNameAllowsName: Boolean = true,
+    /** The carrier's caller ID, when another name took [remoteName] (#1489). */
+    val sentName: String = ""
 )
 
 data class UnifiedCallState(

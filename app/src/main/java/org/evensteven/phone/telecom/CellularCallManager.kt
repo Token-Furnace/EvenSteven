@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.evensteven.phone.model.peer
 import org.evensteven.phone.service.SipCallTransitions
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
@@ -1507,6 +1508,7 @@ class CellularCallManager(
             remoteNumber = composed.remoteNumber,
             remoteName = composed.displayName,
             nameSource = composed.nameSource,
+            sentName = composed.sentName,
             // Photo is gated with the name (audit §8.3 assumption): the
             // composer keeps it only when the name may show and a lookup
             // was allowed to run; manager pre-gating above stays intact.
@@ -1599,6 +1601,7 @@ class CellularCallManager(
             transportType = CallTransportType.CELLULAR,
             remoteName = composed.displayName,
             nameSource = composed.nameSource,
+            sentName = composed.sentName,
             remoteNumber = composed.remoteNumber,
             phase = mapPhase(call.stateCompat()),
             lineLabel = simRepository.resolveLabelForHandle(call.details.accountHandle),
@@ -1874,8 +1877,9 @@ class CellularCallManager(
         // Issue #29/#30: one pure title/body seam for both builders, over
         // the already-gated snapshot values. No shown number -> no
         // bullet/number in the body; no identity at all -> Unknown title.
+        val peer = info.peer(null)
         val identity = cellularNotificationIdentity(
-            remoteName = info.remoteName,
+            remoteName = peer.title.orEmpty(),
             remoteNumber = info.remoteNumber,
             lineLabel = info.lineLabel,
             unknownLabel = context.getString(R.string.history_unknown),
@@ -1883,7 +1887,10 @@ class CellularCallManager(
         val spamWarning = info.spamListName?.let { context.getString(R.string.spam_warning, it) }
         val body = withScreeningNotice(
             context.screeningNotice(info),
-            withScreeningNotice(spamWarning, identity.body)
+            withScreeningNotice(
+                spamWarning,
+                withScreeningNotice(context.callerIdLine(peer), identity.body)
+            )
         )
 
         val caller = Person.Builder()
