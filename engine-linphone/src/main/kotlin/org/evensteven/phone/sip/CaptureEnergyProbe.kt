@@ -83,7 +83,9 @@ internal class CaptureEnergyProbe(
                 AudioFormat.ENCODING_PCM_16BIT
             )
             if (minBytes <= 0) return@runCatching null
-            val frames = config.rateHz * readMillis / 1000
+            // The call's own configuration listens longer, to count holes.
+            val millis = if (config == CaptureProbePolicy.SDK_CONFIG) maxOf(readMillis, GAP_READ_MILLIS) else readMillis
+            val frames = config.rateHz * millis / 1000
             val bufferBytes = maxOf(minBytes * 2, frames * 2)
             val record = openRecord(source, config.rateHz, bufferBytes)
                 ?: return@runCatching null
@@ -106,6 +108,13 @@ internal class CaptureEnergyProbe(
                 if (silenced) {
                     log("capture_probe src=${config.source.name.lowercase()} rate=${config.rateHz} silenced=true dropped")
                     return@runCatching null
+                }
+                if (config == CaptureProbePolicy.SDK_CONFIG) {
+                    val holes = CaptureGaps.analyze(samples, read, config.rateHz)
+                    log(
+                        "capture_gaps routed=${routed.name.lowercase()} read_ms=${read * 1000L / config.rateHz} " +
+                            "gaps=${holes.gaps} gap_ms=${holes.gapMs} longest_ms=${holes.longestMs}"
+                    )
                 }
                 CaptureProbePolicy.Observation(
                     config = config,
@@ -164,5 +173,8 @@ internal class CaptureEnergyProbe(
     private companion object {
         /** Short enough to be inaudible in cost, long enough for a stable peak. */
         const val READ_MILLIS = 250
+
+        /** Long enough to meet the holes of a choppy headset link. */
+        const val GAP_READ_MILLIS = 5_000
     }
 }
