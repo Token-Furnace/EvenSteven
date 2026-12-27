@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
@@ -1741,6 +1742,10 @@ class UnifiedCallCoordinator(
     // State follows the engine-confirmed start/stop results, never the tap.
     private val _sipRecordingActive = MutableStateFlow(false)
     val sipRecordingActive: StateFlow<Boolean> = _sipRecordingActive.asStateFlow()
+    // #1385 fail repair scheduling boundary: one recording start in flight at a
+    // time while the engine settle window runs off the calling thread (main
+    // thread only; read/written by toggleSipRecording and its completion).
+    private var startRecordingInFlight = false
     // NPU-transcript spike indicator: true while the debug PCM tap is tapped
     // onto at least one live SIP call with the dev toggle on. The product
     // captions marker (DESIGN-C 5.5) is slice I; this stays the debug-WAV one.
@@ -1798,14 +1803,22 @@ class UnifiedCallCoordinator(
 
     /**
      * Starts recording when inactive, stops it when active (issue #60).
-     * Returns true only on an engine-confirmed start/stop. Fail-closed:
-     * any missing gate leaves recording off and logs a category token only
-     * (never a call id, path, or number).
+     * Gate refusals return false synchronously. Fail-closed: any missing
+     * gate leaves recording off and logs a category token only (never a call
+     * id, path, or number). A dispatched start returns before the
+     * engine-confirmed outcome (#1385 fail repair scheduling boundary): the
+     * engine settle window runs off the calling thread so the UI never blocks
+     * through it, and the engine-confirmed start/stop lands through the
+     * recording-started/stopped flows.
      */
     fun toggleSipRecording(explicitTapConsent: Boolean, recordAudioGranted: Boolean): Boolean {
         if (_sipRecordingActive.value) return stopSipRecording()
         val info = _sipActiveCall.value ?: return false
         val eng = engine ?: return false
+        if (startRecordingInFlight) {
+            onSipLog("sip_recording_start_refused_inflight")
+            return false
+        }
         val consent = recordingConsentGiven(
             settingsRepository.isRecordingConsentEnabled(), explicitTapConsent
         )
@@ -1831,21 +1844,38 @@ class UnifiedCallCoordinator(
         }
         val partialName = recordingPartialName(recordingFileName(info.callId, System.currentTimeMillis()))
         val target = File(dir, partialName)
-        val started = runCatching { eng.startRecording(info.callId, target.absolutePath) }
-            .getOrDefault(false)
-        if (!started) {
-            discardRecordingPartial(dir, partialName)
-            onSipLog("sip_recording_start_failed")
-            publishRecordingFailed(info.callId)
-            return false
+        startRecordingInFlight = true
+        // #1385 fail repair scheduling boundary: the engine start settles the
+        // re-INVITE streams bounded on the calling thread (settleStreamsRunning
+        // sleeps to the RECORDING_SETTLE_MAX_MS deadline); on a miss that
+        // sleep crosses the system ANR window exactly (observed x3 at the 5s
+        // bound, app unusable until force-stop). Dispatch the engine start off
+        // the calling thread so the UI never blocks through the settle window;
+        // the fail-closed outcome handling stays ordered on main exactly as
+        // the synchronous path, and state still follows only the
+        // engine-confirmed result, never the tap.
+        scope.launch(Dispatchers.IO) {
+            val started = runCatching { eng.startRecording(info.callId, target.absolutePath) }
+                .getOrDefault(false)
+            withContext(Dispatchers.Main.immediate) {
+                startRecordingInFlight = false
+                val callStillActive = _sipActiveCall.value?.callId == info.callId &&
+                    recordingCallId == null && !_sipRecordingActive.value
+                if (!started || !callStillActive) {
+                    discardRecordingPartial(dir, partialName)
+                    onSipLog("sip_recording_start_failed")
+                    publishRecordingFailed(info.callId)
+                    return@withContext
+                }
+                recordingCallId = info.callId
+                currentRecordingName = partialName
+                _sipRecordingActive.value = true
+                updateSipCallById(info.callId) { current ->
+                    SipCallTransitions.recordingStarted(current, info.callId)
+                }
+                onSipLog("sip_recording_started")
+            }
         }
-        recordingCallId = info.callId
-        currentRecordingName = partialName
-        _sipRecordingActive.value = true
-        updateSipCallById(info.callId) { current ->
-            SipCallTransitions.recordingStarted(current, info.callId)
-        }
-        onSipLog("sip_recording_started")
         return true
     }
 
