@@ -122,30 +122,37 @@ private fun preinstalledToneTitle(uri: String): String? {
 }
 
 @Composable
-internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean, discoveryError: String? = null, onAllowAccess: () -> Unit) {
+internal fun SimSectionHeader(
+    status: SimStatus,
+    hasLines: Boolean,
+    discoveryError: String? = null,
+    onAllowAccess: () -> Unit,
+    onSetDefaultDialer: () -> Unit
+) {
     SettingsSectionHeader(title = stringResource(R.string.section_sim_cards))
     Spacer(Modifier.height(8.dp))
     val context = LocalContext.current
-    val notDefaultDialer = remember {
-        context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage != context.packageName
+    val isDefaultDialer = remember {
+        context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage == context.packageName
     }
+    val roleReadFailure = simRoleReadFailure(status, hasLines, discoveryError, isDefaultDialer)
     var showDiscoveryError by remember { mutableStateOf(false) }
-    if (!hasLines && (notDefaultDialer || discoveryError != null)) {
+    if (roleReadFailure != SimRoleReadFailure.NONE) {
         Text(
             text = stringResource(
-                if (notDefaultDialer) R.string.sim_not_default_phone_app else R.string.sim_discovery_denied
+                if (roleReadFailure == SimRoleReadFailure.DEFAULT_DIALER_REQUIRED) {
+                    R.string.sim_not_default_phone_app
+                } else {
+                    R.string.sim_discovery_denied
+                }
             ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (notDefaultDialer) TextButton(onClick = {
-                runCatching {
-                    context.startActivity(Intent(TelecomManager.ACTION_CHANGE_DEFAULT_DIALER).putExtra(
-                        TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, context.packageName
-                    ))
-                }
-            }) { Text(stringResource(R.string.sim_set_default)) }
+            if (roleReadFailure == SimRoleReadFailure.DEFAULT_DIALER_REQUIRED) TextButton(onClick = onSetDefaultDialer) {
+                Text(stringResource(R.string.sim_set_default))
+            }
             TextButton(onClick = { showDiscoveryError = true }) { Text(stringResource(R.string.sim_more_info)) }
         }
         if (showDiscoveryError) AlertDialog(

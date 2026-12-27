@@ -99,6 +99,43 @@ class SettingsSheetRegressionTest {
         assertEquals(SimEmptyReason.NONE_DETECTED, simEmptyReason(SimStatus.READY))
     }
 
+    @Test
+    fun simRolePrompt_requiresActualReadRefusalAndUsesCurrentAndroidRoleState() {
+        assertEquals(
+            SimRoleReadFailure.DEFAULT_DIALER_REQUIRED,
+            simRoleReadFailure(SimStatus.RESTRICTED, false, "SecurityException", false)
+        )
+        assertEquals(
+            SimRoleReadFailure.ANDROID_REFUSED,
+            simRoleReadFailure(SimStatus.RESTRICTED, false, "SecurityException", true)
+        )
+        assertEquals(
+            SimRoleReadFailure.NONE,
+            simRoleReadFailure(SimStatus.EMPTY, false, null, false)
+        )
+        assertEquals(
+            SimRoleReadFailure.NONE,
+            simRoleReadFailure(SimStatus.UNAVAILABLE, false, "metadata failure", false)
+        )
+        assertEquals(
+            SimRoleReadFailure.NONE,
+            simRoleReadFailure(SimStatus.RESTRICTED, false, null, false)
+        )
+    }
+
+    @Test
+    fun simNotDefaultPhoneApp_copyIsExactAndContainsNoUnapprovedClaim() {
+        val resource = java.io.File("src/main/res/values/strings.xml")
+        val document = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder().parse(resource)
+        val nodes = document.getElementsByTagName("string")
+        val text = (0 until nodes.length)
+            .map { nodes.item(it) }
+            .first { it.attributes.getNamedItem("name").nodeValue == "sim_not_default_phone_app" }
+            .textContent
+        assertEquals("SIM not shown. EvenSteven is not the default phone app", text)
+    }
+
     // -----------------------------------------------------------------------------------------
     // 1b. SIP card: dot tone, badges
     // -----------------------------------------------------------------------------------------

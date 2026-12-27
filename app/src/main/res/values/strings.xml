@@ -185,7 +185,7 @@
     <string name="sim_none_detected">No active SIM lines</string>
     <string name="sim_permission_required">Allow Phone access to find SIM lines</string>
     <string name="sim_discovery_unavailable">SIM lines temporarily unavailable</string>
-    <string name="sim_not_default_phone_app">SIM not shown. EvenSteven is not the default phone app. When working, the default phone app can read SIM details. Trigger Lines and Settings again after making it the default.</string>
+    <string name="sim_not_default_phone_app">SIM not shown. EvenSteven is not the default phone app</string>
     <string name="sim_set_default">Set default</string>
     <string name="sim_error_not_returned">Android did not return an error message.</string>
     <string name="sim_more_info">More info</string>

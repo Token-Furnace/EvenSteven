@@ -496,7 +496,8 @@ fun LinesAndSettingsSheet(
                     status = simInventory.status,
                     hasLines = simInventory.lines.isNotEmpty(),
                     discoveryError = simInventory.discoveryError,
-                    onAllowAccess = onAllowSimAccess
+                    onAllowAccess = onAllowSimAccess,
+                    onSetDefaultDialer = onRequestDefaultDialer
                 )
             }
 
