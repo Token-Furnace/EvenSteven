@@ -5631,6 +5631,30 @@ class UnifiedCallCoordinator(
         )
     }
 
+    /**
+     * #1371: the engine refused an incoming INVITE before it became
+     * [onIncomingCall] (a second call from the same endpoint was folded into
+     * the live call, or the SDK wrapper had a blank Call-ID with a reused
+     * pointer). The coordinator never sees IncomingReceived, so route the
+     * refusal through the same proven busy-decline bookkeeping: one Recents
+     * row + the per-caller missed notice (silent while a call is up).
+     * The engine has already declined the INVITE; nothing is published as a
+     * call and no second key is added to the active-call slot.
+     */
+    override fun onIncomingCallSuppressed(
+        callKey: String,
+        accountId: String,
+        number: String,
+        name: String,
+        hasVideoOffer: Boolean,
+        hasDisplayName: Boolean,
+        accountSnapshot: IncomingAccountSnapshot?,
+        reason: String
+    ) {
+        onSipLog("Incoming SIP suppressed by engine: $reason ($number)")
+        recordBusyDeclinedCall(accountId, number, name, hasDisplayName, accountSnapshot)
+    }
+
     override fun onCallRinging(callKey: String, earlyMedia: Boolean) {
         // #833 item 1: provisional observation tracking (180 Ringing /
         // early media 183). 100 Trying alone emits no callback - absence is

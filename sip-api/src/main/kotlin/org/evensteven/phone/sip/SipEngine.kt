@@ -119,6 +119,31 @@ interface VoipEngineListener {
         tier: String,
         candidates: Int
     ) = Unit
+
+    /**
+     * Issue #1371: the engine declined/refused an incoming INVITE without it
+     * becoming [onIncomingCall]. This happens when a second call from an
+     * endpoint already having a live call was folded into that call by the
+     * engine's ownership resolution (blank Call-ID with a reused native
+     * pointer, or a different dialog), so the coordinator never saw
+     * `IncomingReceived` and would otherwise leave no trace.
+     *
+     * The engine has already declined/will decline the INVITE; the owner should
+     * leave the same missed row + notice as a busy decline. Engines that cannot
+     * detect such a refusal keep the default no-op (no event, no behaviour
+     * change). Implementations must not publish [callKey] as a call; it is an
+     * opaque diagnostic key.
+     */
+    fun onIncomingCallSuppressed(
+        callKey: String,
+        accountId: String,
+        number: String,
+        name: String,
+        hasVideoOffer: Boolean = false,
+        hasDisplayName: Boolean = false,
+        accountSnapshot: IncomingAccountSnapshot? = null,
+        reason: String = ""
+    ) = Unit
     fun onCallRinging(callKey: String, earlyMedia: Boolean)
     fun onCallConnected(callKey: String, codecName: String)
     fun onCallEnded(callKey: String, reason: String)
