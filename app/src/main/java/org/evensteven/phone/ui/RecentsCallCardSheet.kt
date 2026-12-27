@@ -129,7 +129,26 @@ fun RecentsCallCardSheet(
     }
     // #1293: personal label (imported-history annotation) shown in full here
     // and editable via the restored dialog; eligible numbers only.
-    val personalLabel = recentPersonalLabel(record)
+    // #1399: the open card must reflect the label the user just wrote from the
+    // dialog at once. The host republishes the history after the write, but a
+    // publish can still lag or retain the old record (failed read); the pending
+    // write below mirrors the dialog and yields to the published record as soon
+    // as it differs from the label the card was opened with.
+    var pendingLabel by remember(record.uniqueKey) { mutableStateOf<String?>(null) }
+    var pendingRemove by remember(record.uniqueKey) { mutableStateOf(false) }
+    var pendingBase by remember(record.uniqueKey) { mutableStateOf<String?>(null) }
+    val publishedLabel = recentPersonalLabel(record)
+    // The pending add/edit shows until the publication catches up with it; the
+    // pending remove shows as blank until then. Once the published label differs
+    // from the label the card was opened with, the publication is authoritative.
+    val pendingValue = pendingLabel
+    val pendingShowsLabel = pendingValue != null &&
+        pendingValue != publishedLabel && pendingValue != pendingBase
+    val personalLabel = when {
+        pendingShowsLabel -> pendingLabel
+        pendingRemove && publishedLabel == pendingBase -> null
+        else -> publishedLabel
+    }
     val labelEligible = personalLabelEligible(record)
     var showLabelDialog by remember(record.uniqueKey) { mutableStateOf(false) }
     val contactMatch = remember(record, contacts) { CallIdentityMatcher.contactFor(record, contacts) }
@@ -456,11 +475,24 @@ fun RecentsCallCardSheet(
     if (showLabelDialog && onSetLabel != null) {
         CallerLabelDialog(
             record = record,
-            onSave = { label ->
-                onSetLabel(label)
+            pendingLabel = pendingLabel,
+            pendingRemove = pendingRemove,
+            pendingBase = pendingBase,
+            onSave = { newLabel ->
+                // #1399: reflect the write at once; the host repo republish is
+                // authoritative and lands in the same card below. Seed from the
+                // write, not the record: the record may still hold the old label
+                // until the publication lands.
+                pendingBase = recentPersonalLabel(record)
+                pendingLabel = newLabel.trim().takeIf { it.isNotEmpty() }
+                pendingRemove = false
+                onSetLabel(newLabel)
                 showLabelDialog = false
             },
             onRemove = {
+                pendingBase = recentPersonalLabel(record)
+                pendingLabel = null
+                pendingRemove = true
                 onSetLabel("")
                 showLabelDialog = false
             },
@@ -473,12 +505,21 @@ fun RecentsCallCardSheet(
 @Composable
 private fun CallerLabelDialog(
     record: UnifiedCallRecord,
+    pendingLabel: String?,
+    pendingRemove: Boolean,
+    pendingBase: String?,
     onSave: (String) -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var label by remember(record.uniqueKey) { mutableStateOf(record.personalLabel.orEmpty()) }
-    val hasLabel = !record.personalLabel.isNullOrBlank()
+    // #1399: seed from the pending write (or blank after a remove, or the
+    // record when nothing is pending); the card overlay is display-only.
+    val currentLabel = pendingLabel
+        ?: if (pendingRemove && recentPersonalLabel(record) == pendingBase) ""
+        else recentPersonalLabel(record)
+            ?: (record.personalLabel?.trim()?.takeIf { it.isNotEmpty() } ?: "")
+    var label by remember(record.uniqueKey) { mutableStateOf(currentLabel) }
+    val hasLabel = currentLabel.isNotEmpty()
 
     AlertDialog(
         onDismissRequest = onDismiss,

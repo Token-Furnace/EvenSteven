@@ -1949,7 +1949,7 @@ private fun EvenStevenMainScreen(
                 requestOrOpenAppInfo(arrayOf(Manifest.permission.READ_PHONE_STATE))
             },
             onRenameSim = { id, newName ->
-                app.simRepository.setCustomName(id, newName)
+                app.simRepository.setCustomName(id, newName, app.simRepository.slotIndexForId(id))
                 app.callLogRepository.refreshAll()
             },
             onSaveSipAccount = { acc ->
@@ -2096,12 +2096,14 @@ private fun EvenStevenMainScreen(
     }
 
     // Recents call card (#846): one press on a row opens everything behind it.
-    // #1399: the open card follows the current recents record, not the
-    // snapshot it was opened with, so a personal label saved or removed in
-    // the card's dialog is shown on the open card at once (the row already
-    // follows the repo republish).
-    selectedCallForCard?.let { selected ->
-        val rec = openCallCardRecord(selected, callLogs)
+    // #1399: selectedCallForCard holds the record the card was opened with. Resolve
+    // it from the live history instead: a label add/edit/remove republishes the
+    // history, and the open card must show the new label at once, not the snapshot
+    // (the row is right, the open card was not) until the card is reopened.
+    val openCall = selectedCallForCard?.let { snapshot ->
+        callLogs.firstOrNull { it.uniqueKey == snapshot.uniqueKey } ?: snapshot
+    }
+    openCall?.let { rec ->
         // SIP calls are stored with their full address, such as sip:5550100@pbx.example.
         val phoneNumber = SipCaller.phoneNumber(rec.remoteNumber)
         val quality by produceState<CallQualitySummary?>(null, rec.localDbId) {
@@ -2166,7 +2168,9 @@ private fun EvenStevenMainScreen(
                     transcriptRecord = rec
                 }
             } else null,
-            // #1293: personal label write (blank removes); repo republishes.
+            // #1293: personal label write (blank removes); setLabel republishes,
+            // and #1399 re-resolves the open record from the live history, so the
+            // open card shows the new label at once.
             onSetLabel = { label -> app.callLogRepository.setLabel(rec.remoteNumber, label) },
             onDismiss = {
                 selectedCallForCard = null
