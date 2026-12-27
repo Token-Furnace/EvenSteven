@@ -2100,10 +2100,8 @@ private fun EvenStevenMainScreen(
     // it from the live history instead: a label add/edit/remove republishes the
     // history, and the open card must show the new label at once, not the snapshot
     // (the row is right, the open card was not) until the card is reopened.
-    val openCall = selectedCallForCard?.let { snapshot ->
-        callLogs.firstOrNull { it.uniqueKey == snapshot.uniqueKey } ?: snapshot
-    }
-    openCall?.let { rec ->
+    selectedCallForCard?.let { selected ->
+        val rec = openCallCardRecord(selected, callLogs)
         // SIP calls are stored with their full address, such as sip:5550100@pbx.example.
         val phoneNumber = SipCaller.phoneNumber(rec.remoteNumber)
         val quality by produceState<CallQualitySummary?>(null, rec.localDbId) {
