@@ -1,5 +1,7 @@
 package org.evensteven.phone.sms
 
+import org.evensteven.phone.telecom.homeCountry
+
 import android.content.BroadcastReceiver
 import android.content.ContentValues
 import android.content.Context
@@ -625,7 +627,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // (and every older row inside it) is already among [smsRows]/[mmsRows];
         // the per-thread latest-row backfill #1127 added is superseded and gone.
         val mmsRows = org.evensteven.phone.sms.eligibility.MmsLive.rows(context)
-        return CarrierSmsHistoryMapper.mapHistory(smsRows + mmsRows).also { cache = it }
+        return CarrierSmsHistoryMapper.mapHistory(smsRows + mmsRows, homeCountry(context)).also { cache = it }
     }
 
     private companion object {
