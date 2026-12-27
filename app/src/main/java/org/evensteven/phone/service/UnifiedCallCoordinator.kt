@@ -14,7 +14,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
-import android.os.StatFs
 import android.os.SystemClock
 import android.telecom.DisconnectCause
 import android.telecom.PhoneAccountHandle
@@ -55,14 +54,10 @@ import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.data.UnifiedCallLogRepository
 import org.evensteven.phone.data.RECORDINGS_DIR_NAME
-import org.evensteven.phone.data.deleteOrphanedRecordingPartials
 import org.evensteven.phone.data.discardRecordingPartial
 import org.evensteven.phone.data.holdStopsRecording
 import org.evensteven.phone.data.publishRecording
-import org.evensteven.phone.data.recordingConsentGiven
 import org.evensteven.phone.data.recordingDeleteTarget
-import org.evensteven.phone.data.recordingFileName
-import org.evensteven.phone.data.recordingPartialName
 import org.evensteven.phone.diagnostics.EvenStevenCallDiff
 import org.evensteven.phone.diagnostics.EvenStevenCallSignal
 import org.evensteven.phone.diagnostics.EvenStevenEndReason
@@ -2144,64 +2139,15 @@ class UnifiedCallCoordinator(
 
     /**
      * Starts recording when inactive, stops it when active (issue #60).
-     * Returns true only on an engine-confirmed start/stop. Fail-closed:
-     * any missing gate leaves recording off and logs a category token only
-     * (never a call id, path, or number).
+     * 1.2.0 no-record-capability (REC-OFF27-BLOCKER4): every recording path is
+     * disabled even when the persisted opt-in is saved ON, so this refuses
+     * immediately — before any engine call, re-INVITE or file work — and logs
+     * the category-token refusal once (never a call id, path, or number).
+     * Returns false; recording never starts through this path.
      */
     fun toggleSipRecording(explicitTapConsent: Boolean, recordAudioGranted: Boolean): Boolean {
-        if (_sipRecordingActive.value) return stopSipRecording()
-        val info = _sipActiveCall.value ?: return false
-        val eng = engine ?: return false
-        val consent = recordingConsentGiven(
-            settingsRepository.isRecordingConsentEnabled(), explicitTapConsent
-        )
-        if (!recordingTileEnabled(
-                info,
-                consent,
-                org.evensteven.phone.ui.incall.engineRecordingSupported(
-                    reported = eng.canRecordCall(),
-                    verifiedOnDevice = false
-                ),
-                recordAudioGranted
-            )
-        ) {
-            onSipLog("sip_recording_start_refused")
-            return false
-        }
-        // Issue #60: atomic publish + exhaustion preflight. The engine
-        // writes a `.partial.wav`; it becomes a `.wav` only after a
-        // confirmed stop with a non-empty file (publishRecording).
-        val dir = recordingsDirectory()
-        // Issue #60 orphan cleanup: no recording is active here (the active
-        // branch above already stopped it), so every leftover `.partial.wav`
-        // is from an interrupted earlier session and can never be published.
-        // Count only: file names carry call ids/timestamps.
-        val orphans = deleteOrphanedRecordingPartials(dir)
-        if (orphans > 0) onSipLog("sip_recording_orphans_cleaned count=$orphans")
-        val freeBytes = runCatching { StatFs(dir.path).availableBytes }.getOrDefault(0L)
-        if (freeBytes < RECORDING_MIN_FREE_BYTES) {
-            onSipLog("sip_recording_start_refused_storage")
-            publishRecordingFailed(info.callId)
-            return false
-        }
-        val partialName = recordingPartialName(recordingFileName(info.callId, System.currentTimeMillis()))
-        val target = File(dir, partialName)
-        val started = runCatching { eng.startRecording(info.callId, target.absolutePath) }
-            .getOrDefault(false)
-        if (!started) {
-            discardRecordingPartial(dir, partialName)
-            onSipLog("sip_recording_start_failed")
-            publishRecordingFailed(info.callId)
-            return false
-        }
-        recordingCallId = info.callId
-        currentRecordingName = partialName
-        _sipRecordingActive.value = true
-        updateSipCallById(info.callId) { current ->
-            SipCallTransitions.recordingStarted(current, info.callId)
-        }
-        onSipLog("sip_recording_started")
-        return true
+        onSipLog("sip_recording_start_refused")
+        return false
     }
 
     /** Publishes FAILED record state on the live snapshot (#60 model wiring). */
@@ -2236,8 +2182,14 @@ class UnifiedCallCoordinator(
      * On confirmed stop the partial is published (rename, non-empty only)
      * and the FINAL name is retained so explicit deletion stays reachable;
      * an empty/failed publish discards the partial instead.
+     *
+     * 1.2.0 no-record-capability (REC-OFF27-BLOCKER4): recording never starts,
+     * so with nothing active this is a safe no-op that returns false without
+     * touching the engine; the engine-confirmed stop path is kept only for a
+     * state that cannot arise.
      */
     fun stopSipRecording(): Boolean {
+        if (!_sipRecordingActive.value) return false
         val callId = recordingCallId ?: return false
         val eng = engine
         val stopped = runCatching { eng?.stopRecording(callId) == true }.getOrDefault(false)
@@ -2277,9 +2229,13 @@ class UnifiedCallCoordinator(
      * Call-end stop (issue #60): the call is ending, so recording state is
      * cleared even if the engine stop reports failure — the engine is
      * tearing the call down anyway. Scoped to the recording call only.
+     *
+     * 1.2.0 no-record-capability (REC-OFF27-BLOCKER4): recording never starts,
+     * so with nothing active this is a safe no-op without engine calls.
      */
     private fun stopSipRecordingForCallEnd(callId: String) {
         if (recordingCallId != callId) return
+        if (!_sipRecordingActive.value) return
         val stopped = runCatching { engine?.stopRecording(callId) == true }.getOrDefault(false)
         recordingCallId = null
         // Issue #60 (checker): same publish gate as user stop — only an
