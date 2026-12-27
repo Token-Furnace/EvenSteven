@@ -18,6 +18,7 @@ import android.os.SystemClock
 import android.util.Log
 import org.linphone.core.Account
 import org.linphone.core.AudioDevice
+import org.linphone.core.AuthInfo
 import org.linphone.core.Call
 import org.linphone.core.CallListener
 import org.linphone.core.CallListenerStub
@@ -172,6 +173,14 @@ class LinphoneEngine(
     // task so shutdown can cancel/finalize it.
     private val pendingUnregisters = HashMap<String, Account>()
     private val pendingUnregisterRunnables = HashMap<String, Runnable>()
+    // Issue #1372 follow-up: the deleted line's login context (liblinphone
+    // AuthInfo) is retained ONLY while its sign-off REGISTER Expires: 0 can
+    // still need it: a 401 challenge must be repeatable with credentials
+    // (RFC 3261 22.2) before the native drop. Refs are snapshotted at delete
+    // time; unrelated accounts' AuthInfo is never touched and no password or
+    // credential field is ever logged. Bounded by SIGN_OFF_AUTH_EXTENSIONS_MAX.
+    private val pendingSignoffAuthInfos = HashMap<String, List<AuthInfo>>()
+    private val pendingSignoffAuthExtensions = HashMap<String, Int>()
     private val consecutive503Failures = HashMap<String, Int>()
     // Issue #755: transport-liveness bookkeeping. lastTraffic is a monotonic
     // (elapsedRealtime) timestamp of the last successful registration — the
@@ -432,6 +441,7 @@ class LinphoneEngine(
             message: String
         ) {
             if (closedFlag) return
+            observePendingSignoff(account, state)
             handleRegistration(account, state, message)
         }
 
@@ -1337,6 +1347,7 @@ class LinphoneEngine(
                 pendingUnregisterRunnables.keys.toList().forEach { id ->
                     pendingUnregisterRunnables[id]?.let { mainHandler.removeCallbacks(it) }
                 }
+                dropAllRetainedSignoffAuth()
                 pendingUnregisters.clear()
                 pendingUnregisterRunnables.clear()
             }
@@ -1561,6 +1572,7 @@ class LinphoneEngine(
             runCatching { linAccount.params.identityAddress?.username }.getOrNull()
                 ?.takeIf { it.isNotBlank() }?.let { add(it) }
         }
+        val staleAuths = mutableListOf<AuthInfo>()
         if (oldUsers.isNotEmpty() && oldDomain.isNotBlank()) {
             val activeKeys = accountMeta.values.flatMap { m ->
                 val d = ((SignalingRoute.resolve(m) as? SignalingRoute.Spec)?.identityHost
@@ -1579,9 +1591,21 @@ class LinphoneEngine(
                 val stillUsed = "$u@${infoDomain.lowercase()}" in activeKeys ||
                     (uid.isNotBlank() && "$uid@${infoDomain.lowercase()}" in activeKeys)
                 if (matchesOld && !stillUsed) {
-                    runCatching { core.removeAuthInfo(info) }
+                    staleAuths.add(info)
                 }
             }
+        }
+        // Issue #1372 follow-up: when a sign-off is queued the stale AuthInfo
+        // (this deleted line's login context, and only it) is retained until
+        // the sign-off completes so the stack can repeat the REGISTER with
+        // credentials after a 401 challenge; dropSignoffAuth removes them at
+        // completion/timeout/re-add/shutdown. Without a queued sign-off the
+        // stale AuthInfo leaves at once, as before. Unrelated accounts' AuthInfo
+        // (stillUsed) is never retained and never removed here.
+        if (signoffQueued) {
+            pendingSignoffAuthInfos[id] = staleAuths.toList()
+        } else {
+            staleAuths.forEach { runCatching { core.removeAuthInfo(it) } }
         }
         listener.onRegistrationChanged(AccountStatus(id, RegistrationState.UNREGISTERED))
     }
@@ -1597,9 +1621,7 @@ class LinphoneEngine(
         val runnable = Runnable {
             // The task may have been finalized (or replaced) while queued.
             if (pendingUnregisters[id] !== linAccount) return@Runnable
-            pendingUnregisters.remove(id)
-            pendingUnregisterRunnables.remove(id)
-            runCatching { core.removeAccount(linAccount) }
+            finalizePendingUnregister(id)
         }
         pendingUnregisters[id] = linAccount
         pendingUnregisterRunnables[id] = runnable
@@ -1607,13 +1629,60 @@ class LinphoneEngine(
     }
 
     private fun finalizePendingUnregister(id: String) {
-        val linAccount = pendingUnregisters.remove(id) ?: return
+        val linAccount = pendingUnregisters.remove(id)
         pendingUnregisterRunnables.remove(id)?.let { mainHandler.removeCallbacks(it) }
-        runCatching { core.removeAccount(linAccount) }
+        dropSignoffAuth(id)
+        if (linAccount != null) runCatching { core.removeAccount(linAccount) }
     }
 
     private fun finalizePendingUnregisters() {
-        pendingUnregisters.keys.toList().forEach { finalizePendingUnregister(it) }
+        (pendingUnregisters.keys + pendingSignoffAuthInfos.keys).toSet()
+            .forEach { finalizePendingUnregister(it) }
+    }
+
+    // Issue #1372 follow-up: a deleted line's sign-off REGISTER Expires: 0
+    // answered 401 must be repeatable with credentials by the stack (RFC 3261
+    // 22.2). While the sign-off is owed, watch only that pending account:
+    // Cleared (unregister 200) completes it, a 401 challenge re-arms the bounded
+    // window for the authenticated retry (bounded retries, cap
+    // SIGN_OFF_AUTH_EXTENSIONS_MAX), any other terminal failure drops the
+    // retained context. Nothing is published: the deleted line already
+    // reported UNREGISTERED locally.
+    private fun observePendingSignoff(account: Account, state: LinRegState) {
+        val id = pendingUnregisters.entries.firstOrNull { it.value === account }?.key ?: return
+        when (state) {
+            LinRegState.Cleared -> finalizePendingUnregister(id)
+            LinRegState.Failed -> {
+                val code = runCatching { account.errorInfo?.protocolCode }.getOrNull() ?: 0
+                if (code == 401) extendPendingSignoff(id) else finalizePendingUnregister(id)
+            }
+            else -> Unit
+        }
+    }
+
+    private fun extendPendingSignoff(id: String) {
+        val runnable = pendingUnregisterRunnables[id] ?: return
+        val extensions = (pendingSignoffAuthExtensions[id] ?: 0) + 1
+        if (extensions > SIGN_OFF_AUTH_EXTENSIONS_MAX) {
+            finalizePendingUnregister(id)
+            return
+        }
+        pendingSignoffAuthExtensions[id] = extensions
+        mainHandler.removeCallbacks(runnable)
+        mainHandler.postDelayed(runnable, UNREGISTER_SIGNOFF_TIMEOUT_MS)
+    }
+
+    // Issue #1372 follow-up: drop the retained login context of a deleted
+    // line once its sign-off can no longer need it (completed, timed out,
+    // re-added, shutdown). Id-only bookkeeping: credential fields are never
+    // read or logged here.
+    private fun dropSignoffAuth(id: String) {
+        pendingSignoffAuthExtensions.remove(id)
+        pendingSignoffAuthInfos.remove(id)?.forEach { runCatching { core.removeAuthInfo(it) } }
+    }
+
+    private fun dropAllRetainedSignoffAuth() {
+        pendingSignoffAuthInfos.keys.toList().forEach { dropSignoffAuth(it) }
     }
 
     private fun cancelRecovery(id: String) {
@@ -5420,6 +5489,12 @@ class LinphoneEngine(
         // does not emit it within this bounded window, the native account is
         // dropped anyway and the local delete is already complete.
         private const val UNREGISTER_SIGNOFF_TIMEOUT_MS = 2000L
+        // Issue #1372 follow-up: how many times a 401 challenge for the
+        // deleted line's sign-off may re-arm the bounded window while the
+        // stack repeats the REGISTER with credentials. Bounded retries: a
+        // server that keeps refusing cannot extend retention forever, and the
+        // retained login context (AuthInfo) is dropped with the finalize.
+        private const val SIGN_OFF_AUTH_EXTENSIONS_MAX = 3
 
         // Linphone's default video definition (VGA); a codec must support it.
         private const val VIDEO_WIDTH = 640
