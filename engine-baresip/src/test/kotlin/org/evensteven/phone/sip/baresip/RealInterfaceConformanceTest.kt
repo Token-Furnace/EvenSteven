@@ -31,6 +31,7 @@ class RealInterfaceConformanceTest {
         "canUseVideo", // #834 whether video can run on hardware here
         "makeEmergencyCall", // emergency call with the user's unencrypted/path-skip choices
         "reopenMicCapture", // #1221 mid-call grant capture reopen (baresip keeps the default refusal)
+        "onDnsServers", // #1241 DNS-servers push; Baresip decision below
     )
 
     private val callbacks = setOf(
@@ -69,13 +70,29 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realEngineSurfaceIsExactlyThe48Operations() {
+    fun realEngineSurfaceIsExactlyThe49Operations() {
         // 34 original operations + isLiveIncomingCall (#55) + canHold (#57) + canConference (#59)
         // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53)
         // + canNativeRelay (#53) + setPcmTapSink/setPcmTapEnabled (#834 captions G1+G2)
         // + movePlayerOffBluetooth (#831) + setHangUpOnSilence + canUseVideo (#834)
-        // + makeEmergencyCall = 47, + reopenMicCapture (#1221) = 48.
-        assertEquals(48, operations.size)
+        // + makeEmergencyCall = 47, + reopenMicCapture (#1221) + onDnsServers (#1241) = 49.
+        //
+        // onDnsServers is the one operation #1241 added to SipEngine (base..head
+        // interface diff: exactly `fun onDnsServers(dns: List<String>) {}`, nothing
+        // else added or removed). Linphone implements it for real via
+        // Core.setDnsServersApp (gated monOff, empty list keeps the previous set).
+        //
+        // Baresip decision: explicit unsupported no-op in BaresipSipEngine, on
+        // purpose — no DNS-servers API exists on its adapter surface (no
+        // BaresipNativePort operation, no JNI-bridge external symbol, no pinned
+        // shim JNI export) to pass servers through natively, and baresip DNS
+        // already rides the Android system resolver (shim forces
+        // net.use_getaddrinfo=true, libre A/AAAA -> query_getaddrinfo) which link
+        // changes update themselves; libre's empty nameserver list on Android is
+        // only consulted by SRV/NAPTR for port-less accounts, which always carry
+        // explicit ports here. The override documents "not supported" instead of
+        // silently inheriting the interface default.
+        assertEquals(49, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 
