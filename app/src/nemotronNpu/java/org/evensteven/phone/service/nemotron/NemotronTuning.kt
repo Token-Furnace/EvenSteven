@@ -2,7 +2,7 @@ package org.evensteven.phone.service.nemotron
 
 import org.evensteven.phone.service.moonshine.MoonshineConfig
 
-/** Numbers of the Nemotron Streaming EN 0.6B int8 export (#834). */
+/** Numbers of the Nemotron streaming 0.6B int8 exports with the 1120 ms chunk (#834). */
 object NemotronTuning {
     /** `chunk_shift` 112 frames of 10 ms, from the metadata of encoder.int8.onnx. */
     const val PASS_MS = 1_120L

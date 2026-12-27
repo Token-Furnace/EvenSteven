@@ -121,30 +121,31 @@ object NpuModelPacks {
     )
 
     /**
-     * The CPU pack (#834): the same EN 0.6B model as [EN_06B], int8 ONNX with
-     * the 1120 ms chunk, for phones without a supported NPU.
+     * The CPU pack (#834): Nemotron 3.5 like [NEMOTRON_35], int8 ONNX with the
+     * 1120 ms chunk, for phones without a supported NPU. Not the EN 0.6B
+     * model: its licence makes the user cover NVIDIA's costs without a limit.
      */
-    val CPU_EN = NpuModelPack(
-        id = "nemotron-en-cpu",
-        displayName = EN_06B.displayName,
+    val CPU_35 = NpuModelPack(
+        id = "nemotron-35-cpu",
+        displayName = NEMOTRON_35.displayName,
         chip = "any",
-        url = CPU_EN_ARCHIVE_URL,
-        archiveBytes = 463945058,
-        archiveSha256 = "840c48deed02d4a5975716e7b12dc0a8b1ba620776c6366f7e5677d8907edd73",
+        url = CPU_35_ARCHIVE_URL,
+        archiveBytes = 475276334,
+        archiveSha256 = "adbdd5e9fef87300c37cebfcfc4f1ebe56845c860c8a760af0a1dd65ce9beed3",
         files = listOf(
-            NpuModelFile("decoder.int8.onnx", 7257753, "0be9702c2f427a2b6bb241d298e0d3836a558de1f5b9fd3018f1cce6e2b3fa98"),
-            NpuModelFile("encoder.int8.onnx", 652916852, "7d2246da3c077e8b57698d398e09d8ca67f50de73b3468af397b22213ce72117"),
-            NpuModelFile("joiner.int8.onnx", 1735862, "a35eac38a22ebceb04d230ed7afe0d68f446ba6914a036b97f14fece95967e23"),
-            NpuModelFile("tokens.txt", 8952, "dc0b4584ab2e4ddbf888425c076c61b736e7356a015250db7d307e6f1a8188ff"),
+            NpuModelFile("decoder.int8.onnx", 14978075, "19f9c98fc6d0a2c33a65a43b36fdb2e914c26c0aa9764be3aebc502a1e982fb0"),
+            NpuModelFile("encoder.int8.onnx", 657601521, "2fff2166acaa535bd969fb223c1f0783d71029f143cb298bc54c2afe85abf772"),
+            NpuModelFile("joiner.int8.onnx", 9504438, "4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce"),
+            NpuModelFile("tokens.txt", 131440, "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a"),
         ),
-        storedBytes = 7257753L + 652916852 + 1735862 + 8952,
-        dirName = "nemotron-cpu-1120",
-        language = "en",
-        licence = EN_06B.licence,
+        storedBytes = 14978075L + 657601521 + 9504438 + 131440,
+        dirName = "nemotron35-cpu-1120",
+        language = NEMOTRON_35.language,
+        licence = NEMOTRON_35.licence,
         backend = CaptionBackend.CPU,
     )
 
-    val ALL = listOf(NEMOTRON_35, EN_06B, CPU_EN)
+    val ALL = listOf(NEMOTRON_35, EN_06B, CPU_35)
 
     /** The pack of this phone, see the rule below. The same answer in the `:npu` process. */
     fun selected(): NpuModelPack = selected(
@@ -160,7 +161,7 @@ object NpuModelPacks {
      */
     fun selected(soc: String?, cpuEnabled: Boolean): NpuModelPack =
         soc?.let { forChip(it) }
-            ?: CPU_EN.takeIf { cpuEnabled && !soc.isNullOrBlank() }
+            ?: CPU_35.takeIf { cpuEnabled && !soc.isNullOrBlank() }
             ?: ALL.first { it.id == SELECTED_PACK_ID }
 
     /** Whether this phone is on the experimental CPU route (see CpuCaptions). */
@@ -179,9 +180,9 @@ object NpuModelPacks {
         ALL.firstOrNull { it.id != selected.id && it.backend == selected.backend }
 
     /** Release files of the sherpa-onnx project; GitHub answers with a redirect to its file host. */
-    const val CPU_EN_ARCHIVE_URL =
+    const val CPU_35_ARCHIVE_URL =
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" +
-            "sherpa-onnx-nemotron-speech-streaming-en-0.6b-1120ms-int8-2026-04-25.tar.bz2"
+            "sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-1120ms-int8-2026-06-11.tar.bz2"
     const val EN_ARCHIVE_URL =
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models-qnn-binary-2/" +
             "sherpa-onnx-qnn-SM8750-binary-nemotron-speech-streaming-en-0.6b-1120ms.tar.bz2"

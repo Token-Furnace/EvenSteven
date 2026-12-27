@@ -109,7 +109,7 @@ The plan written on 2026-12-21 compared three engines only: Moonshine, ML Kit Ba
 
 Owner decision of 2026-12-27: capable phones without a supported NPU caption on the CPU (#834). Code: `CpuCaptions`.
 
-- Model: sherpa-onnx Nemotron Speech Streaming EN 0.6B int8, 1120 ms chunk, 464 MB download, 662 MB installed, NVIDIA Open Model License. 4 threads.
+- Model: sherpa-onnx Nemotron 3.5 ASR streaming 0.6B int8, 1120 ms chunk, 475 MB download, 682 MB installed, OpenMDW-1.1 (the same model and licence as the NPU pack, no NVIDIA cost agreement). 4 threads.
 - Phones: arm64, Android 12 or later, about 6 GB of memory or more, chip without an NPU pack.
 - Self-test once the model is there: two streams of made-up audio must take at most 0.6 of real time. An earlier two-stream bench on the S20 FE measured 0.42; the app's own path has not yet been measured on a phone.
 - Heat: warm (thermal status MODERATE or headroom 0.9) captions the other person only; hot (SEVERE or 1.0) pauses. Not yet tried on a phone.

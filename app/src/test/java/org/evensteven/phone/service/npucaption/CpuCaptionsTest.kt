@@ -38,7 +38,7 @@ class CpuCaptionsTest {
 
     @Test
     fun otherChipsGetTheCpuPackOnlyWithTheRouteOn() {
-        assertEquals(NpuModelPacks.CPU_EN, NpuModelPacks.selected("SM8250", cpuEnabled = true))
+        assertEquals(NpuModelPacks.CPU_35, NpuModelPacks.selected("SM8250", cpuEnabled = true))
         assertEquals(NpuModelPacks.NEMOTRON_35, NpuModelPacks.selected("SM8250", cpuEnabled = false))
         assertEquals(NpuModelPacks.NEMOTRON_35, NpuModelPacks.selected(null, cpuEnabled = true))
         assertEquals(NpuModelPacks.NEMOTRON_35, NpuModelPacks.selected("", cpuEnabled = true))
@@ -47,20 +47,20 @@ class CpuCaptionsTest {
     @Test
     fun onlyAPackOfTheSameBackendIsOfferedForRemoval() {
         assertEquals(NpuModelPacks.EN_06B, NpuModelPacks.unselected(NpuModelPacks.NEMOTRON_35))
-        assertNull(NpuModelPacks.unselected(NpuModelPacks.CPU_EN))
+        assertNull(NpuModelPacks.unselected(NpuModelPacks.CPU_35))
     }
 
     @Test
-    fun theCpuPackIsPinnedAndNeedsTheNvidiaTerms() {
-        val pack = NpuModelPacks.CPU_EN
+    fun theCpuPackIsPinnedAndAsksForNoNvidiaTerms() {
+        val pack = NpuModelPacks.CPU_35
         assertEquals(CaptionBackend.CPU, pack.backend)
-        assertEquals(463945058L, pack.archiveBytes)
+        assertEquals(475276334L, pack.archiveBytes)
         assertEquals(pack.files.sumOf { it.bytes }, pack.storedBytes)
         assertEquals(
             listOf("decoder", "encoder", "joiner", "tokens"),
             pack.files.map { it.name.substringBefore('.') },
         )
-        assertTrue(pack.licence.needsAcceptance)
+        assertFalse(pack.licence.needsAcceptance)
         assertTrue(NpuModelDownloader.freeSpaceNeeded(pack) > pack.archiveBytes + pack.storedBytes)
     }
 }

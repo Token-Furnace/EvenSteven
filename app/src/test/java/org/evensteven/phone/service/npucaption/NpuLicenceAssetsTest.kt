@@ -41,8 +41,8 @@ class NpuLicenceAssetsTest {
     }
 
     @Test
-    fun cpuPack_shipsTheNvidiaTextWithItsRedistributionNotice() {
-        val licence = NpuModelPacks.CPU_EN.licence
+    fun enPack_shipsTheNvidiaTextWithItsRedistributionNotice() {
+        val licence = NpuModelPacks.EN_06B.licence
         val text = asset(licence.assetPath.substringAfterLast('/')).readText()
         assertTrue(text.startsWith("NVIDIA Open Model License Agreement"))
         assertTrue(text.contains("Licensed by NVIDIA Corporation under the NVIDIA Open Model License"))

@@ -64,7 +64,7 @@ class CpuCaptionScreenshots {
         OFF, LICENCE, NOTICE, DOWNLOAD, BOTH_SIDES, SAVE_ASKED, HEAT_OTHER, HEAT_PAUSED, UNAVAILABLE
     }
 
-    private val pack = NpuModelPacks.CPU_EN
+    private val pack = NpuModelPacks.CPU_35
 
     private fun captions() = LiveCaptions(
         callKey = "fake",

@@ -34,7 +34,7 @@ object NpuChipModels {
     }
 
     /** The row of the CPU route (#834): any chip the gate lets through, see CpuCaptions. */
-    val CPU = NpuModelPacks.CPU_EN.let { pack ->
+    val CPU = NpuModelPacks.CPU_35.let { pack ->
         CompiledModel(
             socModel = pack.chip,
             dirName = pack.dirName,
