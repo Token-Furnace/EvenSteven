@@ -1,0 +1,247 @@
+package org.evensteven.phone.voicemail
+
+import android.os.Bundle
+import android.text.format.DateUtils
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.R
+import org.evensteven.phone.ui.theme.EvenStevenTheme
+
+/** Visual voicemail: the notice before turning it on, then the message list. */
+class VoicemailActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val voicemail = VisualVoicemail.get(this)
+        setContent {
+            val settings by EvenStevenApp.instance.settingsRepository.settings.collectAsState()
+            EvenStevenTheme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor) {
+                Surface(Modifier.fillMaxSize()) {
+                    VoicemailScreen(voicemail, Modifier.safeDrawingPadding())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoicemailScreen(voicemail: VisualVoicemail, modifier: Modifier) {
+    val state by voicemail.store.state.collectAsState()
+    val player = remember { VoicemailPlayer(voicemail.appContext) }
+    var playing by remember { mutableStateOf<Long?>(null) }
+    var playFailed by remember { mutableStateOf(false) }
+    var loudspeaker by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<SavedVoicemail?>(null) }
+    var turningOff by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { player.stop() } }
+
+    LazyColumn(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text(stringResource(R.string.vvm_title), style = MaterialTheme.typography.headlineSmall) }
+        state.problem?.let { problem ->
+            item {
+                Text(
+                    stringResource(problemText(problem)),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("vvm_problem"),
+                )
+            }
+        }
+        when (state.phase) {
+            VoicemailPhase.OFF -> item { TurnOnNotice(voicemail) }
+            VoicemailPhase.WAITING_FOR_CARRIER -> item { Waiting(state, onRetry = voicemail::turnOn, onCancel = { turningOff = true }) }
+            VoicemailPhase.READY -> {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { voicemail.refresh() }, enabled = !state.syncing, modifier = Modifier.testTag("vvm_refresh")) {
+                            Text(stringResource(if (state.syncing) R.string.vvm_checking else R.string.vvm_refresh))
+                        }
+                        OutlinedButton(onClick = { turningOff = true }) { Text(stringResource(R.string.vvm_turn_off)) }
+                    }
+                }
+                item { SwitchLine(R.string.vvm_other_networks, state.otherNetworksAllowed, voicemail::allowOtherNetworks) }
+                item { SwitchLine(R.string.vvm_loudspeaker, loudspeaker) { loudspeaker = it } }
+                if (playFailed) item { Text(stringResource(R.string.vvm_play_failed), color = MaterialTheme.colorScheme.error) }
+                if (state.messages.isEmpty() && state.lastSyncAtMs > 0) item { Text(stringResource(R.string.vvm_empty)) }
+                items(state.messages, key = { it.uid }) { message ->
+                    MessageCard(
+                        message = message,
+                        playing = playing == message.uid,
+                        onPlay = {
+                            val file = voicemail.store.audio(message)
+                            playFailed = file == null
+                            if (file != null) {
+                                playing = message.uid
+                                player.play(file, loudspeaker) { ok ->
+                                    playing = null
+                                    playFailed = !ok
+                                    if (ok) voicemail.markHeard(message.uid)
+                                }
+                            }
+                        },
+                        onStop = { player.stop(); playing = null },
+                        onDelete = { deleting = message },
+                    )
+                }
+            }
+        }
+    }
+
+    deleting?.let { message ->
+        ConfirmDialog(R.string.vvm_delete_question, R.string.vvm_delete, onDismiss = { deleting = null }) {
+            if (playing == message.uid) { player.stop(); playing = null }
+            voicemail.delete(message.uid)
+        }
+    }
+    if (turningOff) {
+        ConfirmDialog(R.string.vvm_turn_off_question, R.string.vvm_turn_off, onDismiss = { turningOff = false }) {
+            player.stop()
+            playing = null
+            voicemail.turnOff()
+        }
+    }
+}
+
+@Composable
+private fun TurnOnNotice(voicemail: VisualVoicemail) {
+    val carrier = remember { voicemail.supportedSim()?.second }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (carrier == null) {
+            Text(stringResource(R.string.vvm_not_supported))
+            return@Column
+        }
+        Text(stringResource(R.string.vvm_notice_text, carrier.name))
+        Text(stringResource(R.string.vvm_notice_unencrypted, carrier.name), fontWeight = FontWeight.Bold)
+        Button(onClick = voicemail::turnOn, modifier = Modifier.testTag("vvm_turn_on")) {
+            Text(stringResource(R.string.vvm_turn_on))
+        }
+    }
+}
+
+@Composable
+private fun Waiting(state: VoicemailState, onRetry: () -> Unit, onCancel: () -> Unit) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(state.requestedAtMs) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    val late = now - state.requestedAtMs > REPLY_WAIT_MS
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(if (late) R.string.vvm_no_reply else R.string.vvm_waiting), Modifier.testTag("vvm_waiting"))
+        if (late) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onRetry) { Text(stringResource(R.string.vvm_send_again)) }
+                OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.vvm_turn_off)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageCard(
+    message: SavedVoicemail,
+    playing: Boolean,
+    onPlay: () -> Unit,
+    onStop: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Card(Modifier.fillMaxWidth().testTag("vvm_message")) {
+        Column(Modifier.padding(12.dp)) {
+            Text(
+                message.caller ?: stringResource(R.string.vvm_unknown_caller),
+                fontWeight = if (message.heard) FontWeight.Normal else FontWeight.Bold,
+            )
+            val time = DateUtils.getRelativeTimeSpanString(message.receivedAtMs)
+            val length = DateUtils.formatElapsedTime(message.durationSeconds.toLong())
+            val heard = stringResource(if (message.heard) R.string.vvm_heard else R.string.vvm_new)
+            Text("$time · $length · $heard", style = MaterialTheme.typography.bodySmall)
+            if (message.audioFile == null) Text(stringResource(R.string.vvm_no_audio))
+            Row {
+                if (message.audioFile != null) {
+                    TextButton(onClick = if (playing) onStop else onPlay, modifier = Modifier.testTag("vvm_play")) {
+                        Text(stringResource(if (playing) R.string.vvm_stop else R.string.vvm_play))
+                    }
+                }
+                TextButton(onClick = onDelete, modifier = Modifier.testTag("vvm_delete")) {
+                    Text(stringResource(R.string.vvm_delete))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwitchLine(label: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(label), Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun ConfirmDialog(question: Int, action: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        text = { Text(stringResource(question)) },
+        confirmButton = {
+            TextButton(onClick = { onDismiss(); onConfirm() }, modifier = Modifier.testTag("vvm_confirm")) {
+                Text(stringResource(action))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+    )
+}
+
+private fun problemText(problem: VoicemailProblem): Int = when (problem) {
+    VoicemailProblem.NOT_DEFAULT_DIALER -> R.string.vvm_problem_not_default
+    VoicemailProblem.SIM_NOT_FOUND -> R.string.vvm_not_supported
+    VoicemailProblem.TEXT_NOT_SENT -> R.string.vvm_problem_text_not_sent
+    VoicemailProblem.NOT_SUBSCRIBED -> R.string.vvm_problem_not_subscribed
+    VoicemailProblem.BLOCKED -> R.string.vvm_problem_blocked
+    VoicemailProblem.CLIENT_NOT_ACCEPTED -> R.string.vvm_problem_client
+    VoicemailProblem.MAILBOX_NOT_SET_UP -> R.string.vvm_problem_mailbox
+    VoicemailProblem.CARRIER_ERROR,
+    VoicemailProblem.INCOMPLETE_REPLY -> R.string.vvm_problem_carrier
+    VoicemailProblem.NO_MOBILE_NETWORK -> R.string.vvm_problem_mobile
+    VoicemailProblem.CONNECTION -> R.string.vvm_problem_connection
+    VoicemailProblem.LOGIN_REFUSED -> R.string.vvm_problem_login
+}
+
+private const val REPLY_WAIT_MS = 60_000L

@@ -1,0 +1,29 @@
+package org.evensteven.phone.voicemail
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class VoicemailFieldsTest {
+    @Test
+    fun callerIsANumberOrUnknown() {
+        assertEquals("+15555550123", callerNumber("+15555550123@vvm.example.net"))
+        assertEquals("5555550123", callerNumber("\"x\" <5555550123@vvm.example.net>"))
+        assertNull(callerNumber("Restricted@vvm.example.net"))
+        assertNull(callerNumber(""))
+    }
+
+    @Test
+    fun internalDateAllowsAPaddedDay() {
+        assertEquals(1_796_663_750_000L, parseInternalDate(" 7-Dec-2026 17:15:50 +0000"))
+        assertEquals(1_796_663_750_000L, parseInternalDate("07-Dec-2026 13:15:50 -0400"))
+        assertNull(parseInternalDate("yesterday"))
+    }
+
+    @Test
+    fun onlyTelusItselfIsOffered() {
+        assertEquals("7723", voicemailCarrierFor(1404)?.activationNumber)
+        assertNull(voicemailCarrierFor(-1))
+        assertNull(voicemailCarrierFor(1))
+    }
+}

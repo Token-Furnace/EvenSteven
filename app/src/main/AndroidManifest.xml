@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Visual voicemail (#1471) asks for the mobile network, because the carrier's mailbox
+         server offers no encryption. -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -277,6 +280,22 @@
         <service
             android:name="org.linphone.core.tools.firebase.FirebaseMessaging"
             tools:node="remove" />
+
+        <!-- Carrier visual voicemail (#1471). Disabled until the user turns it on: while the
+             service is absent, Android keeps giving voicemail texts to the phone's own app. -->
+        <service
+            android:name=".voicemail.CarrierVoicemailService"
+            android:enabled="false"
+            android:exported="true"
+            android:permission="android.permission.BIND_VISUAL_VOICEMAIL_SERVICE">
+            <intent-filter>
+                <action android:name="android.telephony.VisualVoicemailService" />
+            </intent-filter>
+        </service>
+        <activity
+            android:name=".voicemail.VoicemailActivity"
+            android:exported="false"
+            android:label="@string/vvm_title" />
 
         <!-- Emergency fallback activity -->
         <activity

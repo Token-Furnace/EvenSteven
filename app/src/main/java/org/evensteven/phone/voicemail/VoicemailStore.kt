@@ -1,0 +1,157 @@
+package org.evensteven.phone.voicemail
+
+import android.content.Context
+import android.content.SharedPreferences
+import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.evensteven.phone.data.PhoneBlockKeyStore
+import org.evensteven.voicemail.omtp.ActivationReply
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** One message kept on this phone. The audio stays in the app's private, never backed-up folder. */
+data class SavedVoicemail(
+    val uid: Long,
+    val caller: String?,
+    val receivedAtMs: Long,
+    val durationSeconds: Int,
+    val heard: Boolean,
+    /** Heard here, but the carrier has not confirmed it yet. */
+    val heardNotSent: Boolean,
+    val audioFile: String?,
+)
+
+enum class VoicemailPhase { OFF, WAITING_FOR_CARRIER, READY }
+
+enum class VoicemailProblem {
+    NOT_DEFAULT_DIALER, SIM_NOT_FOUND, TEXT_NOT_SENT, NOT_SUBSCRIBED, BLOCKED, CLIENT_NOT_ACCEPTED,
+    MAILBOX_NOT_SET_UP, CARRIER_ERROR, INCOMPLETE_REPLY, NO_MOBILE_NETWORK, CONNECTION, LOGIN_REFUSED,
+}
+
+data class VoicemailState(
+    val phase: VoicemailPhase = VoicemailPhase.OFF,
+    val subscriptionId: Int = -1,
+    val requestedAtMs: Long = 0,
+    val otherNetworksAllowed: Boolean = false,
+    val syncing: Boolean = false,
+    val lastSyncAtMs: Long = 0,
+    val problem: VoicemailProblem? = null,
+    val messages: List<SavedVoicemail> = emptyList(),
+)
+
+/** Saved state, message list, audio files and the encrypted mailbox login. */
+class VoicemailStore(context: Context) {
+    private val prefs = context.getSharedPreferences("visual_voicemail", Context.MODE_PRIVATE)
+    private val audioDir = File(context.noBackupFilesDir, "voicemail")
+
+    // Same Android Keystore encryption as the other secrets, with its own key.
+    private val login = PhoneBlockKeyStore(
+        blobStore = LoginBlob(prefs),
+        cipher = PhoneBlockKeyStore.KeystoreSecretCipher("evensteven_visual_voicemail"),
+    )
+
+    private val mutable = MutableStateFlow(load())
+    val state: StateFlow<VoicemailState> = mutable.asStateFlow()
+
+    var uidValidity: Long
+        get() = prefs.getLong("uid_validity", 0)
+        set(value) = prefs.edit().putLong("uid_validity", value).apply()
+
+    @Synchronized
+    fun update(change: (VoicemailState) -> VoicemailState) {
+        val next = change(mutable.value)
+        mutable.value = next
+        val messages = JSONArray()
+        next.messages.forEach { m ->
+            messages.put(
+                JSONObject().put("uid", m.uid).put("caller", m.caller).put("at", m.receivedAtMs)
+                    .put("secs", m.durationSeconds).put("heard", m.heard)
+                    .put("heardNotSent", m.heardNotSent).put("file", m.audioFile),
+            )
+        }
+        prefs.edit()
+            .putString("phase", next.phase.name)
+            .putInt("sub_id", next.subscriptionId)
+            .putLong("requested_at", next.requestedAtMs)
+            .putBoolean("other_networks", next.otherNetworksAllowed)
+            .putLong("last_sync", next.lastSyncAtMs)
+            .putString("problem", next.problem?.name)
+            .putString("messages", messages.toString())
+            .apply()
+    }
+
+    fun saveLogin(reply: ActivationReply.Ready): Boolean = login.write(
+        JSONObject().put("host", reply.host).put("port", reply.port)
+            .put("user", reply.userName).put("password", reply.password).toString(),
+    )
+
+    fun readLogin(): ActivationReply.Ready? = login.read()?.let { text ->
+        runCatching {
+            JSONObject(text).run {
+                ActivationReply.Ready(getString("host"), getInt("port"), getString("user"), getString("password"))
+            }
+        }.getOrNull()
+    }
+
+    fun audio(message: SavedVoicemail): File? =
+        message.audioFile?.let { File(audioDir, it) }?.takeIf { it.isFile }
+
+    fun writeAudio(uid: Long, extension: String, bytes: ByteArray): String {
+        audioDir.mkdirs()
+        val name = "$uid.$extension"
+        val partial = File(audioDir, "$name.part")
+        partial.writeBytes(bytes)
+        check(partial.renameTo(File(audioDir, name))) { "voicemail file not saved" }
+        return name
+    }
+
+    fun deleteAudio(message: SavedVoicemail) {
+        audio(message)?.delete()
+    }
+
+    /** Removes the login, the list and every audio file. */
+    fun clear() {
+        login.clear()
+        audioDir.deleteRecursively()
+        uidValidity = 0
+        update { VoicemailState(otherNetworksAllowed = it.otherNetworksAllowed) }
+    }
+
+    private fun load(): VoicemailState {
+        val saved = runCatching { JSONArray(prefs.getString("messages", "[]")) }.getOrDefault(JSONArray())
+        val messages = (0 until saved.length()).map { i ->
+            saved.getJSONObject(i).run {
+                SavedVoicemail(
+                    uid = getLong("uid"),
+                    caller = optString("caller").ifEmpty { null },
+                    receivedAtMs = getLong("at"),
+                    durationSeconds = getInt("secs"),
+                    heard = getBoolean("heard"),
+                    heardNotSent = optBoolean("heardNotSent"),
+                    audioFile = optString("file").ifEmpty { null },
+                )
+            }
+        }
+        return VoicemailState(
+            phase = enumOrNull<VoicemailPhase>(prefs.getString("phase", null)) ?: VoicemailPhase.OFF,
+            subscriptionId = prefs.getInt("sub_id", -1),
+            requestedAtMs = prefs.getLong("requested_at", 0),
+            otherNetworksAllowed = prefs.getBoolean("other_networks", false),
+            lastSyncAtMs = prefs.getLong("last_sync", 0),
+            problem = enumOrNull<VoicemailProblem>(prefs.getString("problem", null)),
+            messages = messages,
+        )
+    }
+
+    private class LoginBlob(private val prefs: SharedPreferences) : PhoneBlockKeyStore.BlobStore {
+        override fun read(): String? = prefs.getString("login", null)
+
+        @Suppress("ApplySharedPref") // The login must be on disk before the first connection.
+        override fun write(value: String?): Boolean = prefs.edit().putString("login", value).commit()
+    }
+}
+
+private inline fun <reified T : Enum<T>> enumOrNull(name: String?): T? =
+    enumValues<T>().firstOrNull { it.name == name }

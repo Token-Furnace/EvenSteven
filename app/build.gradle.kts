@@ -603,6 +603,7 @@ dependencies {
     implementation(project(":core-model"))
     implementation(project(":core-routing"))
     implementation(project(":core-messaging"))
+    implementation(project(":voicemail-omtp"))
     implementation(project(":feature-push"))
     implementation(project(":feature-push-android"))
     if (googlePush) {
