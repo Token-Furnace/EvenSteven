@@ -517,18 +517,20 @@ class TranscriptionEngine(
             val chunks: List<PcmChunk>
             val dropped: Map<PcmTapDirection, Long>
             val backend: Transcriber
+            val done: Boolean
             synchronized(lock) {
                 backend = active ?: run { flushing = false; return }
-                if (preStartBuffer.isEmpty() && preStartDropped.isEmpty()) {
-                    flushing = false
-                    return
-                }
-                flushing = true
+                done = preStartBuffer.isEmpty() && preStartDropped.isEmpty()
+                flushing = !done
                 chunks = preStartBuffer.toList()
                 preStartBuffer.clear()
                 preStartSamples = 0L
                 dropped = LinkedHashMap(preStartDropped)
                 preStartDropped.clear()
+            }
+            if (done) {
+                safe { backend.startupAudioDelivered() }
+                return
             }
             dropped.forEach { (direction, samples) ->
                 if (samples > 0L) safe { listener.onGap(backend.id, direction, GAP_STARTUP_OVERFLOW) }

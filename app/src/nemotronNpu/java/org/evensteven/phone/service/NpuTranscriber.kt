@@ -100,6 +100,7 @@ class NpuTranscriber(
     // All guarded by routeLock.
     private val pending = ArrayDeque<PcmChunk>()
     private var pendingSamples = 0L
+    private var startupDelivered = false
     private val pendingDroppedKeys = EnumMap<PcmTapDirection, CaptionKey>(PcmTapDirection::class.java)
     private val lastKeyBySide = EnumMap<PcmTapDirection, CaptionKey>(PcmTapDirection::class.java)
     private val decodingWanted = EnumMap<PcmTapDirection, Boolean>(PcmTapDirection::class.java)
@@ -291,6 +292,7 @@ class NpuTranscriber(
                 npuDecoders = decoders
                 npuLoop = loop
                 mode = Mode.NPU
+                if (!startupDelivered) core.awaitStartupAudio()
                 core.start()
                 // Before the thread runs: audio kept while the model loaded is
                 // start-up backlog. Handed over later it overflowed the queue,
@@ -542,6 +544,13 @@ class NpuTranscriber(
         }
         if (!first) return
         loop.unfinished().forEach { core.leg(it).markAbandoned() }
+    }
+
+    override fun startupAudioDelivered() {
+        synchronized(routeLock) {
+            startupDelivered = true
+            npuCore?.startupAudioDelivered()
+        }
     }
 
     override fun pushPcm(chunk: PcmChunk) {

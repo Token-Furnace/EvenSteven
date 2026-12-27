@@ -60,6 +60,11 @@ class MoonshineBackendCore(
     /** Decoder thread of [direction]: one iteration. */
     fun step(direction: PcmTapDirection): Boolean = leg(direction).step()
 
+    /** See [LegDecoderCore.awaitStartupAudio]. */
+    fun awaitStartupAudio() = legs.values.forEach { it.awaitStartupAudio() }
+
+    fun startupAudioDelivered() = legs.values.forEach { it.startupAudioDelivered() }
+
     fun requestStop() {
         legs.values.forEach { it.requestStop() }
     }

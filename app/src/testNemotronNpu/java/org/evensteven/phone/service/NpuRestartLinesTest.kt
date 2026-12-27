@@ -160,6 +160,20 @@ class NpuRestartLinesTest {
         )
     }
 
+    /** Seen in a real call: the comma of a line came with the next words and stood in front of them. */
+    @Test
+    fun aLineNeverStartsWithThePunctuationOfTheOneBefore() {
+        Run().run {
+            line(NEAR, "welcome his gospel")
+            line(NEAR, ", nor is his manner")
+            line(NEAR, ".  Three boats")
+        }
+        assertEquals(
+            listOf("welcome his gospel", "nor is his manner", "Three boats"),
+            saved(CaptionDirection.NEAR),
+        )
+    }
+
     private companion object {
         const val CHUNK = 1_280
         const val CHUNK_MS = 80L

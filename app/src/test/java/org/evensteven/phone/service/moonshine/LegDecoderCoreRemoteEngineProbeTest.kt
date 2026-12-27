@@ -51,4 +51,22 @@ class LegDecoderCoreRemoteEngineProbeTest {
     fun `answers slower than real time keep the side paused`() {
         assertEquals(LegDecoderCore.PauseState.PAUSED, stateAfterProbes(answerMs = 900))
     }
+
+    /** The model took longer to load than the queue is long; the first step ran before the kept audio came. */
+    @Test
+    fun `audio kept while the model loaded is not taken for a slow phone`() {
+        val chunks = ChunkBuilder()
+        val sink = RecordingCaptionSink()
+        val core = LegDecoderCore(PcmTapDirection.FAR, sink, RemoteDecoder(200), MoonshineConfig(), FakeClock()::read)
+        core.awaitStartupAudio()
+        core.start()
+        core.step()
+        repeat(65) { core.pushPcm(chunks.chunk(amplitude = 10_000, samples = 1280, silence = false)) }
+        core.step()
+        core.startupAudioDelivered()
+        repeat(65) { core.step() }
+        assertEquals(LegDecoderCore.PauseState.RUNNING, core.pauseState())
+        assertEquals(0, sink.gaps.size)
+        assertEquals(0, core.queueSize())
+    }
 }

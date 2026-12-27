@@ -164,6 +164,12 @@ interface Transcriber {
     fun pushPcm(chunk: PcmChunk)
 
     /**
+     * Once after [start]: all audio kept from before it has been pushed, what
+     * follows is live. A backlog must not be judged as a slow phone (#834).
+     */
+    fun startupAudioDelivered() {}
+
+    /**
      * Stops ([on] false) or starts decoding one side in the middle of a call.
      * While off the backend spends no model time on it and reports neither
      * text nor gaps for it. Own-side audio from before the switch that will

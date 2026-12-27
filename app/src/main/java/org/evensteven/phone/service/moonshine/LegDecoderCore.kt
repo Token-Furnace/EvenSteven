@@ -120,6 +120,9 @@ class LegDecoderCore(
      */
     private var startupBacklog = 0
 
+    /** Kept audio is still on its way: judging the queue now would take it for live audio. */
+    @Volatile private var awaitingStartupAudio = false
+
     /**
      * True from start until the leg has caught up with live audio after the
      * model load. Live audio keeps arriving while the retained pre-roll is
@@ -259,6 +262,16 @@ class LegDecoderCore(
         started = true
     }
 
+    /** Before [start], when audio from before it follows; until [startupAudioDelivered] nothing is decoded. */
+    fun awaitStartupAudio() {
+        awaitingStartupAudio = true
+    }
+
+    /** Any thread. */
+    fun startupAudioDelivered() {
+        awaitingStartupAudio = false
+    }
+
     fun pauseState(): PauseState = pauseState
 
     /** Current wait between two probes of a paused leg. */
@@ -320,6 +333,7 @@ class LegDecoderCore(
             if (!decoder.isReady()) return false
             if (!openFailed) openStream()
         }
+        if (awaitingStartupAudio && !stopping) return false
         if (!overflowBaselineSet) {
             // First ready pass: whatever overflowed during the load pre-roll
             // is real lost audio. Baseline the detector HERE so it starts from

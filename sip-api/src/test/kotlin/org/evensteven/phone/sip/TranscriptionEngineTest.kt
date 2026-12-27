@@ -45,6 +45,11 @@ class TranscriptionEngineTest {
         val pushed = mutableListOf<String>()
         val decoding = mutableListOf<String>()
         var onStart: () -> Unit = {}
+        val pushedAtDelivery = mutableListOf<Int>()
+
+        override fun startupAudioDelivered() {
+            pushedAtDelivery.add(pushed.size)
+        }
 
         override fun setDecoding(direction: PcmTapDirection, on: Boolean) {
             decoding.add("$direction=$on")
@@ -231,6 +236,7 @@ class TranscriptionEngineTest {
         assertTrue(backend.pushed[0].contains("dir=NEAR"))
         assertTrue(backend.pushed[1].contains("dir=FAR"))
         assertEquals(0, engine.retainedBeforeStartCount())
+        assertEquals("told once, after all kept audio", listOf(2), backend.pushedAtDelivery)
     }
 
     @Test

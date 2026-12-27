@@ -193,7 +193,9 @@ internal class NpuNemotronDecoder(
         }
     }
 
-    private fun line(text: String): String = text.substring(minOf(lineStart, text.length)).trim()
+    /** The engine adds the comma or full stop of the line before only when the next words come. */
+    private fun line(text: String): String =
+        text.substring(minOf(lineStart, text.length)).trimStart { it.isWhitespace() || it in ",.;:?!" }.trimEnd()
 
     private fun updateLine(text: String) {
         if (text.isEmpty()) return
