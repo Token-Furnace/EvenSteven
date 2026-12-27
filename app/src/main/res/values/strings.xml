@@ -132,7 +132,7 @@
     <!-- #864 part 1: SIP sign-in failures behind a refused dial -->
     <string name="sip_signin_failed_server_said">Sign-in failed. Server said: \"%1$s\"</string>
     <string name="sip_signin_failed_no_reason">Sign-in failed. The server gave no reason</string>
-    <string name="sip_signin_no_answer">Not signed in. The server did not answer</string>
+    <string name="sip_signin_no_answer">Not signed in. The server didn't answer</string>
     <string name="sip_signin_no_internet">No network connection</string>
     <string name="sip_signin_code">SIP %1$d</string>
     <string name="sip_signin_meaning_401">SIP 401: The server wants a valid login. If this comes back after the login was sent, the server didn\'t accept it.</string>

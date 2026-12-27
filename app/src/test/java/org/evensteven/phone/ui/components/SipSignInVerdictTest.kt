@@ -89,7 +89,7 @@ class SipSignInVerdictTest {
     @Test
     fun noAnswer_exactCodeIsDetail_noMeaningDetails() {
         val uiText = SipSignInUiText(
-            main = "Not signed in. The server did not answer",
+            main = "Not signed in. The server didn't answer",
             smallLines = listOf("Connection timed out"),
         )
         val message = SipSignInMessage(
