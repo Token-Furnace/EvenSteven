@@ -67,8 +67,8 @@ internal fun CaptionsConsentDialog(
                         if (cpuRoute) R.string.captions_cpu_consent_body else R.string.captions_consent_body,
                     ),
                 )
-                // A pack with its own licence screen showed no size in this dialog so far.
-                npuPack?.takeIf { cpuRoute }?.let { pack ->
+                // Packs without their own licence screen show the size further down.
+                npuPack?.takeIf { cpuRoute && it.licence.needsAcceptance }?.let { pack ->
                     Text(
                         stringResource(R.string.npu_consent_size, pack.downloadMb),
                         modifier = Modifier.padding(top = 12.dp),
