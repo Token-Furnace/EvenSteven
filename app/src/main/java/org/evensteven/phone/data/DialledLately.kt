@@ -13,6 +13,7 @@ internal fun dialledLately(
     sipNumbers: () -> List<String>,
     simNumbers: () -> List<String>,
     simHistoryAllowed: Boolean,
+    region: String? = null,
 ): Boolean =
-    RecentlyDialled.contains(sipNumbers(), number) ||
-        (simHistoryAllowed && RecentlyDialled.contains(simNumbers(), number))
+    RecentlyDialled.contains(sipNumbers(), number, region) ||
+        (simHistoryAllowed && RecentlyDialled.contains(simNumbers(), number, region))

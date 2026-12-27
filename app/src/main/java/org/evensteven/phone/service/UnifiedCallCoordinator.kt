@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -77,6 +78,7 @@ import org.evensteven.phone.messaging.ProviderSendPolicy
 import org.evensteven.phone.messaging.SipMessageOutcomePolicy
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
+import org.evensteven.phone.messaging.VoipMsRecipientGuard
 import org.evensteven.phone.model.FailedCallFacts
 import org.evensteven.phone.model.FailedCallTarget
 import org.evensteven.phone.model.AccountStatus
@@ -2806,6 +2808,14 @@ class UnifiedCallCoordinator(
             ProviderSendPolicy.Way.TOO_LARGE -> return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_too_large))
         }
 
+        // #1457: an ambiguous recipient must not leave through SIP either, and
+        // no fallback re-route (provider, SIP split) may carry it. The provider
+        // route above already refuses inside the port, before any request.
+        if (providerMessages?.isReady(accountId) == true) {
+            val refusedReason = VoipMsRecipientGuard.refusal(cleanTarget)
+            if (refusedReason != null) return VoipMessageSendResult.Failed(refusedReason)
+        }
+
         val eng = ensureEngine()
             ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_engine_unavailable, engineInitReason))
         val canonicalRemote = VoipMessageRepository.canonicalizeRemoteAddress(cleanTarget, usableAccount.domain)
@@ -2949,6 +2959,8 @@ class UnifiedCallCoordinator(
         if (sipAccountRepository.getAccount(accountId) == null) return null
         val text = body.trim()
         val ready = providerMessages?.isReady(accountId) == true
+        // #1457: no split-offer for a recipient this line must not target.
+        if (ready && VoipMsRecipientGuard.refusal(target.trim()) != null) return null
         if (ProviderSendPolicy.choose(target.trim(), text, emptyList(), ready) != ProviderSendPolicy.Way.SIP) return null
         return seam.analysis(text)?.takeIf { it.savesPieces }
     }
@@ -5248,11 +5260,12 @@ class UnifiedCallCoordinator(
         // request-state transition, so a denied Bluetooth request never reaches
         // Telecom or the engine, never records itself in call state (slice-2
         // pending cannot stick on "Waiting for route") and the displayed route
-        // stays previous. BLUETOOTH_CONNECT is API 31+ and the floor is 33
-        // (#851), so the permission is always meaningful.
-        // Non-BT routes short-circuit before any permission read (zero behavior change).
-        val granted = route != AudioRoute.BLUETOOTH || bluetoothConnectGranted()
-        if (!bluetoothRoutePermitted(route, granted)) {
+        // stays previous. API < 31 has no BLUETOOTH_CONNECT: no-op there,
+        // matching MainPermissionDecisions startup gating. Non-BT routes
+        // short-circuit before any permission read (zero behavior change).
+        val sdkAtLeast31 = Build.VERSION.SDK_INT >= 31
+        val granted = !sdkAtLeast31 || route != AudioRoute.BLUETOOTH || bluetoothConnectGranted()
+        if (!bluetoothRoutePermitted(route, sdkAtLeast31, granted)) {
             refuseBluetoothRoute(BluetoothRouteRefusal.PERMISSION_DENIED)
             return
         }
@@ -5516,16 +5529,20 @@ class UnifiedCallCoordinator(
     /**
      * #831 dedupe input: live platform comm-device read at decision
      * time, mirroring the engine-side helper of the same shape
-     * (API 31+: TYPE_BLUETOOTH_SCO/TYPE_BLE_HEADSET; unreadable reads false).
-     * Synchronous read - the provider's sampled snapshot can lag a
-     * just-cleared device, and a dead BT route must never be taken for
-     * "already active".
+     * (API 31+: TYPE_BLUETOOTH_SCO/TYPE_BLE_HEADSET, else legacy
+     * isBluetoothScoOn; unreadable reads false). Synchronous read —
+     * the provider's sampled snapshot can lag a just-cleared device,
+     * and a dead BT route must never be taken for "already active".
      */
     private fun bluetoothCommDeviceActiveNow(): Boolean = runCatching {
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             ?: return false
-        am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-            am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        } else {
+            @Suppress("DEPRECATION") am.isBluetoothScoOn
+        }
     }.getOrDefault(false)
 
     // ---------------------------------------------------------------- VoipEngineListener
@@ -6082,7 +6099,7 @@ class UnifiedCallCoordinator(
                 homeCountry = homeCountry(appContext),
                 afterEmergencyCall = settingsRepository.isAfterEmergencyCall(),
                 recentlyDialled = {
-                    config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it) }
+                    config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it, region = homeCountry(appContext)) }
                 },
             ).let { call ->
                 if (config.enabled) call.copy(spamLists = spamListHits(appContext, call.number).map { it.rule }) else call

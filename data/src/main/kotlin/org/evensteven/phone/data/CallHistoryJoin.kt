@@ -1,6 +1,8 @@
 package org.evensteven.phone.data
 
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.screening.CallerCountry
+import org.evensteven.phone.screening.CountryPhoneReader
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
@@ -9,12 +11,16 @@ import org.evensteven.phone.model.UnifiedCallRecord
 /**
  * Normalizes a phone number or SIP URI for favorite deduplication and contact name lookup.
  */
-fun canonicalFavoriteNumber(raw: String): String {
+fun canonicalFavoriteNumber(raw: String, regionIso: String? = null): String {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return ""
     val lower = trimmed.lowercase()
     if (lower.startsWith("sip:") || lower.startsWith("sips:") || lower.contains('@')) {
         return lower.removePrefix("sip:").removePrefix("sips:").trim()
+    }
+    if (regionIso != null) {
+        val read = CountryPhoneReader.internationalDigits(trimmed, regionIso)
+        if (read != null) return read
     }
     val digits = trimmed.filter { it in '0'..'9' }
     return if (digits.isNotEmpty()) digits else lower
@@ -83,12 +89,16 @@ fun applyPersonalLabel(
  */
 fun applyContactName(
     record: UnifiedCallRecord,
-    contactLookup: Map<String, String>
+    contactLookup: Map<String, String>,
+    regionIso: String? = null
 ): UnifiedCallRecord {
     if (contactLookup.isEmpty() || record.remoteNumber.isBlank()) return record
-    val exactKey = canonicalFavoriteNumber(record.remoteNumber)
+    val exactKey = canonicalFavoriteNumber(record.remoteNumber, regionIso)
     val digits = record.remoteNumber.filter { it in '0'..'9' }
+    val read = CountryPhoneReader.internationalDigits(record.remoteNumber, regionIso)
+    val iso = read?.let(CallerCountry::countryForInternationalDigits)
     val resolved = contactLookup[exactKey]
+        ?: if (iso != null && digits.length >= 7) contactLookup["s:$iso:${digits.takeLast(9)}"] else null
         ?: if (digits.length >= 7) contactLookup["s:${digits.takeLast(9)}"] else null
     return when {
         !resolved.isNullOrBlank() ->
@@ -137,20 +147,28 @@ fun applyBuiltInName(
  * matching [applyContactName]'s fallback key.
  */
 fun buildContactNameLookup(
-    rows: Sequence<Pair<String, String>>
+    rows: Sequence<Pair<String, String>>,
+    regionIso: String? = null
 ): Map<String, String> {
     val map = HashMap<String, String>()
     for ((rawNumber, rawName) in rows) {
         val number = rawNumber.trim()
         val name = rawName.trim()
         if (number.isBlank() || name.isBlank()) continue
-        val key = canonicalFavoriteNumber(number)
+        val key = canonicalFavoriteNumber(number, regionIso)
         if (key.isNotEmpty()) {
             map.putIfAbsent(key, name)
         }
         val digits = number.filter { it in '0'..'9' }
         if (digits.length >= 7) {
-            map.putIfAbsent("s:${digits.takeLast(9)}", name)
+            val read = CountryPhoneReader.internationalDigits(number, regionIso)
+            val iso = read?.let(CallerCountry::countryForInternationalDigits)
+            if (iso != null) {
+                // Same-country suffix alias only: a name never crosses countries (#1458).
+                map.putIfAbsent("s:$iso:${digits.takeLast(9)}", name)
+            } else {
+                map.putIfAbsent("s:${digits.takeLast(9)}", name)
+            }
         }
     }
     return map

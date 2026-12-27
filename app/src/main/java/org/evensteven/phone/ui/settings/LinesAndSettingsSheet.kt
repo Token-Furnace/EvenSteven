@@ -597,7 +597,8 @@ fun LinesAndSettingsSheet(
                     onSetPerLine = { settingPerLine = true },
                     roleMissing = screeningRoleAction == ScreeningRoleAction.REQUEST_SCREENING ||
                         screeningRoleAction == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS,
-                    onRequestScreeningRole = onRequestScreeningRole
+                    onRequestScreeningRole = onRequestScreeningRole,
+                    regionIso = homeCountry(context),
                 )
                 SpamListsSettings(canAdd = settings.screeningEnabled, spamLists = spamListsSeam)
             }
@@ -674,6 +675,7 @@ fun LinesAndSettingsSheet(
                         themeMode = settings.themeMode,
                         dialpadSkin = settings.dialpadSkin,
                         dynamicColor = settings.dynamicColor,
+                        showDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                         customRingbackEnabled = settings.customRingbackEnabled,
                         customRingbackHasPath = !settings.customRingbackPath.isNullOrBlank(),
                         customRingbackName = settings.customRingbackName,

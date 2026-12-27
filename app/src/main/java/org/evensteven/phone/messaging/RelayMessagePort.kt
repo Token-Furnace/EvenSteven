@@ -65,8 +65,11 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
     // uncertain no-answer outcome, which would stay SENDING and repeat
     // forever with a credential that no longer exists. Mirrors
     // VoipMsDirectPort's local refusal for an unusable config.
-    override fun send(message: ProviderOutgoing): ProviderSendOutcome =
-        if (!config.isUsable) ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_REFUSED) else try {
+    override fun send(message: ProviderOutgoing): ProviderSendOutcome {
+        if (!config.isUsable) return ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_REFUSED)
+        // #1457: an ambiguous recipient must not leave through the relay either.
+        VoipMsRecipientGuard.refusal(message.peer)?.let { return ProviderSendOutcome.Answered(ProviderStatus.REFUSED, it) }
+        return try {
         val answer = request("/v1/messages", RelayMessageJson.outgoing(message).toByteArray(), MAX_JSON)
         when (answer.code) {
             200 -> JSONObject(String(answer.body)).let {
@@ -88,6 +91,7 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
         ProviderSendOutcome.NoAnswer
     } catch (_: org.json.JSONException) {
         ProviderSendOutcome.NoAnswer
+    }
     }
 
     override fun wakeAt(endpoint: String): Boolean = try {
