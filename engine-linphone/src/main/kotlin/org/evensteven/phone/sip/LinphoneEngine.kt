@@ -722,6 +722,24 @@ class LinphoneEngine(
      */
     private val outgoingMessages =
         java.util.concurrent.ConcurrentHashMap<String, Pair<ChatMessage, ChatMessageListenerStub>>()
+    // #1449: own outgoing texts kept briefly, so a provider-reflected copy of
+    // one of them (From = this line's own identity) is recognised on arrival
+    // before it can be filed as an incoming message with ourselves. Bounded;
+    // field names only, never content, in logs.
+    private val outgoingTextLedger =
+        java.util.concurrent.ConcurrentLinkedDeque<SipSelfCopyPolicy.OutgoingRef>()
+    private val outgoingLedgerRefs =
+        java.util.concurrent.ConcurrentHashMap<String, SipSelfCopyPolicy.OutgoingRef>()
+    private val outgoingDispatchId = java.util.concurrent.atomic.AtomicLong()
+
+    /** #1449: forget exactly the dispatched text [ref], never an equal twin. */
+    private fun dropExactLedger(ref: SipSelfCopyPolicy.OutgoingRef) {
+        // Reference identity only: the dispatched entry itself leaves the
+        // ledger; an equal twin (identical fields, distinct object) keeps its
+        // own protection. One atomic pass removes it without draining and
+        // rebuilding the deque, which could race a concurrent send's add.
+        outgoingTextLedger.removeIf { it === ref }
+    }
 
     override fun sendSipMessage(accountId: String, target: String, body: String): String? {
         val meta = accountMeta[accountId]
@@ -791,6 +809,7 @@ class LinphoneEngine(
                         listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.SENT, "")
                         runCatching { message.removeListener(this) }
                         outgoingMessages.remove(trackedId)
+                        outgoingLedgerRefs.remove(trackedId)
                     }
                     ChatMessage.State.NotDelivered -> {
                         val err = message.errorInfo
@@ -809,6 +828,10 @@ class LinphoneEngine(
                         listener.onSipMessageStateChanged(trackedId, status, detail)
                         runCatching { message.removeListener(this) }
                         outgoingMessages.remove(trackedId)
+                        // #1449: a refused send is never reflected back; forget exactly
+                        // its ledger entry so a later arrival with the same body from
+                        // another in-flight send keeps its own protection.
+                        outgoingLedgerRefs.remove(trackedId)?.let(::dropExactLedger)
                     }
                     else -> Unit
                 }
@@ -818,7 +841,30 @@ class LinphoneEngine(
         // message can be collected and its bubble shows "sending" for ever.
         outgoingMessages[trackedId] = msg to msgListener
         msg.addListener(msgListener)
-        msg.send()
+        // #1449: remember the outgoing text briefly (never its peer in logs) so
+        // a provider-reflected copy of it is recognised on arrival. A real
+        // message to this very line is flagged toSelf so its own delivery keeps
+        // arriving; the ledger stays bounded.
+        val toSelf = localAddr.username == peerAddr.username &&
+            localAddr.domain?.equals(peerAddr.domain, ignoreCase = true) == true
+        val pushed = SipSelfCopyPolicy.OutgoingRef(
+            accountId, toSelf, cleanBody, SystemClock.elapsedRealtime(), outgoingDispatchId.incrementAndGet()
+        )
+        outgoingTextLedger.add(pushed)
+        outgoingLedgerRefs[trackedId] = pushed
+        while (outgoingTextLedger.size > OUTGOING_TEXT_LEDGER_CAP) outgoingTextLedger.pollFirst()
+        try {
+            msg.send()
+        } catch (t: Throwable) {
+            // #1449: a send that blew up never reaches the provider, so it is
+            // never reflected back; forget exactly this ledger entry, release
+            // both tracked maps and the SDK listener, then propagate.
+            dropExactLedger(pushed)
+            runCatching { msg.removeListener(msgListener) }
+            outgoingMessages.remove(trackedId)
+            outgoingLedgerRefs.remove(trackedId)
+            throw t
+        }
         log("-> SIP MESSAGE sent")
         return trackedId
     }
@@ -871,6 +917,30 @@ class LinphoneEngine(
         val accountId = linphoneMessageAccountId(accountMeta, localUser, localDomain)
         if (accountId == null) {
             log("<- SIP MESSAGE for unknown line suppressed ${SipIncomingMessagePolicy.describe(contentType, partTypes, partSizes)}")
+            return
+        }
+
+        // #1449: a provider can reflect our own outgoing MESSAGE back to us
+        // (From = this line's own identity, body equal to the outgoing text,
+        // distinct from any IMDN). Filed as incoming it would open a separate
+        // conversation with ourselves before the peer's reply. The gate fires
+        // before any reply exists, correlates direction and account only —
+        // never body or time alone — and keeps real messages to oneself
+        // (their outgoing ref is toSelf) and ordinary peer texts (From is the
+        // peer's, not ours) arriving.
+        val ownIdentity = accounts[accountId]?.params?.identityAddress
+        val reflectedSelfCopy = SipSelfCopyPolicy.isReflectedSelfCopy(
+            ledger = outgoingTextLedger.toList(),
+            accountId = accountId,
+            body = text,
+            fromUser = fromUser,
+            fromDomain = fromDomain,
+            ownUser = ownIdentity?.username,
+            ownDomain = ownIdentity?.domain,
+            nowMs = SystemClock.elapsedRealtime(),
+        )
+        if (reflectedSelfCopy) {
+            log("<- SIP MESSAGE reflected self-copy suppressed ${SipIncomingMessagePolicy.describe(contentType, partTypes, partSizes)}")
             return
         }
 
@@ -5220,6 +5290,8 @@ class LinphoneEngine(
         private const val ENCRYPTION_SETTLE_GRACE_MS = 3_000L
         // #1371: bounded dedupe for pre-notify refused Call-IDs.
         private const val EARLY_REFUSED_CALL_ID_CAP = 64
+        // #1449: own outgoing texts kept briefly for reflected-copy matching.
+        private const val OUTGOING_TEXT_LEDGER_CAP = 96
         /** A week: the SDK has no documented "off" value for its no-RTP limits. */
         private const val NO_SILENCE_HANGUP_SEC = 604_800
         // #831 D5: settle time before the debug capture probe reads the mic, so
