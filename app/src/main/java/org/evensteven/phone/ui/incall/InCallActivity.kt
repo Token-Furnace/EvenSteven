@@ -99,6 +99,13 @@ class InCallActivity : ComponentActivity() {
     // recheck on return can see a revoke+regrant that happened while away
     // (verdict equal on both sides cannot prove continuity by itself).
     private var micGrantedPauseSnapshot: Boolean? = null
+    // #1249mic P2: a dialog grant consumed by the permission result before
+    // onResume must survive the resume boundary recheck (same grant, one engine
+    // reopen); cleared when the loss is observed again or after the resume pass.
+    private var micGrantConsumedByResult = false
+    // #1249mic P2 edge: set only when the seam actually invoked the engine reopen
+    // (an ineligible call at grant time must not mark consumption).
+    private var micGrantReopenConsumed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -156,6 +163,9 @@ class InCallActivity : ComponentActivity() {
                     this@InCallActivity.micReopenOutcome = null
                     this@InCallActivity.micReopenOutcomeCallId = null
                     this@InCallActivity.micGrantedPrev = false
+                    // #1249mic P2: observed loss is a distinct grant cycle - the
+                    // consumed-dialog-grant guard must not suppress its reopen.
+                    this@InCallActivity.micGrantConsumedByResult = false
                 }
             }
             // #1221: the mic-missing notice re-reads RECORD_AUDIO on every
@@ -175,7 +185,19 @@ class InCallActivity : ComponentActivity() {
                 // call is live, re-initialize capture on the RUNNING call before
                 // the notice may clear (Option A) or keep the honest persisted
                 // state (Option B on refusal).
+                val grantWasDeniedBefore = !micGrantedPrev
                 micGrantReopenSeam()
+                // #1249mic P2: remember a dialog grant this result actually
+                // consumed (marker flipped false->true AND the engine reopen was
+                // invoked) so the resume boundary recheck cannot erase it as a
+                // boundary flip of the same grant (ActivityResult can arrive
+                // before onResume). An ineligible call at grant time never marks
+                // consumption: the resume seam must still reopen once the call
+                // is live.
+                if (grantWasDeniedBefore && micGrantedPrev && micGrantReopenConsumed) {
+                    micGrantConsumedByResult = true
+                }
+                micGrantReopenConsumed = false
             })
             // #1221: read at ROOT scope. The screen content lambda is
             // non-restartable; a tick read inside it subscribes only the
@@ -795,6 +817,9 @@ class InCallActivity : ComponentActivity() {
         // cache makes this exactly-once per grant even when onResult already
         // handled the same grant.
         micGrantReopenSeam()
+        // #1249mic P2: the resume pass consumed (or skipped past) the grant
+        // seam; the consumed-dialog-grant guard must not outlive this pass.
+        micGrantConsumedByResult = false
     }
 
     /**
@@ -808,6 +833,7 @@ class InCallActivity : ComponentActivity() {
      * engine call, no notice state).
      */
     private fun micGrantReopenSeam() {
+        micGrantReopenConsumed = false
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -824,6 +850,7 @@ class InCallActivity : ComponentActivity() {
         if (primary.phase !in setOf(CallPhase.CONNECTING, CallPhase.ACTIVE, CallPhase.ON_HOLD)) return
         micReopenOutcomeCallId = primary.callId
         micReopenOutcome = MicReopenOutcome.PENDING
+        micGrantReopenConsumed = true
         val result = EvenStevenApp.instance.callCoordinator.reopenMicCaptureOnGrant(primary.callId)
         micReopenOutcome = MicReopenOutcome.from(result)
         micRecheckBump?.invoke()
@@ -852,6 +879,16 @@ class InCallActivity : ComponentActivity() {
             live?.takeIf { it.transportType == CallTransportType.SIP }?.callId
         val settingsLeave = org.evensteven.phone.ui.MicGrantLeaveWatch.takeArmed()
         if (fresh && fresh == snapshot && !settingsLeave) return
+        // #1249mic P2: the permission result may consume the dialog grant before
+        // onResume; the same grant's denied->granted flip must not reset its
+        // exactly-once marker or the resume seam re-opens capture twice for one
+        // grant (two rebuilds, duplicated mic_reopen log). A distinct
+        // revoke+regrant keeps reopening once more (flag cleared on observed
+        // loss; a Settings/App-info leave still invalidates).
+        if (fresh && snapshot == false && micGrantConsumedByResult && !settingsLeave) {
+            micGrantConsumedByResult = false
+            return
+        }
         micGrantedPrev = false
         micReopenOutcome = null
         micReopenOutcomeCallId = null
