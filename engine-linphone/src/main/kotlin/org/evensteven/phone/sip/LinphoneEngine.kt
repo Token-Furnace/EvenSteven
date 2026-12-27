@@ -189,6 +189,10 @@ class LinphoneEngine(
     private val keepaliveLastTrafficMs = HashMap<String, Long>()
     private val keepaliveDeadReported = HashSet<String>()
     private val keepaliveProbeUptimeMs = HashMap<String, Long>()
+    // Issue #755 acceptance 2: explicit transport failures sticky until the
+    // next establishing Ok (a failed write/transaction without a SIP answer),
+    // so the liveness verdict is DEAD at any traffic recency.
+    private val keepaliveExplicitFailure = HashMap<String, TransportLivenessPolicy.TransportFailure>()
     private var keepaliveRunnable: Runnable? = null
     private val socksTurnBindings = HashMap<String, SocksTurnBinding>()
 
@@ -851,6 +855,23 @@ class LinphoneEngine(
                         // provider words ("Delivery failed" was an invention).
                         val status = if (code > 0) VoipMessageStatus.REJECTED else VoipMessageStatus.FAILED
                         listener.onSipMessageStateChanged(trackedId, status, detail)
+                        if (code <= 0 || code == 408) {
+                            // Issue #755 acceptance 2: a failed write/transaction
+                            // with no SIP answer (or a 408 transaction timeout,
+                            // never a provider refusal) is an explicit transport
+                            // failure sticky until the next Ok — the liveness
+                            // verdict turns DEAD at any recency so the account
+                            // never reads Online OK for a transport known dead,
+                            // and recovery re-registers promptly instead of
+                            // waiting for expiry. A refused send with a real
+                            // SIP answer (other code > 0) is a provider refusal:
+                            // the server answered, deliberately not a transport
+                            // failure (ACK-vs-registration-vs-server).
+                            keepaliveExplicitFailure[accountId] =
+                                if (code == 408) TransportLivenessPolicy.TransportFailure.REGISTER_TIMEOUT
+                                else TransportLivenessPolicy.TransportFailure.KEEPALIVE_FAILURE
+                            scheduleTransientRecovery(accountId, 0)
+                        }
                         runCatching { message.removeListener(this) }
                         outgoingMessages.remove(trackedId)
                         // #1449: a refused send is never reflected back; forget exactly
@@ -1887,6 +1908,7 @@ class LinphoneEngine(
         keepaliveLastTrafficMs.keys.retainAll(accounts.keys)
         keepaliveDeadReported.retainAll(accounts.keys)
         keepaliveProbeUptimeMs.keys.retainAll(accounts.keys)
+        keepaliveExplicitFailure.keys.retainAll(accounts.keys)
         // Two clocks, on purpose (#866): the age anchor is a monotonic
         // wall-clock (elapsedRealtime counts CPU sleep), while the in-flight
         // probe timeout is measured on uptimeMillis, which stops during deep
@@ -1905,6 +1927,7 @@ class LinphoneEngine(
                 // the REGISTER; the tick only keeps the dead verdict.
                 recoveryPending = recoveryRunnables.containsKey(id),
                 probeInFlightUptimeMs = keepaliveProbeUptimeMs[id] ?: 0L,
+                failure = keepaliveExplicitFailure[id],
             )
             if (action.reportDead) {
                 keepaliveDeadReported.add(id)
@@ -2048,6 +2071,9 @@ class LinphoneEngine(
                 keepaliveLastTrafficMs[id] = SystemClock.elapsedRealtime()
                 // E1 follow-up: establishing success ends the dead episode.
                 keepaliveDeadReported.remove(id)
+                // Acceptance 2: an establishing success is the only thing that
+                // clears an explicit transport failure.
+                keepaliveExplicitFailure.remove(id)
                 // #866: the probe (if any) is answered; it is no longer a
                 // candidate failure.
                 keepaliveProbeUptimeMs.remove(id)
@@ -5673,6 +5699,7 @@ internal fun linphoneKeepaliveTickAction(
     deadAlreadyReported: Boolean,
     recoveryPending: Boolean = false,
     probeInFlightUptimeMs: Long = 0L,
+    failure: TransportLivenessPolicy.TransportFailure? = null,
 ): LinphoneKeepaliveTickAction {
     if (lastSuccessfulTrafficMs <= 0L) {
         return LinphoneKeepaliveTickAction(probe = false, reportDead = false)
@@ -5683,7 +5710,12 @@ internal fun linphoneKeepaliveTickAction(
     return LinphoneKeepaliveTickAction(
         // One probe at a time; after a timeout the next probe is due again.
         probe = !recoveryPending && probeDue && (probeInFlightUptimeMs <= 0L || probeTimedOut),
-        reportDead = probeTimedOut && coreStateIsOk && !deadAlreadyReported,
+        // Issue #755 acceptance 2: an explicit transport failure (failed
+        // write/transaction without a SIP answer, sticky until Ok) forces the
+        // dead verdict at any traffic recency — never Online OK for a
+        // transport known dead. A refused send with a SIP answer (provider
+        // refusal) never sets it.
+        reportDead = (probeTimedOut || failure != null) && coreStateIsOk && !deadAlreadyReported,
     )
 }
 
