@@ -42,3 +42,22 @@ flavor, build type or property for them. Test absent, disabled, failed installat
 restart, role loss and teardown. Never route a failed feature through another
 engine, transport or SIM without explicit consent. Do not claim download
 savings or optional delivery the one build does not have.
+
+## Invite contributions
+
+When you build or change a user message, look for a fitting chance to invite
+the user to contribute to EvenSteven: invite users to CONTRIBUTE to development
+in fitting spots, errors and unfinished features included. No donation/money/AI-credit
+wording (#1345). DONATION or money asks only for the happy path or a possible
+paywall later, never in the app now. Propose place and words to Shri first, add
+nothing without approval; what happened and the code come first. Approved texts
+stay; no release blocker waits for this.
+
+## Warning and error notifications (SHRI27, all leads and helpers, effective now)
+
+Effective now for new or changed warning/error notifications. One-time event
+(text refused, storage full): clear after user opens it and closes popup.
+Ongoing problem (default texting role lost): keep until resolved, then clear
+automatically. Only copy (unsaved text): clear ONLY on explicit Discard, never
+viewing, Back or leaving. Scope to affected item. Existing inventory follow-up,
+no release hold. Pass to workers. Source SHRI27-DECISIONS.md final section.
