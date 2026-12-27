@@ -2957,16 +2957,32 @@ class LinphoneEngine(
      * Issue #4: after the recording re-INVITE, wait bounded for the call to
      * settle back in StreamsRunning before the SDK start call attaches the
      * recorder to live streams. Already settled exits immediately; a call that
-     * ends or never settles fails closed (honest false).
+     * ends or never settles fails closed (honest false). Explicit boundary: a
+     * StreamsRunning observed at or after the deadline - including one that
+     * lands during an oversleep past the bound - fails closed false; success
+     * is only while elapsed < deadline, so honest false lands exactly at the
+     * bound. The clock and the sleeper are injectable (defaults preserve
+     * production behaviour) so the bounded replay can drive the deadline
+     * without real time.
      */
-    private fun settleStreamsRunning(call: Call): Boolean {
-        val deadline = SystemClock.elapsedRealtime() + RECORDING_SETTLE_MAX_MS
+    internal fun settleStreamsRunning(
+        call: Call,
+        elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
+        sleep: (Long) -> Unit = Thread::sleep,
+    ): Boolean {
+        val deadline = elapsedRealtime() + RECORDING_SETTLE_MAX_MS
         while (true) {
             val state = runCatching { call.state }.getOrNull()
-            if (state == Call.State.StreamsRunning) return true
             if (state == null || state.isTerminal()) return false
-            if (SystemClock.elapsedRealtime() >= deadline) return false
-            Thread.sleep(RECORDING_SETTLE_POLL_MS)
+            // Fail closed at the bound before any late success: a
+            // StreamsRunning observed at/after the deadline (oversleep wake
+            // jitter included) must NOT return true - honest false exactly
+            // at the bound, never past it.
+            if (elapsedRealtime() >= deadline) return false
+            if (state == Call.State.StreamsRunning) return true
+            // Sleep only until the deadline, never a fixed poll past it.
+            val remaining = deadline - elapsedRealtime()
+            sleep(RECORDING_SETTLE_POLL_MS.coerceAtMost(remaining.coerceAtLeast(0L)))
         }
     }
 
@@ -4984,8 +5000,17 @@ class LinphoneEngine(
         // start call attaches the recorder to the renegotiated streams. 2 s
         // starved the Updating -> StreamsRunning transition in the lab call
         // (settle observed ~2.3 s; fail logged ~0.25 s before the transition,
-        // reproduced twice), so the bound follows the encryption-settle grace.
-        private const val RECORDING_SETTLE_MAX_MS = 3_000L
+        // reproduced twice), so the bound followed the encryption-settle grace.
+        // 3 s starved it again on two rigs, five measured samples: the
+        // post-re-INVITE renegotiation Updating -> StreamsRunning ran
+        // 3.108/3.090/3.106 s (VM136 es136x1 emu-5560, x3 deterministic) and
+        // 3.16/3.078 s (emu5596 VM171), missing the 3 s bound by 60-160 ms with
+        // fail-closed honest false before Call.startRecording (zero
+        // sip_recording_started, L3 FAIL x3, acceptance not held). The bound
+        // now carries ~1.5x margin over the measured worst case (3.16 s);
+        // fail-closed at the bound is unchanged (terminal/cancel/null still
+        // honest false immediately, never-settled at the bound).
+        private const val RECORDING_SETTLE_MAX_MS = 5_000L
         private const val RECORDING_SETTLE_POLL_MS = 25L
         private const val VIDEO_STATS_LOG_INTERVAL_MS = 5_000L
 
