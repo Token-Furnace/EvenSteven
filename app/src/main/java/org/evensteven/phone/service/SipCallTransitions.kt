@@ -1663,6 +1663,7 @@ object SipCallTransitions {
         endedAtMs = endedAtMs,
         classKey = klass.classKey,
         lastProvisionalCodes = klass.lastProvisionalCodes,
+        farSideRang = klass.lastProvisionalCodes.any { it == 180 || it == 183 },
         waitDurationMs = klass.waitDurationMs,
         retryAdvice = klass.retryAdvice.rowRetryAdvice(),
         blame = klass.blame.rowBlame(),

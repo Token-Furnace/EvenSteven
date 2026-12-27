@@ -3755,7 +3755,11 @@ class UnifiedCallCoordinator(
 
     fun declineSipCall(callId: String) = requestSipEnd(callId, DisconnectCause.REJECTED)
 
-    fun hangupSipCall(callId: String) = requestSipEnd(callId, DisconnectCause.LOCAL)
+    fun hangupSipCall(callId: String, platformEnd: Boolean = false) = requestSipEnd(
+        callId,
+        DisconnectCause.LOCAL,
+        platformEnd = platformEnd,
+    )
 
     // #1227: BYEs owed for calls the media watchdog ended while the network
     // was gone; retried once the account registers again (see PendingBye).
@@ -3820,6 +3824,12 @@ class UnifiedCallCoordinator(
         if (!t.provisionalCodes.contains(code)) t.provisionalCodes.add(code)
         if (t.firstProvisionalAtMs == 0L) t.firstProvisionalAtMs = SystemClock.elapsedRealtime()
         trimProvisional()
+        // #833 fast-refusal capture: the connection learns the ringing evidence while it
+        // rings so the refusal-end chain carries it even after the map entry is gone.
+        sipConnections[callKey]?.let { c ->
+            c.appRingingCodes = t.provisionalCodes.toList()
+            c.appFarSideRang = t.ringing180 || t.earlyMedia183
+        }
     }
 
     private fun clearProvisional(callKey: String) {
@@ -3895,7 +3905,15 @@ class UnifiedCallCoordinator(
         deferredEndHistory.remove(callId)
     }
 
-    private fun requestSipEnd(callId: String, cause: Int, reasonText: String? = null) {
+    private fun requestSipEnd(
+        callId: String,
+        cause: Int,
+        reasonText: String? = null,
+        // #833 R2: true when the end is platform/Telecom-caused (not our own
+        // hangup), so onCallEnded does not suppress the no-final timeout class
+        // as locallyEnded or mediaLost.
+        platformEnd: Boolean = false,
+    ) {
         val owner = engine ?: return
         // #844: a decline/hangup of a ringing INVITE stops the ring at once;
         // waiting for the engine's end callback would keep it ringing.
@@ -3916,8 +3934,12 @@ class UnifiedCallCoordinator(
             },
             finish = { finishSipEndLocally(callId, cause, reasonText) },
             reasonText = reasonText,
+            platformEnd = platformEnd,
         )
     }
+
+    /** #833 R2: true while an end request is in flight; the VoipConnection disconnect path uses it to tell an app hangup from a platform disconnect. */
+    fun hasPendingEnd(callId: String): Boolean = sipEnds.hasPending(callId)
 
     /**
      * #1178 ack oracle: Telecom's live muted state as the bound default-dialer
@@ -5991,19 +6013,27 @@ class UnifiedCallCoordinator(
         locallyEnded: Boolean,
         mediaLostEnd: Boolean,
     ) {
-        val tracking = sipProvisional.remove(callKey)
-        if (!gate) return
-        if (!SipCallTransitions.isProvisionalOnlyEnd(info, reason, locallyEnded, mediaLostEnd)) return
+        val tracking = sipProvisional[callKey]
+
+        // Compute the class from a local copy before removing the entry,
+        // so the entry is always removed unconditionally and the leak is prevented.
         val codes = tracking?.provisionalCodes?.toList() ?: emptyList()
         val inviteStart = tracking?.inviteStartAtMs ?: 0L
         val endedElapsed = SystemClock.elapsedRealtime()
-        val waitMs =
-            if (inviteStart > 0L && endedElapsed >= inviteStart) endedElapsed - inviteStart else 0L
+        val waitMs = if (inviteStart > 0L && endedElapsed >= inviteStart) endedElapsed - inviteStart else 0L
         val klass = SipCallTransitions.noFinalResponseClass(codes, waitMs)
-        reportCallFailure(
-            SipCallTransitions.causeChainForNoFinalResponse(klass, endedAtMs = System.currentTimeMillis()),
-            info?.let(::failedCallTargetOf)
-        )
+
+        // Remove the entry unconditionally to prevent sipProvisional leak
+        // (entries would otherwise accumulate and trimProvisional could evict active-call entries).
+        sipProvisional.remove(callKey)
+
+        // Report only for provisional-only ends that truly need retry.
+        if (gate && SipCallTransitions.isProvisionalOnlyEnd(info, reason, locallyEnded, mediaLostEnd)) {
+            reportCallFailure(
+                SipCallTransitions.causeChainForNoFinalResponse(klass, endedAtMs = System.currentTimeMillis()),
+                info?.let(::failedCallTargetOf)
+            )
+        }
     }
 
     override fun onCallEnded(callKey: String, reason: String) {
@@ -6024,6 +6054,11 @@ class UnifiedCallCoordinator(
         // ("connection lost") when the engine's ended text is generic.
         val pendingEnd = sipEnds.ended(callKey)
         val cause = pendingEnd?.cause ?: DisconnectCause.REMOTE
+        // #833 R2: a platform/Telecom-caused disconnect is tagged platformEnd
+        // by VoipConnectionService.onDisconnect when no app-initiated local end
+        // is pending. It must not be suppressed as our own LOCAL hangup or as
+        // media-loss ERROR, or the silent 120 s no-final class never reaches the UI.
+        val platformEnd = pendingEnd?.platformEnd == true
         val localReasonText = pendingEnd?.reasonText ?: SipCallTransitions.engineLocalReasonText(reason)
         // #532: structured view of the engine's ended-reason text. Both
         // engines report code+phrase in it when they have one; it is null
@@ -6038,7 +6073,7 @@ class UnifiedCallCoordinator(
         // engines' tombstones are a mitigation, not our guarantee). The slot
         // is process-lifetime most-recent and is never cleared on a new
         // call; endedAtMs/endedElapsedMs let a consumer detect staleness.
-        val locallyEnded = cause == DisconnectCause.LOCAL || cause == DisconnectCause.REJECTED
+        val locallyEnded = !platformEnd && (cause == DisconnectCause.LOCAL || cause == DisconnectCause.REJECTED)
         val endedInfo = SipCallTransitions.endSummaryTarget(
             callKey,
             _sipActiveCall.value,
@@ -6059,7 +6094,7 @@ class UnifiedCallCoordinator(
         // any cleanup, mirroring endSummaryTarget's gating pattern so a
         // late/duplicate end for an already-cleared call cannot overwrite a
         // newer failure slot value with older facts.
-        val mediaLostEnd = pendingEnd?.cause == DisconnectCause.ERROR
+        val mediaLostEnd = !platformEnd && pendingEnd?.cause == DisconnectCause.ERROR
         val failureGate = endedInfo != null ||
             (_sipActiveCall.value?.isConference == true &&
                 _sipActiveCall.value?.conferenceLegs?.any { it.callId == callKey } == true)
@@ -6146,7 +6181,14 @@ class UnifiedCallCoordinator(
                 endedAtMs = System.currentTimeMillis(),
                 // B2: direction/connected facts from the tracked call.
                 isIncoming = endedInfo.isIncoming,
-                neverConnected = endedInfo.connectedAtMs == 0L
+                neverConnected = endedInfo.connectedAtMs == 0L,
+                // #833 fast-refusal capture: ringing evidence for an outgoing
+                // never-connected refusal end (conn==null never-registered paths).
+                lastProvisionalCodes = sipProvisional[callKey]?.provisionalCodes
+                    ?.takeIf { !endedInfo.isIncoming && endedInfo.connectedAtMs == 0L }?.toList(),
+                farSideRang = (sipProvisional[callKey]?.provisionalCodes
+                    ?.any { it == 180 || it == 183 } == true) &&
+                    !endedInfo.isIncoming && endedInfo.connectedAtMs == 0L
             )
             // Emergency later-failure: an outgoing, never-connected emergency
             // SIP call that was never tracked in sipConnections gets one retry
