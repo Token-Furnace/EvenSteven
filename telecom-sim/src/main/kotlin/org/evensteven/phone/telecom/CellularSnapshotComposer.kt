@@ -34,9 +34,11 @@ object CellularSnapshotComposer {
         simBadgeFallback: String,
         historyUnknownFallback: String,
         contactPhotoUri: String? = null,
+        builtInName: String? = null,
     ): CellularSnapshotComposition {
         val shownNumber = if (presentation.showNumber) gatedNumber else ""
         val shownContact = if (presentation.showName) contactName else null
+        val shownBuiltIn = if (presentation.showName) builtInName else null
         val shownNetwork = if (presentation.showName) callerDisplayName else ""
         val shownPhoto = if (presentation.showName && presentation.allowLookup) {
             contactPhotoUri
@@ -46,10 +48,12 @@ object CellularSnapshotComposer {
         val noIdentity = conferenceLabel == null &&
             shownNumber.isBlank() &&
             shownContact.isNullOrBlank() &&
+            shownBuiltIn.isNullOrBlank() &&
             shownNetwork.isBlank()
         val (resolvedNameRaw, resolvedSource) = resolveCallerName(
             conference = conferenceLabel,
             contact = shownContact,
+            builtIn = shownBuiltIn,
             network = shownNetwork,
             number = shownNumber,
             fallback = simBadgeFallback,
@@ -63,4 +67,17 @@ object CellularSnapshotComposer {
             contactPhotoUri = shownPhoto,
         )
     }
+
+    /**
+     * True when the built-in lookup should run for [presentation] when the
+     * cached contact name is [cachedName]. Mirrors the contact-lookup gate
+     * (issue #29/#30): both [CallerPresentationDecision.showName] and
+     * [allowLookup] must hold, and no non-blank cached name may exist.
+     * The manager calls this before starting a lookup; [compose] remains the
+     * second layer and still drops a built-in name when showName is false.
+     */
+    fun shouldRunBuiltInLookup(
+        presentation: CallerPresentationDecision,
+        cachedName: String?,
+    ): Boolean = presentation.showName && presentation.allowLookup && cachedName.isNullOrBlank()
 }

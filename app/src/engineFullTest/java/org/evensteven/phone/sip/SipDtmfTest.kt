@@ -110,6 +110,42 @@ class SipDtmfTest {
     }
 
     @Test
+    fun sendDtmfOnceEndedCallRefusedBeforeSend() {
+        val listener = RecordingVoipListener()
+        assertFalse(
+            listener.sendDtmfOnce('7', ended = true) { true }
+        )
+        assertEquals(listOf("DTMF refused: call ended"), listener.logs)
+        assertFalse("digit must not appear in logs", listener.logs.any { '7' in it })
+    }
+
+    @Test
+    fun sendDtmfOnceEndedCallRefusalIsExactlyOncePerPress() {
+        val listener = RecordingVoipListener()
+        repeat(2) {
+            assertFalse(listener.sendDtmfOnce('7', ended = true) { true })
+        }
+        assertEquals(
+            listOf("DTMF refused: call ended", "DTMF refused: call ended"),
+            listener.logs,
+        )
+    }
+
+    @Test
+    fun sendDtmfOnceEndedWithHeldStillRefusesHold() {
+        val listener = RecordingVoipListener()
+        assertFalse(listener.sendDtmfOnce('7', held = true, ended = true) { true })
+        assertEquals(listOf("DTMF refused: call on hold"), listener.logs)
+    }
+
+    @Test
+    fun sendDtmfOnceEndedWithInvalidDigitStillOnlyLogsEndedRefusal() {
+        val listener = RecordingVoipListener()
+        assertFalse(listener.sendDtmfOnce('x', ended = true) { true })
+        assertEquals(listOf("DTMF refused: call ended"), listener.logs)
+    }
+
+    @Test
     fun sendDtmfOnceActiveCallSendsAsBefore() {
         val listener = RecordingVoipListener()
         val sent = mutableListOf<Char>()

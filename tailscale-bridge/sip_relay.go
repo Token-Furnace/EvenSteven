@@ -4314,6 +4314,21 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 			return nil, resp, reason
 		}
 
+		// Fail-fast (#53 case-5): an active non-audio/video media section
+		// (m=application, m=text, ...) nominates an endpoint no TURN
+		// allocation covers, so it can never be relayed. Forwarding it
+		// (even with audio/video rewritten) hands the remote a
+		// non-relay nomination and invites direct-media fallback.
+		// Refuse before creating relays, mirroring the plain-tailnet
+		// outbound path. Inactive (port 0) sections and all-disabled
+		// hold SDP keep forwarding as-is.
+		if sdpHasActiveNonAudioVideoMedia(body) {
+			if meta.callID != "" && !s.callEstablished(meta.callID) {
+				s.releaseCallMediaRelays(meta.callID)
+			}
+			return failSetup("turn-sdp-no-relayed-endpoint")
+		}
+
 		changed := false
 		if ep.Audio != nil && ep.Audio.Port > 0 {
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, false)
@@ -4473,6 +4488,19 @@ func (s *sipRelayInstance) processInboundSocksTurnSipRouted(ctx context.Context,
 				resp = synthesizeSip503(headers, reason)
 			}
 			return nil, resp, reason
+		}
+
+		// Fail-fast (#53 case-5): an active non-audio/video media section
+		// nominates an endpoint no TURN allocation covers, so the engine
+		// must never see it rewritten to loopback (or the remote peer's
+		// raw address): that nomination is not the relay's and invites
+		// direct-media fallback. Refuse before creating relays. Inactive
+		// (port 0) sections and all-disabled hold SDP keep forwarding.
+		if sdpHasActiveNonAudioVideoMedia(body) {
+			if meta.callID != "" && !s.callEstablished(meta.callID) {
+				s.releaseCallMediaRelays(meta.callID)
+			}
+			return failSetup("turn-sdp-no-relayed-endpoint")
 		}
 
 		changed := false

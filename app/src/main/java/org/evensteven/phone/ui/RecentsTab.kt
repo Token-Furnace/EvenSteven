@@ -317,6 +317,7 @@ private fun RecentRowItem(
     val reasonMain = failureLines?.main
     val reasonCode = failureLines?.small
     val rowTitle = rec.remoteName.ifBlank { rec.remoteNumber }
+        .ifBlank { stringResource(R.string.history_unknown) }
     val bucket = recentsTimeBucket(rec.timestampMs, nowMs)
     val timeWord = when (bucket) {
         RecentsTimeBucket.JUST_NOW -> stringResource(R.string.recents_time_just_now)
