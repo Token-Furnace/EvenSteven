@@ -188,6 +188,9 @@ import org.evensteven.phone.service.CustomRingbackManager
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.telecom.DefaultDialerHelper
 import org.evensteven.phone.telecom.homeCountry
+import org.evensteven.phone.ui.incall.SentNameLine
+import org.evensteven.phone.ui.incall.rememberPeer
+import org.evensteven.phone.ui.incall.titleOrUnknown
 import org.evensteven.phone.ui.sms.SmsRoleAction
 import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.phone.telecom.ScreeningRoleAction
@@ -1435,18 +1438,17 @@ private fun EvenStevenMainScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = stringResource(
-                                    R.string.active_call_banner,
-                                    call.remoteName.ifBlank { call.remoteNumber }
-                                        .ifBlank { stringResource(R.string.history_unknown) }
-                                ),
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            val peer = rememberPeer(call)
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.active_call_banner, peer.titleOrUnknown()),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                SentNameLine(peer, Color.White)
+                            }
                             Text(
                                 text = stringResource(R.string.return_to_call),
                                 color = Color.White.copy(alpha = 0.9f),
