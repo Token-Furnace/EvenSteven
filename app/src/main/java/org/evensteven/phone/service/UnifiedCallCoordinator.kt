@@ -5457,7 +5457,8 @@ class UnifiedCallCoordinator(
             quiet.lineLabel,
             quiet.remoteName.ifBlank { quiet.remoteNumber },
             accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip),
-            quiet = true
+            quiet = true,
+            callerNumber = quiet.remoteNumber
         )
         val timestampMs = System.currentTimeMillis()
         recordSilencedSipCall(
@@ -5571,7 +5572,8 @@ class UnifiedCallCoordinator(
                 lineLabel,
                 caller,
                 accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip),
-                duringCall = true
+                duringCall = true,
+                callerNumber = number
             )
         }
     }
@@ -6156,7 +6158,8 @@ class UnifiedCallCoordinator(
                 info.lineLabel,
                 info.remoteName.ifBlank { info.remoteNumber },
                 accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip),
-                quiet = info.silencedReason(ended.direction) != null
+                quiet = info.silencedReason(ended.direction) != null,
+                callerNumber = info.remoteNumber
             )
         }
 
