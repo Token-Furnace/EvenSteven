@@ -3314,7 +3314,7 @@ class LinphoneEngine(
     override fun startRecording(key: String, path: String): Boolean {
         // 1.2.0 no-record-capability (REC-OFF27-BLOCKER4): refuse before any
         // SDK call — no createCallParams, no recordFile re-INVITE, no settle,
-        // no call.startRecording(). Recording never starts through this engine.
+        // no SDK start call. Recording never starts through this engine.
         log("Recording start refused: no record capability")
         return false
     }
@@ -3489,7 +3489,7 @@ class LinphoneEngine(
                 LabAudioStep.RECORD_FILE -> {
                     // 1.2.0 no-record-capability (REC-OFF27-BLOCKER4): the
                     // far-end recorder is never opened — refuse before any
-                    // core.setRecordFile(path) with a non-null recordPath, so
+                    // SDK record-file set with a non-null recordPath, so
                     // lab file mode stays play-only even when a record path
                     // was configured over adb.
                     log("lab_audio_record_refused reason=no_record_capability")
