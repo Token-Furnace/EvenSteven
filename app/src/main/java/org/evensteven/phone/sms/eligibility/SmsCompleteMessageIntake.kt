@@ -330,6 +330,9 @@ class SmsDeliveryEligibilityReceiver internal constructor(
     private val intake: SmsCompleteMessageIntake,
     private val log: (String) -> Unit = smsRoleLogger,
     private val delivery: (Context, IntakeOutcome.Complete) -> Unit = ::deliverOnAndroid,
+    // Before gateFor so existing trailing-lambda gate constructions keep binding the gate.
+    private val flashDelivery: (Context, IntakeOutcome.Complete, Boolean) -> Unit =
+        { context, complete, flash -> deliverOnAndroid(context, complete, flashText = flash) },
     private val gateFor: (Context) -> org.evensteven.smsprovider.SmsRoleGate = { org.evensteven.phone.sms.AndroidSmsRoleGate(it) },
 ) : BroadcastReceiver() {
     constructor() : this(sharedIntake)
@@ -351,6 +354,7 @@ class SmsDeliveryEligibilityReceiver internal constructor(
             slot = FlightSmsRxRecorder.slotOfIntent(intent),
         )
 
+        var flashIntent = false
         try {
             if (!SmsRoleEntry.SMS.matches(intent)) {
                 FlightSmsRxRecorder.emit(SmsRxCode.EXIT_NOT_SMS_ACTION, f = mapOf("action" to runCatching { intent.action }.getOrDefault(null)), id = rxId)
@@ -376,10 +380,21 @@ class SmsDeliveryEligibilityReceiver internal constructor(
                     return // gate_exception already logged
                 }
             }
+            // Class-0 (flash) classification only, here on the main thread:
+            // the showing itself happens in the delivery path AFTER #448
+            // screening (blocked senders go to the blocked folder + audit,
+            // never shown), and only when it can actually be shown. If
+            // classification is unclear, flashIntent is false and the normal
+            // store-and-alert path runs (losing a text is worse).
+            flashIntent = FlashSms.isFlash(intent)
         } catch (e: Throwable) {
             // Belt-and-braces around the action match and the role gate: an unexpected throw
             // here must never crash onReceive (mode off included) - refuse fail-closed with the
             // wrong-action terminal and close with FINISHED last (spec B.5).
+            // The text was never taken in here either, so it gets the refused
+            // notice like every sibling catch (#1141), never a silent hole.
+            runCatching { postRefusedSmsAlert(context, intent) }
+                .onFailure { log.logSafely("REFUSED_NOTICE category=receiver error=${it.javaClass.simpleName}") }
             FlightSmsRxRecorder.emit(
                 SmsRxCode.EXIT_NOT_SMS_ACTION,
                 f = mapOf(
@@ -414,7 +429,7 @@ class SmsDeliveryEligibilityReceiver internal constructor(
                     val outcome = receive(context, intent, durable = true)
                     val complete = outcome as? IntakeOutcome.Complete
                     if (complete != null) {
-                        delivery(context, complete)
+                        if (flashIntent) flashDelivery(context, complete, true) else delivery(context, complete)
                     } else if (outcome is IntakeOutcome.Refused) {
                         // #1141: a text the strict decoder refused must never
                         // vanish: the shade notice falls back to Android's

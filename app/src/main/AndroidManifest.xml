@@ -75,6 +75,25 @@
          distributor visibility moved to :feature-push-android. -->
     <queries>
         <package android:name="com.tailscale.ipn" />
+        <!-- #1382 contacts hand-offs: visibility so resolve checks can tell a
+             contacts app exists. No package is ever forced on the intents. -->
+        <intent>
+            <action android:name="android.intent.action.INSERT" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.EDIT" />
+        </intent>
+        <!-- #1382 manage-contacts hand-off visibility: MAIN + APP_CONTACTS canonical
+             open-contacts-app entry, typed VIEW directory fallback. No package is
+             ever forced on the intents. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_CONTACTS" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="vnd.android.cursor.dir/contact" />
+        </intent>
     </queries>
 
     <application
@@ -294,6 +313,29 @@
             <intent-filter>
                 <action android:name="android.provider.Telephony.WAP_PUSH_DELIVER" />
                 <data android:mimeType="application/vnd.wap.mms-message" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Tells the user when EvenSteven stops being the default SMS app. -->
+        <receiver
+            android:name="org.evensteven.phone.sms.eligibility.SmsRoleLostReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.action.DEFAULT_SMS_PACKAGE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Alerts the user when an incoming SMS is rejected (storage/SIM full). -->
+        <receiver
+            android:name="org.evensteven.phone.sms.eligibility.SmsRejectedReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_REJECTED" />
+                <action android:name="android.provider.Telephony.SIM_FULL" />
             </intent-filter>
         </receiver>
 

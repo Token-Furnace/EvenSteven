@@ -114,7 +114,7 @@ blocks, allocates, logs or calls JNI. Rings are allocated once per call,
 1500 ms per leg at the observed rate; overflow drops the newest whole frame,
 is counted, and surfaces as one injected gap so the decoder resets.
 
-The payload revision is `s1-baresip44-004`; `PINNED_REVISION` in
+The payload revision is `s1-baresip44-005`; `PINNED_REVISION` in
 `NativeBaresipPort.kt` must move with it or initialize fails `-4305`.
 Building the payload is unchanged (`scripts/build-baresip.sh`), and the `.so`
 stays gitignored and opt-in via `-PbaresipNative`.

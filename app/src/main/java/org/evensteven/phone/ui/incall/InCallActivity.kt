@@ -213,14 +213,23 @@ class InCallActivity : ComponentActivity() {
                     // Also reached with no prompt when the denial is permanent.
                     // "Answer with video" must not leave the call ringing.
                     val current = currentPrimary
-                    if (current != null &&
-                        pending.answersWithAudioOnDenial(current.callId, current.transportType)
-                    ) {
-                        app.callCoordinator.answerCurrentOrById(
-                            pending.callId,
-                            pending.transport,
-                            withVideo = false
-                        )
+                    when {
+                        current != null &&
+                            pending.answersWithAudioOnDenial(current.callId, current.transportType) ->
+                            app.callCoordinator.answerCurrentOrById(
+                                pending.callId,
+                                pending.transport,
+                                withVideo = false
+                            )
+                        // Issue #750 Part B follow-up (G2): CAMERA refused while
+                        // accepting the remote video upgrade request - the
+                        // request is never answered by the granted branch, so
+                        // the refusal goes out here instead of leaving the
+                        // remote re-INVITE ringing unanswered behind a cleared
+                        // banner. The stale-call guard keeps it on this call.
+                        current != null &&
+                            pending.refusesRemoteUpgradeOnDenial(current.callId, current.transportType) ->
+                            app.callCoordinator.respondToRemoteVideoUpgrade(false)
                     }
                     Toast.makeText(
                         this@InCallActivity,
@@ -308,6 +317,7 @@ class InCallActivity : ComponentActivity() {
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor
             ) {
+                val callProblems by app.callCoordinator.callProblems.collectAsState()
                 var spareHeightPx by remember { mutableStateOf(0) }
                 var bannerUp by remember { mutableStateOf(false) }
                 val room = with(androidx.compose.ui.platform.LocalDensity.current) {
@@ -432,6 +442,8 @@ class InCallActivity : ComponentActivity() {
                         onVerifyZrtp = { verified ->
                             if (currentPrimary != null) app.callCoordinator.verifyZrtpSas(verified)
                         },
+                        callProblems = callProblems,
+                        onLoadCallQuality = app.callCoordinator::callQuality,
                         onLoadSipCallStats = { callId ->
                             val current = currentPrimary
                             if (current != null && InCallLogic.isCurrentCall(
