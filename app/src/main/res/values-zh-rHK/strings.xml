@@ -316,6 +316,8 @@
     <string name="messages_empty_title">暫無 SIP 訊息</string>
     <string name="messages_empty_subtitle">向任何 SIP URI 或 PBX 分機號碼傳送 SIP MESSAGE</string>
     <string name="messages_no_sip_hint">請在設定中啟用並註冊 SIP 帳戶以收發 SIP 訊息</string>
+    <string name="messages_empty_carrier_title">還沒有訊息</string>
+    <string name="messages_read_error">無法讀取您的訊息</string>
     <string name="messages_new">新增 SIP 訊息</string>
     <string name="messages_all_caught_up">全部已讀</string>
     <string name="messages_state_new">新</string>

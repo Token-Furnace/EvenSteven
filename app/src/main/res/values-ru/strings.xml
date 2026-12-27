@@ -341,6 +341,8 @@
     <string name="messages_empty_title">Пока нет SIP-сообщений</string>
     <string name="messages_empty_subtitle">Отправьте SIP MESSAGE на любой SIP URI или внутренний номер АТС</string>
     <string name="messages_no_sip_hint">Включите и зарегистрируйте SIP-аккаунт в Настройках для обмена сообщениями</string>
+    <string name="messages_empty_carrier_title">Сообщений пока нет</string>
+    <string name="messages_read_error">Не удалось прочитать ваши сообщения</string>
     <string name="messages_new">Новое SIP-сообщение</string>
     <string name="messages_all_caught_up">Всё прочитано</string>
     <string name="messages_state_new">Новое</string>

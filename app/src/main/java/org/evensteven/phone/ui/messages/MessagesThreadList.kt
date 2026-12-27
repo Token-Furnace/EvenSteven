@@ -49,7 +49,7 @@ import org.evensteven.phone.ui.KeepNewestRowVisible
 
 /** Empty state shown when there are no conversations. Rendering only: no model/SDK types. */
 @Composable
-fun MessagesEmptyState(hasEnabledSip: Boolean, onComposeNew: () -> Unit) {
+fun MessagesEmptyState(hasEnabledSip: Boolean, onComposeNew: () -> Unit, hasSim: Boolean = false) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -65,20 +65,24 @@ fun MessagesEmptyState(hasEnabledSip: Boolean, onComposeNew: () -> Unit) {
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                text = stringResource(R.string.messages_empty_title),
+                text = stringResource(
+                    if (hasSim) R.string.messages_empty_carrier_title else R.string.messages_empty_title
+                ),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(
-                    if (hasEnabledSip) R.string.messages_empty_subtitle else R.string.messages_no_sip_hint
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
+            if (!hasSim) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(
+                        if (hasEnabledSip) R.string.messages_empty_subtitle else R.string.messages_no_sip_hint
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
             if (hasEnabledSip) {
                 Spacer(Modifier.height(16.dp))
                 Button(onClick = onComposeNew) {
@@ -86,6 +90,37 @@ fun MessagesEmptyState(hasEnabledSip: Boolean, onComposeNew: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** #1509: the carrier history read is in flight; never render "empty" meanwhile. */
+@Composable
+private fun MessagesLoading() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        androidx.compose.material3.CircularProgressIndicator(
+            modifier = Modifier.testTag("messages_loading")
+        )
+    }
+}
+
+/** #1509: the carrier history read failed; say so instead of an empty list. */
+@Composable
+private fun MessagesReadError(error: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = error,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -102,10 +137,20 @@ fun ThreadList(
     hasEnabledSip: Boolean,
     onOpen: (Int, ThreadListItemUi) -> Unit,
     onDeleteConversation: (String) -> Unit,
-    onComposeNew: () -> Unit
+    onComposeNew: () -> Unit,
+    // #1509: carrier-history read lifecycle. Defaults keep every existing caller.
+    loading: Boolean = false,
+    readError: String? = null,
+    hasSim: Boolean = false
 ) {
     if (items.isEmpty()) {
-        MessagesEmptyState(hasEnabledSip = hasEnabledSip, onComposeNew = onComposeNew)
+        when {
+            // #1509: a failed read says so instead of an empty list.
+            readError != null -> MessagesReadError(readError)
+            // #1509: never render the empty state while the read is in flight.
+            loading -> MessagesLoading()
+            else -> MessagesEmptyState(hasEnabledSip = hasEnabledSip, onComposeNew = onComposeNew, hasSim = hasSim)
+        }
         return
     }
     // Issue #962: deleting a whole conversation is destructive, so the

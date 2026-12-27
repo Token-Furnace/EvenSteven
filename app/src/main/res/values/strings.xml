@@ -337,6 +337,9 @@
     <string name="messages_empty_title">No SIP messages yet</string>
     <string name="messages_empty_subtitle">Send a SIP MESSAGE to any SIP URI or extension on your PBX</string>
     <string name="messages_no_sip_hint">Enable and register a SIP account in Settings to send or receive SIP messages</string>
+    <!-- #1509: a SIM user is never told to set up SIP; the carrier history read may also fail. -->
+    <string name="messages_empty_carrier_title">No messages yet</string>
+    <string name="messages_read_error">Could not read your messages</string>
     <string name="messages_new">New SIP Message</string>
     <string name="messages_all_caught_up">All caught up</string>
     <string name="messages_state_new">New</string>

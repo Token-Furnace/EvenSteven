@@ -324,6 +324,8 @@
     <string name="messages_empty_title">Vēl nav SIP ziņu</string>
     <string name="messages_empty_subtitle">Nosūtiet SIP MESSAGE uz jebkuru SIP URI vai PBX numuru</string>
     <string name="messages_no_sip_hint">Iespējojiet un reģistrējiet SIP kontu Iestatījumos</string>
+    <string name="messages_empty_carrier_title">Vēl nav ziņu</string>
+    <string name="messages_read_error">Neizdevās izlasīt jūsu ziņas</string>
     <string name="messages_new">Jauna SIP ziņa</string>
     <string name="messages_all_caught_up">Viss izlasīts</string>
     <string name="messages_state_new">Jauns</string>

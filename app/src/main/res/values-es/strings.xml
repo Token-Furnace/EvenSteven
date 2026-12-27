@@ -320,6 +320,8 @@
     <string name="messages_empty_title">Aún no hay mensajes SIP</string>
     <string name="messages_empty_subtitle">Envía un SIP MESSAGE a cualquier URI SIP o extensión de tu PBX</string>
     <string name="messages_no_sip_hint">Activa y registra una cuenta SIP en Ajustes para enviar o recibir mensajes SIP</string>
+    <string name="messages_empty_carrier_title">No hay mensajes todavía</string>
+    <string name="messages_read_error">No se han podido leer tus mensajes</string>
     <string name="messages_new">Nuevo mensaje SIP</string>
     <string name="messages_all_caught_up">Todo leído</string>
     <string name="messages_state_new">Nuevo</string>

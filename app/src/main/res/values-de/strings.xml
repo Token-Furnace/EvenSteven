@@ -320,6 +320,8 @@
     <string name="messages_empty_title">Noch keine SIP-Nachrichten</string>
     <string name="messages_empty_subtitle">Sende eine SIP MESSAGE an eine SIP-URI oder Nebenstelle</string>
     <string name="messages_no_sip_hint">Aktiviere und registriere ein SIP-Konto in den Einstellungen für SIP-Nachrichten</string>
+    <string name="messages_empty_carrier_title">Noch keine Nachrichten</string>
+    <string name="messages_read_error">Deine Nachrichten konnten nicht gelesen werden</string>
     <string name="messages_new">Neue SIP-Nachricht</string>
     <string name="messages_all_caught_up">Alles gelesen</string>
     <string name="messages_state_new">Neu</string>

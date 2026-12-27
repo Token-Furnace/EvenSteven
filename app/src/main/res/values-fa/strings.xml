@@ -320,6 +320,8 @@
     <string name="messages_empty_title">هنوز پیام SIP وجود ندارد</string>
     <string name="messages_empty_subtitle">پیام SIP MESSAGE را به هر نشانی SIP URI یا داخلی ارسال کنید</string>
     <string name="messages_no_sip_hint">برای ارسال یا دریافت پیام، یک حساب SIP را در تنظیمات فعال و ثبت کنید</string>
+    <string name="messages_empty_carrier_title">هنوز پیامی نیست</string>
+    <string name="messages_read_error">خواندن پیام‌های شما ممکن نشد</string>
     <string name="messages_new">پیام SIP جدید</string>
     <string name="messages_all_caught_up">همه خوانده شده‌اند</string>
     <string name="messages_state_new">جدید</string>

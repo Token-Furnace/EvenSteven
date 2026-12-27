@@ -328,6 +328,8 @@
     <string name="messages_empty_title">Поки немає SIP-повідомлень</string>
     <string name="messages_empty_subtitle">Надішліть SIP MESSAGE на будь-який SIP URI або номер АТС</string>
     <string name="messages_no_sip_hint">Увімкніть та зареєструйте SIP-акаунт у Налаштуваннях для обміну повідомленнями</string>
+    <string name="messages_empty_carrier_title">Повідомлень ще немає</string>
+    <string name="messages_read_error">Не вдалося прочитати ваші повідомлення</string>
     <string name="messages_new">Нове SIP-повідомлення</string>
     <string name="messages_all_caught_up">Все прочитано</string>
     <string name="messages_state_new">Нове</string>

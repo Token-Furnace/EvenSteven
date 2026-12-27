@@ -488,18 +488,33 @@ private fun EvenStevenMainScreen(
     var carrierConversations by remember { mutableStateOf<List<org.evensteven.phone.model.VoipConversation>>(emptyList()) }
     var blockedCarrierMessages by remember { mutableStateOf<List<org.evensteven.phone.model.VoipMessage>>(emptyList()) }
     var carrierVersion by remember { mutableIntStateOf(0) }
+    // #1509: the carrier read runs off-main and, with a large SIM/MMS history,
+    // takes seconds; until it settles the list must never look empty. The flag
+    // is also what the tab renders while a refresh (new texts) is in flight.
+    var carrierReadLoading by remember { mutableStateOf(false) }
+    var carrierReadError by remember { mutableStateOf<String?>(null) }
     // A picture from the new-message dialog is read off-main, then leaves on the main scope (#1106).
     val newMessagePictureScope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(selectedTab, carrierVersion) {
         if (selectedTab == MainTab.MESSAGES.index &&
             org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
         ) {
-            withContext(Dispatchers.IO) {
-                carrierConversations =
-                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app)
-                blockedCarrierMessages =
-                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.blockedMessages(app)
+            carrierReadLoading = true
+            carrierReadError = null
+            val outcome = runCatching {
+                withContext(Dispatchers.IO) {
+                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app) to
+                        org.evensteven.phone.sms.CarrierSmsHistoryHolder.blockedMessages(app)
+                }
             }
+            outcome.fold(
+                onSuccess = { (convs, blocked) ->
+                    carrierConversations = convs
+                    blockedCarrierMessages = blocked
+                },
+                onFailure = { carrierReadError = context.getString(R.string.messages_read_error) },
+            )
+            carrierReadLoading = false
         }
     }
     // New carrier texts appear without reopening Messages (overnight §1-B.1).
@@ -1733,6 +1748,8 @@ private fun EvenStevenMainScreen(
                     previousNewestKey = messagesPreviousNewestKey,
                     sipAccounts = sipAccounts,
                     sipStatuses = sipStatuses,
+                    carrierLoading = carrierReadLoading,
+                    carrierReadError = carrierReadError,
                     onOpenConversation = { conv ->
                         applyNav(snapshotNav().openMessageThread(conv.threadKey))
                     },

@@ -328,6 +328,8 @@
     <string name="messages_empty_title">SIP žinučių dar nėra</string>
     <string name="messages_empty_subtitle">Siųskite SIP MESSAGE bet kuriam SIP URI ar PBX numeriui</string>
     <string name="messages_no_sip_hint">Įjunkite ir užregistruokite SIP paskyrą Nustatymuose</string>
+    <string name="messages_empty_carrier_title">Dar nėra pranešimų</string>
+    <string name="messages_read_error">Nepavyko perskaityti jūsų pranešimų</string>
     <string name="messages_new">Nauja SIP žinutė</string>
     <string name="messages_all_caught_up">Viskas perskaityta</string>
     <string name="messages_state_new">Nauja</string>

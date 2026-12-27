@@ -55,8 +55,13 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     @Volatile
     private var blockedCache: List<VoipMessage>? = null
 
+    /** #1509: the last SMS-provider query failure loadHistory swallowed. */
+    private val lastReadFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+
     override fun conversations(context: Context): List<VoipConversation> {
         val carrier = loadHistory(context).first
+        // #1509: a failed SMS query must not read as "no messages": say so.
+        lastReadFailure.getAndSet(null)?.let { throw IllegalStateException("carrier_sms_query_failed", it) }
         // MMS registry threads surface as stub conversations only while the
         // SMS role is held — the same fail-closed gate loadHistory applies
         // (gate closed: no stubs at all, exactly like carrier rows).
@@ -622,12 +627,19 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 while (cursor.moveToNext()) out += smsRow(cursor)
                 out
             }.orEmpty()
-        }.getOrDefault(emptyList())
+        }.getOrElse {
+            // #1509: a failed query is a read failure, never a silent empty list.
+            lastReadFailure.compareAndSet(null, it)
+            emptyList()
+        }
         // #1110: the loads above are uncapped, so every thread's latest row
         // (and every older row inside it) is already among [smsRows]/[mmsRows];
         // the per-thread latest-row backfill #1127 added is superseded and gone.
         val mmsRows = org.evensteven.phone.sms.eligibility.MmsLive.rows(context)
-        return CarrierSmsHistoryMapper.mapHistory(smsRows + mmsRows, homeCountry(context)).also { cache = it }
+        val mapped = CarrierSmsHistoryMapper.mapHistory(smsRows + mmsRows, homeCountry(context))
+        // #1509: a failed read never poisons the cache with a partial result.
+        if (lastReadFailure.get() == null) mapped.also { cache = it }
+        return mapped
     }
 
     private companion object {
