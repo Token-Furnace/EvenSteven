@@ -53,6 +53,16 @@ class SipTargetTest {
     }
 
     @Test
+    fun internationalNumber_trunkZeroAfterCountryCode_isStripped() {
+        // The "(0)" is the domestic trunk prefix and must not be dialled with a leading "+".
+        assertEquals("sip:+447400123456@biloxi.com", uri("+44 (0) 7400 123456"))
+        assertEquals("sip:+447400123456@biloxi.com", uri("+44(0)7400 123456"))
+        assertEquals("sip:+442079460958@biloxi.com", uri("+44 (0)20 7946 0958"))
+        // Legacy behaviour unchanged: a "(0)" is only dropped right after the country code.
+        assertEquals("sip:+15551234567@biloxi.com", uri("+1 (555) 123-4567"))
+    }
+
+    @Test
     fun portsParametersAndIpv6_arePreserved() {
         assertEquals("sip:alice@acme.com:5060", uri("alice@acme.com:5060"))
         assertEquals(

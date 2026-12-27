@@ -165,9 +165,17 @@ object SipTarget {
     private fun toNumericTarget(text: String): String? {
         var hasDialChar = false
         val out = StringBuilder(text.length)
-        for (ch in text) {
+        // Skip the domestic trunk zero written as "(0)" right after a leading country code:
+        // "+44 (0) 7400..." -> "+447400...". Trunk context: out currently ends with
+        // "+<country-code digits>" and nothing else since the '+'.
+        for (i in text.indices) {
+            val ch = text[i]
+            val s = out.toString()
+            val trunkContext = s.contains('+') && s.substringAfter('+').all { it in '0'..'9' }
             when {
                 ch in '0'..'9' -> {
+                    // Drop a trunk '0' that is the middle of a handled "(0)".
+                    if (ch == '0' && i > 0 && text[i - 1] == '(' && trunkContext) continue
                     out.append(ch)
                     hasDialChar = true
                 }
@@ -175,7 +183,21 @@ object SipTarget {
                     out.append(ch)
                     if (ch == '*' || ch == '#') hasDialChar = true
                 }
-                ch == '-' || ch == '.' || ch == '(' || ch == ')' || ch.isWhitespace() -> Unit
+                ch == '-' || ch == '.' || ch.isWhitespace() -> Unit
+                ch == '(' -> {
+                    // Trunk zero: '+<cc> (0)' -> drop the whole "(0)". Otherwise keep the
+                    // previous behaviour of skipping a literal '(' (formatting only).
+                    if (trunkContext && i + 2 <= text.lastIndex &&
+                        text[i + 1] == '0' && text[i + 2] == ')') {
+                        continue // drop '('; the '0' and ')' are dropped below
+                    }
+                    continue // skip '(' as before
+                }
+                ch == ')' -> {
+                    // Drop a trunk ')' that closed an already-handled "(0)".
+                    if (i > 0 && text[i - 1] == '0' && i > 1 && text[i - 2] == '(' && trunkContext) continue
+                    continue // skip ')' as before
+                }
                 else -> return null
             }
         }

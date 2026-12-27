@@ -206,4 +206,47 @@ class AndroidEmergencyDetectorTest {
         assertFalse(d.isEmergencyNumber("+4930123456"))
         assertFalse(d.isEmergencyNumber("12345"))
     }
+
+    // --- Issue #1484: tier-5 backup list additions (platform cannot answer at all) ---
+
+    @Test
+    fun `added backup numbers are emergency in tier 5 when the platform cannot answer`() {
+        // platform null (cannot answer) AND no list => conservative safety net WELL_KNOWN_EMERGENCY_NUMBERS.
+        val d = detector(platformAnswer = { null }, list = null)
+        assertTrue("190 Brazil police is emergency in tier 5", d.isEmergencyNumber("190"))
+        assertTrue("192 Brazil SAMU medical is emergency in tier 5", d.isEmergencyNumber("192"))
+        assertTrue("193 Brazil fire is emergency in tier 5", d.isEmergencyNumber("193"))
+    }
+
+    @Test
+    fun `added backup numbers are NOT emergency when the platform answers`() {
+        // Platform definitive false + available list that omits them => tier 4 #1362 core: not emergency here.
+        val d = detector(platformAnswer = { false }, list = setOf("112", "911", "999"))
+        assertFalse(d.isEmergencyNumber("190"))
+        assertFalse(d.isEmergencyNumber("192"))
+        assertFalse(d.isEmergencyNumber("193"))
+    }
+
+    // --- #1362 behaviour preserved ---
+
+    @Test
+    fun `1362: 101-104 follow the platform list when it can answer`() {
+        val d = detector(platformAnswer = { false }, list = setOf("112", "999", "000", "110"))
+        assertFalse(d.isEmergencyNumber("101"))
+        assertFalse(d.isEmergencyNumber("102"))
+        assertFalse(d.isEmergencyNumber("103"))
+        assertFalse(d.isEmergencyNumber("104"))
+    }
+
+    @Test
+    fun `1362: universal numbers stay emergency when the platform cannot answer`() {
+        val d = detector(platformAnswer = { null }, list = null)
+        assertTrue(d.isEmergencyNumber("112"))
+        assertTrue(d.isEmergencyNumber("911"))
+        assertTrue(d.isEmergencyNumber("999"))
+        assertTrue(d.isEmergencyNumber("000"))
+        assertTrue(d.isEmergencyNumber("110"))
+        assertTrue(d.isEmergencyNumber("118"))
+        assertTrue(d.isEmergencyNumber("119"))
+    }
 }
