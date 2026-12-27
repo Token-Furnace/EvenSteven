@@ -6,5 +6,5 @@ Policy/data-flow impact: development-only history-name lookup change; no new per
 
 ## Verification
 
-- Requested CT350 command: initially failed at app compilation because the in-progress repository wiring used incompatible collection/key types; corrected the wiring and reran. Final outcome pending.
-- Counting-fake regression evidence: not yet added; this remains a required gate.
+- CT350 requested command: `:app:compileDebugKotlin` passed; `:data:test` was up-to-date/passed; `:app:testDebugUnitTest --tests '*UnifiedCallLog*'` failed because Gradle found no tests matching that filter. Thus the full named success test is not green.
+- Counting-fake regression evidence: not added; this remains a required gate. In particular, no counting `SubscriptionManager` fake currently asserts the one-read-per-snapshot behavior.
