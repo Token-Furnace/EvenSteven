@@ -1622,6 +1622,36 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt#`ensureSocksTurnSipRelay`"
     },
     {
+      "id": "tailscale_ask_signin_button",
+      "parent": "tailscale_settings_card",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.ts_embedded_ask_new_signin",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`TailscaleSettingsCard|call:Button|onClick=onAskNewSignInAddress`",
+      "dataSource": "EmbeddedTailscaleStatus.state/loginUrl",
+      "dataRef": "app/src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt#`EmbeddedTailscaleStatus`",
+      "enginePaths": {
+        "baresip": "shared UI; no engine-specific branch",
+        "linphone": "shared UI; no engine-specific branch",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Issue #366 blank loginUrl: shown while NEEDS_LOGIN and loginUrl blank. Re-requests a sign-in address via EmbeddedTailscaleManager.askNewSignInAddress (restartIfEnabled) so control re-issues the address without leaving settings.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt#`askNewSignInAddress`"
+    },
+    {
       "id": "tailscale_configure_button",
       "parent": "tailscale_settings_card",
       "kind": "outlined_button",
@@ -1741,7 +1771,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Opened by the Tailscale card Configure button (adjacent file included because the requested tailnet login/logout surface lives here). isRunning = EmbeddedTailscaleState.RUNNING controls Sign out visibility.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:SettingsSwitchRow|onCheckedChange={enabled->}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmbeddedTailscaleConfigDialog`"
     },
     {
       "id": "embedded_tailscale_hostname_field",
@@ -1772,7 +1802,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Saved on Save; blank falls back to hostname 'evensteven' when starting the node.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:SettingsSwitchRow|onCheckedChange={enabled->}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmbeddedTailscaleConfigDialog`"
     },
     {
       "id": "embedded_tailscale_auth_key_field",
@@ -1869,7 +1899,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Optional custom control/headscale URL; blank uses the default Tailscale control server.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:SettingsSwitchRow|onCheckedChange={enabled->}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmbeddedTailscaleConfigDialog`"
     },
     {
       "id": "embedded_tailscale_save_button",
@@ -1898,7 +1928,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Calls onSave(hostname, authKey, controlUrl) then dismisses; the sheet persists and restarts the node.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:SettingsSwitchRow|onCheckedChange={enabled->}`",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmbeddedTailscaleConfigDialog`",
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmbeddedTailscaleConfigDialog|call:Button|onClick={onSave(hostname,authKey,controlU}`"
       ]
@@ -1931,7 +1961,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown only while the embedded node is RUNNING; error-colored. Calls onLogout (disable + logout, deleting tsnet state) then dismisses.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:SettingsSwitchRow|onCheckedChange={enabled->}`",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmbeddedTailscaleConfigDialog`",
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmbeddedTailscaleConfigDialog|call:TextButton|onClick={onLogout()}`"
       ]

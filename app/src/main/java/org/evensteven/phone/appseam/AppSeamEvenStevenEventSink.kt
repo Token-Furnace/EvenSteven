@@ -2,8 +2,8 @@ package org.evensteven.phone.appseam
 
 import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
-import org.evensteven.remotecontrol.EvenStevenEvent
-import org.evensteven.remotecontrol.EvenStevenEventDispatcher
+import org.evensteven.events.EvenStevenEvent
+import org.evensteven.events.EvenStevenEventDispatcher
 
 /**
  * App-side implementation of the screen event sink (#20 diagnostics seam):

@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"tailscale.com/client/local"
 	"tailscale.com/ipn"
 	"tailscale.com/net/netmon"
 	"tailscale.com/tsnet"
@@ -130,6 +132,15 @@ var (
 	curLoginURL  = ""
 	curDetail    = ""
 	relays       = make(map[string]*sipRelayInstance)
+
+	// #366: login-link freshness. loginURLShown is the URL last emitted with
+	// NEEDS_LOGIN, loginURLPendingSince when it was first shown this server
+	// generation (zeroed again by RUNNING), sawRunningSincePending whether the
+	// node reached RUNNING in between, loginURLRefreshedAt the last refresh.
+	loginURLShown          string
+	loginURLPendingSince   time.Time
+	sawRunningSincePending bool
+	loginURLRefreshedAt    time.Time
 )
 
 // UpdateInterfaces caches the current Android network interfaces JSON pushed from ConnectivityManager
@@ -272,6 +283,10 @@ func Start(stateDir, hostname, authKey, controlURL string, cb StatusCallback) er
 	}
 	runGen++
 	myGen := runGen
+	loginURLShown = ""
+	loginURLPendingSince = time.Time{}
+	sawRunningSincePending = false
+	loginURLRefreshedAt = time.Time{}
 	callback = cb
 	curState = "STARTING"
 	curIP = ""
@@ -303,11 +318,84 @@ func Start(stateDir, hostname, authKey, controlURL string, cb StatusCallback) er
 	runCancel = cancel
 	mu.Unlock()
 
+	// #366: with the callback current, quarantine an unreadable node state so
+	// this start reaches a fresh NEEDS_LOGIN guided sign-in instead of a
+	// permanent ERROR retry loop (Tailscale FileStore fails Start on it).
+	quarantineUnreadableNodeState(stateDir)
+
 	emitState()
 	emitLog("Starting embedded userspace Tailscale (tsnet)...")
 
 	go runServerLoop(ctx, srv, myGen, started)
 	return nil
+}
+
+// nodeStateFileName is Tailscale's FileStore state file inside the state dir
+// (tsnet writes <stateDir>/tailscaled.state).
+const nodeStateFileName = "tailscaled.state"
+
+// #366 login-link freshness windows: how often the pending-URL refresh loop
+// wakes, how long a login URL may sit uncompleted before it is refreshed, and
+// the minimum gap between refreshes (control re-issues an expired link as
+// BrowseToURL; a still-valid one is simply re-notified).
+const (
+	loginURLRefreshTick   = 15 * time.Second
+	loginURLRefreshMinAge = 45 * time.Second
+	loginURLRefreshMinGap = 45 * time.Second
+)
+
+// quarantineUnreadableNodeState moves an unreadable node state aside before a
+// start (#366): Tailscale's FileStore fails the whole tsnet.Server.Start on a
+// state file it cannot load, which left switching built-in Tailscale on in a
+// permanent ERROR retry loop - no guided sign-in until a logout cleared the
+// directory by hand. A file the node cannot load is useless to it anyway;
+// renaming it aside (never deleting it, never logging its content) lets the
+// start proceed as a fresh node and reach the NEEDS_LOGIN guided sign-in.
+//
+// A 0-byte file is quarantined too, not left alone: at pinned tailscale.com
+// v1.106.3 store.New runs its TPM-migration probe (ipn/store/stores.go
+// maybeMigrateLocalStateFile) before NewFileStore's empty-file handling, and
+// the probe unmarshals the file and fails on empty JSON ("unexpected end of
+// JSON input"), dead-ending Start in ERROR exactly like corrupt JSON. Only a
+// file that is absent is left alone; the empty-JSON probe against the module
+// cache confirmed store.New's error before and after this quarantine.
+func quarantineUnreadableNodeState(stateDir string) {
+	if stateDir == "" {
+		return
+	}
+	f := filepath.Join(stateDir, nodeStateFileName)
+	bs, err := os.ReadFile(f)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return
+		}
+		renameNodeStateAside(f)
+		return
+	}
+	if len(bs) == 0 {
+		// #366 E1: not "missing" to Tailscale at v1.106.3 - store.New's
+		// TPM-migration probe fails on empty JSON before NewFileStore would
+		// treat the file as absent, so this start must not hand it over.
+		renameNodeStateAside(f)
+		return
+	}
+	var object map[string]any
+	if err := json.Unmarshal(bs, &object); err != nil {
+		renameNodeStateAside(f)
+		return
+	}
+	var cache map[ipn.StateKey][]byte
+	if err := json.Unmarshal(bs, &cache); err != nil {
+		renameNodeStateAside(f)
+	}
+}
+
+// renameNodeStateAside renames [f] to a .corrupt-<timestamp> sibling so the
+// operator can still find it; the content is never logged or read back.
+func renameNodeStateAside(f string) {
+	aside := f + ".corrupt-" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	_ = os.Rename(f, aside)
+	emitLog("node state unreadable, moved aside before start")
 }
 
 func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64, started chan struct{}) {
@@ -336,6 +424,13 @@ func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64, started
 	const maxConsecutiveWatchErrors = 5
 	consecutiveErrors := 0
 	backoff := time.Second
+
+	// #366: while the node sits in NEEDS_LOGIN with a pending login URL, keep
+	// asking control for a fresh one so an expired link is replaced in the
+	// guided sign-in without leaving the screen or restarting the node.
+	refreshStop := make(chan struct{})
+	defer close(refreshStop)
+	go loginURLRefreshLoop(ctx, lc, myGen, refreshStop)
 
 	for {
 		if ctx.Err() != nil || !isCurrentGen(myGen) {
@@ -380,6 +475,7 @@ func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64, started
 				if n.BrowseToURL != nil && *n.BrowseToURL != "" {
 					url := *n.BrowseToURL
 					setStateIfGen(myGen, "NEEDS_LOGIN", "", url, "Sign in to Tailscale in browser")
+					recordShownLoginURL(url)
 					emitLog("Tailscale login required")
 				}
 
@@ -394,17 +490,37 @@ func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64, started
 								loginURL = st.AuthURL
 							}
 						}
-						if loginURL == "" && srv.AuthKey == "" {
-							// A node removed from the tailnet lands here without a URL;
-							// ask for one, it arrives as BrowseToURL (#783).
+						if loginURL != "" {
+							recordShownLoginURL(loginURL)
+						}
+						// #366: a NeedsLogin without a usable URL must still reach the
+						// guided sign-in. Ask for one whatever auth key is configured:
+						// an expired or spent key already failed its own login, so
+						// interactive is the recovery, not a second dead end (tsnet's
+						// own startup does the same regardless of AuthKey). #783: a
+						// node removed from the tailnet lands here without a URL; ask
+						// for one, it arrives as BrowseToURL. A URL that has sat
+						// uncompleted is refreshed (debounced) so an expired login
+						// link is replaced while the screen is open.
+						if loginURL == "" || needsLoginURLRefresh() {
 							_ = lc.StartLoginInteractive(ctx)
 						}
 						setStateIfGen(myGen, "NEEDS_LOGIN", "", loginURL, "Sign in required")
+					case ipn.NeedsMachineAuth:
+						// #366: surface device approval pending instead of leaving the UI
+						// stuck on a stale STARTING spinner: the node registered but the
+						// admin must approve the device; browser sign-in cannot finish it.
+						mu.Lock()
+						curLoginURL = ""
+						mu.Unlock()
+						setStateIfGen(myGen, "NEEDS_LOGIN", "", "", "Device approval pending")
+						emitLog("Tailscale device approval pending")
 					case ipn.Starting:
 						setStateIfGen(myGen, "STARTING", "", "", "Connecting to Tailnet...")
 					case ipn.Running:
 						ip := fetchTailscaleIPv4(ctx, srv)
 						setStateIfGen(myGen, "RUNNING", ip, "", "Connected (userspace, no VPN slot)")
+						noteLoginURLProgress()
 						emitLog("Tailscale userspace connected: " + ip)
 					case ipn.Stopped:
 						setStateIfGen(myGen, "STOPPED", "", "", "")
@@ -441,6 +557,91 @@ func isCurrentGen(gen uint64) bool {
 	return runGen == gen
 }
 
+// stopHooksLocked run (with mu held) whenever the server stops or fails.
+// Optional, build-tagged files add to it from init.
+var stopHooksLocked []func()
+
+func runStopHooksLocked() {
+	for _, stop := range stopHooksLocked {
+		stop()
+	}
+}
+
+// recordShownLoginURL tracks the login URL last emitted with NEEDS_LOGIN (#366):
+// a fresh URL (different from the one already shown) restarts the freshness
+// window so the guided sign-in is not refreshed the moment it appears; the
+// same URL re-notified keeps the original issue time so an expired link is
+// still replaced while the screen stays open.
+func recordShownLoginURL(url string) {
+	mu.Lock()
+	defer mu.Unlock()
+	if url == loginURLShown {
+		return
+	}
+	loginURLShown = url
+	loginURLPendingSince = time.Now()
+	sawRunningSincePending = false
+	loginURLRefreshedAt = time.Now()
+}
+
+// noteLoginURLProgress marks the node reaching RUNNING while a login URL is
+// pending (#366): the URL did its job or the node re-authenticated, so the
+// freshness window closes until a new URL is shown.
+func noteLoginURLProgress() {
+	mu.Lock()
+	defer mu.Unlock()
+	sawRunningSincePending = true
+	loginURLPendingSince = time.Time{}
+}
+
+// needsLoginURLRefresh reports whether the pending login URL has sat uncompleted
+// long enough (and long enough since the last refresh) to ask control for a
+// fresh one (#366): an expired login link must not dead-end the guided sign-in.
+// The caller holds no mu; the refresh stamp is consumed here, once per window.
+func needsLoginURLRefresh() bool {
+	mu.Lock()
+	defer mu.Unlock()
+	if loginURLPendingSince.IsZero() || sawRunningSincePending {
+		return false
+	}
+	if time.Since(loginURLPendingSince) < loginURLRefreshMinAge {
+		return false
+	}
+	if time.Since(loginURLRefreshedAt) < loginURLRefreshMinGap {
+		return false
+	}
+	loginURLRefreshedAt = time.Now()
+	return true
+}
+
+// loginURLRefreshLoop asks control for a fresh login URL while the node sits in
+// NEEDS_LOGIN with a pending URL (#366): control re-issues an expired link as
+// BrowseToURL, which replaces the stale link in the guided sign-in without
+// leaving the screen or restarting anything.
+func loginURLRefreshLoop(ctx context.Context, lc *local.Client, myGen uint64, stop <-chan struct{}) {
+	t := time.NewTicker(loginURLRefreshTick)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-stop:
+			return
+		case <-t.C:
+		}
+		if !isCurrentGen(myGen) {
+			return
+		}
+		mu.Lock()
+		stale := curState == "NEEDS_LOGIN" && curLoginURL != "" &&
+			!loginURLPendingSince.IsZero() && !sawRunningSincePending &&
+			time.Since(loginURLPendingSince) > loginURLRefreshMinAge
+		mu.Unlock()
+		if stale && needsLoginURLRefresh() {
+			_ = lc.StartLoginInteractive(ctx)
+		}
+	}
+}
 func failServer(srv *tsnet.Server, myGen uint64, errMsg string) {
 	mu.Lock()
 	if runGen != myGen {
@@ -458,7 +659,7 @@ func failServer(srv *tsnet.Server, myGen uint64, errMsg string) {
 		r.close()
 		delete(relays, k)
 	}
-	stopRemoteControlRelayLocked()
+	runStopHooksLocked()
 	curState = "ERROR"
 	curIP = ""
 	curLoginURL = ""
@@ -512,7 +713,7 @@ func Stop() {
 		r.close()
 		delete(relays, k)
 	}
-	stopRemoteControlRelayLocked()
+	runStopHooksLocked()
 	curState = "STOPPED"
 	curIP = ""
 	curLoginURL = ""

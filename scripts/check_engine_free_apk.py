@@ -30,7 +30,7 @@ Guard families (parity with scripts/check_engine_free.py docstring):
      registration roots, and a packaged provider without its SDK payload
      still trips family 1 (liblinphone*.so) - keeping the floor narrow avoids
      false positives on legit EvenSteven service files (baresip provider,
-     smsRoleProof providers) that an engine-free build may legitimately keep.
+     carrier-SMS providers) that an engine-free build may legitimately keep.
   3. libmsamr.so must NOT fail by default: -PengineFree does not drop the AMR
      codec (codec-less base is a separate owner decision, -PfdroidWithoutAmr).
      No msamr rule exists in this checker, so an AMR payload passes silently.

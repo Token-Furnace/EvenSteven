@@ -17,10 +17,21 @@ import android.content.pm.ServiceInfo
  *
  * Intended masks:
  * - [State.REGISTRATION_IDLE]: `specialUse` — keeping SIP registered so
- *   incoming calls can arrive is not a call and fits no other type. On
- *   Android 15+ `dataSync` and `phoneCall` may not be started from
- *   BOOT_COMPLETED, and `dataSync` is stopped after 6 h in 24 h.
- *   `specialUse` has neither limit; its purpose is declared in the manifest
+ *   incoming calls can arrive is not a call and fits no other type. The
+ *   start is boot-originated (`BootReceiver`), and apps targeting
+ *   Android 15+ may not launch `dataSync`, `phoneCall`, or `camera` from
+ *   a BOOT_COMPLETED broadcast receiver, which rules them out for a
+ *   boot-originated start; `specialUse` is not on that restricted list,
+ *   but no Android page checked states an explicit BOOT_COMPLETED
+ *   exemption or a time limit for it (follow-up page to check:
+ *   "Restrictions on BOOT_COMPLETED broadcast receivers launching
+ *   foreground services"). For apps targeting Android 15+, background
+ *   `dataSync` and `mediaProcessing` foreground services each have a
+ *   separate 6 h in 24 h timeout budget
+ *   (https://developer.android.com/develop/background-work/services/fgs/timeout),
+ *   so `dataSync` is ruled out for the boot-originated idle start both as
+ *   BOOT_COMPLETED-restricted and as time-limited.
+ *   Its purpose is declared in the manifest
  *   (`PROPERTY_SPECIAL_USE_FGS_SUBTYPE`). ACTIVE_* transitions re-assert
  *   phoneCall when a call actually exists (issue #2).
  * - [State.RINGING]: `null` — no-op. Ringing posts on the already-running
@@ -72,6 +83,21 @@ object FgsTypePolicy {
             }
         State.TEARDOWN_RESTORE ->
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+    }
+
+    /**
+     * Whether a startForeground failure is Android refusing the type for
+     * a background/off-screen start (issue #2, emulator API 36): the
+     * SecurityException older releases throw for microphone/camera types,
+     * or ForegroundServiceStartNotAllowedException (an
+     * IllegalStateException) where the platform routes the refusal there
+     * instead. Name-based (matching recordFgsFailure's cause category) so
+     * host tests need no API-31 class reference. Other failures are NOT
+     * type refusals: never retry those with a different mask.
+     */
+    fun isStartRefused(causeCategory: String?): Boolean = when (causeCategory) {
+        "SecurityException", "ForegroundServiceStartNotAllowedException" -> true
+        else -> false
     }
 
     fun hasMicrophone(mask: Int): Boolean = mask and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0

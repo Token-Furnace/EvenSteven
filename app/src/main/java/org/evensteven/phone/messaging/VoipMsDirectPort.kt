@@ -1,5 +1,6 @@
 package org.evensteven.phone.messaging
 
+import org.evensteven.phone.messaging.ProviderSendAttempts
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -103,9 +104,10 @@ class VoipMsDirectPort(
         val to = "+1$digits"
         return try {
             val answer = request(json(message, from, to).toByteArray(Charsets.UTF_8))
+            val authRefusal = answer.code == 401 || answer.code == 403
             when (val status = statusOf(answer)) {
                 ProviderStatus.ACCEPTED -> ProviderSendOutcome.Answered(ProviderStatus.ACCEPTED)
-                ProviderStatus.REFUSED -> refused(REFUSED_NO_REASON)
+                ProviderStatus.REFUSED -> refused(if (authRefusal) ProviderSendAttempts.SEND_ERROR else REFUSED_NO_REASON)
                 else -> ProviderSendOutcome.NoAnswer // malformed, or an answer this port does not understand
             }
         } catch (_: IOException) {

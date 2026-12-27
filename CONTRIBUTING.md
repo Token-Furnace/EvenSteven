@@ -36,3 +36,27 @@ nothing else stays.
 - A new branch is pushed only together with its pull request, and the text says why no existing one could take the work (`New-branch: ...`).
 - A branch without an open pull request is removed; its commits are kept for 30 days under `refs/salvage/`.
 - No secrets, keys, keystores or private data in any commit: this repository is public.
+
+## Remote control is lab-only (`-PremoteControl`)
+Remote control (#489) is a developer testing feature: a signed host API
+(`scripts/es-remote`) that can read/drive the UI on a lab phone. It is
+off by default in every build type and ships only in builds made with
+`-PremoteControl=true` (lab builds) — every default artifact (Play,
+F-Droid, direct download, `smsRoleProof` release, plain debug) contains
+no remote-control server, session manager, key store/loader, switch or
+banner. See [docs/REMOTE-CONTROL.md](docs/REMOTE-CONTROL.md) for
+pairing, build commands and verification. Rules for contributors:
+
+- Never reference remote-control classes from main callers; go through
+  the neutral `LabControl` seam (real in `src/remoteControlOn`, no-op in
+  `src/remoteControlOff`, exactly one variant per build).
+- `:feature-remotecontrol` is on the classpath only when
+  `-PremoteControl=true`. Do not widen it to an unconditional dependency.
+- The Tailscale bridge is built twice by
+  `scripts/build-tailscale-bridge.sh`: `tailscale-bridge.aar` (no
+  remote-control listener, switch-off builds) and
+  `tailscale-bridge-lab.aar` (with it behind the `remotecontrol` Go tag,
+  switch-on builds).
+- After release-affecting changes, run
+  `python3 scripts/check_no_remote_control.py <release APK/AAB>` (must
+  pass) and on a `-PremoteControl=true` APK (must fail).

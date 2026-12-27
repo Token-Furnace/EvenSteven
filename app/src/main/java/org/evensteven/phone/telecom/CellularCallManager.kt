@@ -21,8 +21,11 @@ import android.os.SystemClock
 import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallAudioState
+import android.telecom.DisconnectCause
 import android.telecom.InCallService
+import android.telecom.PhoneAccount
 import android.telecom.PhoneAccountHandle
+import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -183,6 +186,7 @@ class CellularCallManager(
     private val finalCaptureTasks = HashMap<Call, Runnable>()
     private val emergencyDetector = AndroidEmergencyDetector(context)
     private val contacts = CallContacts<Call, ResolvedContact>()
+    private val builtInNames = CallContacts<Call, String>()
     // #958: name of the spam list a ringing caller is on, looked up once per call.
     private val spamWarnings = CallContacts<Call, String>()
     // Generation guard for async contact lookups: confined to the same
@@ -202,6 +206,7 @@ class CellularCallManager(
         lookupGuard.invalidateAll()
         contacts.invalidateAll()
         spamWarnings.invalidateAll()
+        builtInNames.invalidateAll()
         refreshState()
     }
     private val contactsObserver = object : ContentObserver(mainHandler) {
@@ -340,6 +345,13 @@ class CellularCallManager(
             }
 
             override fun onStateChanged(c: Call, state: Int) {
+                // #895: another app placed a call with no default SIM -> Telecom
+                // asks the default dialer to select a phone account. Answer it;
+                // never sit on CONNECTING forever.
+                if (state == Call.STATE_SELECT_PHONE_ACCOUNT &&
+                    binding.owns(service) && callbacks[call] === this) {
+                    handleSelectPhoneAccount(c)
+                }
                 // Capture the disconnect cause before refreshState() retires
                 // the call (releaseCall unregisters this callback).
                 if (state == Call.STATE_DISCONNECTED &&
@@ -403,6 +415,10 @@ class CellularCallManager(
         // Issue #30: start the initial lookup (onCallAdded was the only
         // trigger before; onDetailsChanged now covers late numbers too).
         maybeStartIdentityLookup(call)
+        // #895: call may arrive already in STATE_SELECT_PHONE_ACCOUNT (no default SIM).
+        if (call.stateCompat() == Call.STATE_SELECT_PHONE_ACCOUNT) {
+            handleSelectPhoneAccount(call)
+        }
         if (!quiet) launchInCallScreenIfNeeded(isIncoming)
     }
 
@@ -497,6 +513,106 @@ class CellularCallManager(
         ?: EvenStevenApp.instance.effectiveScreeningConfig.actions
             .possibleSimLines(simRepository.inventory.value.bindings.map { it.ringAccountKey })
 
+    /**
+     * #895: handle a call waiting for phone-account selection. Chooses a SIM via
+     * the pure [choosePhoneAccount] (no Android types) over call-capable SIM
+     * handles, then answers Telecom. Fail-closed: on FailCall or on any error we
+     * disconnect; we never silently dial on another line.
+     */
+    private fun handleSelectPhoneAccount(call: Call) {
+        if (call !in calls) return
+        if (call.stateCompat() != Call.STATE_SELECT_PHONE_ACCOUNT) return
+        val tm = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+        // Use getCallCapablePhoneAccounts() (call-capable SIM/telephony accounts).
+        val handles = runCatching {
+            @Suppress("MissingPermission")
+            tm.getCallCapablePhoneAccounts()
+        }.getOrDefault(emptyList())
+        val candidates = handles.filter(::isCellularAccountHandle)
+        val candidateIds = candidates.map { it.id.orEmpty() }
+        val preferredId = resolvePreferredSelectAccountId(candidateIds)
+        val isEmergency = isOutgoingEmergencyCall(call)
+        val decision = choosePhoneAccount(
+            candidateIds = candidateIds,
+            preferredId = preferredId,
+            isEmergency = isEmergency,
+        )
+        Log.i(
+            TAG,
+            "selectPhoneAccount decision=${decision::class.java.simpleName} " +
+                "candidates=${candidateIds.size} emergency=$isEmergency"
+        )
+        when (decision) {
+            is SelectPhoneAccountDecision.AutoSelect -> {
+                val handle = candidates.firstOrNull { it.id == decision.accountId } ?: candidates.firstOrNull()
+                if (handle != null) {
+                    runCatching { call.phoneAccountSelected(handle, false) }
+                        .onFailure {
+                            Log.w(TAG, "phoneAccountSelected failed; disconnecting", it)
+                            disconnectSelectAccountFailure(call)
+                        }
+                } else {
+                    disconnectSelectAccountFailure(call)
+                }
+            }
+            SelectPhoneAccountDecision.PromptUser -> {
+                // Reuse the existing line-picker UI mechanism: surface a request to
+                // the coordinator/MainActivity via the shared pending-pick channel.
+                // The picker resolves to phoneAccountSelected(pickedHandle,false);
+                // dismiss without pick disconnects (fail closed). Wired through the
+                // coordinator's select-phone-account request flow.
+                EvenStevenApp.instance.callCoordinator.requestSelectPhoneAccount(
+                    callId = callIds[call].orEmpty(),
+                    candidateHandleIds = candidateIds,
+                    onSelected = { handleId ->
+                        val h = candidates.firstOrNull { it.id == handleId }
+                        if (h != null && call in calls &&
+                            call.stateCompat() == Call.STATE_SELECT_PHONE_ACCOUNT
+                        ) {
+                            runCatching { call.phoneAccountSelected(h, false) }
+                                .onFailure { disconnectSelectAccountFailure(call) }
+                        } else if (call in calls) {
+                            disconnectSelectAccountFailure(call)
+                        }
+                    },
+                    onDismiss = { if (call in calls) disconnectSelectAccountFailure(call) }
+                )
+            }
+            SelectPhoneAccountDecision.FailCall -> disconnectSelectAccountFailure(call)
+        }
+    }
+
+    private fun disconnectSelectAccountFailure(call: Call) {
+        // android.telecom.Call.disconnect() takes no cause; fail closed by
+        // disconnecting (no silent auto-dial on another line).
+        runCatching { call.disconnect() }
+    }
+
+    private fun isCellularAccountHandle(handle: PhoneAccountHandle): Boolean {
+        if (handle.componentName.packageName == context.packageName) return false
+        if (handle.id == SipTelecomHelper.ACCOUNT_ID) return false
+        val tm = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+        val account = runCatching { tm.getPhoneAccount(handle) }.getOrNull() ?: return false
+        if (account.hasCapabilities(PhoneAccount.CAPABILITY_SELF_MANAGED)) return false
+        val isSim = account.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION) ||
+            account.hasCapabilities(PhoneAccount.CAPABILITY_CALL_PROVIDER)
+        // Exclude our SIP scheme-only accounts; accept SIM/call-provider telephony.
+        val schemes = account.supportedUriSchemes
+        val looksSipOnly = schemes.contains(PhoneAccount.SCHEME_SIP) && !schemes.contains(PhoneAccount.SCHEME_TEL)
+        return isSim && !looksSipOnly
+    }
+
+    /**
+     * Preferred account id for auto-selection: the user's selected SIM line if it
+     * maps to a call-capable handle present among [candidateIds]; else null.
+     */
+    private fun resolvePreferredSelectAccountId(candidateIds: List<String>): String? {
+        val selected = settingsRepository.current.selectedLineId as? CallLineId.Sim ?: return null
+        val binding = simRepository.inventory.value.bindings.firstOrNull { it.descriptor.id == selected }
+        val handleId = binding?.handle?.id
+        return handleId?.takeIf { it in candidateIds }
+    }
+
     /** Null unless the SIM itself is known: a mere handle id could miss that SIM's own choice. */
     private fun knownSimLine(call: Call): String? {
         val handle = call.details?.accountHandle ?: return null
@@ -555,6 +671,7 @@ class CellularCallManager(
         // Issue #29/#30: drop the cached contact with the call itself, so a
         // released call can never serve its identity/photo again.
         contacts.forget(call)
+        builtInNames.forget(call)
         spamWarnings.forget(call)
         return true
     }
@@ -976,6 +1093,7 @@ class CellularCallManager(
         lingerRegistered.forEach { (call, cb) ->
             runCatching { call.unregisterCallback(cb) }
         }
+        builtInNames.clear()
         calls.clear()
         callIds.clear()
         screened.clear()
@@ -1358,6 +1476,9 @@ class CellularCallManager(
             simBadgeFallback = context.getString(R.string.sim_badge),
             historyUnknownFallback = noIdentityLabel(details),
             contactPhotoUri = cached?.photoUri,
+            builtInName = if (CellularSnapshotComposer.shouldRunBuiltInLookup(presentation, cached?.name)) {
+                builtInNameFor(call, number, details.accountHandle?.let(::simLineId))
+            } else null,
         )
 
         val handle = details.accountHandle
@@ -1469,6 +1590,9 @@ class CellularCallManager(
             simBadgeFallback = context.getString(R.string.sim_badge),
             historyUnknownFallback = noIdentityLabel(call.details),
             contactPhotoUri = cached?.photoUri,
+            builtInName = if (CellularSnapshotComposer.shouldRunBuiltInLookup(presentation, cached?.name)) {
+                builtInNameFor(call, number, call.details.accountHandle?.let(::simLineId))
+            } else null,
         )
         return SecondaryCallInfo(
             callId = id,
@@ -1610,6 +1734,15 @@ class CellularCallManager(
         return findContact(context, phoneNumber).getOrNull()
             ?.takeIf { it.name.isNotBlank() || it.photoUri != null }
     }
+
+    /** Built-in lookup runs on IO; completion follows the existing callback-thread cache pattern. */
+    private fun builtInNameFor(call: Call, number: String, lineId: CallLineId?): String? =
+        builtInNames.resolve(call, number, key = lineId) { complete ->
+            lookupScope.launch {
+                val name = BuiltInNumberNames(context).nameFor(number, lineId)
+                mainHandler.post { if (complete(name)) refreshState() }
+            }
+        }
 
     private fun launchInCallScreenIfNeeded(isIncoming: Boolean) {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager

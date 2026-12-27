@@ -108,7 +108,14 @@ data class SipAccount(
 data class AccountStatus(
     val accountId: String,
     val state: RegistrationState = RegistrationState.UNREGISTERED,
-    val detail: String = ""
+    val detail: String = "",
+    /**
+     * #1227: true only when the server answered this registration OK
+     * (the engine's Ok registration state; its Ok-equivalent). Refreshing /
+     * send-time REGISTERED stays false so the coordinator never treats a
+     * send-time status as a server answer.
+     */
+    val answered: Boolean = false
 )
 
 /**
@@ -165,4 +172,29 @@ fun truncateCallerIdName(raw: String): String {
     // names untypable in the editor (ccpump defect on #571). Under the cap
     // the raw value is returned (surrogate-safe) untouched.
     return if (raw.length > CALLER_ID_NAME_MAX_LENGTH) noLoneSurrogate.trimEnd() else noLoneSurrogate
+}
+
+/**
+ * Issue #1374: default transport offered for a NEW SIP account, decided by the
+ * account domain. sip2sip.info — case-insensitive, surrounding whitespace
+ * ignored, optional trailing root dot, and its subdomains (same provider) —
+ * defaults to TLS; every other domain keeps UDP.
+ *
+ * This is the NEW-account editor default only. [SipAccount]'s own data-class
+ * default stays UDP so existing accounts, call sites and serialization do not
+ * shift, provider presets keep their [ProviderPreset.defaultTransport], and an
+ * existing account keeps its stored transport.
+ *
+ * "Ideally any provider that publishes a _sips SRV record" (issue body): a pure
+ * offline helper cannot do DNS SRV, and live SRV discovery at editor time
+ * needs a network lookup — deferred, not implemented here. Do NOT invent
+ * network calls in the UI; scope stays sip2sip.info.
+ */
+fun defaultTransportForNewAccountDomain(domain: String?): SipTransport {
+    val host = domain?.trim()?.lowercase()?.removeSuffix(".") ?: ""
+    return if (host == "sip2sip.info" || host.endsWith(".sip2sip.info")) {
+        SipTransport.TLS
+    } else {
+        SipTransport.UDP
+    }
 }
