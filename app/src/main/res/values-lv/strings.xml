@@ -1141,7 +1141,6 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
     <string name="held_text_close">Close</string>
     <string name="notif_sms_storage_full">Jums ir jauns ziņojums, kuru nevarēja saņemt. Tālruņa atmiņa ir pilna.</string>
     <string name="sim_full_notice">SIM karte ir pilna. Jauni ziņojumi var netikt saglabāti.</string>
@@ -1158,4 +1157,13 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+
+    <string name="held_text_warning_top">Šis ziņojums nav saglabāts</string>
+    <string name="held_text_warning_second">Tas pazudīs, kad to izmetīsit.</string>
+    <string name="held_text_from_label">No:</string>
+    <string name="held_text_android_no_reason">Android nenorādīja iemeslu</string>
+    <string name="held_text_discard">Izmest</string>
+    <string name="held_text_copy_text">Kopēt tekstu</string>
+    <string name="held_text_report_problem">Ziņot par problēmu</string>
+    <string name="held_text_notif_title">Šis ziņojums nav saglabāts</string>
 </resources>

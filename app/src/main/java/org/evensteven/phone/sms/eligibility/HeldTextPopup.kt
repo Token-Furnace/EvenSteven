@@ -67,7 +67,7 @@ internal object HeldTextPopup {
         val bodyPreview = body.take(120)
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle(stringResource(context, R.string.held_text_notif_title))
+            .setContentTitle(context.getString(R.string.held_text_notif_title))
             .setContentText(sender + ": " + bodyPreview)
             .setStyle(Notification.BigTextStyle().bigText(sender + ": " + body))
             .setContentIntent(open)

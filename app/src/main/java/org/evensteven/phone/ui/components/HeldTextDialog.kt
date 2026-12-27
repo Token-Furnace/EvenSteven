@@ -1,6 +1,8 @@
 package org.evensteven.phone.ui.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +50,7 @@ fun HeldTextDialog(
                     text = stringResource(R.string.held_text_warning_top),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.error,
-                    fontWeight = androidx.compose.ui.text.style.FontWeight.Bold,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 )
                 Text(
                     text = stringResource(R.string.held_text_warning_second),
@@ -63,7 +65,7 @@ fun HeldTextDialog(
                 Text(
                     text = stringResource(R.string.held_text_from_label) + " " + sender,
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = androidx.compose.ui.text.style.FontWeight.Bold,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 )
                 // Full message text
                 Text(
@@ -79,7 +81,7 @@ fun HeldTextDialog(
                 // More info section
                 if (showMoreInfo) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = androidx.compose.ui.Alignment.Start) {
-                        Text(text = trace, style = MaterialTheme.typography.bodySmall)
+                        Text(text = trace.orEmpty(), style = MaterialTheme.typography.bodySmall)
                         TextButton(
                             onClick = onReport,
                             modifier = Modifier.testTag("held_text_report_problem"),
@@ -99,19 +101,22 @@ fun HeldTextDialog(
             }
         },
         dismissButton = {
-            TextButton(
-                onClick = { showMoreInfo = true },
-                modifier = Modifier.testTag("held_text_more_info"),
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Start,
             ) {
-                Text(stringResource(R.string.held_text_more_info))
-            }
-        },
-        secondaryButton = {
-            TextButton(
-                onClick = onCopyText,
-                modifier = Modifier.testTag("held_text_copy_text"),
-            ) {
-                Text(stringResource(R.string.held_text_copy_text))
+                TextButton(
+                    onClick = { showMoreInfo = true },
+                    modifier = Modifier.testTag("held_text_more_info"),
+                ) {
+                    Text(stringResource(R.string.notif_more_info))
+                }
+                TextButton(
+                    onClick = onCopyText,
+                    modifier = Modifier.testTag("held_text_copy_text"),
+                ) {
+                    Text(stringResource(R.string.held_text_copy_text))
+                }
             }
         },
     )

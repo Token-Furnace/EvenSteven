@@ -1132,7 +1132,6 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
     <string name="held_text_close">Close</string>
     <string name="notif_sms_storage_full">Tiene un mensaje nuevo que no se ha podido recibir. El almacenamiento del teléfono está lleno.</string>
     <string name="sim_full_notice">La tarjeta SIM está llena. Es posible que los mensajes nuevos no se guarden.</string>
@@ -1149,4 +1148,13 @@
     <string name="settings_manage_contacts">Manage contacts</string>
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
+
+    <string name="held_text_warning_top">Este mensaje no se ha guardado</string>
+    <string name="held_text_warning_second">Desaparecerá cuando lo descartes.</string>
+    <string name="held_text_from_label">De:</string>
+    <string name="held_text_android_no_reason">Android no dio ningún motivo</string>
+    <string name="held_text_discard">Descartar</string>
+    <string name="held_text_copy_text">Copiar texto</string>
+    <string name="held_text_report_problem">Informar de un problema</string>
+    <string name="held_text_notif_title">Este mensaje no se ha guardado</string>
 </resources>

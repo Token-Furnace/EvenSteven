@@ -1153,7 +1153,6 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
     <string name="held_text_close">Close</string>
     <string name="notif_sms_storage_full">У вас новае паведамленне, якое не ўдалося атрымаць. Памяць тэлефона поўная.</string>
     <string name="sim_full_notice">SIM-карта поўная. Новыя паведамленні могуць не захоўвацца.</string>
@@ -1170,4 +1169,13 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+
+    <string name="held_text_warning_top">Гэта паведамленне не захавана</string>
+    <string name="held_text_warning_second">Яно знікне, калі вы адмовіцеся ад яго</string>
+    <string name="held_text_from_label">Ад:</string>
+    <string name="held_text_android_no_reason">Android не паведаміў прычыну</string>
+    <string name="held_text_discard">Адмовіцца</string>
+    <string name="held_text_copy_text">Скапіраваць тэкст</string>
+    <string name="held_text_report_problem">Паведаміць аб праблеме</string>
+    <string name="held_text_notif_title">Гэта паведамленне не захавана</string>
 </resources>

@@ -262,7 +262,10 @@ class MainActivity : ComponentActivity() {
                             val id = heldTextRow.value?.id ?: -1L
                             heldTextRow.value = null
                             showHeldTextDialog.value = false
-                            if (id >= 0) org.evensteven.phone.sms.eligibility.removeHeldTextRow(this@MainActivity, id)
+                            if (id >= 0) {
+                                org.evensteven.phone.sms.eligibility.removeHeldTextRow(this@MainActivity, id)
+                                org.evensteven.phone.sms.eligibility.HeldTextPopup.clear(this@MainActivity, id)
+                            }
                         },
                         onReportHeld = { showReportProblemHeld.value = true },
                         showReportHeld = showReportProblemHeld.collectAsState().value,
@@ -2514,7 +2517,11 @@ private fun EvenStevenMainScreen(
             reason = held.reason,
             trace = held.trace,
             onReport = onReportHeld,
-            onDismiss = heldDismiss,
+            onCopyText = {
+                val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText(held.sender, held.body))
+            },
+            onDiscard = heldDismiss,
         )
     }
     if (showReportHeld) {
