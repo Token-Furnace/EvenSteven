@@ -35,7 +35,11 @@ import org.evensteven.phone.routing.AndroidEmergencyDetector
  * off the main thread (the history refresh runs its lookups on IO, and the
  * live-call lookup runs on the lookup scope).
  */
-internal class BuiltInNumberNames(private val context: Context) {
+internal class BuiltInNumberNames internal constructor(
+    private val context: Context,
+    private val emergencyDetectorOverride: AndroidEmergencyDetector? = null,
+    private val activeSubscriptionIdsOverride: (() -> List<Int?>)? = null,
+) {
 
     /** Immutable per-refresh view. Live callers continue to use [nameFor] directly. */
     internal inner class LookupContext internal constructor(
@@ -64,7 +68,7 @@ internal class BuiltInNumberNames(private val context: Context) {
                 .filterNot { it in lineHits }.toList()
             for (number in unresolvedNumbers) {
                 if (verdicts[number] == true) {
-                    val name = runCatching { resources.getString(R.string.history_emergency) }.getOrNull()
+                    val name = runCatching { resources?.getString(R.string.history_emergency) }.getOrNull()
                     if (name != null) keys.filter { it.number == number && it !in resolved }
                         .forEach { resolved[it] = name }
                 }
@@ -81,8 +85,8 @@ internal class BuiltInNumberNames(private val context: Context) {
     }
 
     private val appContext = context.applicationContext
-    private val resolver: ContentResolver = appContext.contentResolver
-    private val resources = appContext.resources
+    private val resolver: ContentResolver? = runCatching { appContext.contentResolver }.getOrNull()
+    private val resources = runCatching { appContext.resources }.getOrNull()
     private val telecom: TelecomManager? =
         runCatching { appContext.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager }
             .getOrNull()
@@ -93,7 +97,7 @@ internal class BuiltInNumberNames(private val context: Context) {
         runCatching {
             appContext.getSystemService(SubscriptionManager::class.java) as? SubscriptionManager
         }.getOrNull()
-    private val emergencyDetector: AndroidEmergencyDetector = AndroidEmergencyDetector(appContext)
+    private val emergencyDetector: AndroidEmergencyDetector = emergencyDetectorOverride ?: AndroidEmergencyDetector(appContext)
 
     private val lock = Any()
 
@@ -133,7 +137,7 @@ internal class BuiltInNumberNames(private val context: Context) {
         // subscriptionless leak). The blank-number guard is above.
         if (lineId == null) {
             return@runCatching if (emergencyDetector.isEmergencyNumber(number)) {
-                resources.getString(R.string.history_emergency)
+                resources?.getString(R.string.history_emergency)
             } else {
                 null
             }
@@ -165,13 +169,13 @@ internal class BuiltInNumberNames(private val context: Context) {
                 voiceMail.filter { it in '0'..'9' } == inputDigits
             if (exact || digits) {
                 val tag = entry.voiceMailAlphaTag?.trim().orEmpty()
-                return@runCatching if (tag.isNotBlank()) tag else resources.getString(R.string.history_voicemail)
+                return@runCatching if (tag.isNotBlank()) tag else resources?.getString(R.string.history_voicemail)
             }
         }
 
         // (3) Emergency number (platform predicate, no hard-coded list here).
         if (emergencyVerdict ?: emergencyDetector.isEmergencyNumber(number)) {
-            return@runCatching resources.getString(R.string.history_emergency)
+            return@runCatching resources?.getString(R.string.history_emergency)
         }
 
         return@runCatching null
@@ -181,9 +185,9 @@ internal class BuiltInNumberNames(private val context: Context) {
     @SuppressLint("MissingPermission")
     private fun refreshIfNeeded() {
         val current = runCatching {
-            subscriptions?.activeSubscriptionInfoList
-                ?.mapNotNull { it?.subscriptionId }
-                ?.toSet() ?: emptySet()
+            activeSubscriptionIdsOverride?.invoke()?.filterNotNull()?.toSet()
+                ?: subscriptions?.activeSubscriptionInfoList?.mapNotNull { it?.subscriptionId }?.toSet()
+                ?: emptySet()
         }.getOrDefault(emptySet())
         if (current == activeSubIds) return
         val newLineIdToSubId = buildLineIdToSubId()
@@ -229,7 +233,7 @@ internal class BuiltInNumberNames(private val context: Context) {
         for (efType in SIM_NAME_EF_TYPES) {
             runCatching {
                 val uri = SimPhonebookContract.SimRecords.getContentUri(subId, efType)
-                resolver.query(
+                resolver?.query(
                     uri,
                     arrayOf(
                         SimPhonebookContract.SimRecords.NAME,
