@@ -31,7 +31,8 @@ enum class CallerNameSource {
     SYSTEM_CACHED,
     NUMBER,
     CONFERENCE,
-    UNKNOWN
+    UNKNOWN,
+    BUILT_IN
 }
 
 /** Engine-confirmed recording state for a call (issue #60 staging; default OFF, unconsumed). */

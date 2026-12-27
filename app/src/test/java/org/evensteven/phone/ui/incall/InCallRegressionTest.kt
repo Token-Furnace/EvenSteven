@@ -595,7 +595,8 @@ class InCallRegressionTest {
     fun callerSourceLabelVisibleHidesEverySourceWhenNamePresentationDisallows() {
         // Taxonomy pinned at the A1 (#37) merge: a new CallerNameSource value
         // must be deliberately classified in callerSourceLabelVisible and here.
-        assertEquals(7, CallerNameSource.entries.size)
+        // BUILT_IN (#1381) is deliberately hidden from caller-source labels.
+        assertEquals(8, CallerNameSource.entries.size)
         for (source in CallerNameSource.entries) {
             assertFalse(
                 "$source must be hidden when the name may not show",
@@ -1557,8 +1558,8 @@ class InCallRegressionTest {
         assertFalse(InCallLogic.autoHideEligible(showVideoStage = true, a11yEnabled = true))
         assertFalse(InCallLogic.autoHideEligible(showVideoStage = false, a11yEnabled = false))
         assertFalse(InCallLogic.autoHideEligible(showVideoStage = false, a11yEnabled = true))
-        // The idle delay is the 3s from the spec.
-        assertEquals(3_000L, CONTROLS_AUTO_HIDE_MS)
+        // The idle delay: about 4 s, then a slow fade (owner design, v2).
+        assertEquals(4_000L, CONTROLS_AUTO_HIDE_MS)
     }
 
     @Test

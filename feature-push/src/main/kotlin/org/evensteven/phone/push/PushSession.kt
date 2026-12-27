@@ -40,12 +40,24 @@ class PushSession(
     private var currentState = PushRuntimeState()
     private var directClient: PushClient? = null
     private var activeSseSignature: String = ""
-    // Distributor switch bookkeeping (fault F1 fix): previous distributors are
-    // retired only after the new one registered, its endpoint arrived and the
-    // test-push proof wake dispatched. Rapid switches queue every superseded
-    // previous distributor so none is dropped.
+    // Distributor switch bookkeeping (fault F1 fix + PR #906 repair): previous
+    // distributors retire only after a FRESH inbound proof through the CURRENT
+    // target distributor bound to the armed epoch; state is persisted so a
+    // recreated session completes the switch.
     private val pendingRetireDistributors = mutableListOf<String>()
+    private var switchTarget: String? = null
+    private var switchEpoch = 0
+    private var switchArmEpoch = -1
     private var switchEndpointReceived = false
+    // Fault H1 proof-attribution bookkeeping: how the armed proof window was
+    // established through the current distributor itself.
+    private var switchRestored = false
+    private var switchReDelivered = false
+    private var switchLateReArmed = false
+    // Residual (c): the endpoint last landed through a legacy adopt-once token
+    // echo; a later adopted-legacy echo moving the live endpoint away from it
+    // is an old distributor's stale echo (stale-endpoint-overwrite guard).
+    private var adoptedLegacyEndpoint: String? = null
     // Leaving-UnifiedPush bookkeeping (fault F3 fix): unregister the current
     // distributor once per leave-cycle; reset when entering UnifiedPush again.
     private var upLeaveUnregistered = false
@@ -54,6 +66,33 @@ class PushSession(
     // Atomic: handleIncomingPushWake runs on the direct-ntfy SSE worker
     // thread while stop()/scheduling run on main (ccpump defect 2 on #667).
     private val wakeRetryGeneration = AtomicInteger(0)
+
+    init {
+        // PR #906 repair R-D: a recreated session (process death) restores a
+        // pending distributor switch from the persisted settings store.
+        settings.loadSwitchPending()?.let { state ->
+            // Fault H4 fix: restore only a same-device pending switch, bound to
+            // this device's distributor token. A backup/restore bringing stale
+            // switch bookkeeping from another device (or an old-format state
+            // without the binding) is foreign junk: clear it so no unrelated
+            // inbound message can resurrect the retire.
+            val binding = switchDeviceBinding()
+            if (state.deviceToken.isBlank() || state.deviceToken != binding) {
+                clearSwitchPending()
+                switchEndpointReceived = false
+                switchTarget = null
+                settings.saveSwitchPending(null)
+                return@let
+            }
+            pendingRetireDistributors.clear()
+            pendingRetireDistributors.addAll(state.distributors)
+            switchTarget = state.target.ifBlank { null }
+            switchEpoch = state.epoch
+            switchArmEpoch = state.armEpoch
+            switchEndpointReceived = state.endpointReceived
+            switchRestored = true
+        }
+    }
 
     /** Latest published runtime state. */
     override val state: PushRuntimeState get() = currentState
@@ -73,6 +112,12 @@ class PushSession(
             // Distributor2.Unregister: "The connector MUST call this method to
             // unregister for push messages."
             if (wasUp && !upLeaveUnregistered) unregisterCurrentDistributorOnce()
+            // PR #906 repair R-D caveat 4: push disabled aborts any pending
+            // switch even in a fresh session (no resurrection on re-enable).
+            clearSwitchPending()
+            switchEndpointReceived = false
+            switchTarget = null
+            settings.saveSwitchPending(null)
             stopDirectClient()
             publish(
                 PushRuntimeState(
@@ -98,6 +143,10 @@ class PushSession(
 
     private fun unregisterCurrentDistributorOnce() {
         upLeaveUnregistered = true
+        clearSwitchPending()
+        switchEndpointReceived = false
+        switchTarget = null
+        settings.saveSwitchPending(null)
         val distributor = settings.pushDistributorPackage
         if (distributor.isBlank()) return
         val token = settings.getOrCreateToken(distributor)
@@ -228,23 +277,77 @@ class PushSession(
 
     /**
      * Begin a distributor switch away from [previousDistributor]. The old
-     * distributor is retired only after register(new) -> endpoint received ->
-     * test-push proof wake dispatched; rapid switches queue every superseded
-     * previous distributor. A blank previous distributor clears pending
-     * switches; if the new endpoint already arrived the superseded distributors
-     * are retired at once (the switch completed).
+     * distributor retires only after a FRESH inbound proof through the CURRENT
+     * target distributor bound to the armed epoch; rapid switches queue every
+     * superseded previous distributor and start a new proof epoch so stale
+     * proofs (PR #906 R-B) never retire. A blank previous distributor clears
+     * pending switches without retiring anything (PR #906 R-A: preserve the
+     * old route until a fresh inbound proof completes the switch).
      */
     fun beginDistributorSwitch(previousDistributor: String) {
+        switchEpoch++
         if (previousDistributor.isBlank()) {
-            val completed = switchEndpointReceived
-            pendingRetireDistributors.clear()
+            clearSwitchPending()
             switchEndpointReceived = false
-            if (completed) retireSupersededNow()
+            switchTarget = null
+            settings.saveSwitchPending(null)
             return
         }
         if (!pendingRetireDistributors.contains(previousDistributor)) {
             pendingRetireDistributors.add(previousDistributor)
         }
+        persistSwitchPending()
+        // Fault H3 fix: a late begin (the new distributor's endpoint callback
+        // already ran before the begin) must re-arm the switch on the current
+        // distributor's live endpoint so the begun switch still completes on a
+        // fresh inbound proof through it. Never clobbers an already-armed
+        // switch bound to the current distributor (stale-epoch proofs stay dead).
+        val current = settings.pushDistributorPackage
+        if (
+            previousDistributor.isNotBlank() &&
+            previousDistributor != current &&
+            current.isNotBlank() &&
+            !switchEndpointReceived &&
+            switchTarget != current &&
+            pendingRetireDistributors.any { it != current }
+        ) {
+            val live = settings.pushUnifiedEndpoint.takeIf { it.isNotBlank() }
+                ?: settings.getPushUnifiedEndpoint(current).takeIf { it.isNotBlank() }
+            if (live != null) {
+                switchEndpointReceived = true
+                switchTarget = current
+                switchArmEpoch = switchEpoch
+                switchLateReArmed = true
+                persistSwitchPending()
+            }
+        }
+    }
+
+    private fun persistSwitchPending() {
+        settings.saveSwitchPending(
+            PushSettingsProvider.SwitchPendingState(
+                distributors = pendingRetireDistributors.toList(),
+                target = switchTarget.orEmpty(),
+                epoch = switchEpoch,
+                endpointReceived = switchEndpointReceived,
+                armEpoch = switchArmEpoch,
+                deviceToken = switchDeviceBinding(),
+            )
+        )
+    }
+
+    /** The device-bound token the pending switch was armed for (fault H4). */
+    private fun switchDeviceBinding(): String {
+        val current = settings.pushDistributorPackage
+        return if (current.isNotBlank()) settings.getOrCreateToken(current) else settings.getOrCreateToken()
+    }
+
+    private fun clearSwitchPending() {
+        pendingRetireDistributors.clear()
+        switchTarget = null
+        switchRestored = false
+        switchReDelivered = false
+        switchLateReArmed = false
     }
 
 
@@ -254,6 +357,12 @@ class PushSession(
         wakeRetryGeneration.incrementAndGet()
         stopDirectClient()
         publish(currentState.copy(active = false, connected = false))
+        // PR #906 repair R-D: stop clears any pending switch so it never
+        // resurrects after restart.
+        clearSwitchPending()
+        switchEndpointReceived = false
+        switchTarget = null
+        settings.saveSwitchPending(null)
     }
 
     /**
@@ -281,30 +390,62 @@ class PushSession(
     }
 
     fun onUnifiedPushNewEndpoint(token: String, endpoint: String) {
-        // Fault F2 fix: the expected token is the CURRENT distributor's token, so
-        // another distributor's stale callback (different token) is ignored; a
-        // blank token is unknown and ignored (spec: intents MUST carry token).
-        val expectedToken = settings.getOrCreateToken(settings.pushDistributorPackage)
+        // PR #906 repair R-C: capture target/token at callback entry; revalidate
+        // before any write so a stale queued callback cannot land under a
+        // distributor that changed by execution time.
+        val capturedDistributor = settings.pushDistributorPackage
+        val expectedToken = settings.getOrCreateToken(capturedDistributor)
         if (token.isBlank() || token != expectedToken) return
+        if (settings.pushDistributorPackage != capturedDistributor) return
+        // Fault H5 fix: a legacy adopt-once token collision makes an old
+        // distributor's stale NEW_ENDPOINT echo indistinguishable by token
+        // alone; when it would move the live endpoint elsewhere ignore it (the
+        // current distributor re-registers and re-delivers). Residual (c): the
+        // guard must hold OUTSIDE a matched-armed switch too - an unarmed stale
+        // echo must never clobber the live endpoint (stale-endpoint-overwrite).
+        // The current distributor's own first registration echo must still land
+        // (adoptedLegacyEndpoint == null), and re-deliveries equal to its last
+        // landed echo stay allowed; anything else moving the live endpoint away
+        // is a stale echo until the token is re-minted distinct.
+        val adoptedLegacyEcho =
+            capturedDistributor.isNotBlank() &&
+                settings.tokenAdoptedFromLegacy(capturedDistributor, token)
+        if (
+            adoptedLegacyEcho &&
+            settings.pushUnifiedEndpoint.isNotBlank() &&
+            endpoint != settings.pushUnifiedEndpoint &&
+            adoptedLegacyEndpoint != null &&
+            endpoint != adoptedLegacyEndpoint
+        ) return
+        if (adoptedLegacyEcho && endpoint.isNotBlank()) adoptedLegacyEndpoint = endpoint
         val changed = settings.pushUnifiedEndpoint != endpoint
         settings.setPushUnifiedEndpoint(endpoint)
         // Fault F2 fix: store the endpoint under the current distributor's entry;
         // a stale callback from another distributor (different token) never
         // reaches here (token filter), and per-distributor entries keep old
         // distributors' addresses separate.
-        val currentDistributor = settings.pushDistributorPackage
+        val currentDistributor = capturedDistributor
         if (currentDistributor.isNotBlank()) {
             settings.setPushUnifiedEndpoint(currentDistributor, endpoint)
         }
         val superseded = pendingRetireDistributors.any { it != currentDistributor }
         if (superseded && endpoint.isNotBlank()) {
+            val wasArmed = switchEndpointReceived
             switchEndpointReceived = true
-            // Fault F1 fix: dispatch the test-push proof wake automatically once
-            // the new endpoint arrived; the pending previous distributors are
-            // retired only after this proof wake dispatched.
-            scheduler.postDelayed({ autoSwitchProofWake() }, SWITCH_PROOF_DELAY_MS)
+            switchTarget = currentDistributor
+            switchArmEpoch = switchEpoch
+            if (wasArmed) switchReDelivered = true
+            persistSwitchPending()
         }
         scheduler.post {
+            // PR #906 repair R-C: the queued publish was captured at callback
+            // entry; if the distributor changed by execution time it is stale.
+            if (settings.pushDistributorPackage != currentDistributor) return@post
+            // Fault H6 fix: revalidate the captured token too - a distributor
+            // re-mint between callback entry and this queued publish supersedes
+            // the callback's token, so its publish is stale and must be dropped.
+            val tokenNow = settings.getOrCreateToken(currentDistributor)
+            if (token.isBlank() || token != tokenNow) return@post
             publish(
                 currentState.copy(
                     active = settings.pushEnabled,
@@ -321,6 +462,11 @@ class PushSession(
     fun onUnifiedPushRegistrationFailed(token: String) {
         val expectedToken = settings.getOrCreateToken(settings.pushDistributorPackage)
         if (token.isBlank() || token != expectedToken) return
+        val currentDistributor = settings.pushDistributorPackage
+        if (
+            currentDistributor.isNotBlank() &&
+            settings.tokenAdoptedFromLegacy(currentDistributor, token)
+        ) return
         scheduler.post {
             publish(
                 currentState.copy(
@@ -336,6 +482,11 @@ class PushSession(
         if (pendingRetireDistributors.isNotEmpty()) {
             pendingRetireDistributors.clear()
             switchEndpointReceived = false
+            switchTarget = null
+            switchRestored = false
+            switchReDelivered = false
+            switchLateReArmed = false
+            settings.saveSwitchPending(null)
             wakeCallbacks.log("UnifiedPush: distributor switch aborted, previous route kept")
         }
     }
@@ -345,6 +496,12 @@ class PushSession(
         // a stale callback from another distributor (different token) is ignored.
         val expectedToken = settings.getOrCreateToken(settings.pushDistributorPackage)
         if (token.isBlank() || token != expectedToken) return
+        // Fault H5 fix: a legacy adopt-once token collision - the token was
+        // adopted from the pre-migration single token that old registrations
+        // share - makes an old distributor's stale echo indistinguishable by
+        // token alone; ignore it (the current distributor re-registers).
+        val current = settings.pushDistributorPackage
+        if (current.isNotBlank() && settings.tokenAdoptedFromLegacy(current, token)) return
         val distributor = settings.pushDistributorPackage
         settings.setPushUnifiedEndpoint("")
         if (distributor.isNotBlank()) settings.setPushUnifiedEndpoint(distributor, "")
@@ -359,6 +516,20 @@ class PushSession(
             wakeCallbacks.log("UnifiedPush unregistered")
             wakeCallbacks.onEndpointChanged("")
         }
+        // Fault H2 fix: the current distributor unregistered mid-switch - its
+        // endpoint is revoked, so the armed switch can never prove through it.
+        // Abort the pending switch exactly like RegistrationFailed: the old
+        // distributor was never unregistered, its route stays.
+        if (pendingRetireDistributors.isNotEmpty()) {
+            pendingRetireDistributors.clear()
+            switchEndpointReceived = false
+            switchTarget = null
+            switchRestored = false
+            switchReDelivered = false
+            switchLateReArmed = false
+            settings.saveSwitchPending(null)
+            wakeCallbacks.log("UnifiedPush: distributor switch aborted, previous route kept")
+        }
     }
 
     /**
@@ -368,11 +539,14 @@ class PushSession(
      * message itself is the wake-up. The fixed [MESSAGE_WAKE] word wakes
      * without decryption: it only makes the app ask its own server.
      */
-    fun handleUnifiedPushMessage(bytes: ByteArray) {
+    fun handleUnifiedPushMessage(bytes: ByteArray, token: String? = null) {
         // "Look for new messages": a fixed word without content. It only makes the app ask its own server, so it
         // needs no encryption; whoever knows the push address could cause that check and nothing else.
         if (!settings.pushWebPushEncrypted || bytes.contentEquals(MESSAGE_WAKE)) {
             handleIncomingPushWake()
+            // PR #906 repair R-A: fresh inbound message through the distributor
+            // completes the armed switch proof (bound target + epoch).
+            completeSwitchProof(token)
             return
         }
         val plain = decrypt(bytes, webPushKeys.getOrCreateKeys())
@@ -388,6 +562,7 @@ class PushSession(
             return
         }
         handleIncomingPushWake()
+        completeSwitchProof(token)
     }
 
     fun handleIncomingPushWake() {
@@ -412,30 +587,76 @@ class PushSession(
                 scheduleWakeRetry(attempt = 0, startedAtMs = startedAtMs, generation = generation)
             }
         }
-        // Fault F1 fix: this wake is the test-push proof for a pending
-        // distributor switch - retire the previous distributor only now, after
-        // register(new) -> endpoint received -> proof dispatched.
-        completeSwitchProofAfterWake()
-    }
-
-    /** Retire every superseded distributor after the proof wake dispatched. */
-    private fun completeSwitchProofAfterWake() {
-        if (!switchEndpointReceived) return
-        switchEndpointReceived = false
-        retireSupersededNow()
-    }
-
-    /** Automatic test-push proof wake for a pending switch whose endpoint arrived. */
-    private fun autoSwitchProofWake() {
-        if (!switchEndpointReceived) return
-        if (pendingRetireDistributors.isEmpty()) return
-        handleIncomingPushWake()
+        // PR #906 repair R-A: a generic wake (TEST button, direct-ntfy SSE,
+        // provider fallthrough) NEVER completes a distributor switch proof; only
+        // a fresh inbound message through the CURRENT target distributor does.
     }
 
     private fun retireSupersededNow() {
         val superseded = pendingRetireDistributors.toList()
         pendingRetireDistributors.clear()
+        settings.saveSwitchPending(null)
+        switchRestored = false
+        switchReDelivered = false
+        switchLateReArmed = false
         for (prev in superseded) retireDistributorNow(prev)
+    }
+
+    /**
+     * Complete the armed switch proof: FRESH inbound proof through the CURRENT
+     * target distributor, bound to the epoch the switch was armed for (PR #906
+     * R-A/R-B), attributed to the current distributor's broadcast token (fault
+     * H1). Local timers, generic wakes and stale epochs never retire.
+     */
+    private fun completeSwitchProof(messageToken: String? = null) {
+        if (!switchEndpointReceived) return
+        if (switchTarget == null || switchTarget != settings.pushDistributorPackage) return
+        if (switchEpoch != switchArmEpoch) return
+        if (!proofRouteTrusted(messageToken)) return
+        switchEndpointReceived = false
+        switchTarget = null
+        retireSupersededNow()
+    }
+
+    /**
+     * Fault H1 fix: the proof must be attributed to the CURRENT distributor.
+     * [messageToken] is the distributor broadcast's token when the receiver
+     * could attribute the message: it must equal the current distributor's
+     * token, so a message delivered through the old distributor's still-live
+     * route (its own token) never completes the switch and never retires the
+     * old distributor by its own message. An unattributed message (null/blank)
+     * proofs only when the proof window was freshly established through the
+     * current distributor itself - re-delivered endpoint, late-begin re-arm,
+     * same-device crash-resume restore, encrypted Web Push - or when a pending
+     * old distributor still owns a live per-distributor endpoint entry.
+     */
+    private fun proofRouteTrusted(messageToken: String?): Boolean {
+        if (messageToken != null && messageToken.isNotBlank()) {
+            val current = settings.pushDistributorPackage
+            if (current.isBlank()) return false
+            val expected = settings.getOrCreateToken(current)
+            if (messageToken != expected) return false
+            // Residual (b): legacy adopt-once token collision - the token was
+            // adopted from the pre-migration single token that old registrations
+            // share, so an old distributor's stale MESSAGE carrying it is
+            // indistinguishable from the current distributor's own delivery.
+            // Never let a colliding legacy token complete the proof: the old
+            // route is kept, and distinctness (re-mint/re-register) restores
+            // valid current proof through the recovery paths.
+            if (settings.tokenAdoptedFromLegacy(current, messageToken)) return false
+            return true
+        }
+        if (settings.pushWebPushEncrypted) return true
+        if (switchRestored) return true
+        if (switchReDelivered) return true
+        if (switchLateReArmed) return true
+        // Residual (a): a missing/blank-token wake is ambiguous evidence - the
+        // sender is unknowable (it may have ridden the old distributor's still-
+        // live route). Retain the old route: only the trusted windows above
+        // (freshly established through the current distributor itself) proof an
+        // unattributed wake; a live old-distributor endpoint entry alone never
+        // retires the old route prematurely.
+        return false
     }
 
     private fun retireDistributorNow(prev: String) {
@@ -453,6 +674,9 @@ class PushSession(
         // the old token and is ignored by the current-distributor token filter.
     }
 
+    // PR #906 repair R-A/D1: a provider wake (incl. the synthetic TEST-wake
+    // route through UnifiedPushProvider.testWake) NEVER completes the switch
+    // proof; only a fresh inbound connector message does (handleUnifiedPushMessage).
     /** [PushProviderHost]: a provider wake is the historical bare wake. */
     override fun deliverWake() = handleIncomingPushWake()
 
@@ -539,8 +763,5 @@ class PushSession(
     companion object {
         /** The fixed word a paired message server pushes to wake the app (#42): no content, no encryption needed. */
         val MESSAGE_WAKE = "evensteven-messages".toByteArray()
-
-        /** How long the switch waits for the automatic test-push proof wake before retiring superseded distributors. */
-        private const val SWITCH_PROOF_DELAY_MS = 2_000L
     }
 }

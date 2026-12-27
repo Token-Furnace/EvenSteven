@@ -55,7 +55,8 @@ class RecentsCallCardWiringTest {
             "recents_call_card_copy",
             "recents_call_card_star",
             "recents_call_card_block",
-            "recents_call_card_delete"
+            "recents_call_card_delete",
+            "recents_call_card_label_action"
         )) {
             assertTrue("card must tag $tag", cardSource.contains(".testTag(\"$tag\")") ||
                 cardSource.contains("testTag = \"$tag\""))
@@ -87,6 +88,21 @@ class RecentsCallCardWiringTest {
         assertTrue(
             "no handler falls back to the localized message",
             cardSource.contains("R.string.contact_handoff_no_app")
+        )
+    }
+
+    @Test
+    fun hostResolvesOpenCardRecordFromCurrentRecentsList() {
+        // #1399: the open card must render the current record for its key,
+        // not the snapshot it was opened with, so a personal label saved or
+        // removed in the card's dialog shows on the open card at once.
+        assertTrue(
+            "open card record resolves from the current callLogs list",
+            hostSource.contains("openCallCardRecord(selected, callLogs)")
+        )
+        assertFalse(
+            "open card must not keep binding the opened snapshot",
+            hostSource.contains("selectedCallForCard?.let { rec ->")
         )
     }
 

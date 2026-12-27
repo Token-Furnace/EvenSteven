@@ -2,8 +2,10 @@ package org.evensteven.phone.data
 
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.ContactListStyle
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
+import org.evensteven.phone.model.GroupRepeatCalls
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.ThemeMode
@@ -51,6 +53,8 @@ object SettingsSnapshotMapper {
         emergencyAllowUnencrypted = values.boolean(KEY_EMERGENCY_ALLOW_UNENCRYPTED, true),
         emergencyAllowPathSkip = values.boolean(KEY_EMERGENCY_ALLOW_PATH_SKIP, true),
         listTapBehavior = values.enum(KEY_LIST_TAP_BEHAVIOR, ListTapBehavior.SMART_REMEMBER),
+        contactListStyle = ContactListStyle.fromStorageKey(values.stringOrNull(KEY_CONTACT_LIST_STYLE)),
+        groupRepeatCalls = values.enum(KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS, GroupRepeatCalls.ON),
         dialpadCallButtonMode = values.enum(KEY_DIALPAD_BUTTON_MODE, DialpadCallButtonMode.SELECTED_LINE),
         dialpadSkin = values.enum(KEY_DIALPAD_SKIN, DialpadSkin.MATERIAL_PILLS),
         openDialpadOnStart = values.boolean(KEY_OPEN_DIALPAD_ON_START, false),
@@ -88,7 +92,7 @@ object SettingsSnapshotMapper {
         fsiExplainerDismissed = values.boolean(KEY_FSI_EXPLAINER_DISMISSED, false),
         transcriptTapEnabled = values.boolean(KEY_TRANSCRIPT_TAP, false),
         pushWakeChoice = pushWakeChoice,
-        debugEventStreamEnabled = values.boolean(KEY_DEBUG_EVENT_STREAM, false)
+        debugEventStreamEnabled = values.boolean(KEY_DEBUG_EVENT_STREAM, false),
         )
     }
 
@@ -128,6 +132,7 @@ object SettingsSnapshotMapper {
     const val KEY_EMERGENCY_ALLOW_UNENCRYPTED = "emergency_allow_unencrypted"
     const val KEY_EMERGENCY_ALLOW_PATH_SKIP = "emergency_allow_path_skip"
     const val KEY_LIST_TAP_BEHAVIOR = "list_tap_behavior"
+    const val KEY_CONTACT_LIST_STYLE = "contact_list_style"
     const val KEY_DIALPAD_BUTTON_MODE = "dialpad_call_button_mode"
     const val KEY_DIALPAD_SKIN = "dialpad_skin"
     const val KEY_OPEN_DIALPAD_ON_START = "open_dialpad_on_start"
@@ -168,4 +173,5 @@ object SettingsSnapshotMapper {
     const val KEY_FSI_EXPLAINER_DISMISSED = "fsi_explainer_dismissed"
     const val KEY_TRANSCRIPT_TAP = "transcript_tap_enabled"
     const val KEY_DEBUG_EVENT_STREAM = "debug_event_stream_enabled"
+    const val KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS = "contacts_recents_group_repeat_calls"
 }
