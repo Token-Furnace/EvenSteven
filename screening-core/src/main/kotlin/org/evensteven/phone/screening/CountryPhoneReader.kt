@@ -66,6 +66,7 @@ object CountryPhoneReader {
         val cc = home?.let(CallerCountry::callingCode)
         return when {
             t.startsWith("+") -> digits.takeIf(::e164ish)
+            explicitInternational(t, home) -> exitCodeDigits(t, home)?.takeIf(::e164ish)
             (home == null || cc == "1") && digits.length == 11 && digits[0] == '1' && nanpShape(digits.drop(1)) -> digits
             cc == "1" -> nanpReading(digits, home)
             home != null -> national(home, digits)
@@ -120,7 +121,11 @@ object CountryPhoneReader {
         val cc = CallerCountry.callingCode(home) ?: return null
         var rest = digits
         val trunk = profile.trunk
-        if (trunk != null && rest.startsWith(trunk) && rest.length > trunk.length) rest = rest.drop(trunk.length)
+        if (trunk != null) {
+            // A national number for a trunk-using country must carry the trunk.
+            if (!(rest.startsWith(trunk) && rest.length > trunk.length)) return null
+            rest = rest.drop(trunk.length)
+        }
         val subscriber = if (profile.keepZero && rest.startsWith("0")) rest else rest.removePrefix("0")
         if (subscriber.isEmpty()) return null
         val full = cc + subscriber

@@ -1436,7 +1436,11 @@ class UnifiedCallLogRepository(
      * [callLogs] is still empty then. A failed read throws, so that the caller can
      * let the call ring instead of taking the number for never dialled.
      */
-    fun wasRecentlyDialled(number: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+    fun wasRecentlyDialled(
+        number: String,
+        nowMs: Long = System.currentTimeMillis(),
+        region: String? = null,
+    ): Boolean {
         val since = (nowMs - RecentlyDialled.WINDOW_MS).toString()
         return dialledLately(
             number,
@@ -1445,6 +1449,7 @@ class UnifiedCallLogRepository(
             simHistoryAllowed = ContextCompat.checkSelfPermission(
                 appContext, Manifest.permission.READ_CALL_LOG
             ) == PackageManager.PERMISSION_GRANTED,
+            region = region,
         )
     }
 

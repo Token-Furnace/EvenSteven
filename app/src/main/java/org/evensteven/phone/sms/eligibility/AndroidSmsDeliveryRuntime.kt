@@ -270,7 +270,7 @@ private fun screenIncomingSms(
     // A failed read fails open (false) — never invents a second window.
     val afterEmergencyCall = runCatching { settings.isAfterEmergencyCall() }.getOrDefault(false)
     val recentlyDialled =
-        runCatching { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(sender) }
+        runCatching { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(sender, region = homeCountry(context)) }
             .getOrDefault(false)
 
     // SMS-role membership gate: if ROLE_SMS is not held, fail open (no list

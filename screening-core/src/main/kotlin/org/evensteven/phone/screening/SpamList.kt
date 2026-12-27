@@ -289,7 +289,8 @@ object SpamListParser {
         if ((countryCode == null || countryCode == "1") && isPlusOneNumber(digits)) return digits
         if (countryCode == "1" && isPlusOneNumber("1$digits")) return "1$digits"
         val iso = CountryPhoneReader.isoOfCallingCode(countryCode)
-        val read = CountryPhoneReader.internationalDigits(number, iso)
+        var read = CountryPhoneReader.internationalDigits(number, iso)
+        if (read == null && countryCode == "7") read = CountryPhoneReader.internationalDigits(number, "KZ")
         if (read != null) return read
         // Legacy fallbacks the reader deliberately refuses (ambiguous shapes) stay refused: null.
         return null

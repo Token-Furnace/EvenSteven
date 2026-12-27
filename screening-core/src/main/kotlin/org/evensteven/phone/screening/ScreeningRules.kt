@@ -208,7 +208,14 @@ object ScreeningRules {
         val rc = CountryPhoneReader.internationalDigits(c, regionIso)
         if (rn != null && rc != null) return rn == rc
         // One or both unattributable: legacy canonical equality (NANP fold,
-        // same-string match); never cross-country fold.
+        // same-string match); never cross-country fold. An explicit + form
+        // never collapses onto an unattributable bare number unless the
+        // confirmed legacy NANP fold shape applies (11-digit leading-1).
+        if (n.startsWith("+") != c.startsWith("+")) {
+            val plus = if (n.startsWith("+")) n else c
+            val plusDigits = plus.removePrefix("+").filter { it in '0'..'9' }
+            if (!(plusDigits.length == 11 && plusDigits[0] == '1')) return false
+        }
         return canonicalNumber(n) == canonicalNumber(c)
     }
 
