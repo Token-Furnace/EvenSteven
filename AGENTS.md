@@ -64,13 +64,11 @@ no release hold. Pass to workers. Source SHRI27-DECISIONS.md final section.
 
 ## SHRI27 wording gate (effective now)
 
-Label wording for changed or new user messages, warnings, errors and
-notifications is wording-gated: keep the pull request draft until Shri Comms
-confirms the changed user messages, warnings, errors and notifications.
-Ordinary button and menu labels are excepted. Show old wording, new wording
-and the trigger. Exact prior approvals stand; exact approved reuse needs no
-repeat approval. Continue tests and review; merge enforces. Artifacts update
-the catalogue after landing and compare at the locked build. Apply the
-#1098/#1477 verify gate in the diff. Wording text lives in app resources, not
-in a separate wording doc. PRs #1098 #1477 #1235 #1080 #1498 are marked
-wording. Privacy hold unchanged.
+Apply the wording label to any PR that adds or changes user-visible messages,
+warnings, errors or notifications. Ordinary button and menu labels are
+excepted. Show old wording, new wording and the trigger. Keep the pull request
+draft until Shri Comms confirms; Shri approves via Shri Comms. Exact prior
+approvals stand; exact approved reuse needs no repeat approval. Continue
+tests and review; merge enforces. Artifacts update the catalogue after landing
+and compare at the locked build. Wording text lives in app resources, not in
+a separate wording doc.
