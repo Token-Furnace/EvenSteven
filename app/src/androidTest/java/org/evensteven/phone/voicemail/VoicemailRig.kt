@@ -64,6 +64,13 @@ class VoicemailRig : ExternalResource() {
         drain()
     }
 
+    /** Deletes and waits past the undo time. */
+    fun delete(uid: Long) {
+        voicemail.requestDelete(uid)
+        Thread.sleep(5_500)
+        drain()
+    }
+
     fun text(event: String?, fields: Map<String, String>) {
         val done = CountDownLatch(1)
         voicemail.onCarrierText(event, fields, done::countDown)

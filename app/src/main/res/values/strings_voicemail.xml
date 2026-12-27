@@ -9,9 +9,10 @@
     <string name="vvm_continue">Continue</string>
     <string name="vvm_turn_on">Accept and turn on</string>
     <string name="vvm_turn_off">Turn off</string>
-    <string name="vvm_turn_off_question">Turn off visual voicemail? The messages saved in EvenSteven are deleted. Messages at your carrier stay.</string>
+    <string name="vvm_turn_off_question">Turn off visual voicemail? The messages saved in EvenSteven are deleted. A text is sent to your carrier to stop the service. Messages at your carrier stay.</string>
     <string name="vvm_waiting">Waiting for your carrier\'s answer…</string>
     <string name="vvm_no_reply">Your carrier has not answered. You can send the request again.</string>
+    <string name="vvm_no_reply_samsung">Samsung\'s voicemail app is taking your carrier\'s answer, so EvenSteven cannot set up. Remove that app, then send again.</string>
     <string name="vvm_send_again">Send again</string>
     <string name="vvm_refresh">Check for messages</string>
     <string name="vvm_checking">Checking…</string>
@@ -36,5 +37,13 @@
     <string name="vvm_problem_carrier">Your carrier\'s mailbox gave an unexpected answer. Try again later.</string>
     <string name="vvm_problem_mobile">The mobile network could not be used. Turn on mobile data, or turn off “Use mobile data only”. A VPN can also block it.</string>
     <string name="vvm_problem_connection">The connection to your mailbox failed. Try again.</string>
-    <string name="vvm_problem_login">Your mailbox refused the login. Turn visual voicemail off and on again.</string>
+    <string name="vvm_problem_login">Your mailbox refused the login. Your saved messages are kept. Set up visual voicemail again to check for new ones.</string>
+    <string name="vvm_set_up_again">Set up again</string>
+    <string name="vvm_mailbox_full">Your voicemail box is full (%1$d of %2$d). Callers cannot leave a message until you delete some.</string>
+    <string name="vvm_samsung">Samsung\'s voicemail app is installed and takes your carrier\'s notices. EvenSteven checks for new messages every 30 minutes and when you open this screen.</string>
+    <string name="vvm_deleted">Message deleted</string>
+    <string name="vvm_undo">Undo</string>
+    <string name="vvm_machine_made">Transcript made on this phone. It may have mistakes.</string>
+    <string name="vvm_no_speech">No speech found</string>
+    <string name="vvm_transcribing">Making transcript…</string>
 </resources>

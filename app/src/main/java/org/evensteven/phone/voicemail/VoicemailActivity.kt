@@ -119,7 +119,7 @@ private fun VoicemailScreen(voicemail: VisualVoicemail, modifier: Modifier) {
         }
         when (state.phase) {
             VoicemailPhase.OFF -> item { TurnOnNotice(voicemail) }
-            VoicemailPhase.WAITING_FOR_CARRIER -> item { Waiting(state, onRetry = voicemail::turnOn, onCancel = { turningOff = true }) }
+            VoicemailPhase.WAITING_FOR_CARRIER -> item { Waiting(state, voicemail.samsungVoicemailAppPresent(), onRetry = voicemail::turnOn, onCancel = { turningOff = true }) }
             VoicemailPhase.READY -> {
                 if (state.problem == VoicemailProblem.NOT_ENCRYPTED) {
                     item { NotEncryptedWarning(voicemail, state.subscriptionId, state.mobileDataOnly) }
@@ -165,7 +165,7 @@ private fun VoicemailScreen(voicemail: VisualVoicemail, modifier: Modifier) {
     deleting?.let { message ->
         ConfirmDialog(R.string.vvm_delete_question, R.string.vvm_delete, onDismiss = { deleting = null }) {
             if (playing == message.uid) { player.stop(); playing = null }
-            voicemail.delete(message.uid)
+            voicemail.requestDelete(message.uid)
         }
     }
     if (turningOff) {
@@ -210,7 +210,7 @@ private fun NotEncryptedWarning(voicemail: VisualVoicemail, subId: Int, mobileDa
 }
 
 @Composable
-private fun Waiting(state: VoicemailState, onRetry: () -> Unit, onCancel: () -> Unit) {
+private fun Waiting(state: VoicemailState, samsungApp: Boolean, onRetry: () -> Unit, onCancel: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(state.requestedAtMs) {
         while (true) {
@@ -220,7 +220,13 @@ private fun Waiting(state: VoicemailState, onRetry: () -> Unit, onCancel: () -> 
     }
     val late = now - state.requestedAtMs > REPLY_WAIT_MS
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(if (late) R.string.vvm_no_reply else R.string.vvm_waiting), Modifier.testTag("vvm_waiting"))
+        val text = when {
+            !late -> R.string.vvm_waiting
+            // Samsung's app takes the carrier's answer, so "not answered" would be wrong.
+            samsungApp -> R.string.vvm_no_reply_samsung
+            else -> R.string.vvm_no_reply
+        }
+        Text(stringResource(text), Modifier.testTag("vvm_waiting"))
         if (late) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onRetry) { Text(stringResource(R.string.vvm_send_again)) }

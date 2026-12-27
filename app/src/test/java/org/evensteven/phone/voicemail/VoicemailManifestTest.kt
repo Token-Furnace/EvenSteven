@@ -2,17 +2,12 @@ package org.evensteven.phone.voicemail
 
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
-import org.evensteven.voicemail.testkit.KnownBug
-import org.evensteven.voicemail.testkit.KnownBugRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.w3c.dom.Element
 
 class VoicemailManifestTest {
-    @get:Rule val knownBugs = KnownBugRule()
-
     private val document = DocumentBuilderFactory.newInstance().newDocumentBuilder()
         .parse(File("src/main/AndroidManifest.xml"))
 
@@ -52,7 +47,6 @@ class VoicemailManifestTest {
      * be hidden there. Android 11 and later only shows another package to an app that names it.
      */
     @Test
-    @KnownBug("no <queries> entry for com.samsung.vvm(.se): a Samsung presence check would always say absent")
     fun samsungsVoicemailAppsAreVisibleToThePresenceCheck() {
         val queried = elements("queries").flatMap { queries ->
             val packages = queries.getElementsByTagName("package")

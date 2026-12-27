@@ -43,6 +43,11 @@ data class VoicemailState(
     val lastSyncAtMs: Long = 0,
     val problem: VoicemailProblem? = null,
     val messages: List<SavedVoicemail> = emptyList(),
+    /** Deleted here, not yet at the carrier: hidden from the list and kept until the server agrees. */
+    val pendingDelete: Set<Long> = emptySet(),
+    /** Messages in the carrier's mailbox and how many fit; 0 when the server does not say. */
+    val mailboxUsed: Int = 0,
+    val mailboxLimit: Int = 0,
 )
 
 /** Saved state, message list, audio files and the encrypted mailbox login. */
@@ -89,7 +94,16 @@ class VoicemailStore(context: Context) {
             .putLong("last_sync", next.lastSyncAtMs)
             .putString("problem", next.problem?.name)
             .putString("messages", messages.toString())
+            .putString("pending_delete", next.pendingDelete.joinToString(","))
+            .putInt("mailbox_used", next.mailboxUsed)
+            .putInt("mailbox_limit", next.mailboxLimit)
             .apply()
+    }
+
+    /** "Off" is on disk before anything else happens, so a restart cannot turn it back on. */
+    fun markOff() {
+        update { it.copy(phase = VoicemailPhase.OFF) }
+        prefs.edit().putString("phase", VoicemailPhase.OFF.name).commit()
     }
 
     fun saveLogin(reply: ActivationReply.Ready): Boolean = login.write(
@@ -108,9 +122,15 @@ class VoicemailStore(context: Context) {
     fun audio(message: SavedVoicemail): File? =
         message.audioFile?.let { File(audioDir, it) }?.takeIf { it.isFile }
 
-    fun writeAudio(uid: Long, extension: String, bytes: ByteArray): String {
+    fun writeAudio(
+        uid: Long,
+        extension: String,
+        bytes: ByteArray,
+        uidValidity: Long = this.uidValidity,
+    ): String {
         audioDir.mkdirs()
-        val name = "$uid.$extension"
+        // UIDs can be reused when the mailbox is rebuilt, so the name carries UIDVALIDITY too.
+        val name = "$uidValidity-$uid.$extension"
         val partial = File(audioDir, "$name.part")
         partial.writeBytes(bytes)
         check(partial.renameTo(File(audioDir, name))) { "voicemail file not saved" }
@@ -153,6 +173,10 @@ class VoicemailStore(context: Context) {
             lastSyncAtMs = prefs.getLong("last_sync", 0),
             problem = enumOrNull<VoicemailProblem>(prefs.getString("problem", null)),
             messages = messages,
+            pendingDelete = prefs.getString("pending_delete", "").orEmpty()
+                .split(',').mapNotNull { it.toLongOrNull() }.toSet(),
+            mailboxUsed = prefs.getInt("mailbox_used", 0),
+            mailboxLimit = prefs.getInt("mailbox_limit", 0),
         )
     }
 

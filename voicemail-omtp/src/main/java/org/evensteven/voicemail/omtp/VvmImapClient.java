@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 import org.evensteven.voicemail.omtp.VvmImapExceptions.AuthErrorCode;
@@ -188,6 +189,7 @@ public final class VvmImapClient implements Closeable {
                             config.sslSocketFactory.createSocket(
                                     raw, config.host, config.port, true);
             ssl.setUseClientMode(true);
+            verifyServerName(ssl);
             ssl.startHandshake();
             attachSocket(ssl);
             tlsActive = true;
@@ -230,6 +232,13 @@ public final class VvmImapClient implements Closeable {
         this.out = s.getOutputStream();
     }
 
+    /** RFC 6125 section 6: the certificate must name the server we asked for. */
+    private static void verifyServerName(SSLSocket ssl) {
+        SSLParameters parameters = ssl.getSSLParameters();
+        parameters.setEndpointIdentificationAlgorithm("HTTPS");
+        ssl.setSSLParameters(parameters);
+    }
+
     private void upgradeStartTls() throws IOException, ImapException {
         String tag = nextTag();
         sendLine(tag + " STARTTLS", false);
@@ -241,6 +250,7 @@ public final class VvmImapClient implements Closeable {
                         config.sslSocketFactory.createSocket(
                                 socket, config.host, config.port, true);
         ssl.setUseClientMode(true);
+        verifyServerName(ssl);
         ssl.startHandshake();
         attachSocket(ssl);
         tlsActive = true;
@@ -508,6 +518,30 @@ public final class VvmImapClient implements Closeable {
                 tag + (capabilities.contains("UIDPLUS") ? " UID EXPUNGE " + uid : " EXPUNGE"), false);
         List<ImapLine> lines = readUntilTagged(tag);
         ensureOk(lines.get(lines.size() - 1).line, "EXPUNGE");
+    }
+
+    /** Messages used and allowed in a mailbox. */
+    public record Quota(long used, long limit) {}
+
+    private static final Pattern MESSAGE_QUOTA =
+            Pattern.compile("^\\* QUOTA .*\\bMESSAGE (\\d{1,9}) (\\d{1,9})", Pattern.CASE_INSENSITIVE);
+
+    /** RFC 2087 section 4.3, {@code GETQUOTAROOT}; null when the server counts no messages. */
+    public Quota messageQuota() throws IOException, ImapException {
+        if (!capabilities.contains("QUOTA")) {
+            return null;
+        }
+        String tag = nextTag();
+        sendLine(tag + " GETQUOTAROOT INBOX", false);
+        List<ImapLine> lines = readUntilTagged(tag);
+        ensureOk(lines.get(lines.size() - 1).line, "GETQUOTAROOT");
+        for (ImapLine l : lines) {
+            Matcher m = MESSAGE_QUOTA.matcher(l.line);
+            if (m.find()) {
+                return new Quota(Long.parseLong(m.group(1)), Long.parseLong(m.group(2)));
+            }
+        }
+        return null;
     }
 
     public List<FetchedMessage> syncInbox() throws IOException, ImapException {

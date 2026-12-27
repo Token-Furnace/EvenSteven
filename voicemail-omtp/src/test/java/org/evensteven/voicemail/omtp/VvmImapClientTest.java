@@ -75,7 +75,9 @@ public class VvmImapClientTest {
                                 "-keypass",
                                 ksPass,
                                 "-dname",
-                                "CN=127.0.0.1")
+                                "CN=127.0.0.1",
+                                "-ext",
+                                "SAN=IP:127.0.0.1")
                         .redirectErrorStream(true)
                         .start();
         int exit = p.waitFor();

@@ -5,6 +5,8 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Pure-JVM minimal MIME parser for GSMA TS.46 v2.0 voice messages (Annex A Example C).
@@ -78,8 +80,11 @@ public final class VvmMimeParser {
             if (boundary == null || boundary.isEmpty()) {
                 throw new IllegalArgumentException("multipart message missing boundary");
             }
-            return parseMultipart(
-                    body, boundary, from, to, date, messageId, messageContext, duration, restrictedCli);
+            ParsedVoicemail found = parseMultipart(
+                    body, boundary, from, to, date, messageId, messageContext, duration, restrictedCli, 0);
+            return found != null ? found : new ParsedVoicemail(
+                    from, to, date, messageId, messageContext, duration,
+                    "", "", "", false, false, new byte[0], restrictedCli);
         }
 
         if (baseType.startsWith("audio/")) {
@@ -108,7 +113,8 @@ public final class VvmMimeParser {
             String messageId,
             String messageContext,
             int rootDuration,
-            boolean restrictedCli) {
+            boolean restrictedCli,
+            int depth) {
         String delim = "--" + boundary;
         int pos = body.indexOf(delim);
         while (pos >= 0) {
@@ -134,38 +140,40 @@ public final class VvmMimeParser {
                 Map<String, String> pHeaders = parseHeaders(pHeaderBlock);
                 String ct = pHeaders.getOrDefault("content-type", "");
                 String baseType = extractBaseMimeType(ct);
-                if (baseType.startsWith("audio/") || "audio".equals(baseType)) {
+                String filename =
+                        extractParam(pHeaders.getOrDefault("content-disposition", ""), "filename");
+                if (baseType.equals("application/octet-stream") && filename != null) {
+                    baseType = typeFromName(filename, baseType);
+                }
+                String inner = extractParam(ct, "boundary");
+                if (baseType.startsWith("multipart/") && inner != null && !inner.isEmpty() && depth < 3) {
+                    ParsedVoicemail nested = parseMultipart(pBody, inner, from, to, date, messageId,
+                            messageContext, rootDuration, restrictedCli, depth + 1);
+                    if (nested != null) {
+                        return nested;
+                    }
+                }
+                // The carrier can send words that stand in for a recording with an audio type.
+                boolean isText = "text".equalsIgnoreCase(pHeaders.get("x-swvvmg-part-type"));
+                if (!isText && (baseType.startsWith("audio/") || "audio".equals(baseType))) {
                     String cte = pHeaders.getOrDefault("content-transfer-encoding", "base64");
                     String codec = extractParam(ct, "codec");
-                    String filename =
-                            extractParam(pHeaders.getOrDefault("content-disposition", ""), "filename");
                     int dur =
                             pHeaders.containsKey("content-duration")
                                     ? parseDuration(pHeaders.get("content-duration"))
                                     : rootDuration;
                     byte[] audio = decodeAttachment(pBody, cte);
-                    boolean supported = isSupportedAudio(baseType);
-                    return new ParsedVoicemail(
-                            from,
-                            to,
-                            date,
-                            messageId,
-                            messageContext,
-                            dur,
-                            baseType,
-                            codec == null ? "" : codec,
-                            filename == null ? "" : filename,
-                            supported,
-                            true,
-                            audio,
-                            restrictedCli);
+                    if (audio.length > 0) {
+                        return new ParsedVoicemail(
+                                from, to, date, messageId, messageContext, dur, baseType,
+                                codec == null ? "" : codec, filename == null ? "" : filename,
+                                isSupportedAudio(baseType), true, audio, restrictedCli);
+                    }
                 }
             }
             pos = next;
         }
-        return new ParsedVoicemail(
-                from, to, date, messageId, messageContext, rootDuration,
-                "", "", "", false, false, new byte[0], restrictedCli);
+        return null;
     }
 
     private static boolean isSupportedAudio(String baseMimeType) {
@@ -249,20 +257,29 @@ public final class VvmMimeParser {
         return base.trim().toLowerCase(Locale.ROOT);
     }
 
+    private static String typeFromName(String filename, String fallback) {
+        String name = filename.toLowerCase(Locale.ROOT);
+        if (name.endsWith(".amr")) {
+            return "audio/amr";
+        }
+        if (name.endsWith(".awb")) {
+            return "audio/amr-wb";
+        }
+        return name.endsWith(".wav") ? "audio/wav" : fallback;
+    }
+
+    /** RFC 2045 section 5.1: a quoted value may itself contain ';'. */
+    private static final Pattern PARAMETER =
+            Pattern.compile(";\\s*([^=;\\s]+)\\s*=\\s*(\"[^\"]*\"|[^;]*)");
+
     private static String extractParam(String headerValue, String paramName) {
-        if (headerValue == null || headerValue.isEmpty()) {
+        if (headerValue == null) {
             return null;
         }
-        String[] parts = headerValue.split(";");
-        for (int i = 1; i < parts.length; i++) {
-            String p = parts[i].trim();
-            int eq = p.indexOf('=');
-            if (eq <= 0) {
-                continue;
-            }
-            String key = p.substring(0, eq).trim().toLowerCase(Locale.ROOT);
-            if (key.equals(paramName.toLowerCase(Locale.ROOT))) {
-                String val = p.substring(eq + 1).trim();
+        Matcher m = PARAMETER.matcher(headerValue);
+        while (m.find()) {
+            if (m.group(1).equalsIgnoreCase(paramName)) {
+                String val = m.group(2).trim();
                 if (val.length() >= 2 && val.startsWith("\"") && val.endsWith("\"")) {
                     val = val.substring(1, val.length() - 1);
                 }

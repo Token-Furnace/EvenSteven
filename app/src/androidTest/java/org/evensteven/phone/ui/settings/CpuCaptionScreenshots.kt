@@ -109,6 +109,7 @@ class CpuCaptionScreenshots {
                         themeMode = ThemeMode.SYSTEM,
                         dialpadSkin = DialpadSkin.MATERIAL_PILLS,
                         dynamicColor = false,
+                        showDynamicColor = false,
                         customRingbackEnabled = false,
                         customRingbackHasPath = false,
                         customRingbackName = null,

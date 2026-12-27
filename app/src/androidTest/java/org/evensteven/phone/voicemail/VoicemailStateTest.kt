@@ -226,8 +226,7 @@ class VoicemailStateTest {
         rig.ready()
         rig.sync()
         val file = audio(1)!!
-        rig.voicemail.delete(1)
-        rig.drain()
+        rig.delete(1)
         assertEquals(listOf(2L), uids())
         assertEquals(listOf(2L), server.messages.keys.toList())
         assertFalse(file.exists())
@@ -239,18 +238,49 @@ class VoicemailStateTest {
         rig.ready()
         rig.sync()
         server.script = { if (it.startsWith("UID STORE")) Reply(listOf("{tag} NO not allowed")) else null }
-        rig.voicemail.delete(1)
-        rig.drain()
+        rig.delete(1)
         assertEquals(listOf(1L), uids())
         assertTrue(audio(1)!!.exists())
         assertEquals(VoicemailProblem.CARRIER_ERROR, state.problem)
     }
 
     @Test
+    fun anUndoneDeleteLeavesTheCarrierAlone() {
+        mail(1)
+        rig.ready()
+        rig.sync()
+        rig.voicemail.requestDelete(1)
+        rig.voicemail.undoDelete(1)
+        rig.drain()
+        assertTrue(state.pendingDelete.isEmpty())
+        assertEquals(emptyList<String>(), server.sent("UID STORE"))
+        assertEquals(listOf(1L), uids())
+    }
+
+    @Test
+    fun aRefusedLoginKeepsTheMessagesAndANewPasswordRecovers() {
+        mail(1)
+        rig.ready()
+        rig.sync()
+        val file = audio(1)!!
+        assertTrue(rig.voicemail.store.saveLogin(rig.login(password = "outdated")))
+        rig.sync()
+        assertEquals(VoicemailProblem.LOGIN_REFUSED, state.problem)
+        assertEquals(VoicemailPhase.READY, state.phase)
+        assertEquals(listOf(1L), uids())
+        val downloads = server.sent("UID FETCH 1 ").size
+        rig.status()
+        rig.drain()
+        assertNull(state.problem)
+        assertTrue("same server, no new consent", state.unencryptedAccepted)
+        assertEquals(downloads, server.sent("UID FETCH 1 ").size)
+        assertTrue(file.exists())
+    }
+
+    @Test
     fun deletingSomethingUnknownDoesNotConnect() {
         rig.ready()
-        rig.voicemail.delete(5)
-        rig.drain()
+        rig.delete(5)
         assertEquals(0, server.connections.get())
     }
 
@@ -260,11 +290,10 @@ class VoicemailStateTest {
         rig.ready()
         rig.sync()
         server.uidValidity = 2
-        rig.voicemail.delete(1)
-        rig.drain()
+        rig.delete(1)
         assertEquals(emptyList<String>(), server.sent("UID STORE"))
         assertEquals(1, server.messages.size)
-        assertEquals(emptyList<Long>(), uids())
+        assertEquals(listOf(1L), uids())
     }
 
     @Test

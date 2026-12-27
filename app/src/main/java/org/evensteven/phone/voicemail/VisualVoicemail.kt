@@ -17,7 +17,9 @@ import java.io.IOException
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.evensteven.phone.telecom.DefaultDialerHelper
 import org.evensteven.voicemail.omtp.ActivationReply
 import org.evensteven.voicemail.omtp.OmtpConstants
@@ -37,7 +39,9 @@ import org.evensteven.voicemail.omtp.isHeard
 class VisualVoicemail private constructor(private val app: Context) {
     val appContext: Context get() = app
     val store = VoicemailStore(app)
-    private val worker = Executors.newSingleThreadExecutor { Thread(it, "visual-voicemail") }
+    private val worker = Executors.newSingleThreadScheduledExecutor { Thread(it, "visual-voicemail") }
+    /** Deletions the user can still take back. */
+    private val undoable: MutableSet<Long> = ConcurrentHashMap.newKeySet()
     /** Read-only binding of the provisioning verification in flight, if any, kept across recreation. */
     private val verification = ProvisioningVerification(PrefsVerificationPersist(store))
 
@@ -49,6 +53,11 @@ class VisualVoicemail private constructor(private val app: Context) {
                 voicemailCarrierFor(phone(sim.subscriptionId).simCarrierId)?.let { sim.subscriptionId to it }
             }
     }.getOrNull()
+
+    /** Samsung's own app takes the carrier's voicemail texts where it is installed. */
+    fun samsungVoicemailAppPresent(): Boolean = SAMSUNG_VOICEMAIL.any { name ->
+        runCatching { app.packageManager.getApplicationInfo(name, 0).enabled }.getOrDefault(false)
+    }
 
     /** The provider's name as the SIM gives it, for texts shown to the user. */
     fun providerName(subId: Int): String? =
@@ -93,14 +102,22 @@ class VisualVoicemail private constructor(private val app: Context) {
     /** Tells the carrier to stop and removes the login and every saved message from this phone. */
     fun turnOff() {
         val subId = store.state.value.subscriptionId
-        runCatching {
-            voicemailCarrierFor(phone(subId).simCarrierId)?.let { send(subId, it, it.deactivationText) }
-        }.onFailure { Log.w(TAG, "deactivation text failed: ${it.javaClass.simpleName}") }
+        // No reply ever arrived: nothing was turned on that a text would have to stop.
+        val nothingArrived =
+            store.state.value.phase == VoicemailPhase.WAITING_FOR_CARRIER && store.readLogin() == null
+        store.markOff()
+        if (!nothingArrived) {
+            runCatching {
+                voicemailCarrierFor(phone(subId).simCarrierId)?.let { send(subId, it, it.deactivationText) }
+            }.onFailure { Log.w(TAG, "deactivation text failed: ${it.javaClass.simpleName}") }
+        }
         forget(subId)
     }
 
     /** Local cleanup only: the SIM is gone, or the user turned the service off. */
     fun forget(subId: Int) {
+        store.markOff()
+        undoable.clear()
         verification.abandon()
         release(subId)
         worker.execute { store.clear() }
@@ -108,6 +125,7 @@ class VisualVoicemail private constructor(private val app: Context) {
 
     /** Leaves the carrier's voicemail texts to the phone's own app again. */
     private fun release(subId: Int) {
+        VoicemailSyncJob.cancel(app)
         runCatching { phone(subId).setVisualVoicemailSmsFilterSettings(null) }
         setServiceEnabled(false)
     }
@@ -161,7 +179,7 @@ class VisualVoicemail private constructor(private val app: Context) {
             try {
                 when (event) {
                     OmtpConstants.STATUS_SMS_PREFIX -> onStatus(fields)
-                    OmtpConstants.SYNC_SMS_PREFIX -> if (store.readLogin() != null) sync()
+                    OmtpConstants.SYNC_SMS_PREFIX -> if (store.readLogin() != null) syncAfterNotice()
                     else -> Log.i(TAG, "carrier text ignored")
                 }
             } finally {
@@ -193,16 +211,48 @@ class VisualVoicemail private constructor(private val app: Context) {
                 val old = store.readLogin()
                 Log.i(TAG, "login saved: first=${old == null} changed=${old != null && old != reply}")
                 if (!store.saveLogin(reply)) return fail(VoicemailProblem.INCOMPLETE_REPLY)
+                // Telus changes the password with every new message, which needs no new consent.
+                // Another server does.
+                if (needsNewConsent(old, reply)) {
+                    store.update { it.copy(unencryptedAccepted = false) }
+                }
                 // A Ready STATUS is a provisioning verification entry, also for new or changed
                 // credentials: its first listing stays read-only until it completes cleanly.
                 verification.provisioningEntry()
                 store.update { it.copy(phase = VoicemailPhase.READY, problem = null) }
+                scheduleChecks()
                 sync()
             }
         }
     }
 
     fun refresh() = worker.execute { sync() }
+
+    /** Like [refresh], and says when it is over, for the periodic check. */
+    fun refresh(done: () -> Unit) = worker.execute {
+        try {
+            if (store.state.value.phase == VoicemailPhase.READY) sync()
+        } finally {
+            done()
+        }
+    }
+
+    /** The carrier may announce a message before its mailbox has it: look once more. */
+    private fun syncAfterNotice() {
+        val before = store.state.value.messages.mapTo(mutableSetOf()) { it.uid }
+        sync()
+        if (store.state.value.messages.all { it.uid in before }) {
+            worker.schedule({ if (store.state.value.phase == VoicemailPhase.READY) sync() }, 30, TimeUnit.SECONDS)
+        }
+    }
+
+    /**
+     * Where Samsung's app takes the carrier's texts, asking the mailbox now and then is the only way
+     * a new message arrives.
+     */
+    private fun scheduleChecks() {
+        if (samsungVoicemailAppPresent()) VoicemailSyncJob.schedule(app) else VoicemailSyncJob.cancel(app)
+    }
 
     fun useMobileDataOnly(only: Boolean) = store.update { it.copy(mobileDataOnly = only) }
 
@@ -224,17 +274,54 @@ class VisualVoicemail private constructor(private val app: Context) {
         refresh()
     }
 
+    /**
+     * Hides a message and deletes it at the carrier after [UNDO_MS]. Offline, it stays queued and
+     * goes with the next sync.
+     */
+    fun requestDelete(uid: Long) {
+        if (store.state.value.messages.none { it.uid == uid }) return
+        undoable.add(uid)
+        store.update { it.copy(pendingDelete = it.pendingDelete + uid) }
+        worker.schedule(
+            {
+                if (undoable.remove(uid)) flushDeletes()
+            },
+            UNDO_MS,
+            TimeUnit.MILLISECONDS,
+        )
+    }
+
+    fun undoDelete(uid: Long) {
+        if (undoable.remove(uid)) store.update { it.copy(pendingDelete = it.pendingDelete - uid) }
+    }
+
+    private fun flushDeletes() {
+        if (store.state.value.phase != VoicemailPhase.READY) return
+        // A provisioning verification keeps the mailbox read-only; its sync goes first.
+        if (verification.listing() == ListingMode.READ_ONLY) return sync()
+        var rebuilt = false
+        withMailbox { mailbox -> if (openInbox(mailbox)) rebuilt = true else deleteDue(mailbox) }
+        // The numbers changed: nothing is deleted, and the new list shows what is really there.
+        if (rebuilt) sync()
+    }
+
     /** Deletes at the carrier first; the local copy goes only after the server agreed. */
-    fun delete(uid: Long) = worker.execute {
-        val message = store.state.value.messages.firstOrNull { it.uid == uid } ?: return@execute
-        withMailbox { mailbox ->
-            openInbox(mailbox)
-            // A changed UIDVALIDITY empties the list: the stored UID could then name another message.
-            if (store.state.value.messages.any { it.uid == uid }) {
-                mailbox.deleteAndExpunge(uid)
-                store.update { s -> s.copy(messages = s.messages.filterNot { it.uid == uid }) }
+    private fun deleteDue(mailbox: VvmImapClient) {
+        for (uid in store.state.value.pendingDelete - undoable) {
+            val message = store.state.value.messages.firstOrNull { it.uid == uid }
+            if (message != null) {
+                try {
+                    mailbox.deleteAndExpunge(uid)
+                } catch (e: VvmImapExceptions.ImapException) {
+                    // Refused, not unreachable: show the message again instead of hiding it for good.
+                    store.update { it.copy(pendingDelete = it.pendingDelete - uid) }
+                    throw e
+                }
                 store.deleteAudio(message)
                 Log.i(TAG, "deleted at the carrier")
+            }
+            store.update { s ->
+                s.copy(messages = s.messages.filterNot { it.uid == uid }, pendingDelete = s.pendingDelete - uid)
             }
         }
     }
@@ -250,52 +337,84 @@ class VisualVoicemail private constructor(private val app: Context) {
      * playback, delete and every other sync keep their existing behaviour.
      */
     private fun sync(firstAuth: Boolean) = withMailbox { mailbox ->
-        if (firstAuth) {
-            openInboxReadOnly(mailbox)
-        } else {
-            openInbox(mailbox)
+        // A rebuilt mailbox renumbers its messages: the saved list stays on screen until the new one
+        // is complete, and nothing stored under the old numbers is sent to the server.
+        val rebuilt = if (firstAuth) openInboxReadOnly(mailbox) else openInbox(mailbox)
+        if (rebuilt) store.update { it.copy(pendingDelete = emptySet()) }
+        if (!firstAuth && !rebuilt) {
             verification.flushPendingHeard(OmptMailboxSession(mailbox), store.state.value.messages) { uid ->
                 store.update { s ->
                     s.copy(messages = s.messages.map { if (it.uid == uid) it.copy(heardNotSent = false) else it })
                 }
             }
+            deleteDue(mailbox)
         }
         val onServer = mailbox.listFlags()
         Log.i(TAG, "mailbox has ${onServer.size}, flags ${onServer.values.flatten().groupingBy { it }.eachCount()}")
         val usesUnheard = onServer.values.any { VvmImapClient.hasFlag(it, "\\UNHEARD") }
 
-        val gone = store.state.value.messages.filter { it.uid !in onServer }
-        gone.forEach(store::deleteAudio)
-        store.update { s ->
-            s.copy(
-                messages = s.messages.filter { it.uid in onServer }.map {
-                    it.copy(heard = it.heard || isHeard(onServer.getValue(it.uid), usesUnheard))
-                },
-            )
+        val saved = store.state.value.messages
+        if (!rebuilt) {
+            saved.filter { it.uid !in onServer }.forEach(store::deleteAudio)
+            store.update { s ->
+                s.copy(
+                    messages = s.messages.filter { it.uid in onServer }.map {
+                        it.copy(heard = it.heard || isHeard(onServer.getValue(it.uid), usesUnheard))
+                    },
+                )
+            }
         }
-        val known = store.state.value.messages.mapTo(mutableSetOf()) { it.uid }
+        val known = if (rebuilt) mutableSetOf() else store.state.value.messages.mapTo(mutableSetOf()) { it.uid }
+        val fresh = mutableListOf<SavedVoicemail>()
         for ((uid, flags) in onServer) {
             if (uid in known) continue
-            val message = download(mailbox, uid, isHeard(flags, usesUnheard))
-            store.update { s -> s.copy(messages = (s.messages + message).sortedByDescending { it.receivedAtMs }) }
+            val message = try {
+                download(mailbox, uid, isHeard(flags, usesUnheard))
+            } catch (e: VvmImapExceptions.ImapException) {
+                Log.w(TAG, "one message not fetched: ${masked(e)}")
+                continue
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "one message not understood: ${masked(e)}")
+                continue
+            }
+            if (rebuilt) {
+                val old = saved.firstOrNull { it.sameRecording(message) }
+                fresh += message.copy(heard = message.heard || old?.heard == true)
+            } else {
+                store.update { s -> s.copy(messages = (s.messages + message).sortedByDescending { it.receivedAtMs }) }
+            }
         }
-        store.update { it.copy(lastSyncAtMs = System.currentTimeMillis()) }
+        if (rebuilt) {
+            val kept = fresh.mapNotNull { it.audioFile }.toSet()
+            saved.filter { it.audioFile !in kept }.forEach(store::deleteAudio)
+            store.update { it.copy(messages = fresh.sortedByDescending { m -> m.receivedAtMs }) }
+            store.uidValidity = mailboxValidity
+        }
+        val quota = runCatching { mailbox.messageQuota() }.getOrNull()
+        store.update {
+            it.copy(
+                lastSyncAtMs = System.currentTimeMillis(),
+                mailboxUsed = quota?.used()?.toInt() ?: 0,
+                mailboxLimit = quota?.limit()?.toInt() ?: 0,
+            )
+        }
         Log.i(TAG, "sync done")
         if (firstAuth) verification.cleanListing()
     }
 
+    /** True when the mailbox was rebuilt since the saved list was made. */
     private fun openInbox(mailbox: VvmImapClient) = openInboxWith(mailbox) { it.selectInbox() }
 
     /** Read-only mailbox open for the read-only listing; the server rejects STORE/EXPUNGE itself. */
     private fun openInboxReadOnly(mailbox: VvmImapClient) = openInboxWith(mailbox) { it.examineInbox() }
 
-    private fun openInboxWith(mailbox: VvmImapClient, open: (VvmImapClient) -> Long) {
+    private fun openInboxWith(mailbox: VvmImapClient, open: (VvmImapClient) -> Long): Boolean {
         val validity = open(mailbox)
-        if (validity != store.uidValidity) {
-            store.state.value.messages.forEach(store::deleteAudio)
-            store.update { it.copy(messages = emptyList()) }
-            store.uidValidity = validity
-        }
+        mailboxValidity = validity
+        if (validity == store.uidValidity || validity == VvmImapClient.UID_VALIDITY_UNKNOWN) return false
+        if (store.state.value.messages.isNotEmpty()) return true
+        store.uidValidity = validity
+        return false
     }
 
     private fun download(mailbox: VvmImapClient, uid: Long, heard: Boolean): SavedVoicemail {
@@ -303,7 +422,12 @@ class VisualVoicemail private constructor(private val app: Context) {
         val mail = fetched.voicemail
         Log.i(TAG, "message: type=${mail.audioMimeType} bytes=${mail.audioBytes.size} secs=${mail.durationSeconds}")
         val file = if (mail.codecSupported && mail.audioBytes.isNotEmpty()) {
-            store.writeAudio(uid, if (mail.audioMimeType.startsWith("audio/amr")) "amr" else "wav", mail.audioBytes)
+            val extension = when {
+                mail.audioMimeType.startsWith("audio/amr-wb") -> "awb"
+                mail.audioMimeType.startsWith("audio/amr") -> "amr"
+                else -> "wav"
+            }
+            store.writeAudio(uid, extension, mail.audioBytes, mailboxValidity)
         } else {
             null
         }
@@ -368,7 +492,12 @@ class VisualVoicemail private constructor(private val app: Context) {
     private fun fail(problem: VoicemailProblem) {
         Log.w(TAG, "problem $problem")
         store.update {
-            val phase = if (it.phase == VoicemailPhase.WAITING_FOR_CARRIER) VoicemailPhase.OFF else it.phase
+            // Setting up again after a refused login must not throw away the saved messages.
+            val phase = when {
+                it.phase != VoicemailPhase.WAITING_FOR_CARRIER -> it.phase
+                store.readLogin() != null -> VoicemailPhase.READY
+                else -> VoicemailPhase.OFF
+            }
             it.copy(phase = phase, problem = problem)
         }
         if (store.state.value.phase == VoicemailPhase.OFF) {
@@ -416,10 +545,14 @@ class VisualVoicemail private constructor(private val app: Context) {
             sim,
             store.state.value.subscriptionId,
         )
+        if (phase == VoicemailPhase.READY && roleHeld) scheduleChecks() else VoicemailSyncJob.cancel(app)
     }
 
     private fun phone(subId: Int): TelephonyManager =
         app.getSystemService(TelephonyManager::class.java).createForSubscriptionId(subId)
+
+    /** UIDVALIDITY of the inbox opened last; only the voicemail thread uses it. */
+    private var mailboxValidity = 0L
 
     private val sentReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -440,6 +573,8 @@ class VisualVoicemail private constructor(private val app: Context) {
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 20_000
         private const val NOTICE_PAUSE_MS = 30_000L
+        private const val UNDO_MS = 5_000L
+        private val SAMSUNG_VOICEMAIL = listOf("com.samsung.vvm", "com.samsung.vvm.se")
 
         @Volatile
         private var instance: VisualVoicemail? = null
@@ -452,6 +587,14 @@ class VisualVoicemail private constructor(private val app: Context) {
             "${e.javaClass.simpleName} ${e.message.orEmpty().replace(Regex("\\d{4,}"), "#").take(120)}"
     }
 }
+
+/** A new password alone is not a new server: the user's agreement to it still holds. */
+internal fun needsNewConsent(old: ActivationReply.Ready?, new: ActivationReply.Ready) =
+    old != null && (old.host != new.host || old.port != new.port)
+
+/** The same message under a new number. */
+private fun SavedVoicemail.sameRecording(other: SavedVoicemail) =
+    receivedAtMs == other.receivedAtMs && durationSeconds == other.durationSeconds && caller == other.caller
 
 /** RFC 3501 section 9, `date-time`, for example ` 7-Dec-2026 13:15:50 -0400`. */
 internal fun parseInternalDate(text: String): Long? = runCatching {

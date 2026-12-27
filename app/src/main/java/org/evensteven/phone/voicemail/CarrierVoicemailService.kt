@@ -1,6 +1,8 @@
 package org.evensteven.phone.voicemail
 
+import android.annotation.SuppressLint
 import android.telecom.PhoneAccountHandle
+import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.telephony.VisualVoicemailService
 import android.telephony.VisualVoicemailSms
@@ -30,9 +32,14 @@ class CarrierVoicemailService : VisualVoicemailService() {
         )
     }
 
+    @SuppressLint("MissingPermission")
     override fun onSimRemoved(task: VisualVoicemailTask, phoneAccountHandle: PhoneAccountHandle) {
-        // The removed SIM can no longer be looked up, so check that ours is really gone.
-        if (voicemail.supportedSim()?.first != voicemail.store.state.value.subscriptionId) {
+        // Only a SIM list that was really read, and lacks ours, may delete anything.
+        val present = runCatching {
+            getSystemService(SubscriptionManager::class.java).activeSubscriptionInfoList
+                ?.map { it.subscriptionId }
+        }.getOrNull()
+        if (simGone(present, voicemail.store.state.value.subscriptionId)) {
             Log.i("EsVoicemail", "SIM removed, login and messages deleted")
             voicemail.forget(voicemail.store.state.value.subscriptionId)
         }
@@ -46,3 +53,9 @@ class CarrierVoicemailService : VisualVoicemailService() {
         return subId == voicemail.store.state.value.subscriptionId
     }
 }
+
+/**
+ * Whether the saved login and messages belong to a SIM that is no longer there. [present] is the
+ * list of active subscriptions, or null when it could not be read, which must never delete.
+ */
+internal fun simGone(present: List<Int>?, ours: Int): Boolean = present != null && ours !in present
