@@ -1173,6 +1173,7 @@ private fun EvenStevenMainScreen(
             matchesFilter && (query.raw.isBlank() ||
                 TelephoneSearch.matchesRecent(rec, query, recentDigits[i]) ||
                 TelephoneSearch.literalContains(rec.remoteName, query.raw) ||
+                TelephoneSearch.literalContains(rec.sentName.orEmpty(), query.raw) ||
                 TelephoneSearch.literalContains(rec.lineLabel, query.raw))
         }
     }

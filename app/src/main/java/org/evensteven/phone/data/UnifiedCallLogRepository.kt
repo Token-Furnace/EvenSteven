@@ -41,6 +41,7 @@ import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.NearWriteUp
 import org.evensteven.phone.model.callLogLabelRes
 import org.evensteven.phone.model.FavoriteContact
+import org.evensteven.phone.telecom.ContactNames
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.isFailureClass
@@ -249,10 +250,21 @@ class UnifiedCallLogRepository(
                 // Keys go through builtInNumberNameKey: applyBuiltInName
                 // canonicalizes the row's remoteNumber, so raw data-class keys
                 // would miss formatted numbers (defect #1381 review).
+                // #1489: SIP addresses the number map misses, asked of the
+                // platform's PhoneLookup like the notices do.
+                val sipNames = HashMap<String, String>()
                 val builtInByKey = buildMap {
                     (labeledSip.orEmpty() + labeledMerged).forEach { record ->
-                        val contacted = applyContactName(record, contactLookup, homeCountry(appContext))
+                        val contacted = applyContactName(record, contactLookup.orEmpty(), homeCountry(appContext))
                         if (contacted.nameSource != CallerNameSource.CONTACT) {
+                            if (contactLookup != null && record.transportType == CallTransportType.SIP) {
+                                val user = record.remoteNumber.removePrefix("sips:").removePrefix("sip:")
+                                    .substringBefore('@')
+                                if (user.any(Char::isDigit) && user.all { it.isDigit() || it in "+ ().-" }) {
+                                    ContactNames.nameFor(appContext, user)
+                                        ?.let { sipNames[record.remoteNumber] = it }
+                                }
+                            }
                             val wording = builtInNames.nameFor(contacted.remoteNumber, contacted.lineId)
                             if (wording != null) {
                                 put(builtInNumberNameKey(contacted.lineId, contacted.remoteNumber), wording)
@@ -274,21 +286,24 @@ class UnifiedCallLogRepository(
                         contactsAccess = ContextCompat.checkSelfPermission(
                             appContext, Manifest.permission.READ_CONTACTS
                         ) == PackageManager.PERMISSION_GRANTED,
-                        resolveName = { rec ->
-                            val contacted = applyContactName(rec, contactLookup, homeCountry(appContext))
-                            if (contacted.nameSource == CallerNameSource.CONTACT) contacted
-                            else {
-                                val wording = builtInByKey[builtInNumberNameKey(contacted.lineId, contacted.remoteNumber)]
-                                    ?: builtInByKey[builtInNumberNameKey(null, contacted.remoteNumber)]
-                                    ?: return@visible contacted
-                                applyBuiltInName(
-                                    contacted,
-                                    mapOf(
-                                        builtInNumberNameKey(contacted.lineId, contacted.remoteNumber) to wording,
-                                        builtInNumberNameKey(null, contacted.remoteNumber) to wording,
-                                    )
+                        resolveName = resolve@{ rec ->
+                            var contacted = applyContactName(rec, contactLookup.orEmpty(), homeCountry(appContext))
+                            sipNames[contacted.remoteNumber]
+                                ?.takeIf { contacted.transportType == CallTransportType.SIP }
+                                ?.let { contacted = contacted.copy(remoteName = it, nameSource = CallerNameSource.CONTACT) }
+                            if (contacted.nameSource == CallerNameSource.CONTACT) return@resolve contacted
+                            // A failed contacts read leaves the row as it was (#1489).
+                            val ruled = if (contactLookup == null) contacted else applySentNameRule(contacted)
+                            val wording = builtInByKey[builtInNumberNameKey(ruled.lineId, ruled.remoteNumber)]
+                                ?: builtInByKey[builtInNumberNameKey(null, ruled.remoteNumber)]
+                                ?: return@resolve ruled
+                            applyBuiltInName(
+                                ruled,
+                                mapOf(
+                                    builtInNumberNameKey(ruled.lineId, ruled.remoteNumber) to wording,
+                                    builtInNumberNameKey(null, ruled.remoteNumber) to wording,
                                 )
-                            }
+                            )
                         }
                     )
                     // #1296: publish the truncation hint with the rows. A failed
@@ -893,11 +908,12 @@ class UnifiedCallLogRepository(
         }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
-    private fun buildContactNameLookup(): Map<String, String> {
+    /** Null when contacts cannot be read: no permission or a failed query. */
+    private fun buildContactNameLookup(): Map<String, String>? {
         if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_CONTACTS)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            return emptyMap()
+            return null
         }
         // Row collection only; keying/dedupe policy lives in :data
         // buildContactNameLookup so tests exercise the real loop (#517).
@@ -917,8 +933,8 @@ class UnifiedCallLogRepository(
                         yield(cursor.getString(0).orEmpty() to cursor.getString(1).orEmpty())
                     }
                 }, homeCountry(appContext))
-            } ?: emptyMap()
-        }.getOrElse { emptyMap() }
+            }
+        }.getOrNull()
     }
 
     /**
