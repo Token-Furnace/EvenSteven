@@ -44,7 +44,7 @@ import org.evensteven.voicemail.omtp.VvmMimeParser.ParsedVoicemail;
  *   <li>{@code AUTHENTICATE DIGEST-MD5} (RFC 2831) with constant-time {@code rspauth} verification
  *   <li>TS.46 Table 5 authentication error mapping
  *   <li>{@code SETMETADATA "" (/private/VVM/Accept "...")} (tolerates legacy {@code BAD})
- *   <li>{@code SELECT INBOX}, {@code UID SEARCH ALL}, {@code UID FETCH <uid> (FLAGS INTERNALDATE BODY.PEEK[])}
+ *   <li>{@code SELECT INBOX} (read-write) and {@code EXAMINE INBOX} (read-only listing), {@code UID SEARCH ALL}, {@code UID FETCH <uid> (FLAGS INTERNALDATE BODY.PEEK[])}
  *   <li>{@code UID STORE} restricted strictly to TS.46-allowed flags ({@code \Seen}, {@code \Deleted},
  *       {@code $CNS-Greeting-On}) and {@code EXPUNGE}
  *   <li>{@code XCLOSE_NUT} / {@code CLOSE_NUT} and clean {@code LOGOUT}
@@ -377,6 +377,25 @@ public final class VvmImapClient implements Closeable {
         sendLine(tag + " SELECT INBOX", false);
         List<ImapLine> lines = readUntilTagged(tag);
         ensureOk(lines.get(lines.size() - 1).line, "SELECT INBOX");
+        for (ImapLine l : lines) {
+            Matcher m = UID_VALIDITY.matcher(l.line);
+            if (m.find()) {
+                return Long.parseLong(m.group(1));
+            }
+        }
+        return UID_VALIDITY_UNKNOWN;
+    }
+
+    /**
+     * Opens the inbox read-only and returns its UIDVALIDITY, or {@link #UID_VALIDITY_UNKNOWN}. The
+     * read-only mailbox rejects STORE/EXPUNGE server-side, so a listing that must not touch the
+     * mailbox cannot mutate it even by mistake.
+     */
+    public long examineInbox() throws IOException, ImapException {
+        String tag = nextTag();
+        sendLine(tag + " EXAMINE INBOX", false);
+        List<ImapLine> lines = readUntilTagged(tag);
+        ensureOk(lines.get(lines.size() - 1).line, "EXAMINE INBOX");
         for (ImapLine l : lines) {
             Matcher m = UID_VALIDITY.matcher(l.line);
             if (m.find()) {

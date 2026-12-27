@@ -234,6 +234,16 @@ public final class FakeVvmImapServer implements Closeable {
                         writeLine(out, "* FLAGS (\\Seen \\Deleted \\Recent)");
                         writeLine(out, tag + " OK [READ-WRITE] SELECT completed");
                     }
+                } else if (upper.equals("EXAMINE INBOX")) {
+                    if (!authed) {
+                        writeLine(out, tag + " NO Not authenticated");
+                    } else {
+                        selected = true;
+                        writeLine(out, "* " + inbox.size() + " EXISTS");
+                        writeLine(out, "* 0 RECENT");
+                        writeLine(out, "* FLAGS (\\Seen \\Deleted \\Recent)");
+                        writeLine(out, tag + " OK [UIDVALIDITY 4242] [READ-ONLY] EXAMINE completed");
+                    }
                 } else if (upper.equals("UID SEARCH ALL")) {
                     if (!selected) {
                         writeLine(out, tag + " NO Select mailbox first");
