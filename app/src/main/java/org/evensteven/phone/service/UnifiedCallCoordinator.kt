@@ -5218,12 +5218,15 @@ class UnifiedCallCoordinator(
     private var bluetoothHeadsetNoticeJob: Job? = null
     private var bluetoothHeadsetNoticeCallId: String? = null
     private var bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.State()
+    /** The notice the user last saw on this call; null after a clear. */
+    private var bluetoothHeadsetNoticeShown: BluetoothHeadsetNoticePolicy.Notice? = null
 
     /** The policy state of [callId]; a different call starts fresh. */
     private fun headsetNoticeStateFor(callId: String): BluetoothHeadsetNoticePolicy.State {
         if (bluetoothHeadsetNoticeCallId != callId) {
             bluetoothHeadsetNoticeCallId = callId
             bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.State()
+            bluetoothHeadsetNoticeShown = null
         }
         return bluetoothHeadsetNoticeState
     }
@@ -5243,11 +5246,26 @@ class UnifiedCallCoordinator(
                     callActive = info.phase == CallPhase.ACTIVE && !info.isOnHold
                 )
                 bluetoothHeadsetNoticeState = next
-                _bluetoothHeadsetNotice.value =
-                    result.notice.takeIf { it != BluetoothHeadsetNoticePolicy.Notice.NONE }
+                val notice = result.notice.takeIf { it != BluetoothHeadsetNoticePolicy.Notice.NONE }
+                // #1477 Shri DECIDED: failed/lost alerts once (tone + vibration,
+                // silent vibrates only); clear on recovery is silent. A notice that
+                // stays the same never alerts again; re-entry after a clear does.
+                if (notice in listOf(
+                        BluetoothHeadsetNoticePolicy.Notice.NOT_CONNECTED,
+                        BluetoothHeadsetNoticePolicy.Notice.LOST
+                    ) && bluetoothHeadsetNoticeShown != notice
+                ) {
+                    HeadsetNoticeAlert.playWarning(context)
+                    // Shri: the failed/lost notice replaces the older Bluetooth
+                    // route-error banner instead of showing beside it.
+                    if (_lastCallError.value?.message?.contains("Bluetooth") == true) consumeCallError()
+                }
+                bluetoothHeadsetNoticeShown = notice
+                _bluetoothHeadsetNotice.value = notice
                 if (result.retry) engine?.retryHeadsetAudio(info.callId)
             }
             _bluetoothHeadsetNotice.value = null
+            bluetoothHeadsetNoticeShown = null
         }
     }
 

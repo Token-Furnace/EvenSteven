@@ -30,7 +30,8 @@ object BluetoothHeadsetNoticePolicy {
 
     const val CONNECTING_AFTER_MS: Long = 1_500L
     const val RETRY_AT_MS: Long = 4_000L
-    const val NOT_CONNECTED_AFTER_MS: Long = 8_000L
+    /** Shri DECIDED (39857600): ~5 s failure instead of the draft's 8 s. */
+    const val NOT_CONNECTED_AFTER_MS: Long = 5_000L
     const val LOST_AFTER_DOWN_MS: Long = 1_000L
 
     /** The user's own tap on an output. A new headset pick starts the wait again. */

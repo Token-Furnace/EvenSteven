@@ -1,0 +1,45 @@
+{
+  "area": "incall-bt-headset-notice",
+  "base": "fb3000b7",
+  "entries": [
+    {
+      "id": "incall_bt_headset_notice_banner",
+      "parent": "incall_screen",
+      "kind": "banner",
+      "role": "headset_late_lost_notice",
+      "label": {
+        "text": "one line: connecting | did not connect | audio lost, each with Sound is on the phone",
+        "stringResource": [
+          "R.string.bt_headset_notice_connecting",
+          "R.string.bt_headset_notice_not_connected",
+          "R.string.bt_headset_notice_lost"
+        ],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "buttonLabelResource": "R.string.bt_headset_try_headset"
+      },
+      "states": [
+        "value: BluetoothHeadsetNoticePolicy.Notice.CONNECTING -> Connecting headset. Sound is on the phone. (no Try headset)",
+        "value: Notice.NOT_CONNECTED -> Headset did not connect. Sound is on the phone. + Try headset when AudioRoute.BLUETOOTH in availableRoutes (ffbb5dba)",
+        "value: Notice.LOST -> Headset audio lost. Sound is on the phone. + Try headset when AudioRoute.BLUETOOTH in availableRoutes (ffbb5dba)",
+        "value: null/NONE -> banner gone; recovery clears silently, alert once was coordinator's"
+      ],
+      "actions": [
+        "press Try headset -> onTryHeadset() re-requests the Bluetooth audio route and retries the link once; emits incall_bt_headset_try"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/BTHeadsetNoticeBanner.kt#BTHeadsetNoticeBanner",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/BTHeadsetNoticeBanner.kt#`BTHeadsetNoticeBanner|call:TextButton|onClick={onTryHeadset()}`",
+      "dataSource": "CallCoordinator.bluetoothHeadsetNotice (StateFlow<Notice?>) ticked every 500 ms by startBluetoothHeadsetNoticeTick",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`bluetoothHeadsetNotice`",
+      "enginePaths": {
+        "baresip": "shared banner for baresip-backed SIP calls",
+        "linphone": "shared banner for Linphone-backed SIP calls",
+        "parity": "engine-neutral surface; engine headsetAudioUp() decides",
+        "parityNote": "call screen and video overlay share BTHeadsetNoticeBanner"
+      },
+      "conditions": "Rendered in the existing notices slot of the call screen and the video overlay notices slot while a SIP call is ACTIVE and the policy says a notice; silent surface, one-shot alert in HeadsetNoticeAlert",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/BTHeadsetNoticeBanner.kt#`BTHeadsetNoticeBanner`",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`"
+    }
+  ]
+}

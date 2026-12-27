@@ -621,7 +621,9 @@ class InCallActivity : ComponentActivity() {
                         btHeadsetNotice = btHeadsetNotice,
                         onTryHeadset = {
                             val current = currentPrimary
-                            if (current != null && InCallLogic.isCurrentCall(
+                            if (current != null &&
+                                primary.transportType == CallTransportType.SIP &&
+                                InCallLogic.isCurrentCall(
                                     primary.callId, primary.transportType,
                                     current.callId, current.transportType
                                 )
