@@ -147,7 +147,11 @@ object NpuModelPacks {
     val ALL = listOf(NEMOTRON_35, EN_06B, CPU_EN)
 
     /** The pack of this phone, see the rule below. The same answer in the `:npu` process. */
-    fun selected(): NpuModelPack = selected(deviceSoc(), CpuCaptions.ENABLED)
+    fun selected(): NpuModelPack = selected(
+        deviceSoc(),
+        // The engine library exists for 64-bit ARM only.
+        CpuCaptions.ENABLED && "arm64-v8a" in Build.SUPPORTED_ABIS.orEmpty(),
+    )
 
     /**
      * A chip in [NpuChips] takes its NPU pack. Any other known chip takes the
