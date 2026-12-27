@@ -56,21 +56,26 @@ internal class BuiltInNumberNames internal constructor(
                 emergencyDetector.isEmergencyNumberFromSnapshot(number, emergencyNumbers, platformAnswers[number])
             }
             val resolved = LinkedHashMap<BuiltInNumberNameKey, String>()
+            val lineMissed = mutableListOf<BuiltInNumberNameKey>()
             for (key in keys) {
-                val entry = key.lineId?.let(byLine::get) ?: continue
-                resolveFromLine(key.number, entry, verdicts[key.number] == true)?.let { resolved[key] = it }
+                val entry = if (key.lineId == null) null else byLine[key.lineId]
+                if (entry == null) {
+                    lineMissed += key
+                    continue
+                }
+                val wording = resolveFromLine(key.number, entry, verdicts[key.number] == true)
+                if (wording != null) resolved[key] = wording else lineMissed += key
             }
-            // Null-line emergency fallback runs at most once per distinct number, only
-            // when that row had no line-specific result.
-            // Grouping avoids repeat emergency checks for identical numbers on lines.
-            val lineHits = resolved.keys.filter { it.lineId != null }.map { it.number }.toSet()
-            val unresolvedNumbers = keys.asSequence().map { it.number }.distinct()
-                .filterNot { it in lineHits }.toList()
-            for (number in unresolvedNumbers) {
-                if (verdicts[number] == true) {
-                    val name = runCatching { resources?.getString(R.string.history_emergency) }.getOrNull()
-                    if (name != null) keys.filter { it.number == number && it !in resolved }
-                        .forEach { resolved[it] = name }
+            // Emergency fallback for exactly the rows whose own (line, number)
+            // lookup produced no result. A hit on another line of the same
+            // number must NOT suppress it (review defect): an unmapped-line row
+            // keeps its emergency label, and null-line rows get their own.
+            if (lineMissed.isNotEmpty()) {
+                val name = runCatching { resources?.getString(R.string.history_emergency) }.getOrNull()
+                if (name != null) {
+                    for (key in lineMissed) {
+                        if (verdicts[key.number] == true) resolved[key] = name
+                    }
                 }
             }
             return resolved
