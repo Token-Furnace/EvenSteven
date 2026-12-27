@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import org.evensteven.feature.FeatureAction
 import android.provider.ContactsContract
@@ -186,6 +187,7 @@ import org.evensteven.phone.ui.CallPlacementResult
 import org.evensteven.phone.service.CustomRingbackManager
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.telecom.DefaultDialerHelper
+import org.evensteven.phone.telecom.homeCountry
 import org.evensteven.phone.ui.sms.SmsRoleAction
 import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.phone.telecom.ScreeningRoleAction
@@ -952,7 +954,7 @@ private fun EvenStevenMainScreen(
     var startupPermissionsAsked by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val perms = MainPermissionDecisions.startupPermissions()
+        val perms = MainPermissionDecisions.startupPermissions(Build.VERSION.SDK_INT)
         val granted = perms.filter { hasPermission(context, it) }.toSet()
         val missing = MainPermissionDecisions.missingPermissions(perms, granted)
         if (missing.isNotEmpty() && !startupPermissionsAsked) {
@@ -2131,10 +2133,10 @@ private fun EvenStevenMainScreen(
                     )
                 )
             },
-            blocked = phoneNumber?.let { isNumberBlocked(settings.screeningExplicitDeny, it) },
+            blocked = phoneNumber?.let { isNumberBlocked(settings.screeningExplicitDeny, it, homeCountry(context)) },
             onSetBlocked = { block ->
                 val config = app.settingsRepository.current.screeningConfig
-                withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block)
+                withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block, homeCountry(context))
                     ?.let { (deny, allow) ->
                         app.settingsRepository.setScreeningConfig(
                             config.copy(explicitDeny = deny, explicitAllow = allow)
@@ -2395,7 +2397,7 @@ private fun EvenStevenMainScreen(
                                 if (pictureResult is VoipMessageSendResult.Dispatched) {
                                     VoipMessageSendResult.Dispatched(
                                         "carrier-mms",
-                                        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target),
+                                        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target, homeCountry(app)),
                                     )
                                 } else {
                                     // #1153: the holder's category travels on (a lost
@@ -2440,7 +2442,7 @@ private fun EvenStevenMainScreen(
                 val key = threadKey.ifBlank {
                     accountId.removePrefix("carrier:").toIntOrNull()
                         ?.takeIf { accountId.startsWith("carrier:") }
-                        ?.let { org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(it, target) }
+                        ?.let { org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(it, target, homeCountry(app)) }
                         ?: VoipMessageRepository.threadKeyOf(accountId, target)
                 }
                 applyNav(snapshotNav().openMessageThread(key))

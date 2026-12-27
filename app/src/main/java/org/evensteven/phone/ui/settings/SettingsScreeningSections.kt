@@ -86,35 +86,40 @@ internal fun ScreeningConfig.withCountries(choice: CountryChoice): ScreeningConf
  * so Unicode digits never match caller digits) followed by
  * `ScreeningRules.canonicalNumber()` (NANP country-code folding, so
  * `1-519-555-1234`, `+15195551234`, and `5195551234` are one entry).
+ * When [regionIso] is known the match is country aware through the shared
+ * [CountryPhoneReader] (national <-> +CC forms equate per country, both
+ * directions, never cross-country folded); without a region the legacy
+ * NANP fold is preserved and ambiguous national numbers stay separate.
  */
-internal fun screeningNumberKey(entry: String): String =
-    ScreeningRules.canonicalNumber(ScreeningRules.normalize(entry))
+internal fun screeningNumberKey(entry: String, regionIso: String? = null): String =
+    ScreeningRules.canonicalNumber(ScreeningRules.normalize(entry), regionIso)
 
-/**
- * Only phone numbers can be screened. Names and SIP addresses are refused, even
+/** Only phone numbers can be screened. Names and SIP addresses are refused, even
  * with digits in them: `alice2` read as a number would block extension 2.
  */
 internal fun canScreenNumber(entry: String): Boolean =
     !entry.contains('@') && SipCaller.phoneNumber(entry.replace(",", "")) != null
 
-internal fun isNumberBlocked(deny: Set<String>, number: String): Boolean =
-    canScreenNumber(number) && deny.any { screeningNumberKey(it) == screeningNumberKey(number) }
+internal fun isNumberBlocked(deny: Set<String>, number: String, regionIso: String? = null): Boolean =
+    canScreenNumber(number) && deny.any { screeningNumberKey(it, regionIso) == screeningNumberKey(number, regionIso) }
 
 /**
  * The deny and allow lists after blocking or allowing [text], or null when it
  * cannot be screened. The number leaves the other list. Entries are stored as
- * typed, without commas, because the saved form is comma-joined.
+ * typed, without commas, because the saved form is comma-joined. Comparison is
+ * country aware when [regionIso] is known, matching call screening.
  */
 internal fun withScreenedNumber(
     deny: Set<String>,
     allow: Set<String>,
     text: String,
     block: Boolean,
+    regionIso: String? = null,
 ): Pair<Set<String>, Set<String>>? {
     if (!canScreenNumber(text)) return null
     val entry = text.trim().replace(",", "")
-    val key = screeningNumberKey(entry)
-    fun Set<String>.without() = filterNot { screeningNumberKey(it) == key }.toSet()
+    val key = screeningNumberKey(entry, regionIso)
+    fun Set<String>.without() = filterNot { screeningNumberKey(it, regionIso) == key }.toSet()
     return if (block) deny.without() + entry to allow.without() else deny.without() to allow.without() + entry
 }
 
@@ -138,11 +143,13 @@ internal fun ScreeningSettingsSection(
     onSetPerLine: () -> Unit,
     roleMissing: Boolean = false,
     onRequestScreeningRole: () -> Unit = {},
+    /** ISO country of this phone, to read numbers without a `+` (country aware block/allow). */
+    regionIso: String? = null,
 ) {
     var numberText by remember { mutableStateOf("") }
 
     fun submit(block: Boolean) {
-        val (deny, allow) = withScreenedNumber(state.explicitDeny, state.explicitAllow, numberText, block) ?: return
+        val (deny, allow) = withScreenedNumber(state.explicitDeny, state.explicitAllow, numberText, block, regionIso) ?: return
         // Positional: named arguments are prohibited for function types.
         onSetScreeningRules(deny, allow)
         numberText = ""

@@ -17,7 +17,7 @@ Source checks (always, against ROOT):
      and its <queries> holds only the UnifiedPush distributor REGISTER
      intent.
   2. build shape: com.android.library + kotlin.android, namespace
-     org.evensteven.phone.push, compileSdk 36, minSdk 33, JVM 17, no Compose.
+     org.evensteven.phone.push, compileSdk 36, minSdk 30, JVM 17, no Compose.
   3. dependencies: exactly one project dependency, :feature-push.
   4. wiring: settings.gradle.kts includes :feature-push-android inside the
      !shellOnly guard; app/build.gradle.kts depends on it.
@@ -289,7 +289,7 @@ def _check_build(root):
         "alias(libs.plugins.kotlin.android)",
         'namespace = "org.evensteven.phone.push"',
         "compileSdk = 36",
-        "minSdk = 33",
+        "minSdk = 30",
     ):
         if required not in text:
             out.append(f"{BUILD}: missing {required!r}")

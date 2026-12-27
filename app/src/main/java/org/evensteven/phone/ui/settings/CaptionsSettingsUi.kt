@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.settings
 
+import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -218,12 +219,13 @@ internal fun CaptionsUnavailableRow(
     title: String,
     subtitle: String,
     whyLabel: String,
+    testTag: String = "settings_captions_unavailable_row",
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("settings_captions_unavailable_row")
+            .testTag(testTag)
             .semantics { onClick(label = whyLabel) { onClick(); true } }
             // Always off: a tap only reports itself, the value never moves.
             .toggleable(value = false, role = Role.Switch, onValueChange = { onClick() })
@@ -251,27 +253,39 @@ internal fun CaptionsUnavailableRow(
 
 /**
  * Why captions cannot be turned on (#834): the one button says Close.
+ * Before Android 12 the chip cannot be identified, so the text names both
+ * needs; a newer Android alone is not enough (#1357).
  */
 @Composable
 internal fun CaptionsNpuDialog(
-    onDismiss: () -> Unit,
+    sdkInt: Int = Build.VERSION.SDK_INT,
     /** The CPU route refuses a phone for speed, not for a missing NPU. */
     cpuRoute: Boolean = org.evensteven.phone.service.npucaption.CpuCaptions.deviceRoute(LocalContext.current),
+    onDismiss: () -> Unit,
 ) {
+    val oldAndroid = sdkInt < Build.VERSION_CODES.S
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("settings_captions_npu_dialog"),
         title = {
             Text(
                 stringResource(
-                    if (cpuRoute) R.string.captions_cpu_unavailable_title else R.string.captions_npu_title,
+                    when {
+                        oldAndroid -> R.string.captions_unavailable_subtitle
+                        cpuRoute -> R.string.captions_cpu_unavailable_title
+                        else -> R.string.captions_npu_title
+                    },
                 ),
             )
         },
         text = {
             Text(
                 stringResource(
-                    if (cpuRoute) R.string.captions_cpu_unavailable_body else R.string.captions_npu_body,
+                    when {
+                        oldAndroid -> R.string.captions_old_android_body
+                        cpuRoute -> R.string.captions_cpu_unavailable_body
+                        else -> R.string.captions_npu_body
+                    },
                 ),
             )
         },
@@ -282,6 +296,36 @@ internal fun CaptionsNpuDialog(
             ) { Text(stringResource(R.string.close)) }
         },
     )
+}
+
+/**
+ * Wallpaper colours before Android 12 (#1357): greyed and off, and a tap says
+ * which Android version they need.
+ */
+@Composable
+internal fun DynamicColorUnavailableRow() {
+    var showWhy by rememberSaveable { mutableStateOf(false) }
+    CaptionsUnavailableRow(
+        title = stringResource(R.string.dynamic_color_title),
+        subtitle = stringResource(R.string.dynamic_color_subtitle),
+        whyLabel = stringResource(R.string.dynamic_color_why),
+        testTag = "settings_dynamic_color_unavailable_row",
+        onClick = { showWhy = true },
+    )
+    if (showWhy) {
+        AlertDialog(
+            onDismissRequest = { showWhy = false },
+            modifier = Modifier.testTag("settings_dynamic_color_dialog"),
+            title = { Text(stringResource(R.string.captions_unavailable_subtitle)) },
+            text = { Text(stringResource(R.string.dynamic_color_old_android_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = { showWhy = false },
+                    modifier = Modifier.testTag("settings_dynamic_color_dialog_close"),
+                ) { Text(stringResource(R.string.close)) }
+            },
+        )
+    }
 }
 
 /**
