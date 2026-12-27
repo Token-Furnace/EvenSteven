@@ -34,5 +34,6 @@ class LinphoneSipEngineFactoryProvider : SipEngineFactoryProvider {
             sipTrustRoots = context.sipTrustRoots,
             debugBuild = context.debugBuild,
             fdroidWithoutAmr = context.fdroidWithoutAmr,
+            monOff = context.monOff,
         )
 }

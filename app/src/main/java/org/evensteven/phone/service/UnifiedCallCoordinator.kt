@@ -3022,6 +3022,11 @@ class UnifiedCallCoordinator(
         eng.refreshRegistrations()
     }
 
+    fun onDnsServersChanged(dns: List<String>) {
+        val eng = engine ?: return
+        eng.onDnsServers(dns)
+    }
+
     fun onAppForeground() {
         providerMessages?.requestSync()
         engine?.onAppForeground()

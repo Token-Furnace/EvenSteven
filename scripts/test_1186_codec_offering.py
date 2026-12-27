@@ -46,6 +46,32 @@ def active_line_position(text: str, needle: str) -> int:
     return -1
 
 
+CREATION_CALL = re.compile(r"factory\.createCore(?:WithConfig)?\(")
+
+
+def uncommented_offsets(text: str, pattern: re.Pattern) -> list:
+    """Byte offsets of uncommented regex matches, in file order."""
+    offsets = []
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        code = line.split("//", 1)[0]
+        for match in pattern.finditer(code):
+            offsets.append(offset + match.start())
+        offset += len(line)
+    return offsets
+
+
+def first_creation(text: str) -> int:
+    """Byte offset of the first uncommented core-creation call, or -1.
+
+    Recognizes both creation shapes (#1241 case-split): createCoreWithConfig
+    (monOff branch) and createCore (else branch). Commented occurrences are
+    ignored so a doc mention can never masquerade as the creation point.
+    """
+    offsets = uncommented_offsets(text, CREATION_CALL)
+    return min(offsets) if offsets else -1
+
+
 def problems(engine, offering, settings, main_activity, coordinator, readme):
     out = []
     # 1. The single settings-list construction point applies the filter.
@@ -62,12 +88,28 @@ def problems(engine, offering, settings, main_activity, coordinator, readme):
         out.append("AMR enable block not documented as dormant-until-loaded")
     if "libmsamr.so not registered by the pinned SDK 5.4.129" not in engine:
         out.append("AMR dormant reason (SDK 5.4.129 does not register libmsamr.so) not logged/documented")
-    # 3. Load wiring: mspluginsDir still set before createCore, and no
+    # 3. Load wiring: mspluginsDir still set before core creation on every
+    #    path (#1241 case-split: the monOff branch creates via
+    #    createCoreWithConfig, the else branch via createCore), and no
     #    unverified load/register call added (H1: no public load API).
     msplugins_pos = active_line_position(engine, "factory.mspluginsDir = nativeLibDir")
-    create_pos = engine.find("core = factory.createCore(")
+    create_pos = first_creation(engine)
     if msplugins_pos < 0 or create_pos < 0 or not (msplugins_pos < create_pos):
         out.append("mspluginsDir is not set before createCore")
+    # #1241 case-split: with an if/else creation split, one assignment parked
+    # inside a branch leaves the other path without mspluginsDir before its
+    # creation. Honest wiring is before the if header (unconditional, runs on
+    # every path) or one assignment per branch ahead of that branch's call.
+    if_headers = [o for o in uncommented_offsets(engine, re.compile(r"core\s*=\s*if\b")) if o < create_pos]
+    split_shape = bool(uncommented_offsets(engine, re.compile(r"factory\.createCoreWithConfig\("))) and \
+        bool(uncommented_offsets(engine, re.compile(r"factory\.createCore\(")))
+    if split_shape and if_headers and msplugins_pos >= 0 and msplugins_pos > if_headers[-1]:
+        assigned = sum(
+            1 for line in engine.splitlines()
+            if "factory.mspluginsDir = nativeLibDir" in line.split("//", 1)[0]
+        )
+        if assigned < 2:
+            out.append("mspluginsDir is not set before createCore")
     if re.search(r"loadPlugin|registerPlugin|loadLibrary\(\s*[\"']msamr", engine):
         out.append("unverified plugin load/register call added to the engine")
     # 4. Settings boundary: the dialog loads the coordinator's filtered list.
@@ -167,8 +209,8 @@ class CodecOfferingWiring(unittest.TestCase):
 
     def test_added_load_call_fails(self):
         mutated = self.engine.replace(
-            "core = factory.createCore(null, null, context.applicationContext)",
-            "System.loadLibrary(\"msamr\")\n        core = factory.createCore(null, null, context.applicationContext)",
+            "factory.createCore(null, null, context.applicationContext)",
+            "System.loadLibrary(\"msamr\")\n            factory.createCore(null, null, context.applicationContext)",
         )
         self.assertNotEqual(mutated, self.engine)
         found = problems(
