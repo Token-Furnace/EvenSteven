@@ -138,10 +138,8 @@ class BuiltInNumberNamesSdkGuardTest {
 
     private class FakeFrameworkContext : ContextWrapper(null) {
         override fun getApplicationContext(): Context = this
-        override fun getContentResolver(): ContentResolver =
-            unsafeAlloc(java.lang.Class.forName("org.evensteven.phone.telecom.NullResolver")) as ContentResolver
-        override fun getResources(): Resources =
-            unsafeAlloc(java.lang.Class.forName("org.evensteven.phone.telecom.NullResources")) as Resources
+        override fun getContentResolver(): ContentResolver = NullResolver()
+        override fun getResources(): Resources = NullResources()
         override fun getSystemService(name: String): Any? = null
     }
 }
@@ -149,11 +147,3 @@ class BuiltInNumberNamesSdkGuardTest {
 private class NullResolver : ContentResolver(null)
 private class NullResources : Resources(null, null, null)
 
-private fun unsafeAlloc(clazz: Class<*>): Any {
-    val unsafeClass = Class.forName("sun.misc.Unsafe")
-    val unsafeField = unsafeClass.getDeclaredField("theUnsafe")
-    unsafeField.isAccessible = true
-    val unsafe = unsafeField.get(null)
-    val allocate = unsafeClass.getMethod("allocateInstance", Class::class.java)
-    return allocate.invoke(unsafe, clazz)
-}
