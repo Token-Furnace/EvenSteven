@@ -1727,6 +1727,39 @@
       },
       "conditions": "call card for an eligible visible number (#1293)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`CallerLabelDialog|call:TextButton|onClick=onDismiss`"
+    },
+    {
+      "id": "recents_waiting_voicemail_badge",
+      "parent": "recents_tab",
+      "kind": "row",
+      "role": "action",
+      "label": {
+        "text": "New voicemail · <SIM label>",
+        "stringResource": "R.string.recents_waiting_voicemail",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "one row per SIM line whose subscription reports waiting voicemail (#1464)",
+        "absent when no subscription reports waiting voicemail or the platform listener is refused/permission lost",
+        "hidden in selection mode"
+      ],
+      "actions": [
+        "tap -> call voicemail on that SIM (placeCall voicemail number on that SIM's line)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsWaitingVoicemailRow|mod:combinedClickable|onClick={onTapVoicemail(line)}`",
+      "dataSource": "MessageWaitingIndicator.waitingBySubId filtered to waiting SIMs, mapped through SimRepository bindings by subscription id",
+      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/MessageWaitingIndicator.kt#`waitingBySubId`",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "identical",
+        "parityNote": "indicator state is telephony-platform, engine-neutral"
+      },
+      "conditions": "MainTab.RECENTS content; tap resolves the SIM's voicemail number at tap time and dials it on that SIM line",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsWaitingVoicemailRow|mod:combinedClickable|onClick={onTapVoicemail(line)}`",
+      "stringRef": "app/src/main/res/values/strings.xml#`history_voicemail` (recents_waiting_voicemail)"
     }
   ]
 }

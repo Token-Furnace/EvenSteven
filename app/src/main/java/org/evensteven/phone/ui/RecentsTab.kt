@@ -89,7 +89,10 @@ internal fun RecentsTab(
     onClearSip: () -> Unit,
     truncated: Boolean,
     truncatedCap: Int,
-    groupedCallsEnabled: Boolean = true
+    groupedCallsEnabled: Boolean = true,
+    // #1464: one entry per SIM line with waiting voicemail; tap calls voicemail on that SIM.
+    waitingVoicemail: List<WaitingVoicemailLine> = emptyList(),
+    onTapVoicemail: (WaitingVoicemailLine) -> Unit = {}
 ) {
     val inSelectionMode = selectedKeys.isNotEmpty()
 
@@ -227,6 +230,15 @@ internal fun RecentsTab(
             }
         }
 
+        // #1464: the waiting-voicemail badges sit between the filter row and
+        // the list, one small row per SIM line whose subscription reports
+        // waiting voicemail. Hidden while selection mode replaces the row.
+        if (!inSelectionMode && waitingVoicemail.isNotEmpty()) {
+            waitingVoicemail.forEach { line ->
+                RecentsWaitingVoicemailRow(line = line, onTapVoicemail = onTapVoicemail)
+            }
+        }
+
         if (logs.isEmpty()) {
             Column(Modifier.fillMaxSize()) {
                 Box(
@@ -274,6 +286,49 @@ internal fun RecentsTab(
                 }
             }
         }
+    }
+}
+
+/**
+ * #1464: one SIM line whose subscription reports waiting voicemail. [label]
+ * names the SIM the badge belongs to; tapping routes to that SIM's voicemail.
+ */
+data class WaitingVoicemailLine(
+    val lineId: org.evensteven.phone.model.CallLineId.Sim,
+    val label: String,
+    val subscriptionId: Int
+)
+
+/**
+ * #1464: the small waiting-voicemail badge row for one SIM line. Tapping
+ * calls voicemail on that SIM; the caller resolves the voicemail number.
+ */
+@Composable
+private fun RecentsWaitingVoicemailRow(
+    line: WaitingVoicemailLine,
+    onTapVoicemail: (WaitingVoicemailLine) -> Unit
+) {
+    val context = LocalContext.current
+    val label = line.label.ifBlank { context.getString(R.string.history_voicemail) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                contentDescription = context.getString(R.string.recents_waiting_voicemail, label)
+            }
+            .combinedClickable(
+                onClick = { onTapVoicemail(line) }
+            )
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(R.string.recents_waiting_voicemail, label),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
