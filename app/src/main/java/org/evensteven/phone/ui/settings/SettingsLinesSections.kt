@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.SimCard
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.telecom.TelecomManager
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -121,9 +122,37 @@ private fun preinstalledToneTitle(uri: String): String? {
 }
 
 @Composable
-internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean, onAllowAccess: () -> Unit) {
+internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean, discoveryError: String? = null, onAllowAccess: () -> Unit) {
     SettingsSectionHeader(title = stringResource(R.string.section_sim_cards))
     Spacer(Modifier.height(8.dp))
+    val context = LocalContext.current
+    val notDefaultDialer = remember {
+        context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage != context.packageName
+    }
+    var showDiscoveryError by remember { mutableStateOf(false) }
+    if (!hasLines && (notDefaultDialer || discoveryError != null)) {
+        Text(
+            text = stringResource(R.string.sim_not_default_phone_app),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (notDefaultDialer) TextButton(onClick = {
+                runCatching {
+                    context.startActivity(Intent(TelecomManager.ACTION_CHANGE_DEFAULT_DIALER).putExtra(
+                        TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, context.packageName
+                    ))
+                }
+            }) { Text(stringResource(R.string.sim_set_default)) }
+            TextButton(onClick = { showDiscoveryError = true }) { Text(stringResource(R.string.sim_more_info)) }
+        }
+        if (showDiscoveryError) AlertDialog(
+            onDismissRequest = { showDiscoveryError = false },
+            confirmButton = { TextButton(onClick = { showDiscoveryError = false }) { Text(stringResource(R.string.close)) } },
+            title = { Text(stringResource(R.string.sim_more_info)) },
+            text = { Text(discoveryError.orEmpty().ifBlank { stringResource(R.string.sim_error_not_returned) }) },
+        )
+    }
     if (!hasLines) {
         val message = when (simEmptyReason(status)) {
             SimEmptyReason.PERMISSION_REQUIRED -> R.string.sim_permission_required

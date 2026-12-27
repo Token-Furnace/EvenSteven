@@ -495,6 +495,7 @@ fun LinesAndSettingsSheet(
                 SimSectionHeader(
                     status = simInventory.status,
                     hasLines = simInventory.lines.isNotEmpty(),
+                    discoveryError = simInventory.discoveryError,
                     onAllowAccess = onAllowSimAccess
                 )
             }
