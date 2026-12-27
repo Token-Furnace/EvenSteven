@@ -24,6 +24,12 @@ dependencies {
     testImplementation(libs.junit)
 }
 
+sourceSets {
+    test {
+        resources.srcDir(rootProject.layout.projectDirectory.dir("testdata"))
+    }
+}
+
 tasks.test {
     val manifest = rootProject.layout.projectDirectory.file("app/src/main/AndroidManifest.xml")
     inputs.file(manifest)

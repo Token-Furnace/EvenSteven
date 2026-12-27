@@ -439,7 +439,11 @@ android {
                 java.srcDir("src/remoteControlOffTest/java")
             }
         }
+        getByName("test") {
+            resources.srcDir(rootProject.layout.projectDirectory.dir("testdata"))
+        }
         getByName("androidTest") {
+            assets.srcDir(rootProject.layout.projectDirectory.dir("testdata"))
             // Remote-control instrumented tests import the switch-on
             // classes, so they exist only in switch-on builds.
             if (remoteControl) {

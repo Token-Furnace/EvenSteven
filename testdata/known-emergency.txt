@@ -1,0 +1,17 @@
+AE emergency-backup-list
+AR emergency-backup-list
+AT emergency-backup-list
+BR emergency-backup-list
+CH emergency-backup-list
+CZ emergency-backup-list
+ES emergency-backup-list
+FR emergency-backup-list
+GR emergency-backup-list
+HU emergency-backup-list
+IL emergency-backup-list
+IT emergency-backup-list
+NO emergency-backup-list
+NZ emergency-backup-list
+PL emergency-backup-list
+SG emergency-backup-list
+ZA emergency-backup-list

@@ -14,6 +14,12 @@ kotlin {
     }
 }
 
+sourceSets {
+    test {
+        resources.srcDir(rootProject.layout.projectDirectory.dir("testdata"))
+    }
+}
+
 dependencies {
     implementation(project(":core-model"))
     testImplementation(libs.junit)

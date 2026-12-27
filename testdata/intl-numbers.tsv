@@ -1,0 +1,38 @@
+iso	group	national	e164	exit_prefix	trunk_prefix	shape	emergency	source_url	notes
+US	NANP	(201) 555-0123	+12015550123	011	1	mobile	911;112	https://en.wikipedia.org/wiki/555_(telephone_number)	555-01xx reserved for North American fictional use (NANPA/industry). Not a real subscriber.
+CA	NANP	(506) 555-0123	+15065550123	011	1	mobile	911;112	https://en.wikipedia.org/wiki/555_(telephone_number)	555-01xx reserved for North American fictional use. Shared NANP +1.
+AU	AU-NZ	0491 570 006	+61491570006	0011	0	mobile	000;112	https://www.acma.gov.au/phone-numbers-use-tv-shows-films-and-creative-works	ACMA reserved fictional mobile range 0491 570 006-0491 570 159.
+NZ	AU-NZ	020 4001 2345	+642040012345	00	0	mobile	111;112	https://www.nzta.govt.nz/resources/numbering-plan/	Not verified as official fictional range; synthetic test number shaped as NZ mobile (0204). Use with care.
+GB	UK-IE	07700 900123	+447700900123	00	0	mobile	999;112	https://www.ofcom.org.uk/phones-and-broadband/phone-numbers/numbers-for-drama	Ofcom drama range 07700 900000-900999.
+IE	UK-IE	085 201 2345	+353852012345	00	0	mobile	999;112	https://www.comreg.ie/industry/licensing/numbering/	Not verified as official fictional range; synthetic Irish mobile (085 prefix). 
+DE	EU-EEA	0151 2000 0001	+4915120000001	00	0	mobile	112;110	https://www.bundesnetzagentur.de/EN/Areas/Telecommunications/Companies/NumberManagement/_node.html	Not verified as official fictional range; synthetic German mobile (0151). 
+FR	EU-EEA	06 12 00 00 01	+33612000001	00	0	mobile	112;15;17;18;114	https://www.arcep.fr/la-regulation/grands-dossiers-thematiques-transverses/la-numerotation.html	Not verified as official fictional range; synthetic French mobile (06).
+ES	EU-EEA	600 000 001	+34600000001	00	none	mobile	112;091;061	https://avancedigital.mineco.gob.es/es-es/Servicios/Numeracion/Paginas/Plan-Numeracion.aspx	Not verified as official fictional range; synthetic Spanish mobile (6xx). Spain has no trunk prefix.
+PT	EU-EEA	912 000 001	+351912000001	00	none	mobile	112	https://www.anacom.pt/render.jsp?categoryId=383287	Not verified as official fictional range; synthetic Portuguese mobile (91). No trunk prefix.
+IT	EU-EEA	0345 000 0001	+3903450000001	00	0	landline	112;113;115;118	https://www.agcom.it/numerazione	Not verified as official fictional range; synthetic Italian landline (Como 0345). Italy keeps leading 0 in international form.
+NL	EU-EEA	06 1000 0001	+31610000001	00	0	mobile	112	https://www.rdi.nl/onderwerpen/telefoonnummers	Not verified as official fictional range; synthetic Dutch mobile (06).
+BE	EU-EEA	0470 00 00 01	+32470000001	00	0	mobile	112;101;102	https://www.bipt.be/operators/publication/national-numbering-plan	Not verified as official fictional range; synthetic Belgian mobile (047x).
+AT	EU-EEA	0660 0000001	+436600000001	00	0	mobile	112;133;122;144	https://www.rtr.at/en/tk/E129	Not verified as official fictional range; synthetic Austrian mobile (0660).
+CH	other-Europe	079 000 00 01	+41790000001	00	0	mobile	112;117;118;144	https://www.bakom.admin.ch/bakom/en/homepage/telecommunication/numbering-and-telephony/number-blocks-and-codes.html	Not verified as official fictional range; synthetic Swiss mobile (079).
+SE	EU-EEA	070-000 00 01	+46700000001	00	0	mobile	112	https://pts.se/en/english-b/regulations2/numbering/	Not verified as official fictional range; synthetic Swedish mobile (070).
+NO	other-Europe	400 00 001	+4740000001	00	none	mobile	112;110;113	https://www.nkom.no/english/numbering-resources	Not verified as official fictional range; synthetic Norwegian mobile (4xx). No trunk prefix.
+DK	EU-EEA	20 00 00 01	+4520000001	00	none	mobile	112	https://ens.dk/en/our-responsibilities/spectrum/numbering	Not verified as official fictional range; synthetic Danish mobile (2x). No trunk prefix, 8 digits.
+FI	EU-EEA	040 0000001	+358400000001	00	0	mobile	112	https://www.traficom.fi/en/communications/broadband-and-telephone/telephone-numbering-finland	Not verified as official fictional range; synthetic Finnish mobile (040).
+PL	EU-EEA	500 000 001	+48500000001	00	none	mobile	112;997;998;999	https://www.uke.gov.pl/en/numbering/	Not verified as official fictional range; synthetic Polish mobile (5xx). No trunk prefix.
+CZ	EU-EEA	601 000 001	+420601000001	00	none	mobile	112;150;155;158	https://ctu.gov.cz/en/numbering-plan	Not verified as official fictional range; synthetic Czech mobile (601). No trunk prefix.
+HU	EU-EEA	20 000 0001	+36200000001	00	06	mobile	112;104;105;107	https://nmhh.hu/en/topic/telephone/numbering	Not verified as official fictional range; synthetic Hungarian mobile (20). Trunk 06.
+GR	EU-EEA	690 000 0001	+306900000001	00	none	mobile	112;100;166;199	https://www.eett.gr/opencms/opencms/EETT_EN/Electronic_Communications/Telecoms/Numbering/	Not verified as official fictional range; synthetic Greek mobile (69). No trunk prefix.
+RO	EU-EEA	0700 000 001	+40700000001	00	0	mobile	112	https://www.ancom.ro/en/numbering_1927	Not verified as official fictional range; synthetic Romanian mobile (07xx).
+UA	other-Europe	050 000 0001	+380500000001	00	0	mobile	112;101;102;103	https://nkrzi.gov.ua/en/activities/numbering	Not verified as official fictional range; synthetic Ukrainian mobile (050).
+IN	Asia	09876 543210	+919876543210	00	0	mobile	112	https://dot.gov.in/access-services/national-numbering-plan-2003	Not verified as official fictional range; synthetic Indian mobile (9xxxx). Trunk 0.
+JP	Asia	090-0000-0001	+819000000001	010	0	mobile	110;118;119	https://www.soumu.go.jp/english/	Not verified as official fictional range; synthetic Japanese mobile (090).
+KR	Asia	010-0000-0001	+821000000001	001,002,008	0	mobile	112;119	https://www.kcc.go.kr/	Not verified as official fictional range; synthetic Korean mobile (010).
+SG	Asia	8000 0001	+6580000001	001,002,008	none	mobile	999;995	https://www.imda.gov.sg/regulations-and-licensing-listing/numbering/national-numbering-plan-and-allocation-process	Not verified as official fictional range; synthetic Singapore mobile (8xxx). No trunk prefix.
+HK	Asia	5000 0001	+85250000001	001	none	mobile	999;112	https://www.ofca.gov.hk/en/consumer_focus/education_corner/guide/general/numbering/	Not verified as official fictional range; synthetic HK mobile (5xxx). No trunk prefix.
+BR	LatAm	(11) 90000-0001	+5511900000001	00xx	0	mobile	190;192;193	https://www.gov.br/anatel/pt-br/regulado/numeracao	Not verified as official fictional range; synthetic Brazilian mobile (11 9xxxx). Carrier-select exit 00xx.
+MX	LatAm	55 0000 0001	+525500000001	00	none	mobile	911	https://www.ift.org.mx/	Not verified as official fictional range; synthetic Mexico City mobile. No trunk prefix (since 2019 reform).
+AR	LatAm	11 0000-0001	+5491100000001	00	0	mobile	911;101;107	https://www.enacom.gob.ar/numeracion_p1424	Not verified as official fictional range; synthetic Buenos Aires mobile. AR mobile international includes 9.
+IL	MiddleEast-Africa	050-000-0001	+972500000001	00,012,013,014,018	0	mobile	100;101;102	https://www.gov.il/en/departments/ministry_of_communications	Not verified as official fictional range; synthetic Israeli mobile (050).
+ZA	MiddleEast-Africa	082 000 0001	+27820000001	00	0	mobile	112;10111;10177	https://www.icasa.org.za/	Not verified as official fictional range; synthetic South African mobile (082).
+AE	MiddleEast-Africa	050 000 0001	+971500000001	00	0	mobile	999;998;997;112	https://tdra.gov.ae/en/	Not verified as official fictional range; synthetic UAE mobile (050).
+KZ	Asia	701 000 0001	+77010000001	810	8	mobile	112;101;102;103	https://www.gov.kz/memleket/entities/mdai	Not verified as official fictional range; synthetic Kazakhstan mobile (701). Uses +7 like RU but different numbering.
