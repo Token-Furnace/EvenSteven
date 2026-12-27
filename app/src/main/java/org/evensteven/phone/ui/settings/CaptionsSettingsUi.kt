@@ -45,11 +45,14 @@ import org.evensteven.phone.model.SlowPhoneCaptions
 /**
  * Asked every time captions are switched on (#834): both people are written
  * down, and only the user can tell the other person. [npuPack] adds the model
- * download, so its size is known before any byte is fetched.
+ * download, so its size is known before any byte is fetched. On the CPU route
+ * ([cpuRoute]) the text says what differs there: battery, warmth, and text
+ * that is kept only when saved.
  */
 @Composable
 internal fun CaptionsConsentDialog(
     npuPack: org.evensteven.phone.service.npucaption.NpuModelPack? = null,
+    cpuRoute: Boolean = org.evensteven.phone.service.npucaption.NpuModelPacks.cpuRoute(),
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -59,7 +62,18 @@ internal fun CaptionsConsentDialog(
         title = { Text(stringResource(R.string.captions_consent_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.captions_consent_body))
+                Text(
+                    stringResource(
+                        if (cpuRoute) R.string.captions_cpu_consent_body else R.string.captions_consent_body,
+                    ),
+                )
+                // A pack with its own licence screen showed no size in this dialog so far.
+                npuPack?.takeIf { cpuRoute }?.let { pack ->
+                    Text(
+                        stringResource(R.string.npu_consent_size, pack.downloadMb),
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
                 // Switch-on builds only: the paired-device note is shown
                 // when the LabControl variant provides it (null off).
                 LabControl.captionConsentNote(LocalContext.current)?.let { note ->
@@ -239,12 +253,28 @@ internal fun CaptionsUnavailableRow(
  * Why captions cannot be turned on (#834): the one button says Close.
  */
 @Composable
-internal fun CaptionsNpuDialog(onDismiss: () -> Unit) {
+internal fun CaptionsNpuDialog(
+    onDismiss: () -> Unit,
+    /** The CPU route refuses a phone for speed, not for a missing NPU. */
+    cpuRoute: Boolean = org.evensteven.phone.service.npucaption.CpuCaptions.deviceRoute(LocalContext.current),
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("settings_captions_npu_dialog"),
-        title = { Text(stringResource(R.string.captions_npu_title)) },
-        text = { Text(stringResource(R.string.captions_npu_body)) },
+        title = {
+            Text(
+                stringResource(
+                    if (cpuRoute) R.string.captions_cpu_unavailable_title else R.string.captions_npu_title,
+                ),
+            )
+        },
+        text = {
+            Text(
+                stringResource(
+                    if (cpuRoute) R.string.captions_cpu_unavailable_body else R.string.captions_npu_body,
+                ),
+            )
+        },
         confirmButton = {
             TextButton(
                 onClick = onDismiss,

@@ -32,6 +32,7 @@ import org.evensteven.phone.sip.TranscriptionListener
 import org.evensteven.phone.sip.UnavailableReason
 import org.evensteven.events.EvenStevenEvent
 import org.evensteven.events.EvenStevenEventSanitizer
+import java.util.EnumMap
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -372,6 +373,41 @@ class CaptionPipeline(
         }
     }
 
+    /** Sides switched off for heat, with the time it happened. Guarded by itself. */
+    private val heatOffAtMs = EnumMap<PcmTapDirection, Long>(PcmTapDirection::class.java)
+
+    /**
+     * The sides the temperature has switched off now (#834). Unlike a side the
+     * user gave up, their words are missing, so the transcript gets a gap when
+     * a side comes back or the call ends. Call before [setPlan].
+     */
+    fun setHeatOff(sides: Set<PcmTapDirection>) = synchronized(heatOffAtMs) {
+        val now = nowMs()
+        for (direction in PcmTapDirection.entries) {
+            if (direction in sides) {
+                heatOffAtMs.putIfAbsent(direction, now)
+            } else {
+                heatOffAtMs.remove(direction)?.let { markHeatLost(direction, it, now) }
+            }
+        }
+    }
+
+    private fun markHeatLost(direction: PcmTapDirection, fromMs: Long, toMs: Long) {
+        // The heat gap covers these words: no second gap from the own-side bookkeeping.
+        if (direction == PcmTapDirection.NEAR) nearLost.take()
+        store.onLateGap(
+            CaptionKey(
+                callGeneration = generation.get(),
+                direction = direction,
+                engineUtteranceId = 0L,
+                revision = 0,
+                capturedAtMs = fromMs,
+            ),
+            category = "heat",
+            spanMs = toMs - fromMs,
+        )
+    }
+
     private val threads = ArrayList<Thread>(2)
     private val legsRunning = AtomicInteger(0)
     private val closed = CountDownLatch(1)
@@ -704,6 +740,7 @@ class CaptionPipeline(
         // its counters with the decoder. Cheap atomic read, never audio thread.
         val rtf = runCatching { engine.activeBackend()?.rtfSnapshot() }.getOrNull()
         runCatching { engine.stop() }
+        runCatching { setHeatOff(emptySet()) }
         runCatching { store.close() }
         // #834 K19: persist only when captions were on at some point of this
         // call - the debug WAV tap alone never writes a transcript, and a

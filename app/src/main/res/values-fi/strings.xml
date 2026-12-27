@@ -995,6 +995,14 @@
     <string name="transcript_rtf_line">RTF %1$s</string>
     <string name="captions_experimental">Kokeellinen, sanoja voi puuttua</string>
     <string name="captions_restart">Tekstitykset jatkuvat itsestään.</string>
+    <string name="captions_save_transcript">Tallenna litterointi</string>
+    <string name="captions_transcript_will_be_saved">Litterointi tallennetaan puhelun päättyessä.</string>
+    <string name="captions_heat_other_only">Puhelin on lämmin: tekstitykset vain toiselle osapuolelle.</string>
+    <string name="captions_heat_paused">Tekstitykset keskeytetty: puhelin on liian lämmin.</string>
+    <string name="captions_cpu_consent_body">Tekstitykset tehdään vain tällä puhelimella. Ne ovat koneen tekemiä ja voivat olla virheellisiä. Ne kuluttavat akkua ja voivat lämmittää puhelinta. Tekstiä ei tallenneta, ellet itse tallenna sitä. Kerro toiselle osapuolelle, jos paikallinen laki sitä edellyttää.</string>
+    <string name="captions_cpu_subtitle">Muuta SIP-puhelut tekstiksi puhuessasi</string>
+    <string name="captions_cpu_unavailable_title">Puhelin on liian hidas tekstityksille</string>
+    <string name="captions_cpu_unavailable_body">Reaaliaikaiset tekstitykset eivät toimineet tällä puhelimella riittävän nopeasti nopeustestissä, joten ne pysyvät pois päältä. Voit poistaa puhemallin vapauttaaksesi tilaa.</string>
     <string name="captions_only_other">Vain toisen henkilön puhe tekstitetään</string>
     <string name="slow_captions_title">Tämä puhelin on juuri nyt liian hidas tekstittämään molempia osapuolia reaaliajassa</string>
     <string name="slow_captions_other">Vain toinen henkilö</string>

@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import org.evensteven.phone.service.CaptionHeat
 import org.evensteven.phone.ui.withRefusedVideo
 import org.evensteven.phone.service.IncomingCallUiVisibility
 import org.evensteven.phone.ui.rememberPermissionOrAppInfo
@@ -111,6 +112,8 @@ class InCallActivity : ComponentActivity() {
             // survives lock/background/rotation); filtered to the primary call.
             val liveCaptions by app.callCoordinator.liveCaptions.collectAsState()
             val captionPlans by app.callCoordinator.captionPlans.collectAsState()
+            val captionSaveChoices by app.callCoordinator.captionSaveChoices.collectAsState()
+            val captionHeat by app.callCoordinator.captionHeat.collectAsState()
             val noCaptionsReasons by app.callCoordinator.noCaptionsReasons.collectAsState()
             // #56: actual Android audio route sampled while a SIP call exists;
             // null sides keep the engine-confirmed values.
@@ -600,6 +603,11 @@ class InCallActivity : ComponentActivity() {
                             if (InCallLogic.showsFailureBanner(callFailure, callState)) it.copy(ask = false) else it
                         },
                         onSlowPhoneCaptions = { app.settingsRepository.setSlowPhoneCaptions(it) },
+                        transcriptSave = captionSaveChoices[primary.callId],
+                        onSaveTranscript = { app.callCoordinator.saveTranscript(primary.callId) },
+                        captionHeat = captionHeat.takeIf {
+                            settings.captionsEnabled && primary.callId in captionPlans
+                        } ?: CaptionHeat.NONE,
                         // #1221: notice whenever the primary SIP call is
                         // answered/active without RECORD_AUDIO, regardless of
                         // direction; micShown re-reads the live permission on

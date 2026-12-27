@@ -992,6 +992,14 @@
     <string name="transcript_rtf_line">RTF %1$s</string>
     <string name="captions_experimental">آزمایشی، ممکن است بعضی کلمه‌ها جا بیفتند</string>
     <string name="captions_restart">زیرنویس‌ها خودبه‌خود از سر گرفته می‌شوند.</string>
+    <string name="captions_save_transcript">ذخیره متن</string>
+    <string name="captions_transcript_will_be_saved">متن پس از پایان تماس ذخیره می‌شود.</string>
+    <string name="captions_heat_other_only">گوشی گرم است: زیرنویس فقط برای طرف مقابل.</string>
+    <string name="captions_heat_paused">زیرنویس متوقف شد: گوشی بیش از حد گرم است.</string>
+    <string name="captions_cpu_consent_body">زیرنویس‌ها فقط روی همین گوشی ساخته می‌شوند. این متن‌ها توسط ماشین تولید می‌شوند و ممکن است اشتباه باشند. مصرف باتری دارند و ممکن است گوشی را گرم کنند. متن ذخیره نمی‌شود مگر اینکه خودتان ذخیره کنید. اگر قانون محل شما الزام کرده، به طرف مقابل اطلاع دهید.</string>
+    <string name="captions_cpu_subtitle">تماس‌های SIP را هنگام صحبت به متن تبدیل کنید</string>
+    <string name="captions_cpu_unavailable_title">گوشی برای زیرنویس کند است</string>
+    <string name="captions_cpu_unavailable_body">زیرنویس زنده در آزمون سرعت روی این گوشی به اندازه کافی سریع اجرا نشد، پس خاموش می‌ماند. برای آزاد کردن فضا می‌توانید مدل گفتار را حذف کنید.</string>
     <string name="captions_only_other">فقط برای طرف مقابل زیرنویس نمایش داده می‌شود</string>
     <string name="slow_captions_title">این تلفن در حال حاضر برای زیرنویس زندهٔ هر دو طرف خیلی کند است</string>
     <string name="slow_captions_other">فقط طرف مقابل</string>

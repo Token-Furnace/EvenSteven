@@ -50,6 +50,7 @@ import org.evensteven.phone.model.CaptionDirection
 import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.model.NearCaptions
 import org.evensteven.phone.model.NoCaptionsReason
+import org.evensteven.phone.service.CaptionHeat
 
 /**
  * #834 (DESIGN-C 2.2-2.5): the in-call captions region.
@@ -80,17 +81,34 @@ internal fun InCallCaptions(
     listMaxHeight: Dp = 120.dp,
     /** Why this call has no captions (#1302). */
     noCaptions: NoCaptionsReason? = null,
+    /** CPU route (#834): null = kept as always; false = not kept unless asked; true = asked. */
+    transcriptSave: Boolean? = null,
+    onSaveTranscript: () -> Unit = {},
+    /** CPU route (#834): what the temperature has switched off; shown also without words. */
+    heat: CaptionHeat = CaptionHeat.NONE,
 ) {
-    if (captions == null && noCaptions == null) return
+    if (captions == null && noCaptions == null && heat == CaptionHeat.NONE) return
     val observedLocked = rememberKeyguardLocked()
     val locked = lockedOverride ?: observedLocked
     val ui = InCallCaptionsLogic.reduce(captions, locked, noCaptions)
-    CaptionRegion(ui = ui, near = near, modifier = modifier, listMaxHeight = listMaxHeight)
+    CaptionRegion(
+        ui = ui, near = near, modifier = modifier, listMaxHeight = listMaxHeight,
+        transcriptSave = transcriptSave.takeIf { captions != null || heat != CaptionHeat.NONE },
+        onSaveTranscript = onSaveTranscript, heat = heat,
+    )
 }
 
 @Composable
-private fun CaptionRegion(ui: CaptionsUiState, near: NearCaptions, modifier: Modifier, listMaxHeight: Dp) {
-    if (!ui.visible) return
+private fun CaptionRegion(
+    ui: CaptionsUiState,
+    near: NearCaptions,
+    modifier: Modifier,
+    listMaxHeight: Dp,
+    transcriptSave: Boolean?,
+    onSaveTranscript: () -> Unit,
+    heat: CaptionHeat,
+) {
+    if (!ui.visible && heat == CaptionHeat.NONE) return
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
@@ -118,11 +136,25 @@ private fun CaptionRegion(ui: CaptionsUiState, near: NearCaptions, modifier: Mod
                     modifier = Modifier.testTag("incall_captions_experimental"),
                 )
             }
+            val heatText = when (heat) {
+                CaptionHeat.NONE -> null
+                CaptionHeat.OTHER_ONLY -> stringResource(R.string.captions_heat_other_only)
+                CaptionHeat.PAUSED -> stringResource(R.string.captions_heat_paused)
+            }
+            if (heatText != null) {
+                Text(
+                    text = heatText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(bottom = 4.dp).testTag("incall_captions_heat"),
+                )
+            }
             val nearText = when (near) {
+                // The heat line already says whose words are captioned.
                 NearCaptions.LIVE -> null
                 NearCaptions.NONE -> stringResource(R.string.captions_only_other)
             }
-            if (nearText != null && !ui.unavailable) {
+            if (nearText != null && !ui.unavailable && heat == CaptionHeat.NONE) {
                 Text(
                     text = nearText,
                     style = MaterialTheme.typography.labelSmall,
@@ -190,7 +222,25 @@ private fun CaptionRegion(ui: CaptionsUiState, near: NearCaptions, modifier: Mod
                         .testTag("incall_captions_unavailable"),
                 )
             }
+            if (transcriptSave != null) TranscriptSaveRow(asked = transcriptSave, onSave = onSaveTranscript)
             CaptionList(ui, listMaxHeight)
+        }
+    }
+}
+
+/** Above the words, so it stays in reach while they scroll. */
+@Composable
+private fun TranscriptSaveRow(asked: Boolean, onSave: () -> Unit) {
+    if (asked) {
+        Text(
+            text = stringResource(R.string.captions_transcript_will_be_saved),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 4.dp).testTag("incall_captions_save_asked"),
+        )
+    } else {
+        TextButton(onClick = onSave, modifier = Modifier.testTag("incall_captions_save")) {
+            Text(stringResource(R.string.captions_save_transcript))
         }
     }
 }

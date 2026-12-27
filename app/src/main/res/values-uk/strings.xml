@@ -1008,6 +1008,14 @@
     <string name="transcript_rtf_line">RTF %1$s</string>
     <string name="captions_experimental">Експериментальна функція, слова можуть пропускатися</string>
     <string name="captions_restart">Субтитри відновляться самі.</string>
+    <string name="captions_save_transcript">Зберегти розшифровку</string>
+    <string name="captions_transcript_will_be_saved">Розшифровку буде збережено після завершення виклику.</string>
+    <string name="captions_heat_other_only">Телефон нагрівся: субтитри лише для іншої особи.</string>
+    <string name="captions_heat_paused">Субтитри призупинено: телефон занадто гарячий.</string>
+    <string name="captions_cpu_consent_body">Субтитри створюються лише на цьому телефоні. Їх створює машина, тож вони можуть бути неточними. Вони витрачають заряд батареї й можуть нагрівати телефон. Текст не зберігається, якщо ви його не збережете. Повідомте іншу особу, якщо це вимагає законодавство вашого місця перебування.</string>
+    <string name="captions_cpu_subtitle">Перетворюйте SIP-виклики на текст під час розмови</string>
+    <string name="captions_cpu_unavailable_title">Телефон занадто повільний для субтитрів</string>
+    <string name="captions_cpu_unavailable_body">Живі субтитри на цьому телефоні не працювали достатньо швидко під час тесту швидкості, тому вони вимкнені. Щоб звільнити місце, можна видалити мовленнєву модель.</string>
     <string name="captions_only_other">Субтитри лише для співрозмовника</string>
     <string name="slow_captions_title">Цей телефон зараз надто повільний для живих субтитрів обох сторін</string>
     <string name="slow_captions_other">Лише співрозмовник</string>

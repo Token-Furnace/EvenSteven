@@ -995,6 +995,14 @@
     <string name="transcript_rtf_line">RTF %1$s</string>
     <string name="captions_experimental">Experimentell, Wörter können fehlen</string>
     <string name="captions_restart">Die Untertitel starten von selbst wieder.</string>
+    <string name="captions_save_transcript">Transkript speichern</string>
+    <string name="captions_transcript_will_be_saved">Das Transkript wird gespeichert, wenn der Anruf endet.</string>
+    <string name="captions_heat_other_only">Das Telefon ist warm: Untertitel nur für die andere Person.</string>
+    <string name="captions_heat_paused">Untertitel pausiert: Das Telefon ist zu warm.</string>
+    <string name="captions_cpu_consent_body">Untertitel werden nur auf diesem Telefon erstellt. Sie werden maschinell erzeugt und können falsch sein. Sie verbrauchen Akku und können das Telefon erwärmen. Der Text wird nicht gespeichert, außer Sie speichern ihn. Informieren Sie die andere Person, wenn das Recht an Ihrem Standort es verlangt.</string>
+    <string name="captions_cpu_subtitle">SIP-Anrufe während des Gesprächs in Text umwandeln</string>
+    <string name="captions_cpu_unavailable_title">Telefon zu langsam für Untertitel</string>
+    <string name="captions_cpu_unavailable_body">Live-Untertitel liefen auf diesem Telefon in einem Geschwindigkeitstest nicht schnell genug, daher bleiben sie aus. Sie können das Sprachmodell entfernen, um Speicherplatz freizugeben.</string>
     <string name="captions_only_other">Nur die andere Person wird untertitelt</string>
     <string name="slow_captions_title">Dieses Telefon ist gerade zu langsam, um beide Seiten live zu untertiteln</string>
     <string name="slow_captions_other">Nur die andere Person</string>

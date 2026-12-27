@@ -27,6 +27,7 @@ import org.evensteven.phone.screening.EmergencyCallbackWindow
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.SmsScreeningConfig
 import org.evensteven.phone.service.LiveCaptionsSupport
+import org.evensteven.phone.service.npucaption.NpuModelPacks
 import org.evensteven.phone.service.npuEngineBundled
 import org.evensteven.shell.settings.ShellPreferences
 import org.json.JSONArray
@@ -86,6 +87,8 @@ class SettingsRepository(
      * are off while it runs, but the stored choice stays for the next build.
      */
     private val captionsEngineInBuild: Boolean = npuEngineBundled(),
+    /** #834: on the CPU route captions are off until switched on, also in lab builds. */
+    private val captionsCpuRoute: () -> Boolean = NpuModelPacks::cpuRoute,
 ) {
 
     private fun captionsState(): LiveCaptionsSupport.State =
@@ -136,7 +139,7 @@ class SettingsRepository(
         val base = SettingsSnapshotMapper.map(
             values = prefs.all,
             themeMode = shellPreferences.themeMode,
-            captionsDefault = CaptionsBuildDefaults.enabled
+            captionsDefault = CaptionsBuildDefaults.enabled && !captionsCpuRoute()
         )
         // #36 screening policy decodes from the same prefs map via its codec
         // (rebased onto the #211 mapper load; AppSettings defaults stay fail-open).
