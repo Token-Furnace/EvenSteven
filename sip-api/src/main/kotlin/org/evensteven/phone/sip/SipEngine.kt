@@ -373,6 +373,20 @@ interface SipEngine {
      */
     fun canHold(): Boolean = false
 
+    /**
+     * Whether the Bluetooth headset audio link is up right now: profile audio
+     * connected (BluetoothHeadset.isAudioConnected) or BLE comm device
+     * (AudioManager.communicationDevice TYPE_BLE_HEADSET).
+     *
+     * Returns null when BLUETOOTH_CONNECT is missing or the engine cannot
+     * observe headset state: the coordinator must never guess. Default null
+     * (engine cannot report). Linphone overrides.
+     */
+    fun headsetAudioUp(): Boolean? = null
+
+    /** #1460: ask Android for the headset link again; the plain route apply skips a device already chosen. */
+    fun retryHeadsetAudio(key: String) = Unit
+
     /** #834: false = this phone never does video (no hardware codec); grey the video buttons. */
     fun canUseVideo(): Boolean = false
 

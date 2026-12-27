@@ -117,6 +117,7 @@ class InCallActivity : ComponentActivity() {
             val actualAudioRoutes by app.callCoordinator.actualAudioRoutes.collectAsState()
             val callNotice by app.callCoordinator.lastCallError.collectAsState()
             val callFailure by app.callCoordinator.lastCallFailure.collectAsState()
+            val btHeadsetNotice by app.callCoordinator.bluetoothHeadsetNotice.collectAsState()
             val hostContext = androidx.compose.ui.platform.LocalContext.current
             val recordAudioGrantedNow =
                 ContextCompat.checkSelfPermission(hostContext, Manifest.permission.RECORD_AUDIO) ==
@@ -616,6 +617,17 @@ class InCallActivity : ComponentActivity() {
                             // always runs first and the result decides — the same
                             // flow PermissionOrAppInfo already proves.
                             micAllow(arrayOf(Manifest.permission.RECORD_AUDIO))
+                        },
+                        btHeadsetNotice = btHeadsetNotice,
+                        onTryHeadset = {
+                            val current = currentPrimary
+                            if (current != null && InCallLogic.isCurrentCall(
+                                    primary.callId, primary.transportType,
+                                    current.callId, current.transportType
+                                )
+                            ) {
+                                app.callCoordinator.tryBluetoothHeadset()
+                            }
                         },
                         // Not when captions are off, for all calls or by the slow-phone choice.
                         noCaptions = noCaptionsReasons[primary.callId]?.takeIf {

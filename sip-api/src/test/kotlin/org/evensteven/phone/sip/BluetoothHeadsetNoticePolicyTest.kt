@@ -1,0 +1,95 @@
+package org.evensteven.phone.sip
+
+import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.sip.BluetoothHeadsetNoticePolicy.Notice
+import org.evensteven.phone.sip.BluetoothHeadsetNoticePolicy.State
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class BluetoothHeadsetNoticePolicyTest {
+    private var state = State()
+    private var now = 0L
+    private var retries = 0
+    private val seen = mutableListOf<Notice>()
+
+    /** Ticks every 500 ms for [ms]; returns the last notice. */
+    private fun run(ms: Long, up: Boolean?, route: AudioRoute = AudioRoute.BLUETOOTH, active: Boolean = true): Notice {
+        var last = Notice.NONE
+        repeat((ms / 500).toInt()) {
+            val (result, next) = BluetoothHeadsetNoticePolicy.tick(now, state, up, route, active)
+            state = next
+            if (result.retry) retries++
+            last = result.notice
+            seen += last
+            now += 500
+        }
+        return last
+    }
+
+    @Test fun linkInTimeSaysNothing() {
+        run(1_500, false)
+        assertEquals(Notice.NONE, run(5_000, true))
+        assertEquals(setOf(Notice.NONE), seen.toSet())
+    }
+
+    @Test fun lateLinkSaysConnectingThenClears() {
+        assertEquals(Notice.CONNECTING, run(4_500, false))
+        assertEquals(Notice.NONE, run(500, true))
+    }
+
+    @Test fun neverUpEndsNotConnectedAndStaysThere() {
+        run(9_000, false)
+        assertEquals(Notice.NOT_CONNECTED, run(20_000, false))
+        assertEquals(seen.indexOf(Notice.NOT_CONNECTED), seen.lastIndexOf(Notice.CONNECTING) + 1)
+        assertEquals(1, retries)
+    }
+
+    @Test fun dropIsLostAlthoughTelecomMovedToEarpiece() {
+        run(2_000, true)
+        assertEquals(Notice.LOST, run(2_000, false, route = AudioRoute.EARPIECE))
+        assertEquals(0, retries)
+    }
+
+    @Test fun wiredHeadsetOrSpeakerChosenOutsideTheAppEndsIt() {
+        for (route in listOf(AudioRoute.WIRED_HEADSET, AudioRoute.SPEAKER)) {
+            state = State()
+            run(2_000, true)
+            assertEquals(Notice.NONE, run(20_000, false, route = route))
+        }
+        assertEquals(0, retries)
+    }
+
+    @Test fun shortBlipSaysNothing() {
+        run(2_000, true)
+        assertEquals(Notice.NONE, run(1_000, false))
+    }
+
+    @Test fun userPickingThePhoneEndsItEvenIfRouteStillSaysBluetooth() {
+        run(2_000, false)
+        state = BluetoothHeadsetNoticePolicy.userPicked(state, bluetooth = false)
+        assertEquals(Notice.NONE, run(20_000, false))
+        assertEquals(0, retries)
+    }
+
+    @Test fun tryHeadsetStartsTheWaitAgainWithoutASecondRetry() {
+        run(20_000, false)
+        state = BluetoothHeadsetNoticePolicy.userPicked(state, bluetooth = true)
+        assertEquals(Notice.NONE, run(1_500, false))
+        assertEquals(Notice.NOT_CONNECTED, run(20_000, false))
+        assertEquals(1, retries)
+    }
+
+    @Test fun holdIsQuietAndKeepsOneRetry() {
+        run(6_000, false)
+        assertEquals(Notice.NONE, run(2_000, false, active = false))
+        run(20_000, false)
+        assertEquals(1, retries)
+    }
+
+    @Test fun unknownLinkAndNoHeadsetSayNothing() {
+        assertEquals(Notice.NONE, run(20_000, null))
+        state = State()
+        assertEquals(Notice.NONE, run(20_000, false, route = AudioRoute.EARPIECE))
+        assertEquals(0, retries)
+    }
+}

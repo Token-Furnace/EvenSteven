@@ -83,6 +83,11 @@
     <string name="route_err_sim_permission">Trūksta CALL_PHONE leidimo SIM skambučiams.</string>
     <string name="route_err_bluetooth_permission">Bluetooth garso maršrutas atmestas: trūksta BLUETOOTH_CONNECT leidimo.</string>
     <string name="route_err_bluetooth_not_connected">„Bluetooth“ garso maršrutas nebuvo pritaikytas (%1$s). Skambutis tęsiamas be „Bluetooth“.</string>
+    <!-- BT-FIX: proposed headset-notice wording (English fallback). -->
+    <string name="bt_headset_notice_connecting">Connecting headset. Sound is on the phone.</string>
+    <string name="bt_headset_notice_not_connected">Headset did not connect. Sound is on the phone.</string>
+    <string name="bt_headset_notice_lost">Headset audio lost. Sound is on the phone.</string>
+    <string name="bt_headset_try_headset">Try headset</string>
     <string name="route_err_sip_missing">Pasirinkta SIP paskyra nebeegzistuoja. Perjungimas į SIM draudžiamas.</string>
     <string name="route_err_sip_disabled">SIP paskyra „%1$s“ išjungta. Perjungimas į SIM draudžiamas.</string>
     <string name="route_err_sip_offline">SIP paskyra „%1$s“ neprisijungusi (%2$s). Skambutis atšauktas — NEPERJUNGIAMA į SIM.</string>

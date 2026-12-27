@@ -83,6 +83,11 @@
     <string name="route_err_sim_permission">SIM発信には電話権限（CALL_PHONE）が必要です。</string>
     <string name="route_err_bluetooth_permission">Bluetooth音声ルートは拒否されました：BLUETOOTH_CONNECT権限が必要です。</string>
     <string name="route_err_bluetooth_not_connected">Bluetoothオーディオルートが適用されませんでした (%1$s)。通話はBluetoothなしで続行します。</string>
+    <!-- BT-FIX: proposed headset-notice wording (English fallback). -->
+    <string name="bt_headset_notice_connecting">Connecting headset. Sound is on the phone.</string>
+    <string name="bt_headset_notice_not_connected">Headset did not connect. Sound is on the phone.</string>
+    <string name="bt_headset_notice_lost">Headset audio lost. Sound is on the phone.</string>
+    <string name="bt_headset_try_headset">Try headset</string>
     <string name="route_err_sip_missing">選択したSIPアカウントが見つかりません。SIMへフォールバックせず中止しました。</string>
     <string name="route_err_sip_disabled">SIPアカウント「%1$s」は無効です。SIMへフォールバックせず中止しました。</string>
     <string name="route_err_sip_offline">SIPアカウント「%1$s」はオフラインです（%2$s）。SIMへは切り替えず発信を中止しました。</string>

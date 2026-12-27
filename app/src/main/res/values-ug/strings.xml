@@ -83,6 +83,11 @@
     <string name="route_err_sim_permission">SIM تېلېفونى ئۈچۈن CALL_PHONE ئىجازىتى يوق.</string>
     <string name="route_err_bluetooth_permission">Bluetooth ئاۋاز يولى رەت قىلىندى: BLUETOOTH_CONNECT ئىجازىتى يوق.</string>
     <string name="route_err_bluetooth_not_connected">Bluetooth ئاۋاز يۆنىلىشى قوللىنىلمىدى (%1$s). چاقىرىق Bluetoothسىز داۋاملىشىدۇ.</string>
+    <!-- BT-FIX: proposed headset-notice wording (English fallback). -->
+    <string name="bt_headset_notice_connecting">Connecting headset. Sound is on the phone.</string>
+    <string name="bt_headset_notice_not_connected">Headset did not connect. Sound is on the phone.</string>
+    <string name="bt_headset_notice_lost">Headset audio lost. Sound is on the phone.</string>
+    <string name="bt_headset_try_headset">Try headset</string>
     <string name="route_err_sip_missing">تاللانغان SIP ھېساباتى مەۋجۇت ئەمەس. SIM غا ئالماشتۇرۇلمايدۇ.</string>
     <string name="route_err_sip_disabled">SIP ھېساباتى «%1$s» تاقالغان. SIM غا ئالماشتۇرۇلمايدۇ.</string>
     <string name="route_err_sip_offline">SIP ھېساباتى «%1$s» توردا ئەمەس (%2$s). بىكار قىلىندى — SIM غا ئۆتمەيدۇ.</string>

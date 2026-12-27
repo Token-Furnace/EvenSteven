@@ -110,6 +110,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
@@ -143,6 +145,7 @@ import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.sip.CallProblem
 import org.evensteven.phone.sip.CallQualitySummary
+import org.evensteven.phone.sip.BluetoothHeadsetNoticePolicy
 import org.evensteven.phone.ui.CallProblemLine
 import org.evensteven.phone.ui.CallQualityReportDialog
 import org.evensteven.phone.ui.CallQualityScore
@@ -266,6 +269,14 @@ internal fun PixelInCallScreen(
     showMicNotice: Boolean = false,
     /** #1221: allow the microphone (request, or App info when Android no longer asks). */
     onAllowMic: () -> Unit = {},
+    /**
+     * BT-FIX: the late/lost headset notice state (from the coordinator), or null
+     * when no notice is showing. Rendered in the existing notices slot with a
+     * "Try headset" button and a polite live region.
+     */
+    btHeadsetNotice: BluetoothHeadsetNoticePolicy.Notice? = null,
+    /** BT-FIX: user tapped "Try headset" -> re-request the Bluetooth audio route. */
+    onTryHeadset: () -> Unit = {},
     /**
      * #827: answer/reject the SIM call waiting beside this live SIP call.
      * Defaulted so non-call hosts and tests stay unchanged; InCallActivity
@@ -1155,6 +1166,53 @@ internal fun PixelInCallScreen(
                                 modifier = Modifier.testTag(InCallTags.MIC_NOTICE_ALLOW)
                             ) {
                                 Text(stringResource(R.string.mic_missing_notice_allow))
+                            }
+                        }
+                    }
+                }
+
+                // BT-FIX: late/lost headset notice in the existing notices slot.
+                // Silent, one line, "Try headset" button re-requests the route.
+                // Never the loudspeaker; no sound or vibration.
+                val btNoticeText = btHeadsetNotice?.let { notice ->
+                    when (notice) {
+                        BluetoothHeadsetNoticePolicy.Notice.CONNECTING ->
+                            stringResource(R.string.bt_headset_notice_connecting)
+                        BluetoothHeadsetNoticePolicy.Notice.NOT_CONNECTED ->
+                            stringResource(R.string.bt_headset_notice_not_connected)
+                        BluetoothHeadsetNoticePolicy.Notice.LOST ->
+                            stringResource(R.string.bt_headset_notice_lost)
+                        BluetoothHeadsetNoticePolicy.Notice.NONE -> null
+                    }
+                }
+                btNoticeText?.let { notice ->
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier
+                            .testTag("in_call_bt_headset_notice")
+                            .semantics { liveRegion = LiveRegionMode.Polite }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = notice,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                textAlign = TextAlign.Center
+                            )
+                            // No button when the headset is gone altogether.
+                            if (AudioRoute.BLUETOOTH in call.availableRoutes) TextButton(
+                                onClick = {
+                                    onTryHeadset()
+                                    eventsSink.press(InCallTags.BT_HEADSET_TRY)
+                                },
+                                modifier = Modifier.testTag("in_call_bt_headset_try")
+                            ) {
+                                Text(stringResource(R.string.bt_headset_try_headset))
                             }
                         }
                     }

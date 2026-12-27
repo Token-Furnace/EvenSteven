@@ -112,6 +112,11 @@
     <string name="route_err_sim_permission">Missing CALL_PHONE permission for SIM calls.</string>
     <string name="route_err_bluetooth_permission">Bluetooth audio route refused: BLUETOOTH_CONNECT permission denied.</string>
     <string name="route_err_bluetooth_not_connected">Bluetooth audio route was not applied (%1$s). The call continues without Bluetooth.</string>
+    <!-- BT-FIX: proposed headset-notice wording (awaiting Shri's final text decision). -->
+    <string name="bt_headset_notice_connecting">Connecting headset. Sound is on the phone.</string>
+    <string name="bt_headset_notice_not_connected">Headset did not connect. Sound is on the phone.</string>
+    <string name="bt_headset_notice_lost">Headset audio lost. Sound is on the phone.</string>
+    <string name="bt_headset_try_headset">Try headset</string>
     <string name="route_err_sip_missing">Selected SIP account no longer exists. Call was cancelled instead of falling back to SIM.</string>
     <string name="route_err_sip_disabled">SIP account “%1$s” is disabled. Call was cancelled instead of falling back to SIM.</string>
     <string name="route_err_sip_offline">SIP account “%1$s” is not online (%2$s). Call was cancelled and will NOT fall back to SIM.</string>

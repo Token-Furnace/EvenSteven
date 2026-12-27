@@ -4703,6 +4703,26 @@ class LinphoneEngine(
         return AudioRoute.entries.firstOrNull { type in typesOf(it) }
     }
 
+    override fun headsetAudioUp(): Boolean? {
+        // Null when BLUETOOTH_CONNECT is missing: the coordinator must never guess.
+        if (!bluetoothConnectGrantedForReassert()) return null
+        // Reuse the existing profile-audio and BLE-comm-device probes;
+        // no new SCO routine is written here.
+        if (commDeviceIsBleHeadset()) return true
+        val up = bluetoothAudioConnectedNow()
+        // The profile proxy arrives late on the first call: unknown, not down.
+        return if (bluetoothHeadsetProxy == null) null else up
+    }
+
+    override fun retryHeadsetAudio(key: String) {
+        if (closedFlag || shutdownInProgress || labAudioKey != null || key in endedKeys) return
+        if (bluetoothLinkWait.pendingKey == key || pendingBluetoothRetry?.first == key) return
+        if (bluetoothAudioConnectedNow()) return // never reopen a working link
+        // Clears first when the headset is already chosen, so Android opens the link again.
+        reassertBluetoothCommunicationDevice()
+        setAudioRoute(key, AudioRoute.BLUETOOTH)
+    }
+
     private fun handleCallState(call: Call, state: Call.State, message: String) {
         val detail = runCatching {
             if (call.dir == Call.Dir.Incoming) "in" else "out"

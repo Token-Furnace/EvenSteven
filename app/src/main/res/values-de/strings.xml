@@ -83,6 +83,11 @@
     <string name="route_err_sim_permission">Berechtigung CALL_PHONE für SIM-Anrufe fehlt.</string>
     <string name="route_err_bluetooth_permission">Bluetooth-Audio-Route abgelehnt: Berechtigung BLUETOOTH_CONNECT fehlt.</string>
     <string name="route_err_bluetooth_not_connected">Bluetooth-Audio-Route wurde nicht angewendet (%1$s). Der Anruf läuft ohne Bluetooth weiter.</string>
+    <!-- BT-FIX: proposed headset-notice wording (English fallback). -->
+    <string name="bt_headset_notice_connecting">Connecting headset. Sound is on the phone.</string>
+    <string name="bt_headset_notice_not_connected">Headset did not connect. Sound is on the phone.</string>
+    <string name="bt_headset_notice_lost">Headset audio lost. Sound is on the phone.</string>
+    <string name="bt_headset_try_headset">Try headset</string>
     <string name="route_err_sip_missing">Gewähltes SIP-Konto existiert nicht mehr. Kein Fallback auf SIM.</string>
     <string name="route_err_sip_disabled">SIP-Konto „%1$s“ ist deaktiviert. Kein Fallback auf SIM.</string>
     <string name="route_err_sip_offline">SIP-Konto „%1$s“ ist offline (%2$s). Anruf abgebrochen — KEIN Fallback auf SIM.</string>

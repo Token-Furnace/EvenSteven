@@ -141,6 +141,9 @@ object InCallTags {
     const val MIC_NOTICE = "incall_mic_notice"
     const val MIC_NOTICE_ALLOW = "incall_mic_notice_allow"
 
+    // BT-FIX: headset "Try headset" notice button.
+    const val BT_HEADSET_TRY = "incall_bt_headset_try"
+
     const val DTMF_KEY = "incall_dtmf_key"
 
     /** Every press tag the in-call UI can emit; the unit test drives each once. */
@@ -157,6 +160,7 @@ object InCallTags {
         AUDIO_ROUTE_ROW, AUDIO_DIALOG_CLOSE,
         RECORDING_CONSENT_START, RECORDING_CONSENT_CANCEL,
         MIC_NOTICE_ALLOW,
+        BT_HEADSET_TRY,
         DTMF_KEY,
     )
 }

@@ -136,6 +136,7 @@ import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.RouteResult
 import org.evensteven.phone.routing.TapSource
 import org.evensteven.phone.sip.BluetoothAudioRoutePolicy
+import org.evensteven.phone.sip.BluetoothHeadsetNoticePolicy
 import org.evensteven.phone.sip.BluetoothQuickReturn
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.CertDateClockSkew
@@ -268,6 +269,8 @@ data class EmergencyFallbackUi(
  * Central coordinator uniting Cellular (GSM/VoLTE/VoWiFi/CDMA via InCallService)
  * and SIP (SipEngine + Self-Managed ConnectionService) behind strict fail-closed routing.
  */
+private const val BLUETOOTH_HEADSET_TICK_MS = 500L
+
 class UnifiedCallCoordinator(
     private val context: Context,
     private val simRepository: SimRepository,
@@ -2384,6 +2387,10 @@ class UnifiedCallCoordinator(
                     if (sip.callId == primary.callId && !sip.audioRouteChosenByUser) {
                         _sipActiveCall.value = sip.copy(audioRouteChosenByUser = true)
                     }
+                    bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.userPicked(
+                        headsetNoticeStateFor(sip.callId), route == AudioRoute.BLUETOOTH
+                    )
+                    _bluetoothHeadsetNotice.value = null
                 }
                 selectSipAudioRoute(route)
             }
@@ -5204,6 +5211,52 @@ class UnifiedCallCoordinator(
     private val bluetoothQuickReturn = BluetoothQuickReturn()
     private var bluetoothRepeatJob: Job? = null
 
+    // #1460: the late/lost headset notice and its one retry.
+    private val _bluetoothHeadsetNotice =
+        MutableStateFlow<BluetoothHeadsetNoticePolicy.Notice?>(null)
+    val bluetoothHeadsetNotice = _bluetoothHeadsetNotice.asStateFlow()
+    private var bluetoothHeadsetNoticeJob: Job? = null
+    private var bluetoothHeadsetNoticeCallId: String? = null
+    private var bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.State()
+
+    /** The policy state of [callId]; a different call starts fresh. */
+    private fun headsetNoticeStateFor(callId: String): BluetoothHeadsetNoticePolicy.State {
+        if (bluetoothHeadsetNoticeCallId != callId) {
+            bluetoothHeadsetNoticeCallId = callId
+            bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.State()
+        }
+        return bluetoothHeadsetNoticeState
+    }
+
+    /** Runs while a SIP call lives, following whichever call is the active one. */
+    private fun startBluetoothHeadsetNoticeTick() {
+        if (bluetoothHeadsetNoticeJob?.isActive == true) return
+        bluetoothHeadsetNoticeJob = scope.launch {
+            while (true) {
+                delay(BLUETOOTH_HEADSET_TICK_MS)
+                val info = _sipActiveCall.value ?: break
+                val (result, next) = BluetoothHeadsetNoticePolicy.tick(
+                    nowMs = SystemClock.elapsedRealtime(),
+                    state = headsetNoticeStateFor(info.callId),
+                    headsetUp = engine?.headsetAudioUp(),
+                    route = info.requestedAudioRoute,
+                    callActive = info.phase == CallPhase.ACTIVE && !info.isOnHold
+                )
+                bluetoothHeadsetNoticeState = next
+                _bluetoothHeadsetNotice.value =
+                    result.notice.takeIf { it != BluetoothHeadsetNoticePolicy.Notice.NONE }
+                if (result.retry) engine?.retryHeadsetAudio(info.callId)
+            }
+            _bluetoothHeadsetNotice.value = null
+        }
+    }
+
+    /** #1460: "Try headset" on the notice. */
+    fun tryBluetoothHeadset() {
+        selectAudioRoute(AudioRoute.BLUETOOTH)
+        _sipActiveCall.value?.let { engine?.retryHeadsetAudio(it.callId) }
+    }
+
     /**
      * #831: on the way off Bluetooth the player moves first, and the headset is
      * released (Telecom, communication device) shortly after. See
@@ -6303,6 +6356,7 @@ class UnifiedCallCoordinator(
                 // hold and on every non-ACTIVE phase.
                 startMediaWatchdog(callKey)
             }
+            startBluetoothHeadsetNoticeTick()
         }
     }
 
