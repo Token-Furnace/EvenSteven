@@ -1036,6 +1036,7 @@ private fun EvenStevenMainScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                val prevNotDefault = carrierNotDefaultApp
                 isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
                 screeningRoleAction =
                     decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
@@ -1046,6 +1047,10 @@ private fun EvenStevenMainScreen(
                 app.simRepository.refreshSims()
                 // Role/permission may have changed while backgrounded: invalidate
                 // synchronously before reloading.
+                carrierNotDefaultApp = org.evensteven.phone.sms.defaultTextingAppOtherThanOwn(context)
+                // #1509 role gain/loss while Messages stays open: reload when the
+                // actual default-texting-app state changed on resume.
+                if (prevNotDefault != carrierNotDefaultApp) carrierVersion++
                 app.callLogRepository.onRoleOrPermissionChanged()
                 contactsRefreshTick++
                 app.tailscaleMonitor.refresh(notifyIfChanged = true)
@@ -1794,7 +1799,8 @@ private fun EvenStevenMainScreen(
                     val emptyOkInfo = if (
                         carrierReadSucceededEmpty &&
                         carrierReadFailed == null &&
-                        carrierNotDefaultApp == null
+                        carrierNotDefaultApp == null &&
+                        org.evensteven.phone.sms.AndroidSmsRoleGate(context).isSmsRoleHeld()
                     ) context.getString(R.string.messages_state2_zero_texts) else null
                     SmsRoleLostNotice(
                         action = smsRoleAction,

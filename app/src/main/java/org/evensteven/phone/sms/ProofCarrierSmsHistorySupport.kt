@@ -453,6 +453,9 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) {
                     state.detachObserver(this)
                     state.armRegainWatcher { state.registerObservers(this) }
+                    // #1509 role loss while the list is open: reload so the
+                    // screen says what happened instead of stale rows.
+                    onChange()
                     return
                 }
                 onChange()

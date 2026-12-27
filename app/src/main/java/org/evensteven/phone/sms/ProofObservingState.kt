@@ -52,7 +52,7 @@ internal class ProofObservingState(
             ContextCompat.registerReceiver(
                 context, receiver,
                 IntentFilter(Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED),
-                ContextCompat.RECEIVER_NOT_EXPORTED,
+                ContextCompat.RECEIVER_EXPORTED,
             )
         }.onFailure { watcher = null }
     }
