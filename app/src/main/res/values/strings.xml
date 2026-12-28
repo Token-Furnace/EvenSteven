@@ -97,6 +97,8 @@
     <string name="call_failure_more_info">More info</string>
     <string name="call_failure_network_said">Network said: %1$s</string>
     <string name="call_failure_android_said">Android said: %1$s</string>
+    <!-- #833 90s no-answer (Shri 27 Dec, approved wording): the app itself ended the unanswered internet call after its ringing limit; the number follows the real time limit (RINGBACK_TIMER_MILLIS_INT / 1000). Shown ONLY for the app-ended unanswered internet call, never when the network ended first. -->
+    <string name="call_failure_app_ended_ringing">EvenSteven ended the call after %1$d seconds of ringing.</string>
     <string name="call_failure_server_said">Server said: %1$s</string>
     <string name="video_call_not_connected">Video call not connected</string>
     <string name="video_call_not_connected_server_said">Video call not connected. Server said: \"%1$s\"</string>
