@@ -539,6 +539,12 @@ class SipForegroundService : Service() {
         private const val STATUS_NOTIFICATION_ID = 1001
         private const val CALL_NOTIFICATION_ID = 1002
         private const val ONGOING_FOREGROUND_NOTIFICATION_ID = 1004
+        // #3: the ringing-call notification gets a group key of its own so
+        // Android does not stack it with the app's other notices ("SIP
+        // Online" etc.) when full-screen access is off or Do Not Disturb
+        // keeps the screen dark; Answer/Decline stay reachable without extra
+        // taps to open a stack first.
+        private const val GROUP_INCOMING_CALL = "evensteven_ringing_call"
 
         // One structured greppable line per successful transition; the same
         // values are recorded on the service instance (activeFgsType).
@@ -745,6 +751,7 @@ class SipForegroundService : Service() {
                     .setOnlyAlertOnce(update)
                     .apply { if (fullScreen) setFullScreenIntent(fullScreenIntent, true) }
                     .setCategory(Notification.CATEGORY_CALL)
+                    .setGroup(GROUP_INCOMING_CALL)
                     .setOngoing(true)
                     .apply {
                         // CallStyle.forIncomingCall only accepts answer/decline intents.
@@ -784,6 +791,7 @@ class SipForegroundService : Service() {
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setOnlyAlertOnce(update)
                 .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setGroup(GROUP_INCOMING_CALL)
                 .setContentIntent(fullScreenIntent)
                 .setPublicVersion(publicFallbackVersion)
                 .apply { if (fullScreen) setFullScreenIntent(fullScreenIntent, true) }

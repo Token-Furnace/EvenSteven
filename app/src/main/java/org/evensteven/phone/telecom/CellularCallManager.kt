@@ -1908,6 +1908,7 @@ class CellularCallManager(
                 .setContentIntent(openIntent)
                 .setCategory(Notification.CATEGORY_CALL)
                 .setOngoing(true)
+                .apply { if (isIncoming) setGroup(GROUP_CELL_INCOMING) }
 
             if (isIncoming) {
                 builder.setStyle(
@@ -1943,6 +1944,7 @@ class CellularCallManager(
             .setOngoing(true)
         if (isIncoming) {
             fallbackBuilder.setPriority(NotificationCompat.PRIORITY_MAX)
+            fallbackBuilder.setGroup(GROUP_CELL_INCOMING)
             if (fullScreen) fallbackBuilder.setFullScreenIntent(openIntent, true)
             fallbackBuilder.addAction(0, context.getString(R.string.notif_answer), answerIntent)
             fallbackBuilder.addAction(0, context.getString(R.string.notif_decline), declineOrHangupIntent)
@@ -2087,6 +2089,9 @@ class CellularCallManager(
         private val ANSWERED_STATES = setOf(Call.STATE_ACTIVE, Call.STATE_HOLDING)
         private const val TAG = "CellularCallManager"
         private const val CHANNEL_CELL_INCOMING = "cellular_incoming_call"
+        // #3: ringing-call group key of its own (cellular transport), see
+        // SipForegroundService.GROUP_INCOMING_CALL for the SIP side.
+        private const val GROUP_CELL_INCOMING = "evensteven_ringing_cellular"
         private const val CHANNEL_CELL_ONGOING = "cellular_ongoing_call"
         private const val CELLULAR_NOTIFICATION_ID = 2001
         private const val QUIET_NOTIFICATION_ID = 2003
