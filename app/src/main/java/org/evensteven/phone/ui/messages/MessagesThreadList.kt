@@ -49,7 +49,7 @@ import org.evensteven.phone.ui.KeepNewestRowVisible
 
 /** Empty state shown when there are no conversations. Rendering only: no model/SDK types. */
 @Composable
-fun MessagesEmptyState(hasEnabledSip: Boolean, onComposeNew: () -> Unit) {
+fun MessagesEmptyState(hasEnabledSip: Boolean, simEmpty: Boolean, onComposeNew: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -64,25 +64,34 @@ fun MessagesEmptyState(hasEnabledSip: Boolean, onComposeNew: () -> Unit) {
                 modifier = Modifier.size(48.dp)
             )
             Spacer(Modifier.height(12.dp))
-            Text(
-                text = stringResource(R.string.messages_empty_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(
-                    if (hasEnabledSip) R.string.messages_empty_subtitle else R.string.messages_no_sip_hint
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            if (hasEnabledSip) {
+            if (simEmpty) {
+                // #1572: a SIM user with no SIP line online is never told to set up SIP:
+                // neither SIP sentence, just the neutral new-message button.
                 Spacer(Modifier.height(16.dp))
                 Button(onClick = onComposeNew) {
-                    Text(stringResource(R.string.messages_new))
+                    Text(stringResource(R.string.messages_new_any_line))
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.messages_empty_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(
+                        if (hasEnabledSip) R.string.messages_empty_subtitle else R.string.messages_no_sip_hint
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                if (hasEnabledSip) {
+                    Spacer(Modifier.height(16.dp))
+                    Button(onClick = onComposeNew) {
+                        Text(stringResource(R.string.messages_new))
+                    }
                 }
             }
         }
@@ -102,10 +111,11 @@ fun ThreadList(
     hasEnabledSip: Boolean,
     onOpen: (Int, ThreadListItemUi) -> Unit,
     onDeleteConversation: (String) -> Unit,
-    onComposeNew: () -> Unit
+    onComposeNew: () -> Unit,
+    simEmpty: Boolean = false,
 ) {
     if (items.isEmpty()) {
-        MessagesEmptyState(hasEnabledSip = hasEnabledSip, onComposeNew = onComposeNew)
+        MessagesEmptyState(hasEnabledSip = hasEnabledSip, simEmpty = simEmpty, onComposeNew = onComposeNew)
         return
     }
     // Issue #962: deleting a whole conversation is destructive, so the

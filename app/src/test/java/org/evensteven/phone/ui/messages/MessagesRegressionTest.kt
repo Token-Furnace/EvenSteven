@@ -498,6 +498,53 @@ class MessagesRegressionTest {
         assertEquals("home", composerSenderId("home", options, defaultId = "business"))
     }
 
+    // ------------------------------------------------------------ #1572 SIM default, no SIP line online
+
+    @Test
+    fun composerDefaultIsSimWhenNoSipLineOnlineAndSimChoosable() {
+        val accounts = listOf(account(id = "sip-offline"))
+        val statuses = statuses(status("sip-offline", RegistrationState.ERROR))
+        val options = listOf(
+            option("sip-offline", RegistrationKind.ERROR),
+            option("carrier:2"),
+        )
+        assertEquals("carrier:2", composerDefaultSenderId(accounts, statuses, options))
+    }
+
+    @Test
+    fun composerDefaultStaysSipWhenSipLineOnline() {
+        val accounts = listOf(account(id = "sip-on"), account(id = "sip-off"))
+        val statuses = statuses(
+            status("sip-on", RegistrationState.REGISTERED),
+            status("sip-off", RegistrationState.UNREGISTERED),
+        )
+        val options = listOf(
+            option("sip-off", RegistrationKind.UNREGISTERED),
+            option("sip-on"),
+            option("carrier:2"),
+        )
+        assertEquals("sip-on", composerDefaultSenderId(accounts, statuses, options))
+    }
+
+    @Test
+    fun composerDefaultStaysSipWithoutSimOption() {
+        val accounts = listOf(account(id = "sip-offline"))
+        val statuses = statuses(status("sip-offline", RegistrationState.UNREGISTERED))
+        val options = listOf(option("sip-offline", RegistrationKind.UNREGISTERED))
+        assertEquals("sip-offline", composerDefaultSenderId(accounts, statuses, options))
+    }
+
+    @Test
+    fun composerDefaultSimWinsOverOfflineLastUsedSender() {
+        val accounts = listOf(account(id = "sip-offline"))
+        val statuses = statuses(status("sip-offline", RegistrationState.UNREGISTERED))
+        val options = listOf(
+            option("sip-offline", RegistrationKind.UNREGISTERED),
+            option("carrier:2"),
+        )
+        assertEquals("carrier:2", composerSenderId("sip-offline", options, composerDefaultSenderId(accounts, statuses, options)))
+    }
+
     @Test
     fun untouchedComposerFollowsSenderRuleButStartedDraftKeepsItsLine() {
         val opened = NewMessageUiState(selectedAccountId = "business")

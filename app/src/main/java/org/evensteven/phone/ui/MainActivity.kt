@@ -459,6 +459,10 @@ private fun EvenStevenMainScreen(
     val settings by app.settingsRepository.settings.collectAsState()
     val simInventory by app.simRepository.inventory.collectAsState()
     val sims = simInventory.lines
+    // #1572: SIM texting lines in the phone: their user is never told to set up SIP.
+    val simTextLinesAvailable = remember(simInventory) {
+        org.evensteven.phone.sms.textSimLines(app, simInventory).isNotEmpty()
+    }
     val sipAccounts by app.sipAccountRepository.accounts.collectAsState()
     val sipStatuses by app.callCoordinator.accountStatuses.collectAsState()
     val availableLines by app.callCoordinator.availableLines.collectAsState()
@@ -1805,6 +1809,7 @@ private fun EvenStevenMainScreen(
                     previousNewestKey = messagesPreviousNewestKey,
                     sipAccounts = sipAccounts,
                     sipStatuses = sipStatuses,
+                    simLinesAvailable = simTextLinesAvailable,
                     onOpenConversation = { conv ->
                         applyNav(snapshotNav().openMessageThread(conv.threadKey))
                     },

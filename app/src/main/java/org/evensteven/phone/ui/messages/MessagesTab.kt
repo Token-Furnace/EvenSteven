@@ -392,6 +392,7 @@ fun MessagesTab(
     previousNewestKey: MutableState<String?>,
     sipAccounts: List<SipAccount>,
     sipStatuses: Map<String, AccountStatus>,
+    simLinesAvailable: Boolean,
     onOpenConversation: (VoipConversation) -> Unit,
     onDeleteConversation: (String) -> Unit,
     onComposeNew: () -> Unit,
@@ -417,12 +418,19 @@ fun MessagesTab(
         items.forEach { seenStore.saveSeen(it.threadKey, it.lastMessageId) }
     }
     val hasEnabledSip = remember(sipAccounts) { hasEnabledSipAccount(sipAccounts) }
+    // #1572: a SIM line in the phone and no SIP line online: the empty list
+    // must not tell the user to set up SIP.
+    val sipLineOnline = remember(sipAccounts, sipStatuses) {
+        enabledSipAccounts(sipAccounts).any { sipStatuses[it.id]?.state == RegistrationState.REGISTERED }
+    }
+    val simEmpty = simLinesAvailable && !sipLineOnline
 
     ThreadList(
         items = items,
         listState = listState,
         previousNewestKey = previousNewestKey,
         hasEnabledSip = hasEnabledSip,
+        simEmpty = simEmpty,
         onOpen = { index, _ ->
             conversations.getOrNull(index)?.let(onOpenConversation)
         },
@@ -1158,7 +1166,7 @@ fun NewSipMessageDialog(
     val senderId = composerSenderId(
         lastUsedId = lastUsedSenderId,
         options = senderOptions,
-        defaultId = defaultAccountId(sipAccounts, sipStatuses)
+        defaultId = composerDefaultSenderId(sipAccounts, sipStatuses, senderOptions)
     )
 
     // A send on its way survives too: this screen may be recreated before its outcome.
