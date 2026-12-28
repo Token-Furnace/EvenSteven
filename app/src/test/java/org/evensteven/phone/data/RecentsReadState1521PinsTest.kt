@@ -54,9 +54,9 @@ class RecentsReadState1521PinsTest {
     fun recentsTabEmptyAreaFollowsTheReadState() {
         assertTrue(tab.contains("readState: RecentsReadState = RecentsReadState.LOADED,"))
         assertTrue(tab.contains("RecentsReadState.LOADING -> RecentsStateLoading()"))
-        assertTrue(tab.contains("RecentsReadState.FAILED -> Text("))
+        assertTrue(tab.contains("readState == RecentsReadState.FAILED -> Text("))
         assertTrue(tab.contains("R.string.recents_read_error"))
-        assertTrue(tab.contains("RecentsReadState.LOADED -> Text("))
+        assertTrue(tab.contains("else -> Text("))
         assertTrue(tab.contains("R.string.recents_empty"))
         assertTrue(tab.contains("Modifier.testTag(\"recents_loading\")"))
         assertTrue(tab.contains("R.string.recents_loading_title"))
@@ -66,5 +66,6 @@ class RecentsReadState1521PinsTest {
     fun mainActivityWiresTheReadStateIntoRecentsTab() {
         assertTrue(main.contains("val callLogsReadState by app.callLogRepository.callLogsReadState.collectAsState()"))
         assertTrue(main.contains("readState = callLogsReadState,"))
+        assertTrue(main.contains("noCallAccessNote = if (!isDefaultDialer) R.string.recents_no_phone_app else null"))
     }
 }
