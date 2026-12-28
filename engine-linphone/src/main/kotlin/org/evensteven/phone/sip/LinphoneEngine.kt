@@ -592,6 +592,11 @@ class LinphoneEngine(
             core.transports = transports
         }
 
+        // Attachments are never fetched automatically, whatever their type.
+        core.maxSizeForAutoDownloadIncomingFiles = -1
+        core.isAutoDownloadVoiceRecordingsEnabled = false
+        core.isAutoDownloadIcalendarsEnabled = false
+
         core.addListener(coreListener)
         registerBluetoothCommDeviceListener()
         core.start()
