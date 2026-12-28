@@ -1,0 +1,183 @@
+name: Everyday test releases
+on:
+  schedule:
+    - cron: '17 16 * * *'
+  workflow_dispatch:
+  repository_dispatch:
+    types: [everyday-beta-evidence]
+
+permissions: {}
+concurrency:
+  group: everyday-test-releases
+  cancel-in-progress: false
+
+env:
+  CHANNEL: alpha
+  GH_REPO: Token-Furnace/EvenSteven
+
+jobs:
+  build:
+    if: github.repository == 'Token-Furnace/EvenSteven' && github.ref == 'refs/heads/main' && github.event_name != 'repository_dispatch' && vars.EVERYDAY_OFF != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/everyday.py plan
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        if: steps.plan.outputs.tag
+        with:
+          java-version: '17'
+          distribution: temurin
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        if: steps.plan.outputs.tag
+        with:
+          go-version-file: tailscale-bridge/go.mod
+          cache: false
+      - uses: ./.github/actions/captions-engine
+        if: steps.plan.outputs.tag
+      - name: Compile standard unsigned test APK
+        if: steps.plan.outputs.tag
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          export ANDROID_NDK_HOME="$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)"
+          go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261202152028-1141fba19917
+          go install golang.org/x/mobile/cmd/gobind@v0.0.0-20261202152028-1141fba19917
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          bash scripts/build-tailscale-bridge.sh
+          ./gradlew :app:assembleRelease --no-daemon -Peveryday="${TAG#v}" -PeverydayCode="$((1000 + GITHUB_RUN_NUMBER))" -PremoteControl=false
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          python3 scripts/check_no_remote_control.py "$apk"
+          python3 scripts/check_npu_captions_apk.py --expect on "$apk"
+          export ZIPALIGN="$(ls "$ANDROID_HOME"/build-tools/*/zipalign | sort -V | tail -1)"
+          python3 scripts/verify-16k-apk.py --abi arm64-v8a --require-lib liblinphone.so --require-lib libgojni.so --require-zipalign "$apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.plan.outputs.tag
+        with:
+          name: unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  sign:
+    needs: build
+    if: needs.build.outputs.tag
+    runs-on: ubuntu-24.04
+    environment: everyday-test
+    timeout-minutes: 10
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: unsigned
+      - id: verify
+        env:
+          KEY: ${{ secrets.EVERYDAY_P12 }}
+          PASS: ${{ secrets.EVERYDAY_PASS }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          umask 077
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/aapt" dump badging app-release-unsigned.apk > badging
+          grep -F "package: name='org.evensteven.phone.alpha' versionCode='$((1000 + GITHUB_RUN_NUMBER))' versionName='${TAG#v}'" badging
+          grep -E "^(application-label:|application: label=)'EvenSteven Alpha'" badging
+          if grep -q application-debuggable badging; then exit 1; fi
+          trap 'rm -f "$RUNNER_TEMP/test.p12"' EXIT
+          printf '%s' "$KEY" | base64 -d > "$RUNNER_TEMP/test.p12"
+          unset KEY
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/test.p12" --ks-pass env:PASS --ks-key-alias everyday --out everyday.apk app-release-unsigned.apk
+          unset PASS
+          "$tools/apksigner" verify --print-certs everyday.apk > signer
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 41013095aba11ae364d98137c98e1dc0313eb729b3523d7642e76be8cb786039' signer
+          echo "digest=$(sha256sum everyday.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signed-test
+          path: everyday.apk
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  smoke:
+    runs-on: ubuntu-24.04
+    needs: sign
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: signed-test
+      - env:
+          DIGEST: ${{ needs.sign.outputs.digest }}
+        run: |
+          echo "$DIGEST  everyday.apk" | sha256sum -c -
+          sudo chmod 666 /dev/kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 -I scripts/launch_smoke.py --everyday everyday.apk --watch 25
+
+  publish:
+    needs: [build, sign, smoke]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: signed-test
+      - env:
+          EXPECTED_TAG: ${{ needs.build.outputs.tag }}
+          SMOKED_SHA256: ${{ needs.sign.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv everyday.apk "evensteven-$EXPECTED_TAG.apk"
+          python3 -I scripts/everyday.py publish
+
+  promote:
+    if: github.repository == 'Token-Furnace/EvenSteven' && github.ref == 'refs/heads/main' && github.event_name == 'repository_dispatch' && vars.EVERYDAY_OFF != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          FURNACE_EVIDENCE: ${{ vars.FURNACE_BETA_EVIDENCE }}
+        run: |
+          export APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          python3 -I scripts/everyday.py promote

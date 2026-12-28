@@ -84,7 +84,7 @@ def launch(watch, start_timeout=90):
     pid, shown_at, start = None, None, time.monotonic()
     while True:
         crash_log = adb("logcat", "-b", "crash", "-d")
-        if crashes(crash_log):
+        if crashes(crash_log, PACKAGE):
             raise SmokeError("app crashed:\n" + "\n".join(crash_log.splitlines()[:CRASH_LINES]))
         now_pid = shell(f"pidof {PACKAGE}", check=False)
         if pid and now_pid != pid:
@@ -101,16 +101,24 @@ def launch(watch, start_timeout=90):
             elif now - start > start_timeout:
                 raise SmokeError(f"no first frame within {start_timeout}s (pid {pid})\n{screen_state()}")
         elif now - shown_at >= watch:
+            if PACKAGE.endswith(".alpha"):
+                state = shell("dumpsys activity activities")
+                if not any(PACKAGE + "/" in line and "ResumedActivity" in line
+                           for line in state.splitlines()):
+                    raise SmokeError("test app did not remain in foreground")
             return
         time.sleep(1)
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
+    global PACKAGE
     p.add_argument("apk")
+    p.add_argument("--everyday", action="store_true", help="test the separate Alpha package")
     p.add_argument("--baseline", help="older APK, same signature: also test the update")
     p.add_argument("--watch", type=int, default=15, help="seconds to stay up after the first frame")
     a = p.parse_args(argv)
+    PACKAGE = "org.evensteven.phone.alpha" if a.everyday else "org.evensteven.phone"
     step = "check device"
     try:
         if shell("getprop ro.kernel.qemu") != "1" and shell("getprop ro.boot.qemu") != "1":
