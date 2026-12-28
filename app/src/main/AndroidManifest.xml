@@ -151,6 +151,11 @@
                 <data android:mimeType="vnd.android.cursor.dir/calls" />
             </intent-filter>
         </activity>
+        <!-- Held-text notices open the main screen through this internal name. -->
+        <activity-alias
+            android:name=".ui.HeldTextEntry"
+            android:exported="false"
+            android:targetActivity=".ui.MainActivity" />
 
         <!-- Handles ACTION_CALL intents with strict routing checks. Only callers that hold
              CALL_PHONE may start it; a start without the permission is denied. -->

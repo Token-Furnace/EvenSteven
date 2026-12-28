@@ -30,6 +30,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import org.evensteven.phone.R
 import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
@@ -236,6 +238,30 @@ class VideoCallScreenTest {
         rule.onNodeWithTag("incall_hangup_button").performClick()
         assertEquals(1, hangups)
     }
+
+    /** #50: a call with no protection known counts as unencrypted, on both screens. */
+    private fun unencryptedBannerStays(landscape: Boolean) {
+        show(aid = false, landscape = landscape)
+        val title = rule.activity.getString(R.string.unencrypted_call_title)
+        rule.onNodeWithText(title).assertIsDisplayed()
+        rule.onNodeWithText(rule.activity.getString(R.string.unencrypted_call_sip_and_audio)).assertIsDisplayed()
+        waitGone("incall_mute")
+        rule.onNodeWithText(title).assertIsDisplayed()
+        shot(if (landscape) "landscape-unencrypted" else "portrait-unencrypted")
+        // Same condition as the voice screen: it goes away only with a protected call.
+        call = call.copy(signalingEncrypted = true)
+        rule.waitForIdle()
+        rule.onNodeWithText(rule.activity.getString(R.string.unencrypted_call_audio)).assertIsDisplayed()
+        call = call.copy(mediaEncryption = SipMediaEncryption.SRTP)
+        rule.waitForIdle()
+        gone("unencrypted_call_banner")
+    }
+
+    @Test
+    fun unencryptedVideoCallWarnsAndTheWarningDoesNotFade() = unencryptedBannerStays(landscape = false)
+
+    @Test
+    fun unencryptedVideoCallWarnsInLandscape() = unencryptedBannerStays(landscape = true)
 
     @Test
     fun screenReaderKeepsTheControls() {

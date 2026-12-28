@@ -451,6 +451,10 @@ class EvenStevenApp : Application() {
         // instance or any lateinit field above.
         if (isNpuProcess()) return
         instance = this
+        // #1525: older versions left a readable copy of internet-line texts here.
+        if (!org.evensteven.phone.messaging.SdkMessageCopy.deleteLeftovers(filesDir)) {
+            android.util.Log.w("EvenStevenApp", "Old SDK message copy could not be removed")
+        }
         // Issue #828: does nothing until the user opted in. Synchronous so the
         // prompt is ready before MainActivity.onStart asks for it.
         runCatching {

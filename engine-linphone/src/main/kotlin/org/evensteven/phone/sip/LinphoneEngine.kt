@@ -322,7 +322,8 @@ class LinphoneEngine(
         BluetoothLinkWait(
             now = android.os.SystemClock::elapsedRealtime,
             startTimer = { task -> mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.BLUETOOTH_LINK_TIMEOUT_MS) },
-            stopTimer = mainHandler::removeCallbacks
+            stopTimer = mainHandler::removeCallbacks,
+            isConfirmed = ::bluetoothCommDeviceActive
         )
     }
     private var bluetoothLinkWaitDone = false
@@ -559,6 +560,11 @@ class LinphoneEngine(
         core.setNativeRingingEnabled(false)
         core.disableCallRinging(true)
         core.setVibrationOnIncomingCallEnabled(false)
+        // #1526: no delivery, read or typing notice leaves the phone. The SDK
+        // sends delivery notices by default. RFC 5438 section 14.2: "It is
+        // strongly RECOMMENDED that the IM Recipient obtain the user's consent
+        // before sending an IMDN."
+        core.imNotifPolicy?.clear() ?: log("Receipts: SDK policy missing, not switched off")
         core.setPushNotificationEnabled(false)
         core.setRegisterOnlyWhenNetworkIsUp(false)
         core.setSipTransportTimeout(10000)
@@ -573,6 +579,13 @@ class LinphoneEngine(
         core.config.setBool("sip", "only_one_codec", false)
         core.config.setBool("sip", "reinvite_on_media_change", true)
         core.config.setBool("sip", "sdp_200_ack", false)
+        // #1525: the SDK keeps its own copy of every text. Hold it in memory
+        // only, so nothing readable stays on the phone after a delete; the app's
+        // encrypted voip_messages.db is the one stored copy. ":memory:" keeps
+        // the SDK's message handling as it is, unlike running it without a
+        // database. Must be set before core.start(). Files from older versions
+        // are removed at app start (SdkMessageCopy).
+        core.config.setString("storage", "uri", ":memory:")
         core.config.setBool("rtp", "symmetric", true)
         core.config.setInt("sip", "keepalive_period", 15000)
         core.config.setInt("sip", "reg_retry_interval", 15000)
@@ -584,6 +597,11 @@ class LinphoneEngine(
             transports.tlsPort = -2
             core.transports = transports
         }
+
+        // Attachments are never fetched automatically, whatever their type.
+        core.maxSizeForAutoDownloadIncomingFiles = -1
+        core.isAutoDownloadVoiceRecordingsEnabled = false
+        core.isAutoDownloadIcalendarsEnabled = false
 
         core.addListener(coreListener)
         registerBluetoothCommDeviceListener()

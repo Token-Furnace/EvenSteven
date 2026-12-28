@@ -216,6 +216,7 @@ class AndroidEmergencyDetectorTest {
         assertTrue("190 Brazil police is emergency in tier 5", d.isEmergencyNumber("190"))
         assertTrue("192 Brazil SAMU medical is emergency in tier 5", d.isEmergencyNumber("192"))
         assertTrue("193 Brazil fire is emergency in tier 5", d.isEmergencyNumber("193"))
+        assertTrue("111 New Zealand emergency is emergency in tier 5", d.isEmergencyNumber("111"))
     }
 
     @Test
@@ -225,6 +226,7 @@ class AndroidEmergencyDetectorTest {
         assertFalse(d.isEmergencyNumber("190"))
         assertFalse(d.isEmergencyNumber("192"))
         assertFalse(d.isEmergencyNumber("193"))
+        assertFalse(d.isEmergencyNumber("111"))
     }
 
     // --- #1362 behaviour preserved ---
