@@ -1,6 +1,9 @@
 package org.evensteven.phone.service
 
 import java.io.File
+import org.evensteven.phone.model.CallPhase
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -185,6 +188,27 @@ class CrossTransportCoordinatorOrderingTest {
             toggle.indexOf("cellularCallManager.toggleHold()") >
                 toggle.indexOf("current?.callId == action.cellularCallId")
         )
+    }
+
+    @Test
+    fun waitingSipResume_checksForASimCallFirst() {
+        val resume = section("private fun executeCrossTransportActions", "private fun scheduleCrossTransportTimeout")
+            .substringAfter("CrossTransportHoldTracker.ActionKind.RESUME_SIP ->")
+            .substringBefore("CrossTransportHoldTracker.ActionKind.ROLLBACK_CELLULAR_DIAL")
+        assertBefore(resume, "simCallBlocksSipResume(cellPhase)", "setSipHold(it, false)", "resume executor")
+    }
+
+    @Test
+    fun onlyATalkingOrDialledSimCallBlocksASipResume() {
+        val blocking = setOf(CallPhase.DIALING, CallPhase.CONNECTING, CallPhase.ACTIVE)
+        for (phase in CallPhase.values()) {
+            assertEquals(
+                "$phase",
+                phase in blocking,
+                UnifiedCallActionPlanner.CrossTransportSwapPolicy.simCallBlocksSipResume(phase)
+            )
+        }
+        assertFalse(UnifiedCallActionPlanner.CrossTransportSwapPolicy.simCallBlocksSipResume(null))
     }
 
     @Test

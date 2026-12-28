@@ -4795,7 +4795,13 @@ class UnifiedCallCoordinator(
                     }
                 }
                 CrossTransportHoldTracker.ActionKind.RESUME_SIP -> {
-                    action.sipCallId?.let { setSipHold(it, false) }
+                    // The SIM call may have been answered or placed while the hold was waiting.
+                    val cellPhase = cellularCallManager.snapshot.value.primary?.phase
+                    if (UnifiedCallActionPlanner.CrossTransportSwapPolicy.simCallBlocksSipResume(cellPhase)) {
+                        onSipLog("cross_transport_resume_skipped sip=${action.sipCallId} cellular=$cellPhase")
+                    } else {
+                        action.sipCallId?.let { setSipHold(it, false) }
+                    }
                 }
                 CrossTransportHoldTracker.ActionKind.ROLLBACK_CELLULAR_DIAL -> {
                     // Revalidate the target: the contingent cellular leg may
