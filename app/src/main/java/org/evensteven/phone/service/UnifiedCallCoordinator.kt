@@ -3,8 +3,12 @@ package org.evensteven.phone.service
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
+import android.bluetooth.BluetoothHeadset
+import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -144,6 +148,7 @@ import org.evensteven.phone.routing.TapSource
 import org.evensteven.phone.sip.BluetoothAudioRoutePolicy
 import org.evensteven.phone.sip.BluetoothHeadsetNoticePolicy
 import org.evensteven.phone.sip.BluetoothQuickReturn
+import org.evensteven.phone.sip.HeadsetStatusRecorder
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.CaptionSink
@@ -5241,11 +5246,17 @@ class UnifiedCallCoordinator(
     private val _bluetoothHeadsetNotice =
         MutableStateFlow<BluetoothHeadsetNoticePolicy.Notice?>(null)
     val bluetoothHeadsetNotice = _bluetoothHeadsetNotice.asStateFlow()
+    /** #1477 Shri GO: exact Android status line for the failed/lost More-info. */
+    private val _bluetoothHeadsetStatus = MutableStateFlow<String?>(null)
+    val bluetoothHeadsetStatus: StateFlow<String?> = _bluetoothHeadsetStatus.asStateFlow()
     private var bluetoothHeadsetNoticeJob: Job? = null
     private var bluetoothHeadsetNoticeCallId: String? = null
     private var bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.State()
     /** The notice the user last saw on this call; null after a clear. */
     private var bluetoothHeadsetNoticeShown: BluetoothHeadsetNoticePolicy.Notice? = null
+    /** Elapsed realtime when this call's notice window started (fresh per call). */
+    private var bluetoothHeadsetNoticeSinceMs: Long? = null
+    private var bluetoothHeadsetStatusReceiver: BroadcastReceiver? = null
 
     /** The policy state of [callId]; a different call starts fresh. */
     private fun headsetNoticeStateFor(callId: String): BluetoothHeadsetNoticePolicy.State {
@@ -5253,6 +5264,9 @@ class UnifiedCallCoordinator(
             bluetoothHeadsetNoticeCallId = callId
             bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.State()
             bluetoothHeadsetNoticeShown = null
+            HeadsetStatusRecorder.reset()
+            bluetoothHeadsetNoticeSinceMs = SystemClock.elapsedRealtime()
+            _bluetoothHeadsetStatus.value = null
         }
         return bluetoothHeadsetNoticeState
     }
@@ -5260,39 +5274,98 @@ class UnifiedCallCoordinator(
     /** Runs while a SIP call lives, following whichever call is the active one. */
     private fun startBluetoothHeadsetNoticeTick() {
         if (bluetoothHeadsetNoticeJob?.isActive == true) return
+        registerBluetoothHeadsetStatusReceiver()
         bluetoothHeadsetNoticeJob = scope.launch {
-            while (true) {
-                delay(BLUETOOTH_HEADSET_TICK_MS)
-                val info = _sipActiveCall.value ?: break
-                val (result, next) = BluetoothHeadsetNoticePolicy.tick(
-                    nowMs = SystemClock.elapsedRealtime(),
-                    state = headsetNoticeStateFor(info.callId),
-                    headsetUp = engine?.headsetAudioUp(),
-                    route = info.requestedAudioRoute,
-                    callActive = info.phase == CallPhase.ACTIVE && !info.isOnHold
-                )
-                bluetoothHeadsetNoticeState = next
-                val notice = result.notice.takeIf { it != BluetoothHeadsetNoticePolicy.Notice.NONE }
-                // #1477 Shri DECIDED: failed/lost alerts once (tone + vibration,
-                // silent vibrates only); clear on recovery is silent. A notice that
-                // stays the same never alerts again; re-entry after a clear does.
-                if (notice in listOf(
+            try {
+                while (true) {
+                    delay(BLUETOOTH_HEADSET_TICK_MS)
+                    val info = _sipActiveCall.value ?: break
+                    val (result, next) = BluetoothHeadsetNoticePolicy.tick(
+                        nowMs = SystemClock.elapsedRealtime(),
+                        state = headsetNoticeStateFor(info.callId),
+                        headsetUp = engine?.headsetAudioUp(),
+                        route = info.requestedAudioRoute,
+                        callActive = info.phase == CallPhase.ACTIVE && !info.isOnHold
+                    )
+                    bluetoothHeadsetNoticeState = next
+                    val notice = result.notice.takeIf { it != BluetoothHeadsetNoticePolicy.Notice.NONE }
+                    // #1477 Shri DECIDED: failed/lost alerts once (tone + vibration,
+                    // silent vibrates only); clear on recovery is silent. A notice that
+                    // stays the same never alerts again; re-entry after a clear does.
+                    if (notice in listOf(
+                            BluetoothHeadsetNoticePolicy.Notice.NOT_CONNECTED,
+                            BluetoothHeadsetNoticePolicy.Notice.LOST
+                        ) && bluetoothHeadsetNoticeShown != notice
+                    ) {
+                        HeadsetNoticeAlert.playWarning(context)
+                        // Shri: the failed/lost notice replaces the older Bluetooth
+                        // route-error banner instead of showing beside it.
+                        if (_lastCallError.value?.message?.contains("Bluetooth") == true) consumeCallError()
+                    }
+                    bluetoothHeadsetNoticeShown = notice
+                    _bluetoothHeadsetNotice.value = notice
+                    // #1477 Shri GO: More-info status line on failed/lost only, never
+                    // while connecting; only fields Android delivered for this call.
+                    _bluetoothHeadsetStatus.value = when (notice) {
                         BluetoothHeadsetNoticePolicy.Notice.NOT_CONNECTED,
-                        BluetoothHeadsetNoticePolicy.Notice.LOST
-                    ) && bluetoothHeadsetNoticeShown != notice
-                ) {
-                    HeadsetNoticeAlert.playWarning(context)
-                    // Shri: the failed/lost notice replaces the older Bluetooth
-                    // route-error banner instead of showing beside it.
-                    if (_lastCallError.value?.message?.contains("Bluetooth") == true) consumeCallError()
+                        BluetoothHeadsetNoticePolicy.Notice.LOST ->
+                            bluetoothHeadsetNoticeSinceMs?.let { HeadsetStatusRecorder.statusLine(it) }
+                                ?.takeIf { it.isNotEmpty() } ?: null
+                        else -> null
+                    }
+                    if (result.retry) engine?.retryHeadsetAudio(info.callId)
                 }
-                bluetoothHeadsetNoticeShown = notice
-                _bluetoothHeadsetNotice.value = notice
-                if (result.retry) engine?.retryHeadsetAudio(info.callId)
+            } finally {
+                _bluetoothHeadsetNotice.value = null
+                bluetoothHeadsetNoticeShown = null
+                unregisterBluetoothHeadsetStatusReceiver()
             }
-            _bluetoothHeadsetNotice.value = null
-            bluetoothHeadsetNoticeShown = null
         }
+    }
+
+    /** #1477 Shri GO: small extra receiver, reads and records the last status only. */
+    private fun registerBluetoothHeadsetStatusReceiver() {
+        if (bluetoothHeadsetStatusReceiver != null) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val now = SystemClock.elapsedRealtime()
+                when (intent.action) {
+                    BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED ->
+                        HeadsetStatusRecorder.recordAudio(
+                            intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1).takeIf { it != -1 },
+                            intent.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1).takeIf { it != -1 },
+                            now
+                        )
+                    BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED ->
+                        HeadsetStatusRecorder.recordConnection(
+                            intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1).takeIf { it != -1 },
+                            now
+                        )
+                    AudioManager.ACTION_SCO_AUDIO_STATE_CHANGED,
+                    AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED ->
+                        HeadsetStatusRecorder.recordSco(
+                            intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -2).takeIf { it != -2 },
+                            now
+                        )
+                }
+            }
+        }
+        val filter = IntentFilter(BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED).apply {
+            addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(AudioManager.ACTION_SCO_AUDIO_STATE_CHANGED)
+            addAction(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        bluetoothHeadsetStatusReceiver = receiver
+    }
+
+    private fun unregisterBluetoothHeadsetStatusReceiver() {
+        val r = bluetoothHeadsetStatusReceiver ?: return
+        runCatching { context.unregisterReceiver(r) }
+        bluetoothHeadsetStatusReceiver = null
     }
 
     /** #1460: "Try headset" on the notice. */

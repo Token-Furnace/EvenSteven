@@ -20,8 +20,8 @@
       },
       "states": [
         "value: BluetoothHeadsetNoticePolicy.Notice.CONNECTING -> Connecting headset. Sound is on the phone. (no Try headset)",
-        "value: Notice.NOT_CONNECTED -> Headset did not connect. Sound is on the phone. + Try headset when AudioRoute.BLUETOOTH in availableRoutes (ffbb5dba)",
-        "value: Notice.LOST -> Headset audio lost. Sound is on the phone. + Try headset when AudioRoute.BLUETOOTH in availableRoutes (ffbb5dba)",
+        "value: Notice.NOT_CONNECTED -> Headset did not connect. Sound is on the phone. + Try headset when AudioRoute.BLUETOOTH in availableRoutes (ffbb5dba) + More-info status exactly as Android returned (Shri GO 8134588359) when delivered this call",
+        "value: Notice.LOST -> Headset audio lost. Sound is on the phone. + Try headset when AudioRoute.BLUETOOTH in availableRoutes (ffbb5dba) + More-info status exactly as Android returned (Shri GO 8134588359) when delivered this call",
         "value: null/NONE -> banner gone; recovery clears silently, alert once was coordinator's"
       ],
       "actions": [

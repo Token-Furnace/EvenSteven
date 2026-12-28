@@ -273,6 +273,8 @@ internal fun PixelInCallScreen(
      * "Try headset" button and a polite live region.
      */
     btHeadsetNotice: BluetoothHeadsetNoticePolicy.Notice? = null,
+    /** BT-FIX: exact Android status line for the failed/lost More-info (Shri GO 8134588359). */
+    btHeadsetStatus: String? = null,
     /** BT-FIX: user tapped "Try headset" -> re-request the Bluetooth audio route. */
     onTryHeadset: () -> Unit = {},
     /**
@@ -654,7 +656,8 @@ internal fun PixelInCallScreen(
                             showTryHeadset = notice != BluetoothHeadsetNoticePolicy.Notice.CONNECTING &&
                                 AudioRoute.BLUETOOTH in call.availableRoutes,
                             onTryHeadset = onTryHeadset,
-                            eventsSink = eventsSink
+                            eventsSink = eventsSink,
+                            statusLine = if (notice == BluetoothHeadsetNoticePolicy.Notice.CONNECTING) null else btHeadsetStatus
                         )
                     }
                 },
@@ -1209,7 +1212,8 @@ internal fun PixelInCallScreen(
                         showTryHeadset = notice != BluetoothHeadsetNoticePolicy.Notice.CONNECTING &&
                             AudioRoute.BLUETOOTH in call.availableRoutes,
                         onTryHeadset = onTryHeadset,
-                        eventsSink = eventsSink
+                        eventsSink = eventsSink,
+                        statusLine = if (notice == BluetoothHeadsetNoticePolicy.Notice.CONNECTING) null else btHeadsetStatus
                     )
                 }
 

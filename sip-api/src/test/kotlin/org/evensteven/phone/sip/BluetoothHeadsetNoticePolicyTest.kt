@@ -4,6 +4,8 @@ import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.sip.BluetoothHeadsetNoticePolicy.Notice
 import org.evensteven.phone.sip.BluetoothHeadsetNoticePolicy.State
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BluetoothHeadsetNoticePolicyTest {
@@ -91,5 +93,17 @@ class BluetoothHeadsetNoticePolicyTest {
         state = State()
         assertEquals(Notice.NONE, run(20_000, false, route = AudioRoute.EARPIECE))
         assertEquals(0, retries)
+    }
+
+    @Test fun failureShowsAtFiveSecondsNotEightOneRetryAtFour() {
+        run(4_500, false)
+        assertEquals(1, retries) // single retry at the 4 s tick, not later
+        assertEquals(Notice.CONNECTING, run(500, false))
+        assertEquals(Notice.NOT_CONNECTED, run(500, false)) // failure at ~5 s, not 8
+        val idx = seen.indexOf(Notice.NOT_CONNECTED)
+        assertFalse(seen.subList(0, idx).contains(Notice.NOT_CONNECTED))
+        assertTrue(seen.subList(0, idx).contains(Notice.CONNECTING))
+        assertEquals(Notice.NOT_CONNECTED, run(3_000, false))
+        assertEquals(1, retries) // no second retry after the failure
     }
 }

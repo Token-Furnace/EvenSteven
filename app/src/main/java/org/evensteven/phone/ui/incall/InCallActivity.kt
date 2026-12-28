@@ -118,6 +118,7 @@ class InCallActivity : ComponentActivity() {
             val callNotice by app.callCoordinator.lastCallError.collectAsState()
             val callFailure by app.callCoordinator.lastCallFailure.collectAsState()
             val btHeadsetNotice by app.callCoordinator.bluetoothHeadsetNotice.collectAsState()
+            val btHeadsetStatus by app.callCoordinator.bluetoothHeadsetStatus.collectAsState()
             val hostContext = androidx.compose.ui.platform.LocalContext.current
             val recordAudioGrantedNow =
                 ContextCompat.checkSelfPermission(hostContext, Manifest.permission.RECORD_AUDIO) ==
@@ -619,6 +620,7 @@ class InCallActivity : ComponentActivity() {
                             micAllow(arrayOf(Manifest.permission.RECORD_AUDIO))
                         },
                         btHeadsetNotice = btHeadsetNotice,
+                        btHeadsetStatus = btHeadsetStatus,
                         onTryHeadset = {
                             val current = currentPrimary
                             if (current != null &&

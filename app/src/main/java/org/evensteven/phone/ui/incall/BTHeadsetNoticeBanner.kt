@@ -30,7 +30,8 @@ internal fun BTHeadsetNoticeBanner(
     textResId: Int,
     showTryHeadset: Boolean,
     onTryHeadset: () -> Unit,
-    eventsSink: EvenStevenEventSinkSeam
+    eventsSink: EvenStevenEventSinkSeam,
+    statusLine: String? = null
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -49,6 +50,14 @@ internal fun BTHeadsetNoticeBanner(
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 textAlign = TextAlign.Center
             )
+            statusLine?.let { line ->
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
+                    textAlign = TextAlign.Center
+                )
+            }
             if (showTryHeadset) TextButton(
                 onClick = {
                     onTryHeadset()
