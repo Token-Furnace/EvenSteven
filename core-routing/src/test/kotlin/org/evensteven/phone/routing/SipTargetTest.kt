@@ -63,6 +63,19 @@ class SipTargetTest {
     }
 
     @Test
+    fun internationalNumber_italianSignificantZero_isPreserved() {
+        // Italian geographic area codes keep their leading zero: +39 (02) is Milan.
+        assertEquals("sip:+39021234567@biloxi.com", uri("+39 (02) 1234567"))
+        assertEquals("sip:+39021234567@biloxi.com", uri("+39(02)1234567"))
+    }
+
+    @Test
+    fun misplacedTrunkZero_withoutCountryCode_isRejected() {
+        // A "(0)" trunk with no country code is misplaced, not a valid dial string.
+        assertInvalid("(0) 7400 123456", SipTarget.InvalidReason.ILLEGAL_CHARACTER)
+    }
+
+    @Test
     fun portsParametersAndIpv6_arePreserved() {
         assertEquals("sip:alice@acme.com:5060", uri("alice@acme.com:5060"))
         assertEquals(

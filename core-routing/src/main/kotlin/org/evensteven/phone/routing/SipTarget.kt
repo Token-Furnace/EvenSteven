@@ -166,16 +166,20 @@ object SipTarget {
         var hasDialChar = false
         val out = StringBuilder(text.length)
         // Skip the domestic trunk zero written as "(0)" right after a leading country code:
-        // "+44 (0) 7400..." -> "+447400...". Trunk context: out currently ends with
-        // "+<country-code digits>" and nothing else since the '+'.
+        // "+44 (0) 7400..." -> "+447400...". Only a complete "(0)" trunk immediately after
+        // "+<country-code digits>" is dropped. A significant zero such as Italian "+39 (02)"
+        // is preserved, and a "(0)" trunk without a country code (misplaced trunk) is rejected.
+        var skipTrunk = 0
         for (i in text.indices) {
+            if (skipTrunk > 0) {
+                skipTrunk--
+                continue
+            }
             val ch = text[i]
             val s = out.toString()
             val trunkContext = s.contains('+') && s.substringAfter('+').all { it in '0'..'9' }
             when {
                 ch in '0'..'9' -> {
-                    // Drop a trunk '0' that is the middle of a handled "(0)".
-                    if (ch == '0' && i > 0 && text[i - 1] == '(' && trunkContext) continue
                     out.append(ch)
                     hasDialChar = true
                 }
@@ -185,19 +189,20 @@ object SipTarget {
                 }
                 ch == '-' || ch == '.' || ch.isWhitespace() -> Unit
                 ch == '(' -> {
-                    // Trunk zero: '+<cc> (0)' -> drop the whole "(0)". Otherwise keep the
-                    // previous behaviour of skipping a literal '(' (formatting only).
+                    // Trunk zero: '+<cc> (0)' -> drop the whole "(0)".
                     if (trunkContext && i + 2 <= text.lastIndex &&
                         text[i + 1] == '0' && text[i + 2] == ')') {
-                        continue // drop '('; the '0' and ')' are dropped below
+                        skipTrunk = 2 // skip the '0' and ')'
+                        continue // drop '('
                     }
-                    continue // skip '(' as before
+                    // A "(0)" trunk without a country code is misplaced: reject it.
+                    if (!trunkContext && i + 2 <= text.lastIndex &&
+                        text[i + 1] == '0' && text[i + 2] == ')') {
+                        return null
+                    }
+                    continue // skip '(' as formatting
                 }
-                ch == ')' -> {
-                    // Drop a trunk ')' that closed an already-handled "(0)".
-                    if (i > 0 && text[i - 1] == '0' && i > 1 && text[i - 2] == '(' && trunkContext) continue
-                    continue // skip ')' as before
-                }
+                ch == ')' -> continue // skip ')' as formatting
                 else -> return null
             }
         }
