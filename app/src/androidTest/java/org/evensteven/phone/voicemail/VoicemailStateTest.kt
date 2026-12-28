@@ -10,6 +10,7 @@ import org.evensteven.voicemail.testkit.KnownBugRule
 import org.evensteven.voicemail.testkit.ScriptedMailbox.Companion.voiceMail
 import org.evensteven.voicemail.testkit.ScriptedMailbox.Mail
 import org.evensteven.voicemail.testkit.ScriptedMailbox.Reply
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -308,6 +309,75 @@ class VoicemailStateTest {
         assertEquals(emptyList<String>(), server.sent("UID STORE"))
         assertEquals(listOf(1L), uids())
         assertEquals(1, server.sent("UID FETCH 1 ").size)
+    }
+
+    @Test
+    fun refusedFetchKeepsTheOldMailboxUntilRetry() =
+        checkFailedRebuild(Reply(listOf("{tag} NO unavailable")), VoicemailProblem.CARRIER_ERROR)
+
+    @Test
+    fun interruptedFetchKeepsTheOldMailboxUntilRetry() =
+        checkFailedRebuild(Reply(emptyList(), close = true), VoicemailProblem.CONNECTION)
+
+    private fun checkFailedRebuild(failure: Reply, expected: VoicemailProblem) {
+        mail(1)
+        mail(3)
+        rig.ready()
+        rig.sync()
+        val store = rig.voicemail.store
+        val oldValidity = store.uidValidity
+        val oldAudio = audio(1)!!
+        val original = oldAudio.readBytes()
+        val oldFiles = oldAudio.parentFile!!.listFiles()!!.toSet()
+        val removed = audio(3)!!
+        store.update { s ->
+            s.copy(
+                messages = s.messages.map { it.copy(heard = true, heardNotSent = true) },
+                pendingDelete = setOf(1L),
+            )
+        }
+        val cached = state
+        val replacement = "#!AMR\n9876543210".toByteArray()
+        server.uidValidity = 2
+        server.messages.clear()
+        server.messages[1] = Mail(voiceMail(audio = replacement), listOf("\\UNHEARD"), "1-Dec-2026 10:00:00 +0000")
+        mail(2, "\\UNHEARD") // The old recording under a new UID.
+        server.commands.clear()
+        server.script = { if (it.startsWith("UID FETCH 2 ")) failure else null }
+        rig.sync()
+
+        assertEquals(1, server.sent("UID FETCH 1 ").size)
+        assertEquals(1, server.sent("UID FETCH 2 ").size)
+        assertEquals(expected, state.problem)
+        assertFalse(state.syncing)
+        assertEquals(cached.lastSyncAtMs, state.lastSyncAtMs)
+        assertEquals(cached.messages, state.messages)
+        val reopened = VoicemailStore(rig.context)
+        assertEquals(oldValidity, reopened.uidValidity)
+        assertEquals(cached.messages, reopened.state.value.messages)
+        assertArrayEquals(original, reopened.audio(message(1))!!.readBytes())
+        assertTrue(removed.exists())
+        assertEquals(oldFiles, oldAudio.parentFile!!.listFiles()!!.toSet())
+        assertTrue(state.pendingDelete.isEmpty())
+
+        server.script = { null }
+        rig.sync()
+        assertNull(state.problem)
+        assertEquals(2, server.sent("UID FETCH 1 ").size)
+        assertEquals(2, server.sent("UID FETCH 2 ").size)
+        assertEquals(setOf(1L, 2L), uids().toSet())
+        assertArrayEquals(replacement, audio(1)!!.readBytes())
+        assertFalse(oldAudio.exists())
+        assertFalse(removed.exists())
+        assertFalse(message(1).heard)
+        assertTrue(message(2).heard)
+        assertFalse(state.messages.any { it.heardNotSent })
+        val replaced = VoicemailStore(rig.context)
+        assertEquals(2L, replaced.uidValidity)
+        assertEquals(state.messages, replaced.state.value.messages)
+        rig.sync()
+        assertEquals(emptyList<String>(), server.sent("UID STORE") + server.sent("UID EXPUNGE"))
+        assertEquals(2, server.sent("UID FETCH 1 ").size)
     }
 
     @Test

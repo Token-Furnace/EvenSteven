@@ -78,10 +78,9 @@ class VoicemailStore(context: Context) {
         set(value) = prefs.edit().putBoolean("verification_pending", value).apply()
 
     @Synchronized
-    fun update(change: (VoicemailState) -> VoicemailState) {
+    fun update(rebuiltValidity: Long? = null, change: (VoicemailState) -> VoicemailState) {
         val next = change(mutable.value)
-        if (next === mutable.value) return
-        mutable.value = next
+        if (next === mutable.value && rebuiltValidity == null) return
         val messages = JSONArray()
         next.messages.forEach { m ->
             messages.put(
@@ -90,7 +89,7 @@ class VoicemailStore(context: Context) {
                     .put("heardNotSent", m.heardNotSent).put("file", m.audioFile),
             )
         }
-        prefs.edit()
+        val editor = prefs.edit()
             .putString("phase", next.phase.name)
             .putInt("sub_id", next.subscriptionId)
             .putLong("requested_at", next.requestedAtMs)
@@ -102,7 +101,14 @@ class VoicemailStore(context: Context) {
             .putString("pending_delete", next.pendingDelete.joinToString(","))
             .putInt("mailbox_used", next.mailboxUsed)
             .putInt("mailbox_limit", next.mailboxLimit)
-            .apply()
+        if (rebuiltValidity == null) {
+            editor.apply()
+        } else {
+            // Persist the list and its UID namespace together before retiring the old audio.
+            val saved = editor.putLong("uid_validity", rebuiltValidity).commit()
+            if (!saved) throw java.io.IOException("Mailbox replacement could not be saved")
+        }
+        mutable.value = next
     }
 
     /** "Off" is on disk before anything else happens, so a restart cannot turn it back on. */
@@ -137,8 +143,12 @@ class VoicemailStore(context: Context) {
         // UIDs can be reused when the mailbox is rebuilt, so the name carries UIDVALIDITY too.
         val name = "$uidValidity-$uid.$extension"
         val partial = File(audioDir, "$name.part")
-        partial.writeBytes(bytes)
-        check(partial.renameTo(File(audioDir, name))) { "voicemail file not saved" }
+        try {
+            partial.writeBytes(bytes)
+            check(partial.renameTo(File(audioDir, name))) { "voicemail file not saved" }
+        } finally {
+            partial.delete()
+        }
         return name
     }
 

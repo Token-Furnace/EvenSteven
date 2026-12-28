@@ -16,6 +16,7 @@ import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.telephony.VisualVoicemailSmsFilterSettings
 import android.util.Log
+import java.io.DataInputStream
 import java.io.IOException
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
@@ -45,7 +46,7 @@ class VisualVoicemail private constructor(private val app: Context) {
     // A busy mailbox worker must not stretch the visible Undo period.
     private val timer = Handler(Looper.getMainLooper())
     private val deletes = VoicemailDeletes(
-        update = store::update,
+        update = { change -> store.update(change = change) },
         schedule = { delay, expire -> timer.postDelayed({ expire() }, delay) },
         flush = { worker.execute { flushDeletes() } },
     )
@@ -270,6 +271,7 @@ class VisualVoicemail private constructor(private val app: Context) {
         refresh()
     }
 
+    @Synchronized
     fun markHeard(uid: Long) {
         val message = store.state.value.messages.firstOrNull { it.uid == uid } ?: return
         if (message.heard) return
@@ -344,48 +346,10 @@ class VisualVoicemail private constructor(private val app: Context) {
         val usesUnheard = onServer.values.any { VvmImapClient.hasFlag(it, "\\UNHEARD") }
 
         val saved = store.state.value.messages
-        if (!rebuilt) {
-            saved.filter { it.uid !in onServer }.forEach(store::deleteAudio)
-            store.update { s ->
-                s.copy(
-                    messages = s.messages.filter { it.uid in onServer }.map {
-                        it.copy(heard = it.heard || isHeard(onServer.getValue(it.uid), usesUnheard))
-                    },
-                )
-            }
-        }
-        val known = if (rebuilt) mutableSetOf() else store.state.value.messages.mapTo(mutableSetOf()) { it.uid }
-        val fresh = mutableListOf<SavedVoicemail>()
-        for ((uid, flags) in onServer) {
-            if (uid in known) continue
-            val message = try {
-                download(mailbox, uid, isHeard(flags, usesUnheard))
-            } catch (e: VvmImapExceptions.ImapException) {
-                Log.w(TAG, "one message not fetched: ${masked(e)}")
-                continue
-            } catch (e: RuntimeException) {
-                Log.w(TAG, "one message not understood: ${masked(e)}")
-                continue
-            }
-            if (rebuilt) {
-                val old = saved.firstOrNull { it.sameRecording(message) }
-                fresh += message.copy(heard = message.heard || old?.heard == true)
-            } else {
-                store.update { s -> s.copy(messages = (s.messages + message).sortedByDescending { it.receivedAtMs }) }
-            }
-        }
         if (rebuilt) {
-            val kept = fresh.mapNotNull { it.audioFile }.toSet()
-            saved.filter { it.audioFile !in kept }.forEach(store::deleteAudio)
-            // Requests made while the old rows were visible also belong to the old UID namespace.
-            store.update {
-                it.copy(
-                    messages = fresh.sortedByDescending { m -> m.receivedAtMs },
-                    pendingDelete = emptySet(),
-                    undoWindows = emptyMap(),
-                )
-            }
-            store.uidValidity = mailboxValidity
+            rebuildMailbox(mailbox, onServer, usesUnheard, saved)
+        } else {
+            syncMessages(mailbox, onServer, usesUnheard, saved)
         }
         val quota = runCatching { mailbox.messageQuota() }.getOrNull()
         store.update {
@@ -397,6 +361,92 @@ class VisualVoicemail private constructor(private val app: Context) {
         }
         Log.i(TAG, "sync done")
         if (firstAuth) verification.cleanListing()
+    }
+
+    private fun syncMessages(
+        mailbox: VvmImapClient,
+        onServer: Map<Long, Set<String>>,
+        usesUnheard: Boolean,
+        saved: List<SavedVoicemail>,
+    ) {
+        saved.filter { it.uid !in onServer }.forEach(store::deleteAudio)
+        store.update { s ->
+            s.copy(
+                messages = s.messages.filter { it.uid in onServer }.map {
+                    it.copy(heard = it.heard || isHeard(onServer.getValue(it.uid), usesUnheard))
+                },
+            )
+        }
+        val known = store.state.value.messages.mapTo(mutableSetOf()) { it.uid }
+        for ((uid, flags) in onServer) {
+            if (uid in known) continue
+            val message = try {
+                download(mailbox, uid, isHeard(flags, usesUnheard))
+            } catch (e: VvmImapExceptions.ImapException) {
+                Log.w(TAG, "one message not fetched: ${masked(e)}")
+                continue
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "one message not understood: ${masked(e)}")
+                continue
+            }
+            store.update { s -> s.copy(messages = (s.messages + message).sortedByDescending { it.receivedAtMs }) }
+        }
+    }
+
+    private fun rebuildMailbox(
+        mailbox: VvmImapClient,
+        onServer: Map<Long, Set<String>>,
+        usesUnheard: Boolean,
+        saved: List<SavedVoicemail>,
+    ) {
+        // A skipped UID would make a partial replacement look complete. Propagate the
+        // failure to withMailbox so refresh retries against the original UIDVALIDITY.
+        val fresh = mutableListOf<SavedVoicemail>()
+        try {
+            for ((uid, flags) in onServer) {
+                val message = download(mailbox, uid, isHeard(flags, usesUnheard))
+                fresh += message
+                if (!message.heard && saved.any { it.heard && sameRecording(it, message) }) {
+                    fresh[fresh.lastIndex] = message.copy(heard = true)
+                }
+            }
+        } catch (e: Exception) {
+            fresh.forEach(store::deleteAudio)
+            throw e
+        }
+        store.update(rebuiltValidity = mailboxValidity) {
+            it.copy(
+                messages = fresh.sortedByDescending { message -> message.receivedAtMs },
+                pendingDelete = emptySet(),
+                undoWindows = emptyMap(),
+            )
+        }
+        saved.forEach(store::deleteAudio)
+    }
+
+    // A caller can leave two recordings with the same timestamp and duration.
+    private fun sameRecording(old: SavedVoicemail, fresh: SavedVoicemail): Boolean {
+        if (old.receivedAtMs != fresh.receivedAtMs || old.durationSeconds != fresh.durationSeconds ||
+            old.caller != fresh.caller
+        ) return false
+        val previous = store.audio(old) ?: return false
+        val current = store.audio(fresh) ?: return false
+        var remaining = previous.length()
+        if (remaining != current.length()) return false
+        DataInputStream(previous.inputStream()).use { left ->
+            DataInputStream(current.inputStream()).use { right ->
+                val a = ByteArray(DEFAULT_BUFFER_SIZE)
+                val b = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (remaining > 0) {
+                    val count = minOf(remaining, a.size.toLong()).toInt()
+                    left.readFully(a, 0, count)
+                    right.readFully(b, 0, count)
+                    if (!a.contentEquals(b)) return false
+                    remaining -= count
+                }
+            }
+        }
+        return true
     }
 
     /** True when the mailbox was rebuilt since the saved list was made. */
@@ -599,10 +649,6 @@ internal fun hasSamsungVoicemail(applicationFlags: (String, Int) -> Int): Boolea
 /** A new password alone is not a new server: the user's agreement to it still holds. */
 internal fun needsNewConsent(old: ActivationReply.Ready?, new: ActivationReply.Ready) =
     old != null && (old.host != new.host || old.port != new.port)
-
-/** The same message under a new number. */
-private fun SavedVoicemail.sameRecording(other: SavedVoicemail) =
-    receivedAtMs == other.receivedAtMs && durationSeconds == other.durationSeconds && caller == other.caller
 
 /** RFC 3501 section 9, `date-time`, for example ` 7-Dec-2026 13:15:50 -0400`. */
 internal fun parseInternalDate(text: String): Long? = runCatching {
