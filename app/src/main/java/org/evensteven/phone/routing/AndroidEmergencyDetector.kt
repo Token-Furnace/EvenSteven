@@ -134,9 +134,14 @@ class AndroidEmergencyDetector internal constructor(
         internal val WELL_KNOWN_EMERGENCY_NUMBERS = setOf(
             "112", "911", "999", "000", "110", "118", "119",
             "101", "102", "103", "104",
-            // Brazil: 190 Polícia Militar (police), 192 SAMU (medical), 193 Corpo de Bombeiros
-            // (fire). Brazil's 190/192/193 are the national emergency numbers; cited per number.
-            "190", "192", "193"
+            // Brazil: 190 Polícia Militar (police), 192 SAMU (medical), 193 Corpo de
+            // Bombeiros (fire). Sources: gov.br/mcom "Emergência: você sabe para quem
+            // ligar"; Anatel gov.br SUP page. Cited per number.
+            "190", "192", "193",
+            // New Zealand: 111 (police, fire, ambulance). Sources: New Zealand Police
+            // police.govt.nz/call-111; Immigration NZ emergency-services page. Cited per
+            // number.
+            "111"
         )
     }
 }
