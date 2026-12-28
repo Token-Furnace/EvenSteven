@@ -1,0 +1,163 @@
+package org.evensteven.phone.ui.setup
+
+import android.Manifest
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** #1507: the decisions of the first-run setup wizard. */
+class SetupDecisionsTest {
+
+    private fun snapshot(
+        sdk: Int = 34,
+        roleAvailable: Boolean = true,
+        roleHeld: Boolean = false,
+        granted: Set<String> = emptySet(),
+        notificationsOn: Boolean = true,
+        smsHeld: Boolean = false,
+        textingApp: String? = "Texting",
+    ) = SetupSnapshot(sdk, roleAvailable, roleHeld, granted, notificationsOn, smsHeld, textingApp)
+
+    private val all = SetupDecisions.wizardPermissions(34).toSet()
+
+    private fun autoShow(
+        seen: Boolean = false,
+        unfinished: Boolean = false,
+        fresh: Boolean = true,
+        lab: Boolean = false,
+        state: SetupSnapshot = snapshot(),
+    ) = SetupDecisions.shouldAutoShow(seen, unfinished, fresh, lab, state)
+
+    @Test
+    fun rowsFollowTheAndroidVersion() {
+        assertEquals(
+            listOf(SetupPermissionRow.CONTACTS, SetupPermissionRow.PHONE, SetupPermissionRow.MICROPHONE),
+            SetupDecisions.rows(30),
+        )
+        assertEquals(
+            listOf(
+                SetupPermissionRow.CONTACTS,
+                SetupPermissionRow.PHONE,
+                SetupPermissionRow.MICROPHONE,
+                SetupPermissionRow.NEARBY,
+            ),
+            SetupDecisions.rows(31),
+        )
+        assertEquals(SetupPermissionRow.entries.toList(), SetupDecisions.rows(33))
+    }
+
+    @Test
+    fun rowsCoverExactlyTheWizardPermissions() {
+        for (sdk in listOf(30, 31, 33, 36)) {
+            assertEquals(
+                SetupDecisions.wizardPermissions(sdk).toSet(),
+                SetupDecisions.rows(sdk).flatMap { it.permissionsFor(sdk) }.toSet(),
+            )
+        }
+    }
+
+    @Test
+    fun onlyMissingPermissionsAreRequested() {
+        val state = snapshot(granted = all - Manifest.permission.RECORD_AUDIO)
+        assertEquals(listOf(Manifest.permission.RECORD_AUDIO), SetupDecisions.missingPermissions(state))
+        assertEquals(
+            listOf(Manifest.permission.RECORD_AUDIO),
+            SetupDecisions.missingInRow(SetupPermissionRow.MICROPHONE, state),
+        )
+        assertEquals(emptyList<String>(), SetupDecisions.missingInRow(SetupPermissionRow.PHONE, state))
+    }
+
+    @Test
+    fun rowStateTellsTheTruth() {
+        val partPhone = snapshot(granted = all - Manifest.permission.CALL_PHONE)
+        assertFalse(SetupDecisions.rowOn(SetupPermissionRow.PHONE, partPhone))
+        assertTrue(SetupDecisions.rowOn(SetupPermissionRow.CONTACTS, partPhone))
+        val muted = snapshot(granted = all, notificationsOn = false)
+        assertFalse(SetupDecisions.rowOn(SetupPermissionRow.NOTIFICATIONS, muted))
+        assertTrue(SetupDecisions.rowOn(SetupPermissionRow.MICROPHONE, muted))
+    }
+
+    @Test
+    fun satisfiedStepsAreSkipped() {
+        assertEquals(SetupStep.PHONE_APP, SetupDecisions.shownStep(SetupStep.PHONE_APP, snapshot()))
+        assertEquals(
+            SetupStep.PERMISSIONS,
+            SetupDecisions.shownStep(SetupStep.PHONE_APP, snapshot(roleHeld = true)),
+        )
+        assertEquals(
+            SetupStep.TEXTS,
+            SetupDecisions.shownStep(SetupStep.PHONE_APP, snapshot(roleHeld = true, granted = all)),
+        )
+        assertEquals(
+            SetupStep.SETUP,
+            SetupDecisions.shownStep(SetupStep.PHONE_APP, snapshot(roleHeld = true, granted = all, smsHeld = true)),
+        )
+        assertFalse(SetupDecisions.needsStep(SetupStep.TEXTS, snapshot(textingApp = null)))
+        assertFalse(SetupDecisions.needsStep(SetupStep.PHONE_APP, snapshot(roleAvailable = false)))
+    }
+
+    @Test
+    fun skipAndBackMoveOneStep() {
+        val nothing = snapshot()
+        assertEquals(SetupStep.PERMISSIONS, SetupDecisions.nextStep(SetupStep.PHONE_APP, nothing))
+        assertEquals(SetupStep.TEXTS, SetupDecisions.nextStep(SetupStep.PERMISSIONS, nothing))
+        assertEquals(SetupStep.SETUP, SetupDecisions.nextStep(SetupStep.TEXTS, nothing))
+        assertEquals(SetupStep.TEXTS, SetupDecisions.previousStep(SetupStep.SETUP, nothing))
+        assertEquals(SetupStep.PHONE_APP, SetupDecisions.previousStep(SetupStep.PERMISSIONS, nothing))
+        assertNull(SetupDecisions.previousStep(SetupStep.PHONE_APP, nothing))
+        assertNull(SetupDecisions.previousStep(SetupStep.PERMISSIONS, snapshot(roleHeld = true)))
+    }
+
+    @Test
+    fun storedStepSurvivesAndUnknownNamesAreDropped() {
+        for (step in SetupStep.entries) assertEquals(step, SetupDecisions.storedStep(step.name))
+        assertNull(SetupDecisions.storedStep(null))
+        assertNull(SetupDecisions.storedStep("GONE"))
+    }
+
+    @Test
+    fun freshInstallWithSomethingOffShowsTheWizard() {
+        assertTrue(autoShow())
+        assertTrue(autoShow(state = snapshot(roleHeld = true)))
+        assertTrue(autoShow(state = snapshot(granted = all)))
+        assertFalse(autoShow(state = snapshot(roleHeld = true, granted = all)))
+    }
+
+    @Test
+    fun updatersNeverGetTheWizardByItself() {
+        assertTrue(SetupDecisions.isFreshInstall(1000L, 1000L))
+        assertFalse(SetupDecisions.isFreshInstall(1000L, 2000L))
+        assertFalse(autoShow(fresh = false))
+        assertFalse(autoShow(fresh = false, state = snapshot(roleHeld = true)))
+    }
+
+    @Test
+    fun unfinishedWizardComesBackEvenAfterAnUpdate() {
+        assertTrue(autoShow(unfinished = true, fresh = false))
+        assertTrue(autoShow(unfinished = true, state = snapshot(roleHeld = true, granted = all)))
+    }
+
+    @Test
+    fun seenOrLabNeverShows() {
+        assertFalse(autoShow(seen = true))
+        assertFalse(autoShow(seen = true, unfinished = true))
+        assertFalse(autoShow(lab = true))
+        assertFalse(autoShow(lab = true, unfinished = true))
+    }
+
+    /** No Android question before a tap, for new and updating users alike. */
+    @Test
+    fun startupAsksNoPermission() {
+        val main = listOf(
+            File("src/main/java/org/evensteven/phone/ui/MainActivity.kt"),
+            File("app/src/main/java/org/evensteven/phone/ui/MainActivity.kt"),
+        ).first { it.exists() }.readText()
+        assertFalse(main.contains("startupPermissions"))
+        val startBlock = main.substringAfter("LaunchedEffect(Unit) {").substringBefore("DisposableEffect(")
+        assertFalse(startBlock.contains(".launch("))
+        assertTrue(startBlock.contains("SipForegroundService.start(context)"))
+    }
+}

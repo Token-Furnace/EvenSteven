@@ -290,6 +290,8 @@ android {
         buildConfigField("String", "GIT_COMMIT_TIME", "\"${buildGitCommitEpoch?.toString() ?: ""}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // #1507: instrumented tests are not covered by the first-run wizard.
+        testInstrumentationRunnerArguments["listener"] = "org.evensteven.phone.SetupSeenListener"
 
         if (!enableAbiSplits) {
             ndk {

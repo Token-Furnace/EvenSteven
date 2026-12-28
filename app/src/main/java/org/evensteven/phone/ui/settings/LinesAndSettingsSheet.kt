@@ -15,6 +15,10 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -214,6 +218,7 @@ fun LinesAndSettingsSheet(
     featureReadModelFlow: StateFlow<FeatureReadModel>,
     onFeatureAction: (OptionalFeature, FeatureAction) -> Unit,
     onDismiss: () -> Unit,
+    onOpenSetup: () -> Unit = {},
     foregroundStarter: ForegroundServiceStarter,
     fsiCompat: CanUseFullScreenIntent,
     eventsSink: EvenStevenEventSinkSeam,
@@ -349,6 +354,17 @@ fun LinesAndSettingsSheet(
                     }
                 }
                 Spacer(Modifier.height(14.dp))
+            }
+
+            item(key = "setup", contentType = "settings_block") {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.setup_title)) },
+                    supportingContent = { Text(stringResource(R.string.setup_row_subtitle)) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier
+                        .clickable(onClick = onOpenSetup)
+                        .testTag("settings_setup_row")
+                )
             }
 
             item(key = "default_dialer", contentType = "banner") {
