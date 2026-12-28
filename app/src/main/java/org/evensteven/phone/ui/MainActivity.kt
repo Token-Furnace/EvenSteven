@@ -2645,7 +2645,7 @@ private fun EvenStevenMainScreen(
         val observedPhrase = chain.sipStatus?.takeIf { it == 486 }?.let {
             val label = chain.telecomLabel?.takeIf { it.isNotBlank() }
             val desc = chain.telecomDescription?.takeIf { it.isNotBlank() }
-            val codeLine = sipCodeLine
+            val codeLine = chain.sipStatus?.let { status -> "SIP $status" }
             desc?.takeIf { d -> (label == null || d != label) && d != codeLine }
         }
         val safePhraseLines = observedPhrase?.let { listOf(context.getString(R.string.call_failure_network_said, it)) }

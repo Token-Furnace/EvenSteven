@@ -108,7 +108,7 @@ class NoAnswer90sMoreInfoAssemblyTest {
                 farSideRang = true,
             ), words, appEndedLine,
         )
-        assertEquals("Busy Here", verdict.plainMessage)
+        assertEquals("The line is busy", verdict.plainMessage)
         assertEquals("SIP 486", verdict.exactCode)
         val details = assembled(verdict)
         assertEquals("facts only, no app-ended line", facts, details)

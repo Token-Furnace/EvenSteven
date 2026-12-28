@@ -257,10 +257,11 @@ class CallFailureDisplayTest {
     }
 
     @Test
-    fun sip486NoPhrase_mainIsTheLineIs_busySmallLineSip486() {
-        // 486 with no phrase: main is "The line is busy", small is "SIP 486".
+    fun sip486NoPhrase_mainIsCallNotConnected_smallSip486Once() {
+        // 486 with no phrase: bare code, no reason text (Shri correction):
+        // the vague main line "Call not connected" with the code line only.
         val fields = CallFailureFields(sipStatus = 486)
-        assertEquals("The line is busy", CallFailureDisplay.lines(fields, CallTransportType.SIP, words).main)
+        assertEquals("Call not connected", CallFailureDisplay.lines(fields, CallTransportType.SIP, words).main)
         assertEquals("SIP 486", CallFailureDisplay.lines(fields, CallTransportType.SIP, words).small)
     }
 
