@@ -855,7 +855,7 @@ class MessagesRegressionTest {
     }
 
     private fun initialOfConversation(displayName: String): String =
-        listOf(conversation(displayName = displayName))
+        listOf(conversation(displayName = displayName).copy(remoteAddress = displayName))
             .toThreadListItems(emptyList(), emptyMap())
             .single()
             .initial

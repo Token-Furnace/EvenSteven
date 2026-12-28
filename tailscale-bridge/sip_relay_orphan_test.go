@@ -331,8 +331,28 @@ func TestOrphanExpiryClosesLeg(t *testing.T) {
 	if _, err := orphRead(reg, 5*time.Second); err != nil {
 		t.Fatalf("registrar never received REGISTER: %v", err)
 	}
-	_, _ = reg.Write([]byte(orphInvite("u1", "held-d", "z9hG4bK-inv-d")))
 	_ = engine.Close()
+	// close-before-hold (#1385 family): the held INVITE must arrive after the
+	// orphan mark so its engine write cannot race the mark on the dying conn.
+	marked := false
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		h.inst.mu.Lock()
+		var cur *inboundFramedSession
+		if len(h.inst.orphanSessions) > 0 {
+			cur = h.inst.orphanSessions[0]
+		}
+		h.inst.mu.Unlock()
+		if cur != nil && cur.orphanedFlag() {
+			marked = true
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !marked {
+		t.Fatalf("FAIL D: orphan mark never landed before held INVITE")
+	}
+	_, _ = reg.Write([]byte(orphInvite("u1", "held-d", "z9hG4bK-inv-d")))
 	time.Sleep(150 * time.Millisecond)
 	if !orphConnOpen(reg, 150*time.Millisecond) {
 		t.Fatalf("FAIL D: orphan closed before TTL expiry")
@@ -431,9 +451,10 @@ func TestTokenGateOnFreshConnUnchanged(t *testing.T) {
 	if _, err := orphRead(reg, 5*time.Second); err != nil {
 		t.Fatalf("registrar never received REGISTER: %v", err)
 	}
-	_, _ = reg.Write([]byte(orphInvite("u1", "held-g", "z9hG4bK-inv-g")))
 	_ = engine.Close()
 	time.Sleep(700 * time.Millisecond)
+	_, _ = reg.Write([]byte(orphInvite("u1", "held-g", "z9hG4bK-inv-g")))
+	time.Sleep(300 * time.Millisecond)
 
 	engineBad := h.engineConn()
 	go func() { _, _ = engineBad.Write([]byte(orphRegFrame("u1", "reg-orph-gbad", false))) }()
@@ -483,6 +504,16 @@ func TestTokenGateOnFreshConnUnchanged(t *testing.T) {
 
 // H: held-queue overflow closes the orphan fail-closed.
 func TestOverflowClosesOrphan(t *testing.T) {
+	sc := &captureStatusCallback{}
+	mu.Lock()
+	oldCb := callback
+	callback = sc
+	mu.Unlock()
+	t.Cleanup(func() {
+		mu.Lock()
+		callback = oldCb
+		mu.Unlock()
+	})
 	h := newOrphanHarness(t)
 	engine := h.engineConn()
 	go func() { _, _ = engine.Write([]byte(orphRegFrame("u1", "reg-orph-h", true))) }()
@@ -498,7 +529,14 @@ func TestOverflowClosesOrphan(t *testing.T) {
 	for i := 0; i < 200; i++ {
 		msg := fmt.Sprintf("MESSAGE sip:u1@127.0.0.1 SIP/2.0\r\nCall-ID: flood-%d\r\nContent-Length: 0\r\n\r\n", i)
 		if _, err := reg.Write([]byte(msg)); err != nil {
-			t.Fatalf("registrar write failed: %v", err)
+			// The fail-closed overflow close races the flood: once the orphan
+			// closed the remote leg mid-flood the peer resets in-flight writes.
+			// Only acceptable once the hold bound is already reached; earlier
+			// is a real transport failure or a premature close.
+			if i < orphanHoldMaxFrames {
+				t.Fatalf("registrar write failed before overflow bound: %v", err)
+			}
+			break
 		}
 	}
 	closed := false
@@ -520,6 +558,17 @@ func TestOverflowClosesOrphan(t *testing.T) {
 	h.inst.mu.Unlock()
 	if orphans != 0 || ins != 0 {
 		t.Fatalf("FAIL H: orphan cleanup incomplete orphans=%d inbound=%d", orphans, ins)
+	}
+	// Cause proof: the close must be the held-queue overflow, not an unrelated
+	// transport error or premature close; the held queue reaches the frame bound
+	// exactly (held-frames-lost count) before the overflow close fires.
+	logs := sc.allLogs()
+	if !strings.Contains(logs, "reason=overflow") {
+		t.Fatalf("FAIL H: orphan closed without overflow cause, logs:\n%s", logs)
+	}
+	wantHeld := "held-frames-lost count=" + fmt.Sprintf("%d", orphanHoldMaxFrames)
+	if !strings.Contains(logs, wantHeld) {
+		t.Fatalf("FAIL H: overflow close without held queue at frame bound, logs:\n%s", logs)
 	}
 }
 

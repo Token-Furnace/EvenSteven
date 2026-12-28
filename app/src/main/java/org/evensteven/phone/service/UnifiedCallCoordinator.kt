@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -69,6 +70,7 @@ import org.evensteven.phone.lab.LabAudioPolicy
 import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.messaging.IncomingSipText
 import org.evensteven.phone.messaging.SipTextKept
+import org.evensteven.phone.model.PeerIdentity
 import org.evensteven.phone.service.LiveCaptionsSupport
 import org.evensteven.phone.messaging.NanpNumber
 import org.evensteven.phone.messaging.ProviderMedia
@@ -77,6 +79,7 @@ import org.evensteven.phone.messaging.ProviderSendPolicy
 import org.evensteven.phone.messaging.SipMessageOutcomePolicy
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
+import org.evensteven.phone.messaging.VoipMsRecipientGuard
 import org.evensteven.phone.model.FailedCallFacts
 import org.evensteven.phone.model.FailedCallTarget
 import org.evensteven.phone.model.AccountStatus
@@ -112,6 +115,9 @@ import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.model.NoCaptionsReason
+import org.evensteven.phone.telecom.CallPeers
+import org.evensteven.phone.telecom.ContactNames
+import org.evensteven.phone.telecom.callerIdLine
 import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingCall
 import org.evensteven.phone.ui.ring.RingPolicy
@@ -2104,6 +2110,16 @@ class UnifiedCallCoordinator(
         }
     }
 
+    // #1489: the saved name arrives after the first post, and contacts change while a call is up.
+    private val contactNameJob = CallPeers.follow(appContext, scope, _sipActiveCall, _sipSecondaryLeg) {
+        _sipActiveCall.value?.let { SipForegroundService.refreshCallNotification(appContext, it) }
+        for (leg in listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value)) {
+            sipConnections[leg.callId]?.setCallerDisplayName(
+                CallPeers.telecomName(leg.remoteNumber), TelecomManager.PRESENTATION_ALLOWED
+            )
+        }
+    }
+
     // #834: same re-post rule for the captions marker (DESIGN-C 5.5): the
     // notification follows LIVE/PAUSED transitions, never "a tapped call
     // exists", and carries no transcript text.
@@ -2823,6 +2839,14 @@ class UnifiedCallCoordinator(
             ProviderSendPolicy.Way.TOO_LARGE -> return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_too_large))
         }
 
+        // #1457: an ambiguous recipient must not leave through SIP either, and
+        // no fallback re-route (provider, SIP split) may carry it. The provider
+        // route above already refuses inside the port, before any request.
+        if (providerMessages?.isReady(accountId) == true) {
+            val refusedReason = VoipMsRecipientGuard.refusal(cleanTarget)
+            if (refusedReason != null) return VoipMessageSendResult.Failed(refusedReason)
+        }
+
         val eng = ensureEngine()
             ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_engine_unavailable, engineInitReason))
         val canonicalRemote = VoipMessageRepository.canonicalizeRemoteAddress(cleanTarget, usableAccount.domain)
@@ -2966,6 +2990,8 @@ class UnifiedCallCoordinator(
         if (sipAccountRepository.getAccount(accountId) == null) return null
         val text = body.trim()
         val ready = providerMessages?.isReady(accountId) == true
+        // #1457: no split-offer for a recipient this line must not target.
+        if (ready && VoipMsRecipientGuard.refusal(target.trim()) != null) return null
         if (ProviderSendPolicy.choose(target.trim(), text, emptyList(), ready) != ProviderSendPolicy.Way.SIP) return null
         return seam.analysis(text)?.takeIf { it.savesPieces }
     }
@@ -5429,11 +5455,12 @@ class UnifiedCallCoordinator(
         // request-state transition, so a denied Bluetooth request never reaches
         // Telecom or the engine, never records itself in call state (slice-2
         // pending cannot stick on "Waiting for route") and the displayed route
-        // stays previous. BLUETOOTH_CONNECT is API 31+ and the floor is 33
-        // (#851), so the permission is always meaningful.
-        // Non-BT routes short-circuit before any permission read (zero behavior change).
-        val granted = route != AudioRoute.BLUETOOTH || bluetoothConnectGranted()
-        if (!bluetoothRoutePermitted(route, granted)) {
+        // stays previous. API < 31 has no BLUETOOTH_CONNECT: no-op there,
+        // matching MainPermissionDecisions startup gating. Non-BT routes
+        // short-circuit before any permission read (zero behavior change).
+        val sdkAtLeast31 = Build.VERSION.SDK_INT >= 31
+        val granted = !sdkAtLeast31 || route != AudioRoute.BLUETOOTH || bluetoothConnectGranted()
+        if (!bluetoothRoutePermitted(route, sdkAtLeast31, granted)) {
             refuseBluetoothRoute(BluetoothRouteRefusal.PERMISSION_DENIED)
             return
         }
@@ -5697,16 +5724,20 @@ class UnifiedCallCoordinator(
     /**
      * #831 dedupe input: live platform comm-device read at decision
      * time, mirroring the engine-side helper of the same shape
-     * (API 31+: TYPE_BLUETOOTH_SCO/TYPE_BLE_HEADSET; unreadable reads false).
-     * Synchronous read - the provider's sampled snapshot can lag a
-     * just-cleared device, and a dead BT route must never be taken for
-     * "already active".
+     * (API 31+: TYPE_BLUETOOTH_SCO/TYPE_BLE_HEADSET, else legacy
+     * isBluetoothScoOn; unreadable reads false). Synchronous read —
+     * the provider's sampled snapshot can lag a just-cleared device,
+     * and a dead BT route must never be taken for "already active".
      */
     private fun bluetoothCommDeviceActiveNow(): Boolean = runCatching {
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             ?: return false
-        am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-            am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        } else {
+            @Suppress("DEPRECATION") am.isBluetoothScoOn
+        }
     }.getOrDefault(false)
 
     // ---------------------------------------------------------------- VoipEngineListener
@@ -6059,10 +6090,10 @@ class UnifiedCallCoordinator(
         SipForegroundService.showMissedCallNotification(
             appContext,
             quiet.lineLabel,
-            quiet.remoteName.ifBlank { quiet.remoteNumber },
+            callerNumber = quiet.remoteNumber,
+            sentName = quiet.remoteName.takeIf { quiet.nameSource == CallerNameSource.SIP_FROM },
             accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip),
-            quiet = true,
-            callerNumber = quiet.remoteNumber
+            quiet = true
         )
         val timestampMs = System.currentTimeMillis()
         recordSilencedSipCall(
@@ -6219,10 +6250,10 @@ class UnifiedCallCoordinator(
             SipForegroundService.showMissedCallNotification(
                 appContext,
                 lineLabel,
-                caller,
+                callerNumber = number,
+                sentName = name.takeIf { hasDisplayName },
                 accountKey = accountKey,
-                duringCall = true,
-                callerNumber = number
+                duringCall = true
             )
         }
     }
@@ -6263,7 +6294,7 @@ class UnifiedCallCoordinator(
                 homeCountry = homeCountry(appContext),
                 afterEmergencyCall = settingsRepository.isAfterEmergencyCall(),
                 recentlyDialled = {
-                    config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it) }
+                    config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it, region = homeCountry(appContext)) }
                 },
             ).let { call ->
                 if (config.enabled) call.copy(spamLists = spamListHits(appContext, call.number).map { it.rule }) else call
@@ -6282,11 +6313,16 @@ class UnifiedCallCoordinator(
         if (tier == EncryptionGuard.REJECTED_UNPROTECTED_OFFER) {
             // Issue #50: say why the call never rang.
             onSipLog("Incoming SIP refused: line requires encryption, caller offered none")
+            // Already refused, so this lookup delays no ringing (#1489).
+            val peer = PeerIdentity.of(ContactNames.nameFor(appContext, number), name, number)
             _lastCallError.value = StrictErrorState(
-                message = appContext.getString(
-                    R.string.sip_incoming_unencrypted_refused,
-                    name.ifBlank { number }.ifBlank { appContext.getString(R.string.history_unknown) }
-                )
+                message = listOfNotNull(
+                    appContext.getString(
+                        R.string.sip_incoming_unencrypted_refused,
+                        peer.title ?: appContext.getString(R.string.history_unknown)
+                    ),
+                    appContext.callerIdLine(peer)
+                ).joinToString("\n")
             )
         } else {
             onSipLog("Incoming SIP refused: $tier local account (candidates=$candidates)")
@@ -6905,10 +6941,10 @@ class UnifiedCallCoordinator(
             SipForegroundService.showMissedCallNotification(
                 appContext,
                 info.lineLabel,
-                info.remoteName.ifBlank { info.remoteNumber },
+                callerNumber = info.remoteNumber,
+                sentName = info.remoteName.takeIf { info.nameSource == CallerNameSource.SIP_FROM },
                 accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip),
-                quiet = info.silencedReason(ended.direction) != null,
-                callerNumber = info.remoteNumber
+                quiet = info.silencedReason(ended.direction) != null
             )
         }
 
@@ -7260,6 +7296,8 @@ class UnifiedCallCoordinator(
                 context = appContext,
                 lineLabel = lineLabel,
                 senderName = saved.remoteDisplayName,
+                address = saved.remoteAddress,
+                sentName = saved.remoteDisplayName.takeIf { saved.transport == VoipMessageTransport.SIP_SIMPLE },
                 body = body,
                 threadKey = saved.threadKey,
                 accountKey = account?.let { RingAccountKeys.sip(it.id) },

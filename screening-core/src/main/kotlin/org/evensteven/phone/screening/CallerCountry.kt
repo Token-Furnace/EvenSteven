@@ -303,13 +303,17 @@ object CallerCountry {
         val normalized = ScreeningRules.normalize(number)
         val home = homeCountry?.uppercase()
         val homeIsNorthAmerican = home in northAmericanPlan
+        // Keep 011/00 exit codes and NANP 10-digit home behaviour exactly for US/CA.
         val digits = when {
             normalized.startsWith("+") -> normalized.drop(1)
             homeIsNorthAmerican && normalized.startsWith("011") -> normalized.drop(3)
             homeIsNorthAmerican && normalized.length == 10 -> "1$normalized"
             homeIsNorthAmerican && normalized.length == 11 && normalized.startsWith("1") -> normalized
             home in all && !homeIsNorthAmerican && normalized.startsWith("00") -> normalized.drop(2)
-            else -> return null
+            else -> {
+                // National trunk form: read via CountryPhoneReader (country-aware trunk rules).
+                return CountryPhoneReader.internationalDigits(normalized, home)
+            }
         }
         return digits.takeIf { if (it.startsWith("1")) isNorthAmericanNumber(it) else it.length in E164_LENGTH }
     }
