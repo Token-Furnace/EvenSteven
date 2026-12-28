@@ -2,6 +2,7 @@ package org.evensteven.phone.service
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -151,6 +152,7 @@ import org.evensteven.phone.sip.CallProblem
 import org.evensteven.phone.sip.CallQualityStore
 import org.evensteven.phone.sip.CallQualitySummary
 import org.evensteven.phone.sip.MediaHealthMonitor
+import org.evensteven.phone.sip.SilentMicWatch
 import org.evensteven.phone.sip.VideoHealthMonitor
 import org.evensteven.phone.sip.VideoHealthState
 import org.evensteven.phone.sip.MediaHealthState
@@ -3651,6 +3653,7 @@ class UnifiedCallCoordinator(
     private var mediaWatchdogUnsupportedLogged = false
     private var mediaWatchdogUnsupportedSamples = 0
     private var mediaHealth = MediaHealthMonitor()
+    private var silentMic = SilentMicWatch()
     private var mediaLastState = MediaHealthState.NOT_MONITORING
 
     // #819: same one-second tick, for the other side's picture.
@@ -3680,6 +3683,7 @@ class UnifiedCallCoordinator(
         mediaWatchdogUnsupportedLogged = false
         mediaWatchdogUnsupportedSamples = 0
         mediaHealth = MediaHealthMonitor()
+        silentMic = SilentMicWatch()
         mediaLastState = MediaHealthState.NOT_MONITORING
         mediaHealth.start(SystemClock.elapsedRealtime())
         videoHealth.reset()
@@ -3701,6 +3705,7 @@ class UnifiedCallCoordinator(
         val otherProblems = sampleOtherCall(callKey)
         if (!SipCallTransitions.mediaExpected(info)) {
             mediaHealth.pause()
+            silentMic.pause()
             // #754 F8a: the interrupted badge must not stick through hold.
             if (mediaInterruptedBadge.isShownFor(callKey)) clearMediaInterruptedBadge(info)
             videoHealth.reset()
@@ -3723,6 +3728,7 @@ class UnifiedCallCoordinator(
         onSipLog(debugFigureLine)
         if (EvenStevenEvents.isGateEnabled()) Log.i("EvenStevenSip", debugFigureLine)
         checkCallQuality(nowMs, snapshot, info.isMuted)
+        reopenSilentMicrophone(info, snapshot?.soundPacketsSent)
         // #1211: the settled video chip may never re-fire on the answering
         // side, so re-apply it from stats while the remote picture is claimed
         // but the badge still lacks the negotiated video codec. Remote off
@@ -3784,6 +3790,31 @@ class UnifiedCallCoordinator(
                 }
             }
         }
+    }
+
+    /**
+     * #1564: a call answered right after Home was pressed starts without a microphone, because
+     * Android gives it only to an app on screen. Open it once the call screen is there.
+     * An emergency call is never put on hold, not even for a moment.
+     */
+    private fun reopenSilentMicrophone(info: UnifiedCallInfo, sent: Long?) {
+        if (info.isMuted || !mayAppEndCall(info)) {
+            silentMic.pause(sent)
+            return
+        }
+        if (!silentMic.onTick(sent, microphoneAllowedNow())) return
+        val result = engine?.reopenMicCapture(info.callId)
+        onSipLog("sip_mic_silent reopen=${result?.javaClass?.simpleName}")
+    }
+
+    /** Permission given and the app on screen; its call service alone is not enough on Android 11. */
+    private fun microphoneAllowedNow(): Boolean {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return false
+        val process = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(process)
+        return process.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
     /**
@@ -4983,6 +5014,14 @@ class UnifiedCallCoordinator(
             }
             HoldSignalResult.Dropped -> Unit
         }
+    }
+
+    /** #1564: nobody asked for this hold, but it is real: show it, so the user can resume. */
+    override fun onSipHoldNotEnded(callKey: String) {
+        captionPipelines[callKey]?.setPaused(true)
+        publishConfirmedLocalHold(callKey, hold = true, late = false)
+        if (captionPipelines[callKey] != null) _captionsActive.value = false
+        onSipLog("sip_mic_reopen hold not ended, shown as hold")
     }
 
     /**
