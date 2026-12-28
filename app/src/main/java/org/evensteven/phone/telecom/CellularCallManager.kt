@@ -508,6 +508,46 @@ class CellularCallManager(
             state != Call.STATE_DISCONNECTED && state != Call.STATE_DISCONNECTING
     }
 
+    /**
+     * #1551: one tracked SIM call is engaged (dialling/connecting/active) while a
+     * waiting SIP resume executes, so the resume stays dropped and SIP never talks
+     * beside it. Reads the tracked calls directly, NOT the display snapshot: an
+     * engaged call can sit in secondary (ringing-first primary priority picks the
+     * ringing call first) or stay filtered out as quiet/hidden, so the snapshot
+     * alone cannot see it engaged. Conference children ride their parent's state
+     * and never gate alone; a held (ON_HOLD) leg never gates so the swap
+     * confirmation itself is never blocked; ringing-only stays open (#827).
+     * Off the main thread the snapshot legs are read instead: raw `calls` is
+     * confined to the Telecom-callback/main-handler thread and an off-main engine
+     * callback must not race Telecom's mutations mid-iteration.
+     */
+    fun simCallEngaged(): Boolean {
+        // #1551 concurrency: raw `calls` is confined to the Telecom-callback/main
+        // handler thread; an engine may invoke a listener off the main thread in
+        // the residual window the repo acknowledges (onCallEnded), which would
+        // race Telecom's mutations mid-iteration, so off the main thread the
+        // snapshot legs are read instead - same seam the old guard used.
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            val primary = _snapshot.value.primary?.phase
+            val secondary = _snapshot.value.secondary?.phase
+            return phaseEngaged(primary) || phaseEngaged(secondary)
+        }
+        return calls.any { isEngaged(it) }
+    }
+
+    /** #1551: one tracked call is dialling/connecting/active (see [simCallEngaged]). */
+    private fun isEngaged(call: Call): Boolean {
+        if (call.parent != null) return false
+        val state = call.stateCompat()
+        if (state == Call.STATE_DISCONNECTED || state == Call.STATE_DISCONNECTING) return false
+        return phaseEngaged(mapPhase(state))
+    }
+
+    /** #1551: engaged phases DIALING/CONNECTING/ACTIVE gate a waiting SIP resume. */
+    private fun phaseEngaged(phase: CallPhase?): Boolean {
+        return phase == CallPhase.DIALING || phase == CallPhase.CONNECTING || phase == CallPhase.ACTIVE
+    }
+
     /** The SIM [call] is on, or while that is not known every SIM it may be on. */
     private fun linesOf(call: Call): Collection<String> = knownSimLine(call)?.let(::listOf)
         ?: EvenStevenApp.instance.effectiveScreeningConfig.actions
