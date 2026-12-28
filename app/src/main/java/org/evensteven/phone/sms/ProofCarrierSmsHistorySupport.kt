@@ -73,7 +73,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 cause,
             )
         }
-        if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return carrier
+        if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return emptyList()
         return carrier + mmsStubConversations(ProofMmsRuntime.registry.threads())
     }
 
@@ -90,7 +90,8 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // MMS registry threads surface as stub conversations only while the
         // SMS role is held — the same fail-closed gate loadHistory applies
         // (gate closed: no stubs at all, exactly like carrier rows).
-        if (!AndroidSmsRoleGate(context).isSmsRoleHeld() || !textsAgreed(context)) return carrier
+        // #1509 role loss while the read was in flight: discard the result.
+        if (!AndroidSmsRoleGate(context).isSmsRoleHeld() || !textsAgreed(context)) return emptyList()
         return carrier + mmsStubConversations(ProofMmsRuntime.registry.threads())
     }
 
