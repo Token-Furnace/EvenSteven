@@ -70,4 +70,47 @@ class NewMessageSendsTest {
         assertFalse(sends.attach(token, into(second)))
         assertEquals(emptyList<VoipMessageSendResult>(), first + second)
     }
+
+    /** #1152 round4: a dialog dismissed mid-send still clears its cache on settle. */
+    @Test
+    fun forgottenSendStillFiresItsScopedHookOnceOnSettle() {
+        val token = sends.begin(payload, into(first))
+        val fired = mutableListOf<String>()
+        sends.onTokenSettle(token) { fired.add("cache") }
+        sends.forget(token)
+        assertFalse(sends.settle(token, sent))
+        assertEquals(listOf("cache"), fired)
+        sends.settle(token, sent)
+        assertEquals(listOf("cache"), fired)
+    }
+
+    @Test
+    fun detachedSendCountsOutstandingUntilItSettles() {
+        val token = sends.begin(payload, into(first))
+        sends.detach(token)
+        assertTrue(sends.isOutstanding(token))
+        assertTrue(sends.hasOutstandingSend())
+        assertFalse(sends.settle(token, sent))
+        assertFalse(sends.isOutstanding(token))
+        assertFalse(sends.hasOutstandingSend())
+    }
+
+    @Test
+    fun perTokenSettleHooksAreIsolatedAndFireOnce() {
+        val a = sends.begin(payload, into(first))
+        val b = sends.begin(payload, into(first))
+        val firedA = mutableListOf<String>()
+        val firedB = mutableListOf<String>()
+        sends.onTokenSettle(a) { firedA.add("a") }
+        sends.onTokenSettle(b) { firedB.add("b") }
+        sends.settle(b, sent)
+        assertEquals(emptyList<String>(), firedA)
+        assertEquals(listOf("b"), firedB)
+        sends.settle(a, sent)
+        assertEquals(listOf("a"), firedA)
+        assertEquals(listOf("b"), firedB)
+        sends.settle(a, sent)
+        assertEquals(listOf("a"), firedA)
+    }
+
 }

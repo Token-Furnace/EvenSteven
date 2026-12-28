@@ -8,7 +8,6 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.annotation.SuppressLint
 import android.media.MediaRecorder
-import android.os.Build
 
 /**
  * #831 D5 debug capture probe for the S25 Bluetooth-uplink zeros.
@@ -100,13 +99,10 @@ internal class CaptureEnergyProbe(
                     if (n <= 0) break
                     read += n
                 }
-                // isClientSilenced needs API 29; below it the platform has no
-                // client-silenced concept, so the row is judged on energy.
-                val silenced = if (Build.VERSION.SDK_INT >= 29) {
-                    runCatching {
-                        record.activeRecordingConfiguration?.isClientSilenced ?: false
-                    }.getOrDefault(false)
-                } else false
+                // isClientSilenced is API 29+, always available at the #851 floor.
+                val silenced = runCatching {
+                    record.activeRecordingConfiguration?.isClientSilenced ?: false
+                }.getOrDefault(false)
                 if (silenced) {
                     log("capture_probe src=${config.source.name.lowercase()} rate=${config.rateHz} silenced=true dropped")
                     return@runCatching null

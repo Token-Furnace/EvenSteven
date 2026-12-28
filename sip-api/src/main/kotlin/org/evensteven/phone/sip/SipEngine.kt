@@ -39,6 +39,11 @@ data class IncomingAccountSnapshot(
      * video denied) instead of re-reading the possibly edited account.
      */
     val audioOnlyProvider: Boolean? = null,
+    /**
+     * Issue #750 Part B: per-account video permission at INVITE time.
+     * Fail-closed false when the engine supplies none.
+     */
+    val videoEnabled: Boolean = false,
 )
 
 /**
@@ -114,6 +119,31 @@ interface VoipEngineListener {
         tier: String,
         candidates: Int
     ) = Unit
+
+    /**
+     * Issue #1371: the engine declined/refused an incoming INVITE without it
+     * becoming [onIncomingCall]. This happens when a second call from an
+     * endpoint already having a live call was folded into that call by the
+     * engine's ownership resolution (blank Call-ID with a reused native
+     * pointer, or a different dialog), so the coordinator never saw
+     * `IncomingReceived` and would otherwise leave no trace.
+     *
+     * The engine has already declined/will decline the INVITE; the owner should
+     * leave the same missed row + notice as a busy decline. Engines that cannot
+     * detect such a refusal keep the default no-op (no event, no behaviour
+     * change). Implementations must not publish [callKey] as a call; it is an
+     * opaque diagnostic key.
+     */
+    fun onIncomingCallSuppressed(
+        callKey: String,
+        accountId: String,
+        number: String,
+        name: String,
+        hasVideoOffer: Boolean = false,
+        hasDisplayName: Boolean = false,
+        accountSnapshot: IncomingAccountSnapshot? = null,
+        reason: String = ""
+    ) = Unit
     fun onCallRinging(callKey: String, earlyMedia: Boolean)
     fun onCallConnected(callKey: String, codecName: String)
     fun onCallEnded(callKey: String, reason: String)
@@ -178,6 +208,31 @@ interface VoipEngineListener {
      * video was just switched off; [failure] says why.
      */
     fun onSipVideoUnavailable(callKey: String, failure: VideoFailure) = Unit
+
+    /**
+     * #1371: the engine/SIP stack refused an incoming INVITE before the app
+     * ever saw it as a live call (no [onIncomingCall]). Typical case:
+     * liblinphone declines a second incoming call as busy/duplicated before
+     * creating a Call object, so the coordinator's normal busy-decline path
+     * never runs and the refused call would leave no trace.
+     *
+     * [callId] is the SIP Call-ID when known (stable across retransmissions;
+     * empty when unavailable). [accountId]/[accountSnapshot] identify the
+     * local account resolved the same way as an ordinary incoming INVITE
+     * (empty accountId + null snapshot when unbindable). The coordinator owns
+     * screening, missed-call recording, notification and dedupe.
+     *
+     * Default no-op keeps engine adapters that have no such early-refusal
+     * surface (e.g. baresip) source-compatible.
+     */
+    fun onIncomingCallRefusedBeforeNotify(
+        callId: String,
+        accountId: String,
+        number: String,
+        name: String,
+        hasDisplayName: Boolean,
+        accountSnapshot: IncomingAccountSnapshot? = null
+    ) = Unit
     fun onSipMessageReceived(
         accountId: String,
         fromAddress: String,
@@ -213,6 +268,12 @@ interface SipEngine {
     fun sendSipMessage(accountId: String, target: String, body: String): String?
     fun syncAccounts(list: List<SipAccount>)
     fun refreshRegistrations()
+    /**
+     * #1241: DNS servers changed on the active network (Linphone's own watcher
+     * is off). Default no-op keeps other engines unchanged; empty list keeps
+     * the previous set (guard upstream).
+     */
+    fun onDnsServers(dns: List<String>) {}
     fun onAppForeground()
     fun onNetworkAvailable()
     fun onPushWake()

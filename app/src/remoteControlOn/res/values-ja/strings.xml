@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug/lab-only strings: see docs/REMOTE-CONTROL.md -->
+<resources>
+    <string name="route_err_remote_emergency">緊急通報はリモート操作では発信できません。この端末から発信してください。</string>
+    <string name="remote_control_caption_consent_note">リモートコントロールをオンにすると、ペア設定した端末がテキストを読めるようになります。</string>
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">%1$s 経由で制御中</string>
+    <string name="remote_control_banner_tap_to_end">タップしてセッションを終了</string>
+    <string name="remote_control_banner_cd">リモートコントロールが有効です。タップしてセッションを終了します。</string>
+    <string name="remote_control_settings_title">リモートコントロール</string>
+    <string name="remote_control_settings_subtitle">オンにすると、ペアリング済みコントローラーでこのアプリを読み取り、操作できます。セッションは5分間のアイドルでタイムアウトします。オフにするとアクティブなセッションがすべて終了します。</string>
+    <string name="remote_control_paired_keys">ペアリング済みコントローラーキー: %1$d</string>
+</resources>

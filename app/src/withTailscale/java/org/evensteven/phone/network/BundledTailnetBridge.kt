@@ -3,6 +3,7 @@ package org.evensteven.phone.network
 import org.evensteven.feature.TailnetBridge
 import org.evensteven.tsbridge.RelayDateFailureCallback
 import org.evensteven.tsbridge.RelayEventCallback
+import org.evensteven.tsbridge.RelayReadyCallback
 import org.evensteven.tsbridge.StatusCallback
 import org.evensteven.tsbridge.Tsbridge
 
@@ -27,9 +28,8 @@ internal class BundledTailnetBridge : TailnetBridge {
     override fun updateInterfaces(json: String) { Tsbridge.updateInterfaces(json) }
     override fun ensureSipRelay(host: String, port: Long, transport: String, caCertPath: String): Long =
         Tsbridge.ensureSipRelay(host, port, transport, caCertPath)
-    override fun ensureRemoteControlRelay(localPort: Long, tailnetPort: Long, requiredTag: String): Long =
-        Tsbridge.ensureRemoteControlRelay(localPort, tailnetPort, requiredTag)
-    override fun stopRemoteControlRelay() { Tsbridge.stopRemoteControlRelay() }
+    // The lab relay is not in this adapter nor in the standard bridge library
+    // (src/remoteControlOn LabTailscaleRelay, docs/REMOTE-CONTROL.md).
     override fun ensureSocksSipRelay(
         proxyHost: String, proxyPort: Long, proxyUser: String, proxyPass: String, proxyTls: Boolean,
         host: String, port: Long, caCertPath: String
@@ -84,8 +84,21 @@ internal class BundledTailnetBridge : TailnetBridge {
             }
         })
     }
+
+    override fun installRelayReadyListener(listener: TailnetBridge.RelayReadyListener?) {
+        if (listener == null) {
+            Tsbridge.setRelayReadyCallback(null)
+            return
+        }
+        Tsbridge.setRelayReadyCallback(object : RelayReadyCallback {
+            override fun onRelayReady(key: String?) {
+                listener.onRelayReady(key.orEmpty())
+            }
+        })
+    }
     override fun turnRelayStats(): String = Tsbridge.turnRelayStats().orEmpty().ifBlank { "{}" }
     override fun rebindRelays() { Tsbridge.rebindRelays() }
+    override fun keptLegsHealthy(): Boolean = Tsbridge.keptLegsHealthy()
     override fun stop() { Tsbridge.stop() }
     override fun logout() { Tsbridge.logout() }
 }

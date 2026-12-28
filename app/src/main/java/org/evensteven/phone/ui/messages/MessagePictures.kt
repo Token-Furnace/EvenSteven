@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BrokenImage
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -130,6 +131,53 @@ internal fun PictureUnavailableRow(modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.error,
         )
+    }
+}
+
+/** Content type (and part name) of one carrier MMS part row, off the main thread. */
+internal suspend fun partInfo(context: Context, part: Long): Pair<String?, String?> =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            context.contentResolver.query(
+                android.net.Uri.parse("content://mms/part/$part"), arrayOf("ct", "name"), null, null, null,
+            )?.use { q ->
+                if (q.moveToFirst()) q.getString(0) to q.getString(1) else null to null
+            } ?: (null to null)
+        }.getOrDefault(null to null)
+    }
+
+/** A video part the app cannot decode as a picture: a clear attachment row that opens the video. */
+@Composable
+internal fun VideoAttachmentRow(part: Long, contentType: String, modifier: Modifier = Modifier) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Row(
+        modifier.testTag("messages_mms_video_attachment").clickable { openVideoPart(ctx, part, contentType) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Rounded.Videocam,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = stringResource(R.string.messages_mms_attachment_placeholder),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Tap-to-open a video part through a VIEW intent; nothing else leaves. */
+internal fun openVideoPart(context: Context, part: Long, contentType: String) {
+    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+        setDataAndType(android.net.Uri.parse("content://mms/part/$part"), contentType)
+        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    runCatching { context.startActivity(intent) }.onFailure {
+        android.widget.Toast.makeText(
+            context, context.getString(R.string.report_no_app), android.widget.Toast.LENGTH_LONG,
+        ).show()
     }
 }
 

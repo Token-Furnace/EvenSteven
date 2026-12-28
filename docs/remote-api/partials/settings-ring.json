@@ -189,7 +189,10 @@
         "tap Choose audio file opens the system audio picker"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:RadioButton|onClick={if(tone!isRingTone.Custom)picker}`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:selectable|onClick={if(tone!isRingTone.Custom)picker}`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:RadioButton|onClick=null~tag=ring_tone_custom`"
+      ],
       "dataSource": "RingSettingsRepository.importCustomTone (copied into filesDir/ringtones)",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/RingSettingsRepository.kt#`importCustomTone`",
       "enginePaths": {
@@ -236,9 +239,7 @@
       "conditions": "Silent and vibrate-only are mutually exclusive in the UI; the resolver still bounds every combination by ringer mode and DND.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:Switch|onCheckedChange={toggles=toggles.withToggle(RingT}~tag=ring_silent`",
-        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:Switch|onCheckedChange={toggles=toggles.withToggle(RingT}~tag=ring_vibrate`",
-        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSettingsDialog|call:Switch|onCheckedChange={toggles=toggles.withToggle(RingT}~tag=ring_vibrate_only`"
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt#`RingSwitchRow|call:Switch|onCheckedChange=null`"
       ]
     },
     {

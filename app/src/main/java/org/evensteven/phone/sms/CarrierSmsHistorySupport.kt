@@ -10,10 +10,9 @@ import java.util.ServiceLoader
 /**
  * Main-source seam for carrier-SMS history in the Messages screen
  * (issue #42 overnight §1-B). Mirrors [SmsRoleSupport]: the real
- * implementation lives in the smsRoleProof source set behind this
- * interface and is discovered via [ServiceLoader]; release builds
- * find no implementation and every entry point answers empty/false,
- * so the Messages surface stays SIP-only exactly as before.
+ * implementation is part of the normal app behind this interface and
+ * is discovered via [ServiceLoader]; without it every entry point
+ * answers empty/false, so the Messages surface stays SIP-only.
  *
  * Implementations must fail closed: without the SMS role held, reads
  * return empty and sends are refused — never a partial or

@@ -97,13 +97,13 @@ data class TranscriptMeta(
     val gapCount: Int = 0,
     val segmentCount: Int = 0,
     val truncated: Boolean = false,
-    /** The user's own side when it is written up after the call. Stored per call, not in this header. */
+    /** The user's own side of an older version's saved call. Stored per call, not in this header. */
     val nearWriteUp: NearWriteUp = NearWriteUp.NONE,
 )
 
-/** The user's own side of one saved call on a phone too slow to caption it live (#834). */
+/** The user's own side of one saved call of an older version (#834, #1280). */
 enum class NearWriteUp {
-    /** Nothing was saved for later, or the user deleted it before it was written up. */
+    /** Nothing was saved for later, or it was deleted before it was written up. */
     NONE,
 
     /** Saved encrypted on this phone and still being written up. */
@@ -125,25 +125,14 @@ data class ClosedTranscript(
     val meta: TranscriptMeta = TranscriptMeta(),
 )
 
-/**
- * User-selectable captions engine (#834, DESIGN-C 4.2).
- *
- * [AUTO] resolves by availability at call start; the concrete backends are
- * selected explicitly otherwise. This enum is persisted by name; unknown
- * stored names decode to [AUTO].
- */
-enum class CaptionsEngine {
-    AUTO,
-    MOONSHINE,
-    MLKIT_BASIC,
-    MLKIT_ADVANCED,
-    ;
+/** Why a call has no captions although they are switched on (#1302). */
+enum class NoCaptionsReason {
+    /** The speech process serves one call, and the call on hold has it. */
+    USED_BY_HELD_CALL,
 
-    companion object {
-        /** Lenient decode: unknown/blank stored names fall back to [AUTO]. */
-        fun fromStorage(raw: String?): CaptionsEngine {
-            val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return AUTO
-            return entries.firstOrNull { it.name == value } ?: AUTO
-        }
-    }
+    /** The call that had the speech process ended; this one goes on without captions. */
+    NONE_THIS_CALL,
+
+    /** No speech engine could start. */
+    NO_ENGINE,
 }

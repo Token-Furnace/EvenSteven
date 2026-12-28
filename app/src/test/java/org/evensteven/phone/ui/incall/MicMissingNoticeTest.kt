@@ -262,7 +262,9 @@ class MicMissingNoticeTest {
     fun noticeTagsAreDeclaredOnceInTheTagRegistry() {
         val tags = File(
             listOf(
-                "src/main/java/org/evensteven/phone/diagnostics/InCallEventSites.kt",
+                "src/main/java/org/evensteven/phone/ui/incall/InCallEventSites.kt",
+                "ui/src/main/java/org/evensteven/phone/ui/incall/InCallEventSites.kt",
+                "../ui/src/main/java/org/evensteven/phone/ui/incall/InCallEventSites.kt",
                 "app/src/main/java/org/evensteven/phone/diagnostics/InCallEventSites.kt"
             ).first { File(it).exists() }
         ).readText()

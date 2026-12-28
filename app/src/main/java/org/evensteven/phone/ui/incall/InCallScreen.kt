@@ -1,13 +1,11 @@
 package org.evensteven.phone.ui.incall
 
-import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.SurfaceTexture
 import android.net.Uri
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.TextureView
-import android.view.accessibility.AccessibilityManager
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -22,6 +20,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -82,6 +81,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,11 +90,17 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -111,6 +117,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -122,9 +129,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import org.evensteven.phone.R
 import org.evensteven.phone.BuildConfig
-import org.evensteven.phone.diagnostics.EvenStevenEvents
-import org.evensteven.phone.diagnostics.InCallEventSites
-import org.evensteven.phone.diagnostics.InCallTags
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
@@ -132,9 +137,16 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CaptionPlan
 import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.model.NearCaptions
+import org.evensteven.phone.model.NoCaptionsReason
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
+import org.evensteven.phone.sip.CallProblem
+import org.evensteven.phone.sip.CallQualitySummary
+import org.evensteven.phone.ui.CallProblemLine
+import org.evensteven.phone.ui.CallQualityReportDialog
+import org.evensteven.phone.ui.CallQualityScore
+import org.evensteven.phone.ui.CallQualityVerdict
 import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.protection
@@ -145,8 +157,8 @@ import org.evensteven.phone.model.callPhaseLabelRes
 import org.evensteven.phone.ui.CappedFontScale
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.screeningNotice
-import org.evensteven.phone.remote.RegisterRemoteControlHost
-import org.evensteven.remotecontrol.EvenStevenTextDeduper
+import org.evensteven.phone.labcontrol.RegisterLabHost
+import org.evensteven.events.EvenStevenTextDeduper
 
 @Composable
 internal fun PixelInCallScreen(
@@ -162,11 +174,15 @@ internal fun PixelInCallScreen(
     onToggleMute: () -> Unit,
     onToggleHold: () -> Unit,
     onToggleVideo: () -> Unit,
+    onToggleSelfView: () -> Unit = {},
     onRespondVideoUpgrade: (Boolean) -> Unit,
     onSwitchCamera: () -> Unit,
     onBindVideoWindows: (remote: Any?, preview: Any?) -> Unit,
     onVerifyZrtp: (Boolean) -> Unit,
     onLoadSipCallStats: (String) -> SipCallStatsSnapshot?,
+    /** What is wrong right now, worst first (SIP calls only). */
+    callProblems: List<CallProblem> = emptyList(),
+    onLoadCallQuality: (String) -> CallQualitySummary? = { null },
     onSwap: () -> Unit,
     onMerge: () -> Unit,
     onEndParticipant: (String) -> Unit = {},
@@ -227,6 +243,21 @@ internal fun PixelInCallScreen(
      * nothing. Defaulted so non-call hosts and tests stay unchanged.
      */
     captions: LiveCaptions? = null,
+    /** Test seam: UI tests themselves count as an accessibility service. Null = real state. */
+    accessibilityAidOverride: Boolean? = null,
+    /**
+     * Test seam: a fixed rotation-offer state for the video stage. Null = the
+     * sensor-driven offer (VideoRotateOffer.kt); the three callbacks below are
+     * then unused, and with an override they are where the test records and
+     * applies its own machine transitions.
+     */
+    rotateOfferOverride: RotateOfferState? = null,
+    onRotateButtonTap: () -> Unit = {},
+    onRotateYes: () -> Unit = {},
+    onRotateNo: () -> Unit = {},
+    /** Why this call has no captions (#1302); null when it has them or they are off. */
+    noCaptions: NoCaptionsReason? = null,
+    eventsSink: EvenStevenEventSinkSeam,
     /** How this call is captioned (#834); null while captions are off. */
     captionPlan: CaptionPlan? = null,
     onSlowPhoneCaptions: (SlowPhoneCaptions) -> Unit = {},
@@ -237,6 +268,32 @@ internal fun PixelInCallScreen(
     showMicNotice: Boolean = false,
     /** #1221: allow the microphone (request, or App info when Android no longer asks). */
     onAllowMic: () -> Unit = {},
+    /**
+     * #827: answer/reject the SIM call waiting beside this live SIP call.
+     * Defaulted so non-call hosts and tests stay unchanged; InCallActivity
+     * wires them to the secondary cellular call.
+     */
+    onAnswerWaiting: () -> Unit = {},
+    onDeclineWaiting: () -> Unit = {},
+    /**
+     * Issue #1262: false when the primary call's SIP line cannot do video, so the
+     * incoming "Answer with video" action must not exist. Defaulted true so
+     * non-call hosts and tests stay unchanged.
+     */
+    answerVideoAllowed: Boolean = true,
+    /**
+     * Issue #1262: false when the primary call's SIP line cannot do video, so the
+     * remote-upgrade banner's Accept action must not exist (Decline stays).
+     * Defaulted true so non-call hosts and tests stay unchanged.
+     */
+    upgradeAcceptAllowed: Boolean = true,
+    /**
+     * Issue #1262: false when the primary call's SIP line cannot do video, so the
+     * in-call video tile (the add-video action) must not exist. Defaulted true so
+     * non-call hosts and tests stay unchanged; turning video OFF is always allowed
+     * (the caller passes true while local video is on).
+     */
+    videoTileAllowed: Boolean = true,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -246,11 +303,13 @@ internal fun PixelInCallScreen(
     var showAudioDialog by remember { mutableStateOf(false) }
     var showZrtpDialog by remember { mutableStateOf(false) }
     var showStatsDialog by remember { mutableStateOf(false) }
+    var showStatsDetails by remember { mutableStateOf(false) }
+    var qualityToShare by remember { mutableStateOf<CallQualitySummary?>(null) }
     // Issue #489: shown-text dedupe per surface (never floods on recomposition).
     val eventDeduper = remember { EvenStevenTextDeduper() }
     // #489 W2: top-of-stack seen host with this screen's dialog state;
     // InCallActivity registers the base host underneath.
-    RegisterRemoteControlHost(
+    RegisterLabHost(
         activityName = "org.evensteven.phone.ui.incall.InCallActivity",
         activeTab = { null },
         openDialogs = {
@@ -263,6 +322,7 @@ internal fun PixelInCallScreen(
         },
     )
     var liveStats by remember(call.callId) { mutableStateOf<SipCallStatsSnapshot?>(null) }
+    var liveQuality by remember(call.callId) { mutableStateOf<CallQualitySummary?>(null) }
     // #56: show the confirmed playback route when the engine has reported
     // one (requested ?: legacy fallback otherwise), and surface a confirmed
     // capture route that differs from playback (e.g. headset output with
@@ -301,12 +361,19 @@ internal fun PixelInCallScreen(
         if (showStatsDialog && call.transportType == CallTransportType.SIP) {
             while (true) {
                 liveStats = onLoadSipCallStats(call.callId)
+                liveQuality = onLoadCallQuality(call.callId)
                 delay(1000L)
             }
         }
     }
     var remoteTextureView by remember { mutableStateOf<TextureView?>(null) }
     var previewTextureView by remember { mutableStateOf<TextureView?>(null) }
+    // #1205: measured bottom of the call header and top of the bottom-control deck,
+    // root pixels; null until first laid out.
+    var screenTopPx by remember { mutableStateOf(0f) }
+    var headerBottomPx by remember { mutableStateOf<Float?>(null) }
+    var keypadBottomPx by remember { mutableStateOf<Float?>(null) }
+    var controlsTopPx by remember { mutableStateOf<Float?>(null) }
 
     val showVideoStage = InCallLogic.showVideoStage(
         transport = call.transportType,
@@ -339,13 +406,11 @@ internal fun PixelInCallScreen(
     // auto-hides after a few idle seconds. Any accessibility aid disables
     // auto-hide: a deck that vanishes for a screen-reader user is a trap.
     val onVideoScrim = InCallLogic.headerOnVideoScrim(showVideoStage)
-    val accessibilityManager = remember(context) {
-        context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
-    }
-    val a11yEnabled = InCallLogic.accessibilityEnabledForAutoHide(
-        touchExplorationEnabled = accessibilityManager?.isTouchExplorationEnabled == true,
-        accessibilityServiceEnabled = accessibilityManager?.isEnabled == true
-    )
+    val observedAid = rememberAccessibilityAid()
+    val a11yEnabled = accessibilityAidOverride ?: observedAid
+    var videoMoreOpen by remember(call.callId) { mutableStateOf(false) }
+    var captionsEnabled by remember(call.callId) { mutableStateOf(true) }
+    var selfViewCorner by rememberSaveable { mutableStateOf(SelfViewCorner.TOP_RIGHT) }
     var controlsVisible by remember { mutableStateOf(true) }
     var controlsInteraction by remember { mutableLongStateOf(0L) }
     val noteControlsInteraction = {
@@ -365,13 +430,33 @@ internal fun PixelInCallScreen(
     // and whatever is only decoration gives its room to the text.
     val transcript = InCallCaptionsLogic.hasTranscript(captions) && !rememberKeyguardLocked() &&
         !keypadVisible && call.phase != CallPhase.INCOMING && !askSlowPhone
-    val controlsShown = transcript || InCallLogic.controlsPanelVisible(
-        showVideoStage, a11yEnabled, controlsVisible,
+    // Only a connected call fades: while it dials or rings, the progress must stay in view.
+    val fadingStage = showVideoStage && call.phase == CallPhase.ACTIVE
+    val controlsShown = InCallLogic.controlsPanelVisible(
+        fadingStage, a11yEnabled, controlsVisible,
         keypadVisible = keypadVisible, callOnHold = call.isOnHold
     )
-    LaunchedEffect(showVideoStage, a11yEnabled, controlsInteraction, keypadVisible, call.isOnHold) {
-        if (InCallLogic.autoHideEligible(showVideoStage, a11yEnabled) &&
-            !InCallLogic.autoHideSuppressedByMode(keypadVisible, call.isOnHold)
+    // Rotation offer (video stage only): the screen is held at the shown
+    // orientation and the floating offer reacts to the physical one. The
+    // sensor glue is disabled when a test fixes the offer state instead.
+    val rotateOfferHandle = rememberVideoRotateOffer(
+        callId = call.callId, enabled = showVideoStage && !call.isOnHold && rotateOfferOverride == null,
+        accessibilityAid = a11yEnabled,
+    )
+    val rotateOffer = rotateOfferOverride ?: rotateOfferHandle.state
+    val effectiveOnRotateButtonTap =
+        if (rotateOfferOverride != null) onRotateButtonTap else rotateOfferHandle.onButtonTap
+    val effectiveOnRotateYes =
+        if (rotateOfferOverride != null) onRotateYes else rotateOfferHandle.onYes
+    val effectiveOnRotateNo =
+        if (rotateOfferOverride != null) onRotateNo else rotateOfferHandle.onNo
+    // The ZRTP code is a key: a new code to compare brings the controls back.
+    LaunchedEffect(
+        fadingStage, a11yEnabled, controlsInteraction, keypadVisible, call.isOnHold, videoMoreOpen, call.zrtpSasToken
+    ) {
+        if (InCallLogic.autoHideEligible(fadingStage, a11yEnabled) &&
+            !InCallLogic.autoHideSuppressedByMode(keypadVisible, call.isOnHold) &&
+            !videoMoreOpen
         ) {
             controlsVisible = true
             delay(CONTROLS_AUTO_HIDE_MS)
@@ -414,7 +499,25 @@ internal fun PixelInCallScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { screenTopPx = it.positionInRoot().y }
             .then(backgroundModifier)
+            // A touch anywhere on the video stage (picture, own preview,
+            // captions, status, empty space) brings the controls back and
+            // restarts their fade timer. Observed on the way down in the
+            // Initial pass and never consumed, so children keep their events;
+            // showing always wins over hiding, so a tap while shown only
+            // restarts the timer and never makes the controls vanish.
+            .pointerInput(showVideoStage) {
+                if (!showVideoStage) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.any { it.changedToDown() }) {
+                            noteControlsInteraction()
+                        }
+                    }
+                }
+            }
     ) {
         if (showVideoStage) {
             if (showRemoteVideoSurface) {
@@ -446,10 +549,10 @@ internal fun PixelInCallScreen(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                Color.Black.copy(alpha = 0.55f),
+                                Color.Black.copy(alpha = if (controlsShown) 0.35f else 0f),
                                 Color.Transparent,
                                 Color.Transparent,
-                                Color.Black.copy(alpha = 0.65f)
+                                Color.Black.copy(alpha = if (controlsShown) 0.35f else 0f)
                             )
                         )
                     )
@@ -459,12 +562,96 @@ internal fun PixelInCallScreen(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
-                    ) { noteControlsInteraction() }
+                    ) {
+                        videoMoreOpen = false
+                        noteControlsInteraction()
+                    }
                     .semantics { contentDescription = videoStageLabel }
             )
         }
 
-        BoxWithConstraints(
+        if (showVideoStage) {
+            VideoCallOverlay(
+                call = call,
+                controlsShown = controlsShown,
+                remoteVideoLive = remoteVideoLive,
+                routeDisplay = routeDisplay,
+                captions = captions,
+                keypadVisible = keypadVisible,
+                moreOpen = videoMoreOpen,
+                selfViewCorner = selfViewCorner,
+                recordingEnabled = recordingEnabled,
+                recordingActive = recordingActive,
+                canSwap = secondary?.let(::canSwapWith) == true,
+                onMoreOpen = { videoMoreOpen = it },
+                onCaptionsToggle = { captionsEnabled = it },
+                onSelfViewCorner = { selfViewCorner = it },
+                captionsEnabled = captionsEnabled,
+                onPreviewView = { previewTextureView = it },
+                onInteraction = noteControlsInteraction,
+                onToggleMute = onToggleMute,
+                onAudioRoute = {
+                    if (InCallLogic.needsAudioRouteDialog(call.availableRoutes.size)) {
+                        showAudioDialog = true
+                    } else {
+                        onSelectAudioRoute(InCallLogic.nextAudioRoute(routeDisplay.primary))
+                    }
+                },
+                onToggleVideo = onToggleVideo,
+                onToggleSelfView = onToggleSelfView,
+                selfViewVisible = call.selfViewVisible,
+                eventsSink = eventsSink,
+                onSwitchCamera = onSwitchCamera,
+                onToggleHold = onToggleHold,
+                onToggleKeypad = onToggleKeypad,
+                onMerge = onMerge,
+                onSwap = onSwap,
+                onToggleRecording = onToggleRecording,
+                onVerifyEncryption = { showZrtpDialog = true },
+                onStats = { showStatsDialog = true },
+                onHangup = onHangup,
+                rotateOffer = rotateOffer,
+                onRotateButtonTap = effectiveOnRotateButtonTap,
+                onRotateYes = effectiveOnRotateYes,
+                onRotateNo = effectiveOnRotateNo,
+                onSpareHeight = onSpareHeight,
+                status = {
+                    CallStatusTimerText(
+                        callId = call.callId,
+                        phase = call.phase,
+                        connectedAtMs = call.connectedAtMs,
+                        connectedElapsedMs = call.connectedElapsedMs,
+                        textColor = Color.White,
+                        eventsSink = eventsSink
+                    )
+                },
+                securityNotice = { ZrtpBanner(call) { showZrtpDialog = true } },
+                notices = {
+                    VideoUpgradeBanner(call, onRespondVideoUpgrade)
+                    if (InCallLogic.shouldShowVideoFailureBanner(call)) {
+                        VideoFailureBanner(call.videoFailure, call.videoFailureDetail)
+                    }
+                    SecondaryCallBanner(secondary, onSwap)
+                },
+                participants = { ConferenceParticipants(call, secondary, onEndParticipant) },
+                keypad = {
+                    Text(
+                        text = dtmfTyped,
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        minLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    InCallDtmfKeypad(
+                        onDigit = { ch ->
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onDtmfDigit(ch)
+                        }
+                    )
+                },
+            )
+        } else BoxWithConstraints(
             modifier = Modifier.fillMaxSize()
         ) {
             // #678 landscape incoming: the full-screen Answer/Decline controls
@@ -500,6 +687,10 @@ internal fun PixelInCallScreen(
         ) {
             // Outside the scrolling part, so it can never leave the screen (#50).
             UnencryptedCallBanner(call.protection)
+            // Not while the video question is open: the line would move its buttons under the finger.
+            if (call.transportType == CallTransportType.SIP && !call.incomingVideoOffer) {
+                CallProblemLine(callProblems.firstOrNull()) { showStatsDialog = true }
+            }
             // A call must always be answerable and endable (#1083): the bottom
             // controls are measured first and keep their place; everything
             // above takes the height that is left and scrolls when it does
@@ -536,8 +727,9 @@ internal fun PixelInCallScreen(
                     .then(if (transcript || askSlowPhone) Modifier else Modifier.heightIn(min = infoHeight)),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Top Line & Quality Badge (SIM vs SIP clearly distinguished)
-                if (!(transcript && shortWindow)) Row(
+                // Top Line & Quality Badge (SIM vs SIP clearly distinguished).
+                // With the transcript showing, the words take the room (#50 banner included).
+                if (!transcript) Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -634,7 +826,7 @@ internal fun PixelInCallScreen(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .clickable(enabled = call.mediaEncryption == SipMediaEncryption.ZRTP && call.zrtpSasToken.isNotBlank()) {
-                                    EvenStevenEvents.press(InCallTags.ENCRYPTION_CHIP, before = "verified=$isVerified")
+                                    eventsSink.press(InCallTags.ENCRYPTION_CHIP, before = "verified=$isVerified")
                                     showZrtpDialog = true
                                 }
                         ) {
@@ -666,7 +858,7 @@ internal fun PixelInCallScreen(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .clickable {
-                                    EvenStevenEvents.press(InCallTags.STATS, before = "phase=${call.phase.name}")
+                                    eventsSink.press(InCallTags.STATS, before = "phase=${call.phase.name}")
                                     showStatsDialog = true
                                 }
                                 .testTag("incall_stats_button")
@@ -702,7 +894,7 @@ internal fun PixelInCallScreen(
                             .clip(RoundedCornerShape(16.dp))
                             .testTag(InCallTags.ZRTP_BANNER)
                             .clickable {
-                                EvenStevenEvents.press(InCallTags.ZRTP_BANNER)
+                                eventsSink.press(InCallTags.ZRTP_BANNER)
                                 showZrtpDialog = true
                             }
                     ) {
@@ -724,7 +916,7 @@ internal fun PixelInCallScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(onClick = {
-                                EvenStevenEvents.press(InCallTags.ZRTP_VERIFY_ACTION)
+                                eventsSink.press(InCallTags.ZRTP_VERIFY_ACTION)
                                 showZrtpDialog = true
                             }) {
                                 Text(stringResource(R.string.zrtp_verify_action))
@@ -762,16 +954,18 @@ internal fun PixelInCallScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(onClick = {
-                                EvenStevenEvents.press(InCallTags.VIDEO_UPGRADE_DECLINE)
+                                eventsSink.press(InCallTags.VIDEO_UPGRADE_DECLINE)
                                 onRespondVideoUpgrade(false)
                             }) {
                                 Text(stringResource(R.string.decline))
                             }
+                            if (upgradeAcceptAllowed) {
                             TextButton(onClick = {
-                                EvenStevenEvents.press(InCallTags.VIDEO_UPGRADE_ANSWER)
+                                eventsSink.press(InCallTags.VIDEO_UPGRADE_ANSWER)
                                 onRespondVideoUpgrade(true)
                             }) {
                                 Text(stringResource(R.string.answer))
+                            }
                             }
                         }
                     }
@@ -783,9 +977,85 @@ internal fun PixelInCallScreen(
                     VideoFailureBanner(call.videoFailure, call.videoFailureDetail)
                 }
 
-                // Secondary / Held Call Banner (Swap / Merge)
+                // #827: SIM call waiting beside the live SIP call: its own card
+                // over the live call (caller, SIM label, Answer/Reject), never
+                // the generic Swap banner. Answering parks SIP; rejecting or
+                // the caller giving up leaves the live call untouched.
                 val secondaryCall = secondary
-                if (InCallLogic.showsSecondaryBanner(secondaryCall)) {
+                if (InCallLogic.showsSimCallWaitingCard(call.transportType, call.phase, secondaryCall)) {
+                    val waitingInfo = secondaryCall!!
+                    Spacer(Modifier.height(12.dp))
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .testTag("incall_call_waiting_card")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SimCard,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                val waitingInfoPeer = rememberPeer(waitingInfo)
+                                Text(
+                                    text = waitingInfoPeer.titleOrUnknown(),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                SentNameLine(waitingInfoPeer)
+                                Text(
+                                    text = stringResource(R.string.call_waiting),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.line_status_format,
+                                        stringResource(R.string.sim_badge),
+                                        waitingInfo.lineLabel
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    eventsSink.press(InCallTags.CALL_WAITING_DECLINE)
+                                    onDeclineWaiting()
+                                },
+                                modifier = Modifier.testTag(InCallTags.CALL_WAITING_DECLINE)
+                            ) {
+                                Text(stringResource(R.string.decline))
+                            }
+                            TextButton(
+                                onClick = {
+                                    eventsSink.press(InCallTags.CALL_WAITING_ANSWER)
+                                    onAnswerWaiting()
+                                },
+                                modifier = Modifier.testTag(InCallTags.CALL_WAITING_ANSWER)
+                            ) {
+                                Text(stringResource(R.string.answer))
+                            }
+                        }
+                    }
+                }
+
+                // Secondary / Held Call Banner (Swap / Merge)
+                if (!InCallLogic.showsSimCallWaitingCard(
+                        call.transportType, call.phase, secondaryCall
+                    ) && InCallLogic.showsSecondaryBanner(secondaryCall)) {
                     val secondaryInfo = secondaryCall!!
                     Spacer(Modifier.height(12.dp))
                     Surface(
@@ -796,7 +1066,7 @@ internal fun PixelInCallScreen(
                             .clip(RoundedCornerShape(18.dp))
                             .testTag(InCallTags.SECONDARY_BANNER)
                             .clickable(enabled = canSwapWith(secondaryInfo, call.phase)) {
-                                EvenStevenEvents.press(InCallTags.SECONDARY_BANNER, before = "phase=${secondaryInfo.phase.name}")
+                                eventsSink.press(InCallTags.SECONDARY_BANNER, before = "phase=${secondaryInfo.phase.name}")
                                 onSwap()
                             }
                     ) {
@@ -805,13 +1075,15 @@ internal fun PixelInCallScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
+                                val secondaryInfoPeer = rememberPeer(secondaryInfo)
                                 Text(
-                                    text = secondaryInfo.remoteName.ifBlank { secondaryInfo.remoteNumber },
+                                    text = secondaryInfoPeer.titleOrUnknown(),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                SentNameLine(secondaryInfoPeer)
                                 Text(
                                     text = stringResource(
                                         R.string.line_status_format,
@@ -823,7 +1095,7 @@ internal fun PixelInCallScreen(
                                 )
                             }
                             if (canSwapWith(secondaryInfo, call.phase)) TextButton(onClick = {
-                                EvenStevenEvents.press(InCallTags.SECONDARY_SWAP, before = "phase=${secondaryInfo.phase.name}")
+                                eventsSink.press(InCallTags.SECONDARY_SWAP, before = "phase=${secondaryInfo.phase.name}")
                                 onSwap()
                             }) {
                                 Icon(Icons.Rounded.SwapCalls, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -883,7 +1155,7 @@ internal fun PixelInCallScreen(
                             TextButton(
                                 onClick = {
                                     onAllowMic()
-                                    EvenStevenEvents.press(InCallTags.MIC_NOTICE_ALLOW)
+                                    eventsSink.press(InCallTags.MIC_NOTICE_ALLOW)
                                 },
                                 modifier = Modifier.testTag(InCallTags.MIC_NOTICE_ALLOW)
                             ) {
@@ -900,7 +1172,10 @@ internal fun PixelInCallScreen(
                 )
 
                 // Caller Identity (compacts cleanly when DTMF keypad is open on small screens)
+                val peer = rememberPeer(call)
+                // A carrier's caller ID is labelled below, so its badge never marks the number.
                 val callerBadge = InCallLogic.callerSourceBadge(call, presentationAllowsName)
+                    ?.takeUnless { it == CallerSourceBadge.NETWORK && peer.title != call.remoteName }
                 IdentityScrim(onVideo = onVideoScrim) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -908,7 +1183,7 @@ internal fun PixelInCallScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = call.remoteName.ifBlank { call.remoteNumber },
+                            text = peer.titleOrUnknown(),
                             style = if (keypadVisible || transcript || compactHeader) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
                             fontWeight = FontWeight.Normal,
                             textAlign = TextAlign.Center,
@@ -936,6 +1211,12 @@ internal fun PixelInCallScreen(
                                 modifier = Modifier.size(if (keypadVisible) 20.dp else 24.dp)
                             )
                         }
+                    }
+                }
+
+                if (peer.sentName != null) {
+                    IdentityScrim(onVideo = onVideoScrim) {
+                        SentNameLine(peer, if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
 
@@ -968,7 +1249,7 @@ internal fun PixelInCallScreen(
                     }
                 }
 
-                conferenceParticipantControls(call, secondary).forEach { control ->
+                peerConferenceControls(call, secondary).forEach { control ->
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -982,7 +1263,7 @@ internal fun PixelInCallScreen(
                         Spacer(Modifier.width(8.dp))
                         TextButton(
                             onClick = {
-                                EvenStevenEvents.press(InCallTags.PARTICIPANT_HANGUP, before = "canEnd=${control.canEnd}")
+                                eventsSink.press(InCallTags.PARTICIPANT_HANGUP, before = "canEnd=${control.canEnd}")
                                 onEndParticipant(control.callId)
                             },
                             enabled = control.canEnd
@@ -1011,7 +1292,7 @@ internal fun PixelInCallScreen(
                         )
                         TextButton(
                             onClick = {
-                                EvenStevenEvents.press(
+                                eventsSink.press(
                                     InCallTags.RECORDING,
                                     before = "active=$recordingActive;enabled=$recordingEnabled"
                                 )
@@ -1033,11 +1314,12 @@ internal fun PixelInCallScreen(
                     }
                 }
 
-                if (!keypadVisible && !compactIncoming && !transcript && call.remoteNumber.isNotBlank() && call.remoteNumber != call.remoteName) {
+                val savedNumber = peer.number
+                if (!keypadVisible && !compactIncoming && !transcript && savedNumber != null) {
                     Spacer(Modifier.height(4.dp))
                     IdentityScrim(onVideo = onVideoScrim) {
                         Text(
-                            text = call.remoteNumber,
+                            text = savedNumber,
                             style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
                             color = if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -1056,8 +1338,22 @@ internal fun PixelInCallScreen(
                         connectedAtMs = call.connectedAtMs,
                         connectedElapsedMs = call.connectedElapsedMs,
                         textColor = if (onVideoScrim) Color.White else null
+                    ,
+                        eventsSink = eventsSink
                     )
                 }
+                // #1205: zero-height marker at the bottom of the call header; the
+                // own-camera preview is placed from this measured edge, never a
+                // fixed number, so banners and the problem line cannot push it
+                // onto header text or buttons.
+                Spacer(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(0.dp)
+                        .onGloballyPositioned { coords ->
+                            headerBottomPx = coords.positionInRoot().y
+                        }
+                )
 
                 if (!keypadVisible) {
                     if (transcript) {
@@ -1110,7 +1406,7 @@ internal fun PixelInCallScreen(
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     } else {
-                                        val letterInitial = InCallLogic.avatarInitial(call.remoteName)
+                                        val letterInitial = InCallLogic.avatarInitial(peer.title)
                                         if (letterInitial != null) {
                                             Text(
                                                 text = letterInitial,
@@ -1167,10 +1463,20 @@ internal fun PixelInCallScreen(
                     InCallDtmfKeypad(
                         onDigit = { ch ->
                             // Issue #489: one press event per DTMF key, digit never included.
-                            InCallEventSites.pressDtmf(EvenStevenEvents.dispatcher)
+                            InCallEventSites.pressDtmf(eventsSink.dispatcher)
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             onDtmfDigit(ch)
                         }
+                    )
+                    // #1205: the keypad's keys are buttons too; keep the preview
+                    // below them while the keypad is open.
+                    Spacer(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(0.dp)
+                            .onGloballyPositioned { coords ->
+                                keypadBottomPx = coords.positionInRoot().y
+                            }
                     )
                     Spacer(Modifier.weight(1f))
                 }
@@ -1179,7 +1485,7 @@ internal fun PixelInCallScreen(
                 // vertical flow, after the keypad block and before the controls.
                 // Composes nothing when captions are off for this call.
                 if (!transcript && !askSlowPhone) {
-                    InCallCaptions(captions = captions, near = captionPlan?.near ?: NearCaptions.LIVE)
+                    InCallCaptions(captions = captions, near = captionPlan?.near ?: NearCaptions.LIVE, noCaptions = noCaptions)
                 }
             }
             }
@@ -1218,10 +1524,10 @@ internal fun PixelInCallScreen(
                         ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (call.transportType == CallTransportType.SIP && call.incomingVideoOffer) {
+                    if (call.transportType == CallTransportType.SIP && call.incomingVideoOffer && answerVideoAllowed) {
                         Button(
                             onClick = {
-                                EvenStevenEvents.press(InCallTags.ANSWER_VIDEO, before = "phase=${call.phase.name}")
+                                eventsSink.press(InCallTags.ANSWER_VIDEO, before = "phase=${call.phase.name}")
                                 view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                                 onAnswerVideo()
                             },
@@ -1254,7 +1560,7 @@ internal fun PixelInCallScreen(
                     ) {
                         Button(
                             onClick = {
-                                EvenStevenEvents.press(InCallTags.DECLINE, before = "phase=${call.phase.name}")
+                                eventsSink.press(InCallTags.DECLINE, before = "phase=${call.phase.name}")
                                 view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                                 onDecline()
                             },
@@ -1284,7 +1590,7 @@ internal fun PixelInCallScreen(
 
                         Button(
                             onClick = {
-                                EvenStevenEvents.press(InCallTags.ANSWER, before = "phase=${call.phase.name}")
+                                eventsSink.press(InCallTags.ANSWER, before = "phase=${call.phase.name}")
                                 view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                                 onAnswer()
                             },
@@ -1320,6 +1626,11 @@ internal fun PixelInCallScreen(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier
                         .fillMaxWidth()
+                        // #1205: top edge of the bottom controls, so the own-camera
+                        // preview can never be pushed onto them.
+                        .onGloballyPositioned { coords ->
+                            controlsTopPx = coords.positionInRoot().y
+                        }
                         // Hidden-state marker (only while the auto-hide grid is
                         // gone; mute and hangup stay on screen).
                         .then(
@@ -1368,6 +1679,8 @@ internal fun PixelInCallScreen(
                                             noteControlsInteraction()
                                             onToggleKeypad()
                                         }
+                                    ,
+                                        eventsSink = eventsSink
                                     )
                                 }
                                 // Mute is always visible, even when the rest of the grid
@@ -1384,6 +1697,8 @@ internal fun PixelInCallScreen(
                                         noteControlsInteraction()
                                         onToggleMute()
                                     }
+                                ,
+                                    eventsSink = eventsSink
                                 )
                                 if (controlsShown) {
                                     PixelControlTile(
@@ -1415,6 +1730,8 @@ internal fun PixelInCallScreen(
                                                 onSelectAudioRoute(InCallLogic.nextAudioRoute(routeDisplay.primary, call.availableRoutes))
                                             }
                                         }
+                                    ,
+                                        eventsSink = eventsSink
                                     )
                                     // Issue #29/#30: hold/resume and merge are independent
                                     // controls. Mergeable calls must still offer hold
@@ -1430,6 +1747,8 @@ internal fun PixelInCallScreen(
                                                 noteControlsInteraction()
                                                 onMerge()
                                             }
+                                        ,
+                                            eventsSink = eventsSink
                                         )
                                     }
                                     PixelControlTile(
@@ -1442,6 +1761,8 @@ internal fun PixelInCallScreen(
                                             noteControlsInteraction()
                                             onToggleHold()
                                         }
+                                    ,
+                                        eventsSink = eventsSink
                                     )
                                 }
                             }
@@ -1453,20 +1774,29 @@ internal fun PixelInCallScreen(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     verticalAlignment = Alignment.Top
                                 ) {
-                                    PixelControlTile(
-                                        icon = if (call.localVideoEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
-                                        label = stringResource(R.string.video),
-                                        active = call.localVideoEnabled,
-                                        enabled = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.CONNECTING,
-                                        stateDescription = stringResource(
-                                            if (call.localVideoEnabled) R.string.access_state_on else R.string.access_state_off
-                                        ),
-                                        testTag = "incall_video",
-                                        onClick = {
-                                            noteControlsInteraction()
-                                            onToggleVideo()
-                                        }
-                                    )
+                                    if (videoTileAllowed) {
+                                        PixelControlTile(
+                                            icon = if (call.localVideoEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                                            label = stringResource(R.string.video),
+                                            active = call.localVideoEnabled,
+                                            enabled = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.CONNECTING,
+                                            stateDescription = stringResource(
+                                                if (call.localVideoEnabled) R.string.access_state_on else R.string.access_state_off
+                                            ),
+                                            testTag = "incall_video",
+                                            onClick = {
+                                                noteControlsInteraction()
+                                                onToggleVideo()
+                                            }
+                                            ,
+                                            eventsSink = eventsSink
+                                        )
+                                    } else {
+                                        // #1262 planner change (3): the row keeps its
+                                        // geometry when the video tile is absent; the tile
+                                        // is weight(1f), so the placeholder matches that flex.
+                                        Spacer(Modifier.weight(1f))
+                                    }
                                     if (InCallLogic.shouldShowSwitchCameraTile(call)) {
                                         PixelControlTile(
                                             icon = Icons.Rounded.Cameraswitch,
@@ -1477,6 +1807,8 @@ internal fun PixelInCallScreen(
                                                 noteControlsInteraction()
                                                 onSwitchCamera()
                                             }
+                                        ,
+                                            eventsSink = eventsSink
                                         )
                                     } else {
                                         Spacer(Modifier.weight(1f))
@@ -1492,7 +1824,7 @@ internal fun PixelInCallScreen(
                         Button(
                             onClick = {
                                 noteControlsInteraction()
-                                EvenStevenEvents.press(
+                                eventsSink.press(
                                     InCallTags.HANGUP,
                                     before = "phase=${call.phase.name};conference=${call.isConference}"
                                 )
@@ -1520,34 +1852,6 @@ internal fun PixelInCallScreen(
             }
         }
         }
-
-        // Local camera PiP preview overlay (top-end) when local video is active
-        if (showVideoStage && call.localVideoEnabled) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = Color.Black,
-                shadowElevation = 8.dp,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = 64.dp, end = 16.dp)
-                    .size(width = 104.dp, height = 148.dp)
-                    .clip(RoundedCornerShape(18.dp)).testTag("incall_local_video_pip")
-                    .clickable(enabled = InCallLogic.shouldShowSwitchCameraTile(call)) {
-                        EvenStevenEvents.press(InCallTags.CAMERA_PIP, before = "canSwitch=${call.canSwitchCamera}")
-                        onSwitchCamera()
-                    }
-            ) {
-                AndroidView(
-                    factory = { ctx ->
-                        TextureView(ctx).also {
-                            previewTextureView = it
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
     }
 
     if (showZrtpDialog && call.zrtpSasToken.isNotBlank()) {
@@ -1557,7 +1861,7 @@ internal fun PixelInCallScreen(
         val zrtpBody = stringResource(R.string.zrtp_dialog_body)
         LaunchedEffect(showZrtpDialog, zrtpTitle) {
             InCallEventSites.textShown(
-                EvenStevenEvents.dispatcher, eventDeduper, "zrtp_dialog", "dialog",
+                eventsSink.dispatcher, eventDeduper, "zrtp_dialog", "dialog",
                 "$zrtpTitle: $zrtpBody"
             )
         }
@@ -1599,7 +1903,7 @@ internal fun PixelInCallScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        EvenStevenEvents.press(
+                        eventsSink.press(
                             InCallTags.ZRTP_DIALOG_CONFIRM,
                             before = "verified=${call.encryptionVerified}"
                         )
@@ -1613,7 +1917,7 @@ internal fun PixelInCallScreen(
             dismissButton = {
                 TextButton(
                     onClick = {
-                        EvenStevenEvents.press(
+                        eventsSink.press(
                             InCallTags.ZRTP_DIALOG_REJECT,
                             before = "verified=${call.encryptionVerified}"
                         )
@@ -1636,7 +1940,7 @@ internal fun PixelInCallScreen(
         LaunchedEffect(showStatsDialog, st != null) {
             if (st != null) {
                 InCallEventSites.textShown(
-                    EvenStevenEvents.dispatcher, eventDeduper, "stats_dialog", "dialog",
+                    eventsSink.dispatcher, eventDeduper, "stats_dialog", "dialog",
                     "$statsTitle: codec=${st.audioCodec};enc=${st.encryption};video=${st.videoCodec}"
                 )
             }
@@ -1644,7 +1948,7 @@ internal fun PixelInCallScreen(
         AlertDialog(
             onDismissRequest = { showStatsDialog = false },
             icon = { Icon(Icons.Rounded.Info, contentDescription = null) },
-            title = { Text(stringResource(R.string.call_stats_title)) },
+            title = { Text(stringResource(R.string.quality_title)) },
             text = {
                 if (st == null) {
                     Text(
@@ -1659,6 +1963,13 @@ internal fun PixelInCallScreen(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        liveQuality?.let { CallQualityVerdict(it, callProblems) }
+                        TextButton(
+                            onClick = { showStatsDetails = !showStatsDetails },
+                            modifier = Modifier.testTag("incall_quality_details")
+                        ) { Text(stringResource(R.string.quality_details)) }
+                        if (!showStatsDetails) return@Column
+                        liveQuality?.let { CallQualityScore(it) }
                         if (st.remotePeer.isNotBlank()) {
                             CallStatRow(stringResource(R.string.call_stats_peer), st.remotePeer)
                         }
@@ -1706,13 +2017,53 @@ internal fun PixelInCallScreen(
                         }
                         CallStatRow(stringResource(R.string.call_stats_jitter), String.format(locale, "%.1f ms", st.jitterMs))
                         CallStatRow("RTT", String.format(locale, "%.1f ms", st.roundTripMs))
+                        st.videoStream?.let { video ->
+                            CallStatRow(
+                                stringResource(R.string.call_stats_video) + " RX",
+                                stringResource(
+                                    R.string.call_stats_traffic,
+                                    decimal.format(video.downloadKbps),
+                                    integer.format(video.packetsReceived),
+                                    percent.format(video.lossRxPercent / 100.0)
+                                )
+                            )
+                            CallStatRow(
+                                stringResource(R.string.call_stats_video) + " TX",
+                                stringResource(
+                                    R.string.call_stats_traffic,
+                                    decimal.format(video.uploadKbps),
+                                    integer.format(video.packetsSent),
+                                    percent.format(video.lossTxPercent / 100.0)
+                                )
+                            )
+                            video.receivedSize?.let { (width, height) ->
+                                CallStatRow(
+                                    stringResource(R.string.quality_you_see),
+                                    "$width × $height, ${decimal.format(video.receivedFps ?: 0f)} fps"
+                                )
+                            }
+                            video.flow?.let {
+                                CallStatRow(
+                                    stringResource(R.string.quality_frozen_time),
+                                    stringResource(R.string.quality_seconds, decimal.format(it.frozenMs / 1000.0))
+                                )
+                            }
+                        }
                     }
+                }
+            },
+            dismissButton = {
+                liveQuality?.let { quality ->
+                    TextButton(
+                        onClick = { qualityToShare = quality },
+                        modifier = Modifier.testTag("incall_quality_share")
+                    ) { Text(stringResource(R.string.quality_share)) }
                 }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        EvenStevenEvents.press(InCallTags.STATS_DIALOG_CLOSE)
+                        eventsSink.press(InCallTags.STATS_DIALOG_CLOSE)
                         showStatsDialog = false
                     },
                     modifier = Modifier.testTag("incall_call_stats_close")
@@ -1723,11 +2074,13 @@ internal fun PixelInCallScreen(
         )
     }
 
+    qualityToShare?.let { CallQualityReportDialog(it) { qualityToShare = null } }
+
     if (showAudioDialog) {
         val audioTitle = stringResource(R.string.audio_route_title)
         LaunchedEffect(showAudioDialog, audioTitle) {
             InCallEventSites.textShown(
-                EvenStevenEvents.dispatcher, eventDeduper, "audio_dialog", "dialog", audioTitle
+                eventsSink.dispatcher, eventDeduper, "audio_dialog", "dialog", audioTitle
             )
         }
         AlertDialog(
@@ -1748,7 +2101,7 @@ internal fun PixelInCallScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable {
-                                    EvenStevenEvents.press(
+                                    eventsSink.press(
                                         InCallTags.AUDIO_ROUTE_ROW,
                                         before = "route=${route.name};selected=$selected"
                                     )
@@ -1789,7 +2142,7 @@ internal fun PixelInCallScreen(
             dismissButton = {
                 TextButton(
                     onClick = {
-                        EvenStevenEvents.press(InCallTags.AUDIO_DIALOG_CLOSE)
+                        eventsSink.press(InCallTags.AUDIO_DIALOG_CLOSE)
                         showAudioDialog = false
                     },
                     modifier = Modifier.testTag("incall_audio_route_close")
@@ -1798,6 +2151,188 @@ internal fun PixelInCallScreen(
                 }
             }
         )
+    }
+}
+
+/** The ZRTP code nobody has compared yet, with Verify. */
+@Composable
+private fun ZrtpBanner(call: UnifiedCallInfo, onVerify: () -> Unit) {
+    if (call.transportType == CallTransportType.SIP &&
+        call.mediaEncryption == SipMediaEncryption.ZRTP &&
+        call.zrtpSasToken.isNotBlank() &&
+        !call.encryptionVerified &&
+        call.phase == CallPhase.ACTIVE
+    ) {
+        Spacer(Modifier.height(10.dp))
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = Color(0xFFE37400).copy(alpha = 0.20f)
+                .compositeOver(MaterialTheme.colorScheme.background),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .testTag(InCallTags.ZRTP_BANNER)
+                .clickable {
+                    onVerify()
+                }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Rounded.LockOpen,
+                    contentDescription = null,
+                    tint = Color(0xFFE37400),
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.zrtp_sas_banner, call.zrtpSasToken),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = {
+                        onVerify()
+                    },
+                    modifier = Modifier.testTag("incall_zrtp_banner_verify")
+                ) {
+                    Text(stringResource(R.string.zrtp_verify_action))
+                }
+            }
+        }
+    }
+}
+
+/** Request of the other side to turn the running call into a video call. */
+@Composable
+private fun VideoUpgradeBanner(call: UnifiedCallInfo, onRespondVideoUpgrade: (Boolean) -> Unit) {
+    if (call.transportType == CallTransportType.SIP &&
+        call.phase == CallPhase.ACTIVE &&
+        call.incomingVideoOffer
+    ) {
+        Spacer(Modifier.height(10.dp))
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Rounded.Videocam,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.video_upgrade_request),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = {
+                    onRespondVideoUpgrade(false)
+                }, modifier = Modifier.testTag("incall_video_upgrade_decline")) {
+                    Text(stringResource(R.string.decline))
+                }
+                TextButton(onClick = {
+                    onRespondVideoUpgrade(true)
+                }, modifier = Modifier.testTag("incall_video_upgrade_answer")) {
+                    Text(stringResource(R.string.answer))
+                }
+            }
+        }
+    }
+}
+
+/** The other call of two, with Swap. */
+@Composable
+private fun SecondaryCallBanner(secondary: SecondaryCallInfo?, onSwap: () -> Unit) {
+    val secondaryCall = secondary
+    if (InCallLogic.showsSecondaryBanner(secondaryCall)) {
+        val secondaryInfo = secondaryCall!!
+        Spacer(Modifier.height(12.dp))
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .testTag(InCallTags.SECONDARY_BANNER)
+                .clickable(enabled = canSwapWith(secondaryInfo)) {
+                    onSwap()
+                }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    val secondaryInfoPeer = rememberPeer(secondaryInfo)
+                    Text(
+                        text = secondaryInfoPeer.titleOrUnknown(),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    SentNameLine(secondaryInfoPeer)
+                    Text(
+                        text = stringResource(
+                            R.string.line_status_format,
+                            stringResource(callPhaseLabelRes(secondaryInfo.phase.labelKey)),
+                            secondaryInfo.lineLabel
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(onClick = {
+                    onSwap()
+                }, modifier = Modifier.testTag("incall_secondary_swap_button")) {
+                    Icon(Icons.Rounded.SwapCalls, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.swap))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConferenceParticipants(
+    call: UnifiedCallInfo,
+    secondary: SecondaryCallInfo?,
+    onEndParticipant: (String) -> Unit
+) {
+    peerConferenceControls(call, secondary).forEach { control ->
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = control.label ?: stringResource(R.string.history_unknown),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            TextButton(
+                onClick = {
+                    onEndParticipant(control.callId)
+                },
+                enabled = control.canEnd,
+                modifier = Modifier.testTag("incall_conference_participant_end")
+            ) {
+                Text(stringResource(R.string.hangup))
+            }
+        }
     }
 }
 
@@ -1859,7 +2394,8 @@ private fun CallStatusTimerText(
     phase: CallPhase,
     connectedAtMs: Long,
     connectedElapsedMs: Long,
-    textColor: Color? = null
+    textColor: Color? = null,
+    eventsSink: EvenStevenEventSinkSeam
 ) {
     var elapsedSec by remember(callId, connectedAtMs, connectedElapsedMs) { mutableLongStateOf(0L) }
 
@@ -1889,7 +2425,7 @@ private fun CallStatusTimerText(
     // 500 ms timer digits. Keyed by call so a new call re-announces its phase.
     val phaseLabel = stringResource(callPhaseLabelRes(phase.labelKey))
     LaunchedEffect(callId, phaseLabel) {
-        EvenStevenEvents.text(kind = "status_line", text = phaseLabel, screen = InCallEventSites.SCREEN)
+        eventsSink.text(kind = "status_line", text = phaseLabel, screen = InCallEventSites.SCREEN)
     }
     Text(
         text = statusLine,
@@ -1981,7 +2517,7 @@ private fun TranscriptSlot(onSpareHeight: (Int) -> Unit, content: @Composable ()
     }
 }
 
-private val TRANSCRIPT_MIN_HEIGHT = 72.dp
+private val TRANSCRIPT_MIN_HEIGHT = 160.dp
 private val TRANSCRIPT_GOOD_HEIGHT = 120.dp
 
 @Composable
@@ -2058,7 +2594,7 @@ private fun CallStatRow(label: String, value: String) {
     }
 }
 
-private fun audioRouteIcon(route: AudioRoute): ImageVector = when (route) {
+internal fun audioRouteIcon(route: AudioRoute): ImageVector = when (route) {
     AudioRoute.EARPIECE -> Icons.Rounded.PhoneInTalk
     AudioRoute.SPEAKER -> Icons.AutoMirrored.Rounded.VolumeUp
     AudioRoute.BLUETOOTH -> Icons.Rounded.BluetoothAudio

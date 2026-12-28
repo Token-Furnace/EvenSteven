@@ -3,10 +3,10 @@ package org.evensteven.phone.data
 import org.evensteven.phone.screening.ScreeningActions
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
-import org.evensteven.phone.model.CaptionSpeed
-import org.evensteven.phone.model.CaptionsEngine
+import org.evensteven.phone.model.ContactListStyle
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
+import org.evensteven.phone.model.GroupRepeatCalls
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.ThemeMode
@@ -22,12 +22,19 @@ data class AppSettings(
     val emergencyAllowUnencrypted: Boolean = true,
     val emergencyAllowPathSkip: Boolean = true,
     val listTapBehavior: ListTapBehavior = ListTapBehavior.SMART_REMEMBER,
+    // #1382 Contacts & recents display style: grouped by person unless the user
+    // picks one row per number. Default grouped; persisted under contact_list_style.
+    val contactListStyle: ContactListStyle = ContactListStyle.GROUPED_BY_PERSON,
+    val groupRepeatCalls: GroupRepeatCalls = GroupRepeatCalls.ON,
     val dialpadCallButtonMode: DialpadCallButtonMode = DialpadCallButtonMode.SELECTED_LINE,
     val dialpadSkin: DialpadSkin = DialpadSkin.MATERIAL_PILLS,
     val openDialpadOnStart: Boolean = false,
     val audioCodecPreferences: List<AudioCodecPreference> = emptyList(),
     val selectedLineId: CallLineId? = null,
     val hasEverSelectedLine: Boolean = false,
+    // Battery-exemption ask-once prompt shown (Task B): true once the user
+    // answered Allow or Not now after saving an enabled SIP account.
+    val batteryExemptionAsked: Boolean = false,
     // Sender last picked or used in the new-message composer (#820): a SIP
     // account id or "carrier:<subId>". Null until the first selection.
     // Separate from selectedLineId, which is the line for calls.
@@ -54,15 +61,8 @@ data class AppSettings(
     val recordingConsentEnabled: Boolean = false,
     // Live captions toggle (#834). Defaults off; mirrors recordingConsentEnabled.
     val captionsEnabled: Boolean = false,
-    // User-selected captions engine (#834); AUTO resolves by availability.
-    val captionsEngine: CaptionsEngine = CaptionsEngine.AUTO,
     // What to do when this phone cannot caption both sides live (#834).
     val slowPhoneCaptions: SlowPhoneCaptions = SlowPhoneCaptions.ASK,
-    // Last speed check and the opaque engine/version it was made with (#834).
-    val captionSpeed: CaptionSpeed = CaptionSpeed.UNKNOWN,
-    val captionSpeedKey: String? = null,
-    // Calls with that engine in which captions fell behind, see CaptionSpeeds.
-    val captionCallsBehind: Int = 0,
     // Persisted inbound-alert preference (#39): false (default) alerts
     // for every completed inbound message; true alerts only for resolved
     // saved contacts. Pure/proof layer only — no release runtime consumer

@@ -10,7 +10,7 @@ package org.evensteven.flightrecorder
  * omitted when null, strings escaped per RFC 8259 (quotes, backslashes, every
  * control character U+0000..U+001F, lone surrogates as `\uXXXX` lowercase hex)
  * following the `escapeJsonString` pattern of
- * `org.evensteven.remotecontrol.RemoteControlAuditRingBuffer`.
+ * the lab audit ring buffer's identical escaping.
  *
  * [parse] is the strict inverse for tests and for `flight.read` (slice 3):
  * same key set, types checked, unknown keys rejected.
@@ -270,7 +270,7 @@ object FlightCodec {
     }
 
     // ------------------------------------------------------------------
-    // RFC 8259 string escaping (pattern: RemoteControlAuditRingBuffer.escapeJsonString)
+    // RFC 8259 string escaping (same shape as the lab audit ring)
     // ------------------------------------------------------------------
 
     internal fun escapeJsonString(value: String): String {

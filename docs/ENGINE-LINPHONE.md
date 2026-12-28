@@ -8,7 +8,7 @@ out of `app/src/engineFull` (and the two shared helpers out of `app/src/main`)
 into `engine-linphone/src/main/kotlin/org/evensteven/phone/sip/`, package
 `org.evensteven.phone.sip` unchanged. It is a `com.android.library` +
 `kotlin.android` module (`engine-linphone/build.gradle.kts:1-4`) with namespace
-`org.evensteven.phone.sip`, `compileSdk = 36`, `minSdk = 26` (`:6-12`), holding
+`org.evensteven.phone.sip`, `compileSdk = 36`, `minSdk = 33` (`:6-12`), holding
 `LinphoneEngine` + audio-device selection (`SipAudioDevicePolicy`,
 `LinphoneEngine.kt:2058-2062`) + `LinphoneSipEngineFactoryProvider` + the
 ServiceLoader registration in module resources

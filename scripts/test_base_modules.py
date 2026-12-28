@@ -76,6 +76,22 @@ class BaseModuleTests(unittest.TestCase):
                                "base/lib/armeabi-v7a/libsqlcipher.so"),
         )
 
+    def test_caption_libraries_only_where_they_belong(self):
+        # #834: the call audio tap on every phone, the NPU engine on arm64 only.
+        self.assertEqual(
+            4,
+            self.check_entries("base/lib/arm64-v8a/libevensteven_tap.so",
+                               "base/lib/armeabi-v7a/libevensteven_tap.so",
+                               "base/lib/arm64-v8a/libsherpa-onnx-jni.so",
+                               "base/lib/arm64-v8a/libQnnHtp.so"),
+        )
+        for name in ("base/lib/armeabi-v7a/libsherpa-onnx-jni.so",
+                     "base/lib/armeabi-v7a/libQnnHtp.so",
+                     "base/lib/arm64-v8a/libQnnCpu.so",
+                     "base/lib/arm64-v8a/libonnxruntime.so"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "Unexpected"):
+                self.check_entries("base/lib/arm64-v8a/libevensteven_tap.so", name)
+
     def check_required_cellular(self, *paths):
         with tempfile.TemporaryDirectory() as directory:
             artifact = Path(directory) / "app.aab"

@@ -226,14 +226,9 @@ def validate(root, tailscale=None):
         'gradleProperty("fdroidWithoutAmr")' in gradle and '== "true"' in gradle,
     )
     ok(
-        "recipe_never_enables_mlkit",
-        "mlkitEngine" not in recipe,
-        "F-Droid builds must never pass -PmlkitEngine (Google ML Kit, #834)",
-    )
-    ok(
-        "recipe_never_enables_moonshine",
-        "moonshineEngine" not in recipe,
-        "F-Droid builds must never pass -PmoonshineEngine (Moonshine AAR, #834)",
+        "fdroid_builds_have_no_npu_captions",
+        re.search(r"(?m)^val npuCaptions = !engineFree && !fdroidWithoutAmr$", gradle) is not None,
+        "F-Droid builds must never bundle the Qualcomm runtime files (#834)",
     )
     ok(
         "gradle_skips_amr_requirement_when_fdroid",
@@ -361,11 +356,13 @@ def validate(root, tailscale=None):
     )
     # Issue #5: every engine-full verify block requires liblinphone in the
     # matching form -- bare for the --abi arm64-v8a APK gates, ABI-qualified
-    # for the bundle-split gates (four bare sites: captionsrelease loop,
-    # fdroid-sms 535/538, verify-release-16k release APK; three qualified
-    # sites: apks, fdroid-sms, verify-release-16k bundle splits). The
-    # engine-free job must require neither form: engine-free drops Linphone
-    # by design, so requiring it would fail a correct build.
+    # for the bundle-split gates (two bare sites: captionsrelease loop,
+    # verify-release-16k release APK; two qualified sites: apks bundle
+    # splits, verify-release-16k bundle splits). The SMS splits the removed
+    # sms-proof job verified are the normal release artifacts now (#1299
+    # merge), so their gates are these. The engine-free job must require
+    # neither form: engine-free drops Linphone by design, so requiring it
+    # would fail a correct build.
     linphone_bare = "--require-lib liblinphone.so"
     linphone_abi = "--require-lib arm64-v8a/liblinphone.so"
     job_headers = [(m.start(), m.end()) for m in re.finditer(r"(?m)^  [a-zA-Z0-9-]+:\s*$", ci)]
@@ -378,7 +375,7 @@ def validate(root, tailscale=None):
     full_blocks = ci[:ef_span[0]] + ci[ef_span[1]:] if ef_span else ci
     ok(
         "ci_release_gate_requires_linphone",
-        full_blocks.count(linphone_bare) >= 4 and full_blocks.count(linphone_abi) >= 3,
+        full_blocks.count(linphone_bare) >= 2 and full_blocks.count(linphone_abi) >= 2,
         f"engine-full bare={full_blocks.count(linphone_bare)} abi={full_blocks.count(linphone_abi)}",
     )
     ok(

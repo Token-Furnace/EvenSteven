@@ -61,7 +61,7 @@ class InCallRecentsExclusionTest {
         val line = incallSrc.lines().firstOrNull { it.contains("setRecentsScreenshotEnabled(false)") }
         assertNotNull("InCallActivity must blank the Recents thumbnail", line)
         assertTrue(
-            "setRecentsScreenshotEnabled is API 33+ and minSdk is 26: the call must be guarded",
+            "setRecentsScreenshotEnabled is API 33+ and minSdk is 30: the call must be guarded",
             line!!.contains("SDK_INT") && line.contains("33")
         )
         assertTrue(

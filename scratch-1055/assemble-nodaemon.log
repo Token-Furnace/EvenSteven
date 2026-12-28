@@ -1,0 +1,415 @@
+es-ship run: CT350 on laptop, $HOME/es-run/wt-851-minsdk33-495373c9; 19 changed files sent (0.4 MB), 0 removed
+es-ship run: CT350 gradle cap: -Dorg.gradle.jvmargs=-Xmx1024m --max-workers=2 (roles ct_gradle_heap_mb/ct_gradle_workers; a value in the command wins)
+es-ship: waiting for a build slot (adhoc: ./gradlew -Dorg.gradle.jvmargs=-Xmx1024m --max-workers=2 --o); 1 in the queue; see: es-ship where
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Shared read-only dependency cache is an incubating feature.
+
+> Configure project :app
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':app' is no longer required for Kotlin support since AGP 9.0.
+Solution: Update your project to AGP 9.0 or newer (see https://kotl.in/agp9-blog) and migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Configure project :engine-linphone
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':engine-linphone' is no longer required for Kotlin support since AGP 9.0.
+Solution: Update your project to AGP 9.0 or newer (see https://kotl.in/agp9-blog) and migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Configure project :eventlog
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':eventlog' is no longer required for Kotlin support since AGP 9.0.
+Solution: Update your project to AGP 9.0 or newer (see https://kotl.in/agp9-blog) and migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Configure project :feature-push-android
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':feature-push-android' is no longer required for Kotlin support since AGP 9.0.
+Solution: Update your project to AGP 9.0 or newer (see https://kotl.in/agp9-blog) and migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Configure project :shell
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':shell' is no longer required for Kotlin support since AGP 9.0.
+Solution: Update your project to AGP 9.0 or newer (see https://kotl.in/agp9-blog) and migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Configure project :shell-settings
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':shell-settings' is no longer required for Kotlin support since AGP 9.0.
+Solution: Update your project to AGP 9.0 or newer (see https://kotl.in/agp9-blog) and migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Configure project :shell-ui
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':shell-ui' is no longer required for Kotlin support since AGP 9.0.
+Solution: Update your project to AGP 9.0 or newer (see https://kotl.in/agp9-blog) and migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Configure project :ui
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':ui' is no longer required for Kotlin support since AGP 9.0.
+Solution: Update your project to AGP 9.0 or newer (see https://kotl.in/agp9-blog) and migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Task :app:preBuild UP-TO-DATE
+> Task :core-model:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core-model:compileKotlin UP-TO-DATE
+> Task :core-model:compileJava NO-SOURCE
+> Task :core-routing:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core-routing:compileKotlin UP-TO-DATE
+> Task :core-routing:compileJava NO-SOURCE
+> Task :engine-baresip:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :sip-api:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :sip-api:compileKotlin UP-TO-DATE
+> Task :sip-api:compileJava NO-SOURCE
+> Task :engine-baresip:compileKotlin UP-TO-DATE
+> Task :engine-baresip:compileJava NO-SOURCE
+> Task :engine-baresip:processResources NO-SOURCE
+> Task :engine-baresip:classes UP-TO-DATE
+> Task :engine-baresip:jar UP-TO-DATE
+> Task :core-routing:processResources NO-SOURCE
+> Task :core-routing:classes UP-TO-DATE
+> Task :core-routing:jar UP-TO-DATE
+> Task :core-messaging:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core-messaging:compileKotlin UP-TO-DATE
+> Task :core-messaging:compileJava NO-SOURCE
+> Task :core-messaging:processResources NO-SOURCE
+> Task :core-messaging:classes UP-TO-DATE
+> Task :core-messaging:jar UP-TO-DATE
+> Task :data:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :feature-api:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :feature-api:compileKotlin UP-TO-DATE
+> Task :feature-api:compileJava UP-TO-DATE
+> Task :feature-push:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :feature-push:compileKotlin UP-TO-DATE
+> Task :feature-push:compileJava NO-SOURCE
+> Task :screening-core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :screening-core:compileKotlin UP-TO-DATE
+> Task :screening-core:compileJava NO-SOURCE
+> Task :data:compileKotlin UP-TO-DATE
+> Task :data:compileJava NO-SOURCE
+> Task :data:processResources NO-SOURCE
+> Task :data:classes UP-TO-DATE
+> Task :data:jar UP-TO-DATE
+> Task :telecom-sim:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :telecom-sim:compileKotlin UP-TO-DATE
+> Task :telecom-sim:compileJava NO-SOURCE
+> Task :telecom-sim:processResources NO-SOURCE
+> Task :telecom-sim:classes UP-TO-DATE
+> Task :telecom-sim:jar UP-TO-DATE
+> Task :sip-api:processResources NO-SOURCE
+> Task :sip-api:classes UP-TO-DATE
+> Task :sip-api:jar UP-TO-DATE
+> Task :core-model:processResources NO-SOURCE
+> Task :core-model:classes UP-TO-DATE
+> Task :core-model:jar UP-TO-DATE
+> Task :feature-push:processResources NO-SOURCE
+> Task :feature-push:classes UP-TO-DATE
+> Task :feature-push:jar UP-TO-DATE
+> Task :screening-core:processResources NO-SOURCE
+> Task :screening-core:classes UP-TO-DATE
+> Task :screening-core:jar UP-TO-DATE
+> Task :feature-api:processResources NO-SOURCE
+> Task :feature-api:classes UP-TO-DATE
+> Task :feature-api:jar UP-TO-DATE
+> Task :app:patchLinphoneAar UP-TO-DATE
+> Task :engine-linphone:preBuild UP-TO-DATE
+> Task :engine-linphone:preDebugBuild UP-TO-DATE
+> Task :engine-linphone:mergeDebugJniLibFolders UP-TO-DATE
+> Task :engine-linphone:mergeDebugNativeLibs NO-SOURCE
+> Task :engine-linphone:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :eventlog:preBuild UP-TO-DATE
+> Task :eventlog:preDebugBuild UP-TO-DATE
+> Task :eventlog:mergeDebugJniLibFolders UP-TO-DATE
+> Task :eventlog:mergeDebugNativeLibs NO-SOURCE
+> Task :eventlog:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :feature-push-android:preBuild UP-TO-DATE
+> Task :feature-push-android:preDebugBuild UP-TO-DATE
+> Task :feature-push-android:mergeDebugJniLibFolders UP-TO-DATE
+> Task :feature-push-android:mergeDebugNativeLibs NO-SOURCE
+> Task :feature-push-android:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :shell-settings:preBuild UP-TO-DATE
+> Task :shell-settings:preDebugBuild UP-TO-DATE
+> Task :shell-settings:mergeDebugJniLibFolders UP-TO-DATE
+> Task :shell-settings:mergeDebugNativeLibs NO-SOURCE
+> Task :shell-settings:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :shell-ui:preBuild UP-TO-DATE
+> Task :shell-ui:preDebugBuild UP-TO-DATE
+> Task :shell-ui:mergeDebugJniLibFolders UP-TO-DATE
+> Task :shell-ui:mergeDebugNativeLibs NO-SOURCE
+> Task :shell-ui:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :ui:preBuild UP-TO-DATE
+> Task :ui:preDebugBuild UP-TO-DATE
+> Task :ui:mergeDebugJniLibFolders UP-TO-DATE
+> Task :ui:mergeDebugNativeLibs NO-SOURCE
+> Task :ui:copyDebugJniLibsProjectOnly UP-TO-DATE
+
+> Task :app:verifyDebug16kNativeInputs
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libZXing.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=7bb685e3c5cd5bf8 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libbctoolbox.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=4cbfcc68a90983f3 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libc++_shared.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=dd7913dfd5ae2e7f [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libjpeg.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=c9934f10d01367ee [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libjsoncpp.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=15feb0eb16145121 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/liblinphone.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=4cba7d9e7cd0725f [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libmediastreamer2.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=69da5257e88945c6 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libmsaaudio.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=f94b430ccd8a251a [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libmsandroidcamera2.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=160980ad129dc041 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libmswebrtc.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=4505fd0458240d36 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libortp.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=4993ff7f9f7a4925 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libsrtp2.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=9d8eb0a14911e933 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libturbojpeg.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=f3f09af8eba05bb3 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libZXing.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=4254b939879152dc [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libbctoolbox.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=0189814135f6ea17 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libc++_shared.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=ea13720d1fb371ad [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libjpeg.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=a7f3fca833f6492f [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libjsoncpp.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=73c6ba35be76acad [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/liblinphone.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=cbd804ebe25b88ea [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libmediastreamer2.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=d725a79e7d1b5be9 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libmsaaudio.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=b0c9b4a1d7f958d9 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libmsandroidcamera2.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=a061e86a442763c0 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libmswebrtc.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=872a8ab8fdfe78af [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libortp.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=06d16e416923a39d [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libsrtp2.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=9864bb5ab9d77016 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libturbojpeg.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=94991d184f35e294 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libZXing.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=a61fa350ab091220 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libbctoolbox.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=ab4c493e43283e2a [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libc++_shared.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=9a4f8f9ee94cf8c4 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libjpeg.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=7ddd02e82f3b5733 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libjsoncpp.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=67a7ac8eedb92ed5 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/liblinphone.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=0928d2b10fe001b0 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libmediastreamer2.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=b452cbac21afb41b [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libmsaaudio.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=38d4113672da845b [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libmsandroidcamera2.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=9bd97519de868a45 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libmswebrtc.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=015d12ce507f6787 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libortp.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=82e38121c6ea0253 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libsrtp2.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=6839ceda4a73e7c9 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libturbojpeg.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=995ed8fafa6398b9 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libZXing.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=93a40e146aa04e2a [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libbctoolbox.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=37d1ae7a5803c7d7 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libc++_shared.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=6a9313108052555a [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libjpeg.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=fe6b4a975174901f [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libjsoncpp.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=12edc2d2508401d3 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/liblinphone.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=4d53ff3c9e2d7b98 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libmediastreamer2.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=5e6377b35b6c2831 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libmsaaudio.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=44aa13ee476ba1dd [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libmsandroidcamera2.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=4501c7d02ea08d38 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libmswebrtc.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=68b1ac1068571d6b [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libortp.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=2f2d58c6bbe08ef4 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libsrtp2.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=3518bfc57186dfe8 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libturbojpeg.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=e01f649403368dd1 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/libs/tailscale-bridge.aar!jni/arm64-v8a/libgojni.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=ab7e8137c8cf1741 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/libs/tailscale-bridge.aar!jni/armeabi-v7a/libgojni.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=afe2b3b1dab6b475 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/libs/tailscale-bridge.aar!jni/x86_64/libgojni.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=e0f0b7a5e55e1045 [not-graded] OK
+  /opt/compiler/gradle-home/caches/modules-2/files-2.1/net.zetetic/sqlcipher-android/4.22.0/ba5e56e4e1237e8db351da527364c45ee2250dfc/sqlcipher-android-4.22.0.aar!jni/arm64-v8a/libsqlcipher.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=1d79ced3c3feeafb [graded] OK
+  /opt/compiler/gradle-home/caches/modules-2/files-2.1/net.zetetic/sqlcipher-android/4.22.0/ba5e56e4e1237e8db351da527364c45ee2250dfc/sqlcipher-android-4.22.0.aar!jni/armeabi-v7a/libsqlcipher.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=5d62ec033f2c3c92 [not-graded] OK
+  /opt/compiler/gradle-home/caches/modules-2/files-2.1/net.zetetic/sqlcipher-android/4.22.0/ba5e56e4e1237e8db351da527364c45ee2250dfc/sqlcipher-android-4.22.0.aar!jni/x86/libsqlcipher.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=e40cbd974ba2ea0e [not-graded] OK
+  /opt/compiler/gradle-home/caches/modules-2/files-2.1/net.zetetic/sqlcipher-android/4.22.0/ba5e56e4e1237e8db351da527364c45ee2250dfc/sqlcipher-android-4.22.0.aar!jni/x86_64/libsqlcipher.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=3c9fc231584f0992 [not-graded] OK
+  /opt/compiler/gradle-home/caches/modules-2/files-2.1/androidx.graphics/graphics-path/1.0.1/7e243033abd313c7202428422a01d48691378e33/graphics-path-1.0.1.aar!jni/x86_64/libandroidx.graphics.path.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=4e56c996f13670e7 [not-graded] OK
+  /opt/compiler/gradle-home/caches/modules-2/files-2.1/androidx.graphics/graphics-path/1.0.1/7e243033abd313c7202428422a01d48691378e33/graphics-path-1.0.1.aar!jni/arm64-v8a/libandroidx.graphics.path.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=41e9a793c43a0f4f [graded] OK
+  /opt/compiler/gradle-home/caches/modules-2/files-2.1/androidx.graphics/graphics-path/1.0.1/7e243033abd313c7202428422a01d48691378e33/graphics-path-1.0.1.aar!jni/armeabi-v7a/libandroidx.graphics.path.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=41399eba6fc2a60f [not-graded] OK
+  /opt/compiler/gradle-home/caches/modules-2/files-2.1/androidx.graphics/graphics-path/1.0.1/7e243033abd313c7202428422a01d48691378e33/graphics-path-1.0.1.aar!jni/x86/libandroidx.graphics.path.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=eb0570b41fd3bff2 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/jniLibs/arm64-v8a/libmsamr.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=759c1e61e3351ba2 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/jniLibs/armeabi-v7a/libmsamr.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=4c10b09a86cd5d62 [not-graded] OK
+VERDICT: PASS_16K_INPUTS failing=[]
+
+> Task :app:preDebugBuild
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+> Task :engine-linphone:writeDebugAarMetadata UP-TO-DATE
+> Task :eventlog:writeDebugAarMetadata UP-TO-DATE
+> Task :feature-push-android:writeDebugAarMetadata UP-TO-DATE
+> Task :shell-settings:writeDebugAarMetadata UP-TO-DATE
+> Task :shell-ui:writeDebugAarMetadata UP-TO-DATE
+> Task :ui:writeDebugAarMetadata UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :engine-linphone:processDebugNavigationResources UP-TO-DATE
+> Task :eventlog:processDebugNavigationResources UP-TO-DATE
+> Task :feature-push-android:processDebugNavigationResources UP-TO-DATE
+> Task :shell-settings:processDebugNavigationResources UP-TO-DATE
+> Task :shell-ui:processDebugNavigationResources UP-TO-DATE
+> Task :ui:processDebugNavigationResources UP-TO-DATE
+> Task :app:processDebugNavigationResources UP-TO-DATE
+> Task :app:compileDebugNavigationResources UP-TO-DATE
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :engine-linphone:generateDebugResValues UP-TO-DATE
+> Task :engine-linphone:generateDebugResources UP-TO-DATE
+> Task :engine-linphone:packageDebugResources UP-TO-DATE
+> Task :eventlog:generateDebugResValues UP-TO-DATE
+> Task :eventlog:generateDebugResources UP-TO-DATE
+> Task :eventlog:packageDebugResources UP-TO-DATE
+> Task :feature-push-android:generateDebugResValues UP-TO-DATE
+> Task :feature-push-android:generateDebugResources UP-TO-DATE
+> Task :feature-push-android:packageDebugResources UP-TO-DATE
+> Task :shell-settings:generateDebugResValues UP-TO-DATE
+> Task :shell-settings:generateDebugResources UP-TO-DATE
+> Task :shell-settings:packageDebugResources UP-TO-DATE
+> Task :shell-ui:generateDebugResValues UP-TO-DATE
+> Task :shell-ui:generateDebugResources UP-TO-DATE
+> Task :shell-ui:packageDebugResources UP-TO-DATE
+> Task :ui:generateDebugResValues UP-TO-DATE
+> Task :ui:generateDebugResources UP-TO-DATE
+> Task :ui:packageDebugResources UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :engine-linphone:extractDeepLinksDebug UP-TO-DATE
+> Task :engine-linphone:processDebugManifest UP-TO-DATE
+> Task :eventlog:extractDeepLinksDebug UP-TO-DATE
+> Task :eventlog:processDebugManifest UP-TO-DATE
+> Task :feature-push-android:extractDeepLinksDebug UP-TO-DATE
+> Task :feature-push-android:processDebugManifest UP-TO-DATE
+> Task :shell-settings:extractDeepLinksDebug UP-TO-DATE
+> Task :shell-settings:processDebugManifest UP-TO-DATE
+> Task :shell-ui:extractDeepLinksDebug UP-TO-DATE
+> Task :shell-ui:processDebugManifest UP-TO-DATE
+> Task :ui:extractDeepLinksDebug UP-TO-DATE
+> Task :ui:processDebugManifest UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :engine-linphone:compileDebugLibraryResources UP-TO-DATE
+> Task :engine-linphone:parseDebugLocalResources UP-TO-DATE
+> Task :engine-linphone:generateDebugRFile UP-TO-DATE
+> Task :eventlog:compileDebugLibraryResources UP-TO-DATE
+> Task :eventlog:parseDebugLocalResources UP-TO-DATE
+> Task :eventlog:generateDebugRFile UP-TO-DATE
+> Task :feature-push-android:compileDebugLibraryResources UP-TO-DATE
+> Task :feature-push-android:parseDebugLocalResources UP-TO-DATE
+> Task :feature-push-android:generateDebugRFile UP-TO-DATE
+> Task :shell-settings:compileDebugLibraryResources UP-TO-DATE
+> Task :shell-settings:parseDebugLocalResources UP-TO-DATE
+> Task :shell-settings:generateDebugRFile UP-TO-DATE
+> Task :shell-ui:compileDebugLibraryResources UP-TO-DATE
+> Task :shell-ui:parseDebugLocalResources UP-TO-DATE
+> Task :shell-ui:generateDebugRFile UP-TO-DATE
+> Task :ui:compileDebugLibraryResources UP-TO-DATE
+> Task :ui:parseDebugLocalResources UP-TO-DATE
+> Task :ui:generateDebugRFile UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :engine-linphone:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine-linphone:generateDebugBuildConfig UP-TO-DATE
+> Task :engine-linphone:compileDebugKotlin UP-TO-DATE
+> Task :engine-linphone:javaPreCompileDebug UP-TO-DATE
+> Task :engine-linphone:compileDebugJavaWithJavac UP-TO-DATE
+> Task :engine-linphone:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :eventlog:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :eventlog:kspDebugKotlin UP-TO-DATE
+> Task :eventlog:compileDebugKotlin UP-TO-DATE
+> Task :eventlog:javaPreCompileDebug UP-TO-DATE
+> Task :eventlog:compileDebugJavaWithJavac NO-SOURCE
+> Task :eventlog:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :feature-push-android:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :feature-push-android:compileDebugKotlin UP-TO-DATE
+> Task :feature-push-android:javaPreCompileDebug UP-TO-DATE
+> Task :feature-push-android:compileDebugJavaWithJavac NO-SOURCE
+> Task :feature-push-android:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :shell-settings:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :shell-settings:compileDebugKotlin UP-TO-DATE
+> Task :shell-settings:javaPreCompileDebug UP-TO-DATE
+> Task :shell-settings:compileDebugJavaWithJavac NO-SOURCE
+> Task :shell-settings:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :shell-ui:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :shell-ui:compileDebugKotlin UP-TO-DATE
+> Task :shell-ui:javaPreCompileDebug UP-TO-DATE
+> Task :shell-ui:compileDebugJavaWithJavac NO-SOURCE
+> Task :shell-ui:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :ui:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :ui:compileDebugKotlin UP-TO-DATE
+> Task :ui:javaPreCompileDebug UP-TO-DATE
+> Task :ui:compileDebugJavaWithJavac NO-SOURCE
+> Task :ui:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :app:compileDebugKotlin UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:mergeDebugShaders UP-TO-DATE
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :engine-linphone:mergeDebugShaders UP-TO-DATE
+> Task :engine-linphone:compileDebugShaders NO-SOURCE
+> Task :engine-linphone:generateDebugAssets UP-TO-DATE
+> Task :engine-linphone:mergeDebugAssets UP-TO-DATE
+> Task :eventlog:mergeDebugShaders UP-TO-DATE
+> Task :eventlog:compileDebugShaders NO-SOURCE
+> Task :eventlog:generateDebugAssets UP-TO-DATE
+> Task :eventlog:mergeDebugAssets UP-TO-DATE
+> Task :feature-push-android:mergeDebugShaders UP-TO-DATE
+> Task :feature-push-android:compileDebugShaders NO-SOURCE
+> Task :feature-push-android:generateDebugAssets UP-TO-DATE
+> Task :feature-push-android:mergeDebugAssets UP-TO-DATE
+> Task :shell-settings:mergeDebugShaders UP-TO-DATE
+> Task :shell-settings:compileDebugShaders NO-SOURCE
+> Task :shell-settings:generateDebugAssets UP-TO-DATE
+> Task :shell-settings:mergeDebugAssets UP-TO-DATE
+> Task :shell-ui:mergeDebugShaders UP-TO-DATE
+> Task :shell-ui:compileDebugShaders NO-SOURCE
+> Task :shell-ui:generateDebugAssets UP-TO-DATE
+> Task :shell-ui:mergeDebugAssets UP-TO-DATE
+> Task :ui:mergeDebugShaders UP-TO-DATE
+> Task :ui:compileDebugShaders NO-SOURCE
+> Task :ui:generateDebugAssets UP-TO-DATE
+> Task :ui:mergeDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets UP-TO-DATE
+> Task :app:compressDebugAssets UP-TO-DATE
+> Task :engine-linphone:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :eventlog:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :ui:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :shell-ui:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :shell-settings:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :feature-push-android:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :app:desugarDebugFileDependencies UP-TO-DATE
+> Task :app:dexBuilderDebug UP-TO-DATE
+> Task :app:mergeDebugGlobalSynthetics UP-TO-DATE
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :engine-linphone:processDebugJavaRes UP-TO-DATE
+> Task :eventlog:processDebugJavaRes UP-TO-DATE
+> Task :feature-push-android:processDebugJavaRes UP-TO-DATE
+> Task :shell-settings:processDebugJavaRes UP-TO-DATE
+> Task :shell-ui:processDebugJavaRes UP-TO-DATE
+> Task :ui:processDebugJavaRes UP-TO-DATE
+> Task :app:mergeDebugJavaResource UP-TO-DATE
+> Task :app:checkDebugDuplicateClasses UP-TO-DATE
+> Task :app:mergeExtDexDebug UP-TO-DATE
+> Task :engine-linphone:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :eventlog:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :ui:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :shell-ui:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :shell-settings:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :feature-push-android:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :app:mergeProjectDexDebug UP-TO-DATE
+> Task :app:mergeLibDexDebug UP-TO-DATE
+> Task :app:mergeDebugJniLibFolders UP-TO-DATE
+> Task :app:mergeDebugNativeLibs UP-TO-DATE
+> Task :app:stripDebugDebugSymbols UP-TO-DATE
+> Task :app:validateSigningDebug UP-TO-DATE
+> Task :app:writeDebugAppMetadata UP-TO-DATE
+> Task :app:writeDebugSigningConfigVersions UP-TO-DATE
+> Task :app:packageDebug UP-TO-DATE
+> Task :app:createDebugApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleDebug UP-TO-DATE
+
+[Incubating] Problems report is available at: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.9/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 15s
+185 actionable tasks: 1 executed, 184 up-to-date
+es-ship run: exit 0 after 41 s

@@ -26,18 +26,18 @@ import org.junit.Test
 class CarrierOrderingSqlMirror609Test {
 
     private val smsSupportSource: String = listOf(
-        File("src/smsRoleProof/java/org/evensteven/phone/sms/ProofCarrierSmsHistorySupport.kt"),
-        File("app/src/smsRoleProof/java/org/evensteven/phone/sms/ProofCarrierSmsHistorySupport.kt"),
+        File("src/main/java/org/evensteven/phone/sms/ProofCarrierSmsHistorySupport.kt"),
+        File("app/src/main/java/org/evensteven/phone/sms/ProofCarrierSmsHistorySupport.kt"),
     ).first { it.exists() }.readText()
 
     private val mmsSource: String = listOf(
-        File("src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/MmsLive.kt"),
-        File("app/src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/MmsLive.kt"),
+        File("src/main/java/org/evensteven/phone/sms/eligibility/MmsLive.kt"),
+        File("app/src/main/java/org/evensteven/phone/sms/eligibility/MmsLive.kt"),
     ).first { it.exists() }.readText()
 
     private val rulesSource: String = listOf(
-        File("src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/MmsRules.kt"),
-        File("app/src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/MmsRules.kt"),
+        File("src/main/java/org/evensteven/phone/sms/eligibility/MmsRules.kt"),
+        File("app/src/main/java/org/evensteven/phone/sms/eligibility/MmsRules.kt"),
     ).first { it.exists() }.readText()
 
     /** Live sortOrder of the SMS reader history read, Telephony.Sms columns mapped to mirror names. */

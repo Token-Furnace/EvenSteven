@@ -13,6 +13,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import org.evensteven.phone.ui.withRefusedVideo
 import org.evensteven.phone.service.IncomingCallUiVisibility
 import org.evensteven.phone.ui.rememberPermissionOrAppInfo
 import androidx.activity.enableEdgeToEdge
@@ -34,6 +35,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,15 +54,16 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.evensteven.phone.R
 import org.evensteven.phone.EvenStevenApp
-import org.evensteven.phone.diagnostics.EvenStevenEvents
-import org.evensteven.phone.diagnostics.InCallEventSites
-import org.evensteven.phone.diagnostics.InCallTags
+import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import org.evensteven.phone.service.CallActionReceiver
+import org.evensteven.phone.service.SipCallTransitions
 import org.evensteven.phone.service.notificationTarget
-import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.ui.components.callFailureLine
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 
@@ -73,6 +77,8 @@ import org.evensteven.phone.ui.theme.EvenStevenTheme
  * [InCallLogic] / [DtmfBuffer] (InCallLogic.kt).
  */
 class InCallActivity : ComponentActivity() {
+
+    private val eventsSink: EvenStevenEventSinkSeam = AppSeamEvenStevenEventSink
 
     private var proximityWakeLock: PowerManager.WakeLock? = null
     // #1221: set by the call screen; onResume bumps it so the mic notice re-reads RECORD_AUDIO.
@@ -105,6 +111,7 @@ class InCallActivity : ComponentActivity() {
             // survives lock/background/rotation); filtered to the primary call.
             val liveCaptions by app.callCoordinator.liveCaptions.collectAsState()
             val captionPlans by app.callCoordinator.captionPlans.collectAsState()
+            val noCaptionsReasons by app.callCoordinator.noCaptionsReasons.collectAsState()
             // #56: actual Android audio route sampled while a SIP call exists;
             // null sides keep the engine-confirmed values.
             val actualAudioRoutes by app.callCoordinator.actualAudioRoutes.collectAsState()
@@ -144,7 +151,7 @@ class InCallActivity : ComponentActivity() {
             var showRecordingConsent by remember { mutableStateOf(false) }
             // #489 W2: base seen host (PixelInCallScreen registers the
             // dialog-rich top host while a call is shown).
-            RegisterRemoteControlHost(
+            RegisterLabHost(
                 activityName = "org.evensteven.phone.ui.incall.InCallActivity",
                 activeTab = { null },
                 openDialogs = {
@@ -159,6 +166,9 @@ class InCallActivity : ComponentActivity() {
 
             val primary = callState.primaryCall
             val currentPrimary by rememberUpdatedState(primary)
+            // #827: the SIM call waiting beside a live SIP primary; its
+            // Answer/Reject must target the live secondary, re-read at tap time.
+            val currentSecondary by rememberUpdatedState(callState.secondaryCall)
             // Keyed by call id: replacing the primary call clears the buffer,
             // while activity recreation restores it via rememberSaveable.
             var dtmfText by rememberSaveable(primary?.callId) { mutableStateOf("") }
@@ -206,14 +216,23 @@ class InCallActivity : ComponentActivity() {
                     // Also reached with no prompt when the denial is permanent.
                     // "Answer with video" must not leave the call ringing.
                     val current = currentPrimary
-                    if (current != null &&
-                        pending.answersWithAudioOnDenial(current.callId, current.transportType)
-                    ) {
-                        app.callCoordinator.answerCurrentOrById(
-                            pending.callId,
-                            pending.transport,
-                            withVideo = false
-                        )
+                    when {
+                        current != null &&
+                            pending.answersWithAudioOnDenial(current.callId, current.transportType) ->
+                            app.callCoordinator.answerCurrentOrById(
+                                pending.callId,
+                                pending.transport,
+                                withVideo = false
+                            )
+                        // Issue #750 Part B follow-up (G2): CAMERA refused while
+                        // accepting the remote video upgrade request - the
+                        // request is never answered by the granted branch, so
+                        // the refusal goes out here instead of leaving the
+                        // remote re-INVITE ringing unanswered behind a cleared
+                        // banner. The stale-call guard keeps it on this call.
+                        current != null &&
+                            pending.refusesRemoteUpgradeOnDenial(current.callId, current.transportType) ->
+                            app.callCoordinator.respondToRemoteVideoUpgrade(false)
                     }
                     Toast.makeText(
                         this@InCallActivity,
@@ -249,13 +268,28 @@ class InCallActivity : ComponentActivity() {
             }
 
             LaunchedEffect(primary) {
-                if (primary == null) {
-                    if (org.evensteven.phone.BuildConfig.DEBUG) {
-                        Log.i("EvenStevenCallUi", "finishing: primaryCall became null")
-                    }
-                    app.callCoordinator.setSipVideoWindows(null, null)
-                    releaseProximityLock()
+                // #840: a null primaryCall alone never means the call is over -
+                // the outgoing dial/connect path can compose an empty state over
+                // a leg that is still engine-live (quiet-leg displacement, engine
+                // shutdown reentrancy, connect-slot races). Finishing here would
+                // kill the in-call UI for the whole call (nothing relaunches it
+                // on connect) and orphan the leg until an outside hangup. Only
+                // finish when no live leg or pending dial remains anywhere; a
+                // transient null over live legs waits for them to clear (or the
+                // primary to come back) instead of tearing the surface down.
+                if (primary == null && !app.callCoordinator.hasLiveCallLegs()) {
+                    finishInCallUi()
                     finish()
+                } else if (primary == null) {
+                    while (isActive) {
+                        delay(100L)
+                        if (app.callCoordinator.hasLiveCallLegs()) continue
+                        if (callState.primaryCall == null) {
+                            finishInCallUi()
+                            finish()
+                        }
+                        break
+                    }
                 }
             }
 
@@ -286,6 +320,7 @@ class InCallActivity : ComponentActivity() {
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor
             ) {
+                val callProblems by app.callCoordinator.callProblems.collectAsState()
                 var spareHeightPx by remember { mutableStateOf(0) }
                 var bannerUp by remember { mutableStateOf(false) }
                 val room = with(androidx.compose.ui.platform.LocalDensity.current) {
@@ -308,8 +343,28 @@ class InCallActivity : ComponentActivity() {
                 androidx.compose.runtime.SideEffect { bannerUp = failureBanner != null }
                 NoticesAboveCall(ownSpace = failureBanner != null, screen = {
                 if (primary != null) {
+                    // #750 Part B (planner): the in-call buttons read the
+                    // INVITE-pinned verdicts first (no second pin of our own);
+                    // a pinned audio-only provider also hides video offers, and
+                    // a null pin (legacy / outgoing) keeps the live domain read.
+                    val pinnedCanVideo = InCallLogic.videoOfferAllowed(
+                        primary,
+                        accountVideoLive = {
+                            val id = (primary.lineId as? CallLineId.Sip)?.accountId
+                            id?.let(app.sipAccountRepository::getAccount)?.videoEnabled ?: true
+                        },
+                        audioOnlyDomain = {
+                            val id = (primary.lineId as? CallLineId.Sip)?.accountId
+                            val account = id?.let(app.sipAccountRepository::getAccount)
+                            account?.domain?.let(SipCallTransitions::isAudioOnlyProviderDomain) == true
+                        }
+                    )
+                    val videoTileAllowed = primary.localVideoEnabled || pinnedCanVideo
                     PixelInCallScreen(
                         call = primary,
+                        videoTileAllowed = videoTileAllowed,
+                        answerVideoAllowed = pinnedCanVideo,
+                        upgradeAcceptAllowed = pinnedCanVideo,
                         secondary = callState.secondaryCall,
                         isOled = settings.themeMode == ThemeMode.OLED_BLACK,
                         showKeypad = showKeypad,
@@ -384,6 +439,9 @@ class InCallActivity : ComponentActivity() {
                                 runWithCameraPermission(primary, PendingVideoAction.TOGGLE_VIDEO)
                             }
                         },
+                        onToggleSelfView = {
+                            app.callCoordinator.toggleSelfView()
+                        },
                         onRespondVideoUpgrade = { accept ->
                             if (accept) {
                                 runWithCameraPermission(primary, PendingVideoAction.ACCEPT_REMOTE_UPGRADE)
@@ -392,7 +450,17 @@ class InCallActivity : ComponentActivity() {
                             }
                         },
                         onSwitchCamera = {
-                            if (currentPrimary != null) app.callCoordinator.switchSipCamera()
+                            // #529: switchSipCamera() is a callId-less engine op on
+                            // _sipActiveCall. It must fire only while the rendered call
+                            // IS the SIP call: a cellular-primary swap (or a null
+                            // primary) must not flip a camera on a leg the user is not
+                            // looking at. Same decision class as the video toggle's
+                            // disable branch, with the rendered call's transport made
+                            // explicit; called side, only a SIP call, still reaches it.
+                            val current = currentPrimary
+                            if (current != null && current.transportType == CallTransportType.SIP) {
+                                app.callCoordinator.switchSipCamera()
+                            }
                         },
                         onBindVideoWindows = { remote, preview ->
                             app.callCoordinator.setSipVideoWindows(remote, preview)
@@ -400,6 +468,8 @@ class InCallActivity : ComponentActivity() {
                         onVerifyZrtp = { verified ->
                             if (currentPrimary != null) app.callCoordinator.verifyZrtpSas(verified)
                         },
+                        callProblems = callProblems,
+                        onLoadCallQuality = app.callCoordinator::callQuality,
                         onLoadSipCallStats = { callId ->
                             val current = currentPrimary
                             if (current != null && InCallLogic.isCurrentCall(
@@ -409,6 +479,32 @@ class InCallActivity : ComponentActivity() {
                                 app.callCoordinator.getSipCallStats(callId)
                             } else {
                                 null
+                            }
+                        },
+                        // #827: the waiting-card actions act on the secondary
+                        // SIM call by id+transport, never on the SIP primary.
+                        // Answer holds SIP first (coordinator dispatch); decline
+                        // leaves the SIP call untouched.
+                        onAnswerWaiting = {
+                            val waiting = currentSecondary
+                            if (waiting != null &&
+                                waiting.transportType == CallTransportType.CELLULAR
+                            ) {
+                                app.callCoordinator.answerCurrentOrById(
+                                    waiting.callId,
+                                    waiting.transportType
+                                )
+                            }
+                        },
+                        onDeclineWaiting = {
+                            val waiting = currentSecondary
+                            if (waiting != null &&
+                                waiting.transportType == CallTransportType.CELLULAR
+                            ) {
+                                app.callCoordinator.declineCurrentOrById(
+                                    waiting.callId,
+                                    waiting.transportType
+                                )
                             }
                         },
                         onSwap = {
@@ -523,8 +619,13 @@ class InCallActivity : ComponentActivity() {
                             // flow PermissionOrAppInfo already proves.
                             micAllow(arrayOf(Manifest.permission.RECORD_AUDIO))
                         },
+                        // Not when captions are off, for all calls or by the slow-phone choice.
+                        noCaptions = noCaptionsReasons[primary.callId]?.takeIf {
+                            settings.captionsEnabled && captionPlans[primary.callId]?.far != false
+                        },
                         presentationAllowsName = primary.callerNameAllowsName,
-                        captions = liveCaptions?.takeIf { it.callKey == primary.callId }
+                        captions = liveCaptions?.takeIf { it.callKey == primary.callId },
+                        eventsSink = eventsSink
                     )
                 }
 
@@ -544,7 +645,10 @@ class InCallActivity : ComponentActivity() {
                 }
                 failureBanner?.let { chain ->
                     InCallNoticeBanner(
-                        message = callFailureLine(hostContext, org.evensteven.phone.ui.chainToFailureVerdict(chain)),
+                        message = callFailureLine(
+                            org.evensteven.phone.ui.chainToFailureVerdict(chain, org.evensteven.phone.ui.callFailureWords(this@InCallActivity))
+                                .withRefusedVideo(this@InCallActivity, chain, app.callCoordinator.placedWithVideo(chain), short = true)
+                        ),
                         onDismiss = { app.callCoordinator.consumeLastCallFailure() },
                         kind = "failure"
                     )
@@ -559,7 +663,7 @@ class InCallActivity : ComponentActivity() {
                 val consentTitle = stringResource(R.string.recording_consent_title)
                 val consentBody = stringResource(R.string.recording_consent_body)
                 LaunchedEffect(showRecordingConsent, consentTitle) {
-                    EvenStevenEvents.text(
+                    eventsSink.text(
                         kind = "dialog",
                         text = "$consentTitle: $consentBody",
                         screen = InCallEventSites.SCREEN
@@ -572,7 +676,7 @@ class InCallActivity : ComponentActivity() {
                     confirmButton = {
                         TextButton(
                             onClick = {
-                                EvenStevenEvents.press(InCallTags.RECORDING_CONSENT_START)
+                                eventsSink.press(InCallTags.RECORDING_CONSENT_START)
                                 showRecordingConsent = false
                                 val grantedNow = ContextCompat.checkSelfPermission(
                                     hostContext, Manifest.permission.RECORD_AUDIO
@@ -592,7 +696,7 @@ class InCallActivity : ComponentActivity() {
                     dismissButton = {
                         TextButton(
                             onClick = {
-                                EvenStevenEvents.press(InCallTags.RECORDING_CONSENT_CANCEL)
+                                eventsSink.press(InCallTags.RECORDING_CONSENT_CANCEL)
                                 showRecordingConsent = false
                             },
                             modifier = Modifier.testTag(
@@ -652,16 +756,8 @@ class InCallActivity : ComponentActivity() {
     }
 
     private fun configureLockScreenFlags() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
-        } else {
-            @Suppress("DEPRECATION")
-            window.addFlags(
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-            )
-        }
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
@@ -688,6 +784,15 @@ class InCallActivity : ComponentActivity() {
                 proximityWakeLock?.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY)
             }
         }
+    }
+
+    /** #840: window/proximity teardown before the finish guard finishes the activity. */
+    private fun finishInCallUi() {
+        if (org.evensteven.phone.BuildConfig.DEBUG) {
+            Log.i("EvenStevenCallUi", "finishing: primaryCall became null")
+        }
+        EvenStevenApp.instance.callCoordinator.setSipVideoWindows(null, null)
+        releaseProximityLock()
     }
 }
 

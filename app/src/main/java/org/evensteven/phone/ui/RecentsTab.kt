@@ -66,6 +66,7 @@ import org.evensteven.phone.model.screenedRowText
 import androidx.compose.ui.platform.LocalContext
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -80,14 +81,23 @@ internal fun RecentsTab(
     selectedKeys: Set<String>,
     multiLine: Boolean,
     onFilterChange: (RecentsFilter) -> Unit,
-    onToggleSelect: (String) -> Unit,
+    onToggleSelect: (List<String>) -> Unit,
     onSelectAll: () -> Unit,
     onClearSelection: () -> Unit,
     onDeleteSelected: () -> Unit,
-    onOpenCard: (UnifiedCallRecord) -> Unit,
-    onClearSip: () -> Unit
+    onOpenCard: (List<UnifiedCallRecord>) -> Unit,
+    onClearSip: () -> Unit,
+    truncated: Boolean,
+    truncatedCap: Int,
+    groupedCallsEnabled: Boolean = true
 ) {
     val inSelectionMode = selectedKeys.isNotEmpty()
+
+    // #1383: repeated calls collapse into one row while the setting is on; the
+    // groups are newest-first exactly like the logs they come from.
+    val groups = remember(logs, groupedCallsEnabled) {
+        groupConsecutiveRecents(logs, groupedCallsEnabled)
+    }
 
     // Hoisted current time for row age computation (#837): ticks once per
     // minute while the tab is shown so relative timestamps update.
@@ -100,7 +110,7 @@ internal fun RecentsTab(
     }
 
     // A new call stays visible for a user at the top (#837)
-    KeepNewestRowVisible(logs.firstOrNull()?.uniqueKey, listState, previousNewestKey)
+    KeepNewestRowVisible(groups.firstOrNull()?.uniqueKey, listState, previousNewestKey)
 
     Column(Modifier.fillMaxSize()) {
         if (inSelectionMode) {
@@ -167,6 +177,11 @@ internal fun RecentsTab(
                             label = { Text(stringResource(R.string.filter_all), maxLines = 1) }
                         )
                         FilterChip(
+                            selected = filter == RecentsFilter.MISSED,
+                            onClick = { onFilterChange(RecentsFilter.MISSED) },
+                            label = { Text(stringResource(R.string.recents_result_missed), maxLines = 1) }
+                        )
+                        FilterChip(
                             selected = filter == RecentsFilter.SIM,
                             onClick = { onFilterChange(RecentsFilter.SIM) },
                             label = { Text(stringResource(R.string.filter_sim), maxLines = 1) }
@@ -213,12 +228,21 @@ internal fun RecentsTab(
         }
 
         if (logs.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = stringResource(R.string.recents_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Column(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.recents_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                // #1296: the hint survives a filter that hides every row.
+                if (truncated) {
+                    RecentsTruncatedFooter(truncatedCap)
+                }
             }
         } else {
             LazyColumn(
@@ -226,22 +250,57 @@ internal fun RecentsTab(
                 contentPadding = PaddingValues(bottom = 88.dp)
             ) {
                 items(
-                    items = logs,
+                    items = groups,
                     key = { it.uniqueKey },
                     contentType = { "recent" }
-                ) { rec ->
+                ) { group ->
                     RecentRowItem(
-                        rec = rec,
-                        isSelected = rec.uniqueKey in selectedKeys,
+                        rec = group.head,
+                        isSelected = group.allKeys.any { it in selectedKeys },
                         inSelectionMode = inSelectionMode,
                         multiLine = multiLine,
+                        count = group.count,
                         nowMs = nowMs.value,
-                        onToggleSelect = { onToggleSelect(rec.uniqueKey) },
-                        onOpenCard = { onOpenCard(rec) }
+                        onToggleSelect = { onToggleSelect(group.allKeys) },
+                        onOpenCard = { onOpenCard(group.calls) }
                     )
+                }
+                // #1296: the list stopped at a history cap, so say that older
+                // calls exist instead of letting them vanish without a hint.
+                if (truncated) {
+                    item {
+                        RecentsTruncatedFooter(truncatedCap)
+                    }
                 }
             }
         }
+    }
+}
+
+/**
+ * #1296: the one row Recents adds when a history source hit its cap: older
+ * calls are still saved but not shown, and the cap is interpolated with the
+ * locale's own thousands grouping (precedent: spam_list_ranges).
+ */
+@Composable
+private fun RecentsTruncatedFooter(cap: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = stringResource(
+                R.string.recents_truncated_footer,
+                NumberFormat.getIntegerInstance().format(cap)
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -252,49 +311,30 @@ private fun RecentRowItem(
     isSelected: Boolean,
     inSelectionMode: Boolean,
     multiLine: Boolean,
+    count: Int = 1,
     compact: Boolean = false,
     nowMs: Long,
     onToggleSelect: () -> Unit,
     onOpenCard: () -> Unit
 ) {
     val view = LocalView.current
-    val dateFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-    var showLabelDialog by remember(rec.uniqueKey) { mutableStateOf(false) }
-    val labelEligible = personalLabelEligible(rec)
+    // #1293: the personal label draws in the subtitle row below (it was
+    // computed into the old subtitle text, which #846 stopped drawing; the
+    // label dialog now lives on the call card, not the row).
     val personalLabel = recentPersonalLabel(rec)
-    val sourceLabel = recentNameSourceLabel(rec.nameSource)
-    val sourceWord = sourceLabel?.let { stringResource(it.stringId) }
-    val numberAppend = remember(rec) { recentNumberToAppend(rec) }
-    val separator = stringResource(R.string.display_separator_bullet)
-    val durationText = if (rec.durationSec > 0) {
-        stringResource(R.string.duration_seconds_short, rec.durationSec)
-    } else {
-        null
-    }
     // #833: reason segments per layout -- main reason line exactly as reported
     // plus a small code line under it, derived verbatim-first from the captured
-    // failure cause chain. Default null keeps non-failed rows unchanged.
-    val (reasonMain, reasonCode) = rec.failureFields?.let { fields ->
-        Pair(
-            CallFailureDisplay.reasonMain(fields, rec.transportType),
-            CallFailureDisplay.codeLine(fields, rec.transportType)
-        )
-    } ?: Pair(null, null)
-    val subtitleText = remember(rec.lineLabel, rec.timestampMs, rec.durationSec, sourceWord, numberAppend, personalLabel, separator, durationText, reasonMain, reasonCode) {
-        buildRecentSubtitle(
-            lineLabel = rec.lineLabel,
-            timeText = dateFormat.format(Date(rec.timestampMs)),
-            durationSec = rec.durationSec,
-            sourceLabelWord = sourceWord,
-            numberAppend = numberAppend,
-            personalLabelWord = personalLabel,
-            separator = separator,
-            durationText = durationText,
-            reasonMain = reasonMain,
-            reasonCode = reasonCode
-        )
-    }
+    // failure cause chain; our own words when that reason is missing, vague or
+    // declined (CallFailureDisplay.lines). Default null keeps non-failed rows unchanged.
+    val failureWords = callFailureWords(LocalContext.current)
+    val failureLines = rec.failureFields?.let { CallFailureDisplay.lines(it, rec.transportType, failureWords) }
+    val reasonMain = failureLines?.main
+    val reasonCode = failureLines?.small
     val rowTitle = rec.remoteName.ifBlank { rec.remoteNumber }
+        .ifBlank { stringResource(R.string.history_unknown) }
+    val countSuffix = recentTimeCountSuffix(count)
+    val rowTitleText = rowTitle + countSuffix
+    val numberBeneath = recentNumberBeneathName(rec)
     val bucket = recentsTimeBucket(rec.timestampMs, nowMs)
     val timeWord = when (bucket) {
         RecentsTimeBucket.JUST_NOW -> stringResource(R.string.recents_time_just_now)
@@ -308,8 +348,12 @@ private fun RecentRowItem(
     val resultWordRes = callOutcomeLabelRes(rec.outcome.labelKey)
     val blockReason = LocalContext.current.screenedRowText(rec)
     val resultWord = blockReason ?: resultWordRes?.let { stringResource(it) }
-    val talkBackDescription = remember(rowTitle, directionWord, resultWord, timeWord) {
-        recentRowContentDescription(rowTitle, directionWord, resultWord, timeWord)
+    // #1489: the far end's own name, only ever with its label.
+    val sentNameLine = recentSentName(rec)?.let { stringResource(R.string.peer_caller_id_name, it) }
+    val talkBackTitle = listOfNotNull(rowTitle, numberBeneath, sentNameLine).joinToString(", ")
+    val talkBackTime = timeWord + countSuffix
+    val talkBackDescription = remember(talkBackTitle, directionWord, resultWord, timeWord, count, personalLabel) {
+        recentRowContentDescription(talkBackTitle, directionWord, resultWord, talkBackTime, personalLabel)
     }
     val lineIndicator = multiLine && rec.lineLabel.isNotBlank()
 
@@ -342,12 +386,12 @@ private fun RecentRowItem(
             Column(Modifier.weight(1f)) {
                 val isNumericTitle = rec.remoteName.isBlank() || rec.remoteName == rec.remoteNumber
                 Text(
-                    text = rowTitle,
+                    text = rowTitleText,
                     style = MaterialTheme.typography.titleMedium.copy(
                         textDirection = if (isNumericTitle) TextDirection.Ltr else TextDirection.Content
                     ),
                     fontWeight = FontWeight.Medium,
-                    color = if (rec.direction == CallDirection.MISSED || rec.direction == CallDirection.FAILED) {
+                    color = if (recentCallIsMissed(rec) || rec.direction == CallDirection.FAILED) {
                         MaterialTheme.colorScheme.error
                     } else {
                         MaterialTheme.colorScheme.onSurface
@@ -356,6 +400,27 @@ private fun RecentRowItem(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(2.dp))
+                // #1383: the number sits under a saved name, above the time row.
+                if (numberBeneath != null) {
+                    Text(
+                        text = numberBeneath,
+                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                }
+                if (sentNameLine != null) {
+                    Text(
+                        text = sentNameLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -396,6 +461,19 @@ private fun RecentRowItem(
                             text = rec.lineLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    // #1293: personal label last in the subtitle row so a long
+                    // label ellipsizes against the margin, never starving the
+                    // time word or the line badge measured before it.
+                    if (personalLabel != null) {
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = personalLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

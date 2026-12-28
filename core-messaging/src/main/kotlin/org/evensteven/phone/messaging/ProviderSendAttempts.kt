@@ -50,6 +50,9 @@ class ProviderSendAttempts(
         const val SEND_ERROR = "send_error"
         const val NO_SOURCE = "no_source"
 
+        /** A queued picture still cannot be read: the text must not go alone (#13). */
+        const val PICTURE_NOT_READY = "picture_not_ready"
+
         /** The relay looked at the text and did not take it (or its config is unusable). */
         const val RELAY_REFUSED = "relay_refused"
 

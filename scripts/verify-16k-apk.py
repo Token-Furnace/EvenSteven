@@ -60,6 +60,13 @@ def required_paths(abis, required):
     return paths
 
 
+def is_hexagon_skel(name: str, elf: dict) -> bool:
+    """Qualcomm DSP skeleton: a 32-bit Hexagon ELF (EM_QDSP6 = 164) that the DSP loads,
+    not the Android linker, so ARM page size does not apply. Both name and machine must match."""
+    return (re.fullmatch(r"libQnnHtpV\d+Skel\.so", name.rsplit("/", 1)[-1]) is not None
+            and elf.get("machine") == 164 and "error" not in elf)
+
+
 def parse_elf(head: bytes, sha: str, total_size: int) -> dict:
     out = {"sha256": sha, "size": total_size}
     if len(head) < 16 or head[:4] != b"\x7fELF":
@@ -202,16 +209,18 @@ def analyze_apk(path: Path, abis: set, required_libs=(), forbidden_libs=()) -> d
                       and MACHINE_ABI.get(elf.get("machine")) == abi)
             lib_ok = abi not in GRADED_ABIS or (graded and bool(elf.get("elf_16k_ok")))
             lib_ok = lib_ok and (not stored or zip16k is True)
+            dsp = is_hexagon_skel(info.filename, elf)
+            lib_ok = lib_ok or dsp
             result["libs"].append({
                 "name": info.filename, "abi": abi,
                 "compress_type": "stored" if stored else "deflated",
                 "zip_data_offset": data_off, "zip_align_16k": zip16k,
-                "graded_16k": graded, "lib_ok": lib_ok, "elf": elf,
+                "graded_16k": graded, "lib_ok": lib_ok, "elf": elf, "dsp": dsp,
             })
     result["abis_present"] = sorted(present)
     missing = sorted(set(abis) - present) if abis else []
     ungraded = sorted({l["abi"] for l in result["libs"]
-                       if l["abi"] in ("arm64-v8a", "x86_64") and not l["graded_16k"]})
+                       if l["abi"] in ("arm64-v8a", "x86_64") and not l["graded_16k"] and not l["dsp"]})
     graded_abis = {l["abi"] for l in result["libs"] if l["graded_16k"]}
     result["failing_libs"] = [l["name"] for l in result["libs"] if not l["lib_ok"]]
     counts = Counter(lib["name"] for lib in result["libs"])

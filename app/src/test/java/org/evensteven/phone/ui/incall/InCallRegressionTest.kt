@@ -595,7 +595,8 @@ class InCallRegressionTest {
     fun callerSourceLabelVisibleHidesEverySourceWhenNamePresentationDisallows() {
         // Taxonomy pinned at the A1 (#37) merge: a new CallerNameSource value
         // must be deliberately classified in callerSourceLabelVisible and here.
-        assertEquals(7, CallerNameSource.entries.size)
+        // BUILT_IN (#1381) is deliberately hidden from caller-source labels.
+        assertEquals(8, CallerNameSource.entries.size)
         for (source in CallerNameSource.entries) {
             assertFalse(
                 "$source must be hidden when the name may not show",
@@ -874,6 +875,64 @@ class InCallRegressionTest {
         // Legacy single-arg form unchanged.
         assertFalse(canSwapWith(secondary(CallPhase.INCOMING)))
         assertTrue(canSwapWith(secondary(CallPhase.ON_HOLD)))
+    }
+
+    // #827: the call-waiting card shows exactly for a ringing SIM secondary
+    // beside an active SIP primary.
+    @Test
+    fun showsSimCallWaitingCard_onlyForRingingSimBesideActiveSip() {
+        fun secondary(
+            transport: CallTransportType,
+            phase: CallPhase,
+        ) = SecondaryCallInfo(
+            callId = "sec-1",
+            transportType = transport,
+            remoteName = "Remote",
+            remoteNumber = "+1555000100",
+            phase = phase,
+            lineLabel = "Personal SIM"
+        )
+        for (phase in listOf(CallPhase.INCOMING, CallPhase.RINGING)) {
+            assertTrue(
+                showsSimCallWaitingCard(
+                    CallTransportType.SIP, CallPhase.ACTIVE,
+                    secondary(CallTransportType.CELLULAR, phase)
+                )
+            )
+        }
+        // Answered/held SIM secondary: the generic Swap banner takes over.
+        for (phase in listOf(CallPhase.ACTIVE, CallPhase.ON_HOLD, CallPhase.CONNECTING)) {
+            assertFalse(
+                showsSimCallWaitingCard(
+                    CallTransportType.SIP, CallPhase.ACTIVE,
+                    secondary(CallTransportType.CELLULAR, phase)
+                )
+            )
+        }
+        // Not an active SIP primary (held/dialing SIP, or cellular primary).
+        for ((transport, phase) in listOf(
+            CallTransportType.SIP to CallPhase.ON_HOLD,
+            CallTransportType.SIP to CallPhase.DIALING,
+            CallTransportType.SIP to CallPhase.INCOMING,
+            CallTransportType.CELLULAR to CallPhase.ACTIVE,
+            null to CallPhase.ACTIVE,
+            CallTransportType.SIP to null,
+        )) {
+            assertFalse(
+                showsSimCallWaitingCard(
+                    transport, phase,
+                    secondary(CallTransportType.CELLULAR, CallPhase.INCOMING)
+                )
+            )
+        }
+        // A ringing SIP secondary is not a SIM call waiting.
+        assertFalse(
+            showsSimCallWaitingCard(
+                CallTransportType.SIP, CallPhase.ACTIVE,
+                secondary(CallTransportType.SIP, CallPhase.INCOMING)
+            )
+        )
+        assertFalse(showsSimCallWaitingCard(CallTransportType.SIP, CallPhase.ACTIVE, null))
     }
 
     @Test
@@ -1499,8 +1558,8 @@ class InCallRegressionTest {
         assertFalse(InCallLogic.autoHideEligible(showVideoStage = true, a11yEnabled = true))
         assertFalse(InCallLogic.autoHideEligible(showVideoStage = false, a11yEnabled = false))
         assertFalse(InCallLogic.autoHideEligible(showVideoStage = false, a11yEnabled = true))
-        // The idle delay is the 3s from the spec.
-        assertEquals(3_000L, CONTROLS_AUTO_HIDE_MS)
+        // The idle delay: about 4 s, then a slow fade (owner design, v2).
+        assertEquals(4_000L, CONTROLS_AUTO_HIDE_MS)
     }
 
     @Test

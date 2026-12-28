@@ -12,12 +12,14 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	tslocal "tailscale.com/client/local"
 	"tailscale.com/tsnet"
 )
 
@@ -1073,10 +1075,28 @@ type sipRelayInstance struct {
 	adoptByBranch map[string]adoptableSession
 	adoptByCallID map[string]adoptableSession
 	adoptOrder    []adoptEntry // the same entries, oldest first
+	// setupInviteSess binds an outbound INVITE's Call-ID to the session whose
+	// client conn dialed it (setup call legs, #1282): the F kept-leg guard
+	// needs the ringing dialog's own session even though no far-side request
+	// ever registered inbound adoption for an outbound Call-ID. Guarded by
+	// adoptMu; cleared on 2xx (markCallEstablished) and dialog end.
+	setupInviteSess map[string]*inboundFramedSession
 	// inboundSessions tracks every live inboundFramedSession so
 	// instance close() can tear down sessions that were never adopted
 	// (guarded by mu).
 	inboundSessions []*inboundFramedSession
+	// orphanSessions tracks orphaned (#1241) inboundFramedSessions: engine conn
+	// gone, remote leg kept listening. Guarded by mu; cap orphanMaxPerInstance.
+	orphanSessions []*inboundFramedSession
+	// currentAuthed is the engine loopback conn that passed the token gate most
+	// recently; orphan deliveries go to it (single-current-conn rule).
+	currentAuthed net.Conn
+	orphanWriteMu sync.Mutex
+	// rerouteHits counts inbound-pump write-before-mark reroutes into the
+	// orphan window (test observability only; carries no behavior).
+	rerouteHits  atomic.Int64
+	dupDelivered map[string]bool
+	dupLogged    map[string]bool
 	// Route-hiding state (#53 Slice B): per-dialog upstream Contact /
 	// Record-Route sets and REGISTER 200 OK Service-Route URIs, hidden
 	// from the local engine and restored on outbound frames. Guarded by mu.
@@ -1095,10 +1115,10 @@ type sipRelayInstance struct {
 	// and a wrong-date cert still surfaces as the dedicated clock-skew
 	// refusal reason when the test completes (RelayDateFailureCallback).
 	// Guarded by dateMu.
-	dateMu          sync.Mutex
-	dateProbeRun    bool // single-flight: a test connection is in flight
-	dateProbeDone   bool // any test completed since creation
-	dateCode        int  // -1 healthy/non-date, -2/-3 date-bad; valid once done
+	dateMu        sync.Mutex
+	dateProbeRun  bool // single-flight: a test connection is in flight
+	dateProbeDone bool // any test completed since creation
+	dateCode      int  // -1 healthy/non-cert, -2/-3 date-bad, -4 trust-bad (#1116); valid once done
 }
 
 // redactedLogKey returns the relay key with the SOCKS username field redacted
@@ -1112,6 +1132,18 @@ const maxTrackedRouteDialogs = 64
 // lives for days and the server sends OPTIONS all the time. INVITEs go last,
 // so that OPTIONS never push out a call that is still up.
 const maxAdoptEntries = 1024
+
+// #1241 orphan bounds. The orphaned remote leg is kept listening at most
+// orphanHoldTTL; frames held while no current engine conn exists are bounded
+// by orphanHoldMaxFrames frames and orphanHoldMaxBytes bytes; exceeding either
+// closes the orphan fail-closed. At most orphanMaxPerInstance orphaned legs.
+const (
+	orphanHoldMaxFrames  = 128
+	orphanHoldMaxBytes   = 512 << 10
+	orphanMaxPerInstance = 1
+)
+
+var orphanHoldTTL = 30 * time.Second
 
 type adoptEntry struct {
 	branch, callID string
@@ -1287,6 +1319,31 @@ type inboundFramedSession struct {
 	clientWriteMu sync.Mutex
 	remoteWriteMu sync.Mutex
 	closeOnce     sync.Once
+
+	// #1241 orphan state. orphaned means the engine's loopback conn ended but
+	// the remote leg is kept listening (RFC 3261 section 18.1.1 connection
+	// reuse RECOMMENDED, section 18.2.2 responses MUST use the existing
+	// connection if still open; RFC 5626 section 4.2.2 same-flow refresh /
+	// SHOULD NOT tear down on recoverable error, section 5.3.1 forward over
+	// the identified flow) until the call ends or the orphan TTL expires.
+	orphaned        bool
+	orphanTimer     *time.Timer
+	remoteDead      bool
+	crlfPending     bool
+	crlfAnswered    chan struct{}
+	// crlfGen tags the in-flight CRLF ping registration (E1 double-kick): a
+	// stale ping's exit must not clear a newer kick's registration.
+	crlfGen uint64
+	// inconclusive counts consecutive INCONCLUSIVE verdicts per leg (E2).
+	inconclusive int
+	kickCh        chan bool
+	kickDeadline  time.Time
+	orphanHold      [][]byte
+	orphanHoldBytes int
+	orphanCall      bool // answered call active on this orphaned leg
+	byeSeen         bool
+	byeFinalSeen    bool
+	clientsOrphaned bool // engine-side conns closed by orphanInboundSession
 }
 
 func newInboundFramedSession(clientConn, remoteConn net.Conn) *inboundFramedSession {
@@ -1315,7 +1372,28 @@ func (sess *inboundFramedSession) activeClientConn() net.Conn {
 
 // adoptClient switches inbound delivery to a newly arrived loopback
 // connection whose first frame answers a request from this session.
+//
+// #1282 revive: when the session sits orphaned (engine conn ended, leg kept
+// listening), the answering connection takes the dialog back over: direct
+// delivery resumes on it (RFC 3261 section 18.2.2 responses travel on the
+// connection that answered) instead of the orphan window continuing to hijack
+// the dialog's inbound frames onto the instance's current authed registration
+// conn. Without the revive the adopted connection is starved, the INVITE
+// server transaction loses its dialog frames and the SDK ends the call
+// Error [in] with a 503-class transport failure (S20 ringing-loss rounds).
 func (sess *inboundFramedSession) adoptClient(newConn net.Conn) bool {
+	sess.mu.Lock()
+	orphaned := sess.orphaned
+	closed := sess.closed
+	sess.mu.Unlock()
+	if closed {
+		return false
+	}
+	if orphaned {
+		if owner := sess.owner; owner != nil {
+			owner.reviveOrphanedSession(sess, newConn)
+		}
+	}
 	sess.mu.Lock()
 	defer sess.mu.Unlock()
 	if sess.closed {
@@ -1338,9 +1416,440 @@ func (sess *inboundFramedSession) detachClient(c net.Conn) {
 	sess.mu.Lock()
 	delete(sess.adopted, c)
 	if sess.activeClient == c {
-		sess.activeClient = sess.initialClient
+		if sess.clientsOrphaned {
+			// The request's original engine conn was closed when the session
+			// was orphaned: never resurrect delivery onto a closed conn
+			// (#1282 adopted-answer round) — no fallback target until the
+			// engine re-dials one.
+			sess.activeClient = nil
+		} else {
+			sess.activeClient = sess.initialClient
+		}
 	}
 	sess.mu.Unlock()
+}
+
+// orphanedFlag reports the orphaned state under the session lock.
+func (sess *inboundFramedSession) orphanedFlag() bool {
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	return sess.orphaned
+}
+
+// orphanInboundSession marks sess orphaned after its engine conn ended while
+// the remote leg is healthy: the leg keeps listening (RFC 3261 section 18.1.1
+// connection reuse RECOMMENDED, section 18.2.2 responses MUST use the existing
+// connection to the source of the original request if still open; RFC 5626
+// section 4.2.2 refresh on the same flow / SHOULD NOT tear down on recoverable
+// error, section 5.3.1 forward over the identified flow) instead of closing.
+// Returns false when the session closes as today (remote dead/errored, SOCKS
+// leg, or the per-instance orphan cap is reached).
+func (s *sipRelayInstance) orphanInboundSession(sess *inboundFramedSession) bool {
+	if s.socksMode {
+		return false
+	}
+	sess.mu.Lock()
+	remoteDead := sess.remoteDead
+	sess.mu.Unlock()
+	if remoteDead || sess.isClosed() {
+		return false
+	}
+	s.mu.Lock()
+	if len(s.orphanSessions) >= orphanMaxPerInstance {
+		s.mu.Unlock()
+		return false
+	}
+	s.orphanSessions = append(s.orphanSessions, sess)
+	s.mu.Unlock()
+	// #1385: the dying engine conn must stop being the orphan window's
+	// delivery target BEFORE the session looks orphaned: orphanDeliverOrHold
+	// writes held-class frames straight to s.currentAuthed, and a Write to the
+	// just-closed peer can still return nil (first write after FIN is buffered
+	// by the kernel), silently losing the frame instead of holding it for the
+	// tokened reconnect.
+	s.clearCurrentAuthed(sess.initialClient)
+	sess.mu.Lock()
+	if sess.closed || sess.orphaned {
+		sess.mu.Unlock()
+		s.removeOrphan(sess)
+		return false
+	}
+	sess.orphaned = true
+	sess.clientsOrphaned = true
+	clients := []net.Conn{sess.initialClient}
+	for c := range sess.adopted {
+		clients = append(clients, c)
+		delete(sess.adopted, c)
+	}
+	if sess.adopted != nil && len(sess.adopted) == 0 {
+		sess.adopted = nil
+	}
+	sess.activeClient = nil
+	if sess.orphanTimer != nil {
+		sess.orphanTimer.Stop()
+	}
+	sess.orphanTimer = time.AfterFunc(orphanHoldTTL, func() { s.dropOrphan(sess, "ttl") })
+	sess.mu.Unlock()
+	for _, c := range clients {
+		if c != nil {
+			_ = c.Close()
+		}
+	}
+	emitLog("SIP relay orphan-marked remote=" + remoteAddrString(sess.remoteConn) + " reason=client-eof")
+	return true
+}
+
+// noteInboundCallEnd flags BYE/CANCEL requests and final responses arriving on
+// an orphaned leg. An inbound final response to an engine-initiated BYE
+// (200-class with CSeq BYE/CANCEL) sets byeFinalSeen so the call-end close
+// fires; far-end-initiated BYE's final response is tracked by the outbound
+// writeRemote hook (noteCallEndFrame) when the engine answers it.
+func (sess *inboundFramedSession) noteInboundCallEnd(b []byte) {
+	headers, _, sep := splitSipMessage(b)
+	if sep == "" {
+		return
+	}
+	meta := parseSipMeta(headers)
+	sess.mu.Lock()
+	if !sess.orphaned {
+		sess.mu.Unlock()
+		return
+	}
+	if meta.isResponse {
+		if meta.statusCode >= 200 && (meta.cseqMethod == "BYE" || meta.cseqMethod == "CANCEL") {
+			sess.byeFinalSeen = true
+		} else if meta.statusCode >= 200 && meta.cseqMethod == "INVITE" {
+			// far-end-answered call on the orphaned leg: orphanCall arms the
+			// call-end close (checker LOW #4).
+			sess.orphanCall = true
+		}
+	} else if meta.method == "BYE" || meta.method == "CANCEL" {
+		sess.byeSeen = true
+	}
+	closeIt := sess.orphanCall && sess.byeSeen && sess.byeFinalSeen
+	owner := sess.owner
+	sess.mu.Unlock()
+	if closeIt && owner != nil {
+		owner.dropOrphan(sess, "call-end")
+	}
+}
+
+func (s *sipRelayInstance) removeOrphan(sess *inboundFramedSession) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := s.orphanSessions[:0]
+	for _, cur := range s.orphanSessions {
+		if cur != sess {
+			kept = append(kept, cur)
+		}
+	}
+	s.orphanSessions = kept
+	if len(s.orphanSessions) == 0 {
+		s.dupDelivered = nil
+		s.dupLogged = nil
+	}
+}
+
+// reviveOrphanedSession hands an orphaned leg's dialog back to a newly
+// adopted answering connection (#1282): the orphan window (engine conn ended)
+// kept the leg listening and routed inbound frames to the instance's current
+// authed conn; the engine re-dialing an answering connection for the dialog
+// must take direct delivery back — RFC 3261 section 18.2.2 responses travel
+// on the connection that answers, and starving it leaves the INVITE server
+// transaction without its dialog frames (Error [in], 503-class transport
+// failure in the S20 ringing-loss rounds). Leftover held frames flush to the
+// answering conn in order before delivery switches; a mid-batch write failure
+// re-holds the suffix at the queue front (logged revive-flush-failed with the
+// held-frames-lost count) and retries it once — nothing silently dropped.
+func (s *sipRelayInstance) reviveOrphanedSession(sess *inboundFramedSession, answering net.Conn) {
+	s.removeOrphan(sess)
+	sess.mu.Lock()
+	holds := sess.orphanHold
+	sess.orphanHold = nil
+	sess.orphanHoldBytes = 0
+	sess.mu.Unlock()
+	if len(holds) > 0 {
+		if s.flushOrphanHoldsLocked(sess, answering, holds) {
+			// revive-mid-batch-write-failure: the suffix was re-held at the
+			// queue front; retry it to the answering conn once before delivery
+			// switches so a transient write failure still delivers in order.
+			s.retryReviveFlushOnce(sess, answering)
+		}
+	}
+	sess.mu.Lock()
+	if sess.orphaned {
+		sess.orphaned = false
+	}
+	if sess.orphanTimer != nil {
+		sess.orphanTimer.Stop()
+		sess.orphanTimer = nil
+	}
+	// Delivery target before the orphan flag clears so no inbound frame can
+	// observe orphaned=false with a nil activeClient in between.
+	sess.activeClient = answering
+	sess.mu.Unlock()
+}
+
+// flushOrphanHoldsLocked writes one already-collected hold batch to conn.
+// A write failure mid-batch must not silently drop the suffix (#1282 ON-HOLD
+// honesty, revive path): the failing frame onward is re-held at the queue
+// front (order preserved, nothing delivered twice — dupNoteRequest runs only
+// after a successful write) and retried on the next flush; the failure is
+// logged with reason=revive-flush-failed and the re-held count as
+// held-frames-lost so nothing is lost silently (close announces stranded
+// holds held-frames-lost). Returns true when the batch failed mid-batch and
+// the suffix was re-held at the queue front.
+func (s *sipRelayInstance) flushOrphanHoldsLocked(sess *inboundFramedSession, conn net.Conn, batch [][]byte) bool {
+	s.orphanWriteMu.Lock()
+	failed := -1
+	for i, f := range batch {
+		if _, err := conn.Write(f); err != nil {
+			failed = i
+			break
+		}
+		s.dupNoteRequest(f)
+		emitLog("SIP relay orphan-delivered remote=" + remoteAddrString(sess.remoteConn) + " reason=revive")
+	}
+	if failed >= 0 {
+		rest := append([][]byte{}, batch[failed:]...)
+		sess.mu.Lock()
+		sess.orphanHold = append(rest, sess.orphanHold...)
+		for _, f := range rest {
+			sess.orphanHoldBytes += len(f)
+		}
+		sess.mu.Unlock()
+		s.orphanWriteMu.Unlock()
+		emitLog("SIP relay revive-flush failed, re-held remote=" + remoteAddrString(sess.remoteConn) + " count=" + fmt.Sprintf("%d", len(rest)) + " reason=revive-flush-failed held-frames-lost=" + fmt.Sprintf("%d", len(rest)))
+		return true
+	}
+	s.orphanWriteMu.Unlock()
+	return false
+}
+
+// retryReviveFlushOnce retries one revive-flush mid-batch failure: the re-held
+// queue front drains to the answering conn once more (bounded single retry so
+// a transient write failure still delivers in order before delivery switches;
+// a still-failing conn re-holds and the honest terminal stands).
+func (s *sipRelayInstance) retryReviveFlushOnce(sess *inboundFramedSession, answering net.Conn) {
+	sess.mu.Lock()
+	queue := append([][]byte{}, sess.orphanHold...)
+	sess.orphanHold = nil
+	sess.orphanHoldBytes = 0
+	sess.mu.Unlock()
+	if len(queue) == 0 {
+		return
+	}
+	s.flushOrphanHoldsLocked(sess, answering, queue)
+}
+
+// dropOrphan closes an orphaned leg with a reason tag.
+func (s *sipRelayInstance) dropOrphan(sess *inboundFramedSession, reason string) {
+	sess.mu.Lock()
+	if !sess.orphaned {
+		sess.mu.Unlock()
+		s.removeOrphan(sess)
+		return
+	}
+	sess.orphaned = false
+	if sess.orphanTimer != nil {
+		sess.orphanTimer.Stop()
+		sess.orphanTimer = nil
+	}
+	sess.mu.Unlock()
+	s.removeOrphan(sess)
+	emitLog("SIP relay orphan-closed remote=" + remoteAddrString(sess.remoteConn) + " reason=" + reason)
+	sess.close()
+}
+
+// setCurrentAuthed records the engine conn that passed the token gate and
+// flushes any orphan-held frames to it (single-current-conn rule).
+func (s *sipRelayInstance) setCurrentAuthed(conn net.Conn) {
+	s.mu.Lock()
+	s.currentAuthed = conn
+	orphans := append([]*inboundFramedSession(nil), s.orphanSessions...)
+	s.mu.Unlock()
+	for _, sess := range orphans {
+		s.flushOrphanHolds(sess, conn)
+	}
+}
+
+func (s *sipRelayInstance) clearCurrentAuthed(conn net.Conn) {
+	s.mu.Lock()
+	if s.currentAuthed == conn {
+		s.currentAuthed = nil
+	}
+	s.mu.Unlock()
+}
+
+// flushOrphanHolds delivers held orphan frames to conn in received order.
+// A write failure mid-batch must not silently drop the suffix (#1282 ON-HOLD
+// honesty): the failing frame onward is re-held at the queue front (order
+// preserved, nothing delivered twice — dupNoteRequest runs only after a
+// successful write) and retried on the next flush; the failure is logged once.
+func (s *sipRelayInstance) flushOrphanHolds(sess *inboundFramedSession, conn net.Conn) {
+	for {
+		sess.mu.Lock()
+		if len(sess.orphanHold) == 0 {
+			sess.mu.Unlock()
+			return
+		}
+		batch := sess.orphanHold
+		sess.orphanHold = nil
+		sess.orphanHoldBytes = 0
+		sess.mu.Unlock()
+		s.orphanWriteMu.Lock()
+		failed := -1
+		for i, f := range batch {
+			if _, err := conn.Write(f); err != nil {
+				failed = i
+				break
+			}
+			s.dupNoteRequest(f)
+			emitLog("SIP relay orphan-delivered remote=" + remoteAddrString(sess.remoteConn) + " reason=held")
+		}
+		if failed >= 0 {
+			rest := append([][]byte{}, batch[failed:]...)
+			sess.mu.Lock()
+			sess.orphanHold = append(rest, sess.orphanHold...)
+			for _, f := range rest {
+				sess.orphanHoldBytes += len(f)
+			}
+			sess.mu.Unlock()
+			s.orphanWriteMu.Unlock()
+			emitLog("SIP relay orphan-held flush failed, re-held remote=" + remoteAddrString(sess.remoteConn) + " count=" + fmt.Sprintf("%d", len(rest)))
+			return
+		}
+		s.orphanWriteMu.Unlock()
+	}
+}
+
+// orphanDeliverable classifies a frame arriving on an orphaned leg: requests
+// deliver; responses deliver only when they belong to an adopted call/dialog
+// registered on this leg. Responses to transactions of the dead engine conn
+// (e.g. the old REGISTER 200) are dropped.
+func (s *sipRelayInstance) orphanDeliverable(sess *inboundFramedSession, frame []byte) bool {
+	headers, _, sep := splitSipMessage(frame)
+	if sep == "" {
+		return false
+	}
+	meta := parseSipMeta(headers)
+	if !meta.isResponse {
+		return true
+	}
+	branch := topViaBranch(headers)
+	callID := meta.callID
+	if callID == "" {
+		return false
+	}
+	s.adoptMu.Lock()
+	byCall := s.adoptByCallID[callID]
+	byBranch := s.adoptByBranch[branch]
+	s.adoptMu.Unlock()
+	if byCall == adoptableSession(sess) {
+		return true
+	}
+	if branch != "" && byBranch == adoptableSession(sess) {
+		return true
+	}
+	return false
+}
+
+// orphanDeliverOrHold delivers one classified orphan frame to the instance's
+// current authed conn, or holds it bounded until one appears.
+func (s *sipRelayInstance) orphanDeliverOrHold(sess *inboundFramedSession, frame []byte, raw []byte) bool {
+	s.mu.Lock()
+	cur := s.currentAuthed
+	s.mu.Unlock()
+	if cur != nil {
+		s.orphanWriteMu.Lock()
+		_, err := cur.Write(frame)
+		s.orphanWriteMu.Unlock()
+		if err == nil {
+			emitLog("SIP relay orphan-delivered remote=" + remoteAddrString(sess.remoteConn) + " reason=current")
+			s.dupNoteRequest(raw)
+			return true
+		}
+		s.clearCurrentAuthed(cur)
+	}
+	sess.mu.Lock()
+	if len(sess.orphanHold) >= orphanHoldMaxFrames || sess.orphanHoldBytes+len(frame) > orphanHoldMaxBytes {
+		sess.mu.Unlock()
+		s.dropOrphan(sess, "overflow")
+		return false
+	}
+	sess.orphanHold = append(sess.orphanHold, frame)
+	sess.orphanHoldBytes += len(frame)
+	sess.mu.Unlock()
+	// #1241 D9: note the held request ring-once BEFORE it can be retransmitted
+	// while held — without dupNoteRequest a far-end retransmission of the same
+	// request passes dupSuppress (never noted) and is held again, then flushed
+	// twice when the conn authenticates (ring-once broken in the held window).
+	// The map is bounded and cleared with the orphan window (removeOrphan).
+	s.dupNoteRequest(raw)
+	return true
+}
+
+// dupRequestKey identifies a request for cross-leg duplicate suppression:
+// method + Via branch + Call-ID (method part of the key, so a CANCEL reusing
+// the INVITE branch is a different request and still delivered).
+func (s *sipRelayInstance) dupRequestKey(frame []byte) string {
+	headers, _, sep := splitSipMessage(frame)
+	if sep == "" {
+		return ""
+	}
+	meta := parseSipMeta(headers)
+	if meta.isResponse {
+		return ""
+	}
+	branch := topViaBranch(headers)
+	if branch == "" && meta.callID == "" {
+		return ""
+	}
+	return meta.method + "|" + branch + "|" + meta.callID
+}
+
+// dupSuppress checks the ring-once dedupe: an identical request already
+// delivered from either leg of this relay instance is not delivered again.
+func (s *sipRelayInstance) dupSuppress(frame []byte) bool {
+	key := s.dupRequestKey(frame)
+	if key == "" {
+		return false
+	}
+	s.mu.Lock()
+	active := len(s.orphanSessions) > 0
+	seen := s.dupDelivered[key]
+	s.mu.Unlock()
+	if !active || !seen {
+		return false
+	}
+	s.mu.Lock()
+	if !s.dupLogged[key] {
+		if s.dupLogged == nil {
+			s.dupLogged = make(map[string]bool)
+		}
+		s.dupLogged[key] = true
+		s.mu.Unlock()
+		emitLog("SIP relay duplicate-request-suppressed key=" + key)
+	} else {
+		s.mu.Unlock()
+	}
+	return true
+}
+
+// dupNoteRequest records a delivered request while any orphan exists.
+func (s *sipRelayInstance) dupNoteRequest(frame []byte) {
+	key := s.dupRequestKey(frame)
+	if key == "" {
+		return
+	}
+	s.mu.Lock()
+	if len(s.orphanSessions) > 0 {
+		if s.dupDelivered == nil {
+			s.dupDelivered = make(map[string]bool)
+		}
+		s.dupDelivered[key] = true
+	}
+	s.mu.Unlock()
 }
 
 func (sess *inboundFramedSession) writeClient(b []byte) error {
@@ -1368,21 +1877,69 @@ func (sess *inboundFramedSession) writeRemote(b []byte) error {
 		return net.ErrClosed
 	}
 	_, err := remote.Write(b)
+	if err == nil {
+		sess.noteCallEndFrame(b)
+	}
 	return err
+}
+
+// noteCallEndFrame tracks the pragmatic call-end rule on an answered orphaned
+// leg: the orphan closes once a BYE (or CANCEL) for the answered dialog
+// completes (request seen and its final response observed).
+func (sess *inboundFramedSession) noteCallEndFrame(b []byte) {
+	headers, _, sep := splitSipMessage(b)
+	if sep == "" {
+		return
+	}
+	meta := parseSipMeta(headers)
+	sess.mu.Lock()
+	if !sess.orphaned {
+		sess.mu.Unlock()
+		return
+	}
+	if !meta.isResponse && (meta.method == "BYE" || meta.method == "CANCEL") {
+		sess.byeSeen = true
+	} else if meta.isResponse && meta.statusCode >= 200 && meta.cseqMethod == "BYE" {
+		sess.byeFinalSeen = true
+	} else if meta.isResponse && meta.statusCode >= 200 && meta.cseqMethod == "CANCEL" {
+		sess.byeFinalSeen = true
+	} else if meta.isResponse && meta.statusCode >= 200 && meta.cseqMethod == "INVITE" {
+		sess.orphanCall = true
+	}
+	closeIt := sess.orphanCall && sess.byeSeen && sess.byeFinalSeen
+	owner := sess.owner
+	sess.mu.Unlock()
+	if closeIt && owner != nil {
+		owner.dropOrphan(sess, "call-end")
+	}
 }
 
 func (sess *inboundFramedSession) close() {
 	sess.closeOnce.Do(func() {
 		sess.mu.Lock()
 		sess.closed = true
+		sess.orphaned = false
+		if sess.orphanTimer != nil {
+			sess.orphanTimer.Stop()
+			sess.orphanTimer = nil
+		}
 		remote := sess.remoteConn
+		held := len(sess.orphanHold)
 		clients := []net.Conn{sess.initialClient}
 		for c := range sess.adopted {
 			clients = append(clients, c)
 		}
 		sess.mu.Unlock()
+		if held > 0 && sess.owner != nil {
+			remoteDesc := "nil"
+			if remote != nil {
+				remoteDesc = remoteAddrString(remote)
+			}
+			emitLog("SIP relay orphan-close held-frames-lost count=" + fmt.Sprintf("%d", held) + " remote=" + remoteDesc)
+		}
 		if sess.owner != nil {
 			sess.owner.unregisterInboundAdoption(sess)
+			sess.owner.removeOrphan(sess)
 		}
 		if remote != nil {
 			_ = remote.Close()
@@ -1973,33 +2530,104 @@ func (s *sipRelayInstance) startTcp(ctx context.Context) error {
 	return nil
 }
 
-// probeSipTlsDateCode dials inst's remote TLS leg once and returns the
-// certificate-date failure code (-2 expired / -3 not yet valid, see
-// relayTLSDateFailureCode) plus the raw probe error; code -1 means the
-// probe succeeded or failed for a non-date reason. Shared by the async
-// creation/reuse test connections (#1209, formerly the eager creation
-// probe in startTlsTunnel and the #598 reuse probe in EnsureSipRelay's
-// existing-hit branch), so a certificate rotated expired on a live reused
-// relay classifies exactly like creation-time failures. A successful
-// probe connection is closed immediately; it carries no frames. On
-// handshake error dialSipRemoteTLS has already closed the plain leg —
-// never close it twice. parent bounds the whole probe
-// (relayProbeTimeout); non-date failures stay lazy in both callers.
-// Callers never wait for this on their own thread: kickAsyncDateProbe
-// runs it off-thread and caches the verdict.
+// probeSipTlsDateCode dials inst's remote TLS leg — riding out transient
+// first-dial failures (#1209 slow starts: tsnet reports connected while
+// the peer path is still settling, so the first dial can hang until its
+// window expires; retries ride out the settle window up to
+// firstDialRideBudget) — and returns the
+// certificate-setup failure code (-2 expired / -3 not yet valid via
+// relayTLSDateFailureCode, -4 certificate not trusted via
+// relayTLSSetupFailureCode, see bridge.go) plus the raw probe error;
+// code -1 means the probe succeeded or failed for a non-cert reason.
+// Shared by the async creation/reuse test connections (#1209, formerly
+// the eager creation probe in startTlsTunnel and the #598 reuse probe
+// in EnsureSipRelay's existing-hit branch), so a certificate rotated
+// expired — or rotated untrusted (#1116) — on a live reused relay
+// classifies exactly like creation-time failures. A successful probe
+// connection is closed immediately; it carries no frames. On handshake
+// error dialSipRemoteTLS has already closed the plain leg — never close
+// it twice. Final verdicts never retry: a fast refusal (path up, peer
+// refusing) and a certificate date/trust failure retrying cannot help,
+// exactly as before; only hang-style transient failures keep retrying
+// until the leg answers or firstDialRideBudget expires (each attempt gets
+// its own growing window by attempt number, capped by the budget left). Non-cert
+// failures stay lazy in both callers. Callers never wait
+// for this on their own thread: kickAsyncDateProbe runs it off-thread and
+// caches the verdict; the retry stays inside that one test connection
+// (single-flight coalescing unchanged).
 func probeSipTlsDateCode(inst *sipRelayInstance, parent context.Context) (int, error) {
 	remoteTarget := net.JoinHostPort(inst.remoteHost, strconv.Itoa(inst.remotePort))
-	probeCtx, probeCancel := context.WithTimeout(parent, relayProbeTimeout)
-	defer probeCancel()
-	probePlain, probeErr := inst.dialTCPImpl(probeCtx, remoteTarget)
-	if probeErr == nil {
-		var probeTLS net.Conn
-		probeTLS, probeErr = dialSipRemoteTLS(probeCtx, probePlain, inst.remoteHost, inst.tlsRootCAs)
-		if probeErr == nil {
-			_ = probeTLS.Close()
+	var probeErr error
+	// Ride out the settling peer path inside the one coalesced test
+	// connection (#1209 pass mark): keep retrying until the remote TLS leg
+	// answers, a final verdict (fast refusal, certificate date/trust), or
+	// the ride-out budget expires; the verdict stays cached fail-closed
+	// exactly as before once the test completes either way.
+	rideEnd := time.Now().Add(firstDialRideBudget)
+	attempt := 0
+	for {
+		if attempt > 0 {
+			select {
+			case <-parent.Done():
+				return relayTLSSetupFailureCode(probeErr), probeErr
+			case <-time.After(firstDialRetryGap):
+			}
 		}
+		remaining := time.Until(rideEnd)
+		if remaining <= 0 {
+			break
+		}
+		if inst.ctx != nil && inst.ctx.Err() != nil {
+			break // relay closed mid-probe: stop retrying
+		}
+		window := firstDialWindowByAttempt(attempt + 1)
+		if window > remaining {
+			window = remaining
+		}
+		probeCtx, probeCancel := context.WithTimeout(parent, window)
+		probePlain, perr := inst.dialTCPImpl(probeCtx, remoteTarget)
+		if perr != nil {
+			probeCancel()
+			probeErr = perr
+			if isConnRefused(perr) || relayTLSSetupFailureCode(perr) != -1 ||
+				errors.Is(perr, context.Canceled) {
+				break // final verdict: retrying cannot help (give-up cancel)
+			}
+			attempt++
+			continue
+		}
+		var probeTLS net.Conn
+		probeTLS, terr := dialSipRemoteTLS(probeCtx, probePlain, inst.remoteHost, inst.tlsRootCAs)
+		probeCancel()
+		if terr != nil {
+			probeErr = terr
+			if isConnRefused(terr) || relayTLSSetupFailureCode(terr) != -1 ||
+				errors.Is(terr, context.Canceled) {
+				break // final verdict: retrying cannot help
+			}
+			attempt++
+			continue
+		}
+		_ = probeTLS.Close()
+		probeErr = nil
+		break // healthy leg answered
 	}
-	return relayTLSDateFailureCode(probeErr), probeErr
+	return relayTLSSetupFailureCode(probeErr), probeErr
+}
+
+// isConnRefused reports fast-refusal dial errors (path up, peer refusing).
+func isConnRefused(err error) bool {
+	var opErr *net.OpError
+	if errors.As(err, &opErr) {
+		inner := opErr.Err
+		if sc, ok := inner.(*os.SyscallError); ok {
+			inner = sc.Err
+		}
+		msg := strings.ToLower(fmt.Sprint(inner))
+		return strings.Contains(msg, "refused") || strings.Contains(msg, "reset")
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "refused") || strings.Contains(msg, "reset")
 }
 
 // kickAsyncDateProbe starts the relay-setup TLS test connection for inst
@@ -2015,7 +2643,8 @@ func probeSipTlsDateCode(inst *sipRelayInstance, parent context.Context) (int, e
 // EnsureSipRelay returns -2/-3 fail-closed WITHOUT waiting and without
 // network, and a wrong-date verdict emits RelayDateFailureCallback so
 // the app surfaces the dedicated clock-skew refusal when the test
-// completes (issue #598 semantics preserved). runGenAt/stopGenAt are
+// completes (issue #598 semantics preserved). A not-trusted verdict
+// (-4, #1116) is cached and emitted the same way. runGenAt/stopGenAt are
 // the generations captured by the Ensure* caller: a stop/start or
 // StopAllRelays that raced the test invalidates the completion (stale
 // completions are discarded, never applied to a resurrected relay).
@@ -2055,8 +2684,11 @@ func kickAsyncDateProbe(inst *sipRelayInstance, runGenAt, stopGenAt uint64) {
 			// relay nor hand its verdict to a replacement.
 			return
 		}
-		if code == -2 || code == -3 {
-			emitLog(fmt.Sprintf("SIP relay date probe failed (async): %s code=%d", inst.redactedLogKey(), code))
+		if code == -2 || code == -3 || code == -4 {
+			// -4 rides the same callback channel (issue #1116): the
+			// app re-syncs accounts and the gate renders the
+			// certificate-not-trusted refusal from the cached code.
+			emitLog(fmt.Sprintf("SIP relay cert probe failed (async): %s code=%d", inst.redactedLogKey(), code))
 			emitRelayDateFailure(inst.key, code)
 		}
 	}()
@@ -2157,25 +2789,111 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 	}
 
 	remoteTarget := net.JoinHostPort(s.remoteHost, strconv.Itoa(s.remotePort))
-	// dialCtx must outlive the TLS handshake below (dialRemoteTLS derives
-	// its handshake context from it): cancelling after Dial but before the
-	// handshake fails every connection with context.Canceled (review find).
-	dialCtx, dialCancel := context.WithTimeout(ctx, 12*time.Second)
-	defer dialCancel()
-	plainConn, err := s.dialTCPImpl(dialCtx, remoteTarget)
-	if err != nil {
-		return
+	// First real dial retry inside the relay (#1209 slow starts): a fresh
+	// relay's first SIP TLS dial can fail transiently while the peer path
+	// settles right after tsnet reports connected; dropping the connection
+	// sends the engine into the 503 io-error refresher ladder and the line
+	// registers only after ladder rungs. Ride the whole TLS dial out until
+	// the remote leg answers, a final verdict (fast refusal, certificate
+	// date/trust), or firstDialRideBudget expires — only then drop. The
+	// engine keeps one connection and the REGISTER is delivered once the
+	// dial succeeds; no 503 reaches the engine on a transient first
+	// failure within the settle window.
+	var tlsConn net.Conn
+	var lastErr error
+	success := false
+	// Ride out the settling peer path (#1209 pass mark): the first dial can
+	// hang until its window expires while tsnet still reports connected;
+	// keep retrying until the remote leg answers, a final verdict, or the
+	// ride-out budget expires — never drop the engine's connection into
+	// the 503 io-error ladder on a transient first failure. #1319 revision:
+	// the engine's loopback connection, not the relay ctx, is the caller's
+	// give-up signal — watch it and stop the retry as soon as it closes.
+	watch := watchEngine(clientConn, clientReader)
+	rideEnd := time.Now().Add(firstDialRideBudget)
+	attempt := 0
+	for !success {
+		if watch.fired() {
+			return // engine hung up while retrying: nothing goes upstream
+		}
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return
+			case <-watch.gone:
+				return // engine hung up during the retry gap
+			case <-time.After(firstDialRetryGap):
+			}
+		}
+		remaining := time.Until(rideEnd)
+		if remaining <= 0 {
+			break
+		}
+		window := firstDialWindowByAttempt(attempt + 1)
+		if window > remaining {
+			window = remaining
+		}
+		// dialCtx must outlive the TLS handshake below (dialRemoteTLS derives
+		// its handshake context from it): cancelling after Dial but before
+		// the handshake fails every connection with context.Canceled
+		// (review find). Every attempt gets its own growing window.
+		dialCtx, dialCancel := context.WithTimeout(ctx, window)
+		plainConn, perr := s.dialTCPImpl(dialCtx, remoteTarget)
+		if perr != nil {
+			dialCancel()
+			lastErr = perr
+			if watch.fired() {
+				return // engine hung up while the dial failed: stop retrying
+			}
+			if ctx.Err() != nil {
+				return // relay closed: stop retrying
+			}
+			if isConnRefused(perr) || errors.Is(perr, context.Canceled) {
+				break // final verdict: retrying cannot help
+			}
+			attempt++
+			continue
+		}
+		tc, terr := dialSipRemoteTLS(dialCtx, plainConn, s.remoteHost, s.tlsRootCAs)
+		dialCancel()
+		if terr != nil {
+			// dialSipRemoteTLS has already closed the plain leg on
+			// handshake error — never close it twice.
+			lastErr = terr
+			if watch.fired() {
+				return // engine hung up during the handshake: nothing upstream
+			}
+			if ctx.Err() == nil {
+				emitLog("SIP relay TLS handshake failed: " + s.redactedLogKey() + ": " + terr.Error())
+			} else {
+				return
+			}
+			if relayTLSSetupFailureCode(terr) != -1 || errors.Is(terr, context.Canceled) {
+				break // certificate date/trust or give-up cancel: fail closed
+			}
+			attempt++
+			continue
+		}
+		tlsConn = tc
+		success = true
 	}
-	tlsConn, err := dialSipRemoteTLS(dialCtx, plainConn, s.remoteHost, s.tlsRootCAs)
-	if err != nil {
-		if ctx.Err() == nil {
-			emitLog("SIP relay TLS handshake failed: " + s.redactedLogKey() + ": " + err.Error())
+	if !success {
+		if lastErr != nil && ctx.Err() == nil {
+			emitLog("SIP relay dial failed after retries: " + s.redactedLogKey() + ": " + lastErr.Error())
 		}
 		return
 	}
 	defer tlsConn.Close()
+	// #1319 revision: the engine may hang up exactly while the remote leg
+	// answered — check again right before the first frame goes upstream
+	// (any byte the check tastes is replayed, nothing already read is lost)
+	// so a call the user gave up never reaches the server late.
+	watched := watch.shutdown()
+	if !engineStillThere(clientConn, clientReader, &watched) {
+		return
+	}
 
-	s.serveFramedConnectionWithFirst(ctx, clientConn, tlsConn, localProxyAddr, clientReader, firstFrame)
+	s.serveFramedConnectionWithFirst(ctx, clientConn, tlsConn, localProxyAddr, replayWatched(watched, clientReader), firstFrame)
 }
 
 // startSocksTunnel accepts the plaintext loopback leg and dials the
@@ -2187,6 +2905,55 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 // may take before falling back to lazy per-connection dials (#1209: the
 // test connection itself never blocks the Ensure* caller).
 const relayProbeTimeout = 3 * time.Second
+
+// firstDialRetryGap is the pause between bounded first-dial retry attempts
+// (#1209 slow starts): tsnet reports connected while the peer path
+// (magicsock/DERP/WireGuard to the relay target) is still settling, so the
+// first dial of a fresh relay can hang until its window expires; a quick
+// retry rides out the transient window instead of dropping the engine's
+// connection into the 503 io-error refresher ladder.
+const firstDialRetryGap = 300 * time.Millisecond
+
+// firstDialWindowByAttempt returns ONE ride-out attempt's window by its
+// 1-based attempt number (#1319 window revision): GROWING windows instead
+// of fixed — 1.5 / 2 / 3 / 5 s, then all the rest ~7s — shared by the TLS
+// handler, the TCP handler and the async test connection. Fixed windows
+// broke both ends of the settle race: a hung first attempt burned its whole
+// fixed window before the first retry (a 3s attempt + 300ms gap = 3.3s of
+// overhead, and a normal start that already takes 3.0-3.6s to registered
+// lands at 6.3-6.9s, missing the 6.0s pass mark), while last-attempt-gets-
+// rest capped every attempt at ~3.3s so a very slow network needing 4-12s
+// TCP+TLS — which used to connect inside the old 12s per-connection window —
+// never did (regression). Growing windows keep the first attempts short
+// (a hung first attempt costs 1.5s + 300ms = 1.8s of overhead, start stays
+// under the pass mark) and let later attempts grow long enough for slow
+// legs (5s, then ~7s) inside the same firstDialRideBudget TOTAL; callers
+// cap the window by the budget left so the TOTAL never overshoots.
+func firstDialWindowByAttempt(attempt int) time.Duration {
+	switch attempt {
+	case 1:
+		return 1500 * time.Millisecond
+	case 2:
+		return 2 * time.Second
+	case 3:
+		return 3 * time.Second
+	case 4:
+		return 5 * time.Second
+	default:
+		return 7 * time.Second // all the rest
+	}
+}
+
+// firstDialRideBudget bounds the whole first-dial ride-out (#1209 pass
+// mark): while the peer path settles the first dial can hang until its
+// window expires again and again; retry until the remote leg answers, a
+// final verdict, or this budget expires, so a settle shorter than the
+// budget never drops the engine's connection into the 503 io-error
+// ladder. Every attempt keeps its own growing dial window
+// (firstDialWindowByAttempt, shared by the TLS/TCP handlers and the test
+// connection), capped by the budget that is left; final verdicts (fast
+// refusal, certificate date/trust) never retry and fail exactly as before.
+const firstDialRideBudget = 20 * time.Second
 
 func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -2201,16 +2968,17 @@ func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {
 	// failure on the remote (or proxy) TLS leg surfaces NOW as the
 	// Ensure* date code instead of being swallowed per-connection
 	// (handleSocksConnection drops dial errors) and rendering as a
-	// bare unavailable later. Non-date probe failures (remote
-	// unreachable, slow) do NOT fail creation — the lazy
-	// per-connection dial with retries keeps today's behavior. A
-	// successful probe connection is closed immediately; it carries
-	// no frames.
+	// bare unavailable later. Issue #1116: a certificate-not-trusted
+	// failure (-4) fails creation the same way. Non-date, non-cert
+	// probe failures (remote unreachable, slow) do NOT fail creation —
+	// the lazy per-connection dial with retries keeps today's
+	// behavior. A successful probe connection is closed immediately;
+	// it carries no frames.
 	probeCtx, probeCancel := context.WithTimeout(ctx, relayProbeTimeout)
 	probeConn, probeErr := s.dialSocksRemoteOnce(probeCtx)
 	probeCancel()
 	if probeErr != nil {
-		if relayTLSDateFailureCode(probeErr) != -1 {
+		if relayTLSSetupFailureCode(probeErr) != -1 {
 			_ = ln.Close()
 			return probeErr
 		}
@@ -2303,13 +3071,14 @@ func (s *sipRelayInstance) dialSocksRemoteOnce(ctx context.Context) (net.Conn, e
 
 // reuseSocksDateCode probes an existing SOCKS-leg relay's remote SIP TLS
 // leg once (#598 residual reuse probe, mirroring the eager creation probe
-// in startSocksTunnel): a certificate rotated expired on a live reused
-// relay must surface as the Ensure* date code instead of being swallowed
-// per-connection. Returns the date failure code (-2/-3) or -1 (healthy,
-// or non-date failure — the lazy per-connection dial is unchanged). The
-// probe connection is closed immediately; it carries no frames. The TURN
-// leg is deliberately NOT probed here (allocation failures already carry
-// their own reasons).
+// in startSocksTunnel): a certificate rotated expired — or rotated
+// untrusted (#1116) — on a live reused relay must surface as the Ensure*
+// setup code instead of being swallowed per-connection. Returns the
+// setup failure code (-2/-3 date, -4 certificate not trusted) or -1
+// (healthy, or non-cert failure — the lazy per-connection dial is
+// unchanged). The probe connection is closed immediately; it carries no
+// frames. The TURN leg is deliberately NOT probed here (allocation
+// failures already carry their own reasons).
 func reuseSocksDateCode(inst *sipRelayInstance) int {
 	probeCtx, probeCancel := context.WithTimeout(context.Background(), relayProbeTimeout)
 	defer probeCancel()
@@ -2317,7 +3086,7 @@ func reuseSocksDateCode(inst *sipRelayInstance) int {
 	if probeErr == nil {
 		_ = probeConn.Close()
 	}
-	return relayTLSDateFailureCode(probeErr)
+	return relayTLSSetupFailureCode(probeErr)
 }
 
 func (s *sipRelayInstance) handleSocksConnection(ctx context.Context, clientConn net.Conn, localProxyAddr string) {
@@ -2378,6 +3147,115 @@ type bufferedConn struct {
 }
 
 func (c *bufferedConn) Read(b []byte) (int, error) { return c.reader.Read(b) }
+
+// engineWatcher watches the engine loopback connection while the relay
+// rides the remote dial out (#1319 revision): the handler's ctx is the
+// relay's lifetime, not the engine connection's, so a caller that hangs
+// up must stop the retry at once instead of riding firstDialRideBudget
+// and only then delivering the stale first frame (possibly the INVITE the
+// caller already cancelled) upstream after the user gave up. Bytes read
+// while watching are kept and replayed ahead of the pump stream, so
+// nothing already read is lost.
+type engineWatcher struct {
+	conn     net.Conn
+	reader   *bufio.Reader
+	gone     chan struct{}
+	done     chan struct{}
+	stop     chan struct{}
+	stopOnce sync.Once
+	mu       sync.Mutex
+	bytes    []byte
+}
+
+func watchEngine(conn net.Conn, reader *bufio.Reader) *engineWatcher {
+	w := &engineWatcher{
+		conn:   conn,
+		reader: reader,
+		gone:   make(chan struct{}),
+		done:   make(chan struct{}),
+		stop:   make(chan struct{}),
+	}
+	go w.loop()
+	return w
+}
+
+func (w *engineWatcher) loop() {
+	defer close(w.done)
+	buf := make([]byte, 4096)
+	for {
+		n, err := w.reader.Read(buf)
+		w.mu.Lock()
+		if n > 0 {
+			w.bytes = append(w.bytes, buf[:n]...)
+		}
+		w.mu.Unlock()
+		select {
+		case <-w.stop:
+			return
+		default:
+		}
+		if err != nil {
+			close(w.gone)
+			return
+		}
+	}
+}
+
+// fired reports whether the engine connection closed while watching.
+func (w *engineWatcher) fired() bool {
+	select {
+	case <-w.gone:
+		return true
+	default:
+		return false
+	}
+}
+
+// shutdown stops the watcher after the remote leg answered and returns the
+// bytes it kept; they replay ahead of the engine stream handed to the pump.
+// The read deadline set to unblock the watcher is cleared again.
+func (w *engineWatcher) shutdown() []byte {
+	w.stopOnce.Do(func() { close(w.stop) })
+	_ = w.conn.SetReadDeadline(time.Now())
+	<-w.done
+	_ = w.conn.SetReadDeadline(time.Time{})
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]byte(nil), w.bytes...)
+}
+
+// engineStillThere tastes the engine connection right before the first
+// frame goes upstream (#1319 revision): the engine may hang up exactly
+// while the remote leg answered after retries; delivering the stale first
+// frame (possibly the INVITE the caller already cancelled) after the user
+// gave up must not happen. The taste loses nothing: any byte it takes is
+// appended to watched and replayed ahead of the pump stream, and bytes
+// already read (firstFrame, buffered) stay in the stream.
+func engineStillThere(clientConn net.Conn, clientReader *bufio.Reader, watched *[]byte) bool {
+	_ = clientConn.SetReadDeadline(time.Now().Add(10 * time.Millisecond))
+	defer func() { _ = clientConn.SetReadDeadline(time.Time{}) }()
+	buf := make([]byte, 1)
+	n, err := clientReader.Read(buf)
+	if n > 0 {
+		*watched = append(*watched, buf[:n]...)
+	}
+	if err != nil {
+		if ne, ok := err.(net.Error); ok && ne.Timeout() {
+			return true // open, nothing readable right now
+		}
+		return false // EOF or error: the engine connection is gone
+	}
+	return true
+}
+
+// replayReader wraps the engine stream so the watched bytes (and any byte
+// tasted by the right-before-first-frame check) replay ahead of it.
+func replayWatched(watched []byte, clientReader *bufio.Reader) *bufio.Reader {
+	if len(watched) == 0 {
+		return clientReader
+	}
+	return bufio.NewReader(io.MultiReader(bytes.NewReader(watched), clientReader))
+}
 
 // maxDialBacklog bounds what the engine may send while the SOCKS leg is dialled.
 const maxDialBacklog = 64 << 10
@@ -2727,15 +3605,80 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 	}
 
 	remoteTarget := net.JoinHostPort(s.remoteHost, strconv.Itoa(s.remotePort))
-	dialCtx, dialCancel := context.WithTimeout(ctx, 12*time.Second)
-	remoteConn, err := s.dialTCPImpl(dialCtx, remoteTarget)
-	dialCancel()
-	if err != nil {
+	// First real dial retry inside the relay, same transient peer-path
+	// settle as the TLS handler (#1209 slow starts): a fresh relay's first
+	// plain TCP dial can fail transiently; ride the dial out until the leg
+	// answers, a fast refusal, or firstDialRideBudget expires before
+	// dropping the engine's connection into the 503 io-error ladder. Fast
+	// refusal is final (path up, peer refusing).
+	var remoteConn net.Conn
+	var lastErr error
+	success := false
+	// Ride out the settling peer path, same as the TLS handler (#1209 pass
+	// mark): keep retrying until the plain leg answers, a fast refusal, or
+	// the ride-out budget expires; never drop on a transient first failure.
+	// #1319 revision: the engine's loopback connection, not the relay ctx,
+	// is the caller's give-up signal — stop the retry as soon as it closes.
+	watch := watchEngine(clientConn, clientReader)
+	rideEnd := time.Now().Add(firstDialRideBudget)
+	attempt := 0
+	for !success {
+		if watch.fired() {
+			return // engine hung up while retrying: nothing goes upstream
+		}
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return
+			case <-watch.gone:
+				return // engine hung up during the retry gap
+			case <-time.After(firstDialRetryGap):
+			}
+		}
+		remaining := time.Until(rideEnd)
+		if remaining <= 0 {
+			break
+		}
+		window := firstDialWindowByAttempt(attempt + 1)
+		if window > remaining {
+			window = remaining
+		}
+		dialCtx, dialCancel := context.WithTimeout(ctx, window)
+		rc, derr := s.dialTCPImpl(dialCtx, remoteTarget)
+		dialCancel()
+		if derr != nil {
+			lastErr = derr
+			if watch.fired() {
+				return // engine hung up while the dial failed: stop retrying
+			}
+			if ctx.Err() != nil {
+				return // relay closed: stop retrying
+			}
+			if isConnRefused(derr) || errors.Is(derr, context.Canceled) {
+				break // final verdict: retrying cannot help
+			}
+			attempt++
+			continue
+		}
+		remoteConn = rc
+		success = true
+	}
+	if !success {
+		if lastErr != nil && ctx.Err() == nil {
+			emitLog("SIP relay dial failed after retries: " + s.redactedLogKey() + ": " + lastErr.Error())
+		}
 		return
 	}
 	defer remoteConn.Close()
+	// #1319 revision: check again right before the first frame goes upstream
+	// so a caller that hung up during the retry never reaches the server
+	// late; the taste replays anything it takes, nothing already read is lost.
+	watched := watch.shutdown()
+	if !engineStillThere(clientConn, clientReader, &watched) {
+		return
+	}
 
-	s.serveFramedConnectionWithFirst(ctx, clientConn, remoteConn, localProxyAddr, clientReader, firstFrame)
+	s.serveFramedConnectionWithFirst(ctx, clientConn, remoteConn, localProxyAddr, replayWatched(watched, clientReader), firstFrame)
 }
 
 // resolveTailIP returns the cached tailnet IPv4, fetching it via the
@@ -2838,7 +3781,9 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				frame, err = readSipTcpFrame(clientReader)
 				if err != nil {
 					if sess.activeClientConn() == initialClient {
-						sess.close()
+						if !s.orphanInboundSession(sess) {
+							sess.close()
+						}
 					}
 					return
 				}
@@ -2857,6 +3802,7 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 						return
 					}
 					connAuthed = true
+					s.setCurrentAuthed(initialClient)
 				}
 				frame = stripRelayToken(frame, tok)
 			}
@@ -2874,6 +3820,32 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				refuseUnrelayedMedia(refusal, failReason, sess.writeClient)
 				continue
 			}
+			if adopted := s.lookupAdoptedSession(frame); adopted != nil && adopted != adoptableSession(sess) {
+				// An answer or in-dialog frame on this conn belongs to a
+				// request delivered on another leg (e.g. the orphaned leg):
+				// route it by adoption to that leg's remote, never blindly
+				// to this conn's fresh remote.
+				if ifs, ok := adopted.(*inboundFramedSession); ok {
+					if err := ifs.writeRemote(rewritten); err != nil {
+						// The orphaned leg's remote died mid-write: close only
+						// the failed leg (ifs) so the failure branch isolates
+						// it; this conn's fresh session (sess, e.g. the fresh
+						// REGISTER transport) must survive untouched.
+						ifs.close()
+						emitLog("SIP relay adopted-leg remote write failed, closed failed leg remote=" + remoteAddrString(ifs.remoteConn))
+						continue
+					}
+					continue
+				}
+				// Non-inboundFramedSession adoption: no remote-write seam is
+				// exposed on the adoptableSession interface for these types,
+				// and the blind write to this conn's fresh remote is exactly
+				// what the comment above forbids — drop the frame with a log
+				// instead of guessing a route.
+				emitLog("SIP relay adopted-leg non-framed session frame dropped remote=" + remoteAddrString(sess.remoteConn))
+				continue
+			}
+			s.noteOutboundInviteIfInvite(frame, sess)
 			if err := sess.writeRemote(rewritten); err != nil {
 				sess.close()
 				return
@@ -2888,6 +3860,17 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 		for {
 			frame, err := readSipTcpFrame(reader)
 			if err != nil {
+				sess.mu.Lock()
+				sess.remoteDead = true
+				orphaned := sess.orphaned
+				sess.mu.Unlock()
+				if orphaned {
+					reason := "remote-error"
+					if errors.Is(err, io.EOF) {
+						reason = "remote-eof"
+					}
+					emitLog("SIP relay orphan-closed remote=" + remoteAddrString(sess.remoteConn) + " reason=" + reason)
+				}
 				sess.close()
 				return
 			}
@@ -2905,14 +3888,72 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				}
 				continue
 			}
+			// #1241 F check: a far-end CRLF answering our ping is consumed
+			// here (the relay never answers CRLF itself).
+			if len(frame) <= 2 && (string(frame) == "\r\n" || string(frame) == "\n") {
+				sess.mu.Lock()
+				if sess.crlfPending {
+					ch := sess.crlfAnswered
+					sess.crlfPending = false
+					sess.mu.Unlock()
+					if ch != nil {
+						select {
+						case ch <- struct{}{}:
+						default:
+						}
+					}
+					continue
+				}
+				sess.mu.Unlock()
+			}
 			// Register before delivery so an answer racing in on
 			// a new loopback connection finds this session.
+			if s.dupSuppress(frame) {
+				continue
+			}
 			s.registerInboundAdoption(sess, frame)
 			rewritten := s.processInboundSip(frame)
+			if sess.orphanedFlag() {
+				if !s.orphanDeliverable(sess, frame) {
+					emitLog("SIP relay orphan-dropped-response remote=" + remoteAddrString(sess.remoteConn))
+					continue
+				}
+				sess.noteInboundCallEnd(frame)
+				if !s.orphanDeliverOrHold(sess, rewritten, frame) {
+					return
+				}
+				continue
+			}
 			if err := sess.writeClient(rewritten); err != nil {
+				// #1385-family orphan-transition race: the engine conn ended
+				// between the orphaned check above and this write (the orphan
+				// mark closed it, or its EOF/RST landed first). The kept remote
+				// leg must fall into the orphan window instead of being torn
+				// down here: when the mark has not landed yet the outbound pump
+				// owns it on the conn's EOF, so wait briefly for it, then re-route
+				// the frame through the orphan path below, fail-closed included.
+				if !sess.orphanedFlag() && sess.activeClientConn() == sess.initialClient {
+					markDeadline := time.Now().Add(100 * time.Millisecond)
+					for time.Now().Before(markDeadline) && !sess.orphanedFlag() {
+						time.Sleep(2 * time.Millisecond)
+					}
+				}
+				if sess.orphanedFlag() {
+					s.rerouteHits.Add(1)
+					if !s.orphanDeliverable(sess, frame) {
+						emitLog("SIP relay orphan-dropped-response remote=" + remoteAddrString(sess.remoteConn))
+						continue
+					}
+					sess.noteInboundCallEnd(frame)
+					if !s.orphanDeliverOrHold(sess, rewritten, frame) {
+						return
+					}
+					continue
+				}
 				sess.close()
 				return
 			}
+			s.dupNoteRequest(frame)
 		}
 	}()
 
@@ -3307,6 +4348,21 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 			return nil, resp, reason
 		}
 
+		// Fail-fast (#53 case-5): an active non-audio/video media section
+		// (m=application, m=text, ...) nominates an endpoint no TURN
+		// allocation covers, so it can never be relayed. Forwarding it
+		// (even with audio/video rewritten) hands the remote a
+		// non-relay nomination and invites direct-media fallback.
+		// Refuse before creating relays, mirroring the plain-tailnet
+		// outbound path. Inactive (port 0) sections and all-disabled
+		// hold SDP keep forwarding as-is.
+		if sdpHasActiveNonAudioVideoMedia(body) {
+			if meta.callID != "" && !s.callEstablished(meta.callID) {
+				s.releaseCallMediaRelays(meta.callID)
+			}
+			return failSetup("turn-sdp-no-relayed-endpoint")
+		}
+
 		changed := false
 		if ep.Audio != nil && ep.Audio.Port > 0 {
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, false)
@@ -3466,6 +4522,19 @@ func (s *sipRelayInstance) processInboundSocksTurnSipRouted(ctx context.Context,
 				resp = synthesizeSip503(headers, reason)
 			}
 			return nil, resp, reason
+		}
+
+		// Fail-fast (#53 case-5): an active non-audio/video media section
+		// nominates an endpoint no TURN allocation covers, so the engine
+		// must never see it rewritten to loopback (or the remote peer's
+		// raw address): that nomination is not the relay's and invites
+		// direct-media fallback. Refuse before creating relays. Inactive
+		// (port 0) sections and all-disabled hold SDP keep forwarding.
+		if sdpHasActiveNonAudioVideoMedia(body) {
+			if meta.callID != "" && !s.callEstablished(meta.callID) {
+				s.releaseCallMediaRelays(meta.callID)
+			}
+			return failSetup("turn-sdp-no-relayed-endpoint")
 		}
 
 		changed := false
@@ -4212,6 +5281,13 @@ func (s *sipRelayInstance) releaseCallMediaRelays(callID string) {
 	for _, p := range toClose {
 		p.close()
 	}
+	s.adoptMu.Lock()
+	if callID == "" {
+		s.setupInviteSess = nil
+	} else {
+		s.clearSetupInviteLocked(callID)
+	}
+	s.adoptMu.Unlock()
 }
 
 // releaseCallMediaIfDialogEnded releases a call's TURN media on dialog
@@ -4243,6 +5319,9 @@ func (s *sipRelayInstance) markCallEstablished(callID string) {
 			p.markEstablished()
 		}
 	}
+	s.adoptMu.Lock()
+	s.clearSetupInviteLocked(callID)
+	s.adoptMu.Unlock()
 }
 
 func (s *sipRelayInstance) hasEstablishedPair() bool {
@@ -4256,6 +5335,131 @@ func (s *sipRelayInstance) hasEstablishedPair() bool {
 		}
 	}
 	return false
+}
+
+// sessIsCallLeg reports whether sess carries an established call dialog of
+// this instance (the call's own signaling session) — the per-session in-call
+// determination. An instance-level pair guard would skip EVERY session of the
+// relay while any call is up, including the registration kept legs that share
+// the relay instance (same host:port:transport), silencing their kept-leg
+// verdict for the whole call. Registration dialogs register their own
+// adoptByCallID entries, so only the established call's dialog session matches.
+func (s *sipRelayInstance) sessIsCallLeg(sess *inboundFramedSession) bool {
+	s.mu.Lock()
+	pairs := append([]*mediaRelayPair(nil), s.audioRelays...)
+	pairs = append(pairs, s.videoRelays...)
+	s.mu.Unlock()
+	s.adoptMu.Lock()
+	defer s.adoptMu.Unlock()
+	for _, p := range pairs {
+		if p.callID == "" || !p.isEstablished() {
+			continue
+		}
+		if as, ok := s.adoptByCallID[p.callID]; ok {
+			if ifs, ok2 := as.(*inboundFramedSession); ok2 && ifs == sess {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// sessHasSetupCallDialog reports whether sess carries a call dialog still in
+// setup — INVITE delivered (inbound, or dialed outbound by the engine on this
+// session's client conn), no 2xx yet, media pair present but not established.
+// A ringing/early-media call's own signaling session must get the same
+// check-only treatment as an established call leg: the F kept-leg failure
+// branch must never failOrphanListen it under the open INVITE transaction
+// (closing the engine conn under setup surfaces as SIP state Error and loses
+// the ringing call). Registration dialogs never match: they carry no INVITE
+// adoption entry and no non-established call pair.
+func (s *sipRelayInstance) sessHasSetupCallDialog(sess *inboundFramedSession) bool {
+	s.mu.Lock()
+	pairs := append([]*mediaRelayPair(nil), s.audioRelays...)
+	pairs = append(pairs, s.videoRelays...)
+	s.mu.Unlock()
+	s.adoptMu.Lock()
+	defer s.adoptMu.Unlock()
+	for _, p := range pairs {
+		if p.callID == "" || p.isEstablished() || p.isClosed() {
+			continue
+		}
+		if s.setupDialogSessOwns(p.callID, sess) {
+			return true
+		}
+		if as, ok := s.adoptByCallID[p.callID]; ok {
+			if ifs, ok2 := as.(*inboundFramedSession); ok2 && ifs == sess && s.inviteAdoptionFor(p.callID, sess) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// inviteAdoptionFor reports whether an INVITE request of callID was adopted
+// inbound onto sess (adoptOrder keeps the invite flag; adoptByCallID alone
+// cannot tell an INVITE dialog from a registration dialog reusing a Call-ID).
+func (s *sipRelayInstance) inviteAdoptionFor(callID string, sess *inboundFramedSession) bool {
+	for _, e := range s.adoptOrder {
+		if e.invite && e.callID == callID && e.sess == adoptableSession(sess) {
+			return true
+		}
+	}
+	return false
+}
+
+// setupDialogSessOwns reports whether an outbound INVITE of callID was dialed
+// on sess's client conn (noteOutboundInviteSession binding) — the outbound
+// ringing leg's own signaling session.
+func (s *sipRelayInstance) setupDialogSessOwns(callID string, sess *inboundFramedSession) bool {
+	if s.setupInviteSess == nil {
+		return false
+	}
+	bound, ok := s.setupInviteSess[callID]
+	return ok && bound == sess
+}
+
+// noteOutboundInvite binds an outbound INVITE request frame's Call-ID to the
+// session carrying it, so the setup-call guard recognizes the dialing leg.
+// Caller holds adoptMu.
+func (s *sipRelayInstance) noteOutboundInviteLocked(callID string, sess *inboundFramedSession) {
+	if callID == "" {
+		return
+	}
+	if s.setupInviteSess == nil {
+		s.setupInviteSess = make(map[string]*inboundFramedSession)
+	}
+	s.setupInviteSess[callID] = sess
+}
+
+// clearSetupInvite clears an outbound INVITE binding once its dialog settles
+// (2xx confirmed, or dialog end released the media). Caller holds adoptMu.
+func (s *sipRelayInstance) clearSetupInviteLocked(callID string) {
+	if s.setupInviteSess == nil {
+		return
+	}
+	delete(s.setupInviteSess, callID)
+	if len(s.setupInviteSess) == 0 {
+		s.setupInviteSess = nil
+	}
+}
+
+// noteOutboundInviteIfInvite binds an outbound INVITE request to its dialing
+// session for the setup-call guard (#1282): the F kept-leg check must treat the
+// ringing dialog's own session as check-only even though no far-side request
+// registered inbound adoption for an outbound Call-ID.
+func (s *sipRelayInstance) noteOutboundInviteIfInvite(raw []byte, sess *inboundFramedSession) {
+	headers, _, sep := splitSipMessage(raw)
+	if sep == "" {
+		return
+	}
+	meta := parseSipMeta(headers)
+	if meta.isResponse || meta.method != "INVITE" {
+		return
+	}
+	s.adoptMu.Lock()
+	s.noteOutboundInviteLocked(meta.callID, sess)
+	s.adoptMu.Unlock()
 }
 
 func (s *sipRelayInstance) callEstablished(callID string) bool {
@@ -4783,8 +5987,12 @@ func (s *sipRelayInstance) resolveRemoteUdp(ctx context.Context) (*net.UDPAddr, 
 	lookupCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
-	lc, err := s.srv.LocalClient()
-	if err == nil {
+	var lc *tslocal.Client
+	var lcErr error
+	if s.srv != nil {
+		lc, lcErr = s.srv.LocalClient()
+	}
+	if lcErr == nil && lc != nil {
 		if status, err := lc.Status(lookupCtx); err == nil && status != nil {
 			needle := strings.ToLower(strings.TrimSuffix(s.remoteHost, "."))
 			for _, peer := range status.Peer {
@@ -4818,6 +6026,16 @@ func (s *sipRelayInstance) resolveRemoteUdp(ctx context.Context) (*net.UDPAddr, 
 		return &net.UDPAddr{IP: cached, Port: s.remotePort}, nil
 	}
 	return nil, fmt.Errorf("cannot resolve %s", s.remoteHost)
+}
+
+// resolveUdpWakeAddr resolves the relay remote for the C-rule wake packet
+// through the tailnet-aware path (tsnet peer DNSNames / MagicDNS status plus
+// the last-known-IP cache), never the system resolver alone: named tailnet
+// remotes are invisible to it and would be silently skipped. IP literals
+// resolve direct; unresolvable remotes return an error so callers log the
+// skip reason.
+func (r *sipRelayInstance) resolveUdpWakeAddr() (*net.UDPAddr, error) {
+	return r.resolveRemoteUdp(context.Background())
 }
 
 func (s *sipRelayInstance) cleanupLoop(ctx context.Context) {
@@ -4903,6 +6121,8 @@ func (s *sipRelayInstance) close() {
 	s.sessions = nil
 	inbound := s.inboundSessions
 	s.inboundSessions = nil
+	orphans := s.orphanSessions
+	s.orphanSessions = nil
 	ln := s.tcpListen
 	s.mu.Unlock()
 	if ln != nil {
@@ -4934,6 +6154,15 @@ func (s *sipRelayInstance) close() {
 		sess.close()
 	}
 	for _, sess := range inbound {
+		sess.close()
+	}
+	for _, sess := range orphans {
+		sess.mu.Lock()
+		still := sess.orphaned
+		sess.mu.Unlock()
+		if still {
+			emitLog("SIP relay orphan-closed remote=" + remoteAddrString(sess.remoteConn) + " reason=stop")
+		}
 		sess.close()
 	}
 	for _, p := range audio {

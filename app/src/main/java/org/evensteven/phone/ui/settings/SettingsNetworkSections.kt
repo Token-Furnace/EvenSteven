@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -48,9 +50,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -172,19 +174,18 @@ internal fun DefaultDialerBanner(isDefaultDialer: Boolean, onRequestDefaultDiale
 }
 
 /**
- * Independent CALL_SCREENING role banner (#35). Hidden only when the role
- * is UNAVAILABLE (unsupported SDK). The button shows for REQUEST_SCREENING
- * (in-app role request) and for OPEN_DEFAULT_APPS_SETTINGS (devices whose
- * RoleManager reports the role unavailable, e.g. Samsung: grant from
- * system Default-apps settings instead). Separate from the default-dialer
- * banner: granting screening never changes Phone, SMS or dialer defaults.
+ * Independent CALL_SCREENING role banner (#35). The button shows for
+ * REQUEST_SCREENING (in-app role request) and for OPEN_DEFAULT_APPS_SETTINGS
+ * (devices whose RoleManager reports the role unavailable, e.g. Samsung:
+ * grant from system Default-apps settings instead). Separate from the
+ * default-dialer banner: granting screening never changes Phone, SMS or
+ * dialer defaults.
  */
 @Composable
 internal fun CallScreeningBanner(
     action: ScreeningRoleAction,
     onRequestScreeningRole: () -> Unit
 ) {
-    if (action == ScreeningRoleAction.UNAVAILABLE) return
     val held = action == ScreeningRoleAction.ALREADY_HELD
     val showRequest = action == ScreeningRoleAction.REQUEST_SCREENING ||
         action == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS
@@ -383,13 +384,63 @@ internal fun BatteryOptimizationBanner(onOpenBatterySettings: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
                 )
+                if (BatteryExemption.isSamsung()) {
+                    Text(
+                        text = stringResource(R.string.battery_opt_samsung_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             FilledTonalButton(
                 onClick = onOpenBatterySettings,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                Text(stringResource(R.string.battery_opt_action))
+                Text(stringResource(R.string.allow))
+            }
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+}
+
+/** #1402: notifications denied means an incoming SIP call may show nowhere; one tap to fix. */
+@Composable
+internal fun NotificationsDeniedBanner(onOpenNotificationSettings: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.NotificationsActive,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.notifications_denied_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                )
+                Text(
+                    text = stringResource(R.string.notifications_denied_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            FilledTonalButton(
+                onClick = onOpenNotificationSettings,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(stringResource(R.string.allow))
             }
         }
     }
@@ -471,6 +522,7 @@ internal fun TailscaleSettingsCard(
     state: TailscaleCardState,
     onToggleEmbedded: (Boolean) -> Unit,
     onOpenEmbeddedLogin: () -> Unit,
+    onAskNewSignInAddress: () -> Unit,
     onConfigureClick: () -> Unit,
     onRefreshSystem: () -> Unit,
     onOpenSystem: () -> Unit
@@ -502,7 +554,19 @@ internal fun TailscaleSettingsCard(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    // #1192: one toggleable stop per switch row; the label texts merge
+                    // into the row stop, so the Switch below is visual only.
+                    .toggleable(
+                        value = state.embeddedEnabled,
+                        enabled = state.embeddedAvailable,
+                        role = Role.Switch,
+                        onValueChange = onToggleEmbedded
+                    ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Icon(
                     Icons.Rounded.VpnLock,
                     contentDescription = null,
@@ -569,15 +633,10 @@ internal fun TailscaleSettingsCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                // Hoisted: stringResource cannot run inside Modifier.semantics.
-                val embeddedTitle = stringResource(R.string.ts_embedded_title)
                 Switch(
                     checked = state.embeddedEnabled,
-                    onCheckedChange = onToggleEmbedded,
-                    enabled = state.embeddedAvailable,
-                    modifier = Modifier.semantics {
-                        contentDescription = embeddedTitle
-                    }
+                    onCheckedChange = null,
+                    enabled = state.embeddedAvailable
                 )
             }
 
@@ -633,6 +692,20 @@ internal fun TailscaleSettingsCard(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Text(stringResource(R.string.ts_embedded_sign_in))
+                    }
+                }
+                // Issue #366 blank loginUrl: the guided card shows neither the
+                // address nor the Sign in button, and nothing re-asks for a new
+                // address by itself (auto-reconnect skips NEEDS_LOGIN), so offer
+                // the re-request here instead of leaving a dead card: restart the
+                // node so control issues a fresh sign-in address.
+                if (state.embeddedAvailable && embState == EmbeddedTailscaleState.NEEDS_LOGIN && state.embeddedLoginUrl.isBlank()) {
+                    Button(
+                        onClick = onAskNewSignInAddress,
+                        modifier = Modifier.testTag("tailscale_ask_signin_button"),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(stringResource(R.string.ts_embedded_ask_new_signin))
                     }
                 }
                 if (state.embeddedAvailable) {
@@ -696,7 +769,16 @@ internal fun PushSettingsCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    // #1192: one toggleable stop per switch row; the label texts merge
+                    // into the row stop, so the Switch below is visual only.
+                    .toggleable(
+                        value = state.pushEnabled,
+                        role = Role.Switch,
+                        onValueChange = onTogglePush
+                    )
             ) {
                 Icon(
                     imageVector = Icons.Rounded.NotificationsActive,
@@ -735,14 +817,9 @@ internal fun PushSettingsCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                // Hoisted: stringResource cannot run inside Modifier.semantics.
-                val pushTitle = stringResource(R.string.push_card_title)
                 Switch(
                     checked = state.pushEnabled,
-                    onCheckedChange = onTogglePush,
-                    modifier = Modifier.semantics {
-                        contentDescription = pushTitle
-                    }
+                    onCheckedChange = null
                 )
             }
 

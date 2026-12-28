@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -46,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
@@ -101,6 +104,10 @@ internal fun SipAccountEditorDialog(
     var transport by remember(existing) {
         mutableStateOf<SipTransport?>(if (review) null else existing?.transport ?: preset.defaultTransport)
     }
+    // Issue #1374: true once the user picked a transport themselves (a
+    // transport chip or a provider preset), so typing the domain must not
+    // snap it back on later keystrokes.
+    var transportPicked by remember { mutableStateOf(false) }
     var authUsername by remember(existing) { mutableStateOf(existing?.authUsername ?: "") }
     var outboundProxy by remember(existing) { mutableStateOf(existing?.outboundProxy ?: "") }
     // Required SOCKS5 signaling proxy (issue #52): enabling it routes signaling
@@ -240,6 +247,7 @@ internal fun SipAccountEditorDialog(
                                         domain = applied.domain
                                         port = applied.portText
                                         if (!review) transport = applied.transport
+                                        transportPicked = true
                                         useEmbeddedTailscale = applied.useEmbeddedTailscale || embeddedTailscaleEnabled
                                         displayName = applied.displayName
                                         // #750 Part B: re-seed the video switch from the
@@ -331,7 +339,16 @@ internal fun SipAccountEditorDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = domain,
-                        onValueChange = { domain = it },
+                        onValueChange = {
+                            domain = it
+                            // Issue #1374: new account only, and only while
+                            // the user has not picked a transport themselves;
+                            // the port follows when the transport changes.
+                            val result =
+                                domainTypingResult(existing, it, transportPicked, transport, port)
+                            transport = result.transport
+                            port = result.portText
+                        },
                         label = { Text(stringResource(R.string.server_hint)) },
                         singleLine = true,
                         modifier = Modifier.weight(2f)
@@ -353,6 +370,7 @@ internal fun SipAccountEditorDialog(
                             selected = transport == t,
                             onClick = {
                                 transport = t
+                                transportPicked = true
                                 port = portTextAfterTransportSwitch(port, t)
                             },
                             label = { Text(t.label) }
@@ -888,6 +906,18 @@ internal fun AudioCodecsDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    // #1192: one toggleable stop per switch row; the label
+                                    // texts merge into the row stop, so the Switch below
+                                    // is visual only (the move buttons keep their own stops).
+                                    .toggleable(
+                                        value = if (codec.isMandatoryFallback) true else codec.enabled,
+                                        enabled = !codec.isMandatoryFallback,
+                                        role = Role.Switch,
+                                        onValueChange = { checked ->
+                                            codecs = toggleAudioCodecAt(codecs, index, checked)
+                                        }
+                                    )
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -931,10 +961,7 @@ internal fun AudioCodecsDialog(
                                 Switch(
                                     checked = if (codec.isMandatoryFallback) true else codec.enabled,
                                     enabled = !codec.isMandatoryFallback,
-                                    onCheckedChange = { checked ->
-                                        codecs = toggleAudioCodecAt(codecs, index, checked)
-                                    },
-                                    modifier = Modifier.semantics { contentDescription = codec.displayTitle }
+                                    onCheckedChange = null
                                 )
                             }
                         }

@@ -4,14 +4,20 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -41,35 +47,91 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.concurrent.thread
-import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
+import org.evensteven.phone.data.TextsChoice
 import org.evensteven.phone.screening.CallerCountry
 import org.evensteven.phone.screening.CountryGroup
-import org.evensteven.phone.spamlist.AddOutcome
+import org.evensteven.phone.spamlist.ContinentPlacements
+import org.evensteven.phone.spamlist.CountryPlacements
 import org.evensteven.phone.spamlist.OfferPlacement
-import org.evensteven.phone.spamlist.PendingAdd
 import org.evensteven.phone.spamlist.SpamListCatalog
-import org.evensteven.phone.spamlist.SpamListError
 import org.evensteven.phone.spamlist.SpamListOffer
-import org.evensteven.phone.spamlist.SpamListRefreshJob
-import org.evensteven.phone.spamlist.SpamListRefusal
 import org.evensteven.phone.screening.CallAction
-import org.evensteven.phone.spamlist.SpamListStore
-import org.evensteven.phone.spamlist.SubscribedSpamList
 import org.evensteven.phone.spamlist.groupOffers
 import org.evensteven.phone.telecom.homeCountry
+import org.evensteven.phone.ui.seam.SeamContinentPlacements
+import org.evensteven.phone.ui.seam.SeamCountryPlacements
+import org.evensteven.phone.ui.seam.SeamOfferPlacement
+import org.evensteven.phone.ui.seam.SeamPendingAdd
+import org.evensteven.phone.ui.seam.SeamSpamListError
+import org.evensteven.phone.ui.seam.SeamSpamListOffer
+import org.evensteven.phone.ui.seam.SeamSpamListRefusal
+import org.evensteven.phone.ui.seam.SeamSpamListRow
+import org.evensteven.phone.ui.seam.SpamListsSeam
 
-/** [SpamListsSection] on the app's own store. */
+/** Pure mapper: app-side catalog offer -> seam carrier, field by field. */
+internal fun offerToSeam(o: SpamListOffer): SeamSpamListOffer = SeamSpamListOffer(
+    name = o.name, url = o.url, termsUrl = o.termsUrl, license = o.license,
+    covers = o.covers, canadianNumbers = o.canadianNumbers, countryCode = o.countryCode,
+    scopeCountries = o.scopeCountries, verifiedUpdateMs = o.verifiedUpdateMs,
+    licenseSummary = o.licenseSummary,
+)
+
+/** Pure mapper: seam carrier -> app-side offer, field by field. */
+internal fun seamToOffer(o: SeamSpamListOffer): SpamListOffer = SpamListOffer(
+    name = o.name, url = o.url, termsUrl = o.termsUrl, license = o.license,
+    covers = o.covers, canadianNumbers = o.canadianNumbers, countryCode = o.countryCode,
+    scopeCountries = o.scopeCountries, verifiedUpdateMs = o.verifiedUpdateMs,
+    licenseSummary = o.licenseSummary,
+)
+
+/** Pure mapper: app-side continent grouping -> seam carrier. */
+internal fun continentToSeam(c: ContinentPlacements): SeamContinentPlacements = SeamContinentPlacements(
+    groupName = c.group.name,
+    groupUnM49 = c.group.unM49,
+    listCount = c.listCount,
+    countries = c.countries.map(::countryToSeam),
+)
+
+/** Pure mapper: app-side country placements -> seam carrier. */
+internal fun countryToSeam(c: CountryPlacements): SeamCountryPlacements = SeamCountryPlacements(
+    iso = c.iso,
+    offers = c.offers.map(::offerPlacementToSeam),
+)
+
+/** Pure mapper: app-side offer placement -> seam carrier. */
+internal fun offerPlacementToSeam(p: OfferPlacement): SeamOfferPlacement = SeamOfferPlacement(
+    offer = offerToSeam(p.offer),
+    limitedCanada = p.limitedCanada,
+)
+
+/** The three Texts-channel choices shown for the all-lists default and each installed list. */
+internal val textsChoices: List<TextsChoice> =
+    listOf(TextsChoice.OFF, TextsChoice.WARN, TextsChoice.MOVE_TO_BLOCKED)
+
+/** Pure parser: stored enum name -> choice; absent/malformed falls back to OFF. */
+internal fun textsChoiceFromName(name: String?): TextsChoice =
+    TextsChoice.entries.firstOrNull { it.name == name } ?: TextsChoice.OFF
+
+@get:StringRes
+internal val TextsChoice.label: Int
+    get() = when (this) {
+        TextsChoice.OFF -> R.string.access_state_off
+        TextsChoice.WARN -> R.string.spam_list_texts_warn
+        TextsChoice.MOVE_TO_BLOCKED -> R.string.spam_list_texts_move_blocked
+    }
+
+/** [SpamListsSection] on the app's own store, through the spam-lists seam. */
 @Composable
-internal fun SpamListsSettings(canAdd: Boolean) {
+internal fun SpamListsSettings(canAdd: Boolean, spamLists: SpamListsSeam) {
     val context = LocalContext.current.applicationContext
-    val store = EvenStevenApp.instance.spamLists
-    val lists by store.lists.collectAsState()
-    val pendingAdd by store.pendingAdd.collectAsState()
-    val addError by store.addError.collectAsState()
-    val adding by store.adding.collectAsState()
-    val addRefusal by store.addRefusal.collectAsState()
-    val saveFailed by store.saveFailed.collectAsState()
+    val lists by spamLists.lists.collectAsState()
+    val allDefaultTexts by spamLists.allLineDefaultTextsChoice.collectAsState()
+    val pendingAdd by spamLists.pendingAdd.collectAsState()
+    val addError by spamLists.addError.collectAsState()
+    val adding by spamLists.adding.collectAsState()
+    val addRefusal by spamLists.addRefusal.collectAsState()
+    val saveFailed by spamLists.saveFailed.collectAsState()
     // Read again on resume: access may have been given or taken in system settings.
     fun contactsAccess() =
         context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
@@ -82,7 +144,6 @@ internal fun SpamListsSettings(canAdd: Boolean) {
     val homeCode = remember(context) { CallerCountry.callingCode(homeCountry(context)) }
     // A plain thread, so leaving Settings does not stop a download.
     fun background(work: () -> Unit) { thread(name = "spam-list-settings") { work() } }
-    fun schedule() = SpamListRefreshJob.schedule(context, store.lists.value.isNotEmpty())
 
     // With screening off, saved lists stay visible so their downloads can be stopped.
     if (!canAdd && lists.isEmpty()) return
@@ -100,28 +161,30 @@ internal fun SpamListsSettings(canAdd: Boolean) {
         addRefusal = addRefusal,
         onAccept = { offer ->
             background {
-                when (store.beginAdd(offer)) {
-                    is AddOutcome.Installed -> schedule()
-                    is AddOutcome.NeedsChoice -> Unit // pendingAdd flow shows the choice
-                    // addError / addRefusal show the reason.
-                    is AddOutcome.Refused, is AddOutcome.RefusedByRule, AddOutcome.Busy -> Unit
-                }
+                // Installed schedules the refresh; NeedsChoice/Refused/Busy
+                // show through the pendingAdd/addError/addRefusal flows.
+                if (spamLists.beginAdd(offer)) spamLists.schedule(context)
             }
         },
         onConfirmAdd = { pending ->
             background {
-                if (store.confirmAddValid(pending) != null) schedule()
+                if (spamLists.confirmAddValid(pending)) spamLists.schedule(context)
             }
         },
-        onDismissAdd = { store.dismissPendingAdd() },
-        onSetBlock = { id, block -> background { store.setBlock(id, block) } },
-        onUpdateNow = { id -> background { store.refresh(id, userAsked = true) } },
+        onDismissAdd = { spamLists.dismissPendingAdd() },
+        onSetBlock = { id, block -> background { spamLists.setBlock(id, block) } },
+        onSetAllDefaultTexts = { choice -> background { spamLists.setAllLineDefaultTextsChoice(choice.name) } },
+        onSetTexts = { id, choice -> background { spamLists.setTextsChoice(id, choice.name) } },
+        allDefaultTextsChoice = allDefaultTexts,
+        onUpdateNow = { id -> background { spamLists.refresh(id, userAsked = true) } },
         onRemove = { id ->
             background {
-                store.remove(id)
-                schedule()
+                spamLists.remove(id)
+                spamLists.schedule(context)
             }
         },
+        maxLists = { spamLists.maxLists() },
+        refusalCheck = { offer -> spamLists.refusal(offer.url, lists.map { it.url }, lists.size) },
     )
 }
 
@@ -169,24 +232,29 @@ private fun decodeDrill(key: String): Drill {
  */
 @Composable
 internal fun SpamListsSection(
-    lists: List<SubscribedSpamList>,
+    lists: List<SeamSpamListRow>,
     homeCountryCode: String?,
-    onAccept: (SpamListOffer) -> Unit,
+    onAccept: (SeamSpamListOffer) -> Unit,
     onSetBlock: (id: String, block: Boolean) -> Unit,
+    onSetAllDefaultTexts: (TextsChoice) -> Unit = {},
+    onSetTexts: (id: String, choice: TextsChoice) -> Unit = { _, _ -> },
+    allDefaultTextsChoice: String = TextsChoice.OFF.name,
     onUpdateNow: (id: String) -> Unit,
     onRemove: (id: String) -> Unit,
-    pendingAdd: PendingAdd? = null,
-    addError: SpamListError? = null,
+    pendingAdd: SeamPendingAdd? = null,
+    addError: SeamSpamListError? = null,
     adding: Boolean = false,
-    addRefusal: SpamListRefusal? = null,
-    onConfirmAdd: (PendingAdd) -> Unit = {},
+    addRefusal: SeamSpamListRefusal? = null,
+    onConfirmAdd: (SeamPendingAdd) -> Unit = {},
     onDismissAdd: () -> Unit = {},
     canAdd: Boolean = true,
     canReadContacts: Boolean = true,
     saveFailed: Boolean = false,
+    maxLists: () -> Int = { 10 },
+    refusalCheck: (SeamSpamListOffer) -> SeamSpamListRefusal? = { null },
 ) {
     var address by remember { mutableStateOf("") }
-    var asking by remember { mutableStateOf<SpamListOffer?>(null) }
+    var asking by remember { mutableStateOf<SeamSpamListOffer?>(null) }
     var drillKey by rememberSaveable { mutableStateOf("root") }
     val drill: Drill = decodeDrill(drillKey)
     fun setDrill(next: Drill) {
@@ -194,18 +262,18 @@ internal fun SpamListsSection(
     }
 
     val visibleOffers = remember(lists) {
-        SpamListCatalog.offers.filter { offer -> lists.none { it.offer.url == offer.url } }
+        SpamListCatalog.offers.filter { offer -> lists.none { it.url == offer.url } }.map(::offerToSeam)
     }
-    val grouped = remember(visibleOffers) { groupOffers(visibleOffers) }
+    val grouped = remember(visibleOffers) { groupOffers(visibleOffers.map(::seamToOffer)).map(::continentToSeam) }
     // A drilled-to country whose last offer just got installed falls back a level.
     val current = drill
     val resolved: Drill = when (current) {
         Drill.Root -> Drill.Root
         is Drill.Continent ->
-            if (grouped.any { it.group == current.group }) current else Drill.Root
+            if (grouped.any { it.groupName == current.group.name }) current else Drill.Root
         is Drill.Country ->
-            if (grouped.any { c -> c.group == current.group && c.countries.any { it.iso == current.iso } }) current
-            else if (grouped.any { it.group == current.group }) Drill.Continent(current.group)
+            if (grouped.any { c -> c.groupName == current.group.name && c.countries.any { it.iso == current.iso } }) current
+            else if (grouped.any { it.groupName == current.group.name }) Drill.Continent(current.group)
             else Drill.Root
     }
     BackHandler(enabled = resolved != Drill.Root) {
@@ -221,28 +289,41 @@ internal fun SpamListsSection(
         SettingsSectionHeader(title = stringResource(R.string.spam_lists_title))
         Note(stringResource(R.string.spam_lists_intro))
         // A failed add already says so beside the add controls.
-        if (saveFailed && addError != SpamListError.SAVE_FAILED) {
+        if (saveFailed && addError != SeamSpamListError.SAVE_FAILED) {
             Text(stringResource(R.string.spam_list_error_save), color = MaterialTheme.colorScheme.error)
         }
+        Text(
+            stringResource(R.string.spam_list_texts_default),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        TextsChoiceChips(
+            selected = textsChoiceFromName(allDefaultTextsChoice),
+            tagPrefix = "spam_list_texts_all",
+            onSelect = onSetAllDefaultTexts,
+        )
         lists.forEach { list ->
-            SubscribedList(list, canAdd, canReadContacts, onSetBlock, onUpdateNow, onRemove)
+            SubscribedList(list, canAdd, canReadContacts, onSetBlock, onUpdateNow, onRemove,
+                selectedTexts = textsChoiceFromName(list.textsChoice),
+                onSetTexts = { choice -> onSetTexts(list.id, choice) },
+            )
         }
         if (canAdd) {
             when (val level = resolved) {
                 Drill.Root -> grouped.forEach { continent ->
                     Row(
                         Modifier.fillMaxWidth()
-                            .clickable { setDrill(Drill.Continent(continent.group)) }
+                            .clickable { setDrill(Drill.Continent(CountryGroup.valueOf(continent.groupName))) }
                             .padding(vertical = 14.dp)
                             .testTag("spam_list_continent"),
                     ) {
-                        Text(regionName(continent.group.unM49), Modifier.weight(1f))
+                        Text(regionName(continent.groupUnM49), Modifier.weight(1f))
                         Note(continent.listCount.toString())
                     }
                 }
                 is Drill.Continent -> {
                     BackRow { setDrill(Drill.Root) }
-                    grouped.first { it.group == level.group }.countries.forEach { country ->
+                    grouped.first { it.groupName == level.group.name }.countries.forEach { country ->
                         Row(
                             Modifier.fillMaxWidth()
                                 .clickable { setDrill(Drill.Country(level.group, country.iso)) }
@@ -256,7 +337,7 @@ internal fun SpamListsSection(
                 }
                 is Drill.Country -> {
                     BackRow { setDrill(Drill.Continent(level.group)) }
-                    val placements = grouped.first { it.group == level.group }
+                    val placements = grouped.first { it.groupName == level.group.name }
                         .countries.first { it.iso == level.iso }.offers
                     placements.forEach { placement ->
                         OfferRow(placement) { asking = placement.offer }
@@ -264,9 +345,9 @@ internal fun SpamListsSection(
                 }
             }
             if (adding) Note(stringResource(R.string.messages_mms_downloading))
-            addError?.let { Text(stringResource(addErrorText(it)), color = MaterialTheme.colorScheme.error) }
-            addRefusal?.let { Text(refusalText(it), color = MaterialTheme.colorScheme.error) }
-            val typed = SpamListCatalog.fromAddress(address, homeCountryCode)
+            addError?.let { Text(addErrorText(it), color = MaterialTheme.colorScheme.error) }
+            addRefusal?.let { Text(refusalText(it, maxLists()), color = MaterialTheme.colorScheme.error) }
+            val typed = SpamListCatalog.fromAddress(address, homeCountryCode)?.let(::offerToSeam)
             OutlinedTextField(
                 value = address,
                 onValueChange = { address = it },
@@ -283,7 +364,7 @@ internal fun SpamListsSection(
     asking?.let { offer ->
         TermsStep(
             offer,
-            refusal = SpamListStore.refusal(lists, offer),
+            refusal = refusalCheck(offer),
             busy = adding,
             onDismiss = { asking = null },
             onAccept = {
@@ -291,11 +372,12 @@ internal fun SpamListsSection(
                 address = ""
                 onAccept(offer)
             },
+            maxLists = maxLists(),
         )
     }
     pendingAdd?.let { pending ->
         ChoiceStep(
-            name = pending.offer.name,
+            name = pending.name,
             validCount = pending.validCount,
             rejectedCount = pending.rejectedCount,
             duplicateCount = pending.duplicateCount,
@@ -314,7 +396,7 @@ private fun BackRow(onBack: () -> Unit) {
 }
 
 @Composable
-private fun OfferRow(placement: OfferPlacement, onAdd: () -> Unit) {
+private fun OfferRow(placement: SeamOfferPlacement, onAdd: () -> Unit) {
     val offer = placement.offer
     Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Column(Modifier.weight(1f)) {
@@ -361,7 +443,7 @@ private fun ChoiceStep(
 }
 
 @Composable
-private fun TermsStep(offer: SpamListOffer, refusal: SpamListRefusal?, busy: Boolean, onDismiss: () -> Unit, onAccept: () -> Unit) {
+private fun TermsStep(offer: SeamSpamListOffer, refusal: SeamSpamListRefusal?, busy: Boolean, onDismiss: () -> Unit, onAccept: () -> Unit, maxLists: Int) {
     val browser = LocalUriHandler.current
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -383,7 +465,7 @@ private fun TermsStep(offer: SpamListOffer, refusal: SpamListRefusal?, busy: Boo
                 TextButton(onClick = { runCatching { browser.openUri(offer.termsUrl) } }, modifier = Modifier.testTag("spam_list_open_terms")) {
                     Text(stringResource(R.string.spam_list_open_terms))
                 }
-                refusal?.let { Text(refusalText(it), color = MaterialTheme.colorScheme.error) }
+                refusal?.let { Text(refusalText(it, maxLists), color = MaterialTheme.colorScheme.error) }
                 // Self-attestation sits immediately above the confirm button.
                 Text(stringResource(R.string.spam_list_terms_attest))
             }
@@ -398,24 +480,26 @@ private fun TermsStep(offer: SpamListOffer, refusal: SpamListRefusal?, busy: Boo
 
 @Composable
 private fun SubscribedList(
-    list: SubscribedSpamList,
+    list: SeamSpamListRow,
     screeningOn: Boolean,
     canReadContacts: Boolean,
     onSetBlock: (String, Boolean) -> Unit,
     onUpdate: (String) -> Unit,
     onRemove: (String) -> Unit,
+    selectedTexts: TextsChoice,
+    onSetTexts: (TextsChoice) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         SettingsSwitchRow(
-            title = list.offer.name,
+            title = list.name,
             // With call screening off a listed caller just rings, whatever this switch says.
             subtitle = when {
                 !screeningOn -> "${stringResource(R.string.screening_section_title)}: ${stringResource(R.string.access_state_off)}"
                 !list.hasCopy -> stringResource(R.string.spam_list_not_downloaded)
                 !canReadContacts -> stringResource(R.string.spam_list_needs_contacts)
                 list.block -> stringResource(R.string.spam_list_blocks)
-                list.actionOnAllLines == CallAction.WARN -> stringResource(R.string.spam_list_warns)
-                else -> stringResource(list.actionOnAllLines.label)
+                list.actionOnAllLines == CallAction.WARN.name -> stringResource(R.string.spam_list_warns)
+                else -> stringResource(CallAction.valueOf(list.actionOnAllLines).label)
             },
             checked = list.block,
             onCheckedChange = { onSetBlock(list.id, it) },
@@ -425,12 +509,22 @@ private fun SubscribedList(
         if (list.coveredCount > list.count) {
             Note(stringResource(R.string.spam_list_ranges, NumberFormat.getIntegerInstance().format(list.coveredCount)))
         }
-        Note(list.offer.url)
+        Text(
+            stringResource(R.string.spam_list_texts_list),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        TextsChoiceChips(
+            selected = selectedTexts,
+            tagPrefix = "spam_list_texts_${list.id}",
+            onSelect = onSetTexts,
+        )
+        Note(list.url)
         if (list.hasCopy && list.updatedMs > 0) {
             val checked = DateUtils.getRelativeTimeSpanString(list.updatedMs).toString()
             Note(pluralStringResource(R.plurals.spam_list_status, list.count, list.count, checked))
         }
-        shownError(list)?.let { Text(stringResource(errorText(it)), color = MaterialTheme.colorScheme.error) }
+        shownError(list)?.let { Text(errorText(it), color = MaterialTheme.colorScheme.error) }
         if (list.skipped > 0) Note(pluralStringResource(R.plurals.spam_list_skipped, list.skipped, list.skipped))
         val accepted = DateUtils.getRelativeTimeSpanString(list.termsAcceptedMs).toString()
         Note(stringResource(R.string.spam_list_accepted, accepted))
@@ -442,33 +536,66 @@ private fun SubscribedList(
 }
 
 /** Every other error text says an earlier copy is still used, which is untrue with no copy. */
-internal fun shownError(list: SubscribedSpamList): SpamListError? =
-    list.error?.takeIf { list.hasCopy || it == SpamListError.SAVE_FAILED }
+internal fun shownError(list: SeamSpamListRow): SeamSpamListError? =
+    list.error?.takeIf { list.hasCopy || it == SeamSpamListError.SAVE_FAILED }
+
+/**
+ * The country list in the refusals is built from [CallerCountry.VALIDATED_COUNTRIES]
+ * so adding a supported country cannot leave the text stale (#1393).
+ */
+internal fun supportedCountriesText(): String =
+    CallerCountry.VALIDATED_COUNTRIES.sorted().joinToString(", ")
 
 /** Nothing is installed after a failed add, so there is no earlier copy to mention. */
 @Composable
-private fun refusalText(refusal: SpamListRefusal) = when (refusal) {
-    SpamListRefusal.DUPLICATE -> stringResource(R.string.spam_list_duplicate)
-    SpamListRefusal.FULL -> stringResource(R.string.spam_list_full, SpamListStore.MAX_LISTS)
+private fun refusalText(refusal: SeamSpamListRefusal, maxLists: Int) = when (refusal) {
+    SeamSpamListRefusal.DUPLICATE -> stringResource(R.string.spam_list_duplicate)
+    SeamSpamListRefusal.FULL -> stringResource(R.string.spam_list_full, maxLists)
 }
 
-private fun addErrorText(error: SpamListError) = when (error) {
-    SpamListError.NOT_A_LIST -> R.string.spam_list_zero_valid
-    SpamListError.UNSUPPORTED_COUNTRY -> R.string.spam_list_unsupported_countries
-    SpamListError.TOO_LARGE -> R.string.spam_list_add_too_large
-    SpamListError.SAVE_FAILED -> R.string.spam_list_error_save
-    else -> R.string.spam_list_add_failed
+@Composable
+private fun addErrorText(error: SeamSpamListError): String = when (error) {
+    SeamSpamListError.NOT_A_LIST -> stringResource(R.string.spam_list_zero_valid)
+    SeamSpamListError.UNSUPPORTED_COUNTRY ->
+        stringResource(R.string.spam_list_unsupported_countries, supportedCountriesText())
+    SeamSpamListError.TOO_LARGE -> stringResource(R.string.spam_list_add_too_large)
+    SeamSpamListError.SAVE_FAILED -> stringResource(R.string.spam_list_error_save)
+    else -> stringResource(R.string.spam_list_add_failed)
 }
 
-private fun errorText(error: SpamListError) = when (error) {
-    SpamListError.NETWORK, SpamListError.SERVER -> R.string.spam_list_error_download
-    SpamListError.TOO_LARGE -> R.string.spam_list_error_large
-    SpamListError.NOT_A_LIST, SpamListError.INCOMPLETE -> R.string.spam_list_error_unreadable
-    SpamListError.SHRANK -> R.string.spam_list_error_shrank
-    SpamListError.GREW -> R.string.spam_list_error_grew
-    SpamListError.UNSUPPORTED_COUNTRY -> R.string.spam_list_error_unsupported
-    SpamListError.SAVE_FAILED -> R.string.spam_list_error_save
+@Composable
+private fun errorText(error: SeamSpamListError): String = when (error) {
+    SeamSpamListError.NETWORK, SeamSpamListError.SERVER -> stringResource(R.string.spam_list_error_download)
+    SeamSpamListError.TOO_LARGE -> stringResource(R.string.spam_list_error_large)
+    SeamSpamListError.NOT_A_LIST, SeamSpamListError.INCOMPLETE -> stringResource(R.string.spam_list_error_unreadable)
+    SeamSpamListError.SHRANK -> stringResource(R.string.spam_list_error_shrank)
+    SeamSpamListError.GREW -> stringResource(R.string.spam_list_error_grew)
+    SeamSpamListError.UNSUPPORTED_COUNTRY ->
+        stringResource(R.string.spam_list_error_unsupported, supportedCountriesText())
+    SeamSpamListError.SAVE_FAILED -> stringResource(R.string.spam_list_error_save)
 }
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun TextsChoiceChips(
+    selected: TextsChoice,
+    tagPrefix: String,
+    onSelect: (TextsChoice) -> Unit,
+) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        textsChoices.forEach { choice ->
+            FilterChip(
+                selected = choice == selected,
+                onClick = { onSelect(choice) },
+                label = { Text(stringResource(choice.label)) },
+                modifier = Modifier.testTag(textsChoiceTag(tagPrefix, choice)),
+            )
+        }
+    }
+}
+
+internal fun textsChoiceTag(prefix: String, choice: TextsChoice): String =
+    "${prefix}_${choice.name.lowercase(Locale.ROOT)}"
 
 @Composable
 private fun Note(text: String) = Text(

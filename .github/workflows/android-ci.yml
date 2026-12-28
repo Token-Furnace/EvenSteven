@@ -28,21 +28,26 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Split layout (old monolith `build-and-test` step -> new job), nothing dropped:
+#   script checks (python/shell, no Gradle)              -> checks
 #   python checks + tag-version check, unit tests        -> unit
-#   F-Droid metadata lint, SMS proof build/tests/ship,
-#     merged-manifest push check, F-Droid AMR smoke      -> fdroid-sms
-#   Go setup + bridge build/tests, toolchain snapshot    -> bridge (runs first; uploads the .aar)
-#   debug+release+androidTest+bundle+lint, 16K bundle-split verify, shell,
-#     Play manifest/push/base-inventory checks, release upload, dist preserve,
-#     lint-report retention                              -> apks
+#   carrier-SMS build/tests/ship gates ran as sms-proof; SIM texting is part
+#   of the normal app now (one main), so its unit tests run in unit and its
+#   release-split verifiers are the normal release gates (apks/verify-release-16k)
+#   F-Droid metadata lint + AMR-removed smoke            -> fdroid
+#   Go setup + bridge build/tests + cache, toolchain     -> bridge (runs first; uploads the .aar)
+#                          snapshot
+#   debug APKs + androidTest + release lint              -> lint-debug
+#   release APKs + bundle + every release-output verify  -> apks
 #   engine-free release splits + verifiers               -> enginefree
-#   published-release flags (#834 captions), R8 + 16K   -> captionsrelease
+#   published release splits (R8, live captions, 16K)    -> captionsrelease
 #   fresh install + update launch of the release APK      -> launch-smoke
 #   dist/ assembly (SHA256SUMS) + unsigned-distribution   -> assemble-dist
 #   proof (push-to-main only): a successful merge_group run of this workflow
 #     for the same SHA/tree => parts are skipped on the push duplicate and
 #     restore-proven re-uploads that run's artifacts under this run's names,
 #     so verify-release-16k / release-evidence keep grading real bytes.
+#   proof: also proven=false when the push changes build files, the bridge or
+#     this workflow, so that push refreshes the caches.
 #   Build jobs use !cancelled(), not always(): always() ignores cancellation, so
 #     superseded runs kept holding runners. The two required checks keep
 #     always(): a cancelled part makes build-and-test red, never skipped.
@@ -68,13 +73,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
+          BEFORE: ${{ github.event.before }}
           REPO: ${{ github.repository }}
         run: |
           # Any doubt (API error, no run, no tree) leaves proven=false and the
           # full build runs. This step must never fail the workflow.
           proven=false; run_id=""; proven_sha=""
+          # Gradle and bridge caches are only written by push-to-main builds,
+          # which a proven push skips. When the push changes what they hold,
+          # build in full so later runs do not download it all again.
+          dep_changed=0
+          files=$(gh api "repos/${REPO}/compare/${BEFORE}...${SHA}" --jq '.files[].filename' 2>/dev/null) || files=""
+          if echo "$files" | grep -Eq '^(gradle/|(.*/)?[^/]*\.gradle\.kts$|gradle\.properties$|tailscale-bridge/|scripts/build-tailscale-bridge\.sh$|scripts/build-sherpa-qnn\.sh$|\.github/workflows/android-ci\.yml$)'; then
+            dep_changed=1
+          fi
           tree=$(gh api "repos/${REPO}/git/commits/${SHA}" --jq .tree.sha 2>/dev/null) || tree=""
-          if [ -n "$tree" ]; then
+          if [ -n "$tree" ] && [ "$dep_changed" -eq 0 ]; then
             ids=$(gh api "repos/${REPO}/actions/workflows/android-ci.yml/runs?event=merge_group&status=success&per_page=100" --jq '.workflow_runs[] | "\(.id) \(.head_sha)"' 2>/dev/null) || ids=""
             while read -r rid rsha; do
               [ -n "$rid" ] && [ -n "$rsha" ] || continue
@@ -98,12 +112,16 @@ jobs:
     needs: proof
     if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      # Here first, so that the app jobs behind this one find it in the cache.
+      - name: Live caption engine
+        uses: ./.github/actions/captions-engine
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -116,12 +134,37 @@ jobs:
         with:
           go-version-file: tailscale-bridge/go.mod
 
+      # A pull request or merge-queue run reuses the .aar built from identical
+      # inputs (exact key only, no restore-keys). Push, tag, schedule and manual
+      # runs never restore it, so release bytes are always built fresh. A pull
+      # request can only write a cache scoped to its own ref.
+      - name: Select NDK directory
+        id: ndk
+        run: echo "dir=$(basename "$(ls -d ${ANDROID_HOME}/ndk/* | sort -V | tail -n 1)")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore bridge library built from the same inputs
+        id: aar
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        uses: actions/cache/restore@v5
+        with:
+          path: app/libs/tailscale-bridge.aar
+          key: tailscale-bridge-${{ steps.ndk.outputs.dir }}-${{ hashFiles('tailscale-bridge/**', 'scripts/build-tailscale-bridge.sh', '.github/workflows/android-ci.yml') }}
+
       - name: Build embedded Tailscale bridge (.aar) & run Go tests
         # Pinned rebuild (NDK r27+, 16 KiB linker flag, exact gomobile pin);
         # scripts/build-tailscale-bridge.sh also runs the Go tests. The
         # newest installed NDK is selected and the script fails closed if
-        # it is older than r27.
+        # it is older than r27. With a restored .aar only the Go tests run.
+        env:
+          AAR_HIT: ${{ steps.aar.outputs.cache-hit }}
         run: |
+          export ANDROID_NDK_HOME="$(ls -d ${ANDROID_HOME}/ndk/* | sort -V | tail -n 1)"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
+          if [ "$AAR_HIT" = "true" ]; then
+            (cd tailscale-bridge && go test -v ./...)
+            sha256sum app/libs/tailscale-bridge.aar
+            exit 0
+          fi
           # Prove the pinned bind works without a previously initialized GOPATH.
           export GOMODCACHE="$(go env GOMODCACHE)"
           export GOPATH="$(mktemp -d)"
@@ -129,10 +172,17 @@ jobs:
           go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261202152028-1141fba19917
           go install golang.org/x/mobile/cmd/gobind@v0.0.0-20261202152028-1141fba19917
           export PATH="$(go env GOPATH)/bin:$PATH"
-          export ANDROID_NDK_HOME="$(ls -d ${ANDROID_HOME}/ndk/* | sort -V | tail -n 1)"
-          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
           test ! -e "$GOPATH/pkg/gomobile"
           bash scripts/build-tailscale-bridge.sh
+          # The lab-only listener has its own build tag and tests.
+          (cd tailscale-bridge && go test -tags=remotecontrol ./...)
+
+      - name: Save bridge library for later runs
+        if: steps.aar.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/cache/save@v5
+        with:
+          path: app/libs/tailscale-bridge.aar
+          key: tailscale-bridge-${{ steps.ndk.outputs.dir }}-${{ hashFiles('tailscale-bridge/**', 'scripts/build-tailscale-bridge.sh', '.github/workflows/android-ci.yml') }}
 
       - name: Snapshot build toolchain for evidence
         # Uses the ANDROID_NDK_HOME exported by the bridge step above (the
@@ -148,7 +198,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: tailscale-bridge-aar
-          path: app/libs/tailscale-bridge.aar
+          path: app/libs/*.aar
           if-no-files-found: error
 
       - name: Upload toolchain snapshot
@@ -158,12 +208,89 @@ jobs:
           path: toolchain.json
           if-no-files-found: error
 
+  checks:
+    name: Script checks
+    needs: proof
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Test release and native alignment checks
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+
+      # ui-catalog.json/.md are generated, not committed: build them (with
+      # the coverage check) before anything that reads them.
+      - name: Generate UI catalog and check coverage (#489 slice A)
+        run: python3 scripts/build_ui_catalog.py --root .
+
+      - name: Network-free conformance tests (#489 tests 2/3)
+        run: cd scripts/conformance && python3 -m unittest -v
+
+      - name: Check cellular base dependency guard
+        run: python3 scripts/check_dep_guard.py .
+
+      - name: Check no-splits guard (#1299 owner rule)
+        run: python3 scripts/check_no_splits.py .
+
+      - name: Check locale parity and RTL rules
+        run: python3 scripts/check_locale_parity.py --root . --strict
+
+      - name: Check accessibility rules
+        run: python3 scripts/check_a11y.py --root .
+
+      - name: Check routing boundary
+        run: python3 scripts/check_routing_boundary.py --root .
+
+      - name: Check sip-api boundary
+        run: python3 scripts/check_sip_api.py --root .
+
+      - name: Check extracted #20 screens stay out of MainActivity
+        run: python3 scripts/check_ui_screens.py --root .
+
+      - name: Check :ui module boundary (#20)
+        run: python3 scripts/check_ui_module.py --root .
+
+      - name: Check engine-free build boundary (#25)
+        run: python3 scripts/check_engine_free.py --root .
+
+      - name: Check engine-linphone module boundary (#22)
+        run: python3 scripts/check_engine_linphone.py --root .
+
+      - name: Check testTags on interactive elements (#489 slice A)
+        run: python3 scripts/check_testtags.py --root .
+
+      - name: Check foreground service types
+        run: python3 scripts/check_foreground_service_types.py --root .
+
+      - name: Check push Android boundary (#19)
+        run: python3 scripts/check_push_android.py .
+
+      - name: Check SMS release gate
+        run: python3 scripts/check_sms_release_gate.py --root .
+
+      - name: "Check event stream gate (#624 HOLD: runtime switch only)"
+        run: python3 scripts/check_event_stream_gate.py --root .
+
+      - name: Check SIP TLS root bundle freshness (offline)
+        run: python3 -I scripts/check_ca_bundle.py
+
+      - name: Check release tag against the Android version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(sed -n 's/^ *versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+          test "$GITHUB_REF_NAME" = "v$version"
+
   captionsrelease:
-    name: Build and verify captions release splits (16 KiB)
+    name: Build and verify published release splits (16 KiB)
     needs: [proof, bridge]
     if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -176,6 +303,9 @@ jobs:
           name: tailscale-bridge-aar
           path: app/libs
 
+      - name: Live caption engine
+        uses: ./.github/actions/captions-engine
+
       - name: Set up JDK 17
         uses: actions/setup-java@v6
         with:
@@ -187,25 +317,39 @@ jobs:
         with:
           gradle-version: '8.14.9'
 
-      - name: "Build and verify the published-release flags (R8, issue #834)"
+      - name: "Build and verify the published release splits (R8, issue #834)"
         # The build command of docs/RELEASING.md section 4. Own runner: it
-        # writes the same output paths as the default-flag build, which the
-        # apks job keeps proving on its own.
+        # writes the same output paths as the build without ABI splits in the
+        # apks job.
         run: |
-          gradle :app:assembleRelease -PabiSplits=true -PmoonshineEngine -PlinphoneTapNative --no-daemon --console=plain
+          gradle :app:assembleRelease -PabiSplits=true --no-daemon --console=plain
           export ZIPALIGN="$(find "${ANDROID_HOME}/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
           test -n "$ZIPALIGN"
           for abi in universal arm64-v8a; do
             python3 scripts/verify-16k-apk.py --abi arm64-v8a \
               --require-lib libgojni.so --require-lib libmsamr.so --require-lib liblinphone.so \
-              --require-lib libmoonshine.so --require-lib libmoonshine-jni.so \
-              --require-lib libonnxruntime.so --require-lib libevensteven_tap.so \
+              --require-lib libsherpa-onnx-jni.so --require-lib libQnnHtp.so \
+              --require-lib libQnnSystem.so --require-lib libQnnHtpV79Stub.so \
+              --require-lib libevensteven_tap.so \
               --require-lib libevensteven_codecs.so \
               --require-zipalign "app/build/outputs/apk/release/app-${abi}-release-unsigned.apk"
           done
+          # libQnnHtpV79Skel.so is the Hexagon DSP skeleton, not an Android
+          # library: verify-16k-apk.py exempts it (is_hexagon_skel), so it is
+          # deliberately not required above.
+          for abi in universal arm64-v8a; do
+            python3 scripts/check_npu_captions_apk.py --expect on \
+              "app/build/outputs/apk/release/app-${abi}-release-unsigned.apk"
+          done
 
-  apks:
-    name: Build debug & release APKs + bundle verifies
+      - name: Verify no remote control in captions release splits
+        run: |
+          python3 scripts/check_no_remote_control.py \
+            app/build/outputs/apk/release/app-universal-release-unsigned.apk \
+            app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk
+
+  lint-debug:
+    name: Debug APKs + release lint
     needs: [proof, bridge]
     if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -222,6 +366,9 @@ jobs:
           name: tailscale-bridge-aar
           path: app/libs
 
+      - name: Live caption engine
+        uses: ./.github/actions/captions-engine
+
       - name: Set up JDK 17
         uses: actions/setup-java@v6
         with:
@@ -233,13 +380,116 @@ jobs:
         with:
           gradle-version: '8.14.9'
 
-      - name: Build Debug & Release APKs
+      - name: Build Debug APKs + release lint
+        # --stacktrace: surface the real cause when :app:packageDebug
+        # fails. -Xmx4g: matches the project default in gradle.properties.
+        # lintRelease runs on the release variant even though this job is
+        # debug-focused; its reports are uploaded below.
+        run: gradle --stacktrace -Dorg.gradle.jvmargs=-Xmx4g assembleDebug :app:assembleDebugAndroidTest lintRelease --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
+
+      - name: Retain lint reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-lint
+          path: "**/build/reports/lint-results-release.*"
+          if-no-files-found: warn
+
+  remotecontrol-on:
+    name: Remote-control switch-on build + tests (#489)
+    needs: [proof, bridge]
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download bridge library
+        uses: actions/download-artifact@v8
+        with:
+          name: tailscale-bridge-aar
+          path: app/libs
+
+      - name: Live caption engine
+        uses: ./.github/actions/captions-engine
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.14.9'
+
+      - name: Switch-off debug APK carries no remote control
+        # Default (property off): even the debug build must be clean.
+        run: |
+          gradle :app:assembleDebug --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/check_no_remote_control.py app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Switch-on tests (debug full suite, release targeted)
+        run: |
+          gradle :app:testDebugUnitTest :feature-remotecontrol:test -PremoteControl=true --no-daemon --console=plain
+          gradle :app:testReleaseUnitTest -PremoteControl=true --no-daemon --console=plain \
+            --tests '*LabControlOn*' --tests '*RemoteControl*' \
+            --tests '*SeenStateMapper*' --tests '*Sip532*' \
+            --tests '*EventsPollPayload*' --tests '*RemoteEmergencyGuard*' \
+            --tests '*LabControlWiring*'
+
+      - name: Switch-on debug APK is the guard positive control
+        run: |
+          gradle :app:assembleDebug :app:assembleDebugAndroidTest -PremoteControl=true --no-daemon --console=plain
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          if python3 scripts/check_no_remote_control.py app/build/outputs/apk/debug/app-debug.apk; then
+            echo "FAIL: remote-control guard passed on a switch-on APK" >&2
+            exit 1
+          fi
+
+  apks:
+    name: Build release APKs + bundle verifies
+    needs: [proof, bridge]
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download bridge library
+        uses: actions/download-artifact@v8
+        with:
+          name: tailscale-bridge-aar
+          path: app/libs
+
+      - name: Live caption engine
+        uses: ./.github/actions/captions-engine
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.14.9'
+
+      - name: Build Release APKs + bundle
         # --stacktrace: surface the real cause when :app:packageRelease
         # fails (IncrementalSplitterRunnable flakes hid it until now).
         # -Xmx4g: matches the project default in gradle.properties (the
-        # minified release build needs it); this one combined invocation packs
-        # debug + release + androidTest + bundle in a single daemon.
-        run: gradle --stacktrace -Dorg.gradle.jvmargs=-Xmx4g assembleDebug :app:assembleDebugAndroidTest assembleRelease bundleRelease lintRelease --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
+        # minified release build needs it).
+        run: gradle --stacktrace -Dorg.gradle.jvmargs=-Xmx4g assembleRelease bundleRelease --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
 
       - name: Verify arm64 bundle splits (16 KiB)
         # Generate the arm64 device-selected .apks from the bundle built
@@ -330,6 +580,20 @@ jobs:
               app/build/outputs/apk/release/app-release-unsigned.apk
           fi
 
+      - name: Verify no remote control in release artifacts (switch-off only)
+        # Release jobs never pass -PremoteControl, and this guard runs on
+        # the finished artifacts before any upload: a release build with
+        # the switch on would fail here and never be published. The
+        # positive control (guard must fail on a switch-on APK) lives in
+        # the remotecontrol-on job.
+        run: |
+          python3 scripts/check_no_remote_control.py \
+            app/build/outputs/apk/release/app-release-unsigned.apk \
+            app/build/outputs/bundle/release/app-release.aab
+
+      - name: Check the live caption engine in the release APK
+        run: python3 scripts/check_npu_captions_apk.py --expect on app/build/outputs/apk/release/app-release-unsigned.apk
+
       - name: Upload Release APK artifact
         uses: actions/upload-artifact@v7
         with:
@@ -352,14 +616,6 @@ jobs:
           name: dist-standard
           path: dist
           if-no-files-found: error
-
-      - name: Retain lint reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: android-lint
-          path: "**/build/reports/lint-results-release.*"
-          if-no-files-found: warn
 
   enginefree:
     name: Build and verify engine-free release splits (16 KiB)
@@ -438,6 +694,13 @@ jobs:
             --require-lib libgojni.so --require-lib libmsamr.so \
             --require-zipalign app/build/outputs/apk/release/app-universal-release-unsigned.apk
           "$ZIPALIGN" -c -P 16 -v 4 app/build/outputs/apk/release/app-armeabi-v7a-release-unsigned.apk
+          python3 scripts/check_no_remote_control.py \
+            app/build/outputs/apk/release/app-universal-release-unsigned.apk \
+            app/build/outputs/bundle/release/app-release.aab
+          python3 scripts/check_npu_captions_apk.py --expect off \
+            app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk \
+            app/build/outputs/apk/release/app-universal-release-unsigned.apk \
+            app/build/outputs/apk/release/app-armeabi-v7a-release-unsigned.apk
 
   enginefree-apk:
     name: Build engine-free debug APK + packaged payload check (#25)
@@ -481,11 +744,14 @@ jobs:
       - name: Check packaged engine payloads are absent (#25 owed (b))
         # scripts/check_engine_free_apk.py fails closed on any packaged
         # engine payload (liblinphone*/libbaresip*/libmoonshine*/libonnxruntime*,
-        # linphone ServiceLoader registrations); exit 1 VIOLATION, 2 input error.
-        run: python3 scripts/check_engine_free_apk.py app/build/outputs/apk/debug/app-debug.apk
+        # libqnn*/libsherpa*, linphone ServiceLoader registrations); exit 1
+        # VIOLATION, 2 input error.
+        run: |
+          python3 scripts/check_engine_free_apk.py app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/check_npu_captions_apk.py --expect off app/build/outputs/apk/debug/app-debug.apk
 
-  fdroid-sms:
-    name: F-Droid + SMS proof variants
+  fdroid:
+    name: F-Droid metadata lint + AMR-removed smoke
     needs: [proof, bridge]
     if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -520,96 +786,6 @@ jobs:
         with:
           gradle-version: '8.14.9'
 
-      - name: Build debug SMS proof variant and run its unit tests
-        run: |
-          gradle :app:assembleSmsRoleProofDebug :app:testSmsRoleProofDebugUnitTest -PsmsRoleProof=true --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
-
-      - name: Check smsRoleProof merged manifest push components (#19 slice 4)
-        # The flavor build above already happens in CI; this asserts the same
-        # push-owned merged-manifest invariants on the smsRoleProofDebug merged
-        # manifest (path verified against an es-ship-produced build). The
-        # flavor's legitimately exported SMS receivers are filtered by the
-        # push package prefix inside the checker.
-        run: |
-          python3 scripts/check_push_android.py . \
-            --merged-manifest app/build/intermediates/merged_manifest/smsRoleProofDebug/processSmsRoleProofDebugMainManifest/AndroidManifest.xml
-
-      # Non-Play SMS artifact candidate (owner decision 2026-12-18):
-      # tags and manual dispatch only, never on PRs. The smsRoleProof
-      # flavor exists only with -PsmsRoleProof=true and its release
-      # variant only with -PsmsProofShip=true (docs/SMS-NONPLAY-RELEASE.md).
-      # CI produces the UNSIGNED candidate + build evidence; the shippable
-      # asset is signed on the lab builder via keystore.properties.
-      # The Play build (no properties) is unchanged and stays SMS-free.
-      - name: Build non-Play SMS proof artifact (tags/dispatch only)
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
-        run: |
-          if gradle :app:help -PsmsProofShip=true --no-daemon --console=plain; then
-            echo "expected configuration failure: -PsmsProofShip=true requires -PsmsRoleProof=true" >&2
-            exit 1
-          fi
-          gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true -PabiSplits=true --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
-          ls app/build/outputs/apk/smsRoleProof/release/
-
-      - name: Verify non-Play SMS ship splits (16 KiB, tags/dispatch only)
-        # Same gate shape as the SMS build step above: the smsRoleProof
-        # release splits must pass the same verifiers as the standard
-        # release splits (issue #5). The arm64/universal splits are
-        # 64-bit graded; the armeabi-v7a (32-bit) split is checked for
-        # zipalign only and must fail closed as ungraded, never pass
-        # vacuously. The bundle-split verifier needs the SMS AAB, so
-        # build it here (unsigned, CI-only). It deliberately omits
-        # -PabiSplits=true: bundleRelease with abi splits in one
-        # invocation fails AGP buildReleasePreBundle ("more than one
-        # matching element", proven in the engine-free step below), so
-        # bundletool derives the arm64 splits from the universal AAB
-        # (base versionCode, not the SMS ship split scheme); the
-        # verifiers grade native libs/zipalign only, never versionCode.
-        # This step is tag/manual-gated, hence unproven by PR CI.
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
-        run: |
-          gradle :app:bundleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true --no-daemon --console=plain
-          BUNDLETOOL_VERSION=1.18.3
-          BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
-          BUNDLETOOL_URL="https://github.com/google/bundletool/releases/download/${BUNDLETOOL_VERSION}/bundletool-all-${BUNDLETOOL_VERSION}.jar"
-          curl -fL --retry 3 -o "$RUNNER_TEMP/bundletool-sms.jar" "$BUNDLETOOL_URL"
-          echo "$BUNDLETOOL_SHA256  $RUNNER_TEMP/bundletool-sms.jar" | sha256sum -c -
-          rm -f "$RUNNER_TEMP/ci-bundle-sms.keystore"
-          keytool -genkeypair -keystore "$RUNNER_TEMP/ci-bundle-sms.keystore" \
-            -alias ci-test -keyalg RSA -keysize 2048 -validity 30 \
-            -storepass ci-test-only -keypass ci-test-only \
-            -dname "CN=EvenSteven CI bundle-split 16K check (throwaway)"
-          java -jar "$RUNNER_TEMP/bundletool-sms.jar" build-apks \
-            --bundle=app/build/outputs/bundle/smsRoleProofRelease/app-smsRoleProof-release.aab \
-            --output="$RUNNER_TEMP/sms-arm64.apks" \
-            --mode=default \
-            --device-spec=scripts/device-spec-arm64.json \
-            --ks="$RUNNER_TEMP/ci-bundle-sms.keystore" \
-            --ks-pass=pass:ci-test-only \
-            --ks-key-alias=ci-test \
-            --key-pass=pass:ci-test-only
-          export ZIPALIGN="$(find "${ANDROID_HOME}/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
-          test -n "$ZIPALIGN"
-          python3 scripts/verify-bundle-splits.py --require-zipalign \
-            --zipalign "$ZIPALIGN" \
-            --require-lib arm64-v8a/libmsamr.so --require-lib arm64-v8a/libgojni.so --require-lib arm64-v8a/libsqlcipher.so --require-lib arm64-v8a/liblinphone.so \
-            "$RUNNER_TEMP/sms-arm64.apks"
-          python3 scripts/verify-16k-apk.py --abi arm64-v8a \
-            --require-lib libgojni.so --require-lib libmsamr.so --require-lib liblinphone.so \
-            --require-zipalign app/build/outputs/apk/smsRoleProof/release/app-smsRoleProof-arm64-v8a-release-unsigned.apk
-          python3 scripts/verify-16k-apk.py --abi arm64-v8a \
-            --require-lib libgojni.so --require-lib libmsamr.so --require-lib liblinphone.so \
-            --require-zipalign app/build/outputs/apk/smsRoleProof/release/app-smsRoleProof-universal-release-unsigned.apk
-          "$ZIPALIGN" -c -P 16 -v 4 app/build/outputs/apk/smsRoleProof/release/app-smsRoleProof-armeabi-v7a-release-unsigned.apk
-
-      - name: Upload non-Play SMS proof candidate
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v7
-        with:
-          name: evensteven-smsproof-${{ github.sha }}
-          path: app/build/outputs/apk/smsRoleProof/release/*.apk
-          if-no-files-found: error
-
       - name: Smoke-test the draft F-Droid variant with AMR removed
         run: |
           rm -f app/src/main/jniLibs/*/libmsamr.so
@@ -618,6 +794,7 @@ jobs:
           mkdir -p fdroid-dist
           cp app/build/outputs/apk/release/app-release-unsigned.apk fdroid-dist/no-amr-smoke-unsigned.apk
           WITHOUT_EMBEDDED_TAILSCALE=$([ "$TS_FDROID" = aarless ] && echo true || echo false) bash scripts/check-distribution.sh fdroid-dist/no-amr-smoke-unsigned.apk fdroid
+          python3 scripts/check_npu_captions_apk.py --expect off fdroid-dist/no-amr-smoke-unsigned.apk
 
       - name: Upload F-Droid no-AMR smoke APK (for assemble-dist)
         uses: actions/upload-artifact@v7
@@ -644,74 +821,14 @@ jobs:
           name: tailscale-bridge-aar
           path: app/libs
 
+      - name: Live caption engine
+        uses: ./.github/actions/captions-engine
+
       - name: Set up JDK 17
         uses: actions/setup-java@v6
         with:
           java-version: '17'
           distribution: 'temurin'
-
-      - name: Test release and native alignment checks
-        run: python3 -m unittest discover -s scripts -p 'test_*.py'
-
-      # ui-catalog.json/.md are generated, not committed: build them (with
-      # the coverage check) before anything that reads them.
-      - name: Generate UI catalog and check coverage (#489 slice A)
-        run: python3 scripts/build_ui_catalog.py --root .
-
-      - name: Network-free conformance tests (#489 tests 2/3)
-        run: cd scripts/conformance && python3 -m unittest -v
-
-      - name: Check cellular base dependency guard
-        run: python3 scripts/check_dep_guard.py .
-
-      - name: Check locale parity and RTL rules
-        run: python3 scripts/check_locale_parity.py --root . --strict
-
-      - name: Check accessibility rules
-        run: python3 scripts/check_a11y.py --root .
-
-      - name: Check routing boundary
-        run: python3 scripts/check_routing_boundary.py --root .
-
-      - name: Check sip-api boundary
-        run: python3 scripts/check_sip_api.py --root .
-
-      - name: Check extracted #20 screens stay out of MainActivity
-        run: python3 scripts/check_ui_screens.py --root .
-
-      - name: Check :ui module boundary (#20)
-        run: python3 scripts/check_ui_module.py --root .
-
-      - name: Check engine-free build boundary (#25)
-        run: python3 scripts/check_engine_free.py --root .
-
-      - name: Check engine-linphone module boundary (#22)
-        run: python3 scripts/check_engine_linphone.py --root .
-
-      - name: Check testTags on interactive elements (#489 slice A)
-        run: python3 scripts/check_testtags.py --root .
-
-      - name: Check foreground service types
-        run: python3 scripts/check_foreground_service_types.py --root .
-
-      - name: Check push Android boundary (#19)
-        run: python3 scripts/check_push_android.py .
-
-      - name: Check SMS release gate
-        run: python3 scripts/check_sms_release_gate.py --root .
-
-      - name: "Check event stream gate (#624 HOLD: runtime switch only)"
-        run: python3 scripts/check_event_stream_gate.py --root .
-
-      - name: Check SIP TLS root bundle freshness (offline)
-        run: python3 -I scripts/check_ca_bundle.py
-
-
-      - name: Check release tag against the Android version
-        if: startsWith(github.ref, 'refs/tags/')
-        run: |
-          version=$(sed -n 's/^ *versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
-          test "$GITHUB_REF_NAME" = "v$version"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -800,8 +917,8 @@ jobs:
 
   assemble-dist:
     name: Assemble unsigned distribution (dist/)
-    needs: [proof, bridge, apks, fdroid-sms]
-    if: ${{ !cancelled() && needs.proof.outputs.proven != 'true' && needs.bridge.result == 'success' && needs.apks.result == 'success' && needs['fdroid-sms'].result == 'success' }}
+    needs: [proof, bridge, apks, fdroid]
+    if: ${{ !cancelled() && needs.proof.outputs.proven != 'true' && needs.bridge.result == 'success' && needs.apks.result == 'success' && needs.fdroid.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -902,7 +1019,7 @@ jobs:
 
   build-and-test:
     name: build-and-test
-    needs: [proof, bridge, apks, launch-smoke, enginefree, captionsrelease, fdroid-sms, unit, assemble-dist, restore-proven]
+    needs: [proof, bridge, apks, lint-debug, remotecontrol-on, checks, launch-smoke, enginefree, captionsrelease, fdroid, unit, assemble-dist, restore-proven]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -910,9 +1027,12 @@ jobs:
       PROVEN: ${{ needs.proof.outputs.proven }}
       R_BRIDGE: ${{ needs.bridge.result }}
       R_APKS: ${{ needs.apks.result }}
+      R_LINT_DEBUG: ${{ needs.lint-debug.result }}
+      R_REMOTE_CONTROL_ON: ${{ needs['remotecontrol-on'].result }}
+      R_CHECKS: ${{ needs.checks.result }}
       R_LAUNCH: ${{ needs['launch-smoke'].result }}
       R_ENGINEFREE: ${{ needs.enginefree.result }}
-      R_FDROID: ${{ needs['fdroid-sms'].result }}
+      R_FDROID: ${{ needs.fdroid.result }}
       R_CAPTIONS: ${{ needs.captionsrelease.result }}
       R_UNIT: ${{ needs.unit.result }}
       R_ASSEMBLE: ${{ needs.assemble-dist.result }}
@@ -936,10 +1056,13 @@ jobs:
           }
           check bridge "$R_BRIDGE"
           check apks "$R_APKS"
+          check lint-debug "$R_LINT_DEBUG"
+          check remotecontrol-on "$R_REMOTE_CONTROL_ON"
+          check checks "$R_CHECKS"
           check launch-smoke "$R_LAUNCH"
           check enginefree "$R_ENGINEFREE"
           check captionsrelease "$R_CAPTIONS"
-          check fdroid-sms "$R_FDROID"
+          check fdroid "$R_FDROID"
           check unit "$R_UNIT"
           check assemble-dist "$R_ASSEMBLE"
           if [ "$PROVEN" = "true" ] && [ "$R_RESTORE" != "success" ]; then
