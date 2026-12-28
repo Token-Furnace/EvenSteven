@@ -336,8 +336,8 @@ private fun RecentsWaitingVoicemailRow(
     ) {
         Text(
             text = stringResource(R.string.recents_waiting_voicemail, label),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
