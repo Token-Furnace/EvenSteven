@@ -103,7 +103,11 @@ data class DeviceContact(
          * dialled address.
          */
         fun nationalDigits(digits: String): String =
-            if (digits.startsWith("0") && digits.length > 1) digits.drop(1) else digits
+            // Strip one leading domestic trunk zero only when a meaningful
+            // multi-digit remainder stays (length >= 2). Otherwise "07" -> "7"
+            // would match any number containing "7", and "0" -> "" matches
+            // everything.
+            if (digits.startsWith("0") && digits.length > 2) digits.drop(1) else digits
 
         fun toT9Key(text: String): String = buildString(text.length) {
             val normalized = java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)
