@@ -468,15 +468,8 @@ internal fun AppearanceSettingsSection(
         )
     }
 
-    // Issue #60: persisted recording opt-in producer. Default off; per-call
-    // recording additionally requires the in-call consent dialog.
-    SettingsSwitchRow(
-        title = stringResource(R.string.recording_title),
-        subtitle = stringResource(R.string.recording_subtitle),
-        checked = state.recordingConsentEnabled,
-        onCheckedChange = onSetRecordingConsentEnabled,
-        testTag = "settings_recording_switch"
-    )
+    // v1.2.0 has no call recording, so its switch is hidden here. The setting
+    // and the recording code stay; engines report canRecordCall() = false.
 
     // #834 live captions: persisted toggle, default off like recording consent.
     if (captionsSupportedNow) {

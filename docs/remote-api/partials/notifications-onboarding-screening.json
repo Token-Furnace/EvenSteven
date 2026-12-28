@@ -1118,7 +1118,7 @@
       "kind": "role_prompt",
       "role": "sms_role",
       "label": {
-        "text": "Text messages with EvenSteven / Optional. Your default messages app stays unchanged.",
+        "text": "Text messages with EvenSteven / Optional. This makes EvenSteven your default texting app.",
         "stringResource": "R.string.sms_role_title; R.string.sms_role_subtitle; R.string.sms_role_action; R.string.sms_role_active",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
@@ -1146,6 +1146,182 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`SmsRoleBanner|call:Button|onClick=onRequestSmsRole`",
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`SmsRoleBanner|call:Button|onClick=onRequestSmsRole`; ui/src/main/java/org/evensteven/phone/ui/sms/SmsRoleAction.kt#`SmsRoleAction`; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`, app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`; app/src/main/res/values/strings.xml#`edit_favorite_title`",
       "dataRefAlso": "SmsRoleAction (UNAVAILABLE/REQUEST_SMS/OPEN_DEFAULT_APPS_SETTINGS/ALREADY_HELD)"
+    },
+    {
+      "id": "role_consent_dialog",
+      "parent": "MainActivity",
+      "kind": "dialog",
+      "role": "alert dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.role_consent_calls_title; R.string.role_consent_calls_body; R.string.role_consent_texts_title; R.string.role_consent_texts_body",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "CALLS: before ROLE_DIALER and the call-log permission",
+        "TEXTS: before ROLE_SMS or the system Default-apps settings"
+      ],
+      "actions": [
+        "Agree -> the role request",
+        "Not now or Back -> closes, requests nothing"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleConsentDialog`",
+      "dataSource": "RoleConsentGate (shown before every phone-role and SMS-role request)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleConsentGate`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "After any Set default or Set up texting tap, before Android's role request; the call-log permission is asked only after the CALLS consent and role",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleConsentDialog`"
+    },
+    {
+      "id": "role_consent_agree",
+      "parent": "role_consent_dialog",
+      "kind": "button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.role_consent_agree",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> closes and launches the role request"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleConsentDialog|call:Button|onClick=onAgree`",
+      "dataSource": "RoleConsentGate (shown before every phone-role and SMS-role request)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleConsentGate`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "After any Set default or Set up texting tap, before Android's role request; the call-log permission is asked only after the CALLS consent and role",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleConsentDialog`"
+    },
+    {
+      "id": "role_consent_not_now",
+      "parent": "role_consent_dialog",
+      "kind": "button",
+      "role": "text button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.role_consent_not_now",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> closes, requests nothing"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleConsentDialog|call:TextButton|onClick=onNotNow`",
+      "dataSource": "RoleConsentGate (shown before every phone-role and SMS-role request)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleConsentGate`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "After any Set default or Set up texting tap, before Android's role request; the call-log permission is asked only after the CALLS consent and role",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleConsentDialog`"
+    },
+    {
+      "id": "role_way_out_dialog",
+      "parent": "MainActivity",
+      "kind": "dialog",
+      "role": "alert dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.role_way_out_title; R.string.role_way_out_calls; R.string.role_way_out_texts",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "CALLS: phone role held",
+        "TEXTS: texting role held"
+      ],
+      "actions": [
+        "Open Android settings -> Default apps",
+        "Close or Back -> closes"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleWayOutDialog`",
+      "dataSource": "The answer Not now and the held role",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleConsentGate`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "After Not now, only while EvenSteven already has that role",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleWayOutDialog`"
+    },
+    {
+      "id": "role_way_out_settings",
+      "parent": "role_way_out_dialog",
+      "kind": "button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.role_way_out_settings",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> closes and opens Android's Default apps settings"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleWayOutDialog|call:Button|onClick=onOpenSettings`",
+      "dataSource": "The answer Not now and the held role",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleConsentGate`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "After Not now, only while EvenSteven already has that role",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleWayOutDialog`"
+    },
+    {
+      "id": "role_way_out_close",
+      "parent": "role_way_out_dialog",
+      "kind": "button",
+      "role": "text button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.close",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> closes"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleWayOutDialog|call:TextButton|onClick=onClose`",
+      "dataSource": "The answer Not now and the held role",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleConsentGate`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "After Not now, only while EvenSteven already has that role",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleWayOutDialog`"
     },
     {
       "id": "screening_section_header",
