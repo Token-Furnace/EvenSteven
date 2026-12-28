@@ -64,6 +64,7 @@ import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.model.callDirectionLabelRes
 import org.evensteven.phone.model.screenedRowText
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
 import java.text.NumberFormat
@@ -89,7 +90,9 @@ internal fun RecentsTab(
     onClearSip: () -> Unit,
     truncated: Boolean,
     truncatedCap: Int,
-    groupedCallsEnabled: Boolean = true
+    groupedCallsEnabled: Boolean = true,
+    /** Set while SIM calls are hidden because the user has not agreed; opens the explanation. */
+    onExplainSimCalls: (() -> Unit)? = null
 ) {
     val inSelectionMode = selectedKeys.isNotEmpty()
 
@@ -233,11 +236,24 @@ internal fun RecentsTab(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = stringResource(R.string.recents_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    val simCallsHidden = onExplainSimCalls != null && filter != RecentsFilter.SIP
+                    Column(
+                        Modifier.padding(horizontal = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = stringResource(if (simCallsHidden) R.string.recents_sim_hidden else R.string.recents_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        if (simCallsHidden) {
+                            TextButton(
+                                onClick = { onExplainSimCalls?.invoke() },
+                                modifier = Modifier.testTag("recents_sim_hidden_action")
+                            ) { Text(stringResource(R.string.recents_sim_hidden_action)) }
+                        }
+                    }
                 }
                 // #1296: the hint survives a filter that hides every row.
                 if (truncated) {

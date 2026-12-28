@@ -181,6 +181,7 @@ class UnifiedCallLogRepository(
         observeSystemCallLog()
         val gen = refreshGeneration.incrementAndGet()
         ioScope.launch {
+            runCatching { DialledSimNumbers.tidy(appContext) }
             // The first open imports the old plaintext history.
             if (store.isReady) runCatching { store.readableDatabase }
             _legacyHistoryStranded.value = store.legacyHistoryStranded
@@ -1460,6 +1461,7 @@ class UnifiedCallLogRepository(
             simNumbers = { simNumbersDialledSince(since) },
             simHistoryAllowed = DefaultDialerHelper.hasCallLogAccess(appContext),
             region = region,
+            appSimNumbers = { DialledSimNumbers.recent(appContext, nowMs) },
         )
     }
 

@@ -3069,7 +3069,7 @@
       "role": "notice text",
       "label": {
         "text": null,
-        "stringResource": "R.string.notif_sms_not_saved",
+        "stringResource": "R.string.notif_sms_not_saved; R.string.notif_text_before_consent",
         "alternativeStringResources": [],
         "contentDescriptionResource": null,
         "contentDescriptionText": null

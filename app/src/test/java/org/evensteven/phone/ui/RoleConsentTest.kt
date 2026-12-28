@@ -160,8 +160,27 @@ class RoleConsentTest {
     @Test
     fun theExplanationNeverCoversACallOrANumberToDial() {
         val main = source("src/main/java/org/evensteven/phone/ui/MainActivity.kt").readText()
-        assertTrue(main.contains("val mayExplain = callState.primaryCall == null && !showDialpad && incomingEvent == null\n"))
+        assertTrue(main.contains("val mayExplain = callState.primaryCall == null && !showDialpad && incomingEvent == null &&"))
         assertTrue(main.contains("if (!mayExplain || shownRoleConsent.value != null) return@LaunchedEffect"))
+    }
+
+    @Test
+    fun notNowForAHeldRoleOffersTheWayToAnotherApp() {
+        val main = source("src/main/java/org/evensteven/phone/ui/MainActivity.kt").readText()
+        val answer = main.substringAfter("RoleConsentDialog(\n").substringBefore("roleWayOut?.let")
+        assertTrue(answer.contains("RoleConsent.CALLS -> isDefaultDialer"))
+        assertTrue(answer.contains("RoleConsent.TEXTS -> smsRoleAction == SmsRoleAction.ALREADY_HELD"))
+        assertTrue(answer.contains("if (held) roleWayOut = consent"))
+        assertTrue(main.substringAfter("RoleWayOutDialog(").contains("createDefaultAppsSettingsIntent()"))
+    }
+
+    @Test
+    fun recentsSaysThatMobileCallsAreHiddenInsteadOfEmpty() {
+        val main = source("src/main/java/org/evensteven/phone/ui/MainActivity.kt").readText()
+        assertTrue(main.contains("onExplainSimCalls = requestDefaultDialer.takeIf { isDefaultDialer && !callsAgreed }"))
+        val tab = source("src/main/java/org/evensteven/phone/ui/RecentsTab.kt").readText()
+        assertTrue(tab.contains("onExplainSimCalls != null && filter != RecentsFilter.SIP"))
+        assertTrue(tab.contains("if (simCallsHidden) R.string.recents_sim_hidden else R.string.recents_empty"))
     }
 
     @Test

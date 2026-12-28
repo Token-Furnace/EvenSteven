@@ -81,3 +81,27 @@ fun RoleConsentDialog(consent: RoleConsent, onAgree: () -> Unit, onNotNow: () ->
         },
     )
 }
+
+/** After "Not now" for a role that EvenSteven already has: the way to another app. */
+@Composable
+fun RoleWayOutDialog(consent: RoleConsent, onOpenSettings: () -> Unit, onClose: () -> Unit) {
+    val body = when (consent) {
+        RoleConsent.CALLS -> R.string.role_way_out_calls
+        RoleConsent.TEXTS -> R.string.role_way_out_texts
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.role_way_out_title)) },
+        text = { Text(stringResource(body), Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = {
+            Button(onClick = onOpenSettings, modifier = Modifier.testTag("role_way_out_settings")) {
+                Text(stringResource(R.string.role_way_out_settings))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onClose, modifier = Modifier.testTag("role_way_out_close")) {
+                Text(stringResource(R.string.close))
+            }
+        },
+    )
+}

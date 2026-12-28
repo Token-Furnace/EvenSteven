@@ -494,6 +494,8 @@ private fun EvenStevenMainScreen(
     var blockedCarrierMessages by remember { mutableStateOf<List<org.evensteven.phone.model.VoipMessage>>(emptyList()) }
     var carrierVersion by remember { mutableIntStateOf(0) }
     var textsAgreed by remember { mutableStateOf(RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) }
+    var callsAgreed by remember { mutableStateOf(RoleConsentStore.isAgreed(context, RoleConsent.CALLS)) }
+    var roleWayOut by rememberSaveable { mutableStateOf<RoleConsent?>(null) }
     /** Roles explained since this open, see [heldRoleToExplain]. */
     var heldRolesAsked by rememberSaveable { mutableStateOf(emptyList<RoleConsent>()) }
     // A picture from the new-message dialog is read off-main, then leaves on the main scope (#1106).
@@ -1156,7 +1158,7 @@ private fun EvenStevenMainScreen(
             shownRoleConsent,
             save = { consent, agreed ->
                 RoleConsentStore.setAgreed(context, consent, agreed)
-                if (consent == RoleConsent.TEXTS) textsAgreed = agreed
+                if (consent == RoleConsent.TEXTS) textsAgreed = agreed else callsAgreed = agreed
                 app.callLogRepository.onRoleOrPermissionChanged()
             },
         ) { agreed ->
@@ -1169,7 +1171,8 @@ private fun EvenStevenMainScreen(
     // A role given in Android's settings skipped the explanation: show it now.
     // Never over a call or a number about to be dialled; the data stays unused
     // until the user agrees.
-    val mayExplain = callState.primaryCall == null && !showDialpad && incomingEvent == null
+    val mayExplain = callState.primaryCall == null && !showDialpad && incomingEvent == null &&
+        roleWayOut == null
     LaunchedEffect(isDefaultDialer, smsRoleAction, mayExplain, shownRoleConsent.value, heldRolesAsked) {
         if (!mayExplain || shownRoleConsent.value != null) return@LaunchedEffect
         heldRoleToExplain(
@@ -1730,6 +1733,7 @@ private fun EvenStevenMainScreen(
                 MainTab.RECENTS -> RecentsTab(
                     logs = filteredLogs,
                     hasVisibleSipLogs = hasVisibleSipLogs,
+                    onExplainSimCalls = requestDefaultDialer.takeIf { isDefaultDialer && !callsAgreed },
                     listState = recentsListState,
                     previousNewestKey = recentsPreviousNewestKey,
                     filter = recentsFilter,
@@ -2561,7 +2565,29 @@ private fun EvenStevenMainScreen(
     }
 
     shownRoleConsent.value?.let { consent ->
-        RoleConsentDialog(consent, onAgree = roleConsentGate::agree, onNotNow = roleConsentGate::notNow)
+        RoleConsentDialog(
+            consent,
+            onAgree = roleConsentGate::agree,
+            onNotNow = {
+                roleConsentGate.notNow()
+                val held = when (consent) {
+                    RoleConsent.CALLS -> isDefaultDialer
+                    RoleConsent.TEXTS -> smsRoleAction == SmsRoleAction.ALREADY_HELD
+                }
+                if (held) roleWayOut = consent
+            },
+        )
+    }
+    roleWayOut?.let { consent ->
+        RoleWayOutDialog(
+            consent,
+            onOpenSettings = {
+                roleWayOut = null
+                runCatching { context.startActivity(DefaultDialerHelper.createDefaultAppsSettingsIntent()) }
+                    .recoverCatching { context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+            },
+            onClose = { roleWayOut = null },
+        )
     }
 
     if (legacyHistoryStranded && !legacyNoticeClosed) {
