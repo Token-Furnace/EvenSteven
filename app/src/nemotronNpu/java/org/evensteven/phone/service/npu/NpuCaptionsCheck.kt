@@ -58,7 +58,8 @@ interface NpuCaptionsCheck {
 }
 
 /**
- * Remembered probe verdicts, keyed by fingerprint + versionCode (see
+ * Remembered probe verdicts, keyed by fingerprint + versionCode, and for
+ * questions about a model also by that model and its test (see
  * [DeviceNpuCaptionsCheck.cacheKey]). Only the expensive `:npu` probe
  * verdict is cached; the cheap arm64 / chip-table / model-file gates are
  * re-derived on every call, so pushing model files onto a phone takes
@@ -72,12 +73,36 @@ interface NpuSupportCache {
     /** The app start that saw the first failed probe for [key], or null. */
     fun firstFailure(key: String): String?
     fun putFirstFailure(key: String, appStart: String)
+
+    /** The last measured speed for [key] (#1543), whatever the verdict was. */
+    fun speed(key: String): SpeedRecord?
+    fun putSpeed(key: String, record: SpeedRecord)
+}
+
+/**
+ * One result of the CPU speed test. [load] is processing time per time of
+ * speech with two people speaking, [limit] what was allowed then.
+ */
+data class SpeedRecord(val load: Double, val limit: Double, val measuredAtMs: Long) {
+    fun encode(): String = "$load;$limit;$measuredAtMs"
+
+    companion object {
+        fun decode(raw: String?): SpeedRecord? {
+            val part = raw?.split(';')?.takeIf { it.size == 3 } ?: return null
+            return SpeedRecord(
+                part[0].toDoubleOrNull() ?: return null,
+                part[1].toDoubleOrNull() ?: return null,
+                part[2].toLongOrNull() ?: return null,
+            )
+        }
+    }
 }
 
 /** In-memory cache (JVM tests, and a process lifetime default). */
 class MemoryNpuSupportCache : NpuSupportCache {
     private val values = HashMap<String, NpuCaptionsCheck.Result>()
     private val failures = HashMap<String, String>()
+    private val speeds = HashMap<String, SpeedRecord>()
 
     @Synchronized
     override fun get(key: String): NpuCaptionsCheck.Result? = values[key]
@@ -94,5 +119,13 @@ class MemoryNpuSupportCache : NpuSupportCache {
     @Synchronized
     override fun putFirstFailure(key: String, appStart: String) {
         failures[key] = appStart
+    }
+
+    @Synchronized
+    override fun speed(key: String): SpeedRecord? = speeds[key]
+
+    @Synchronized
+    override fun putSpeed(key: String, record: SpeedRecord) {
+        speeds[key] = record
     }
 }

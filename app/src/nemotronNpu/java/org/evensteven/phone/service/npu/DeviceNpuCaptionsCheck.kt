@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.util.Log
 import java.security.MessageDigest
 import java.util.UUID
+import org.evensteven.phone.service.LiveCaptionsSupport
 import org.evensteven.phone.service.NpuProtocol
 import org.evensteven.phone.service.NpuSession
 import org.evensteven.phone.service.PhoneHeat
@@ -47,10 +48,18 @@ class DeviceNpuCaptionsCheck(
     private val appStart: () -> String = { APP_START },
     /** Experimental CPU route (#834): a capable phone without an NPU model. */
     private val cpuRoute: () -> Boolean = { false },
-    private val selfTest: () -> BackendProbeOutcome = backendProbe,
+    private val selfTest: () -> SelfTestAnswer = { SelfTestAnswer(backendProbe()) },
     /** A hot phone is throttled: its self-test would say nothing about it. */
     private val tooHot: () -> Boolean = { false },
+    /** Which model and test a remembered answer belongs to; a change asks again (#1543). */
+    private val subject: () -> String = { "" },
+    /** The speed test was run just now and gave a "no": the user is told, never left to guess. */
+    private val onNotPassed: () -> Unit = {},
+    private val nowMs: () -> Long = System::currentTimeMillis,
 ) : NpuCaptionsCheck {
+
+    /** [load] is what the speed test measured, null when it measured nothing. */
+    data class SelfTestAnswer(val outcome: BackendProbeOutcome, val load: Double? = null)
 
     /** Outcome of one `:npu` binder probe, before it becomes a [NpuCaptionsCheck.Result]. */
     enum class BackendProbeOutcome {
@@ -84,6 +93,8 @@ class DeviceNpuCaptionsCheck(
         cpuRoute = { CpuCaptions.deviceRoute(context.applicationContext) },
         selfTest = { probeSelfTest(context.applicationContext, log) },
         tooHot = { PhoneHeat(context.applicationContext).hot() },
+        subject = { SpeechSpeedTest.subject(NpuModelPacks.selected()) },
+        onNotPassed = LiveCaptionsSupport::reportBenchmarkNotPassed,
     )
 
     override fun result(): NpuCaptionsCheck.Result {
@@ -106,7 +117,12 @@ class DeviceNpuCaptionsCheck(
         // Without the model there is nothing to measure yet: offer the download.
         val present = runCatching { modelPresent(NpuChipModels.CPU) }.getOrElse { false }
         if (!present || runCatching { tooHot() }.getOrDefault(true)) return NpuCaptionsCheck.Result.Supported
-        val measured = probedVerdict(SELF_TEST, selfTest)
+        val measured = probedVerdict(SELF_TEST) {
+            val answer = selfTest()
+            answer.load?.let { cache.putSpeed(keyOf(SELF_TEST), SpeedRecord(it, SpeechSpeedTest.MAX_LOAD, nowMs())) }
+            if (answer.outcome in NOT_PASSED) onNotPassed()
+            answer.outcome
+        }
         // Not measured (a call came first, or no answer in time) is no reason to
         // withhold captions: nothing is remembered and it is asked again.
         val notMeasured = measured is NpuCaptionsCheck.Result.Unsupported &&
@@ -120,7 +136,14 @@ class DeviceNpuCaptionsCheck(
         NpuChipModels.forSocModel(socModel()) ?: NpuChipModels.CPU.takeIf { cpuRoute() }
 
     private fun remembered(question: String): NpuCaptionsCheck.Result? =
-        cache.get(cacheKey(question, fingerprint(), versionCode()))
+        cache.get(keyOf(question))
+
+    /** The stored result of the speed test for this phone, app version and model. */
+    fun measuredSpeed(): SpeedRecord? = cache.speed(keyOf(SELF_TEST))
+
+    /** The driver question is about the phone alone; the other two are also about the model. */
+    private fun keyOf(question: String): String =
+        cacheKey(question, fingerprint(), versionCode(), if (question == HARDWARE) "" else subject())
 
     /** The cheap gates both questions share; null when they pass. */
     private fun cheapGateFailure(): NpuCaptionsCheck.Result.Unsupported? = when {
@@ -133,7 +156,7 @@ class DeviceNpuCaptionsCheck(
 
     /** The remembered or fresh answer to one [question]. */
     private fun probedVerdict(question: String, probe: () -> BackendProbeOutcome): NpuCaptionsCheck.Result {
-        val key = cacheKey(question, fingerprint(), versionCode())
+        val key = keyOf(question)
         cache.get(key)?.let { cached ->
             log("npu support cached=${cachedCategory(cached)}")
             return cached
@@ -185,7 +208,7 @@ class DeviceNpuCaptionsCheck(
     companion object {
         private const val TAG = "NpuCaptionsCheck"
 
-        /** Load plus a few seconds of made-up speech on both sides. */
+        /** Loading the model plus [SpeechSpeedTest.ROUNDS] rounds of the clip; a slow phone gives up in the first. */
         private const val SELF_TEST_TIMEOUT_MS = 60_000L
 
         /** The two questions and their separate memories: can the chip do it, does the model open. */
@@ -193,11 +216,14 @@ class DeviceNpuCaptionsCheck(
         const val MODEL = "model"
         const val SELF_TEST = "cpu_self_test"
 
+        /** Too slow, or the engine did not work. Being cut off is neither: that is asked again. */
+        private val NOT_PASSED = setOf(BackendProbeOutcome.TOO_SLOW, BackendProbeOutcome.OPEN_FAILED)
+
         private val APP_START: String = UUID.randomUUID().toString()
 
-        /** Memory key of one question: fingerprint + versionCode, hashed for prefs. */
-        fun cacheKey(question: String, fingerprint: String, versionCode: Int): String {
-            val raw = "$fingerprint|$versionCode"
+        /** Memory key of one question: fingerprint + versionCode (+ model and test), hashed for prefs. */
+        fun cacheKey(question: String, fingerprint: String, versionCode: Int, subject: String = ""): String {
+            val raw = "$fingerprint|$versionCode" + if (subject.isEmpty()) "" else "|$subject"
             val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
             return "npu_${question}_" + digest.joinToString("") { "%02x".format(it) }
         }
@@ -230,8 +256,8 @@ class DeviceNpuCaptionsCheck(
         private fun probeNpuHardware(context: Context, log: (String) -> Unit): BackendProbeOutcome =
             runBinderProbe(context, log) { session, deadline -> session.handshakeHardware(deadline) }
 
-        /** CPU route: the service times itself on made-up audio and says whether it keeps up. */
-        private fun probeSelfTest(context: Context, log: (String) -> Unit): BackendProbeOutcome {
+        /** CPU route: the service times itself on the speech clip and says whether it keeps up. */
+        private fun probeSelfTest(context: Context, log: (String) -> Unit): SelfTestAnswer {
             val policy = NpuRetryPolicy(SystemClock::elapsedRealtime, SELF_TEST_TIMEOUT_MS)
             val session = NpuSession(context, policy, log)
             val deadlineMs = SystemClock.elapsedRealtime() + SELF_TEST_TIMEOUT_MS
@@ -250,7 +276,7 @@ class DeviceNpuCaptionsCheck(
                 else -> BackendProbeOutcome.TIMED_OUT
             }
             runCatching { session.close() }
-            return outcome
+            return SelfTestAnswer(outcome, session.selfTestLoad)
         }
 
         private fun runBinderProbe(
@@ -320,8 +346,15 @@ class SharedPreferencesNpuSupportCache(context: Context) : NpuSupportCache {
         prefs.edit().putString(key + FIRST_FAILURE, appStart).apply()
     }
 
+    override fun speed(key: String): SpeedRecord? = SpeedRecord.decode(prefs.getString(key + SPEED, null))
+
+    override fun putSpeed(key: String, record: SpeedRecord) {
+        prefs.edit().putString(key + SPEED, record.encode()).apply()
+    }
+
     private companion object {
         const val PREFS_NAME = "npu_captions_support"
         const val FIRST_FAILURE = "_first_failure"
+        const val SPEED = "_speed"
     }
 }

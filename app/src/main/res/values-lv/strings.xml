@@ -1008,8 +1008,8 @@
     <string name="captions_heat_paused">Subtitri apturēti: tālrunis ir pārāk karsts.</string>
     <string name="captions_cpu_consent_body">Subtitri tiek veidoti tikai šajā tālrunī. Tos izveido mašīna, un tie var būt nepareizi. Tie patērē akumulatora enerģiju un var sasildīt tālruni. Teksts netiek saglabāts, ja vien jūs to nesaglabājat. Pastāstiet otrai personai, ja to prasa jūsu atrašanās vietas likums.</string>
     <string name="captions_cpu_subtitle">Pārvērsiet SIP zvanus tekstā, kamēr runājat</string>
-    <string name="captions_cpu_unavailable_title">Tālrunis pārāk lēns subtitriem</string>
-    <string name="captions_cpu_unavailable_body">Tiešraides subtitri šajā tālrunī ātruma testā nedarbojās pietiekami ātri, tāpēc tie paliek izslēgti. Lai atbrīvotu vietu, varat noņemt runas modeli.</string>
+    <string name="captions_cpu_unavailable_title">Transkripcija šajā tālrunī nav pieejama</string>
+    <string name="captions_cpu_unavailable_body">Jūsu tālrunis neizturēja minimālo veiktspējas testu transkripcijai. Zvani darbojas kā parasti.</string>
     <string name="captions_only_other">Subtitri ir tikai otrai personai</string>
     <string name="slow_captions_title">Šis tālrunis pašlaik ir pārāk lēns, lai rādītu tiešraides subtitrus abām pusēm</string>
     <string name="slow_captions_other">Tikai otra persona</string>

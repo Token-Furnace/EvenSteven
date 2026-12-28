@@ -1004,8 +1004,8 @@
     <string name="captions_heat_paused">Tekstitykset keskeytetty: puhelin on liian lämmin.</string>
     <string name="captions_cpu_consent_body">Tekstitykset tehdään vain tällä puhelimella. Ne ovat koneen tekemiä ja voivat olla virheellisiä. Ne kuluttavat akkua ja voivat lämmittää puhelinta. Tekstiä ei tallenneta, ellet itse tallenna sitä. Kerro toiselle osapuolelle, jos paikallinen laki sitä edellyttää.</string>
     <string name="captions_cpu_subtitle">Muuta SIP-puhelut tekstiksi puhuessasi</string>
-    <string name="captions_cpu_unavailable_title">Puhelin on liian hidas tekstityksille</string>
-    <string name="captions_cpu_unavailable_body">Reaaliaikaiset tekstitykset eivät toimineet tällä puhelimella riittävän nopeasti nopeustestissä, joten ne pysyvät pois päältä. Voit poistaa puhemallin vapauttaaksesi tilaa.</string>
+    <string name="captions_cpu_unavailable_title">Litterointi ei ole käytettävissä tällä puhelimella</string>
+    <string name="captions_cpu_unavailable_body">Puhelimesi ei läpäissyt litteroinnin vähimmäissuorituskykytestiä. Puhelut toimivat normaalisti.</string>
     <string name="captions_only_other">Vain toisen henkilön puhe tekstitetään</string>
     <string name="slow_captions_title">Tämä puhelin on juuri nyt liian hidas tekstittämään molempia osapuolia reaaliajassa</string>
     <string name="slow_captions_other">Vain toinen henkilö</string>

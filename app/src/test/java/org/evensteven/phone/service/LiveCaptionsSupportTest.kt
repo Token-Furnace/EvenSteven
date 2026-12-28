@@ -100,4 +100,23 @@ class LiveCaptionsSupportTest {
         holder.startCheck(true, true, true, { it() }) { throw IllegalStateException("scripted") }
         assertEquals(LiveCaptionsSupport.State.UNKNOWN, holder.state.value)
     }
+
+    @Test
+    fun benchmarkNotPassed_staysUntilTheUserHasSeenIt() {
+        val holder = LiveCaptionsSupport.Holder(LiveCaptionsSupport.State.UNKNOWN)
+        assertEquals(false, holder.benchmarkNotPassed.value)
+        holder.reportBenchmarkNotPassed()
+        holder.publish(LiveCaptionsSupport.State.UNSUPPORTED)
+        assertEquals(true, holder.benchmarkNotPassed.value)
+        holder.benchmarkNoticeSeen()
+        assertEquals(false, holder.benchmarkNotPassed.value)
+    }
+
+    @Test
+    fun benchmarkNotPassed_isDroppedWhenALaterCheckPasses() {
+        val holder = LiveCaptionsSupport.Holder(LiveCaptionsSupport.State.UNKNOWN)
+        holder.reportBenchmarkNotPassed()
+        holder.publish(LiveCaptionsSupport.State.SUPPORTED)
+        assertEquals(false, holder.benchmarkNotPassed.value)
+    }
 }

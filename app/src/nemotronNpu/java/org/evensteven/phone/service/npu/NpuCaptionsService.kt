@@ -108,10 +108,7 @@ class NpuCaptionsService : Service() {
                 // here kills only this process (the caller sees a dead
                 // binder); a failed load is a plain "not ok" reply.
                 val ok = try {
-                    val libs = applicationContext.applicationInfo.nativeLibraryDir
-                    Os.setenv("ADSP_LIBRARY_PATH", libs, true)
-                    System.load(File(libs, "libQnnSystem.so").absolutePath)
-                    System.load(File(libs, "libQnnHtp.so").absolutePath)
+                    CaptionRecognizers.loadNpuDriver(applicationContext.applicationInfo.nativeLibraryDir)
                     true
                 } catch (e: Throwable) {
                     Log.i(TAG, "npu hardware driver load failed category=${e.javaClass.simpleName}")

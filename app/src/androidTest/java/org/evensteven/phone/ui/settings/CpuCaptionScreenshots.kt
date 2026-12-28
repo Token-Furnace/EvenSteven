@@ -151,7 +151,7 @@ class CpuCaptionScreenshots {
             Scene.HEAT_PAUSED -> InCall(save = false, heat = CaptionHeat.PAUSED, words = false)
             Scene.UNAVAILABLE -> {
                 Text("", Modifier.padding(16.dp))
-                CaptionsNpuDialog(onDismiss = {}, cpuRoute = true)
+                CaptionsNpuDialog(onDismiss = {}, cpuRouteInBuild = true)
             }
         }
     }

@@ -1049,8 +1049,8 @@
     <string name="captions_heat_paused">التسميات التوضيحية متوقفة: الهاتف ساخن جدًا.</string>
     <string name="captions_cpu_consent_body">تُنشأ التسميات التوضيحية على هذا الهاتف فقط. وهي آلية وقد تكون غير دقيقة. وتستهلك البطارية وقد ترفع حرارة الهاتف. لا يُحفظ النص إلا إذا حفظته أنت. أخبر الطرف الآخر إذا كان القانون في مكانك يشترط ذلك.</string>
     <string name="captions_cpu_subtitle">حوّل مكالمات SIP إلى نص أثناء التحدث</string>
-    <string name="captions_cpu_unavailable_title">الهاتف بطيء جدًا للتسميات التوضيحية</string>
-    <string name="captions_cpu_unavailable_body">لم تعمل التسميات التوضيحية المباشرة بالسرعة الكافية على هذا الهاتف في اختبار السرعة، لذلك تبقى متوقفة. يمكنك حذف نموذج الكلام لتوفير المساحة.</string>
+    <string name="captions_cpu_unavailable_title">النسخ النصي غير متاح على هذا الهاتف</string>
+    <string name="captions_cpu_unavailable_body">لم يجتز هاتفك اختبار الأداء الأدنى المطلوب للنسخ النصي. تعمل المكالمات كالمعتاد.</string>
     <string name="captions_only_other">تظهر التسميات التوضيحية للشخص الآخر فقط</string>
     <string name="slow_captions_title">هذا الهاتف أبطأ حاليًا من أن يعرض تسميات توضيحية مباشرة للطرفين</string>
     <string name="slow_captions_other">الشخص الآخر فقط</string>

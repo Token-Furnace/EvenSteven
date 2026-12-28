@@ -1020,8 +1020,8 @@
     <string name="captions_heat_paused">Subtitrai sustabdyti: telefonas per karštas.</string>
     <string name="captions_cpu_consent_body">Subtitrai kuriami tik šiame telefone. Juos sukuria mašina, todėl jie gali būti netikslūs. Jie eikvoja akumuliatorių ir gali įkaitinti telefoną. Tekstas neįrašomas, nebent jūs jį įrašote. Jei jūsų vietos teisė to reikalauja, pasakykite kitam asmeniui.</string>
     <string name="captions_cpu_subtitle">Paverskite SIP skambučius tekstu kalbant</string>
-    <string name="captions_cpu_unavailable_title">Telefonas per lėtas subtitrams</string>
-    <string name="captions_cpu_unavailable_body">Tiesioginiai subtitrai šiame telefone greičio bandymo metu neveikė pakankamai greitai, todėl jie išjungti. Kad atlaisvintumėte vietos, galite pašalinti kalbos modelį.</string>
+    <string name="captions_cpu_unavailable_title">Transkripcija šiame telefone negalima</string>
+    <string name="captions_cpu_unavailable_body">Jūsų telefonas neatitiko minimalių našumo reikalavimų transkripcijai. Skambučiai veikia kaip įprasta.</string>
     <string name="captions_only_other">Subtitrai rodomi tik kitam asmeniui</string>
     <string name="slow_captions_title">Šis telefonas šiuo metu per lėtas abiejų pusių subtitrams tiesiogiai</string>
     <string name="slow_captions_other">Tik kitas asmuo</string>

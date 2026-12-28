@@ -397,6 +397,7 @@ android {
                 java.srcDir("src/nemotronNpu/java")
                 jniLibs.srcDir(npuCaptionsJniDir)
                 assets.srcDir(npuNoticeDir)
+                assets.srcDir("src/nemotronNpu/assets")
             } else {
                 java.srcDir("src/nemotronStub/java")
             }
@@ -418,6 +419,10 @@ android {
             } else {
                 java.srcDir("src/remoteControlOff/java")
             }
+        }
+        getByName("debug") {
+            // Issue #1543: the capability check run from the adb shell. Debug only.
+            if (npuCaptions) java.srcDir("src/nemotronNpuDebug/java")
         }
         getByName("test") {
             if (!engineFree) {

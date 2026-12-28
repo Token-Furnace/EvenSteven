@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.service.npucaption.CpuCaptions
 import org.evensteven.phone.labcontrol.LabControl
 import org.evensteven.phone.model.SlowPhoneCaptions
 
@@ -252,15 +253,18 @@ internal fun CaptionsUnavailableRow(
 }
 
 /**
- * Why captions cannot be turned on (#834): the one button says Close.
+ * Why captions cannot be turned on (#834): one button, OK or Close.
  * Before Android 12 the chip cannot be identified, so the text names both
  * needs; a newer Android alone is not enough (#1357).
  */
 @Composable
 internal fun CaptionsNpuDialog(
     sdkInt: Int = Build.VERSION.SDK_INT,
-    /** The CPU route refuses a phone for speed, not for a missing NPU. */
-    cpuRoute: Boolean = org.evensteven.phone.service.npucaption.CpuCaptions.deviceRoute(LocalContext.current),
+    /**
+     * The build can also caption on the CPU, so a phone that gets here passed
+     * neither check: no working NPU, and too slow or too little memory (#1543).
+     */
+    cpuRouteInBuild: Boolean = CpuCaptions.ENABLED,
     onDismiss: () -> Unit,
 ) {
     val oldAndroid = sdkInt < Build.VERSION_CODES.S
@@ -272,7 +276,7 @@ internal fun CaptionsNpuDialog(
                 stringResource(
                     when {
                         oldAndroid -> R.string.captions_unavailable_subtitle
-                        cpuRoute -> R.string.captions_cpu_unavailable_title
+                        cpuRouteInBuild -> R.string.captions_cpu_unavailable_title
                         else -> R.string.captions_npu_title
                     },
                 ),
@@ -283,7 +287,7 @@ internal fun CaptionsNpuDialog(
                 stringResource(
                     when {
                         oldAndroid -> R.string.captions_old_android_body
-                        cpuRoute -> R.string.captions_cpu_unavailable_body
+                        cpuRouteInBuild -> R.string.captions_cpu_unavailable_body
                         else -> R.string.captions_npu_body
                     },
                 ),
@@ -293,7 +297,9 @@ internal fun CaptionsNpuDialog(
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("settings_captions_npu_dialog_close"),
-            ) { Text(stringResource(R.string.close)) }
+            ) {
+                Text(stringResource(if (cpuRouteInBuild && !oldAndroid) android.R.string.ok else R.string.close))
+            }
         },
     )
 }

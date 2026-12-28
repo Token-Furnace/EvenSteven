@@ -43,6 +43,16 @@ object LiveCaptionsSupport {
     fun supported(): Boolean = holder.supported()
 
     /**
+     * The speed test was just run and this phone did not pass (#1543): the
+     * captions settings say so by themselves, until the user has closed it.
+     */
+    val benchmarkNotPassed: StateFlow<Boolean> = holder.benchmarkNotPassed
+
+    fun reportBenchmarkNotPassed() = holder.reportBenchmarkNotPassed()
+
+    fun benchmarkNoticeSeen() = holder.benchmarkNoticeSeen()
+
+    /**
      * Starts the hardware check at app start. Cheap gates first: a
      * build without the NPU engine, a non-arm64 device or a chip
      * outside the pack table is known unsupported at once and no
@@ -85,6 +95,16 @@ object LiveCaptionsSupport {
         private val _state = MutableStateFlow(initial)
         val state: StateFlow<State> = _state.asStateFlow()
         private val started = AtomicBoolean(false)
+        private val _benchmarkNotPassed = MutableStateFlow(false)
+        val benchmarkNotPassed: StateFlow<Boolean> = _benchmarkNotPassed.asStateFlow()
+
+        fun reportBenchmarkNotPassed() {
+            _benchmarkNotPassed.value = true
+        }
+
+        fun benchmarkNoticeSeen() {
+            _benchmarkNotPassed.value = false
+        }
 
         fun supported(): Boolean = _state.value == State.SUPPORTED
 
@@ -93,6 +113,7 @@ object LiveCaptionsSupport {
 
         fun publish(next: State) {
             _state.value = next
+            if (next == State.SUPPORTED) benchmarkNoticeSeen()
         }
 
         /**

@@ -1007,8 +1007,8 @@
     <string name="captions_heat_paused">Subtítulos en pausa: el teléfono está demasiado caliente.</string>
     <string name="captions_cpu_consent_body">Los subtítulos se generan solo en este teléfono. Son automáticos y pueden contener errores. Usan batería y pueden calentar el teléfono. El texto no se guarda a menos que lo guardes tú. Informa a la otra persona si la ley de tu lugar lo exige.</string>
     <string name="captions_cpu_subtitle">Convierte las llamadas SIP en texto mientras hablas</string>
-    <string name="captions_cpu_unavailable_title">Teléfono demasiado lento para subtítulos</string>
-    <string name="captions_cpu_unavailable_body">Los subtítulos en directo no funcionaron con suficiente rapidez en este teléfono en una prueba de velocidad, así que siguen desactivados. Puedes eliminar el modelo de voz para liberar espacio.</string>
+    <string name="captions_cpu_unavailable_title">La transcripción no está disponible en este teléfono</string>
+    <string name="captions_cpu_unavailable_body">Tu teléfono no superó la prueba de rendimiento mínimo para la transcripción. Las llamadas funcionan como siempre.</string>
     <string name="captions_only_other">Solo se subtitula a la otra persona</string>
     <string name="slow_captions_title">Este teléfono es demasiado lento en este momento para subtitular ambas partes en directo</string>
     <string name="slow_captions_other">Solo la otra persona</string>

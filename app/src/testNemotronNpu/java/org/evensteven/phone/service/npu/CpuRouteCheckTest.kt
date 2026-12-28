@@ -1,6 +1,7 @@
 package org.evensteven.phone.service.npu
 
 import org.evensteven.phone.service.npu.DeviceNpuCaptionsCheck.BackendProbeOutcome
+import org.evensteven.phone.service.npu.DeviceNpuCaptionsCheck.SelfTestAnswer
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -12,6 +13,10 @@ class CpuRouteCheckTest {
     private var filesPresent = true
     private var hot = false
     private var selfTest = BackendProbeOutcome.OPENED
+    private var load: Double? = 0.4
+    private var version = 1
+    private var model = "model-1"
+    private var notices = 0
     private var appStart = "start-1"
     private var selfTests = 0
     private var loads = 0
@@ -22,15 +27,18 @@ class CpuRouteCheckTest {
         supportedAbis = { listOf("arm64-v8a") },
         socModel = { soc },
         fingerprint = { "fp" },
-        versionCode = { 1 },
+        versionCode = { version },
         modelPresent = { filesPresent },
         backendProbe = { loads++; BackendProbeOutcome.OPENED },
         cache = cache,
         hardwareProbe = { hardwareProbes++; BackendProbeOutcome.OPENED },
         appStart = { appStart },
         cpuRoute = { cpu },
-        selfTest = { selfTests++; selfTest },
+        selfTest = { selfTests++; SelfTestAnswer(selfTest, load) },
         tooHot = { hot },
+        subject = { model },
+        onNotPassed = { notices++ },
+        nowMs = { 1234L },
     )
 
     private val tooSlow = NpuCaptionsCheck.Result.Unsupported(NpuCaptionsCheck.Reason.TOO_SLOW)
@@ -102,5 +110,61 @@ class CpuRouteCheckTest {
         assertEquals(NpuCaptionsCheck.Result.Supported, check().hardwareResult())
         assertEquals(1, hardwareProbes)
         assertEquals(0, selfTests)
+    }
+
+    @Test
+    fun anAppUpdateOrANewModelTestsAgain() {
+        check().hardwareResult()
+        version = 2
+        assertEquals(null, check().measuredSpeed())
+        check().hardwareResult()
+        model = "model-2"
+        check().hardwareResult()
+        check().hardwareResult()
+        assertEquals(3, selfTests)
+    }
+
+    @Test
+    fun aPhoneThatFailedMayPassAfterTheModelChanged() {
+        selfTest = BackendProbeOutcome.TOO_SLOW
+        check().hardwareResult()
+        appStart = "start-2"
+        assertEquals(tooSlow, check().hardwareResult())
+        model = "model-2"
+        selfTest = BackendProbeOutcome.OPENED
+        assertEquals(NpuCaptionsCheck.Result.Supported, check().hardwareResult())
+    }
+
+    @Test
+    fun theMeasuredSpeedIsStoredWithTheLimitAlsoWhenTheTestFailed() {
+        selfTest = BackendProbeOutcome.TOO_SLOW
+        load = 1.7
+        check().hardwareResult()
+        assertEquals(SpeedRecord(1.7, SpeechSpeedTest.MAX_LOAD, 1234L), check().measuredSpeed())
+    }
+
+    @Test
+    fun theUserIsToldEachTimeATestWasRunAndNotPassedButNotFromTheMemory() {
+        check().hardwareResult()
+        model = "cut-off"
+        selfTest = BackendProbeOutcome.TIMED_OUT
+        check().hardwareResult()
+        assertEquals(0, notices)
+        model = "model-2"
+        selfTest = BackendProbeOutcome.TOO_SLOW
+        check().hardwareResult()
+        assertEquals(1, notices)
+        appStart = "start-2"
+        check().hardwareResult()
+        check().hardwareResult()
+        assertEquals(2, notices)
+    }
+
+    @Test
+    fun aSpeedRecordSurvivesStorageAndABrokenOneIsNoRecord() {
+        val record = SpeedRecord(0.43, 0.5, 99L)
+        assertEquals(record, SpeedRecord.decode(record.encode()))
+        assertEquals(null, SpeedRecord.decode(null))
+        assertEquals(null, SpeedRecord.decode("0.43;x;99"))
     }
 }

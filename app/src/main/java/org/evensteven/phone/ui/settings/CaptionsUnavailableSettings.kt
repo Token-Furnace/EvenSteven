@@ -3,6 +3,7 @@ package org.evensteven.phone.ui.settings
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -13,9 +14,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.R
+import org.evensteven.phone.service.LiveCaptionsSupport
 
 /**
  * Settings captions on a phone without a supported NPU (#834): the row answers
@@ -23,8 +26,13 @@ import org.evensteven.phone.R
  * the old model stays removable.
  */
 @Composable
-internal fun CaptionsUnavailableSettings() {
+internal fun CaptionsUnavailableSettings(
+    /** The speed test was just not passed: the message opens without a tap (#1543). */
+    benchmarkNotPassed: StateFlow<Boolean> = LiveCaptionsSupport.benchmarkNotPassed,
+    onBenchmarkNoticeSeen: () -> Unit = LiveCaptionsSupport::benchmarkNoticeSeen,
+) {
     var showNpu by rememberSaveable { mutableStateOf(false) }
+    val notice by benchmarkNotPassed.collectAsState()
 
     CaptionsUnavailableRow(
         title = stringResource(R.string.captions_title),
@@ -32,8 +40,13 @@ internal fun CaptionsUnavailableSettings() {
         whyLabel = stringResource(R.string.captions_npu_why),
         onClick = { showNpu = true },
     )
-    if (showNpu) {
-        CaptionsNpuDialog(onDismiss = { showNpu = false })
+    if (showNpu || notice) {
+        CaptionsNpuDialog(
+            onDismiss = {
+                showNpu = false
+                onBenchmarkNoticeSeen()
+            },
+        )
     }
     CaptionsOldMoonshineModelRow()
 }

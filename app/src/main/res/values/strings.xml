@@ -1043,8 +1043,8 @@
     <!-- CPU route (#834). The consent wording waits for Shri's review. -->
     <string name="captions_cpu_consent_body">Captions are made on this phone only. They are machine-made and can be wrong. They use battery and can warm the phone. The text is not saved unless you save it. Tell the other person if the law where you are requires it.</string>
     <string name="captions_cpu_subtitle">Turn SIP calls into text while you talk</string>
-    <string name="captions_cpu_unavailable_title">Phone too slow for captions</string>
-    <string name="captions_cpu_unavailable_body">Live captions did not run fast enough on this phone in a speed test, so they stay off. You can remove the speech model to free space.</string>
+    <string name="captions_cpu_unavailable_title">Transcription isn\'t available on this phone</string>
+    <string name="captions_cpu_unavailable_body">Your phone didn\'t pass the minimum benchmark for transcription. Calls work as usual.</string>
     <string name="captions_heat_other_only">Phone is warm: captions only for the other person.</string>
     <string name="captions_heat_paused">Captions paused: the phone is too warm.</string>
     <string name="captions_save_transcript">Save transcript</string>

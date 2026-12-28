@@ -981,8 +981,8 @@
     <string name="captions_heat_paused">字幕を一時停止しました。端末が熱くなりすぎています。</string>
     <string name="captions_cpu_consent_body">字幕はこの端末内だけで作成されます。機械による自動生成のため、誤りが含まれることがあります。バッテリーを消費し、端末が熱くなることがあります。保存しない限り、テキストは保存されません。お住まいの地域の法律で必要な場合は、相手に伝えてください。</string>
     <string name="captions_cpu_subtitle">通話中の SIP 通話をテキストに変換</string>
-    <string name="captions_cpu_unavailable_title">端末が遅すぎて字幕を使えません</string>
-    <string name="captions_cpu_unavailable_body">速度テストで、この端末ではライブ字幕が十分な速さで動作しませんでした。そのため字幕はオフのままです。空き容量を増やすには音声モデルを削除できます。</string>
+    <string name="captions_cpu_unavailable_title">この端末では文字起こしを利用できません</string>
+    <string name="captions_cpu_unavailable_body">この端末は、文字起こしに必要な最低限の性能テストに合格しませんでした。通話は通常どおり使えます。</string>
     <string name="captions_only_other">相手の発言だけを字幕にしています</string>
     <string name="slow_captions_title">この電話は現在、双方の発言を同時に字幕にするには処理速度が足りません</string>
     <string name="slow_captions_other">相手のみ</string>

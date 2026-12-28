@@ -33,6 +33,8 @@ import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.service.npucaption.NpuCaptionModel
 import org.evensteven.phone.service.npucaption.NpuModelPacks
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.evensteven.phone.service.npucaption.CpuCaptions
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeFalse
 import org.junit.Rule
@@ -117,6 +119,40 @@ class CaptionsSettingsUiTest {
     }
 
     @Test
+    fun captionsDialog_neitherNpuNorCpuPassed_saysBenchmarkNotPassed_withOk() {
+        composeRule.setContent {
+            MaterialTheme { CaptionsNpuDialog(sdkInt = 33, cpuRouteInBuild = true, onDismiss = {}) }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.captions_cpu_unavailable_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.captions_cpu_unavailable_body)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(android.R.string.ok)).assertIsDisplayed()
+    }
+
+    @Test
+    fun captionsDialog_withoutTheCpuRoute_keepsTheNpuText() {
+        composeRule.setContent {
+            MaterialTheme { CaptionsNpuDialog(sdkInt = 33, cpuRouteInBuild = false, onDismiss = {}) }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.captions_npu_body)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.close)).assertIsDisplayed()
+    }
+
+    @Test
+    fun benchmarkNotPassed_opensTheMessageByItself_andOnlyOnce() {
+        val notice = MutableStateFlow(true)
+        composeRule.setContent {
+            MaterialTheme { CaptionsUnavailableSettings(notice, onBenchmarkNoticeSeen = { notice.value = false }) }
+        }
+
+        composeRule.onNodeWithTag("settings_captions_npu_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_captions_npu_dialog_close").performClick()
+        composeRule.onAllNodesWithTag("settings_captions_npu_dialog").assertCountEquals(0)
+        assertEquals(false, notice.value)
+    }
+
+    @Test
     fun wallpaperColours_beforeAndroid12_tapSaysWhichAndroidIsNeeded() {
         composeRule.setContent { MaterialTheme { DynamicColorUnavailableRow() } }
 
@@ -137,7 +173,8 @@ class CaptionsSettingsUiTest {
         composeRule.onNodeWithTag("settings_captions_unavailable_row").assertExists()
         composeRule.onNodeWithTag("settings_captions_unavailable_row").performClick()
         composeRule.onNodeWithTag("settings_captions_npu_dialog").assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.captions_npu_body)).assertIsDisplayed()
+        val body = if (CpuCaptions.ENABLED) R.string.captions_cpu_unavailable_body else R.string.captions_npu_body
+        composeRule.onNodeWithText(context.getString(body)).assertIsDisplayed()
         composeRule.onNodeWithTag("settings_captions_npu_dialog_close").performClick()
         composeRule.onAllNodesWithTag("settings_captions_npu_dialog").assertCountEquals(0)
     }

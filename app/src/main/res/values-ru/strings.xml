@@ -1030,8 +1030,8 @@
     <string name="captions_heat_paused">Субтитры приостановлены: телефон слишком горячий.</string>
     <string name="captions_cpu_consent_body">Субтитры создаются только на этом телефоне. Их создаёт машина, поэтому они могут быть неточными. Они расходуют заряд батареи и могут нагревать телефон. Текст не сохраняется, пока вы его не сохраните. Сообщите собеседнику, если этого требует закон вашего региона.</string>
     <string name="captions_cpu_subtitle">Преобразуйте SIP-звонки в текст во время разговора</string>
-    <string name="captions_cpu_unavailable_title">Телефон слишком медленный для субтитров</string>
-    <string name="captions_cpu_unavailable_body">Живые субтитры на этом телефоне не работали достаточно быстро в тесте скорости, поэтому они отключены. Чтобы освободить место, можно удалить речевую модель.</string>
+    <string name="captions_cpu_unavailable_title">Транскрипция недоступна на этом телефоне</string>
+    <string name="captions_cpu_unavailable_body">Ваш телефон не прошёл минимальный тест производительности для транскрипции. Звонки работают как обычно.</string>
     <string name="captions_only_other">Субтитры только для собеседника</string>
     <string name="slow_captions_title">Этот телефон сейчас слишком медленный для живых субтитров обеих сторон</string>
     <string name="slow_captions_other">Только собеседник</string>

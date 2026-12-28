@@ -1014,8 +1014,8 @@
     <string name="captions_heat_paused">הכתוביות הושהו: הטלפון חם מדי.</string>
     <string name="captions_cpu_consent_body">הכתוביות נוצרות בטלפון הזה בלבד. הן נוצרות על ידי מכונה ועלולות להיות שגויות. הן צורכות סוללה ועלולות לחמם את הטלפון. הטקסט אינו נשמר אלא אם תשמור אותו. יש לומר לאדם השני אם החוק במקומך מחייב זאת.</string>
     <string name="captions_cpu_subtitle">הפיכת שיחות SIP לטקסט בזמן הדיבור</string>
-    <string name="captions_cpu_unavailable_title">הטלפון איטי מדי לכתוביות</string>
-    <string name="captions_cpu_unavailable_body">כתוביות בזמן אמת לא פעלו מספיק מהר בטלפון הזה במבחן מהירות, לכן הן נשארות כבויות. אפשר למחוק את מודל הדיבור כדי לפנות מקום.</string>
+    <string name="captions_cpu_unavailable_title">התמלול אינו זמין בטלפון הזה</string>
+    <string name="captions_cpu_unavailable_body">הטלפון שלך לא עבר את מבחן הביצועים המינימלי לתמלול. השיחות פועלות כרגיל.</string>
     <string name="captions_only_other">רק לצד השני יש כתוביות</string>
     <string name="slow_captions_title">הטלפון הזה איטי מדי כרגע לכתוביות בזמן אמת לשני הצדדים</string>
     <string name="slow_captions_other">רק הצד השני</string>

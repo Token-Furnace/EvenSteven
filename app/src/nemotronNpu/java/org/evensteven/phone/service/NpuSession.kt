@@ -79,6 +79,10 @@ internal class NpuSession(
     @Volatile private var openedOk = false
     @Volatile private var hardwareOk = false
     @Volatile private var selfTestResult: Int? = null
+
+    /** The measured load of the last self-test, null when it was not measured. */
+    @Volatile var selfTestLoad: Double? = null
+        private set
     @Volatile private var fileResult: Pair<Int, String>? = null
 
     private val callbackThread = HandlerThread("npu-binder-in").apply { start() }
@@ -407,6 +411,7 @@ internal class NpuSession(
             }
             NpuProtocol.MSG_SELF_TEST_RESULT -> {
                 selfTestResult = data.getInt(NpuProtocol.KEY_REASON, NpuProtocol.SELF_TEST_NOT_RUN)
+                selfTestLoad = if (data.containsKey(NpuProtocol.KEY_LOAD)) data.getDouble(NpuProtocol.KEY_LOAD) else null
                 latches.selfTest.countDown()
             }
             NpuProtocol.MSG_HARDWARE_RESULT -> {
