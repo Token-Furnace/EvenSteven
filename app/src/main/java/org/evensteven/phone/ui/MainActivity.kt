@@ -2637,7 +2637,7 @@ private fun EvenStevenMainScreen(
         val baseDetails = assembleMoreInfoDetails(
                 facts = callFailureDetails(context, app.callCoordinator.failedCallFactsOf(chain), chain.endedAtMs),
                 verdict = composed,
-                appEndedRingingLine = callFailureAppEndedRingingLine(LocalContext.current),
+                appEndedRingingLine = callFailureAppEndedRingingLine(context),
             )
         // #815 SIP 486: "The line is busy" main + "SIP 486" small line; More info
         // carries the 486 explanation first, then the received safe phrase once
