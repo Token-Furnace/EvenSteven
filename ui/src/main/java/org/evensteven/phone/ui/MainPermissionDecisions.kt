@@ -83,19 +83,25 @@ object MainPermissionDecisions {
     ): Boolean = hasEnabledSip || embeddedTsEnabled
 
     /**
+     * True when Android's POST_NOTIFICATIONS permission has to be granted. It
+     * exists from API 33; on Android 11 and 12 checkSelfPermission answers
+     * "denied" for it although the user has nothing to grant.
+     */
+    fun notificationPermissionMissing(sdkInt: Int, granted: Boolean): Boolean =
+        sdkInt >= 33 && !granted
+
+    /**
      * #1402: true when this app may post notifications. Both signals count
      * (repo convention, AndroidSmsDeliveryRuntime): the runtime permission
-     * and the app-level switch; true when the checks are unavailable.
-     * POST_NOTIFICATIONS is unconditional: minSdk is 33.
+     * (API 33 and newer) and the app-level switch; true when the checks are
+     * unavailable.
      */
     fun areNotificationsEnabled(context: Context): Boolean {
-        if (runCatching {
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-            }.getOrDefault(android.content.pm.PackageManager.PERMISSION_GRANTED) !=
+        val granted = runCatching {
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+        }.getOrDefault(android.content.pm.PackageManager.PERMISSION_GRANTED) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            return false
-        }
+        if (notificationPermissionMissing(android.os.Build.VERSION.SDK_INT, granted)) return false
         val nm = context.getSystemService(NotificationManager::class.java) ?: return true
         return runCatching { nm.areNotificationsEnabled() }.getOrDefault(true)
     }
