@@ -17,10 +17,14 @@ object HeadsetStatusRecorder {
     data class Snapshot(
         val audioState: Int? = null,
         val audioPrevious: Int? = null,
+        /** Elapsed realtime when the audio state was delivered. */
+        val audioAtMs: Long? = null,
         val connectionState: Int? = null,
+        /** Elapsed realtime when the connection state was delivered. */
+        val connectionAtMs: Long? = null,
         val scoState: Int? = null,
-        /** Elapsed realtime of the newest delivery that set a field. */
-        val deliveredAtMs: Long? = null
+        /** Elapsed realtime when the SCO state was delivered. */
+        val scoAtMs: Long? = null
     ) {
         val any: Boolean get() = audioState != null || connectionState != null || scoState != null
     }
@@ -32,15 +36,15 @@ object HeadsetStatusRecorder {
     }
 
     fun recordAudio(state: Int?, previous: Int?, nowMs: Long) {
-        snapshot = snapshot.copy(audioState = state, audioPrevious = previous, deliveredAtMs = nowMs)
+        snapshot = snapshot.copy(audioState = state, audioPrevious = previous, audioAtMs = nowMs)
     }
 
     fun recordConnection(state: Int?, nowMs: Long) {
-        snapshot = snapshot.copy(connectionState = state, deliveredAtMs = nowMs)
+        snapshot = snapshot.copy(connectionState = state, connectionAtMs = nowMs)
     }
 
     fun recordSco(state: Int?, nowMs: Long) {
-        snapshot = snapshot.copy(scoState = state, deliveredAtMs = nowMs)
+        snapshot = snapshot.copy(scoState = state, scoAtMs = nowMs)
     }
 
     fun snapshot(): Snapshot = snapshot
@@ -70,16 +74,21 @@ object HeadsetStatusRecorder {
 
     /**
      * More-info line exactly as Android returned, only fields delivered for
-     * this call (deliveredAtMs at/after [sinceMs]); unknown values are never
+     * this call (each field's delivery time is at/after [sinceMs]); unknown values are never
      * guessed. Empty when Android delivered nothing this call.
      */
     fun statusLine(sinceMs: Long): String {
         val s = snapshot
-        if (s.deliveredAtMs == null || s.deliveredAtMs < sinceMs) return ""
         val parts = mutableListOf<String>()
-        s.audioState?.let { v -> audioName(v)?.let { n -> parts.add("$n ($v)") } }
-        s.connectionState?.let { v -> connectionName(v)?.let { n -> parts.add("$n ($v)") } }
-        s.scoState?.let { v -> scoName(v)?.let { n -> parts.add("$n ($v)") } }
+        if (s.audioAtMs != null && s.audioAtMs >= sinceMs) {
+            s.audioState?.let { v -> audioName(v)?.let { n -> parts.add("$n ($v)") } }
+        }
+        if (s.connectionAtMs != null && s.connectionAtMs >= sinceMs) {
+            s.connectionState?.let { v -> connectionName(v)?.let { n -> parts.add("$n ($v)") } }
+        }
+        if (s.scoAtMs != null && s.scoAtMs >= sinceMs) {
+            s.scoState?.let { v -> scoName(v)?.let { n -> parts.add("$n ($v)") } }
+        }
         return parts.joinToString(", ")
     }
 }

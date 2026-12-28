@@ -1,6 +1,7 @@
 package org.evensteven.phone.sip
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,5 +43,27 @@ class HeadsetStatusRecorderTest {
         HeadsetStatusRecorder.recordConnection(99, 1_000)
         HeadsetStatusRecorder.recordSco(-2, 1_000)
         assertEquals("", HeadsetStatusRecorder.statusLine(0))
+    }
+
+    @Test fun staleScoNotShownWhenAudioDeliveredLater() {
+        HeadsetStatusRecorder.reset()
+        HeadsetStatusRecorder.recordSco(0, 1_000)
+        HeadsetStatusRecorder.recordAudio(10, 12, 3_000)
+
+        val line = HeadsetStatusRecorder.statusLine(2_000)
+
+        assertTrue(line.contains("STATE_AUDIO_DISCONNECTED (10)"))
+        assertFalse(line.contains("SCO_AUDIO_STATE"))
+    }
+
+    @Test fun freshFieldShownWhenAnotherFieldIsStale() {
+        HeadsetStatusRecorder.reset()
+        HeadsetStatusRecorder.recordSco(0, 1_000)
+        HeadsetStatusRecorder.recordConnection(2, 2_000)
+
+        val line = HeadsetStatusRecorder.statusLine(2_000)
+
+        assertTrue(line.contains("STATE_CONNECTED (2)"))
+        assertFalse(line.contains("SCO_AUDIO_STATE"))
     }
 }

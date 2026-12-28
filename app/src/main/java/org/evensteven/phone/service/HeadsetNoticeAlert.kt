@@ -5,8 +5,16 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.os.Build
 import android.os.VibrationEffect
+import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.annotation.ChecksSdkIntAtLeast
+
+internal fun usesVibratorManager(sdkInt: Int): Boolean = sdkInt >= Build.VERSION_CODES.S
+
+@ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
+internal fun vibratorManagerAvailable(): Boolean = usesVibratorManager(Build.VERSION.SDK_INT)
 
 /**
  * #1477 Shri DECIDED (39857600): the failed/lost headset notice alerts once
@@ -56,7 +64,12 @@ object HeadsetNoticeAlert {
 
     private fun vibrateOnce(context: Context) {
         val vibrator = runCatching {
-            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            if (vibratorManagerAvailable()) {
+                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
         }.getOrNull() ?: return
         if (!vibrator.hasVibrator()) return
         runCatching {
