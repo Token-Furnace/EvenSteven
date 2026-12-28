@@ -82,6 +82,11 @@ object MicNoticeDecisions {
         flow: MicReopenFlow = MicReopenFlow.PROVEN
     ): Boolean {
         if (!(micGranted && (reopen == MicReopenOutcome.REFUSED || flow == MicReopenFlow.DEAD))) return false
+        // #1249mic3 stale-refusal: microphone sound counted after a refused
+        // reopen record clears the stale warning (flow PROVEN) even though the
+        // refusal outcome is stored — counted sound proves capture reopened;
+        // genuine no-capture refusals stay UNRESOLVED/DEAD and keep the card.
+        if (flow == MicReopenFlow.PROVEN) return false
         if (call == null || call.transportType != CallTransportType.SIP) return false
         if (call.phase != CallPhase.CONNECTING && call.phase != CallPhase.ACTIVE) return false
         if (call.isMuted) return false

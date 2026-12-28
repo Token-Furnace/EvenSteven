@@ -97,15 +97,49 @@ class MicReopenFlowNoticeTest {
     @Test
     fun refusedStillPersistsAndPendingStillWaits() {
         assertTrue(
-            "refused keeps the Option-B card",
+            "refused unresolved keeps the Option-B card",
             MicNoticeDecisions.showsAllowedDeadNotice(
-                sip(CallPhase.ACTIVE), micGranted = true, MicReopenOutcome.REFUSED, MicReopenFlow.PROVEN
+                sip(CallPhase.ACTIVE), micGranted = true, MicReopenOutcome.REFUSED, MicReopenFlow.UNRESOLVED
+            )
+        )
+        assertTrue(
+            "refused dead keeps the honest card",
+            MicNoticeDecisions.showsAllowedDeadNotice(
+                sip(CallPhase.ACTIVE), micGranted = true, MicReopenOutcome.REFUSED, MicReopenFlow.DEAD
             )
         )
         assertTrue(
             "pending keeps the notice until the outcome is known",
             MicNoticeDecisions.showsMicNotice(
                 sip(CallPhase.ACTIVE), micGranted = true, MicReopenOutcome.PENDING, MicReopenFlow.UNRESOLVED
+            )
+        )
+    }
+
+    @Test
+    fun refusedWithCountedSoundClearsStaleWarning() {
+        assertFalse(
+            "refused but microphone sound counted clears the stale Option-B card",
+            MicNoticeDecisions.showsAllowedDeadNotice(
+                sip(CallPhase.ACTIVE), micGranted = true, MicReopenOutcome.REFUSED, MicReopenFlow.PROVEN
+            )
+        )
+        assertFalse(
+            "stale cleared leaves no missing-mic notice either",
+            MicNoticeDecisions.showsMicNotice(
+                sip(CallPhase.ACTIVE), micGranted = true, MicReopenOutcome.REFUSED, MicReopenFlow.PROVEN
+            )
+        )
+        assertFalse(
+            "held stays suppressed even proven",
+            MicNoticeDecisions.showsAllowedDeadNotice(
+                sip(CallPhase.ON_HOLD), micGranted = true, MicReopenOutcome.REFUSED, MicReopenFlow.PROVEN
+            )
+        )
+        assertFalse(
+            "muted stays suppressed even proven",
+            MicNoticeDecisions.showsAllowedDeadNotice(
+                sip(CallPhase.ACTIVE, isMuted = true), micGranted = true, MicReopenOutcome.REFUSED, MicReopenFlow.PROVEN
             )
         )
     }

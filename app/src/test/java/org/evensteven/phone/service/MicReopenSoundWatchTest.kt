@@ -35,6 +35,14 @@ class MicReopenSoundWatchTest {
     }
 
     @Test
+    fun refusedReopenArmsSoundCountWatchToo() {
+        assertTrue(
+            "a refused reopen must also arm the sound-count watch (stale-refusal clear)",
+            seam.substringAfter("armReopenSoundWatch(callId)").contains("armReopenSoundWatch(callId)")
+        )
+    }
+
+    @Test
     fun soundWatchSamplesEngineStatsAndCountsAdvancingUplink() {
         val watch = coordinator.substringAfter("private fun reopenSoundWatchLoopInner")
         assertTrue("watch ticks at the media sampler cadence", watch.contains("MediaHealthMonitor.SAMPLE_INTERVAL_MS"))

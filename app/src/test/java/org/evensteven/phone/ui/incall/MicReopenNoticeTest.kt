@@ -55,7 +55,9 @@ class MicReopenNoticeTest {
     // reopen-fail -> notice persists (Option B wording state)
     @Test
     fun refusedReopenPersistsHonestStateUntilCallEnds() {
-        val dead = MicNoticeDecisions.showsAllowedDeadNotice(sip(CallPhase.ACTIVE), micGranted = true, MicReopenOutcome.REFUSED)
+        val dead = MicNoticeDecisions.showsAllowedDeadNotice(
+            sip(CallPhase.ACTIVE), micGranted = true, MicReopenOutcome.REFUSED, MicReopenFlow.UNRESOLVED
+        )
         assertTrue("refused reopen must persist the Option-B notice", dead)
         assertFalse(
             "refused reopen must turn the missing-mic card off (button would re-ask granted)",
@@ -110,7 +112,9 @@ class MicReopenNoticeTest {
             MicNoticeDecisions.showsMicNotice(sip(CallPhase.CONNECTING), micGranted = true, MicReopenOutcome.INVOKED)
         )
         assertTrue(
-            MicNoticeDecisions.showsAllowedDeadNotice(sip(CallPhase.CONNECTING), micGranted = true, MicReopenOutcome.REFUSED)
+            MicNoticeDecisions.showsAllowedDeadNotice(
+                sip(CallPhase.CONNECTING), micGranted = true, MicReopenOutcome.REFUSED, MicReopenFlow.UNRESOLVED
+            )
         )
     }
 }

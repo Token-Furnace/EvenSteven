@@ -4573,6 +4573,14 @@ class UnifiedCallCoordinator(
             // #1249mic suggestion 2: Invoked alone never clears the notice — arm
             // the host-side sound-count watch (Invoked + stream-proven clears).
             armReopenSoundWatch(callId)
+        } else {
+            // #1249mic3 stale-refusal: a refused reopen record must not card a
+            // call whose microphone sound still flows (late unhold rebuild or a
+            // retry success). The same sound-count watch decides: counted sound
+            // resolves PROVEN and clears the stale warning, while a genuine
+            // no-capture refusal resolves DEAD (or stays unresolved) and keeps
+            // the honest Option-B card. Real denials and failures preserved.
+            armReopenSoundWatch(callId)
         }
         onSipLog("mic_reopen call=$callId result=${result.javaClass.simpleName}")
         return result

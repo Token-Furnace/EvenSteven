@@ -50,4 +50,12 @@ class MicReopenCrossCallTest {
             activity.contains("micReopenOutcomeCallId = null")
         )
     }
+
+    @Test
+    fun newCallResetForgetsPreviousCallReopenState() {
+        assertTrue(
+            "a primary call change must reset the previous call's coordinator reopen state",
+            activity.contains("micReopenReset(previous")
+        )
+    }
 }

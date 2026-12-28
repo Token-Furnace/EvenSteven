@@ -358,8 +358,13 @@ class InCallActivity : ComponentActivity() {
             // call) must not gate the new one.
             LaunchedEffect(primary?.callId) {
                 if (micReopenOutcomeCallId != null && primary?.callId != micReopenOutcomeCallId) {
+                    val previous = micReopenOutcomeCallId
                     micReopenOutcome = null
                     micReopenOutcomeCallId = null
+                    // #1249mic3 new-call reset: the previous call's reopen watch,
+                    // cached refusal and flow state must not card or suppress the
+                    // new call (stale DEAD/UNRESOLVED flow included).
+                    EvenStevenApp.instance.callCoordinator.micReopenReset(previous!!)
                 }
             }
 
