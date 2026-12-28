@@ -643,7 +643,7 @@
     <string name="role_consent_not_now">稍後再說</string>
     <string name="role_way_out_title">Use another app instead?</string>
     <string name="role_way_out_calls">EvenSteven is still your phone app. Calls work, but your mobile call history is not shown here. You can choose another phone app in Android settings.</string>
-    <string name="role_way_out_texts">EvenSteven is still your texting app. It saves new texts but does not show them until you agree. You can choose another texting app in Android settings.</string>
+    <string name="role_way_out_texts">EvenSteven is still your texting app. New texts still come to EvenSteven, but it does not show them until you agree. You can choose another texting app in Android settings.</string>
     <string name="role_way_out_settings">Open Android settings</string>
     <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
     <string name="recents_sim_hidden_action">Show mobile calls</string>

@@ -179,8 +179,11 @@ class RoleConsentTest {
         val main = source("src/main/java/org/evensteven/phone/ui/MainActivity.kt").readText()
         assertTrue(main.contains("onExplainSimCalls = requestDefaultDialer.takeIf { isDefaultDialer && !callsAgreed }"))
         val tab = source("src/main/java/org/evensteven/phone/ui/RecentsTab.kt").readText()
-        assertTrue(tab.contains("onExplainSimCalls != null && filter != RecentsFilter.SIP"))
-        assertTrue(tab.contains("if (simCallsHidden) R.string.recents_sim_hidden else R.string.recents_empty"))
+        assertTrue(tab.contains("val explainSimCalls = onExplainSimCalls?.takeIf { filter != RecentsFilter.SIP }"))
+        // Instead of the empty text, and above a list of internet calls.
+        val empty = tab.substringAfter("if (logs.isEmpty()) {")
+        assertTrue(empty.substringBefore("R.string.recents_empty").contains("SimCallsHiddenNote(explainSimCalls)"))
+        assertTrue(empty.substringAfter("R.string.recents_empty").substringBefore("LazyColumn(").contains("SimCallsHiddenNote(it"))
     }
 
     @Test

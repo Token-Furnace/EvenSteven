@@ -95,6 +95,7 @@ internal fun RecentsTab(
     onExplainSimCalls: (() -> Unit)? = null
 ) {
     val inSelectionMode = selectedKeys.isNotEmpty()
+    val explainSimCalls = onExplainSimCalls?.takeIf { filter != RecentsFilter.SIP }
 
     // #1383: repeated calls collapse into one row while the setting is on; the
     // groups are newest-first exactly like the logs they come from.
@@ -236,23 +237,14 @@ internal fun RecentsTab(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    val simCallsHidden = onExplainSimCalls != null && filter != RecentsFilter.SIP
-                    Column(
-                        Modifier.padding(horizontal = 32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
+                    if (explainSimCalls != null) {
+                        SimCallsHiddenNote(explainSimCalls)
+                    } else {
                         Text(
-                            text = stringResource(if (simCallsHidden) R.string.recents_sim_hidden else R.string.recents_empty),
+                            text = stringResource(R.string.recents_empty),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (simCallsHidden) {
-                            TextButton(
-                                onClick = { onExplainSimCalls?.invoke() },
-                                modifier = Modifier.testTag("recents_sim_hidden_action")
-                            ) { Text(stringResource(R.string.recents_sim_hidden_action)) }
-                        }
                     }
                 }
                 // #1296: the hint survives a filter that hides every row.
@@ -261,6 +253,8 @@ internal fun RecentsTab(
                 }
             }
         } else {
+            // Internet calls are listed, so nothing else would tell that SIM calls are missing.
+            explainSimCalls?.let { SimCallsHiddenNote(it, Modifier.fillMaxWidth()) }
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(bottom = 88.dp)
@@ -496,6 +490,25 @@ private fun RecentRowItem(
                     }
                 }
             }
+        }
+    }
+}
+
+/** SIM calls are hidden until the user agrees to the use of the call history. */
+@Composable
+private fun SimCallsHiddenNote(onExplain: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier.padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = stringResource(R.string.recents_sim_hidden),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        TextButton(onClick = onExplain, modifier = Modifier.testTag("recents_sim_hidden_action")) {
+            Text(stringResource(R.string.recents_sim_hidden_action))
         }
     }
 }

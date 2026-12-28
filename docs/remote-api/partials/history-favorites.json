@@ -455,7 +455,7 @@
         "click -> role_consent_dialog (CALLS)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab|call:TextButton|onClick={onExplainSimCalls?.invoke()}`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`SimCallsHiddenNote|call:TextButton|onClick=onExplain`",
       "dataSource": "filteredLogs (empty)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "enginePaths": {
@@ -464,8 +464,8 @@
         "parity": "identical",
         "parityNote": "identical; no engine-specific branch"
       },
-      "conditions": "phone role held without agreement, no visible rows, filter not SIP",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab|call:TextButton|onClick={onExplainSimCalls?.invoke()}`"
+      "conditions": "phone role held without agreement, filter not SIP; also above listed internet calls",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`SimCallsHiddenNote|call:TextButton|onClick=onExplain`"
     },
     {
       "id": "recents_list",
