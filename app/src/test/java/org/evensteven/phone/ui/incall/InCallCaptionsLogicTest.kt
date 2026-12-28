@@ -333,11 +333,14 @@ class InCallCaptionsLogicTest {
     // -------------------------------------------------------------- PINNING
 
     @Test
-    fun `pinAfterScroll re-pins only at the bottom`() {
-        assertTrue(InCallCaptionsLogic.pinAfterScroll(pinned = true, atBottom = true))
-        assertTrue(InCallCaptionsLogic.pinAfterScroll(pinned = false, atBottom = true))
-        assertFalse(InCallCaptionsLogic.pinAfterScroll(pinned = true, atBottom = false))
-        assertFalse(InCallCaptionsLogic.pinAfterScroll(pinned = false, atBottom = false))
+    fun `only the user's own scroll away from the bottom stops following`() {
+        for (user in listOf(true, false)) {
+            assertTrue(InCallCaptionsLogic.pinAfterScroll(pinned = true, atBottom = true, userScrolls = user))
+            assertTrue(InCallCaptionsLogic.pinAfterScroll(pinned = false, atBottom = true, userScrolls = user))
+            assertFalse(InCallCaptionsLogic.pinAfterScroll(pinned = false, atBottom = false, userScrolls = user))
+        }
+        assertFalse(InCallCaptionsLogic.pinAfterScroll(pinned = true, atBottom = false, userScrolls = true))
+        assertTrue("text grew", InCallCaptionsLogic.pinAfterScroll(pinned = true, atBottom = false, userScrolls = false))
     }
 
     @Test

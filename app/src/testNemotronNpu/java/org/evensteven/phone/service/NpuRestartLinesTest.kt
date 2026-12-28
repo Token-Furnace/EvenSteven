@@ -83,6 +83,16 @@ class NpuRestartLinesTest {
             sound(direction)
         }
 
+        /** One sentence that grows pass by pass, then a pass without new words. */
+        fun growing(direction: PcmTapDirection, pieces: List<String>) {
+            val side = if (direction == NEAR) NpuProtocol.SIDE_NEAR else NpuProtocol.SIDE_FAR
+            for (piece in pieces + "") {
+                sound(direction)
+                service.pass(side, piece)
+                sound(direction)
+            }
+        }
+
         private fun sound(direction: PcmTapDirection) {
             clockMs += CHUNK_MS
             val loud = ShortArray(CHUNK) { if (it % 40 < 20) 8_000 else -8_000 }
@@ -172,6 +182,19 @@ class NpuRestartLinesTest {
             listOf("welcome his gospel", "nor is his manner", "Three boats"),
             saved(CaptionDirection.NEAR),
         )
+    }
+
+    /** S20 call of 28 Dec: the cut fell behind the full stop of the line before; the line stayed open and came again. */
+    @Test
+    fun aLongLineAfterAFullStopIsCutWithoutRepeatingIt() {
+        val words = (1..60).map { "word$it" }
+        Run().run {
+            line(NEAR, "first line")
+            growing(NEAR, listOf(". ") + words.map { "$it " })
+            core.requestStop()
+            core.finish(NEAR) // the end of the call saves every line still open
+        }
+        assertEquals(listOf("first", "line") + words, saved(CaptionDirection.NEAR).flatMap { it.split(' ') })
     }
 
     private companion object {
