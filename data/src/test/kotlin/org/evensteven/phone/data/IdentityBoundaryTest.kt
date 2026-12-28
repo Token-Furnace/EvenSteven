@@ -11,6 +11,16 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class IdentityBoundaryTest {
+    @Test fun unknownSubscriptionDoesNotTurnNamesOrPrivateMarkersIntoNumbers() {
+        fun key(raw: String) = CarrierSmsHistoryMapper.carrierThreadKey(3, raw)
+        for ((name, phone) in listOf("Auth2025550100" to "2025550100", "-1" to "1", "sip:12345" to "12345")) {
+            assertNotEquals(name, key(name), key(phone))
+            val lookup = buildContactNameLookup(sequenceOf(name to "Other"))
+            assertEquals(name, null, lookup[phone])
+        }
+        assertEquals(key("202 555 0100"), key("+12025550100"))
+    }
+
     @Test fun historyUsesTheOriginalSubscriptionEvenAfterDefaultSimChanges() {
         fun sim(sub: Int, iso: String) = BoundSimLine(
             SimLineDescriptor(CallLineId.Sim("test", "phone", "id$sub", 0), 0, "test", homeCountry = iso),
