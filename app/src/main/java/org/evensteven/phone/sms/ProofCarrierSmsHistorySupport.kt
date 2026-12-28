@@ -52,8 +52,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     // read re-queries. Volatile: reads happen on the composition thread,
     // writes on the send/markRead worker threads.
     @Volatile
-    private var cache:
-        Pair<List<VoipConversation>, Map<String, List<VoipMessage>>>? = null
+    private var cache: CarrierHistorySnapshot? = null
 
     @Volatile
     private var blockedCache: List<VoipMessage>? = null
@@ -584,7 +583,8 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             cache = null
             return emptyList<VoipConversation>() to emptyMap()
         }
-        cache?.let { return it }
+        val countries = carrierCountries(context)
+        cache?.forCountries(countries)?.let { return it }
         failAbandonedOutbox(context)
         MmsLive.settleAbandoned(context)
         // App-start/history-load duty: retry pending picture downloads in background.
@@ -642,7 +642,8 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // (and every older row inside it) is already among [smsRows]/[mmsRows];
         // the per-thread latest-row backfill #1127 added is superseded and gone.
         val mmsRows = org.evensteven.phone.sms.eligibility.MmsLive.rows(context)
-        return CarrierSmsHistoryMapper.mapHistory(smsRows + mmsRows, regionForSubscription = carrierCountries(context)::get).also { cache = it }
+        return CarrierSmsHistoryMapper.mapHistory(smsRows + mmsRows, regionForSubscription = countries::get)
+            .also { cache = CarrierHistorySnapshot(countries, it) }
     }
 
     private companion object {
@@ -665,4 +666,12 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         val inFlight: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         val outboxChecked = java.util.concurrent.atomic.AtomicBoolean(false)
     }
+}
+
+/** A warm history is valid only for the subscription map used to group its rows. */
+internal class CarrierHistorySnapshot(
+    private val countries: Map<Int, String>,
+    private val history: Pair<List<VoipConversation>, Map<String, List<VoipMessage>>>,
+) {
+    fun forCountries(current: Map<Int, String>) = history.takeIf { current == countries }
 }

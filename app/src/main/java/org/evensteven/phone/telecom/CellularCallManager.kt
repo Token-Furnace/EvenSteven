@@ -320,7 +320,11 @@ class CellularCallManager(
         if (isOutgoingEmergencyCall(call)) settingsRepository.noteEmergencyCall()
         // Never in the way of the call itself.
         if (call.details?.callDirection == Call.Details.DIRECTION_OUTGOING) {
-            runCatching { DialledSimNumbers.note(context, call.details?.handle?.schemeSpecificPart) }
+            runCatching {
+                val region = simRepository.inventory.value.bindings
+                    .singleOrNull { it.handle == call.details.accountHandle }?.descriptor?.homeCountry
+                DialledSimNumbers.note(context, call.details.handle?.schemeSpecificPart, region = region)
+            }
         }
         if (calls.isEmpty()) userMuteToggledInSession = false
         val callId = "cell_${UUID.randomUUID()}"

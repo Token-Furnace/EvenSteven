@@ -1,6 +1,7 @@
 package org.evensteven.phone.data
 
 import android.content.Context
+import org.evensteven.phone.screening.CountryPhoneReader
 import org.evensteven.phone.screening.RecentlyDialled
 import org.evensteven.phone.telecom.DefaultDialerHelper
 
@@ -16,11 +17,15 @@ object DialledSimNumbers {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun note(context: Context, number: String?, nowMs: Long = System.currentTimeMillis()) {
+    fun note(context: Context, number: String?, nowMs: Long = System.currentTimeMillis(), region: String? = null) {
         if (!RoleConsentStore.isAgreed(context, RoleConsent.CALLS)) return
         // With access, the call history itself answers the question.
         if (number.isNullOrBlank() || DefaultDialerHelper.hasCallLogAccess(context)) return
-        save(context, keepDialled(read(context) + (number to nowMs), nowMs, MAX))
+        // Only this private callback cache uses the identity. Old entries
+        // stay untouched, and no later SIM can change a resolved country.
+        val identity = region?.let { CountryPhoneReader.internationalDigits(number, it) }
+            ?.let { "+$it" } ?: number
+        save(context, keepDialled(read(context) + (identity to nowMs), nowMs, MAX))
     }
 
     fun recent(context: Context, nowMs: Long = System.currentTimeMillis()): List<String> {

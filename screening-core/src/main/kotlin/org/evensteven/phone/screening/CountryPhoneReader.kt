@@ -34,6 +34,7 @@ object CountryPhoneReader {
     /** A SIP address, sender name, post-dial sequence or service code isn't a number. */
     fun phoneText(raw: String?): String? {
         val text = raw?.trim().orEmpty()
+        if (text == "-1" || text == "-2" || text == "-3") return null // Android presentation sentinels
         val body = text.removePrefix("+")
         if (body.any { it !in '0'..'9' && !it.isWhitespace() && it !in "().-/" }) return null
         val digits = body.filter { it in '0'..'9' }
@@ -64,7 +65,7 @@ object CountryPhoneReader {
             val full = if (cc == "1" && number.length == 10) "1$number" else number
             return full.takeIf(::isNanp)
         }
-        if (home == null || cc == null || number.length !in 7..15 || number.startsWith("00")) return null
+        if (cc == null || number.length !in 7..15 || number.startsWith("00")) return null
         val subscriber = when (home) {
             in trunkZero -> if (number.startsWith("0")) number.drop(1) else return null
             in noTrunk -> number // Italy's fixed-line zero is significant.

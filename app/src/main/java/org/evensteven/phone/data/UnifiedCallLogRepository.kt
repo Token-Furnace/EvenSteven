@@ -1494,17 +1494,26 @@ class UnifiedCallLogRepository(
             arrayOf(CallDirection.OUTGOING.name, CallDirection.FAILED.name, sinceMs)
         ).use { c -> buildList { while (c.moveToNext()) SipCaller.dialledNumber(c.getString(0))?.let(::add) } }
 
-    private fun simNumbersDialledSince(sinceMs: String): List<String> {
+    private fun simNumbersDialledSince(sinceMs: String): List<DialledNumber> {
+        val lines = simRepository.inventory.value.lines
         val cursor = appContext.contentResolver.query(
             CallLog.Calls.CONTENT_URI,
-            arrayOf(CallLog.Calls.NUMBER),
+            arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.PHONE_ACCOUNT_COMPONENT_NAME, CallLog.Calls.PHONE_ACCOUNT_ID),
             "${CallLog.Calls.TYPE} = ? AND ${CallLog.Calls.DATE} >= ?",
             arrayOf(CallLog.Calls.OUTGOING_TYPE.toString(), sinceMs),
             null
         )
         // A null cursor means the provider died, which is not an empty history.
         return checkNotNull(cursor) { "call log not readable" }
-            .use { c -> buildList { while (c.moveToNext()) c.getString(0)?.let(::add) } }
+            .use { c ->
+                buildList {
+                    while (c.moveToNext()) {
+                        val number = c.getString(0) ?: continue
+                        val (line, _) = simRepository.resolveBySystemLogIds(c.getString(1), c.getString(2))
+                        add(DialledNumber(number, lines.singleOrNull { it.id == line }?.homeCountry))
+                    }
+                }
+            }
     }
 
     /** Records why a SIM call that started at [startedMs] was blocked or silenced. */

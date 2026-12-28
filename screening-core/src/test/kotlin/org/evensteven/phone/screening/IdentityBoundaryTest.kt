@@ -14,9 +14,17 @@ class IdentityBoundaryTest {
         val config = ScreeningConfig(enabled = true, explicitDeny = setOf("600000001"))
         assertTrue(ScamCallCheckNumbers.locallyBlocked(caller, config))
         assertNull(ScamCallCheckNumbers.lookupDigits("600000001", "ES"))
+        val bare = setOf("34600000001")
+        assertFalse(ScreeningRules.isAllowed("+34600000001", config.copy(explicitAllow = bare), "ES"))
+        assertTrue(ScamCallCheckNumbers.locallyBlocked(caller, config.copy(explicitDeny = bare)))
+        assertEquals("34600000001", ScamCallCheckNumbers.lookupDigits("+34600000001", "ES"))
     }
 
     @Test fun neverReadAnAddressOrServiceCodeAsAPhone() {
+        for (sentinel in listOf("-1", "-2", "-3")) {
+            assertNull(CountryPhoneReader.phoneText(sentinel))
+            assertFalse(RecentlyDialled.contains(listOf(sentinel), sentinel.removePrefix("-")))
+        }
         for (raw in listOf("sip:600000001@example.org", "600000001@pbx", "private", "AB600000001",
             "600000001#1", "*600000001", "600+000001", "12345", "123456", "000600000001")) {
             assertNull(raw, CountryPhoneReader.internationalDigits(raw, "ES"))

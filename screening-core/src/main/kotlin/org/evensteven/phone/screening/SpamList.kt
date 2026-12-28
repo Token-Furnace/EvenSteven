@@ -286,8 +286,8 @@ object SpamListParser {
      * country code are read only when [countryCode] says where they belong.
      *
      * #1458: national forms are read country-aware through the ONE shared
-     * reader [CountryPhoneReader] (trunk prefixes, significant zeros); explicit
-     * international numbers keep their old gates byte-for-byte.
+     * reader [CountryPhoneReader] (trunks, significant zeros and origin-specific
+     * exits). [CallerCountry] also enforces the existing +1 shape gate.
      */
     fun internationalDigits(number: String, countryCode: String?): String? {
         val normalized = CountryPhoneReader.phoneText(number) ?: return null

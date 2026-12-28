@@ -192,7 +192,7 @@ object ScamCallCheckNumbers {
 
         val config = screeningConfig
         if (config != null && caller.number != null) {
-            val allowMatch = ScreeningRules.isAllowed(caller.number, config, caller.homeCountry)
+            val allowMatch = protectedByList(caller, config.explicitAllow)
             if (allowMatch) return ScamCallCheckSkip.ALLOWED_NUMBER
         }
 
@@ -211,14 +211,25 @@ object ScamCallCheckNumbers {
 
     /**
      * The user's own block list (ES-PEI23 obs3, review gap4): the same
-     * NANP-canonical equality as the screening deny rule, so a blocked caller
+     * country-aware equality as the screening deny rule, so a blocked caller
      * is refused locally whatever the lookup consent says. An empty or
      * unattributable number never matches (fail open, mirroring screening).
      * Public so the fetch-time recheck revalidates the live deny state.
      */
     fun locallyBlocked(caller: ScamCallCheckCaller, config: ScreeningConfig?): Boolean {
+        return config != null && protectedByList(caller, config.explicitDeny)
+    }
+
+    // Tightening identity must never disclose a number previously exempt
+    // from lookup. The old comparison is only a veto on remote disclosure.
+    private fun protectedByList(caller: ScamCallCheckCaller, entries: Set<String>): Boolean {
         val number = caller.number ?: return false
-        return config?.explicitDeny?.any { ScreeningRules.numbersMatch(number, it, caller.homeCountry) } == true
+        val legacy = ScreeningRules.canonicalNumber(ScreeningRules.normalize(number))
+        if (legacy.isEmpty()) return false
+        return entries.any {
+            ScreeningRules.numbersMatch(number, it, caller.homeCountry) ||
+                ScreeningRules.canonicalNumber(ScreeningRules.normalize(it)) == legacy
+        }
     }
 
     /**
