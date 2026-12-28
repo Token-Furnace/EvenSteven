@@ -1180,4 +1180,34 @@
     <!-- #1489: the far end chooses this name; it is never the saved contact. -->
     <string name="peer_caller_id_name">Caller ID name: %1$s</string>
     <string name="peer_sender_name">Sender name: %1$s</string>
+    <!-- #1507 first-run setup wizard; wording pending approval. -->
+    <string name="setup_phone_title">Make EvenSteven your phone app</string>
+    <string name="setup_phone_body">EvenSteven needs this to make and answer calls on your SIM. You can change it back in Android settings.</string>
+    <string name="setup_set_default">Set default</string>
+    <string name="setup_skip">Skip</string>
+    <string name="setup_allow_title">Allow access</string>
+    <string name="setup_allow_body">Android will ask about each one.</string>
+    <string name="setup_perm_contacts">Contacts</string>
+    <string name="setup_perm_contacts_reason">Shows names instead of numbers</string>
+    <string name="setup_perm_phone">Phone</string>
+    <string name="setup_perm_phone_reason">Finds your SIM and makes calls</string>
+    <string name="setup_perm_notifications">Notifications</string>
+    <string name="setup_perm_notifications_reason">Tells you about incoming and missed calls</string>
+    <string name="setup_perm_microphone">Microphone</string>
+    <string name="setup_perm_microphone_reason">Lets others hear you on internet calls</string>
+    <string name="setup_perm_nearby">Nearby devices</string>
+    <string name="setup_perm_nearby_reason">Connects a Bluetooth headset or car</string>
+    <string name="setup_allow">Allow</string>
+    <string name="setup_texts_title">Your texts</string>
+    <string name="setup_texts_body">Your texts stay in %1$s. You can use EvenSteven for calls only.</string>
+    <string name="setup_continue">Continue</string>
+    <string name="setup_title">Setup</string>
+    <string name="setup_on">On</string>
+    <string name="setup_off">Off</string>
+    <string name="setup_in_app">In %1$s</string>
+    <string name="setup_action">Set up</string>
+    <string name="setup_done">Done</string>
+    <string name="setup_row_subtitle">Phone app, permissions and texts</string>
+    <string name="setup_row_phone_app">Phone app</string>
+    <string name="setup_row_sim_texts">SIM texts</string>
 </resources>

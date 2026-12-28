@@ -1,0 +1,411 @@
+package org.evensteven.phone.ui.setup
+
+import android.content.Context
+import android.os.Build
+import android.provider.Telephony
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import org.evensteven.phone.R
+import org.evensteven.phone.labcontrol.LabControl
+import org.evensteven.phone.telecom.DefaultDialerHelper
+import org.evensteven.phone.ui.MainPermissionDecisions
+import org.evensteven.phone.ui.RoleRefusedCard
+import org.evensteven.phone.ui.isolateLtr
+import org.evensteven.phone.ui.rememberPermissionOrAppInfo
+
+/** #1507: remembers that the wizard is done, and the step of an unfinished one. */
+object SetupStore {
+    const val PREFS = "evensteven_setup"
+    private const val KEY_SEEN = "wizard_seen"
+    private const val KEY_STEP = "wizard_step"
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun seen(context: Context): Boolean = prefs(context).getBoolean(KEY_SEEN, false)
+
+    fun step(context: Context): SetupStep? =
+        SetupDecisions.storedStep(prefs(context).getString(KEY_STEP, null))
+
+    // commit(): Android may kill the process right after a restricted-settings change.
+    fun saveStep(context: Context, step: SetupStep) {
+        prefs(context).edit().putString(KEY_STEP, step.name).commit()
+    }
+
+    fun markSeen(context: Context) {
+        prefs(context).edit().putBoolean(KEY_SEEN, true).remove(KEY_STEP).commit()
+    }
+}
+
+private fun readSnapshot(context: Context): SetupSnapshot {
+    val sdk = Build.VERSION.SDK_INT
+    val smsPackage = runCatching { Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull()
+    val label = smsPackage?.let {
+        runCatching {
+            val pm = context.packageManager
+            pm.getApplicationLabel(pm.getApplicationInfo(it, 0)).toString()
+        }.getOrNull()
+    }
+    return SetupSnapshot(
+        sdkInt = sdk,
+        phoneRoleAvailable = DefaultDialerHelper.createRequestDefaultDialerIntent(context) != null,
+        phoneRoleHeld = DefaultDialerHelper.isDefaultDialer(context),
+        granted = SetupDecisions.wizardPermissions(sdk)
+            .filter { context.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+            .toSet(),
+        notificationsOn = sdk < 33 || MainPermissionDecisions.areNotificationsEnabled(context),
+        smsRoleHeld = smsPackage == context.packageName,
+        textingAppLabel = label,
+    )
+}
+
+private fun autoShowNow(context: Context): Boolean {
+    if (SetupStore.seen(context)) return false
+    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+    return SetupDecisions.shouldAutoShow(
+        seen = false,
+        unfinished = SetupStore.step(context) != null,
+        freshInstall = SetupDecisions.isFreshInstall(info.firstInstallTime, info.lastUpdateTime),
+        labEnabled = LabControl.isEnabled(context.filesDir),
+        snapshot = readSnapshot(context),
+    )
+}
+
+/** Which of the two surfaces is up: the first-run wizard or the Setup page opened by hand. */
+@Stable
+class SetupController internal constructor(
+    val wizard: Boolean,
+    private val page: Boolean,
+    /** The wizard is still to be closed, also while it stands aside for something pending. */
+    val owed: Boolean,
+    private val onOpenPage: () -> Unit,
+    internal val onClose: () -> Unit,
+) {
+    val visible: Boolean get() = wizard || page
+
+    fun openPage() = onOpenPage()
+}
+
+/**
+ * [pending]: a call, dialled number, share, held text or opened message is
+ * waiting. The wizard never covers one; it comes back at the next start.
+ */
+@Composable
+fun rememberSetupController(pending: Boolean): SetupController {
+    val context = LocalContext.current
+    var auto by rememberSaveable { mutableStateOf(autoShowNow(context)) }
+    var deferred by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf(false) }
+    SideEffect {
+        if (pending) {
+            deferred = true
+            page = false
+        }
+    }
+    val wizard = auto && !deferred && !pending
+    return SetupController(
+        wizard = wizard,
+        page = page && !pending,
+        owed = auto,
+        onOpenPage = { page = true },
+        onClose = {
+            if (wizard) {
+                SetupStore.markSeen(context)
+                auto = false
+            }
+            page = false
+        },
+    )
+}
+
+/** Hides the screen underneath from TalkBack while the wizard covers it. */
+fun Modifier.hiddenBehindSetup(hidden: Boolean): Modifier =
+    if (hidden) clearAndSetSemantics {} else this
+
+/** The full-screen surface. Draws nothing unless [controller] is visible. */
+@Composable
+fun SetupHost(
+    controller: SetupController,
+    roleRefused: Boolean,
+    roleRefusedResult: String,
+    onDismissRoleRefused: () -> Unit,
+    onRequestDefaultDialer: () -> Unit,
+    onPermissionResult: () -> Unit,
+) {
+    if (!controller.visible) return
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    // Bumped on every resume and permission answer; the state is read from Android again.
+    var tick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) tick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    var askedNotifications by rememberSaveable { mutableStateOf(false) }
+    val requestPermissions = rememberPermissionOrAppInfo {
+        tick++
+        onPermissionResult()
+        // #1402: a refused notification permission is said at setup.
+        if (askedNotifications && !MainPermissionDecisions.areNotificationsEnabled(context)) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.notifications_denied_title) + ": " +
+                    context.getString(R.string.notifications_denied_subtitle),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        askedNotifications = false
+    }
+    val request: (List<String>) -> Unit = { missing ->
+        askedNotifications = android.Manifest.permission.POST_NOTIFICATIONS in missing
+        requestPermissions(missing.toTypedArray())
+    }
+    val snapshot = key(tick) { readSnapshot(context) }
+
+    var current by remember {
+        mutableStateOf(SetupStore.step(context) ?: SetupStep.PHONE_APP)
+    }
+    val wizard = controller.wizard
+    val shown = if (wizard) SetupDecisions.shownStep(current, snapshot) else SetupStep.SETUP
+    val goTo: (SetupStep) -> Unit = {
+        current = it
+        SetupStore.saveStep(context, it)
+    }
+    LaunchedEffect(wizard, shown) { if (wizard) goTo(shown) }
+
+    val previous = if (wizard) SetupDecisions.previousStep(shown, snapshot) else null
+    // On the wizard's first step Back leaves the app and the wizard returns at the next start.
+    BackHandler(enabled = previous != null || shown == SetupStep.SETUP) {
+        if (previous != null) goTo(previous) else controller.onClose()
+    }
+
+    Surface(modifier = Modifier.fillMaxSize().testTag("setup_surface")) {
+        key(shown) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                val refusedCard: @Composable () -> Unit = {
+                    if (roleRefused && !snapshot.phoneRoleHeld) {
+                        RoleRefusedCard(
+                            context = context,
+                            returnedResult = roleRefusedResult,
+                            onDismiss = onDismissRoleRefused,
+                        )
+                    }
+                }
+                when (shown) {
+                    SetupStep.PHONE_APP -> PhoneAppStep(
+                        refusedCard = refusedCard,
+                        onSetDefault = onRequestDefaultDialer,
+                        onSkip = { goTo(SetupDecisions.nextStep(shown, snapshot)) },
+                    )
+                    SetupStep.PERMISSIONS -> PermissionsStep(
+                        rows = SetupDecisions.rows(snapshot.sdkInt),
+                        onAllow = { request(SetupDecisions.missingPermissions(snapshot)) },
+                        onSkip = { goTo(SetupDecisions.nextStep(shown, snapshot)) },
+                    )
+                    SetupStep.TEXTS -> TextsStep(
+                        textingApp = snapshot.textingAppLabel.orEmpty(),
+                        onContinue = { goTo(SetupDecisions.nextStep(shown, snapshot)) },
+                    )
+                    SetupStep.SETUP -> SetupPage(
+                        snapshot = snapshot,
+                        refusedCard = refusedCard,
+                        onSetDefault = onRequestDefaultDialer,
+                        onFixRow = { row ->
+                            val missing = SetupDecisions.missingInRow(row, snapshot)
+                            if (missing.isEmpty()) {
+                                MainPermissionDecisions.openNotificationSettings(context)
+                            } else {
+                                request(missing)
+                            }
+                        },
+                        onDone = controller.onClose,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetupTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.headlineSmall,
+        modifier = Modifier.semantics { heading() },
+    )
+}
+
+@Composable
+private fun SetupBody(text: String) {
+    Text(text = text, style = MaterialTheme.typography.bodyLarge)
+}
+
+private val wideButton = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+
+@Composable
+private fun PhoneAppStep(refusedCard: @Composable () -> Unit, onSetDefault: () -> Unit, onSkip: () -> Unit) {
+    SetupTitle(stringResource(R.string.setup_phone_title))
+    SetupBody(stringResource(R.string.setup_phone_body))
+    refusedCard()
+    Button(onClick = onSetDefault, modifier = wideButton.testTag("setup_set_default_button")) {
+        Text(stringResource(R.string.setup_set_default))
+    }
+    TextButton(onClick = onSkip, modifier = wideButton.testTag("setup_phone_skip_button")) {
+        Text(stringResource(R.string.setup_skip))
+    }
+}
+
+private fun rowName(row: SetupPermissionRow): Int = when (row) {
+    SetupPermissionRow.CONTACTS -> R.string.setup_perm_contacts
+    SetupPermissionRow.PHONE -> R.string.setup_perm_phone
+    SetupPermissionRow.NOTIFICATIONS -> R.string.setup_perm_notifications
+    SetupPermissionRow.MICROPHONE -> R.string.setup_perm_microphone
+    SetupPermissionRow.NEARBY -> R.string.setup_perm_nearby
+}
+
+private fun rowReason(row: SetupPermissionRow): Int = when (row) {
+    SetupPermissionRow.CONTACTS -> R.string.setup_perm_contacts_reason
+    SetupPermissionRow.PHONE -> R.string.setup_perm_phone_reason
+    SetupPermissionRow.NOTIFICATIONS -> R.string.setup_perm_notifications_reason
+    SetupPermissionRow.MICROPHONE -> R.string.setup_perm_microphone_reason
+    SetupPermissionRow.NEARBY -> R.string.setup_perm_nearby_reason
+}
+
+@Composable
+private fun PermissionsStep(rows: List<SetupPermissionRow>, onAllow: () -> Unit, onSkip: () -> Unit) {
+    SetupTitle(stringResource(R.string.setup_allow_title))
+    SetupBody(stringResource(R.string.setup_allow_body))
+    rows.forEach { row ->
+        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+            Text(stringResource(rowName(row)), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(rowReason(row)), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    Button(onClick = onAllow, modifier = wideButton.testTag("setup_allow_button")) {
+        Text(stringResource(R.string.setup_allow))
+    }
+    TextButton(onClick = onSkip, modifier = wideButton.testTag("setup_permissions_skip_button")) {
+        Text(stringResource(R.string.setup_skip))
+    }
+}
+
+@Composable
+private fun TextsStep(textingApp: String, onContinue: () -> Unit) {
+    SetupTitle(stringResource(R.string.setup_texts_title))
+    SetupBody(stringResource(R.string.setup_texts_body, isolateLtr(textingApp)))
+    Button(onClick = onContinue, modifier = wideButton.testTag("setup_texts_continue_button")) {
+        Text(stringResource(R.string.setup_continue))
+    }
+}
+
+/** [onSetUp] null means the row is information only. */
+@Composable
+private fun SetupRow(name: String, state: String, onSetUp: (() -> Unit)?, id: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+            Text(name, style = MaterialTheme.typography.titleMedium)
+            Text(state, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (onSetUp != null) {
+            TextButton(onClick = onSetUp, modifier = Modifier.heightIn(min = 48.dp).testTag("setup_fix_${id}_button")) {
+                Text(stringResource(R.string.setup_action))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetupPage(
+    snapshot: SetupSnapshot,
+    refusedCard: @Composable () -> Unit,
+    onSetDefault: () -> Unit,
+    onFixRow: (SetupPermissionRow) -> Unit,
+    onDone: () -> Unit,
+) {
+    val on = stringResource(R.string.setup_on)
+    val off = stringResource(R.string.setup_off)
+    SetupTitle(stringResource(R.string.setup_title))
+    if (snapshot.phoneRoleAvailable) {
+        SetupRow(
+            name = stringResource(R.string.setup_row_phone_app),
+            state = if (snapshot.phoneRoleHeld) on else off,
+            onSetUp = onSetDefault.takeIf { !snapshot.phoneRoleHeld },
+            id = "phone_app",
+        )
+        refusedCard()
+    }
+    SetupDecisions.rows(snapshot.sdkInt).forEach { row ->
+        val rowOn = SetupDecisions.rowOn(row, snapshot)
+        SetupRow(
+            name = stringResource(rowName(row)),
+            state = if (rowOn) on else off,
+            onSetUp = if (rowOn) null else ({ onFixRow(row) }),
+            id = row.name.lowercase(),
+        )
+    }
+    val textingApp = snapshot.textingAppLabel
+    if (snapshot.smsRoleHeld || textingApp != null) {
+        SetupRow(
+            name = stringResource(R.string.setup_row_sim_texts),
+            state = if (snapshot.smsRoleHeld) on
+            else stringResource(R.string.setup_in_app, isolateLtr(textingApp.orEmpty())),
+            onSetUp = null,
+            id = "sim_texts",
+        )
+    }
+    Button(onClick = onDone, modifier = wideButton.testTag("setup_done_button")) {
+        Text(stringResource(R.string.setup_done))
+    }
+}

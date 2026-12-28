@@ -221,6 +221,9 @@ import org.evensteven.phone.ui.messages.plain
 import org.evensteven.phone.ui.messages.simLossFailure
 import org.evensteven.phone.labcontrol.LabBanner
 import org.evensteven.phone.labcontrol.LabControl
+import org.evensteven.phone.ui.setup.SetupHost
+import org.evensteven.phone.ui.setup.hiddenBehindSetup
+import org.evensteven.phone.ui.setup.rememberSetupController
 import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.screening.SipCaller
@@ -451,6 +454,11 @@ private fun EvenStevenMainScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val app = EvenStevenApp.instance
+    // #1507: the setup wizard never covers something that is waiting.
+    val setup = rememberSetupController(
+        pending = incomingEvent != null || sharePending != null || heldRow != null ||
+            app.callCoordinator.callState.collectAsState().value.primaryCall != null
+    )
 
     // Note: sipLogsFlow is intentionally NOT collected here so background SIP logs never recompose scrolling lists.
     val settings by app.settingsRepository.settings.collectAsState()
@@ -977,17 +985,8 @@ private fun EvenStevenMainScreen(
         }
     }
 
-    // #982: ask once per task, not again each time the activity is recreated.
-    var startupPermissionsAsked by rememberSaveable { mutableStateOf(false) }
-
+    // #1507: no permission is asked at start; the setup wizard and first need ask.
     LaunchedEffect(Unit) {
-        val perms = MainPermissionDecisions.startupPermissions(Build.VERSION.SDK_INT)
-        val granted = perms.filter { hasPermission(context, it) }.toSet()
-        val missing = MainPermissionDecisions.missingPermissions(perms, granted)
-        if (missing.isNotEmpty() && !startupPermissionsAsked) {
-            startupPermissionsAsked = true
-            permissionsLauncher.launch(missing.toTypedArray())
-        }
         if (MainPermissionDecisions.shouldStartSipForegroundService(
                 hasEnabledSip = sipAccounts.any { it.enabled },
                 embeddedTsEnabled = settings.embeddedTailscaleEnabled
@@ -1278,6 +1277,7 @@ private fun EvenStevenMainScreen(
 
 
     Scaffold(
+        modifier = Modifier.hiddenBehindSetup(setup.visible),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Column(
@@ -1803,7 +1803,7 @@ private fun EvenStevenMainScreen(
         }
     }
 
-    if (shellPlan.showDialpadSheet) {
+    if (shellPlan.showDialpadSheet && !setup.visible) {
         DialpadSheet(
             initialNumber = dialpadNumber,
             lines = availableLines,
@@ -1845,7 +1845,8 @@ private fun EvenStevenMainScreen(
             )
         )
     }
-    if (showRestoreOffer) {
+    // #1507: the restore question waits until the wizard is closed.
+    if (showRestoreOffer && !setup.owed) {
         org.evensteven.phone.ui.settings.RestoreOfferDialog(restoreController) {
             org.evensteven.phone.ui.settings.RestoreOffer.markAnswered(context)
             showRestoreOffer = false
@@ -2081,6 +2082,10 @@ private fun EvenStevenMainScreen(
                 }
             },
             onDismiss = { showSettingsSheet = false },
+            onOpenSetup = {
+                showSettingsSheet = false
+                setup.openPage()
+            },
             foregroundStarter = AppSeamForegroundServiceStarter,
             fsiCompat = AppSeamCanUseFullScreenIntent,
             eventsSink = AppSeamEvenStevenEventSink,
@@ -2605,6 +2610,20 @@ private fun EvenStevenMainScreen(
             }
         )
     }
+
+    SetupHost(
+        controller = setup,
+        roleRefused = defaultDialerRoleRefused && !dismissRoleRefusedCard,
+        roleRefusedResult = defaultDialerReturnedResult,
+        onDismissRoleRefused = { dismissRoleRefusedCard = true },
+        onRequestDefaultDialer = requestDefaultDialer,
+        onPermissionResult = {
+            refreshContactsPermission()
+            hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
+            app.simRepository.refreshSims()
+            app.callLogRepository.refreshAll()
+        },
+    )
 }
 
 /** Issue #828: offers a report after a crash or freeze, never during a call. */
