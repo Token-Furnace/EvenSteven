@@ -64,6 +64,18 @@ class RoleConsentTest {
     }
 
     @Test
+    fun anOldRoleAgreementWithoutContactsIsExplainedAgain() {
+        val main = source("src/main/java/org/evensteven/phone/ui/MainActivity.kt").readText()
+        val call = main.substringAfter("heldRoleToExplain(\n").substringBefore("?.let {")
+        // #1605: an agreement from before contacts were disclosed counts only
+        // with contacts access too, so the held role is explained once after
+        // the update instead of never being asked again.
+        assertTrue(
+            call.contains("RoleConsentStore.isAgreed(context, it) && RoleConsentStore.contactsAccess(context)")
+        )
+    }
+
+    @Test
     fun consentBodiesHaveOneBulletPerUse() {
         val strings = source("src/main/res/values/strings.xml").readLines()
         for ((role, count) in listOf("calls" to 2, "texts" to 3)) {

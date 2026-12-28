@@ -1210,6 +1210,9 @@ private fun EvenStevenMainScreen(
     // A role given in Android's settings skipped the explanation: show it now.
     // Never over a call or a number about to be dialled; the data stays unused
     // until the user agrees.
+    // #1605: an agreement from before contacts were disclosed (a build up to
+    // #1596) did not agree to contacts, so it counts only with contacts access
+    // too; the explanation then appears once after the update.
     val mayExplain = callState.primaryCall == null && !showDialpad && incomingEvent == null &&
         roleWayOut == null
     LaunchedEffect(isDefaultDialer, smsRoleAction, mayExplain, shownRoleConsent.value, heldRolesAsked) {
@@ -1217,7 +1220,7 @@ private fun EvenStevenMainScreen(
         heldRoleToExplain(
             phoneRoleHeld = isDefaultDialer,
             textsRoleHeld = smsRoleAction == SmsRoleAction.ALREADY_HELD,
-            agreed = { RoleConsentStore.isAgreed(context, it) },
+            agreed = { RoleConsentStore.isAgreed(context, it) && RoleConsentStore.contactsAccess(context) },
             asked = heldRolesAsked.toSet(),
         )?.let {
             heldRolesAsked = heldRolesAsked + it
