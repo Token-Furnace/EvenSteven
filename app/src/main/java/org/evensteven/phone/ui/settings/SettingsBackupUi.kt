@@ -605,7 +605,7 @@ private fun SaveFailureDialog(largeFile: Boolean, errorText: String?, writtenByt
         title = { Text(stringResource(if (largeFile) R.string.backup_save_not_saved_large else R.string.backup_save_not_saved)) },
         text = { SaveFailureMoreInfo(largeFile, errorText, writtenBytes) },
         confirmButton = {
-            TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
+            TextButton(onClick = onClose, modifier = Modifier.testTag("settings_backup_save_close_button")) { Text(stringResource(R.string.close)) }
         },
     )
 }
@@ -615,7 +615,7 @@ private fun SaveFailureDialog(largeFile: Boolean, errorText: String?, writtenByt
 private fun SaveFailureMoreInfo(largeFile: Boolean, errorText: String?, writtenBytes: Int?) {
     var shown by remember { mutableStateOf(false) }
     if (!shown) {
-        TextButton(onClick = { shown = true }) { Text(stringResource(R.string.call_failure_more_info)) }
+        TextButton(onClick = { shown = true }, modifier = Modifier.testTag("settings_backup_save_more_info_button")) { Text(stringResource(R.string.call_failure_more_info)) }
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
