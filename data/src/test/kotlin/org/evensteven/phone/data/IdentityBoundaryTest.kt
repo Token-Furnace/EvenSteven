@@ -1,6 +1,8 @@
 package org.evensteven.phone.data
 
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.UnifiedCallRecord
@@ -9,6 +11,32 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class IdentityBoundaryTest {
+    @Test fun historyUsesTheOriginalSubscriptionEvenAfterDefaultSimChanges() {
+        fun sim(sub: Int, iso: String) = BoundSimLine(
+            SimLineDescriptor(CallLineId.Sim("test", "phone", "id$sub", 0), 0, "test", homeCountry = iso),
+            "handle$sub", sub,
+        )
+        val sims = listOf(sim(1, "NZ"), sim(2, "GB"))
+        fun row(id: Long, sub: Int, number: String) =
+            CarrierSmsHistoryMapper.CarrierSmsRow(id, sub, number, "body", id, 1, false)
+        val rows = listOf(
+            row(1, 1, "020 4001 2345"), row(2, 1, "+642040012345"),
+            row(3, 2, "020 4001 2345"), row(4, 2, "+442040012345"),
+            row(5, 3, "020 4001 2345"), row(6, 3, "+442040012345"),
+        )
+        for (selection in listOf(sims, sims.reversed())) {
+            val regions = selection.subscriptionCountries()
+            val (threads, messages) = CarrierSmsHistoryMapper.mapHistory(rows, regionForSubscription = regions::get)
+            assertEquals(4, threads.size)
+            assertEquals(2, messages.getValue("carrier:1|642040012345").size)
+            assertEquals(2, messages.getValue("carrier:2|442040012345").size)
+            assertEquals(1, messages.getValue("carrier:3|02040012345").size)
+            assertEquals(rows.map { it.address }.sorted(), messages.values.flatten().map { it.remoteAddress }.sorted())
+            messages.forEach { (key, items) -> items.forEach { assertEquals(key, it.threadKey) } }
+        }
+        assertEquals(emptyMap<Int, String>(), listOf(sim(1, "NZ"), sim(1, "GB")).subscriptionCountries())
+    }
+
     @Test fun sameSuffixOrUnattributedDigitsNeverLendAName() {
         for ((contact, caller) in listOf(
             "+442070000001" to "+443070000001",

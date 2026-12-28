@@ -53,7 +53,6 @@ import org.evensteven.phone.report.CrashReportingOptIn
 import org.evensteven.phone.report.ProcessExitReader
 import org.evensteven.phone.report.StoppedCall
 import org.json.JSONArray
-import org.evensteven.phone.telecom.homeCountry
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.CompletableFuture
@@ -199,7 +198,14 @@ class UnifiedCallLogRepository(
             // the latest refresh always runs to publication.
             refreshMutex.withLock {
                 if (gen != refreshGeneration.get()) return@withLock
-                val contactLookup = buildContactNameLookup()
+                val lines = simRepository.inventory.value.lines
+                val contactLookup = buildContactNameLookup(lines.map { it.homeCountry }.toSet() + setOf(null))
+                fun withContact(row: UnifiedCallRecord): UnifiedCallRecord {
+                    val region = if (row.transportType == CallTransportType.CELLULAR && row.lineId != null) {
+                        lines.singleOrNull { it.id == row.lineId }?.homeCountry
+                    } else null
+                    return applyContactName(row, contactLookup?.get(region).orEmpty(), region)
+                }
                 val callerLabels = readCallerLabels()
                 // Null = local read failed, not "no SIP rows": publication
                 // below then retains the previously visible rows instead of
@@ -263,7 +269,7 @@ class UnifiedCallLogRepository(
                 val sipNameMemo = HashMap<String, String?>()
                 val distinct = linkedSetOf<Pair<CallLineId?, String>>()
                 (labeledSip.orEmpty() + labeledMerged).forEach { record ->
-                    val contacted = applyContactName(record, contactLookup.orEmpty(), homeCountry(appContext))
+                    val contacted = withContact(record)
                     if (contacted.nameSource != CallerNameSource.CONTACT) {
                         if (contactLookup != null && record.transportType == CallTransportType.SIP) {
                             val user = record.remoteNumber.removePrefix("sips:").removePrefix("sip:")
@@ -299,7 +305,7 @@ class UnifiedCallLogRepository(
                             appContext, Manifest.permission.READ_CONTACTS
                         ) == PackageManager.PERMISSION_GRANTED && RoleConsentStore.contactsAccess(appContext),
                         resolveName = resolve@{ rec ->
-                            var contacted = applyContactName(rec, contactLookup.orEmpty(), homeCountry(appContext))
+                            var contacted = withContact(rec)
                             sipNames[contacted.remoteNumber]
                                 ?.takeIf { contacted.transportType == CallTransportType.SIP }
                                 ?.let { contacted = contacted.copy(remoteName = it, nameSource = CallerNameSource.CONTACT) }
@@ -921,7 +927,7 @@ class UnifiedCallLogRepository(
     }
 
     /** Null when contacts cannot be read: no permission, no consent, or a failed query. */
-    private fun buildContactNameLookup(): Map<String, String>? {
+    private fun buildContactNameLookup(regions: Set<String?>): Map<String?, Map<String, String>>? {
         if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_CONTACTS)
             != PackageManager.PERMISSION_GRANTED
         ) {
@@ -942,11 +948,12 @@ class UnifiedCallLogRepository(
                 null,
                 null
             )?.use { cursor ->
-                buildContactNameLookup(sequence {
+                val rows = buildList {
                     while (cursor.moveToNext()) {
-                        yield(cursor.getString(0).orEmpty() to cursor.getString(1).orEmpty())
+                        add(cursor.getString(0).orEmpty() to cursor.getString(1).orEmpty())
                     }
-                }, homeCountry(appContext))
+                }
+                regions.associateWith { region -> buildContactNameLookup(rows.asSequence(), region) }
             }
         }.getOrNull()
     }

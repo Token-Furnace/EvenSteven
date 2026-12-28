@@ -255,7 +255,7 @@ internal object MmsLive {
         val peers = peers(who, from, own)
         if (peers.isEmpty()) return
         val address = peers.joinToString(";") { shown(c, it) }
-        postMmsSendFailure(c, CarrierSmsHistoryMapper.carrierThreadKey(sub, address, homeCountry(c)), row, address, unconfirmed)
+        postMmsSendFailure(c, CarrierSmsHistoryMapper.carrierThreadKey(sub, address, homeCountry(c, sub)), row, address, unconfirmed)
         log("NOTIFY category=${if (unconfirmed) "unconfirmed" else "failed"}")
     }
 
@@ -820,7 +820,7 @@ internal object MmsLive {
                     val own = if (who.to.size + who.cc.size > 1) MmsRules.ownAmong(who.to + who.cc, numbers.getOrPut(sub) { ownNumbers(c, sub) }) else null
                     val from = if (q.getInt(2) == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null
                     val address = peers(who, from, own).joinToString(";") { shown(c, it) }
-                    put(q.getLong(0), CarrierSmsHistoryMapper.carrierThreadKey(sub, address, homeCountry(c)))
+                    put(q.getLong(0), CarrierSmsHistoryMapper.carrierThreadKey(sub, address, homeCountry(c, sub)))
                 }
             }
         }

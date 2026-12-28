@@ -80,6 +80,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.UnifiedCallRecord
+import org.evensteven.phone.screening.CountryPhoneReader
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
@@ -88,6 +89,18 @@ import androidx.compose.ui.platform.testTag
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/** Only the SIM that owns the row can supply the context for a national number. */
+internal fun contactCardState(
+    contact: DeviceContact,
+    lines: AvailableLinesSnapshot,
+    recentHistory: List<UnifiedCallRecord>,
+): ContactCardUiState = ContactCardPresentation.from(contact, lines, recentHistory) { number, row ->
+    val id = row.lineId as? CallLineId.Sim ?: return@from false
+    val region = lines.findSim(id)?.homeCountry ?: return@from false
+    val target = CountryPhoneReader.internationalDigits(number, region) ?: return@from false
+    target == CountryPhoneReader.internationalDigits(row.remoteNumber, region)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -137,7 +150,7 @@ fun ContactCardSheet(
     // derived without Android/Compose (see ContactCardPresentation). Platform
     // effects (intents, clipboard, photo IO, toasts) stay below at this boundary.
     val uiState = remember(primary, lines, recentHistory) {
-        ContactCardPresentation.from(primary, lines, recentHistory)
+        contactCardState(primary, lines, recentHistory)
     }
     val editAction = remember(primary) { ContactActionMapping.editAction(primary) }
 

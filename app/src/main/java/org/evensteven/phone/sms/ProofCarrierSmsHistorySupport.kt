@@ -1,5 +1,6 @@
 package org.evensteven.phone.sms
 
+import org.evensteven.phone.telecom.carrierCountries
 import org.evensteven.phone.telecom.homeCountry
 
 import android.content.BroadcastReceiver
@@ -165,7 +166,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             val started = MmsLive.send(context.applicationContext, subscriptionId, people, null, body)
             cache = null; blockedCache = null
             return if (started) {
-                VoipMessageSendResult.Dispatched("carrier-mms", CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address, homeCountry(context)))
+                VoipMessageSendResult.Dispatched("carrier-mms", CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address, homeCountry(context, subscriptionId)))
             } else {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     android.widget.Toast.makeText(
@@ -214,7 +215,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         return settledResult(result, settled) {
             VoipMessageSendResult.Dispatched(
                 externalMessageId = "carrier:$subscriptionId:$rowId",
-                threadKey = CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address, homeCountry(context)),
+                threadKey = CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address, homeCountry(context, subscriptionId)),
             )
         }
     }
@@ -302,7 +303,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 "COMPLETE" -> VoipMessageSendResult.Dispatched(
                     externalMessageId = "carrier:$subscriptionId:$messageId",
                     threadKey = CarrierSmsHistoryMapper.carrierThreadKey(
-                        subscriptionId, address, homeCountry(context),
+                        subscriptionId, address, homeCountry(context, subscriptionId),
                     ),
                 )
                 else -> VoipMessageSendResult.Failed(
@@ -385,7 +386,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         return if (started) {
             VoipMessageSendResult.Dispatched(
                 "carrier-mms",
-                CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address),
+                CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address, homeCountry(context, subscriptionId)),
             )
         } else {
             VoipMessageSendResult.Failed(
@@ -641,7 +642,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // (and every older row inside it) is already among [smsRows]/[mmsRows];
         // the per-thread latest-row backfill #1127 added is superseded and gone.
         val mmsRows = org.evensteven.phone.sms.eligibility.MmsLive.rows(context)
-        return CarrierSmsHistoryMapper.mapHistory(smsRows + mmsRows, homeCountry(context)).also { cache = it }
+        return CarrierSmsHistoryMapper.mapHistory(smsRows + mmsRows, regionForSubscription = carrierCountries(context)::get).also { cache = it }
     }
 
     private companion object {

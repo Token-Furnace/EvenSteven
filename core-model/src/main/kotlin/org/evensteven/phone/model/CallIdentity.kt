@@ -144,6 +144,7 @@ object CallIdentityMatcher {
         countryCallingCode: String? = null,
         limit: Int = 3,
         source: UnifiedCallRecord? = null,
+        samePhoneOnLine: ((String, UnifiedCallRecord) -> Boolean)? = null,
     ): List<UnifiedCallRecord> {
         val address = CallIdentity.parse(contactNumber)
         val transport = source?.transportType ?: if (address is CallIdentity.Sip) {
@@ -156,7 +157,9 @@ object CallIdentityMatcher {
                     (source.lineId != null && source.lineId == record.lineId &&
                         source.remoteNumber == record.remoteNumber))
             }
-            match(contactNumber, record.remoteNumber, countryCallingCode)
+            match(contactNumber, record.remoteNumber, countryCallingCode) ||
+                (transport == CallTransportType.CELLULAR && address is CallIdentity.Phone &&
+                    samePhoneOnLine?.invoke(contactNumber, record) == true)
         }.take(limit).toList()
     }
 }

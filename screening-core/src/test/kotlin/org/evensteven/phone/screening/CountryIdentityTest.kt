@@ -87,12 +87,10 @@ class CountryIdentityTest {
             assertEquals("${r.iso} national country", r.iso, CallerCountry.of(r.national, r.iso))
             val digits = r.e164.removePrefix("+")
             val exit = if (r.exit == "00xx") "0021" else r.exit.substringBefore(',')
-            if (r.exit != "00xx" && exit.isNotBlank()) {
+            if (exit.isNotBlank()) {
                 assertEquals("${r.iso} exit $exit", digits, CallerCountry.internationalDigits(exit + digits, r.iso))
             }
         }
-        // Carrier-select prefixes include a provider code before country code.
-        assertEquals("5511900000001", CallerCountry.internationalDigits("0021551190000001", "BR"))
         // AR explicit mobile +549 is separable; national 11... alone is not.
         assertEquals("5491100000001", CallerCountry.internationalDigits("+5491100000001", "AR"))
         assertNotEquals("AR mobile and landline ambiguity remains separate", CallerCountry.internationalDigits("1100000001", "AR"),
