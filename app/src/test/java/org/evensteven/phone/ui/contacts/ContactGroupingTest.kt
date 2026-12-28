@@ -65,25 +65,43 @@ class ContactGroupingTest {
 
     @Test
     fun matchesSearch_internationalStoredMatchesNationalTyped() {
-        // Contact stored "+44 7400 123456" found when user types "07400 123456" (UK),
-        // same for Australia (+61/0400) and India (+91/098765).
+        // Contact stored "+44 7400 123456" found when user types "07400123456" (UK),
+        // same for Australia (+61/0400) and India (+91/098765). Group real rows first,
+        // then match on the group (matchesSearch lives on GroupedContact).
         val uk = contact("uk", null, "UK", "+44 7400 123456")
         val au = contact("au", null, "AU", "+61 400 000 000")
         val in = contact("in", null, "IN", "+91 98765 43210")
-        assertTrue(uk.matchesSearch("07400 123456", ""))
-        assertTrue(au.matchesSearch("0400 000 000", ""))
-        assertTrue(in.matchesSearch("098765 43210", ""))
+        val groups = groupContactsByPerson(listOf(uk, au, in))
+        assertTrue(groups.first { it.numbers.any { it.number == "+44 7400 123456" } }
+            .matchesSearch("07400123456", ""))
+        assertTrue(groups.first { it.numbers.any { it.number == "+61 400 000 000" } }
+            .matchesSearch("0400000000", ""))
+        assertTrue(groups.first { it.numbers.any { it.number == "+91 98765 43210" } }
+            .matchesSearch("09876543210", ""))
         // Without the trunk zero also matches.
-        assertTrue(uk.matchesSearch("7400 123456", ""))
+        assertTrue(groups.first { it.numbers.any { it.number == "+44 7400 123456" } }
+            .matchesSearch("7400123456", ""))
+    }
+
+    @Test
+    fun matchesSearch_storedTrunkZeroMatchesShortTypedQuery() {
+        // Stored "07123456" found when user types "07": literal fallback
+        // contact.digitsOnly.contains(query) catches normalization stripping the
+        // stored leading zero while keeping the query's.
+        val stored = contact("stored", null, "Stored", "07123456")
+        val groups = groupContactsByPerson(listOf(stored))
+        assertTrue(groups.first().matchesSearch("07", ""))
     }
 
     @Test
     fun matchesSearch_shortQuery_doesNotOverMatch() {
         // Two-digit "07" must not become "7" and match any number with a 7.
         val sevens = contact("sevens", null, "Sevens", "777777")
-        assertFalse(sevens.matchesSearch("07", ""))
+        val groups = groupContactsByPerson(listOf(sevens))
+        assertFalse(groups.first().matchesSearch("07", ""))
         // "00" must not become "0" and match any number with a 0.
-        assertFalse(bobMatches("b-mobile").matchesSearch("00", ""))
+        assertFalse(groupContactsByPerson(listOf(bobMatches("b-mobile"))).first()
+            .matchesSearch("00", ""))
     }
 
     private fun bobMatches(id: String) = contact(id, 2L, "Bob", "+1-555-0103")

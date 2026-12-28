@@ -23,10 +23,13 @@ data class GroupedContact(
         if (queryDigits.isBlank() && queryText.isBlank()) return true
         val query = DeviceContact.nationalDigits(queryDigits)
         return (query.isNotBlank() && numbers.any { contact ->
-            // Unidirectional containment, both sides trunk-normalized (preserves existing
-            // bob-style expectation: a longer typed international form must not match a
-            // shorter stored national number that is only a substring).
+            // Match the typed (trunk-normalized) digits against BOTH:
+            //   a) the contact's trunk-normalized digits
+            //   b) the contact's literal digits (stored "07123456" typed "07").
+            // Unidirectional: contact contains query. The reverse is NOT checked
+            // (would over-match bob, whose digits are a substring of a longer query).
             DeviceContact.nationalDigits(contact.digitsOnly).contains(query)
+                || contact.digitsOnly.contains(query)
         }) ||
             (queryText.isNotBlank() && (
                 name.contains(queryText, ignoreCase = true) ||
