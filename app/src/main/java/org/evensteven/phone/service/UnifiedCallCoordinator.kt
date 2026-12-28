@@ -4883,7 +4883,22 @@ class UnifiedCallCoordinator(
                     }
                 }
                 CrossTransportHoldTracker.ActionKind.RESUME_SIP -> {
-                    action.sipCallId?.let { setSipHold(it, false) }
+                    // The SIM call may have been answered or placed while the hold was waiting.
+                    // #1551: every tracked SIM call gates the resume, not only the snapshot
+                    // primary - an engaged call can sit in secondary (ringing-first primary
+                    // priority) or stay filtered out as quiet/hidden, so the snapshot alone
+                    // cannot see it. Conference children ride their parent's state; ON_HOLD
+                    // never gates so the swap confirmation itself is never blocked.
+                    val cellPrimary = cellularCallManager.snapshot.value.primary?.phase
+                    val cellSecondary = cellularCallManager.snapshot.value.secondary?.phase
+                    val simEngaged = cellularCallManager.simCallEngaged() ||
+                        UnifiedCallActionPlanner.CrossTransportSwapPolicy.simCallBlocksSipResume(cellPrimary) ||
+                        UnifiedCallActionPlanner.CrossTransportSwapPolicy.simCallBlocksSipResume(cellSecondary)
+                    if (simEngaged) {
+                        onSipLog("cross_transport_resume_skipped sip=${action.sipCallId} cellular=$cellPrimary sim_engaged=true")
+                    } else {
+                        action.sipCallId?.let { setSipHold(it, false) }
+                    }
                 }
                 CrossTransportHoldTracker.ActionKind.ROLLBACK_CELLULAR_DIAL -> {
                     // Revalidate the target: the contingent cellular leg may
