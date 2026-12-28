@@ -68,6 +68,20 @@ fun applyPersonalLabel(
     return if (!label.isNullOrBlank()) record.copy(personalLabel = label) else record
 }
 
+// Favorites and personal labels have persisted keys. Contact lookup instead
+// requires a complete phone address or a SIP identity including its host.
+private fun contactKey(address: String, regionIso: String?): String? {
+    if ('@' !in address && CountryPhoneReader.phoneText(address) == null) return null
+    return canonicalFavoriteNumber(address, regionIso)
+}
+
+/** An unscoped contact may have a different international reading on each SIM. */
+fun ambiguousContact(number: String, regions: Set<String?>): Boolean {
+    if (regions.size < 2 || number.trimStart().startsWith("+")) return false
+    return regions.mapNotNull { iso -> iso?.let { CountryPhoneReader.internationalDigits(number, it) } }
+        .distinct().size > 1
+}
+
 /**
  * Contact-name join for a history row (issue #37 step 1; deletion
  * contract corrected per #517 review HOLD).
@@ -95,8 +109,7 @@ fun applyContactName(
     regionIso: String? = null
 ): UnifiedCallRecord {
     if (contactLookup.isEmpty() || !SystemCallLogMapper.isEligibleLabelNumber(record.remoteNumber)) return record
-    val exactKey = canonicalFavoriteNumber(record.remoteNumber, regionIso)
-    val resolved = contactLookup[exactKey]
+    val resolved = contactKey(record.remoteNumber, regionIso)?.let(contactLookup::get)
     return when {
         !resolved.isNullOrBlank() ->
             record.copy(remoteName = resolved, nameSource = CallerNameSource.CONTACT)
@@ -166,12 +179,20 @@ fun buildContactNameLookup(
         val number = rawNumber.trim()
         val name = rawName.trim()
         if (number.isBlank() || name.isBlank()) continue
-        val key = canonicalFavoriteNumber(number, regionIso)
-        if (key.isNotEmpty()) {
-            map.putIfAbsent(key, name)
-        }
+        val key = contactKey(number, regionIso) ?: continue
+        map.putIfAbsent(key, name)
     }
     return map
+}
+
+/** Resolve ambiguous contacts once per inventory, before indexing by line. */
+fun contactNamesByRegion(
+    rows: List<Pair<String, String>>,
+    regions: Set<String?>,
+): Map<String?, Map<String, String>> {
+    val eligible = if (regions.count { it != null } < 2) rows
+        else rows.filterNot { (number, _) -> ambiguousContact(number, regions) }
+    return regions.associateWith { buildContactNameLookup(eligible.asSequence(), it) }
 }
 
 fun cellularCallDirection(type: Int): CallDirection =

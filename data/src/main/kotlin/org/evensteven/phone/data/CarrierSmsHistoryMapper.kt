@@ -99,12 +99,12 @@ object CarrierSmsHistoryMapper {
 
     /** A group has one key whatever the order of its members (#42); each name or e-mail sender has its own. */
     fun carrierThreadKey(subscriptionId: Int, address: String, regionIso: String? = null): String {
-        val people = addressesOf(address)
-        val who = if (people.size > 1) {
-            people.map { canonicalAddress(it, regionIso) }.distinct().sorted().joinToString(";")
-        } else {
-            canonicalAddress(people.firstOrNull().orEmpty(), regionIso)
-        }
+        // A retired subscription still has name senders and private markers.
+        // Keep them distinct from phone numbers without changing MMS recipients.
+        val who = addressesOf(address).map { person ->
+            if (CountryPhoneReader.phoneText(person) == null) person.lowercase()
+            else canonicalAddress(person, regionIso)
+        }.distinct().sorted().joinToString(";")
         return "${carrierAccountId(subscriptionId)}|$who"
     }
 

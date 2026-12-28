@@ -951,7 +951,7 @@ class UnifiedCallLogRepository(
                         add(cursor.getString(0).orEmpty() to cursor.getString(1).orEmpty())
                     }
                 }
-                regions.associateWith { region -> buildContactNameLookup(rows.asSequence(), region) }
+                contactNamesByRegion(rows, regions)
             }
         }.getOrNull()
     }

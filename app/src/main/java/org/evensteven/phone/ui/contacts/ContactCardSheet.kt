@@ -72,6 +72,10 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.R
+import org.evensteven.phone.data.SystemCallLogMapper
+import org.evensteven.phone.data.ambiguousContact
+import org.evensteven.phone.data.homeCountryOn
+import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.ui.CallHistoryIndicator
@@ -90,16 +94,24 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Only the SIM that owns the row can supply the context for a national number. */
+/** A card opened from history knows its line. A saved national contact may not. */
 internal fun contactCardState(
     contact: DeviceContact,
     lines: AvailableLinesSnapshot,
     recentHistory: List<UnifiedCallRecord>,
-): ContactCardUiState = ContactCardPresentation.from(contact, lines, recentHistory) { number, row ->
-    val id = row.lineId as? CallLineId.Sim ?: return@from false
-    val region = lines.findSim(id)?.homeCountry ?: return@from false
-    val target = CountryPhoneReader.internationalDigits(number, region) ?: return@from false
-    target == CountryPhoneReader.internationalDigits(row.remoteNumber, region)
+): ContactCardUiState {
+    val source = contact.sourceCall
+    val origin = source?.homeCountryOn(lines.sims)
+    val ambiguous = origin == null && ambiguousContact(contact.number, lines.sims.map { it.homeCountry }.toSet())
+    return ContactCardPresentation.from(contact, lines, recentHistory) { number, row ->
+        if (SystemCallLogMapper.isHiddenNumber(row.remoteNumber)) return@from false
+        if (ambiguous) return@from row.uniqueKey == source?.uniqueKey
+        val region = row.homeCountryOn(lines.sims)
+        val target = CountryPhoneReader.internationalDigits(number, if (source == null) region else origin)
+        val incoming = CountryPhoneReader.internationalDigits(row.remoteNumber, region)
+        if (target != null && incoming != null) target == incoming
+        else CallIdentityMatcher.match(number, row.remoteNumber)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -157,9 +157,11 @@ object CallIdentityMatcher {
                     (source.lineId != null && source.lineId == record.lineId &&
                         source.remoteNumber == record.remoteNumber))
             }
-            match(contactNumber, record.remoteNumber, countryCallingCode) ||
-                (transport == CallTransportType.CELLULAR && address is CallIdentity.Phone &&
-                    samePhoneOnLine?.invoke(contactNumber, record) == true)
+            if (transport == CallTransportType.CELLULAR && address is CallIdentity.Phone && samePhoneOnLine != null) {
+                samePhoneOnLine(contactNumber, record)
+            } else {
+                match(contactNumber, record.remoteNumber, countryCallingCode)
+            }
         }.take(limit).toList()
     }
 }

@@ -36,6 +36,13 @@ class ContactCardCountryTest {
         assertEquals(emptyList<String>(), matches(contact, nz, gb))
         assertEquals(emptyList<String>(), matches(contact, gb, nz))
         assertEquals(listOf("NZ"), matches(contact.copy(sourceCall = kiwi), gb, nz))
+        val localRows = listOf(incoming(gb, contact.number), incoming(nz, contact.number))
+        val local = contactCardState(contact.copy(sourceCall = localRows.last()),
+            AvailableLinesSnapshot(listOf(gb, nz), emptyList()), localRows)
+        assertEquals(listOf("NZ"), local.history.map { it.record.uniqueKey })
+        val shortCode = contactCardState(contact.copy(number = "1"),
+            AvailableLinesSnapshot(listOf(gb), emptyList()), listOf(incoming(gb, "-1"), incoming(gb, "1")))
+        assertEquals(listOf("1"), shortCode.history.map { it.record.remoteNumber })
     }
 
     @Test fun eachHistoryRowUsesItsOwnSimAndNeverBorrowsOneForSip() {
@@ -43,8 +50,8 @@ class ContactCardCountryTest {
             CallLineId.Sim("test", "phone", id, 0), 0, id, homeCountry = iso,
         )
         val nz = line("a", "NZ")
-        val gb = line("b", "GB")
-        val lines = AvailableLinesSnapshot(listOf(gb, nz), emptyList())
+        val other = line("b", "ES") // No conflicting reading of the NZ local form.
+        val lines = AvailableLinesSnapshot(listOf(other, nz), emptyList())
         val contact = DeviceContact(id = "test", name = "A", number = "020 4001 2345")
         fun row(id: String, line: CallLineId?, transport: CallTransportType = CallTransportType.CELLULAR) =
             UnifiedCallRecord(
@@ -52,7 +59,7 @@ class ContactCardCountryTest {
                 remoteNumber = "+642040012345", remoteName = "", direction = CallDirection.INCOMING,
                 timestampMs = 1L, durationSec = 0L,
             )
-        val calls = listOf(row("wrong", gb.id), row("unknown", null),
+        val calls = listOf(row("wrong", other.id), row("unknown", null),
             row("sip", CallLineId.Sip("c"), CallTransportType.SIP), row("right", nz.id))
         val card = contactCardState(contact, lines, calls)
         assertEquals(listOf("right"), card.history.map { it.record.uniqueKey })

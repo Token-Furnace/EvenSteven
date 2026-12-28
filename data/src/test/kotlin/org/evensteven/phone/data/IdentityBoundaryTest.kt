@@ -21,6 +21,20 @@ class IdentityBoundaryTest {
         assertEquals(key("202 555 0100"), key("+12025550100"))
     }
 
+    @Test fun anUnscopedContactCannotNameTwoDifferentInternationalCallers() {
+        val ambiguous = "020 4001 2345" to "Unscoped"
+        val british = "+442040012345" to "GB Contact"
+        val kiwi = "+642040012345" to "NZ Contact"
+        val regions = setOf("NZ", "GB", null)
+        val alone = contactNamesByRegion(listOf(ambiguous), regions)
+        assertEquals(true, alone.values.all { it.isEmpty() })
+        val scoped = contactNamesByRegion(listOf(ambiguous, british, kiwi), regions)
+        assertEquals("GB Contact", scoped.getValue("GB")["442040012345"])
+        assertEquals("NZ Contact", scoped.getValue("NZ")["642040012345"])
+        val single = contactNamesByRegion(listOf(ambiguous), setOf("NZ", null))
+        assertEquals("Unscoped", single.getValue("NZ")["642040012345"])
+    }
+
     @Test fun historyUsesTheOriginalSubscriptionEvenAfterDefaultSimChanges() {
         fun sim(sub: Int, iso: String) = BoundSimLine(
             SimLineDescriptor(CallLineId.Sim("test", "phone", "id$sub", 0), 0, "test", homeCountry = iso),
