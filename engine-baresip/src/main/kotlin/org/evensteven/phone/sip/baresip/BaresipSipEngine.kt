@@ -1049,13 +1049,11 @@ class BaresipSipEngine(
             verdict.source == TransportCloseSource.SOCKET_ERROR ||
                 verdict.source == TransportCloseSource.SERVER_CLOSED
         val text = detail.lowercase()
-        // Review #1501: 408 Request Timeout is a transaction timeout, never an
-        // answer. Any 408 — the explicit code, or a standalone 408 status in
-        // the detail — is the REGISTER_TIMEOUT class regardless of the phrase
-        // (and of an empty detail), so a missing reply cannot be lost to phrase
-        // parsing before the server-answered guards below.
-        val detail408 = Regex("""(^|[^0-9.])408([^0-9.]|$)""").containsMatchIn(text)
-        if (code == 408 || detail408) {
+        // Trust an explicit SIP status first. A reference or extension in the
+        // reason phrase of another response must not override that response.
+        val status = code.takeIf { it in 300..699 }
+            ?: Regex("""(?<![\w.])([3-6]\d\d)(?![\w.])""").find(text)?.groupValues?.get(1)?.toInt()
+        if (status == 408) {
             return TransportLivenessPolicy.TransportFailure.REGISTER_TIMEOUT
         }
         // A final SIP status means the server answered: provider refusal,

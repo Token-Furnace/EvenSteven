@@ -50,6 +50,19 @@ class Baresip408ClassificationTest {
         enabled = true,
     )
 
+    private fun checkProviderReply(detail: String) {
+        establish()
+        val attempt = port.attempts.getValue("acc-1")
+        port.emit(BaresipNativePort.Event.Registration("acc-1", attempt, RegistrationState.ERROR, detail))
+        assertEquals(detail, listener.registrations.last().detail)
+        port.emit(BaresipNativePort.Event.Registration("acc-1", attempt, RegistrationState.REGISTERING))
+        assertEquals(detail, RegistrationState.REGISTERING, listener.registrations.last().state)
+    }
+
+    @Test fun provider503Event() = checkProviderReply("503 Service Unavailable")
+    @Test fun provider503EventWithReference() = checkProviderReply("503 Service Unavailable (ref 408)")
+    @Test fun provider403EventWithExtension() = checkProviderReply("403 Account ext408 blocked")
+
     private fun fireTick(): Long {
         assertTrue("keepalive tick was not scheduled", scheduled.isNotEmpty())
         val delayMs = scheduledDelays.removeAt(0)
