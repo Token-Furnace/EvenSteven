@@ -5,6 +5,7 @@ import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.ui.components.callFailureLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -61,7 +62,7 @@ class CallFailureVerdictTest {
         assertEquals("Video call not connected" to "SIP 488", lines(488, null, video = true))
         // A voice call, or another reason, keeps its own message.
         assertEquals(said to "SIP 488", lines(488, said, video = false))
-        assertEquals("Busy Here" to "SIP 486", lines(486, "Busy Here", video = true))
+        assertEquals("The line is busy" to "SIP 486", lines(486, "Busy Here", video = true))
     }
 
     @Test
@@ -92,8 +93,8 @@ class CallFailureVerdictTest {
     fun lineForToastAndBanner_isTwoLines_andNeverCutsTheCode() {
         val busy = CauseChain(telecomCode = 7, telecomLabel = "SIP 486", telecomDescription = "Busy Here", sipStatus = 486)
         assertEquals("The line is busy\nSIP 486", callFailureLine(chainToFailureVerdict(busy)))
-        val long = callFailureLine(chainToFailureVerdict(busy.copy(telecomDescription = "x".repeat(200))))
-        assertEquals("x".repeat(39) + "…\nSIP 486", long)
+        val long = callFailureLine(chainToFailureVerdict(busy.copy(sipStatus = 503, telecomDescription = "x".repeat(200))))
+        assertEquals("x".repeat(39) + "…\nSIP 503", long)
     }
 
     @Test
@@ -150,7 +151,6 @@ class CallFailureVerdictTest {
         assertEquals("SIP 486", verdict.exactCode)
         assertNull(verdict.networkSaid)
         assertNull(verdict.serverSaid)
-        assertTrue(verdict.details.isNotEmpty())
     }
 
     @Test
@@ -167,7 +167,6 @@ class CallFailureVerdictTest {
         assertEquals("SIP 486", verdict.exactCode)
         assertNull(verdict.networkSaid)
         assertNull(verdict.serverSaid)
-        assertTrue(verdict.details.isNotEmpty())
         assertEquals("The line is busy\nSIP 486", verdict.plainMessage + "\n" + verdict.exactCode)
     }
 

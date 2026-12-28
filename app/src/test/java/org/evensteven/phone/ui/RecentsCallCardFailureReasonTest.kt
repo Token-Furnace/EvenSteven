@@ -90,11 +90,11 @@ class RecentsCallCardFailureReasonTest {
 
     @Test
     fun failedSipCodeOnly_codeRenderedOnceNoDuplicatedMain() {
-        // Code-only end (486, no reason phrase): the pair is the vague main line
-        // with the code underneath, code exactly once.
+        // Code-only end (486, no reason phrase): main is "The line is busy",
+        // small is "SIP 486", code exactly once.
         val fields = CallFailureFields(sipStatus = 486)
         val lines = rowLines(fields, CallTransportType.SIP)
-        assertEquals("Call not connected", lines?.main)
+        assertEquals("The line is busy", lines?.main)
         assertEquals("SIP 486", lines?.small)
         assertFalse("code must not repeat as main", lines?.main == lines?.small)
 

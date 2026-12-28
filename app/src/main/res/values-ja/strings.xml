@@ -112,8 +112,10 @@
     <string name="call_not_connected">通話がつながりませんでした</string>
     <string name="call_declined">通話が拒否されました</string>
     <string name="call_number_not_found">番号が見つかりません</string>
+    <string name="call_line_is_busy">回線は通話中です</string>
     <string name="call_failure_more_info">詳細</string>
     <string name="call_failure_network_said">ネットワークの応答: %1$s</string>
+    <string name="call_failure_486_explained">486 Busy Here は、相手側が通話中で電話に応答できないことを意味します。</string>
     <string name="call_failure_android_said">Android の応答: %1$s</string>
     <string name="call_failure_server_said">サーバーの応答: %1$s</string>
     <string name="video_call_not_connected">ビデオ通話がつながりませんでした</string>

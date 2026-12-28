@@ -240,7 +240,9 @@ object CallFailureDisplay {
                 Lines(words.notConnected, under(words.numberNotFound))
             status == 603 -> Lines(words.declined, under(reported))
             // 486 Busy: "The line is busy" main, "SIP 486" code underneath (Shri + Steve).
-            status == 486 -> Lines(words.busy, code)
+            // Only for an actual SIP 486, not a SIM/IMS 486 extra code (status may come from
+            // networkSipStatus for SIM calls; those keep their own label as main line).
+            sipStatus == 486 -> Lines(words.busy, code)
             reported == null || status == 403 || status == 404 ||
                 imsCode == IMS_FORBIDDEN || imsCode == IMS_NOT_FOUND ->
                 Lines(words.notConnected, under(reported))
