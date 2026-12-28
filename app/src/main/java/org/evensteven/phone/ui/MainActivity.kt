@@ -806,8 +806,10 @@ private fun EvenStevenMainScreen(
 
     // Roles commonly grant contacts themselves. Wait for the role result so
     // the permission dialog never competes with the Android role picker.
-    fun contactsPermissionMissing() = RoleConsentStore.contactsAccess(context) &&
-        !hasPermission(context, Manifest.permission.READ_CONTACTS)
+    val contactsPermissionMissing = {
+        RoleConsentStore.contactsAccess(context) &&
+            !hasPermission(context, Manifest.permission.READ_CONTACTS)
+    }
 
     val defaultDialerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
