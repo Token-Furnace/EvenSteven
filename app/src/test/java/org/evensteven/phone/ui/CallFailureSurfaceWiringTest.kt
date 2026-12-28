@@ -120,8 +120,13 @@ class CallFailureSurfaceWiringTest {
             Regex("""shellPlan\.showCallFailure""").containsMatchIn(main))
         assertTrue("block callFailure?.let chain",
             Regex("""callFailure\?\.let \{ chain ->""").containsMatchIn(main))
-        assertTrue("verdict interim composition wired",
-            main.contains("chainToFailureVerdict(chain, callFailureWords(LocalContext.current))"))
+        assertTrue("verdict interim composition wired chain+words",
+            Regex("""chainToFailureVerdict\(\s*chain,\s*callFailureWords\(LocalContext\.current\)""").containsMatchIn(main))
+        assertTrue("verdict interim composition wired third app-ended arg",
+            Regex("""chain,\s*callFailureWords\(LocalContext\.current\),\s*callFailureAppEndedRingingLine\(LocalContext\.current\)""").containsMatchIn(main))
+        assertTrue("network-ends-first keeps the received code without the app-ended More info line",
+            Regex("""appEndedRingingLimit == true && chain\.neverConnected""").containsMatchIn(main) &&
+                Regex("""farSideRangNoAnswer -> chain\.sipStatus\?\.takeIf \{ it == 480 \|\| it == 408 \}""").containsMatchIn(main))
         assertTrue("dismiss consumes svc-e slot once",
             main.contains("consumeLastCallFailure()"))
     }
