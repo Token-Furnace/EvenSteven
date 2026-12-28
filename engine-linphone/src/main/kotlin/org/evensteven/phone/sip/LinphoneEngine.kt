@@ -151,8 +151,6 @@ class LinphoneEngine(
     private val factory: Factory = Factory.instance()
     private val core: Core
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val routeSwitchEchoBypass =
-        RouteSwitchEchoBypass { delayMs, task -> mainHandler.postDelayed(task, delayMs) }
 
     private data class SocksTurnBinding(
         val route: SignalingRoute.Spec,
@@ -205,6 +203,15 @@ class LinphoneEngine(
 
     private val invite = OutgoingInvite<Call>()
     private val calls = HashMap<String, Call>()
+    private val routeSwitchEchoBypass = RouteSwitchEchoBypass<Call>(
+        now = SystemClock::uptimeMillis,
+        schedule = { task, delay -> mainHandler.postDelayed(task, delay) },
+        cancel = mainHandler::removeCallbacks,
+        isCurrent = { key, call -> !closedFlag && !shutdownInProgress && key !in endedKeys && calls[key] === call },
+        enabled = { it.isEchoCancellationEnabled },
+        setEnabled = { call, enabled -> call.isEchoCancellationEnabled = enabled },
+        onFailure = { log("Could not restore software echo cancellation after route change") },
+    )
     // #834: native PCM tap. The bridge exists only while the tap is enabled
     // AND the native library is packaged; per-call sinks attach when the
     // captions pipeline starts. Default off: no bridge, no name change.
@@ -376,11 +383,12 @@ class LinphoneEngine(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         if (bluetoothCommDeviceChangedListener != null) return
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        val listener = AudioManager.OnCommunicationDeviceChangedListener { _device ->
+        val listener = AudioManager.OnCommunicationDeviceChangedListener { device ->
             if (closedFlag || shutdownInProgress) {
                 return@OnCommunicationDeviceChangedListener
             }
             runCatching {
+                if (device?.isSpeaker() == true) routeSwitchEchoBypass.onSpeaker()
                 if (bluetoothCommDeviceActive()) bluetoothLinkWait.finish(BluetoothLinkWait.End.LINK_UP)
                 core.currentCall?.let { scheduleBluetoothDeadCommReapply(it) }
             }
@@ -493,6 +501,7 @@ class LinphoneEngine(
         override fun onAudioDeviceChanged(core: Core, audioDevice: AudioDevice) {
             if (closedFlag || shutdownInProgress) return
             if (playerRebuildNudge) return // #831: stand-in device, not a route
+            if (audioDevice.type == AudioDevice.Type.Speaker) routeSwitchEchoBypass.onSpeaker()
             listener.onAudioDevicesChanged()
             // #831 D4: the framework can move the player stream off Bluetooth
             // with no route change at all (call-start race). That event must
@@ -1320,6 +1329,7 @@ class LinphoneEngine(
         if (shutdownInProgress) return false
         shutdownInProgress = true
         try {
+            routeSwitchEchoBypass.clear()
             runCatching {
                 recoveryRunnables.keys.toList().forEach { cancelRecovery(it) }
                 // Issue #755: drop the scheduled keepalive tick with the engine.
@@ -3651,6 +3661,33 @@ class LinphoneEngine(
         applyAudioRoute(key, route, mayRetry = true)
     }
 
+    private fun AudioDeviceInfo.isSpeaker() =
+        type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER || type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE
+
+    @Suppress("DEPRECATION")
+    private fun speakerActive(): Boolean {
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            am.communicationDevice?.isSpeaker() == true
+        } else am.isSpeakerphoneOn
+    }
+
+    // Android may restart capture as soon as the communication device changes,
+    // before the SDK receives the matching pair of playback/capture devices.
+    private fun beforeDeviceChange(key: String?, call: Call?, to: AudioDeviceKind?, changing: Boolean) {
+        if (call == null || closedFlag || shutdownInProgress) return
+        val callKey = key ?: keyOf(call) ?: return
+        val from = runCatching {
+            if (speakerActive()) AudioDeviceKind.SPEAKER else call.outputAudioDevice?.type?.let(::toAudioDeviceKind)
+        }.getOrNull()
+        routeSwitchEchoBypass.beforeChange(
+            callKey, call, changing,
+            running = runCatching { call.state == Call.State.StreamsRunning }.getOrDefault(false),
+            builtIn = runCatching { core.hasBuiltinEchoCanceller() }.getOrDefault(true),
+            from = from, to = to,
+        )
+    }
+
     override fun movePlayerOffBluetooth(key: String, route: AudioRoute): Boolean {
         val call = calls[key]
         if (route == AudioRoute.BLUETOOTH || labAudioKey != null || closedFlag || key in endedKeys ||
@@ -3668,6 +3705,7 @@ class LinphoneEngine(
         // The link may drop as soon as the player leaves it. That is wanted now:
         // the dead-link recovery must not bring the call back to the headset.
         setBluetoothCycle(key, BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH)
+        beforeDeviceChange(key, call, toAudioDeviceKind(output.type), changing = true)
         call.outputAudioDevice = output
         log("audio player moved to ${route.name} before the headset is released")
         return true
@@ -3993,16 +4031,6 @@ class LinphoneEngine(
             (key != null && playerMovedOffBluetoothKey == key)
         playerMovedOffBluetoothKey = null
         if (route != AudioRoute.BLUETOOTH) cancelPlayerRebuild()
-        // #831: before anything below restarts the microphone, or the far
-        // end's speech queues up in the echo canceller (RouteSwitchEchoBypass).
-        if (key != null && call != null) {
-            routeSwitchEchoBypass.onRouteChange(
-                key = key,
-                isEnabled = { runCatching { call.isEchoCancellationEnabled }.getOrDefault(false) },
-                setEnabled = { on -> runCatching { call.isEchoCancellationEnabled = on } },
-                isAlive = { !closedFlag && key !in endedKeys && calls[key] === call },
-            )
-        }
         // #831 D1: returning to Bluetooth after leaving it must re-assert the
         // communication device BEFORE the SDK applies (and restarts) its
         // output stream, so the new stream opens on a live SCO link instead of
@@ -4028,6 +4056,7 @@ class LinphoneEngine(
                 commDeviceIsBluetooth = commDeviceIsBluetoothBeforeApply
             ))
         ) {
+            beforeDeviceChange(key, call, AudioDeviceKind.BLUETOOTH, changing = !commDeviceIsBluetoothBeforeApply)
             reassertAccepted = reassertBluetoothCommunicationDevice()
         }
         if (linkWaitDone) {
@@ -4098,6 +4127,11 @@ class LinphoneEngine(
                 } else {
                     AudioRoute.EARPIECE
                 }
+            beforeDeviceChange(
+                key, call, fallback?.type?.let(::toAudioDeviceKind),
+                changing = (fallback != null && fallback.id != currentOutput?.id) ||
+                    (commDeviceIsBluetoothBeforeApply && appliedRoute != AudioRoute.BLUETOOTH)
+            )
             val btRelease = releaseBluetoothCommDeviceIfNeeded(
                 appliedRoute, key,
                 // A Bluetooth request that fell back must not pin the call to the phone.
@@ -4156,6 +4190,11 @@ class LinphoneEngine(
         }
         // BT-SCO silent-call guard (see fallback branch): a non-Bluetooth
         // route must not leave Android's comm device on a dead BT SCO.
+        beforeDeviceChange(
+            key, call, toAudioDeviceKind(output.type), changing = currentOutput?.id != output.id ||
+                (commDeviceIsBluetoothBeforeApply && route != AudioRoute.BLUETOOTH) ||
+                (selection.input != null && selection.input?.id != runCatching { call?.inputAudioDevice?.id }.getOrNull())
+        )
         val btRelease = releaseBluetoothCommDeviceIfNeeded(route, key, clearFailedBefore = !mayRetry)
         // Read before the assignment below: afterwards the SDK reports the new device.
         val previousOutputKind = currentOutput?.type?.let(::toAudioDeviceKind)
@@ -5130,11 +5169,14 @@ class LinphoneEngine(
                 }
             }
 
+            Call.State.Pausing -> keyOf(call)?.let(routeSwitchEchoBypass::restoreNow)
+
             Call.State.Paused -> {
                 // Local pause confirmed by the core. Remote pause is a
                 // different state (PausedByRemote) and stays remote-only.
                 val key = keyOf(call) ?: return
                 // #834: the AudioStream is stopped (and recreated) on hold.
+                routeSwitchEchoBypass.forget(key)
                 tapRunningKeys.remove(key)
                 tapBridge?.unbind(key)
                 // #819: the stream is stopped on hold and recreated on
@@ -5148,6 +5190,7 @@ class LinphoneEngine(
 
             Call.State.PausedByRemote -> {
                 val key = keyOf(call) ?: return
+                routeSwitchEchoBypass.restoreNow(key)
                 remoteHeldKeys.add(key)
                 // #834: media is not expected while the peer holds.
                 tapBridge?.setPaused(key, true)
@@ -5252,6 +5295,7 @@ class LinphoneEngine(
     }
 
     private fun finishCall(key: String, reason: String) {
+        routeSwitchEchoBypass.forget(key)
         unbindTap(key)
         q850AnsweredKeys.remove(key)
         cancelEncryptionHold(key)

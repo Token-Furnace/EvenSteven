@@ -1,61 +1,105 @@
 package org.evensteven.phone.sip
 
 /**
- * #831: keeps the far end's speech on time and whole when the audio route
- * changes during a call.
+ * Linphone 5.5.52, mswebrtc/mswebrtc_aec3.cc, MSWebrtcAEC3::process:
+ * after capture starts, render drains only as microphone frames arrive. If
+ * Android restarts capture we must bypass BEFORE the switch. Bypass forwards
+ * both inputs independently. It cannot flush audio that is already queued.
  *
- * Linphone's software echo canceller (mswebrtc `aec.c`, SDK 5.4.129) hands
- * the far end's sound to the loudspeaker only when sound from the microphone
- * arrives. A route change restarts the microphone; the far end's sound that
- * comes in meanwhile stays queued in the canceller. Playback is then late for
- * good, and once the queue is over its limit the SDK drops speech to catch up.
- *
- * In bypass the canceller passes both directions straight through, so nothing
- * queues. It is bypassed from just before the change until [HOLD_MS] after the
- * last one. In that time the far end may hear some echo on speaker.
- *
- * The player rebuild after a switch to Bluetooth (schedulePlayerRebuild in
- * LinphoneEngine) replaces the canceller, and the new one is not bypassed.
- * It starts with an empty queue: until the first microphone frame it discards
- * the far end's sound (`aec.c`, `echostarted`).
- *
- * Phones whose built-in echo canceller Linphone uses have no such filter in
- * the call; there this has no effect. Call from one thread only.
+ * Never do this on speaker: bypass also sends the speaker's echo to the peer.
+ * Only the call's software filter is changed. All access is on the engine thread.
  */
-internal class RouteSwitchEchoBypass(
-    private val schedule: (delayMs: Long, task: () -> Unit) -> Unit,
+internal class RouteSwitchEchoBypass<C : Any>(
+    private val now: () -> Long,
+    private val schedule: (Runnable, Long) -> Boolean,
+    private val cancel: (Runnable) -> Unit,
+    private val isCurrent: (String, C) -> Boolean,
+    private val enabled: (C) -> Boolean,
+    private val setEnabled: (C, Boolean) -> Unit,
+    private val onFailure: () -> Unit,
 ) {
-    /** Newest change per call; only its timer may end the bypass. */
-    private val newest = HashMap<String, Int>()
-    private var counter = 0
+    private val windows = mutableMapOf<String, Window>()
 
-    /**
-     * [isEnabled] and [setEnabled] read and set the call's echo cancellation.
-     * [isAlive] is asked before the restore. A call that has cancellation
-     * switched off for another reason is left alone.
-     */
-    fun onRouteChange(
-        key: String,
-        isEnabled: () -> Boolean,
-        setEnabled: (Boolean) -> Unit,
-        isAlive: () -> Boolean,
-    ) {
-        if (key !in newest) {
-            if (!isEnabled()) return
-            setEnabled(false)
-        }
-        val mine = ++counter
-        newest[key] = mine
-        schedule(HOLD_MS) {
-            if (newest[key] == mine) {
-                newest.remove(key)
-                if (isAlive()) setEnabled(true)
+    private inner class Window(val key: String, val call: C, val deadline: Long) : Runnable {
+        var failures = 0
+
+        override fun run() {
+            if (windows[key] !== this) return
+            if (!isCurrent(key, call)) {
+                forget(key)
+                return
+            }
+            val restored = runCatching {
+                setEnabled(call, true)
+                enabled(call)
+            }.getOrDefault(false)
+            if (restored) {
+                forget(key)
+                return
+            }
+            // A setter can fail silently during a stream restart. Keep ownership
+            // until readback succeeds or the SDK tears down this call's stream.
+            failures++
+            if (failures == 3) onFailure()
+            if (!schedule(this, if (failures < 3) 100L else 1_000L)) {
+                if (failures < 3) onFailure()
+                forget(key) // The looper is exiting.
             }
         }
     }
 
-    companion object {
-        /** Longer than the microphone restarts measured for #831 (up to about 0.7 s). */
-        const val HOLD_MS = 2_500L
+    fun beforeChange(
+        key: String, call: C, changing: Boolean, running: Boolean, builtIn: Boolean,
+        from: AudioDeviceKind?, to: AudioDeviceKind?,
+    ) {
+        if (!isCurrent(key, call)) return
+        if (from !in PRIVATE_OUTPUTS || to !in PRIVATE_OUTPUTS || builtIn || !running) {
+            restoreNow(key)
+            return
+        }
+        if (!changing) return
+        val previous = windows[key]?.takeIf { it.call === call }
+        if (previous != null && previous.failures > 0) return
+        val wasEnabled = runCatching { enabled(call) }.getOrNull() ?: return
+        if (!wasEnabled && previous == null) return // Already off for some other reason.
+
+        val start = now()
+        val window = Window(key, call, previous?.deadline ?: (start + MAX_MS))
+        val delay = minOf(HOLD_MS, window.deadline - start)
+        if (delay <= 0) {
+            restoreNow(key)
+            return
+        }
+        // Arm first. If posting fails, keep the old timer or leave EC on.
+        if (!schedule(window, delay)) return
+        forget(key)
+        windows[key] = window
+        // A rebuild may have replaced the filter since the previous switch.
+        if (wasEnabled && runCatching { setEnabled(call, false) }.isFailure) restoreNow(key)
+    }
+
+    fun restoreNow(key: String) {
+        val window = windows[key] ?: return
+        cancel(window)
+        window.run()
+    }
+
+    /** AudioManager's communication device is shared by every call. */
+    fun onSpeaker() = windows.keys.toList().forEach(::restoreNow)
+
+    fun forget(key: String) {
+        windows.remove(key)?.let(cancel)
+    }
+
+    fun clear() = windows.keys.toList().forEach(::forget)
+
+    private companion object {
+        // #831 microphone restarts measured up to 700 ms. Bound even a burst of switches.
+        const val HOLD_MS = 800L
+        const val MAX_MS = 2_500L
+        val PRIVATE_OUTPUTS = setOf(
+            AudioDeviceKind.EARPIECE, AudioDeviceKind.BLUETOOTH,
+            AudioDeviceKind.WIRED_HEADSET, AudioDeviceKind.WIRED_HEADPHONES,
+        )
     }
 }
