@@ -93,6 +93,26 @@ class SpamListStrictValidationTest {
         assertEquals(0, ok.rejectedCount)
     }
 
+    @Test fun crossListOwnedEntriesAreDroppedAndCountedAsDuplicates() {
+        val ok = SpamListParser.parseValidated(
+            "+12025550143\n+12025550144\n+12025550144\n+1202555*\n",
+            setOf("US"), null,
+            alreadyInstalled = setOf("12025550143", "1202555*"),
+        ) as SpamListValidation.Accepted
+        assertEquals(1, ok.validCount)
+        assertEquals(0, ok.rejectedCount)
+        assertEquals(3, ok.duplicateCount) // owned + repeated + owned range
+        assertEquals(setOf("12025550144"), ok.valid.entries())
+        // All rows owned elsewhere: accepted as an empty snapshot, not refused.
+        val all = SpamListParser.parseValidated(
+            "+12025550143\n", setOf("US"), null, alreadyInstalled = setOf("12025550143"),
+        ) as SpamListValidation.Accepted
+        assertEquals(0, all.validCount)
+        assertEquals(0, all.rejectedCount)
+        assertEquals(1, all.duplicateCount)
+        assertTrue(all.valid.entries().isEmpty())
+    }
+
     @Test fun rangePrefixAloneNeverProvesValidity() {
         // Reviewer example: +56000* has a CL prefix but its fixed national
         // digits are invalid for every completion — rejected at range level.

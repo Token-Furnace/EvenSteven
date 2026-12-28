@@ -883,17 +883,118 @@ class SpamListStoreTest {
     }
 
     @Test fun theListNamedIsTheStrictestThatIsOnForTheLine() {
-        val store = twoLists().apply { refreshAll() }
-        val (first, second) = store.lists.value
+        // Fresh installs now dedupe across lists; legacy saved copies may still
+        // overlap, and lookup/name must keep choosing the strictest one.
+        val seeded = twoLists()
+        val second = seeded.lists.value[1]
+        folder.root.resolve("${second.id}.txt").writeText("$number\n")
+        val store = open()
+        val (first, secondAgain) = store.lists.value
+        assertEquals(second.id, secondAgain.id)
         fun named(vararg lines: String) =
             listToName(store.find(number, null), store.withListActions(ScreeningActions()), lines.toList())?.id
         assertEquals(first.id, named("sim:1"))
         store.setAction(first.rule, "sim:1", CallAction.OFF)
-        assertEquals(second.id, named("sim:1"))
+        assertEquals(secondAgain.id, named("sim:1"))
         assertEquals(first.id, named("sip:a"))
-        store.setAction(second.rule, "all", CallAction.OFF)
+        store.setAction(secondAgain.rule, "all", CallAction.OFF)
         assertNull(named("sim:1"))
         // The SIM is not known: only what both would do.
         assertNull(named("sim:1", "sim:2"))
+    }
+
+    private fun storedCopies(text: String) =
+        folder.root.listFiles().orEmpty().filter { it.name.endsWith(".txt") }.sumOf { file ->
+            file.readLines().count { it == text }
+        }
+
+    @Test fun secondListReportsCrossListDuplicateAndStoresItOnlyOnce() {
+        val store = open()
+        answer = { ok("$number\n") }
+        val first = (store.beginAdd(offer) as AddOutcome.Installed).list
+        val other = offer.copy(name = "Other", url = "https://example.org/b.txt")
+        // Shared synthetic 555 number is a cross-list duplicate; the bad row
+        // holds the explicit choice so its counts are visible, fresh row stays.
+        answer = { ok("$number\n+12025550145\nnot-a-number\n") }
+        val pending = (store.beginAdd(other) as AddOutcome.NeedsChoice).pending
+        assertEquals(1, pending.validCount)
+        assertEquals(1, pending.rejectedCount)
+        assertEquals(1, pending.duplicateCount)
+        val second = store.confirmAddValid(pending)!!
+        assertEquals(1, second.count)
+        assertEquals("$number\n", folder.root.resolve("${first.id}.txt").readText())
+        assertEquals("+12025550145\n", folder.root.resolve("${second.id}.txt").readText())
+        assertEquals(1, storedCopies(number))
+        assertEquals(listOf("Mine"), store.find(number, null).map { it.offer.name })
+        // Still only one stored copy after reload.
+        val reloaded = open()
+        assertEquals(2, reloaded.lists.value.size)
+        assertEquals(1, storedCopies(number))
+        assertEquals(listOf("Mine"), reloaded.find(number, null).map { it.offer.name })
+    }
+
+    @Test fun listOfOnlyOtherListsNumbersInstallsEmptyWithoutRefusal() {
+        val store = open()
+        answer = { ok("$number\n") }
+        store.beginAdd(offer) as AddOutcome.Installed
+        val other = offer.copy(name = "Other", url = "https://example.org/b.txt")
+        answer = { ok("$number\n") }
+        val outcome = store.beginAdd(other)
+        assertTrue("$outcome", outcome is AddOutcome.Installed)
+        val second = (outcome as AddOutcome.Installed).list
+        assertEquals(0, second.count)
+        assertEquals("", folder.root.resolve("${second.id}.txt").readText())
+        assertEquals(1, storedCopies(number))
+        // An empty deduped copy still exists after restart (not re-downloaded as missing).
+        val reloaded = open()
+        assertEquals(2, reloaded.lists.value.size)
+        assertTrue(reloaded.lists.value.first { it.id == second.id }.hasCopy)
+        assertEquals(listOf("Mine"), reloaded.find(number, null).map { it.offer.name })
+    }
+
+    @Test fun disjointListsStayUnchanged() {
+        val store = open()
+        answer = { ok("$number\n") }
+        val first = (store.beginAdd(offer) as AddOutcome.Installed).list
+        val other = offer.copy(name = "Other", url = "https://example.org/b.txt")
+        answer = { ok("+12025550144\n+12025550145\n") }
+        val second = (store.beginAdd(other) as AddOutcome.Installed).list
+        assertEquals(1, first.count)
+        assertEquals(2, second.count)
+        assertEquals("$number\n", folder.root.resolve("${first.id}.txt").readText())
+        assertEquals("+12025550144\n+12025550145\n", folder.root.resolve("${second.id}.txt").readText())
+        assertNotNull(store.find(number, null).singleOrNull())
+        assertNotNull(store.find("+12025550144", null).singleOrNull())
+    }
+
+    @Test fun refreshDoesNotReintroduceANumberStillOwnedByAnotherList() {
+        val store = open()
+        val other = offer.copy(name = "Other", url = "https://example.org/b.txt")
+        // Other list is installed first, so it owns the shared synthetic number.
+        answer = { ok("$number\n+12025550146\n") }
+        val owner = (store.beginAdd(other) as AddOutcome.Installed).list
+        answer = { ok("$number\n+12025550144\n") }
+        val mine = (store.beginAdd(offer) as AddOutcome.Installed).list
+        assertEquals(1, mine.count)
+        assertEquals("+12025550144\n", folder.root.resolve("${mine.id}.txt").readText())
+        assertEquals(1, storedCopies(number))
+
+        // Refreshing my list must not bring the shared number back into my copy.
+        answer = { ok("$number\n+12025550144\n+12025550147\n") }
+        store.refresh(mine.id)
+        val refreshed = store.lists.value.first { it.id == mine.id }
+        assertNull(refreshed.error)
+        assertEquals(2, refreshed.count)
+        assertEquals("+12025550144\n+12025550147\n", folder.root.resolve("${mine.id}.txt").readText())
+        assertEquals(1, storedCopies(number))
+        assertEquals(listOf("Other"), store.find(number, null).map { it.offer.name })
+
+        // The owner keeps the shared number on its own refresh.
+        answer = { ok("$number\n+12025550146\n") }
+        store.refresh(owner.id)
+        assertNull(store.lists.value.first { it.id == owner.id }.error)
+        assertEquals("$number\n+12025550146\n", folder.root.resolve("${owner.id}.txt").readText())
+        assertEquals(1, storedCopies(number))
+        assertEquals(listOf("Other"), open().find(number, null).map { it.offer.name })
     }
 }

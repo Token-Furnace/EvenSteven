@@ -51,6 +51,19 @@ class SpamList private constructor(private val numbers: LongArray, private val r
             (MIN_RANGE_DIGITS..internationalDigits.length).any { internationalDigits.take(it) in ranges }
     }
 
+    /** Exact entries stored in this list: full numbers, or range prefixes with `*`. */
+    fun entries(): Set<String> = HashSet<String>(size).apply {
+        numbers.forEach { add(it.toString()) }
+        ranges.forEach { add("$it*") }
+    }
+
+    /** This list without exact entries that another installed list already owns. */
+    fun excluding(owned: Set<String>): SpamList {
+        if (owned.isEmpty()) return this
+        val entries = entries()
+        return of(entries.filterTo(HashSet()) { it !in owned })
+    }
+
     /** One entry per line, readable again by [SpamListParser]. */
     fun toText(): String = buildString {
         numbers.forEach { append('+').append(it).append('\n') }
@@ -59,6 +72,9 @@ class SpamList private constructor(private val numbers: LongArray, private val r
 
     companion object {
         const val MIN_RANGE_DIGITS = 5
+
+        /** An installed list whose entries are all duplicates of other lists: readable, matches nothing. */
+        fun empty(): SpamList = SpamList(LongArray(0), emptySet())
 
         /**
          * Digits of a full number with its country code: 11 for +1 and Chile (56),
@@ -126,12 +142,15 @@ object SpamListParser {
      * rows pass — bare national rows are rejected, never guessed from the
      * device. Garbage is rejected, never coerced into digits; ambiguous
      * rows (unassigned area code, unknown prefix) are dropped. Duplicates
-     * of accepted entries collapse and are counted separately.
+     * of accepted entries collapse and are counted separately, including
+     * entries already present in [alreadyInstalled] (cross-list dedupe): those
+     * are dropped from the snapshot, not refused.
      */
     fun parseValidated(
         text: String,
         declaredScopeIso: Set<String>,
         homeCountryCode: String?,
+        alreadyInstalled: Set<String> = emptySet(),
     ): SpamListValidation {
         val body = text.removePrefix("\uFEFF").trim()
         if (isWebPage(body)) return SpamListValidation.Failed(SpamListProblem.WEB_PAGE)
@@ -151,6 +170,7 @@ object SpamListParser {
             when {
                 entry == null -> rejected++
                 !entries.add(entry) -> duplicates++
+                entry in alreadyInstalled -> duplicates++
             }
             if (entries.size > MAX_ENTRIES) return SpamListValidation.Failed(SpamListProblem.TOO_MANY)
         }
@@ -166,7 +186,12 @@ object SpamListParser {
                     else -> SpamListProblem.NO_NUMBERS
                 }
             )
-            else -> SpamListValidation.Accepted(SpamList.of(entries), entries.size, rejected, duplicates)
+            else -> {
+                // A row already owned by another installed list is valid, just
+                // not stored again; all-duplicate input installs an empty copy.
+                val fresh = if (alreadyInstalled.isEmpty()) entries else entries.filterTo(HashSet()) { it !in alreadyInstalled }
+                SpamListValidation.Accepted(SpamList.of(fresh), fresh.size, rejected, duplicates)
+            }
         }
     }
 
