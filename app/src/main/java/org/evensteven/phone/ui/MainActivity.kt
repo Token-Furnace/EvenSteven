@@ -1906,6 +1906,7 @@ private fun EvenStevenMainScreen(
                         carrierReadSucceededEmpty &&
                         carrierReadFailed == null &&
                         carrierNotDefaultApp == null &&
+                        textsAgreed &&
                         org.evensteven.phone.sms.AndroidSmsRoleGate(context).isSmsRoleHeld()
                     ) context.getString(R.string.messages_state2_zero_texts) else null
                     SmsRoleLostNotice(
