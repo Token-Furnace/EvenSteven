@@ -439,6 +439,64 @@
       "stringRef": "app/src/main/res/values/strings.xml#`remove` (recents_empty)"
     },
     {
+      "id": "recents_loading_state",
+      "parent": "recents_tab",
+      "kind": "empty_state",
+      "role": "status",
+      "label": {
+        "text": "Loading call history",
+        "stringResource": "recents_loading_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown while the call history read is in flight and no rows are shown yet (#1521)"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsStateLoading`",
+      "dataSource": "callLogsReadState LOADING with empty filteredLogs",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "identical",
+        "parityNote": "identical; no engine-specific branch"
+      },
+      "conditions": "never shows the empty wording during loading; spinner testTag recents_loading beside the text",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsStateLoading`",
+      "stringRef": "app/src/main/res/values/strings.xml#`remove` (recents_loading_title)"
+    },
+    {
+      "id": "recents_read_error_state",
+      "parent": "recents_tab",
+      "kind": "empty_state",
+      "role": "status",
+      "label": {
+        "text": "Call history could not be read",
+        "stringResource": "recents_read_error",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown on read failure while no rows are shown (#1521); retained rows still render"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab`",
+      "dataSource": "callLogsReadState FAILED with empty filteredLogs",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "identical",
+        "parityNote": "identical; no engine-specific branch"
+      },
+      "conditions": "read failure replaces the empty wording until a successful read",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab`",
+      "stringRef": "app/src/main/res/values/strings.xml#`remove` (recents_read_error)"
+    },
+    {
       "id": "recents_list",
       "parent": "recents_tab",
       "kind": "list",
