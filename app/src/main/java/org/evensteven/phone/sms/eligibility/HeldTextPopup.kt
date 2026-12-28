@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import org.evensteven.phone.R
+import org.evensteven.phone.messaging.TextNoticeNames
 import org.evensteven.phone.ui.HeldTextRow
 import org.evensteven.phone.ui.MainActivity
 
@@ -55,7 +56,7 @@ internal object HeldTextPopup {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val notification = Notification.Builder(context, CHANNEL_ID)
+        val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(sender)
             .setContentText(body.take(120))
@@ -65,8 +66,11 @@ internal object HeldTextPopup {
             .setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setCategory(Notification.CATEGORY_MESSAGE)
-            .build()
-        manager.notify("sms_held:" + System.nanoTime(), NOTIFICATION_ID, notification)
+        val tag = "sms_held:" + System.nanoTime()
+        manager.notify(tag, NOTIFICATION_ID, builder.build())
+        TextNoticeNames.update(context, tag, NOTIFICATION_ID, listOf(sender)) { contactOf ->
+            builder.setContentTitle(contactOf(sender) ?: sender).setOnlyAlertOnce(true).build()
+        }
         true
     }.getOrDefault(false)
 }

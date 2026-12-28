@@ -10,6 +10,8 @@ data class CellularSnapshotComposition(
     val nameSource: CallerNameSource,
     val remoteNumber: String,
     val contactPhotoUri: String? = null,
+    /** The carrier's caller ID as received (gated), even when another name is shown (#1489). */
+    val sentName: String = "",
 )
 
 /**
@@ -65,6 +67,7 @@ object CellularSnapshotComposer {
             nameSource = nameSource,
             remoteNumber = shownNumber,
             contactPhotoUri = shownPhoto,
+            sentName = if (conferenceLabel == null) shownNetwork else "",
         )
     }
 
