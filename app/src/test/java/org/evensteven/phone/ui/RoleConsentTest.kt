@@ -1,0 +1,158 @@
+package org.evensteven.phone.ui
+
+import androidx.compose.runtime.mutableStateOf
+import org.evensteven.phone.data.RoleConsent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** The phone and texting roles are requested only after the user agrees to the data use. */
+class RoleConsentTest {
+
+    private val shown = mutableStateOf<RoleConsent?>(null)
+    private val launched = mutableListOf<RoleConsent>()
+    private val saved = mutableMapOf<RoleConsent, Boolean>()
+    private val gate = RoleConsentGate(shown, save = { c, agreed -> saved[c] = agreed }) { launched += it }
+
+    @Test
+    fun aRequestOnlyShowsTheExplanation() {
+        RoleConsent.entries.forEach {
+            gate.request(it)
+            assertEquals(it, shown.value)
+        }
+        assertTrue(launched.isEmpty())
+        assertTrue(saved.isEmpty())
+    }
+
+    @Test
+    fun agreeRequestsThatRoleOnce() {
+        RoleConsent.entries.forEach {
+            gate.request(it)
+            gate.agree()
+            gate.agree()
+            assertNull(shown.value)
+        }
+        assertEquals(RoleConsent.entries.toList(), launched)
+        assertEquals(RoleConsent.entries.associateWith { true }, saved)
+    }
+
+    @Test
+    fun notNowRequestsNothingAndTheNextTapAsksAgain() {
+        gate.request(RoleConsent.TEXTS)
+        gate.notNow()
+        gate.agree()
+        assertNull(shown.value)
+        assertTrue(launched.isEmpty())
+        assertEquals(mapOf(RoleConsent.TEXTS to false), saved)
+        gate.request(RoleConsent.TEXTS)
+        assertEquals(RoleConsent.TEXTS, shown.value)
+    }
+
+    @Test
+    fun aRoleGivenInAndroidSettingsIsExplainedOncePerOpenUntilAgreed() {
+        fun ask(phone: Boolean, texts: Boolean, agreed: Set<RoleConsent> = emptySet(), asked: Set<RoleConsent> = emptySet()) =
+            heldRoleToExplain(phone, texts, { it in agreed }, asked)
+        assertNull(ask(phone = false, texts = false))
+        assertEquals(RoleConsent.CALLS, ask(phone = true, texts = true))
+        assertEquals(RoleConsent.TEXTS, ask(phone = true, texts = true, agreed = setOf(RoleConsent.CALLS)))
+        assertEquals(RoleConsent.TEXTS, ask(phone = true, texts = true, asked = setOf(RoleConsent.CALLS)))
+        assertNull(ask(phone = true, texts = true, agreed = RoleConsent.entries.toSet()))
+        assertNull(ask(phone = true, texts = false, asked = setOf(RoleConsent.CALLS)))
+    }
+
+    private fun source(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }
+
+    @Test
+    fun everyRoleRequestInTheAppGoesThroughTheGate() {
+        val callers = source("src/main/java").walk().filter { it.extension == "kt" }
+            .associateWith { it.readText() }
+        fun uses(text: String) = callers.entries.sumOf { it.value.split(text).size - 1 }
+        val main = callers.entries.single { it.key.name == "MainActivity.kt" }.value
+
+        // Defined once, called once: from the gate.
+        assertEquals(2, uses("launchDefaultDialerRequest"))
+        assertEquals(2, uses("launchSmsRoleRequest"))
+        val gateBody = main.substringAfter("RoleConsentGate(\n").substringBefore("val requestDefaultDialer")
+        assertTrue(gateBody.contains("RoleConsent.CALLS -> launchDefaultDialerRequest()"))
+        assertTrue(gateBody.contains("RoleConsent.TEXTS -> launchSmsRoleRequest()"))
+        // Nothing else creates or launches a request.
+        assertEquals(1, uses("DefaultDialerHelper.createRequestDefaultDialerIntent("))
+        assertEquals(1, uses("SmsRoleSupportHolder.requestIntent("))
+        assertEquals(1, uses("defaultDialerLauncher.launch("))
+        assertEquals(2, uses("smsRoleLauncher.launch("))
+        val dialer = main.substringAfter("val launchDefaultDialerRequest").substringBefore("val requestScreeningRole")
+        val sms = main.substringAfter("val launchSmsRoleRequest").substringBefore("val shownRoleConsent")
+        assertTrue(dialer.contains("defaultDialerLauncher.launch("))
+        assertEquals(3, sms.split("smsRoleLauncher.launch(").size)
+    }
+
+    private fun function(path: String, name: String) =
+        source("src/main/java/org/evensteven/phone/$path").readText()
+            .substringAfter("fun $name(").substringBefore("\n    }")
+
+    @Test
+    fun callHistoryNeedsThePhoneRoleAndTheAgreement() {
+        val access = function("telecom/DefaultDialerHelper.kt", "hasCallLogAccess").substringBefore("\n\n")
+        assertTrue(access.contains("isDefaultDialer(context) &&"))
+        assertTrue(access.contains("RoleConsentStore.isAgreed(context, RoleConsent.CALLS) &&"))
+        // Both readers of Android's call log ask that one question, not the permission alone.
+        val repository = "data/UnifiedCallLogRepository.kt"
+        assertTrue(function(repository, "wasRecentlyDialled").contains("simHistoryAllowed = DefaultDialerHelper.hasCallLogAccess(appContext)"))
+        assertTrue(function(repository, "readSystemCellularLogs").contains("if (!DefaultDialerHelper.hasCallLogAccess(appContext)) return emptyList()"))
+        assertFalse(source("src/main/java/org/evensteven/phone/$repository").readText().contains("permission.READ_CALL_LOG"))
+    }
+
+    @Test
+    fun simTextHistoryNeedsTheTextingRoleAndTheAgreement() {
+        val history = "sms/ProofCarrierSmsHistorySupport.kt"
+        listOf("loadHistory", "blockedMessages", "conversations").forEach {
+            assertTrue(it, function(history, it).contains("isSmsRoleHeld() || !textsAgreed(context)"))
+        }
+    }
+
+    @Test
+    fun heldTextsStayQueuedWithoutTheRoleOrTheAgreement() {
+        val runtime = source("src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt").readText()
+        listOf("surfaceHeldQueue", "notifyHeldTexts").forEach {
+            // First statement: before the queue is opened, so nothing is shown or marked.
+            assertTrue(it, runtime.substringAfter("fun $it(context: Context) {\n").trimStart().startsWith("if (!mayShowHeldTexts(context)) return"))
+        }
+        val may = runtime.substringAfter("fun mayShowHeldTexts(").substringBefore("\n\n")
+        assertTrue(may.contains("AndroidSmsRoleGate(context).isSmsRoleHeld() &&"))
+        assertTrue(may.contains("RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)"))
+    }
+
+    @Test
+    fun aPictureFinishedAfterTheSwitchIsNotParsedReadOrAcknowledged() {
+        val fetched = source("src/main/java/org/evensteven/phone/sms/eligibility/MmsLive.kt").readText()
+            .substringAfter("\"org.evensteven.phone.MMS_FETCHED\" ->").substringBefore("else -> log(\"ACK")
+        val gate = fetched.indexOf("if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) { log(\"FETCH category=role_lost\"); return }")
+        assertTrue(gate >= 0)
+        listOf("readBoundedFile", "notifyDownloadFailed", "contentResolver", "sendMultimediaMessage").forEach {
+            assertTrue(it, fetched.indexOf(it) > gate)
+        }
+    }
+
+    @Test
+    fun settingsHasNoRecordingSwitch() {
+        val settings = source("src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt").readText()
+        assertFalse(settings.contains("R.string.recording_title"))
+        assertFalse(settings.contains("settings_recording_switch"))
+        assertTrue(source("src/main/res/raw/privacy_notice.txt").readText().contains("This version cannot record calls."))
+    }
+
+    @Test
+    fun thePrivacyTextsSayHowManyScreenedCallsAreKept() {
+        val kept = source("src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt").readText()
+            .substringAfter("MAX_SCREENED_CALLS = ").substringBefore("\n")
+        val policy = listOf(File("../PRIVACY.md"), File("PRIVACY.md")).first { it.exists() }
+        listOf(source("src/main/res/raw/privacy_notice.txt"), policy).forEach {
+            val text = it.readText()
+            assertTrue(it.name, text.contains("For the newest $kept calls it blocked or silenced, it keeps the time, the reason"))
+            assertFalse(it.name, text.contains("no screening history"))
+        }
+    }
+}

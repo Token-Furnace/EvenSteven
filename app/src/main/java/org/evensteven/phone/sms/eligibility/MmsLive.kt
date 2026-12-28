@@ -543,6 +543,10 @@ internal object MmsLive {
             }
             "org.evensteven.phone.MMS_FETCHED" -> {
                 fetching.remove(row)
+                // Another app may have become the texting app during the download:
+                // then nothing is parsed, read, shown or acknowledged. Without an
+                // acknowledgement the carrier still has the message.
+                if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) { log("FETCH category=role_lost"); return }
                 if (!ok) { log("FETCH category=failed code=$code http=$http"); if (row >= 0) notifyDownloadFailed(c, row, sub); return }
                 val pdu = MmsWire.readBoundedFile(f, MmsWire.MAX_RECEIVED_BYTES)
                 val r = try { MmsWire.received(pdu ?: throw MmsWire.Bad(0, -5)) } catch (e: MmsWire.Bad) { log("FETCH category=unparsed bytes=${f.length()} ${e.message}"); if (row >= 0) notifyDownloadFailed(c, row, sub); return }

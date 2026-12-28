@@ -156,6 +156,8 @@ import org.evensteven.phone.appseam.AppSeamSpamLists
 import org.evensteven.phone.sip.SipDiagMarker
 import org.evensteven.phone.data.MergedSeqKey
 import org.evensteven.phone.data.MergedSeqOrdering
+import org.evensteven.phone.data.RoleConsent
+import org.evensteven.phone.data.RoleConsentStore
 import org.evensteven.phone.data.SimInventory
 import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.smsScreeningConfig
@@ -491,9 +493,10 @@ private fun EvenStevenMainScreen(
     var carrierConversations by remember { mutableStateOf<List<org.evensteven.phone.model.VoipConversation>>(emptyList()) }
     var blockedCarrierMessages by remember { mutableStateOf<List<org.evensteven.phone.model.VoipMessage>>(emptyList()) }
     var carrierVersion by remember { mutableIntStateOf(0) }
+    var textsAgreed by remember { mutableStateOf(RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) }
     // A picture from the new-message dialog is read off-main, then leaves on the main scope (#1106).
     val newMessagePictureScope = androidx.compose.runtime.rememberCoroutineScope()
-    LaunchedEffect(selectedTab, carrierVersion) {
+    LaunchedEffect(selectedTab, carrierVersion, textsAgreed) {
         if (selectedTab == MainTab.MESSAGES.index &&
             org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
         ) {
@@ -506,7 +509,8 @@ private fun EvenStevenMainScreen(
         }
     }
     // New carrier texts appear without reopening Messages (overnight §1-B.1).
-    DisposableEffect(Unit) {
+    // Restarted when the user agrees: texts held until then are shown now.
+    DisposableEffect(textsAgreed) {
         val handle = org.evensteven.phone.sms.CarrierSmsHistoryHolder
             .startObserving(app) { carrierVersion++ }
         onDispose { handle?.close() }
@@ -1095,7 +1099,11 @@ private fun EvenStevenMainScreen(
         applyNav(snapshotNav().selectTab(MainTab.fromIndex(selectedTab)))
     }
 
-    val requestDefaultDialer: () -> Unit = remember(context) {
+    // Play prominent disclosure: every request for the phone or texting role
+    // goes through this gate, so the data use is shown and agreed to first.
+    // The call-log permission is asked only in defaultDialerLauncher's result,
+    // which only the CALLS branch below can start.
+    val launchDefaultDialerRequest: () -> Unit = remember(context) {
         {
             DefaultDialerHelper.createRequestDefaultDialerIntent(context)?.let { intent ->
                 defaultDialerLauncher.launch(intent)
@@ -1122,7 +1130,7 @@ private fun EvenStevenMainScreen(
         }
     }
 
-    val requestSmsRole: () -> Unit = remember(context) {
+    val launchSmsRoleRequest: () -> Unit = remember(context) {
         {
             // Fresh gate at tap time; proof flavor only (action is
             // UNAVAILABLE in release, so this never launches there).
@@ -1136,6 +1144,45 @@ private fun EvenStevenMainScreen(
                 else -> Unit
             }
         }
+    }
+
+    val shownRoleConsent = rememberSaveable { mutableStateOf<RoleConsent?>(null) }
+    val roleConsentGate = remember(context) {
+        RoleConsentGate(
+            shownRoleConsent,
+            save = { consent, agreed ->
+                RoleConsentStore.setAgreed(context, consent, agreed)
+                if (consent == RoleConsent.TEXTS) textsAgreed = agreed
+                app.callLogRepository.onRoleOrPermissionChanged()
+            },
+        ) { agreed ->
+            when (agreed) {
+                RoleConsent.CALLS -> launchDefaultDialerRequest()
+                RoleConsent.TEXTS -> launchSmsRoleRequest()
+            }
+        }
+    }
+    // A role given in Android's settings skipped the explanation: show it now.
+    // Never over a call; the data stays unused until the user agrees.
+    var heldRolesAsked by rememberSaveable { mutableStateOf(emptyList<RoleConsent>()) }
+    val noCall = callState.primaryCall == null
+    LaunchedEffect(isDefaultDialer, smsRoleAction, noCall, shownRoleConsent.value) {
+        if (!noCall || shownRoleConsent.value != null) return@LaunchedEffect
+        heldRoleToExplain(
+            phoneRoleHeld = isDefaultDialer,
+            textsRoleHeld = smsRoleAction == SmsRoleAction.ALREADY_HELD,
+            agreed = { RoleConsentStore.isAgreed(context, it) },
+            asked = heldRolesAsked.toSet(),
+        )?.let {
+            heldRolesAsked = heldRolesAsked + it
+            roleConsentGate.request(it)
+        }
+    }
+    val requestDefaultDialer: () -> Unit = remember(roleConsentGate) {
+        { roleConsentGate.request(RoleConsent.CALLS) }
+    }
+    val requestSmsRole: () -> Unit = remember(roleConsentGate) {
+        { roleConsentGate.request(RoleConsent.TEXTS) }
     }
 
     val handleListTap: (TapSource) -> Unit = remember {
@@ -2507,6 +2554,10 @@ private fun EvenStevenMainScreen(
                 editingFavorite = null
             }
         )
+    }
+
+    shownRoleConsent.value?.let { consent ->
+        RoleConsentDialog(consent, onAgree = roleConsentGate::agree, onNotNow = roleConsentGate::notNow)
     }
 
     if (legacyHistoryStranded && !legacyNoticeClosed) {

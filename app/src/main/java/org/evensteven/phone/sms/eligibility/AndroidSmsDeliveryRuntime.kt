@@ -17,6 +17,8 @@ import android.util.Log
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.sms.AndroidSmsProviderGateway
+import org.evensteven.phone.data.RoleConsent
+import org.evensteven.phone.data.RoleConsentStore
 import org.evensteven.phone.sms.AndroidSmsRoleGate
 import org.evensteven.smspersistence.SqlDatabase
 import org.evensteven.smspersistence.SqliteSmsStore
@@ -666,6 +668,7 @@ private fun friendlyReason(reason: String): String? {
  * the queue row (see MainActivity.heldDismiss).
  */
 internal fun surfaceHeldQueue(context: Context) {
+    if (!mayShowHeldTexts(context)) return
     AndroidSmsProofDatabase(context).use { helper ->
         val sql = SmsProofSqlDatabase(helper.writableDatabase)
         runCatching { HeldTextQueue.schema(sql) }
@@ -685,7 +688,16 @@ internal fun removeHeldTextRow(context: Context, id: Long) {
     }
 }
 
+/**
+ * Held texts are shown again only while EvenSteven is the texting app and the
+ * user agreed. Otherwise they stay queued, unchanged, until both are true.
+ */
+private fun mayShowHeldTexts(context: Context): Boolean =
+    AndroidSmsRoleGate(context).isSmsRoleHeld() &&
+        RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)
+
 internal fun notifyHeldTexts(context: Context) {
+    if (!mayShowHeldTexts(context)) return
     AndroidSmsProofDatabase(context).use { helper ->
         val sql = SmsProofSqlDatabase(helper.writableDatabase)
         val journal = SqliteDeliveryJournal(sql)

@@ -11,6 +11,8 @@ import android.os.Build
 import android.provider.Settings
 import android.telecom.TelecomManager
 import android.telephony.SubscriptionManager
+import org.evensteven.phone.data.RoleConsent
+import org.evensteven.phone.data.RoleConsentStore
 
 object DefaultDialerHelper {
 
@@ -23,11 +25,14 @@ object DefaultDialerHelper {
     }
 
     /**
-     * Default-dialer role AND call-log permission. Play policy allows call-log
-     * access only while holding the default phone/dialer role.
+     * Default-dialer role, the user's agreement AND call-log permission. Play
+     * policy allows call-log access only while holding the default phone/dialer
+     * role. The permission alone proves neither: Android's texting role grants
+     * it too, and a role given in Android's settings skips our explanation.
      */
     fun hasCallLogAccess(context: Context): Boolean =
         isDefaultDialer(context) &&
+            RoleConsentStore.isAgreed(context, RoleConsent.CALLS) &&
             context.checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
 
     /**
