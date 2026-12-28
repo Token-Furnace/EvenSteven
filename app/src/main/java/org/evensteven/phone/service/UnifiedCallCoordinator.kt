@@ -445,6 +445,9 @@ class UnifiedCallCoordinator(
     private val micReopenWatchJobs = mutableMapOf<String, Job>()
     private val micReopenRetried = mutableSetOf<String>()
     private val micReopenResolved = mutableSetOf<String>()
+    // #1249mic words blocker 1: last engine stats sample per watched call, so the
+    // UI can suppress the failure card while microphone sound is really going out.
+    private val micReopenLastStats = mutableMapOf<String, SipCallStatsSnapshot>()
     private val _micReopenFlow = MutableStateFlow(MicReopenFlow.PROVEN)
     private var micReopenFlowCallId: String? = null
     val micReopenFlow: StateFlow<MicReopenFlow> = _micReopenFlow.asStateFlow()
@@ -4596,6 +4599,21 @@ class UnifiedCallCoordinator(
         resetReopenFlow(callId)
     }
 
+    /**
+     * #1249mic words blocker 1: true while microphone sound is really going out
+     * (engine RTP sent advancing between the last two samples). The failure card
+     * may only show when no sound really goes out.
+     */
+    fun micCaptureAdvancing(callId: String): Boolean {
+        val now = engine?.getCallStats(callId) ?: return false
+        val prev = micReopenLastStats[callId] ?: return false
+        return now.packetsSent > prev.packetsSent && now.bytesSent > prev.bytesSent
+    }
+
+    /** #1249mic words: exact refusal reason behind the latest reopen result for [callId]. */
+    fun micReopenRefusalForCall(callId: String): MicReopenRefusal? =
+        (micReopenedByCall[callId] as? MicReopenResult.Refused)?.reason
+
     // #1249mic suggestion 2: host-side microphone-sound watch. The reopen lever
     // running without error (Invoked) never clears the notice by itself; the
     // notice clears only after this watch counts microphone sound flowing
@@ -4607,12 +4625,14 @@ class UnifiedCallCoordinator(
     private fun armReopenSoundWatch(callId: String) {
         if (micReopenWatchJobs.containsKey(callId) || micReopenResolved.contains(callId)) return
         resolveReopenFlow(MicReopenFlow.UNRESOLVED, callId)
+        engine?.getCallStats(callId)?.let { micReopenLastStats[callId] = it }
         val job = scope.launch { reopenSoundWatchLoop(callId) }
         micReopenWatchJobs[callId] = job
     }
 
     private fun cancelReopenSoundWatch(callId: String) {
         micReopenWatchJobs.remove(callId)?.cancel()
+        micReopenLastStats.remove(callId)
     }
 
     private suspend fun reopenSoundWatchLoop(callId: String) {
@@ -4620,6 +4640,7 @@ class UnifiedCallCoordinator(
             reopenSoundWatchLoopInner(callId)
         } finally {
             micReopenWatchJobs.remove(callId)
+            micReopenLastStats.remove(callId)
         }
     }
 
@@ -4646,6 +4667,7 @@ class UnifiedCallCoordinator(
             }
             lastSampleAt = sampleAt
             val snap = engine?.getCallStats(callId)
+            if (snap != null) micReopenLastStats[callId] = snap
             val outcome =
                 if (snap != null) {
                     ReopenSoundCount.observe(

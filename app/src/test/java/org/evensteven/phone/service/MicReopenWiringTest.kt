@@ -112,7 +112,7 @@ class MicReopenWiringTest {
     }
 
     @Test
-    fun screenCarriesAllowedDeadCardWithProposedWording() {
+    fun screenCarriesAllowedDeadCardWithApprovedWording() {
         assertTrue("Option-B card gate param must exist", screen.contains("showMicAllowedDead"))
         assertTrue(
             screen.contains("stringResource(R.string.mic_allowed_dead_title)")
@@ -121,21 +121,41 @@ class MicReopenWiringTest {
             screen.contains("stringResource(R.string.mic_allowed_dead_body)")
         )
         assertTrue(
+            screen.contains("stringResource(R.string.mic_allowed_dead_more)")
+        )
+        assertTrue(
+            screen.contains("micDeadReasonLine")
+        )
+        assertTrue(
+            screen.contains("InCallTags.MIC_NOTICE_MORE")
+        )
+        assertTrue(
             "the B card carries no Allow button",
             !screen.substringAfter("showMicAllowedDead) {").substringBefore("Spacer(").contains("MIC_NOTICE_ALLOW")
         )
     }
 
     @Test
-    fun allowedDeadWordingMarkedProposedInBaseStrings() {
-        assertTrue(
-            strings.contains("<!-- #1221 reopen Option B (grant could not reopen capture): PROPOSED wording")
-        )
-        assertTrue(strings.contains("<string name=\"mic_allowed_dead_title\">Microphone off</string>"))
+    fun allowedDeadWordingMarkedApprovedInBaseStrings() {
+        assertTrue(strings.contains("<string name=\"mic_allowed_dead_title\">Microphone is not working in this call</string>"))
         assertTrue(
             strings.contains(
-                "<string name=\"mic_allowed_dead_body\">The microphone could not be re-opened for this call.</string>"
+                "<string name=\"mic_allowed_dead_body\">The other person can\\'t hear you</string>"
             )
+        )
+        assertTrue(strings.contains("<string name=\"mic_allowed_dead_reason_nosound\">No sound was sent</string>"))
+        assertTrue(strings.contains("<string name=\"mic_allowed_dead_more\">More info</string>"))
+    }
+
+    @Test
+    fun micCardsNeverShareTheScreenWithQualityMicSilentLine() {
+        assertTrue(
+            "the mic cards suppress the quality mic-silent line while either is up",
+            screen.contains("MICROPHONE_SILENT && (showMicNotice || showMicAllowedDead)")
+        )
+        assertTrue(
+            "the suppressed list feeds both the banner line and the stats dialog",
+            screen.contains("CallProblemLine(micShownProblems.firstOrNull())")
         )
     }
 

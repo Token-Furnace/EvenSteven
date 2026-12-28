@@ -41,9 +41,9 @@ class MicReopenNoticeTest {
     }
 
     @Test
-    fun grantWhileReopenStillPendingKeepsNoticeUntilOutcomeKnown() {
-        assertTrue(
-            "pending reopen must keep the notice (never clear on grant before reopen ran)",
+    fun grantWhileReopenStillPendingHidesDeniedWording() {
+        assertFalse(
+            "pending reopen must not show denied wording while the mic restarts after grant",
             MicNoticeDecisions.showsMicNotice(sip(CallPhase.ACTIVE), micGranted = true, MicReopenOutcome.PENDING)
         )
         assertFalse(

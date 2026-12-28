@@ -3,6 +3,7 @@ package org.evensteven.phone.ui.incall
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.sip.MicReopenRefusal
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,9 +30,9 @@ class MicReopenFlowNoticeTest {
     )
 
     @Test
-    fun invokedWithoutCountedSoundKeepsNoticeDespiteInvoked() {
-        assertTrue(
-            "Invoked alone must NOT clear the notice while sound is not counted",
+    fun invokedWithoutCountedSoundHidesDeniedWordingDespiteInvoked() {
+        assertFalse(
+            "Invoked alone must never show denied wording while the mic restarts",
             MicNoticeDecisions.showsMicNotice(
                 sip(CallPhase.ACTIVE), micGranted = true, MicReopenOutcome.INVOKED, MicReopenFlow.UNRESOLVED
             )
@@ -95,7 +96,42 @@ class MicReopenFlowNoticeTest {
     }
 
     @Test
-    fun refusedStillPersistsAndPendingStillWaits() {
+    fun refusalCallEndedAloneNeverCards() {
+        assertFalse(
+            "a refusal whose only reason is the call ended must never card",
+            MicNoticeDecisions.showsAllowedDeadNotice(
+                sip(CallPhase.ACTIVE), micGranted = true, MicReopenOutcome.REFUSED, MicReopenFlow.DEAD,
+                refusal = MicReopenRefusal.CALL_ENDED
+            )
+        )
+        assertFalse(
+            "call-ended refusal hides even while unresolved",
+            MicNoticeDecisions.showsAllowedDeadNotice(
+                sip(CallPhase.ACTIVE), micGranted = true, MicReopenOutcome.REFUSED, MicReopenFlow.UNRESOLVED,
+                refusal = MicReopenRefusal.CALL_ENDED
+            )
+        )
+    }
+
+    @Test
+    fun failureCardOnlyWhileNoSoundReallyGoesOut() {
+        assertFalse(
+            "sound really going out suppresses the failure card despite refusal",
+            MicNoticeDecisions.showsAllowedDeadNotice(
+                sip(CallPhase.ACTIVE), micGranted = true, MicReopenOutcome.REFUSED, MicReopenFlow.DEAD,
+                soundAdvancing = true
+            )
+        )
+        assertTrue(
+            "no advancing sound keeps the honest card",
+            MicNoticeDecisions.showsAllowedDeadNotice(
+                sip(CallPhase.ACTIVE), micGranted = true, MicReopenOutcome.REFUSED, MicReopenFlow.DEAD
+            )
+        )
+    }
+
+    @Test
+    fun refusedStillPersistsAndPendingHidesDeniedWording() {
         assertTrue(
             "refused unresolved keeps the Option-B card",
             MicNoticeDecisions.showsAllowedDeadNotice(
@@ -108,8 +144,8 @@ class MicReopenFlowNoticeTest {
                 sip(CallPhase.ACTIVE), micGranted = true, MicReopenOutcome.REFUSED, MicReopenFlow.DEAD
             )
         )
-        assertTrue(
-            "pending keeps the notice until the outcome is known",
+        assertFalse(
+            "pending grant hides denied wording while the mic restarts (only while really denied)",
             MicNoticeDecisions.showsMicNotice(
                 sip(CallPhase.ACTIVE), micGranted = true, MicReopenOutcome.PENDING, MicReopenFlow.UNRESOLVED
             )

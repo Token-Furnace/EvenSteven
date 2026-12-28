@@ -92,6 +92,8 @@ class InCallActivity : ComponentActivity() {
     // #1249 F1: the outcome belongs to the call whose grant produced it (stored
     // next to it); a refused outcome from another call must never gate this one.
     private var micReopenOutcomeCallId: String? = null
+    // #1249mic words: exact refusal reason behind a refused reopen (the card's
+    // small line shows it exactly, e.g. SDK_ERROR); null = invoked or dead-flow.
     // #1221 reopen: last observed RECORD_AUDIO verdict for grant-transition
     // detection (false->true only); initialized at onCreate so a call answered
     // with the permission already in place never re-opens on resume.
@@ -684,8 +686,17 @@ class InCallActivity : ComponentActivity() {
                                 primary, recordAudioGrantedNow, micReopenOutcomeFor(primary), micReopenFlowState
                             ) && micRecheckArmed,
                         showMicAllowedDead = MicNoticeDecisions.showsAllowedDeadNotice(
-                            primary, recordAudioGrantedNow, micReopenOutcomeFor(primary), micReopenFlowState
+                            primary,
+                            recordAudioGrantedNow,
+                            micReopenOutcomeFor(primary),
+                            micReopenFlowState,
+                            refusal = primary?.callId?.let { app.callCoordinator.micReopenRefusalForCall(it) },
+                            soundAdvancing = primary?.callId?.let { app.callCoordinator.micCaptureAdvancing(it) } ?: false
                         ),
+                        micDeadReasonLine = primary?.callId?.let { callId ->
+                            app.callCoordinator.micReopenRefusalForCall(callId)?.name
+                                ?: if (micReopenFlowState == MicReopenFlow.DEAD) getString(R.string.mic_allowed_dead_reason_nosound) else ""
+                        } ?: "",
                         onAllowMic = {
                             // #1221 Allow button: the #981 permission-or-app-info
                             // seam requests RECORD_AUDIO; a denial Android will not
