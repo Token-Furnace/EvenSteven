@@ -16,6 +16,8 @@ internal data class CarrierDataText(val subscriptionId: Int, val sender: String,
  * change voicemail state or schedule mailbox work.
  */
 internal object CarrierDataSmsGate {
+    const val VOICEMAIL_DATA_PORT = 5499
+
     fun read(intent: Intent, expectedSubscriptionId: Int): CarrierDataText? {
         if (intent.action != Telephony.Sms.Intents.DATA_SMS_RECEIVED_ACTION) return null
         if (!validSubscription(expectedSubscriptionId)) return null
@@ -29,21 +31,22 @@ internal object CarrierDataSmsGate {
             ?.filterNotNull() ?: return null
         val sender = messages.firstOrNull()?.originatingAddress?.takeIf(String::isNotBlank) ?: return null
         val senders = messages.map { it.originatingAddress.orEmpty() }
-        val ports = messages.map { it.destinationPort }
-        if (!accepted(expectedSubscriptionId, listOf(subscriptionId), senders, ports, pdus.size, messages.size)) return null
+        val port = intent.data?.port ?: return null
+        if (!accepted(expectedSubscriptionId, listOf(subscriptionId), senders, port,
+                VOICEMAIL_DATA_PORT, pdus.size, messages.size)) return null
         val chunks = messages.map { it.userData ?: return null }
         val body = chunks.fold(ByteArray(0), ByteArray::plus).decodeToString()
         return CarrierDataText(subscriptionId, sender, body)
     }
 
     internal fun accepted(expectedSubscriptionId: Int, receivedSubscriptionIds: List<Int>,
-                          senders: List<String>, destinationPorts: List<Int>,
+                          senders: List<String>, receivedPort: Int, expectedPort: Int,
                           pduCount: Int, decodedPartCount: Int): Boolean =
         validSubscription(expectedSubscriptionId) &&
             receivedSubscriptionIds.isNotEmpty() &&
             receivedSubscriptionIds.all { validSubscription(it) && it == expectedSubscriptionId } &&
             senders.isNotEmpty() && senders.first().isNotBlank() && senders.all { it == senders.first() } &&
-            destinationPorts.isNotEmpty() && destinationPorts.all { it == destinationPorts.first() } &&
+            receivedPort == expectedPort &&
             pduCount > 0 && pduCount == decodedPartCount
 
     private fun validSubscription(id: Int): Boolean =

@@ -2,6 +2,7 @@ package org.evensteven.phone.voicemail
 
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
+import org.evensteven.phone.sms.CarrierDataSmsGate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -56,9 +57,12 @@ class VoicemailManifestTest {
     }
 
     @Test
-    fun playManifestDoesNotRequestChangeNetworkState() {
+    fun mobileOnlyVoicemailNetworkRequestPermissionIsDeclared() {
         val permissions = elements("uses-permission").map { it.getAttribute("android:name") }
-        assertTrue("CHANGE_NETWORK_STATE is not needed by the voicemail path",
-            "android.permission.CHANGE_NETWORK_STATE" !in permissions)
+        assertTrue("mobile-only mode calls ConnectivityManager.requestNetwork",
+            "android.permission.CHANGE_NETWORK_STATE" in permissions)
+        val receiver = component("receiver", ".voicemail.CarrierDataTextReceiver")
+        val data = receiver.getElementsByTagName("data").item(0) as Element
+        assertEquals(CarrierDataSmsGate.VOICEMAIL_DATA_PORT.toString(), data.getAttribute("android:port"))
     }
 }
