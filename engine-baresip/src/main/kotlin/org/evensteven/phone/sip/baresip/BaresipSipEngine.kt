@@ -755,7 +755,12 @@ class BaresipSipEngine(
             // a transport error (not a missing feature) is sticky until the
             // next establishing REGISTERED success.
             if (result is BaresipNativePort.Result.Error) {
-                entry.explicitFailure = transportFailureSignalOf(result.message, result.code)
+                val signal = transportFailureSignalOf(result.message, result.code)
+                // Review #1501: a failure seam never resets a live sticky
+                // failure; only an establishing REGISTERED success clears it.
+                if (signal != null || entry.explicitFailure == null) {
+                    entry.explicitFailure = signal
+                }
             }
             // Only a synchronous non-Ok port result can strand the account:
             // a REGISTER that actually launched is retried forever by native
@@ -1043,18 +1048,25 @@ class BaresipSipEngine(
         val socketClass =
             verdict.source == TransportCloseSource.SOCKET_ERROR ||
                 verdict.source == TransportCloseSource.SERVER_CLOSED
+        val text = detail.lowercase()
+        // Review #1501: 408 Request Timeout is a transaction timeout, never an
+        // answer. Any 408 — the explicit code, or a standalone 408 status in
+        // the detail — is the REGISTER_TIMEOUT class regardless of the phrase
+        // (and of an empty detail), so a missing reply cannot be lost to phrase
+        // parsing before the server-answered guards below.
+        val detail408 = Regex("""(^|[^0-9.])408([^0-9.]|$)""").containsMatchIn(text)
+        if (code == 408 || detail408) {
+            return TransportLivenessPolicy.TransportFailure.REGISTER_TIMEOUT
+        }
         // A final SIP status means the server answered: provider refusal,
         // registration or server cause — never transport-dead on its own (the
         // ACK-vs-registration-vs-server split), unless the detail itself names
         // a socket/server close (e.g. "503 io error" is the transport).
-        // 408 Request Timeout is a transaction timeout, not an answer: it falls
-        // through to the detail classification below.
-        if (code in 300..699 && code != 408 && !socketClass) return null
-        if (Regex("""(^|\D)([3-6]\d\d)(\D|$)""").containsMatchIn(detail.lowercase()) && !socketClass) return null
+        if (code in 300..699 && !socketClass) return null
+        if (Regex("""(^|\D)([3-6]\d\d)(\D|$)""").containsMatchIn(text) && !socketClass) return null
         if (detail.isBlank()) return null
-        val text = detail.lowercase()
         return when {
-            socketClass && (text.contains("timed out") || text.contains("timeout") || code == 408) ->
+            socketClass && (text.contains("timed out") || text.contains("timeout")) ->
                 TransportLivenessPolicy.TransportFailure.REGISTER_TIMEOUT
             socketClass -> TransportLivenessPolicy.TransportFailure.SOCKET_ERROR
             else -> TransportLivenessPolicy.TransportFailure.KEEPALIVE_FAILURE
@@ -1274,7 +1286,14 @@ class BaresipSipEngine(
                 // of waiting for staleness or registration expiry. A bare SIP
                 // status in the port detail means the server answered and is
                 // deliberately NOT a transport failure (provider refusal).
-                accounts[accountId]?.explicitFailure = transportFailureSignalOf(result.message, result.code)
+                accounts[accountId]?.let { entry ->
+                    val signal = transportFailureSignalOf(result.message, result.code)
+                    // Review #1501: a failure seam never resets a live sticky
+                    // failure; only an establishing REGISTERED success clears it.
+                    if (signal != null || entry.explicitFailure == null) {
+                        entry.explicitFailure = signal
+                    }
+                }
                 null
             }
         }
@@ -1987,7 +2006,11 @@ class BaresipSipEngine(
                         // must not duplicate the publish or overwrite the
                         // server's own detail with "connection lost".
                         val signal = transportFailureSignalOf(event.detail)
-                        it.explicitFailure = signal
+                        // Review #1501: a failure seam never resets a live sticky
+                        // failure; only an establishing REGISTERED success clears it.
+                        if (signal != null || it.explicitFailure == null) {
+                            it.explicitFailure = signal
+                        }
                         if (signal != null) it.deadReported = true
                     }
                 }
