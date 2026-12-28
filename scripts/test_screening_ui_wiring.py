@@ -36,8 +36,11 @@ DISCLAIMER = (
 
 class ScreeningUiWiring(unittest.TestCase):
     def test_screening_launcher_only_rechecks_role_state(self):
-        block = MAIN.split("val screeningRoleLauncher =", 1)[1].split(
-            "// Camera permission", 1)[0]
+        # SMS has its own role result and can ask for contacts after agreement.
+        # Bound this check to screening and fail if either launcher disappears.
+        start = MAIN.index("val screeningRoleLauncher =")
+        end = MAIN.index("val smsRoleLauncher =", start)
+        block = MAIN[start:end]
         self.assertIn("decideScreeningRoleAction", block)
         self.assertIn("DefaultDialerHelper.callScreeningRoleState(context)", block)
         for forbidden in ("_CALL_LOG", "createRequestDefaultDialerIntent",
