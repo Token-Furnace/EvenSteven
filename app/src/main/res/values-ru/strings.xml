@@ -121,6 +121,8 @@
     <string name="call_failure_more_info">Подробнее</string>
     <string name="call_failure_network_said">Ответ сети: %1$s</string>
     <string name="call_failure_android_said">Ответ Android: %1$s</string>
+    <!-- #833 90s no-answer: approved English wording; translation owned by locales later -->
+    <string name="call_failure_app_ended_ringing">EvenSteven ended the call after %1$d seconds of ringing.</string>
     <string name="call_failure_server_said">Ответ сервера: %1$s</string>
     <string name="video_call_not_connected">Видеовызов не соединён</string>
     <string name="video_call_not_connected_server_said">Видеовызов не соединён. Ответ сервера: \"%1$s\"</string>
