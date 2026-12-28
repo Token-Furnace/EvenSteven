@@ -459,6 +459,37 @@ class EvenStevenApp : Application() {
                 // Creating the list deletes drafts older than a week.
                 thread(name = "report-expiry") { runCatching { ReportDraftStore.of(this).list() } }
             }
+            // ES-PEI23: ScamCallCheck verdict consumer; only a suspicious verdict
+            // surfaces (other levels show nothing), bound to the ringing callId.
+            org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.listener =
+                object : org.evensteven.phone.screening.scamcallcheck.ScamCallCheckListener {
+                    override fun onLookupResult(
+                        callId: String,
+                        lookup: org.evensteven.phone.screening.scamcallcheck.ScamCallCheckLookup
+                    ) {
+                        if (!lookup.riskSuspicious) return
+                        val verdict = org.evensteven.phone.model.ScamCallCheckVerdict(
+                            riskLevel = "suspicious",
+                            reportCount = lookup.reportCount,
+                            canonicalUrl = lookup.canonicalLink.takeIf { it.isNotBlank() },
+                        )
+                        val carry = org.evensteven.phone.model.ScamCallCheckCarry(
+                            lifetimeToken = lookup.lifetimeToken,
+                            generation = lookup.lookupGeneration,
+                            resolvedLineKey = lookup.resolvedLineKey,
+                            callerIdentity = lookup.callerIdentityClass,
+                            consentGeneration = lookup.consentGeneration,
+                            consentLine = lookup.consentLine,
+                            digits = lookup.requestedDigits,
+                        )
+                        val coordinator = org.evensteven.phone.EvenStevenApp.instance.callCoordinator
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            coordinator.cellularCallManager.applyScamVerdict(callId, verdict, carry)
+                            coordinator.applyScamCallCheckVerdict(callId, verdict, carry)
+                        }
+                    }
+                    override fun onLookupUnavailable(callId: String) = Unit
+                }
         }
         // Issue #755 REDIRECT: screen-off is one of the 7.6 idle dimensions.
         ContextCompat.registerReceiver(

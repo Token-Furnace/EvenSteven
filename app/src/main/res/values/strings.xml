@@ -274,6 +274,11 @@
         <item quantity="one">Selected: %1$d</item>
         <item quantity="other">Selected: %1$d</item>
     </plurals>
+    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip reports plural; locales HOLD-LEAD. -->
+    <plurals name="spam_chip_reports">
+        <item quantity="one">%1$d community report</item>
+        <item quantity="other">%1$d community reports</item>
+    </plurals>
     <string name="select_all">Select all</string>
     <string name="contact_action_sms">Message</string>
     <string name="contact_action_copy">Copy</string>
@@ -783,6 +788,9 @@
     <string name="spam_list_error_save">This phone could not save the list. Check free storage and try again.</string>
     <string name="screening_reason_spam_list">on a spam list</string>
     <string name="spam_warning">Possible spam: on the list %1$s</string>
+    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip keys, English base; locales HOLD-LEAD. -->
+    <string name="spam_chip_headline">Potential spam</string>
+    <string name="spam_chip_attribution">Powered by ScamCallCheck</string>
     <string name="spam_list_duplicate">This list is already added.</string>
     <string name="spam_list_full">List limit reached (%1$d). Remove one to add another.</string>
     <string name="channel_spam_warnings">Spam warnings</string>
