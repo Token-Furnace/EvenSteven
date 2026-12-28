@@ -38,12 +38,14 @@ internal class ProofObservingState(
             override fun onReceive(receivedContext: android.content.Context?, intent: Intent?) {
                 if (intent?.action != Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED) return
                 val heldNow = runCatching { org.evensteven.phone.sms.AndroidSmsRoleGate(context).isSmsRoleHeld() }.getOrDefault(false)
-                if (!heldNow) return
-                if (watcher != null && !closed) {
-                    runCatching { context.unregisterReceiver(watcher) }
-                    watcher = null
+                if (heldNow) {
+                    if (watcher != null && !closed) {
+                        runCatching { context.unregisterReceiver(watcher) }
+                        watcher = null
+                    }
+                    register()
                 }
-                register()
+                // #1509 role gain or loss while the list is open: reload either way.
                 onChange()
             }
         }

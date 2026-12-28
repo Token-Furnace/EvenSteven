@@ -594,6 +594,24 @@ private fun EvenStevenMainScreen(
             .startObserving(app) { carrierVersion++ }
         onDispose { handle?.close() }
     }
+    // #1509 role gain or loss while Messages stays open: reload whenever the
+    // default-texting-app state changes, whatever watcher the history holder armed.
+    DisposableEffect(Unit) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+                if (intent?.action != android.provider.Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED) return
+                val prev = carrierNotDefaultApp
+                carrierNotDefaultApp = org.evensteven.phone.sms.defaultTextingAppOtherThanOwn(context)
+                if (prev != carrierNotDefaultApp) carrierVersion++
+            }
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            context, receiver,
+            android.content.IntentFilter(android.provider.Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED),
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+        )
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
     val blockedLabel = stringResource(R.string.history_blocked)
     // #609 merged ordering: sort by persisted unified seq keyed on each
     // conversation's last-message identity (VoIP DB `merged_conv_seq`),

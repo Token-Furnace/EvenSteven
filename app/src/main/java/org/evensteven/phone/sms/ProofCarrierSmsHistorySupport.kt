@@ -483,6 +483,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // arriving after a regain are seen without an activity restart.
         // Main's three URIs (Sms, Mms, mms-sms) are kept, all gated together.
         fun registerAll() {
+            if (state.observerRegistered) return
             context.contentResolver.registerContentObserver(
                 Telephony.Sms.CONTENT_URI, true, observer,
             )
