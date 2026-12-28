@@ -100,7 +100,10 @@ internal object MmsWire {
     }
 
     fun retrieved(tid: String): ByteArray = byteArrayOf(0x8C.toByte(), 0x83.toByte(), 0x98.toByte()) + tid.toByteArray() +
-        byteArrayOf(0, 0x8D.toByte(), 0x92.toByte(), 0x95.toByte(), 0x81.toByte())
+        // #1526: X-Mms-Report-Allowed = No (OMA-TS-MMS_ENC: field 0x11, No = 0x81).
+        // Left out it counts as Yes, and the carrier may tell the sender that
+        // the message was delivered.
+        byteArrayOf(0, 0x8D.toByte(), 0x92.toByte(), 0x95.toByte(), 0x81.toByte(), 0x91.toByte(), 0x81.toByte())
 
     private fun part(type: ByteArray, name: String, cid: String, data: ByteArray): ByteArray {
         val h = ByteArrayOutputStream(); val c = type + byteArrayOf(0x85.toByte()) + name.toByteArray() + byteArrayOf(0)

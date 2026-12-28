@@ -559,6 +559,11 @@ class LinphoneEngine(
         core.setNativeRingingEnabled(false)
         core.disableCallRinging(true)
         core.setVibrationOnIncomingCallEnabled(false)
+        // #1526: no delivery, read or typing notice leaves the phone. The SDK
+        // sends delivery notices by default. RFC 5438 section 14.2: "It is
+        // strongly RECOMMENDED that the IM Recipient obtain the user's consent
+        // before sending an IMDN."
+        core.imNotifPolicy?.clear() ?: log("Receipts: SDK policy missing, not switched off")
         core.setPushNotificationEnabled(false)
         core.setRegisterOnlyWhenNetworkIsUp(false)
         core.setSipTransportTimeout(10000)
