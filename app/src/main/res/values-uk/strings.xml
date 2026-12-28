@@ -328,7 +328,7 @@
     <string name="messages_no_sip_hint">Увімкніть та зареєструйте SIP-акаунт у Налаштуваннях для обміну повідомленнями</string>
     <string name="messages_loading_title">Завантаження повідомлень</string>
     <string name="messages_empty_evensteven">У EvenSteven ще немає повідомлень</string>
-    <string name="messages_state2_zero_texts">Android повернув 0 текстів.</string>
+    <string name="messages_state2_zero_texts">Android повернув 0 текстів. Чаты інших застосунків можуть не відображатися тут.</string>
     <string name="messages_state3_title">SIM-тексти не показані. EvenSteven не є типовим додатком для текстів</string>
     <string name="messages_state3_default_app">Типовий додаток для текстів: %s</string>
     <string name="messages_state4_title">Не вдалося завантажити SIM-тексти</string>

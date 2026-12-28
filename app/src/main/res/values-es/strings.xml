@@ -320,7 +320,7 @@
     <string name="messages_no_sip_hint">Activa y registra una cuenta SIP en Ajustes para enviar o recibir mensajes SIP</string>
     <string name="messages_loading_title">Cargando mensajes</string>
     <string name="messages_empty_evensteven">No hay mensajes en EvenSteven todavía</string>
-    <string name="messages_state2_zero_texts">Android devolvió 0 textos.</string>
+    <string name="messages_state2_zero_texts">Android devolvió 0 textos. Es posible que los chats de otras apps no se muestren aquí.</string>
     <string name="messages_state3_title">Los textos SIM no se muestran. EvenSteven no es la app de mensajería predeterminada</string>
     <string name="messages_state3_default_app">App de mensajería predeterminada: %s</string>
     <string name="messages_state4_title">No se han podido cargar los textos SIM</string>

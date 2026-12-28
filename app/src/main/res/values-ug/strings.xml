@@ -320,7 +320,7 @@
     <string name="messages_no_sip_hint">ئۇچۇر ئەۋەتىش ئۈچۈن تەڭشەكتىن SIP ھېساباتىنى قوزغىتىڭ</string>
     <string name="messages_loading_title">ئۇچۇرلەر يۈكلىنىۋاتىدۇ</string>
     <string name="messages_empty_evensteven">EvenSteven دا تېخى ئۇچۇر يوق</string>
-    <string name="messages_state2_zero_texts">Android 0 تېكست قايتۇردى.</string>
+    <string name="messages_state2_zero_texts">Android 0 تېكست قايتۇردى. باشقا ئەپلەرنىڭ پاراڭلىرى بۇ يەردە كۆرسىتىلمەسلىكى مۇمكىن.</string>
     <string name="messages_state3_title">SIM تېكىستلىرى كۆرسىتىلمەيدۇ. EvenSteven سۈكۈتتىكى تېكىست ئەپى ئەمەس</string>
     <string name="messages_state3_default_app">سۈكۈتتىكى تېكىست ئەپى: %s</string>
     <string name="messages_state4_title">SIM تېكىستلىرىنى يۈكلەش مۇمكىن بولمىدى</string>

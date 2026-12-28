@@ -316,7 +316,7 @@
     <string name="messages_no_sip_hint">请在设置中启用并注册 SIP 账号以收发 SIP 消息</string>
     <string name="messages_loading_title">正在加载消息</string>
     <string name="messages_empty_evensteven">EvenSteven中还没有消息</string>
-    <string name="messages_state2_zero_texts">Android返回了0条文本。</string>
+    <string name="messages_state2_zero_texts">Android返回了0条文本。 其他应用的聊天可能不会显示在这里。</string>
     <string name="messages_state3_title">SIM短信未显示。EvenSteven不是默认短信应用</string>
     <string name="messages_state3_default_app">默认短信应用: %s</string>
     <string name="messages_state4_title">SIM短信加载失败</string>

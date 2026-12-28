@@ -320,7 +320,7 @@
     <string name="messages_no_sip_hint">Luba ja registreeri Seadetes SIP-konto sõnumite saatmiseks</string>
     <string name="messages_loading_title">Sõnumite laadimine</string>
     <string name="messages_empty_evensteven">EvenStevenis pole veel sõnumeid</string>
-    <string name="messages_state2_zero_texts">Android tagastas 0 teksti.</string>
+    <string name="messages_state2_zero_texts">Android tagastas 0 teksti. Teiste rakenduste vestlused ei pruugi siin kuvada.</string>
     <string name="messages_state3_title">SIM-tekste ei kuvata. EvenSteven ei ole vaikimisi sõnumirakendus</string>
     <string name="messages_state3_default_app">Vaikimisi sõnumirakendus: %s</string>
     <string name="messages_state4_title">SIM-tekste ei õnnestunud laadida</string>

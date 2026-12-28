@@ -328,7 +328,7 @@
     <string name="messages_no_sip_hint">Įjunkite ir užregistruokite SIP paskyrą Nustatymuose</string>
     <string name="messages_loading_title">Kraunami pranešimai</string>
     <string name="messages_empty_evensteven">EvenSteven dar nėra pranešimų</string>
-    <string name="messages_state2_zero_texts">Android grąžino 0 tekstų.</string>
+    <string name="messages_state2_zero_texts">Android grąžino 0 tekstų. Kitų programų pokalbiai čia gali būti nerodomi.</string>
     <string name="messages_state3_title">SIM tekstai nerodomi. EvenSteven nėra numatytoji tekstinių žinučių programa</string>
     <string name="messages_state3_default_app">Numatytoji tekstinių žinučių programa: %s</string>
     <string name="messages_state4_title">SIM tekstų nepavyko įkelti</string>

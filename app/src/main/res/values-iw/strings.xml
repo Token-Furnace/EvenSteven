@@ -328,7 +328,7 @@
     <string name="messages_no_sip_hint">הפעל ורשום חשבון SIP בהגדרות כדי לשלוח ולקבל הודעות</string>
     <string name="messages_loading_title">טוען הודעות</string>
     <string name="messages_empty_evensteven">אין הודעות ב-EvenSteven עדיין</string>
-    <string name="messages_state2_zero_texts">Android החזיר 0 טקסטים.</string>
+    <string name="messages_state2_zero_texts">Android החזיר 0 טקסטים. ייתכן שצ'אטים של אפליקציות אחרות לא יוצגו כאן.</string>
     <string name="messages_state3_title">הודעות SIM לא מוצגות. EvenSteven אינו אפליקציית ההודעות המוגדרת כברירת מחדל</string>
     <string name="messages_state3_default_app">אפליקציית ההודעות המוגדרת כברירת מחדל: %s</string>
     <string name="messages_state4_title">לא ניתן היה לטעון הודעות SIM</string>

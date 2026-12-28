@@ -324,7 +324,7 @@
     <string name="messages_no_sip_hint">Iespējojiet un reģistrējiet SIP kontu Iestatījumos</string>
     <string name="messages_loading_title">Ielādē ziņas</string>
     <string name="messages_empty_evensteven">EvenSteven vēl nav ziņu</string>
-    <string name="messages_state2_zero_texts">Android atgrieza 0 tekstus.</string>
+    <string name="messages_state2_zero_texts">Android atgrieza 0 tekstus. Citu lietotņu tērzēšanas šeit var netikt rādītas.</string>
     <string name="messages_state3_title">SIM teksti netiek rādīti. EvenSteven nav noklusējuma īsziņu lietotne</string>
     <string name="messages_state3_default_app">Noklusējuma īsziņu lietotne: %s</string>
     <string name="messages_state4_title">SIM tekstus nevarēja ielādēt</string>

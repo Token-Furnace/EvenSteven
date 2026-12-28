@@ -336,7 +336,7 @@
     <string name="messages_no_sip_hint">قم بتفعيل وتسجيل حساب SIP في الإعدادات لإرسال واستقبال الرسائل</string>
     <string name="messages_loading_title">جاري تحميل الرسائل</string>
     <string name="messages_empty_evensteven">لا توجد رسائل في EvenSteven بعد</string>
-    <string name="messages_state2_zero_texts">أعاد Android 0 نصوص.</string>
+    <string name="messages_state2_zero_texts">أعاد Android 0 نصوص. قد لا تظهر محادثات التطبيقات الأخرى هنا.</string>
     <string name="messages_state3_title">رسائل SIM غير معروضة. EvenSteven ليس تطبيق الرسائل النصية الافتراضي</string>
     <string name="messages_state3_default_app">تطبيق الرسائل النصية الافتراضي: %s</string>
     <string name="messages_state4_title">تعذر تحميل رسائل SIM</string>

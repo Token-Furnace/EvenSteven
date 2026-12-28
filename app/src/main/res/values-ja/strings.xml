@@ -316,7 +316,7 @@
     <string name="messages_no_sip_hint">SIPメッセージを送受信するには設定でSIPアカウントを有効にして登録してください</string>
     <string name="messages_loading_title">メッセージを読み込み中</string>
     <string name="messages_empty_evensteven">EvenStevenにはまだメッセージがありません</string>
-    <string name="messages_state2_zero_texts">Androidは0件のテキストを返しました。</string>
+    <string name="messages_state2_zero_texts">Androidは0件のテキストを返しました。 他のアプリのチャットはここに表示されない場合があります。</string>
     <string name="messages_state3_title">SIMテキストは表示されません。EvenStevenはデフォルトのテキストアプリではありません</string>
     <string name="messages_state3_default_app">デフォルトのテキストアプリ: %s</string>
     <string name="messages_state4_title">SIMテキストを読み込めませんでした</string>
