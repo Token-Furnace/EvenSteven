@@ -300,6 +300,8 @@ internal fun PixelInCallScreen(
     showMicAllowedDead: Boolean = false,
     /** #1249mic words: exact returned reason line under the Option-B card. */
     micDeadReasonLine: String = "",
+    /** #1249mic words change: More info dialog text - returned reason or No sound was sent only if none. */
+    micDeadMoreReason: String = "",
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -314,6 +316,7 @@ internal fun PixelInCallScreen(
     var showAudioDialog by remember { mutableStateOf(false) }
     var showZrtpDialog by remember { mutableStateOf(false) }
     var showStatsDialog by remember { mutableStateOf(false) }
+    var showMicDeadReasonDialog by remember { mutableStateOf(false) }
     var showStatsDetails by remember { mutableStateOf(false) }
     var qualityToShare by remember { mutableStateOf<CallQualitySummary?>(null) }
     // Issue #489: shown-text dedupe per surface (never floods on recomposition).
@@ -1214,15 +1217,17 @@ internal fun PixelInCallScreen(
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 textAlign = TextAlign.Center
                             )
-                            Text(
-                                text = micDeadReasonLine,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                textAlign = TextAlign.Center
-                            )
+                            if (micDeadReasonLine.isNotEmpty()) {
+                                Text(
+                                    text = micDeadReasonLine,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                             TextButton(
                                 onClick = {
-                                    showStatsDialog = true
+                                    showMicDeadReasonDialog = true
                                     eventsSink.press(InCallTags.MIC_NOTICE_MORE)
                                 },
                                 modifier = Modifier.testTag(InCallTags.MIC_NOTICE_MORE)
@@ -1231,6 +1236,25 @@ internal fun PixelInCallScreen(
                             }
                         }
                     }
+                }
+                if (showMicDeadReasonDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showMicDeadReasonDialog = false },
+                        title = { Text(stringResource(R.string.mic_allowed_dead_title)) },
+                        text = {
+                            Text(
+                                text = micDeadMoreReason,
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = { showMicDeadReasonDialog = false },
+                                modifier = Modifier.testTag("incall_mic_more_reason_close")
+                            ) { Text(stringResource(R.string.close)) }
+                        }
+                    )
                 }
 
                 Spacer(

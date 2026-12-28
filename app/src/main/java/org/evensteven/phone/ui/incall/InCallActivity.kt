@@ -694,9 +694,12 @@ class InCallActivity : ComponentActivity() {
                             soundAdvancing = primary?.callId?.let { app.callCoordinator.micCaptureAdvancing(it) } ?: false
                         ),
                         micDeadReasonLine = primary?.callId?.let { callId ->
-                            app.callCoordinator.micReopenRefusalForCall(callId)?.name
-                                ?: if (micReopenFlowState == MicReopenFlow.DEAD) getString(R.string.mic_allowed_dead_reason_nosound) else ""
+                            app.callCoordinator.micReopenRefusalForCall(callId)?.name ?: ""
                         } ?: "",
+                        micDeadMoreReason = primary?.callId?.let { callId ->
+                            app.callCoordinator.micReopenRefusalForCall(callId)?.name
+                                ?: getString(R.string.mic_allowed_dead_reason_nosound)
+                        } ?: getString(R.string.mic_allowed_dead_reason_nosound),
                         onAllowMic = {
                             // #1221 Allow button: the #981 permission-or-app-info
                             // seam requests RECORD_AUDIO; a denial Android will not

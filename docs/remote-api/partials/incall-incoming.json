@@ -4334,10 +4334,10 @@
         "value: More info"
       ],
       "actions": [
-        "tap -> opens the in-call stats dialog behind the failure card"
+        "tap -> opens the reason dialog: returned reason, or No sound was sent only if none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.micAllowedDeadCard.more",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={showStatsDialog=true}`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={showMicDeadReasonDialog=true}`",
       "dataSource": "tap on the failure card",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`onCreate`",
       "enginePaths": {
@@ -4346,8 +4346,39 @@
         "parity": "engine-neutral",
         "parityNote": "n/a"
       },
+      "conditions": "button action not yet Shri-approved; wording change: small line No sound was sent removed, More info shows returned reason or No sound was sent only if none",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={showMicDeadReasonDialog=true}`"
+    },
+{
+      "id": "incall_mic_more_reason_close",
+      "parent": "incall_screen",
+      "kind": "button",
+      "role": "mic_more_reason_close",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.close",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: incall_mic_notice_more reason dialog",
+        "value: Close"
+      ],
+      "actions": [
+        "tap -> dismisses the reason dialog"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.micDeadReasonDialog.close",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={showMicDeadReasonDialog=false}`",
+      "dataSource": "reason dialog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`onCreate`",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
       "conditions": "button action not yet Shri-approved",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={showStatsDialog=true}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={showMicDeadReasonDialog=false}`"
     },
 {
       "id": "incall_mic_allowed_dead",
