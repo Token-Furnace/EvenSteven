@@ -341,6 +341,13 @@ interface SipEngine {
     fun reconcileEnd(key: String): Boolean = false
     fun getCallStats(key: String): SipCallStatsSnapshot?
     fun setMute(muted: Boolean)
+    /**
+     * Opens the microphone again in the running call [key], after Android refused it when the
+     * call started (#1564, #1221). [MicReopenResult.Invoked] = under way, [MicReopenResult.Refused]
+     * = not possible; whether sound flows afterwards shows only in the sent packets.
+     * An engine that cannot do this keeps the default.
+     */
+    fun reopenMicCapture(key: String): MicReopenResult = MicReopenResult.Refused(MicReopenRefusal.UNSUPPORTED)
     /** Returns true only when the native hold command was accepted for the live call. */
     fun setHold(key: String, hold: Boolean): Boolean
 
