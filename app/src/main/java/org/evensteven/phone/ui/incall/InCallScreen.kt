@@ -635,6 +635,8 @@ internal fun PixelInCallScreen(
                 },
                 securityNotice = { ZrtpBanner(call) { showZrtpDialog = true } },
                 notices = {
+                    // First, and never fading with the controls: same rule as the voice screen (#50).
+                    UnencryptedCallBanner(call.protection)
                     VideoUpgradeBanner(call, onRespondVideoUpgrade)
                     if (InCallLogic.shouldShowVideoFailureBanner(call)) {
                         VideoFailureBanner(call.videoFailure, call.videoFailureDetail)
