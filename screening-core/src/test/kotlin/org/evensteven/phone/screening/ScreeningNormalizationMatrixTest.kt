@@ -125,21 +125,67 @@ class ScreeningNormalizationMatrixTest {
     }
 
     @Test
-    fun sentinelNumbersNormalizeToDigitsAndCanCollideWithABareShortcodeDeny() {
-        // Observed: normalize strips the sign, so "-1" is the digit key "1".
-        assertEquals("1", ScreeningRules.normalize("-1"))
-        assertEquals("2", ScreeningRules.normalize("-2"))
-        assertEquals("3", ScreeningRules.normalize("-3"))
-        // A deny entry for a real E.164 number does not match a sentinel.
-        val realDeny = ScreeningConfig(enabled = true, explicitDeny = setOf("+15551234567"))
-        assertEquals(ScreeningDecision.AllowRing, decide("-1", realDeny, identity = CallerIdentity.Unsaved))
-        assertEquals(ScreeningDecision.AllowRing, decide("-2", realDeny, identity = CallerIdentity.Unsaved))
-        // But a bare shortcode deny "1" DOES match sentinel "-1" (documented overbreadth).
-        val shortcodeDeny = ScreeningConfig(enabled = true, explicitDeny = setOf("1"))
-        assertEquals(
-            ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY),
-            decide("-1", shortcodeDeny, identity = CallerIdentity.Unsaved),
-        )
+    fun sentinelsNeverMatchRealShortcodeRulesOnCallOrSmsPaths() {
+        for (sentinel in listOf("1", "2", "3")) {
+            val privateValue = "-$sentinel"
+            assertEquals(sentinel, ScreeningRules.normalize(privateValue))
+
+            // Android's negative identity sentinels do not identify the caller
+            // represented by the same positive short code.
+            assertEquals(
+                "$privateValue must not match a call deny for $sentinel",
+                ScreeningDecision.AllowRing,
+                decide(privateValue, ScreeningConfig(enabled = true, explicitDeny = setOf(sentinel)), identity = CallerIdentity.Unsaved),
+            )
+            assertEquals(
+                "$privateValue must not match an SMS deny for $sentinel",
+                ScreeningDecision.AllowRing,
+                ScreeningRules.decideSms(
+                    IncomingSms(privateValue), SmsScreeningConfig(enabled = true, explicitDeny = setOf(sentinel)),
+                ),
+            )
+
+            // The positive short code remains blockable on both real consumer paths.
+            assertEquals(
+                "$sentinel real call shortcode is denied",
+                ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY),
+                decide(sentinel, ScreeningConfig(enabled = true, explicitDeny = setOf(sentinel)), identity = CallerIdentity.Unsaved),
+            )
+            assertEquals(
+                "$sentinel real SMS shortcode is denied",
+                ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY),
+                ScreeningRules.decideSms(
+                    IncomingSms(sentinel), SmsScreeningConfig(enabled = true, explicitDeny = setOf(sentinel)),
+                ),
+            )
+
+            for (other in listOf("1", "2", "3") - sentinel) {
+                assertEquals(
+                    "$privateValue must not match unrelated call deny $other",
+                    ScreeningDecision.AllowRing,
+                    decide(privateValue, ScreeningConfig(enabled = true, explicitDeny = setOf(other)), identity = CallerIdentity.Unsaved),
+                )
+                assertEquals(
+                    "$privateValue must not match unrelated SMS deny $other",
+                    ScreeningDecision.AllowRing,
+                    ScreeningRules.decideSms(
+                        IncomingSms(privateValue), SmsScreeningConfig(enabled = true, explicitDeny = setOf(other)),
+                    ),
+                )
+                assertEquals(
+                    "$sentinel real call shortcode must not match unrelated deny $other",
+                    ScreeningDecision.AllowRing,
+                    decide(sentinel, ScreeningConfig(enabled = true, explicitDeny = setOf(other)), identity = CallerIdentity.Unsaved),
+                )
+                assertEquals(
+                    "$sentinel real SMS shortcode must not match unrelated deny $other",
+                    ScreeningDecision.AllowRing,
+                    ScreeningRules.decideSms(
+                        IncomingSms(sentinel), SmsScreeningConfig(enabled = true, explicitDeny = setOf(other)),
+                    ),
+                )
+            }
+        }
     }
 
     @Test
