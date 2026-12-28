@@ -1,4 +1,4 @@
-package org.evensteven.phone.sip
+package org.evensteven.phone.messaging
 
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -25,13 +25,11 @@ class SdkMessageCopyTest {
     fun nothingToRemoveIsFine() = assertTrue(SdkMessageCopy.deleteLeftovers(folder.root))
 
     @Test
-    fun sdkDatabaseIsInMemoryBeforeTheCoreStarts() {
-        // A liblinphone Core cannot be built in a host test, so pin the wiring.
-        val source = File("src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt").readText()
-        val start = source.indexOf("        core.start()\n")
-        val memory = source.indexOf("core.config.setString(\"storage\", \"uri\", \":memory:\")")
-        val cleanup = source.indexOf("SdkMessageCopy.deleteLeftovers(")
-        assertTrue(memory in 0 until start)
-        assertTrue(cleanup in 0 until start)
+    fun cleanupRunsAtAppStartForEveryUser() {
+        // Not tied to an engine: Baresip users and users without a line have the old file too.
+        val source = File("src/main/java/org/evensteven/phone/EvenStevenApp.kt").readText()
+        val onCreate = source.substringAfter("override fun onCreate() {")
+        val cleanup = onCreate.indexOf("SdkMessageCopy.deleteLeftovers(filesDir)")
+        assertTrue(cleanup in 0 until onCreate.indexOf("settingsRepository = SettingsRepository("))
     }
 }
