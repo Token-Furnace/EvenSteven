@@ -3969,13 +3969,13 @@ class UnifiedCallCoordinator(
         }
     }
 
-    fun declineSipCall(callId: String) = requestSipEnd(callId, DisconnectCause.REJECTED)
+    fun declineSipCall(callId: String) {
+        requestSipEnd(callId, DisconnectCause.REJECTED)
+    }
 
-    fun hangupSipCall(callId: String, platformEnd: Boolean = false) = requestSipEnd(
-        callId,
-        DisconnectCause.LOCAL,
-        platformEnd = platformEnd,
-    )
+    fun hangupSipCall(callId: String, platformEnd: Boolean = false) {
+        requestSipEnd(callId, DisconnectCause.LOCAL, platformEnd = platformEnd)
+    }
 
     // #1227: BYEs owed for calls the media watchdog ended while the network
     // was gone; retried once the account registers again (see PendingBye).
@@ -4090,7 +4090,10 @@ class UnifiedCallCoordinator(
         // The app itself ends the unanswered internet call: normal CANCEL once.
         sipConnections[callId]?.appRangLimitEnded = true
         firedRingingLimitKeys.add(callId)
-        hangupSipCall(callId)
+        if (!requestSipEnd(callId, DisconnectCause.LOCAL)) {
+            sipConnections[callId]?.appRangLimitEnded = false
+            firedRingingLimitKeys.remove(callId)
+        }
     }
 
     private fun trimProvisional() {
@@ -4199,17 +4202,17 @@ class UnifiedCallCoordinator(
         // hangup), so onCallEnded does not suppress the no-final timeout class
         // as locallyEnded or mediaLost.
         platformEnd: Boolean = false,
-    ) {
+    ): Boolean {
         // #833 90s no-answer: the user can tap End at any time - any app end
         // request stands the ringing limit down so the watchdog never sends a
         // second end.
         standDownRingingLimit(callId)
-        val owner = engine ?: return
+        val owner = engine ?: return false
         // #844: a decline/hangup of a ringing INVITE stops the ring at once;
         // waiting for the engine's end callback would keep it ringing.
         incomingRing.declined(SIP_RING_OWNER_PREFIX + callId)
         val connection = sipConnections[callId]
-        sipEnds.request(
+        return sipEnds.request(
             callId, cause,
             ownsCall = {
                 val activeId = _sipActiveCall.value?.callId

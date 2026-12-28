@@ -25,5 +25,9 @@ internal class FiredRingingLimitKeys {
         keys.add(callId)
     }
 
+    fun remove(callId: String) {
+        keys.remove(callId)
+    }
+
     fun consume(callId: String): Boolean = keys.remove(callId)
 }
