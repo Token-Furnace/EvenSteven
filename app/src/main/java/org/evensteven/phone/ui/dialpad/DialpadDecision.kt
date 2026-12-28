@@ -142,7 +142,9 @@ data class DialpadLineMenuModel(
     val showSimSection: Boolean,
     val showDivider: Boolean,
     val showSipSection: Boolean,
-    val emptyMessage: DialpadLineMenuEmptyMessage?
+    val emptyMessage: DialpadLineMenuEmptyMessage?,
+    /** #1507: the SIMs cannot be listed until Phone access is allowed. */
+    val offerPhoneAccess: Boolean = false
 )
 
 /**
@@ -152,10 +154,12 @@ data class DialpadLineMenuModel(
  */
 fun dialpadLineMenuModel(
     sipOnly: Boolean,
-    lines: AvailableLinesSnapshot
+    lines: AvailableLinesSnapshot,
+    phoneAccessMissing: Boolean = false
 ): DialpadLineMenuModel {
     val enabledSips = lines.enabledSips
-    val emptyMessage = if (enabledSips.isEmpty() && (sipOnly || lines.sims.isEmpty())) {
+    val offerPhoneAccess = phoneAccessMissing && !sipOnly && lines.sims.isEmpty()
+    val emptyMessage = if (!offerPhoneAccess && enabledSips.isEmpty() && (sipOnly || lines.sims.isEmpty())) {
         if (sipOnly) {
             DialpadLineMenuEmptyMessage.SIP_URI_NEEDS_SIP_LINE
         } else {
@@ -168,7 +172,8 @@ fun dialpadLineMenuModel(
         showSimSection = !sipOnly && lines.sims.isNotEmpty(),
         showDivider = !sipOnly && lines.sims.isNotEmpty() && enabledSips.isNotEmpty(),
         showSipSection = enabledSips.isNotEmpty(),
-        emptyMessage = emptyMessage
+        emptyMessage = emptyMessage,
+        offerPhoneAccess = offerPhoneAccess
     )
 }
 

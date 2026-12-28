@@ -87,6 +87,19 @@ class SetupDecisionsTest {
     }
 
     @Test
+    fun handOpenedPageCoversOnlyWhatWasAlreadyWaiting() {
+        val call = "call:1"
+        assertTrue(SetupDecisions.pageStaysOpen(emptyList(), emptySet()))
+        assertTrue(SetupDecisions.pageStaysOpen(listOf(call), setOf(call)))
+        assertTrue(SetupDecisions.pageStaysOpen(listOf(call), emptySet()))
+        assertFalse(SetupDecisions.pageStaysOpen(emptyList(), setOf(call)))
+        // Something new while a call is already pending.
+        assertFalse(SetupDecisions.pageStaysOpen(listOf(call), setOf(call, "call:2")))
+        assertFalse(SetupDecisions.pageStaysOpen(listOf(call), setOf(call, "event:7")))
+        assertFalse(SetupDecisions.pageStaysOpen(listOf(call), setOf("call:2")))
+    }
+
+    @Test
     fun satisfiedStepsAreSkipped() {
         assertEquals(SetupStep.PHONE_APP, SetupDecisions.shownStep(SetupStep.PHONE_APP, snapshot()))
         assertEquals(

@@ -84,6 +84,13 @@ object SetupDecisions {
     /** The Setup page says where to add an internet line until there is one. */
     fun showInternetHint(snapshot: SetupSnapshot): Boolean = !snapshot.hasSipAccount
 
+    /**
+     * A Setup page opened by hand covers what was already waiting then (a
+     * running call); it closes for anything that arrives afterwards.
+     */
+    fun pageStaysOpen(atOpen: Collection<String>, now: Collection<String>): Boolean =
+        atOpen.containsAll(now)
+
     fun storedStep(name: String?): SetupStep? = SetupStep.entries.firstOrNull { it.name == name }
 
     /**

@@ -126,27 +126,30 @@ class SetupController internal constructor(
 }
 
 /**
- * [pending]: a call, dialled number, share, held text or opened message is
- * waiting. The wizard never covers one; it comes back at the next start.
+ * [pending] names each call, dialled number, share, held text or opened message
+ * that is waiting. The wizard never covers one; it comes back at the next start.
  */
 @Composable
-fun rememberSetupController(pending: Boolean): SetupController {
+fun rememberSetupController(pending: Set<String>): SetupController {
     val context = LocalContext.current
     var auto by rememberSaveable { mutableStateOf(autoShowNow(context)) }
     var deferred by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(false) }
+    var pendingAtOpen by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val pageStays = SetupDecisions.pageStaysOpen(pendingAtOpen, pending)
     SideEffect {
-        if (pending) {
-            deferred = true
-            page = false
-        }
+        if (pending.isNotEmpty()) deferred = true
+        if (!pageStays) page = false
     }
-    val wizard = auto && !deferred && !pending
+    val wizard = auto && !deferred && pending.isEmpty()
     return SetupController(
         wizard = wizard,
-        page = page && !pending,
+        page = page && pageStays,
         owed = auto,
-        onOpenPage = { page = true },
+        onOpenPage = {
+            pendingAtOpen = pending.toList()
+            page = true
+        },
         onClose = {
             if (wizard) {
                 SetupStore.markSeen(context)

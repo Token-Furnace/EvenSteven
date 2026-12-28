@@ -222,6 +222,7 @@ import org.evensteven.phone.ui.messages.simLossFailure
 import org.evensteven.phone.labcontrol.LabBanner
 import org.evensteven.phone.labcontrol.LabControl
 import org.evensteven.phone.ui.setup.SetupHost
+import org.evensteven.phone.ui.setup.SetupPermissionRow
 import org.evensteven.phone.ui.setup.hiddenBehindSetup
 import org.evensteven.phone.ui.setup.rememberSetupController
 import org.evensteven.phone.labcontrol.RegisterLabHost
@@ -455,9 +456,15 @@ private fun EvenStevenMainScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val app = EvenStevenApp.instance
     // #1507: the setup wizard never covers something that is waiting.
+    val callsNow = app.callCoordinator.callState.collectAsState().value
     val setup = rememberSetupController(
-        pending = incomingEvent != null || sharePending != null || heldRow != null ||
-            app.callCoordinator.callState.collectAsState().value.primaryCall != null
+        pending = setOfNotNull(
+            incomingEvent?.let { "event:${it.id}" },
+            sharePending?.let { "share:${it.deliveryId}:${it.streamUri}:${it.caption}" },
+            heldRow?.let { "held:${it.id}:${it.trace}" },
+            callsNow.primaryCall?.let { "call:${it.callId}" },
+            callsNow.secondaryCall?.let { "call:${it.callId}" },
+        )
     )
 
     // Note: sipLogsFlow is intentionally NOT collected here so background SIP logs never recompose scrolling lists.
@@ -1803,6 +1810,15 @@ private fun EvenStevenMainScreen(
         }
     }
 
+    // #1507: without Phone access no SIM is listed; the line menu and picker offer it.
+    val allowPhoneAccess: (() -> Unit)? = if (hasPhonePermission) null else {
+        {
+            requestOrOpenAppInfo(
+                SetupPermissionRow.PHONE.permissionsFor(Build.VERSION.SDK_INT).toTypedArray()
+            )
+        }
+    }
+
     if (shellPlan.showDialpadSheet && !setup.visible) {
         DialpadSheet(
             initialNumber = dialpadNumber,
@@ -1826,6 +1842,7 @@ private fun EvenStevenMainScreen(
             onAskLine = { number, displayName, filterKind, withVideo ->
                 pendingLinePick = PendingLinePick(number, displayName, filterKind, withVideo)
             },
+            onAllowPhoneAccess = allowPhoneAccess,
             onDismiss = {
                 dialpadCallFailure = null
                 applyNav(snapshotNav().closeDialpad())
@@ -2246,6 +2263,7 @@ private fun EvenStevenMainScreen(
             sips = emptyList()
         )
         LinePickerDialog(
+            onAllowPhoneAccess = allowPhoneAccess,
             targetDisplay = stringResource(R.string.choose_line_title),
             lines = reqLines,
             filterKind = LineTransportKind.SIM,
@@ -2264,6 +2282,7 @@ private fun EvenStevenMainScreen(
 
     if (shellPlan.showLinePicker) pendingLinePick?.let { pick ->
         LinePickerDialog(
+            onAllowPhoneAccess = allowPhoneAccess,
             targetDisplay = pick.displayName.ifBlank { pick.number }
                 .ifBlank { stringResource(R.string.history_unknown) },
             lines = availableLines,
