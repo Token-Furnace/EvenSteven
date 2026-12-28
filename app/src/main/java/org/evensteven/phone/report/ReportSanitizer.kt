@@ -213,7 +213,7 @@ object ReportSanitizer {
         rule("(?<!\\S)\\[[^\\]]*\\]\\([^)]*\\)"),
         rule("<!--[\\s\\S]*?-->"),
         rule("(?im)^\\s{0,3}(?:Description|Steps to Reproduce|Expected Behavior|Environment|" +
-            "Calls stopped during a call|Last crash or freeze)\\s*\\n\\s{0,3}(?:={3,}|-{3,})\\s*\\n[^\\n]*\\n?"),
+            "Calls stopped during a call|Last crash or freeze)\\s*\\n\\s{0,3}(?:=+|-{3,})\\s*\\n[^\\n]*\\n?"),
         rule("(?ms)^\\s{0,3}>\\s{0,3}#{1,6}\\s*(?:Description|Steps to Reproduce|Expected Behavior|Environment|" +
             "Calls stopped during a call|Last crash or freeze)[^\\n]*\\n(?:>[^\\n]*\\n?)*"),
         rule("#\\d{1,7}(?!\\d)"),
