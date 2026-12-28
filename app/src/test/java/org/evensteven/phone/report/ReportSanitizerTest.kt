@@ -148,4 +148,38 @@ class ReportSanitizerTest {
             assertFalse(out.warned)
         }
     }
+
+    @Test
+    fun ordinaryWordsAfterContactPrepositionsStay() {
+        listOf(
+            "No sound from the other side",
+            "Test report from the lab phone",
+            "Lost sound with Bluetooth audio",
+            "I called the other side twice",
+            "I reached voicemail after ten seconds",
+            "The app froze when I switched from speaker to handset",
+        ).forEach { text ->
+            val out = ReportSanitizer.sanitizeFreeText(text)
+            assertEquals(text, out.text)
+            assertFalse(out.warned)
+        }
+    }
+
+    @Test
+    fun contactNamesAreRemoved() {
+        listOf(
+            "called Alice Smith",
+            "from Alice Smith",
+            "talked to the Bob Jones",
+            "called alice smith",
+            "from Élodie Martin",
+        ).forEach { text ->
+            val out = ReportSanitizer.sanitizeFreeText(text)
+            assertTrue("'$text' survived in '${out.text}'", out.text != text)
+            assertTrue(out.warned)
+        }
+        val lowercasePreposition = ReportSanitizer.sanitizeFreeText("from alice smith")
+        assertEquals("from alice smith", lowercasePreposition.text)
+        assertFalse(lowercasePreposition.warned)
+    }
 }
