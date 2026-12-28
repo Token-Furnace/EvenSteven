@@ -119,9 +119,12 @@ fun quickContactMatches(
     val query = DeviceContact.nationalDigits(digits)
     val matches = mutableListOf<DeviceContact>()
     for (contact in contacts) {
+        // Unidirectional containment, both sides trunk-normalized: a contact's national
+        // digits contain the typed national digits. Bidirectional containment would
+        // over-match: typing "+12025550101" must not match contact "2025550101" (bob),
+        // whose national digits are a suffix substring of Alice's "+1..." number.
         val contactDigits = DeviceContact.nationalDigits(contact.digitsOnly)
-        if (contactDigits.contains(query) || query.contains(contactDigits)
-            || contact.t9Name.contains(digits)) {
+        if (contactDigits.contains(query) || contact.t9Name.contains(digits)) {
             matches.add(contact)
             if (matches.size >= limit) break
         }
