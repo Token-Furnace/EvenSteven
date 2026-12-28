@@ -1,32 +1,44 @@
 package org.evensteven.phone.data
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 
 /** What EvenSteven explains before it uses the data of a default-app role. */
 enum class RoleConsent { CALLS, TEXTS }
 
 /**
- * Whether the user agreed to the use of call history ([RoleConsent.CALLS]) or
- * SIM texts ([RoleConsent.TEXTS]). Kept apart from the role itself, because a
- * role can also be given in Android's settings, without our explanation. Not
- * part of the settings backup: a new phone asks again.
+ * Role grants can arrive through Android settings without an explanation.
+ * Keep agreement local to this installation, outside the settings backup.
  */
 object RoleConsentStore {
     private const val PREFS = "role_consent"
+    private const val CONTACTS = "contacts"
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun isAgreed(context: Context, consent: RoleConsent): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(consent.name, false)
-
-    /**
-     * Whether contacts may be read at all: the user agreed to the calls or the
-     * texts explanation, both of which disclose the contacts use (approved
-     * calls words bullet / pending texts wording). Until then no contacts read
-     * may run, whatever the permission state.
-     */
-    fun contactsAccess(context: Context): Boolean =
-        isAgreed(context, RoleConsent.CALLS) || isAgreed(context, RoleConsent.TEXTS)
+        prefs(context).getBoolean(consent.name, false)
 
     fun setAgreed(context: Context, consent: RoleConsent, agreed: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(consent.name, agreed).apply()
+        // Earlier role explanations did not mention contacts. Never infer
+        // contacts agreement from a pre-existing CALLS or TEXTS preference.
+        prefs(context).edit()
+            .putBoolean(consent.name, agreed)
+            .putBoolean("${consent.name}_contacts", agreed)
+            .apply()
     }
+
+    /** Contacts can also be used without making this the default app. */
+    fun agreeToContacts(context: Context) {
+        prefs(context).edit().putBoolean(CONTACTS, true).apply()
+    }
+
+    fun contactsAccess(context: Context): Boolean = with(prefs(context)) {
+        getBoolean(CONTACTS, false) || RoleConsent.entries.any { getBoolean("${it.name}_contacts", false) }
+    }
+
+    fun canReadContacts(context: Context): Boolean =
+        contactsAccess(context) &&
+            context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 }

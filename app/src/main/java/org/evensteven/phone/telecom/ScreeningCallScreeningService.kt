@@ -177,17 +177,14 @@ internal fun Call.Details.toIncomingCall(
     recentlyDialled: (String) -> Boolean = { false },
 ): IncomingCall {
     val number = handle?.schemeSpecificPart
-    val telecomName = contactDisplayName
+    val telecomName = if (org.evensteven.phone.data.RoleConsentStore.canReadContacts(context)) contactDisplayName else null
     return IncomingCall(
         number = number,
         presentation = handlePresentation.toScreeningPresentation(),
         // Telecom does not promise a contact name here, so a missing name is
         // checked in Contacts before it counts.
         identity = when {
-            // Play submission: consent-gated never counts Telecom's resolved
-            // contact name as saved either; rejectUnknown then applies.
-            !telecomName.isNullOrBlank() && org.evensteven.phone.data.RoleConsentStore.contactsAccess(context) ->
-                CallerIdentity.Saved(telecomName)
+            !telecomName.isNullOrBlank() -> CallerIdentity.Saved(telecomName)
             number.isNullOrBlank() -> CallerIdentity.ContactsUnavailable
             // The block list alone needs no contacts, so no lookup delays the call.
             !EvenStevenApp.instance.settingsRepository.current.screeningEnabled -> CallerIdentity.ContactsUnavailable

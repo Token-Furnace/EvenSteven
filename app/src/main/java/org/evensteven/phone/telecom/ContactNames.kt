@@ -27,7 +27,7 @@ object ContactNames {
     fun nameFor(context: Context, address: String): String? {
         if (address.isBlank()) return null
         // Play submission: consent-gated reads nothing, cached or fresh.
-        if (!RoleConsentStore.contactsAccess(context)) return null
+        if (!RoleConsentStore.canReadContacts(context)) return null
         observe(context.applicationContext)
         val number = keyOf(address)
         val seen = version.value
@@ -41,7 +41,7 @@ object ContactNames {
 
     /** The name already looked up, for code that must not wait for the contacts provider. */
     fun cached(address: String, context: Context): String? {
-        if (!RoleConsentStore.contactsAccess(context)) return null
+        if (!RoleConsentStore.canReadContacts(context)) return null
         return cache[keyOf(address)]?.ifEmpty { null }
     }
 

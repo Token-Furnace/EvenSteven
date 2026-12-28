@@ -136,16 +136,6 @@ internal fun deliverOnAndroid(
                     org.evensteven.flightrecorder.SmsRxCode.EXIT_SCREENING_BLOCKED,
                     f = mapOf("reason" to reason.name, "stage" to "delivery_runtime"),
                 )
-                // Play submission: a consent-gated sender may still be saved, so
-                // before the texts agreement a rejectUnknown silent reject keeps
-                // its sender-less, content-less notice (Steve plan: notify-only
-                // for saved senders on still gives one).
-                if (complete.contact == org.evensteven.smsprovider.ContactResult.ConsentGated &&
-                    outcome is org.evensteven.phone.screening.ScreeningOutcome.SilentReject &&
-                    reason == org.evensteven.phone.screening.RejectReason.UNKNOWN
-                ) {
-                    postNoticeWithoutContent(context, context.getString(R.string.notif_text_before_consent))
-                }
                 return
             }
             else -> Unit // Allow / AllowWithWarn / NoResponse: fail open, existing path;
@@ -348,15 +338,14 @@ private fun screenIncomingSms(
  * contact's display name today; the decision branches on the identity
  * only, so the display name (when assembly carried one) is passed through.
  */
-private fun ContactResult.toScreeningIdentity(displayName: String?): CallerIdentity = when (this) {
+internal fun ContactResult.toScreeningIdentity(displayName: String?): CallerIdentity = when (this) {
     is ContactResult.Found -> CallerIdentity.Saved(displayName.orEmpty())
     ContactResult.Missing -> CallerIdentity.Unsaved
     ContactResult.TimedOut -> CallerIdentity.LookupError
     ContactResult.AccessRevoked -> CallerIdentity.ContactsUnavailable
-    // Play submission: consent-gated is not saved, so rejectUnknown and the
-    // unknown-sender rules apply; the before-consent notice requirement is kept
-    // separately (postNoticeWithoutContent before the texts agreement).
-    ContactResult.ConsentGated -> CallerIdentity.Unsaved
+    // The lookup was deliberately skipped. A saved sender must not be
+    // blocked by rejectUnknown while agreement is pending.
+    ContactResult.ConsentGated -> CallerIdentity.ContactsUnavailable
 }
 
 /**

@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui
 
+import org.evensteven.phone.data.RoleConsentStore
 import android.content.Context
 import android.provider.ContactsContract
 import androidx.compose.foundation.background
@@ -74,8 +75,8 @@ internal fun ContactsTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(14.dp))
-                Button(onClick = onRequestPermission) {
-                    Text(stringResource(R.string.allow))
+                Button(onClick = onRequestPermission, modifier = Modifier.testTag("contacts_permission_allow")) {
+                    Text(stringResource(R.string.role_consent_agree))
                 }
             }
         }
@@ -228,11 +229,8 @@ internal data class LoadedContacts(
 )
 
 internal fun loadDeviceContacts(context: Context): LoadedContacts {
+    if (!RoleConsentStore.canReadContacts(context)) return LoadedContacts(emptyList(), emptyMap())
     val result = LinkedHashMap<String, DeviceContact>()
-    // Play submission: consent-gated loads nothing, whatever the permission.
-    if (!org.evensteven.phone.data.RoleConsentStore.contactsAccess(context)) {
-        return LoadedContacts(emptyList(), emptyMap())
-    }
     runCatching {
         context.contentResolver.query(
             ContactsContract.CommonDataKinds.Phone.CONTENT_URI,

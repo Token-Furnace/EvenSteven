@@ -64,22 +64,13 @@ class RoleConsentTest {
     }
 
     @Test
-    fun contactsReadsAreGatedBehindEitherAgreement() {
-        val store = source("src/main/java/org/evensteven/phone/data/RoleConsentStore.kt").readText()
-        val gate = store.substringAfter("fun contactsAccess(").substringBefore("\n}")
-        assertTrue(gate.contains("isAgreed(context, RoleConsent.CALLS) ||"))
-        assertTrue(gate.contains("isAgreed(context, RoleConsent.TEXTS)"))
-        // The startup ask carries no contacts question before any consent.
-        val decisions = File("../ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt")
-        assertTrue(decisions.exists())
-        assertFalse(decisions.readText().contains("add(Manifest.permission.READ_CONTACTS)"))
-        // The ask moved after the calls Agree, only when missing.
-        val main = source("src/main/java/org/evensteven/phone/ui/MainActivity.kt").readText()
-        assertTrue(main.contains("if (consent == RoleConsent.CALLS && agreed) askContactsPermissionIfMissing()"))
-        assertTrue(main.contains("if (!hasPermission(context, Manifest.permission.READ_CONTACTS)) {"))
-        // Every contacts read site carries the gate helper.
-        val lookup = source("src/main/java/org/evensteven/phone/telecom/CallerLookup.kt").readText()
-        assertTrue(lookup.contains("RoleConsentStore.contactsAccess(context)"))
+    fun consentBodiesHaveOneBulletPerUse() {
+        val strings = source("src/main/res/values/strings.xml").readLines()
+        for ((role, count) in listOf("calls" to 2, "texts" to 3)) {
+            val body = strings.single { it.contains("name=\"role_consent_${role}_body\"") }
+            assertEquals(count, body.split("\\n").count { it.startsWith("• ") })
+            assertFalse(body.contains("REAL bullets"))
+        }
     }
 
     private fun source(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }

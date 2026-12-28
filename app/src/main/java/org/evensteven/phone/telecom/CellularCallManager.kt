@@ -1,6 +1,6 @@
 package org.evensteven.phone.telecom
 
-import android.Manifest
+import org.evensteven.phone.data.RoleConsentStore
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -9,7 +9,6 @@ import android.app.PendingIntent
 import android.app.Person
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.graphics.drawable.Icon
 import android.net.Uri
@@ -29,7 +28,6 @@ import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,7 +41,6 @@ import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.data.DialledSimNumbers
-import org.evensteven.phone.data.RoleConsentStore
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.model.FailedCallTarget
@@ -1090,7 +1087,7 @@ class CellularCallManager(
     }
 
     private fun registerContactsObserver() {
-        if (contactsObserverRegistered) return
+        if (contactsObserverRegistered || !canReadContacts()) return
         val registered = runCatching {
             context.contentResolver.registerContentObserver(
                 ContactsContract.Contacts.CONTENT_URI,
@@ -1690,9 +1687,7 @@ class CellularCallManager(
         return details.handle?.schemeSpecificPart?.let(emergencyDetector::isEmergencyNumber) == true
     }
 
-    private fun canReadContacts() =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
-            PackageManager.PERMISSION_GRANTED
+    private fun canReadContacts() = RoleConsentStore.canReadContacts(context)
 
     /**
      * Starts a lookup through the existing CallContacts/lookupContact path when
@@ -1750,7 +1745,7 @@ class CellularCallManager(
                     if (callKey != null &&
                         shouldApplyLookupResult(
                             isCurrent = lookupGuard.isCurrent(callKey, number, token),
-                            hasPermission = canReadContacts() && RoleConsentStore.contactsAccess(context),
+                            hasPermission = canReadContacts(),
                             allowsLookup = allowsLookup,
                             currentNumber = currentNumber,
                             queriedNumber = number,
@@ -1776,8 +1771,7 @@ class CellularCallManager(
         }
 
     private fun lookupContact(phoneNumber: String): ResolvedContact? {
-        // Play submission: consent-gated reads nothing, whatever the permission.
-        if (!canReadContacts() || !RoleConsentStore.contactsAccess(context)) return null
+        if (!canReadContacts()) return null
         return findContact(context, phoneNumber).getOrNull()
             ?.takeIf { it.name.isNotBlank() || it.photoUri != null }
     }

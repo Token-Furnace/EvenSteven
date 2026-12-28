@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.contacts
 
+import org.evensteven.phone.data.RoleConsentStore
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
@@ -25,9 +26,8 @@ import org.evensteven.phone.model.DeviceContact
  */
 @SuppressLint("MissingPermission")
 internal fun loadSimContacts(context: Context): List<DeviceContact> {
+    if (!RoleConsentStore.canReadContacts(context)) return emptyList()
     val out = ArrayList<DeviceContact>()
-    // Play submission: consent-gated loads nothing, whatever the permission.
-    if (!org.evensteven.phone.data.RoleConsentStore.contactsAccess(context)) return out
     val subIds = activeSubscriptionIds(context)
     if (subIds.isEmpty()) {
         // No readable subscriptions: single query without a subId (default subscription).

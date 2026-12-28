@@ -693,7 +693,7 @@ private fun EvenStevenMainScreen(
     val messagesPreviousNewestKey = remember { mutableStateOf<String?>(null) }
 
     var hasContactsPermission by remember {
-        mutableStateOf(hasPermission(context, Manifest.permission.READ_CONTACTS))
+        mutableStateOf(RoleConsentStore.canReadContacts(context))
     }
     var hasPhonePermission by remember {
         mutableStateOf(hasPermission(context, Manifest.permission.READ_PHONE_STATE))
@@ -750,10 +750,11 @@ private fun EvenStevenMainScreen(
 
     fun refreshContactsPermission() {
         // Names looked up without the permission, or kept past its loss, are stale (#1489).
-        if (hasContactsPermission != hasPermission(context, Manifest.permission.READ_CONTACTS)) {
+        val allowed = RoleConsentStore.canReadContacts(context)
+        if (hasContactsPermission != allowed) {
             org.evensteven.phone.telecom.ContactNames.invalidate()
         }
-        hasContactsPermission = hasPermission(context, Manifest.permission.READ_CONTACTS)
+        hasContactsPermission = allowed
         if (!hasContactsPermission) {
             contactDirectoryState.onPermissionRevoked()
             deviceContacts = emptyList()
@@ -803,6 +804,11 @@ private fun EvenStevenMainScreen(
         app.callLogRepository.refreshAll()
     }
 
+    // Roles commonly grant contacts themselves. Wait for the role result so
+    // the permission dialog never competes with the Android role picker.
+    fun contactsPermissionMissing() = RoleConsentStore.contactsAccess(context) &&
+        !hasPermission(context, Manifest.permission.READ_CONTACTS)
+
     val defaultDialerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
@@ -815,7 +821,7 @@ private fun EvenStevenMainScreen(
             val missing = MainPermissionDecisions.callLogPermissionsToRequestAfterDefaultDialer(
                 isDefaultDialer = isDefaultDialer,
                 granted = grantedCallLog
-            )
+            ) + listOfNotNull(Manifest.permission.READ_CONTACTS.takeIf { contactsPermissionMissing() })
             if (missing.isNotEmpty() && DefaultDialerHelper.isDefaultDialer(context)) {
                 permissionsLauncher.launch(missing.toTypedArray())
             }
@@ -843,6 +849,9 @@ private fun EvenStevenMainScreen(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
         smsRoleAction = SmsRoleSupportHolder.actionFor(context)
+        if (smsRoleAction == SmsRoleAction.ALREADY_HELD && contactsPermissionMissing()) {
+            permissionsLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
+        }
         accountsTick++
     }
 
@@ -1041,7 +1050,7 @@ private fun EvenStevenMainScreen(
     // and refreshAll() re-resolves contact names into every Recents row
     // (HistoryPublication.visible resolveName). Coalesced like CellularCallManager's
     // contacts observer (180 ms handler-delay precedent).
-    DisposableEffect(context) {
+    DisposableEffect(context, hasContactsPermission) {
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
         val refresh = Runnable {
             contactsRefreshTick++
@@ -1053,7 +1062,7 @@ private fun EvenStevenMainScreen(
                 handler.postDelayed(refresh, 180L)
             }
         }
-        val registered = runCatching {
+        val registered = hasContactsPermission && runCatching {
             context.contentResolver.registerContentObserver(
                 android.provider.ContactsContract.Contacts.CONTENT_URI,
                 true,
@@ -1160,27 +1169,13 @@ private fun EvenStevenMainScreen(
     }
 
     val shownRoleConsent = rememberSaveable { mutableStateOf<RoleConsent?>(null) }
-    // Play submission: the contacts permission question moved after the Agree.
-    // Asked once the user Agrees to the calls explanation — the roleConsentGate
-    // agree path and the held-role explain path both land here — and only when
-    // the permission is still missing. First start asks no contacts question
-    // before any consent (startupPermissions no longer carries READ_CONTACTS).
-    val askContactsPermissionIfMissing: () -> Unit = {
-        if (!hasPermission(context, Manifest.permission.READ_CONTACTS)) {
-            permissionsLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
-        }
-    }
     val roleConsentGate = remember(context) {
         RoleConsentGate(
             shownRoleConsent,
             save = { consent, agreed ->
                 RoleConsentStore.setAgreed(context, consent, agreed)
+                refreshContactsPermission()
                 if (consent == RoleConsent.TEXTS) textsAgreed = agreed else callsAgreed = agreed
-                if (!RoleConsentStore.contactsAccess(context)) {
-                    org.evensteven.phone.telecom.ContactNames.invalidate()
-                }
-                if (consent == RoleConsent.CALLS && agreed) askContactsPermissionIfMissing()
-                if (agreed) contactsRefreshTick++
                 app.callLogRepository.onRoleOrPermissionChanged()
             },
         ) { agreed ->
@@ -1800,12 +1795,12 @@ private fun EvenStevenMainScreen(
                     rows = filteredContactRows,
                     listState = contactsListState,
                     hasPermission = MainPermissionDecisions.canShowContactsContent(
-                        // Play submission: consent-gated (no calls/texts agreement
-                        // yet) is the no-access state even with the permission.
-                        hasContacts = hasContactsPermission && (callsAgreed || textsAgreed),
+                        hasContacts = hasContactsPermission,
                         hasPhone = hasPhonePermission
                     ),
                     onRequestPermission = {
+                        RoleConsentStore.agreeToContacts(context)
+                        refreshContactsPermission()
                         requestOrOpenAppInfo(MainPermissionDecisions.contactsTabPermissions().toTypedArray())
                     },
                     onOpenContactCard = { contact -> selectContact(contact) },
