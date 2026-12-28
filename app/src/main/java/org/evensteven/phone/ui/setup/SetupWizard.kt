@@ -241,6 +241,7 @@ fun SetupHost(
                             context = context,
                             returnedResult = roleRefusedResult,
                             onDismiss = onDismissRoleRefused,
+                            moreInfoInitiallyOpen = true,
                         )
                     }
                 }
