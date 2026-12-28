@@ -494,6 +494,11 @@ private fun EvenStevenMainScreen(
     var carrierConversations by remember { mutableStateOf<List<org.evensteven.phone.model.VoipConversation>>(emptyList()) }
     var blockedCarrierMessages by remember { mutableStateOf<List<org.evensteven.phone.model.VoipMessage>>(emptyList()) }
     var carrierVersion by remember { mutableIntStateOf(0) }
+    // SMS role (proof flavor only; UNAVAILABLE in release builds). Declared
+    // before the Messages load below: the role is one of its keys (#1573).
+    var smsRoleAction by remember {
+        mutableStateOf(SmsRoleSupportHolder.actionFor(context))
+    }
     var textsAgreed by remember { mutableStateOf(RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) }
     var callsAgreed by remember { mutableStateOf(RoleConsentStore.isAgreed(context, RoleConsent.CALLS)) }
     var roleWayOut by rememberSaveable { mutableStateOf<RoleConsent?>(null) }
@@ -501,7 +506,10 @@ private fun EvenStevenMainScreen(
     var heldRolesAsked by rememberSaveable { mutableStateOf(emptyList<RoleConsent>()) }
     // A picture from the new-message dialog is read off-main, then leaves on the main scope (#1106).
     val newMessagePictureScope = androidx.compose.runtime.rememberCoroutineScope()
-    LaunchedEffect(selectedTab, carrierVersion, textsAgreed) {
+    // #1573: the texting role is a load key, so a grant (Set default for texts)
+    // or a loss while the app is open reloads the list as soon as the role
+    // changes, without leaving the screen or restarting.
+    LaunchedEffect(selectedTab, carrierVersion, textsAgreed, smsRoleAction) {
         if (selectedTab == MainTab.MESSAGES.index &&
             org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
         ) {
@@ -515,7 +523,9 @@ private fun EvenStevenMainScreen(
     }
     // New carrier texts appear without reopening Messages (overnight §1-B.1).
     // Restarted when the user agrees: texts held until then are shown now.
-    DisposableEffect(textsAgreed) {
+    // #1573: the role is a key too, so the observer re-arms (and registers the
+    // provider observers) as soon as EvenSteven becomes the texting app.
+    DisposableEffect(textsAgreed, smsRoleAction) {
         val handle = org.evensteven.phone.sms.CarrierSmsHistoryHolder
             .startObserving(app) { carrierVersion++ }
         onDispose { handle?.close() }
@@ -651,10 +661,6 @@ private fun EvenStevenMainScreen(
         mutableStateOf(
             decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
         )
-    }
-    // SMS role (proof flavor only; UNAVAILABLE in release builds).
-    var smsRoleAction by remember {
-        mutableStateOf(SmsRoleSupportHolder.actionFor(context))
     }
     var dismissDefaultBanner by remember { mutableStateOf(false) }
     // #1103 ongoing leg: the lost-SMS-role notice is dismissible, but a
