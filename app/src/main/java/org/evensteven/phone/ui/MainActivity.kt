@@ -2631,7 +2631,7 @@ private fun EvenStevenMainScreen(
         // engine slice lands its verdict (PENDING-SHRI-RULING wording/format marks).
         val context = LocalContext.current
         val composed = chainToFailureVerdict(
-                chain, callFailureWords(context), callFailureAppEndedRingingLine(context)
+                chain, callFailureWords(LocalContext.current), callFailureAppEndedRingingLine(context)
             )
             .withRefusedVideo(context, chain, app.callCoordinator.placedWithVideo(chain))
         val baseDetails = assembleMoreInfoDetails(
