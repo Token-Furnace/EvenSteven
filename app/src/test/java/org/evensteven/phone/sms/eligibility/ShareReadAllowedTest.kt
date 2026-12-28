@@ -11,20 +11,25 @@ class ShareReadAllowedTest {
 
     @Test
     fun aHandedOverPictureIsReadWhateverTheProvider() {
-        assertTrue(shareReadAllowed(true, null))
-        assertTrue(shareReadAllowed(true, provider(exported = false, guarded = true)))
-        assertTrue(shareReadAllowed(true, provider("media")))
+        assertTrue(shareReadAllowed(true, false, null))
+        assertTrue(shareReadAllowed(true, false, provider(exported = false, guarded = true)))
+        assertTrue(shareReadAllowed(true, false, provider("media")))
     }
 
     @Test
-    fun aProviderOpenToEveryAppNeedsNoHandover() = assertTrue(shareReadAllowed(false, provider()))
+    fun aPictureTheSenderCanReadIsAllowed() {
+        assertTrue(shareReadAllowed(false, true, provider(guarded = true)))
+    }
+
+    @Test
+    fun aProviderOpenToEveryAppNeedsNoHandover() = assertTrue(shareReadAllowed(false, false, provider()))
 
     @Test
     fun withoutHandoverNothingElseIsRead() {
-        assertFalse(shareReadAllowed(false, null))
-        assertFalse(shareReadAllowed(false, provider(guarded = true)))
-        assertFalse(shareReadAllowed(false, provider(exported = false)))
-        assertFalse(shareReadAllowed(false, provider("media")))
+        assertFalse(shareReadAllowed(false, false, null))
+        assertFalse(shareReadAllowed(false, false, provider(guarded = true)))
+        assertFalse(shareReadAllowed(false, false, provider(exported = false)))
+        assertFalse(shareReadAllowed(false, false, provider("media")))
     }
 
     @Test

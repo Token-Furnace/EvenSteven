@@ -463,13 +463,17 @@ internal fun shareAuthorityAllowed(scheme: String?, authority: String?, ownPacka
 }
 
 /**
- * Before Android 15: a shared picture is read only when this app was handed
- * access to it (normal shares do that), or when any app may read that provider.
- * This app's own permissions never count. Android records no handover when this
- * app already holds the provider's permission, so such a share is refused too.
+ * A shared picture is read only when this app was handed access to it (normal
+ * shares do that), when the sender itself may read it, or when any app may read
+ * that provider. This app's own permissions never count.
+ *
+ * Android records no handover when this app already holds the provider's
+ * permission; [senderCanRead] covers that case, but only Android 15 and later
+ * can tell. It is never the only test: for a media store picture that was
+ * handed over properly, Android 15 still answered no.
  */
-internal fun shareReadAllowed(grantedToUs: Boolean, provider: ShareProvider?): Boolean =
-    grantedToUs || provider != null && provider.exported && !provider.guarded &&
+internal fun shareReadAllowed(grantedToUs: Boolean, senderCanRead: Boolean, provider: ShareProvider?): Boolean =
+    grantedToUs || senderCanRead || provider != null && provider.exported && !provider.guarded &&
         // The media store has no permission in its manifest, but checks each reader itself.
         provider.authority != android.provider.MediaStore.AUTHORITY
 
@@ -477,14 +481,11 @@ internal fun shareReadAllowed(grantedToUs: Boolean, provider: ShareProvider?): B
 internal data class ShareProvider(val authority: String, val exported: Boolean, val guarded: Boolean)
 
 private fun shareReadAllowed(context: Activity, source: Uri): Boolean {
-    // Android 15 and later say whether the sender itself could read the address.
-    // An error (an address that was not in the request) is a no.
-    if (Build.VERSION.SDK_INT >= 35) {
-        return runCatching {
-            context.initialCaller.checkContentUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-        }.getOrDefault(false)
-    }
+    // An error (for example an address that was not in the request) is a no.
+    val senderCanRead = Build.VERSION.SDK_INT >= 35 && runCatching {
+        context.initialCaller.checkContentUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }.getOrDefault(false)
     val granted = context.checkUriPermission(
         source, android.os.Process.myPid(), android.os.Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION,
     ) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -492,7 +493,7 @@ private fun shareReadAllowed(context: Activity, source: Uri): Boolean {
     val provider = runCatching { context.packageManager.resolveContentProvider(host, 0) }.getOrNull()?.let {
         ShareProvider(host, it.exported, it.readPermission != null || !it.pathPermissions.isNullOrEmpty())
     }
-    return shareReadAllowed(granted, provider)
+    return shareReadAllowed(granted, senderCanRead, provider)
 }
 
 internal fun shareOwnAuthority(context: android.content.Context): String =
