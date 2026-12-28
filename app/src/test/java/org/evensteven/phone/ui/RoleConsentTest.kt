@@ -126,6 +126,50 @@ class RoleConsentTest {
     }
 
     @Test
+    fun beforeAgreementATextNoticeNamesNoSenderAndQuotesNothing() {
+        val runtime = source("src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt").readText()
+        val alert = runtime.substringAfter("internal fun postCarrierAlert(").substringBefore("internal fun postRefusedSmsAlert(")
+        val gate = alert.indexOf("if (!RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) {")
+        assertTrue(gate in 0 until alert.indexOf("setContentTitle(from)"))
+        assertTrue(gate < alert.indexOf(".addAction(replyAction)"))
+        assertTrue(alert.substring(gate).contains("return postNoticeWithoutContent(context, line, threadKey)"))
+        val plain = runtime.substringAfter("internal fun postNoticeWithoutContent(").substringBefore("internal fun postCarrierAlert(")
+        listOf("sender", "body", "addAction", "TextNoticeNames").forEach { assertFalse(it, plain.contains(it)) }
+        // Works after EvenSteven stopped being the texting app too (dropped picture).
+        assertFalse(plain.contains("isSmsRoleHeld"))
+    }
+
+    @Test
+    fun beforeAgreementAFlashTextIsStoredInsteadOfShown() {
+        val runtime = source("src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt").readText()
+        val flash = runtime.indexOf("if (flashText && RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) {")
+        assertTrue(flash in 0 until runtime.indexOf("FlashSms.showText("))
+        assertTrue(runtime.indexOf("DurableSmsDelivery(") > flash)
+    }
+
+    @Test
+    fun aTextThatCouldNotBeSavedIsStillShown() {
+        val runtime = source("src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt").readText()
+        // That notice may be the only copy, so it never waits for the agreement.
+        val failure = runtime.substringAfter("internal fun postCarrierStorageFailureAlert(").substringBefore("private fun queueHeldText(")
+        val refused = runtime.substringAfter("internal fun postRefusedSmsAlert(").substringBefore("internal fun postCarrierSendResult(")
+        assertFalse(failure.contains("RoleConsentStore"))
+        assertFalse(refused.contains("RoleConsentStore"))
+    }
+
+    @Test
+    fun tappingATextNoticeExplainsAgainAfterNotNow() {
+        val main = source("src/main/java/org/evensteven/phone/ui/MainActivity.kt").readText()
+        val opened = main.substringAfter("if (incomingEvent.openMessageThreadKey.isNotBlank()) {").substringBefore("onConsumeIncomingEvent()")
+        assertTrue(opened.contains("heldRolesAsked = heldRolesAsked - RoleConsent.TEXTS"))
+        assertTrue(main.contains("LaunchedEffect(isDefaultDialer, smsRoleAction, noCall, shownRoleConsent.value, heldRolesAsked)"))
+        // Same rule, by behaviour: asked once per open, and again when taken out.
+        val ask = { asked: Set<RoleConsent> -> heldRoleToExplain(false, true, { false }, asked) }
+        assertEquals(null, ask(setOf(RoleConsent.TEXTS)))
+        assertEquals(RoleConsent.TEXTS, ask(emptySet()))
+    }
+
+    @Test
     fun aPictureFinishedAfterTheSwitchIsNotParsedReadOrAcknowledged() {
         val fetched = source("src/main/java/org/evensteven/phone/sms/eligibility/MmsLive.kt").readText()
             .substringAfter("\"org.evensteven.phone.MMS_FETCHED\" ->").substringBefore("else -> log(\"ACK")
@@ -133,7 +177,7 @@ class RoleConsentTest {
         assertTrue(gate >= 0)
         // Not silent (the user is told), but without the sender or any content.
         val lost = fetched.substring(gate).substringBefore("                }\n")
-        assertTrue(lost.contains("alert(c, sub, MmsRules.UNKNOWN_SENDER, listOf(MmsRules.UNKNOWN_SENDER), c.getString(R.string.messages_mms_picture_not_downloaded)"))
+        assertTrue(lost.contains("postNoticeWithoutContent(c, c.getString(R.string.messages_mms_picture_not_downloaded))"))
         assertTrue(lost.trimEnd().endsWith("return"))
         listOf("readBoundedFile", "notifyDownloadFailed", "contentResolver", "sendMultimediaMessage").forEach {
             assertTrue(it, fetched.indexOf(it) > gate)

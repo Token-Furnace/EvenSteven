@@ -137,7 +137,8 @@ internal fun deliverOnAndroid(
         // above (blocked folder + audit, never shown). A shown flash is
         // displayed immediately and not stored (3GPP TS 23.038 §4); one that
         // cannot be shown falls through to the durable store path below.
-        if (flashText) {
+        // Before the user agreed it is stored instead: the display shows sender and text.
+        if (flashText && RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) {
             val display = complete.message.displayName?.takeIf { it.isNotBlank() }
                 ?: complete.message.key.sender
             if (FlashSms.showText(context, display, complete.message.body)) {
@@ -738,6 +739,50 @@ internal fun notifyHeldTexts(context: Context) {
     }
 }
 
+private const val NO_CONTENT_TAG = "sms_no_content"
+
+/**
+ * One notice for all such texts, so that not even its tag names a sender. It is
+ * also used when EvenSteven is no longer the texting app, so it asks for no role.
+ * [threadKey] is opened by the tap, once the user agreed.
+ */
+internal fun postNoticeWithoutContent(context: Context, line: String, threadKey: String? = null): Boolean {
+    if (Build.VERSION.SDK_INT >= 33 &&
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
+    ) return false
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    if (!manager.areNotificationsEnabled()) return false
+    val channel = "sms_carrier"
+    manager.createNotificationChannel(
+        NotificationChannel(channel, context.getString(R.string.tab_messages), NotificationManager.IMPORTANCE_DEFAULT),
+    )
+    if (manager.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE) return false
+    val open = android.app.PendingIntent.getActivity(
+        context,
+        NO_CONTENT_TAG.hashCode(),
+        android.content.Intent(context, org.evensteven.phone.ui.MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (threadKey != null) putExtra(org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
+        },
+        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+    )
+    manager.notify(
+        NO_CONTENT_TAG,
+        line.hashCode(),
+        Notification.Builder(context, channel)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(context.getString(R.string.tab_messages))
+            .setContentText(line)
+            .setStyle(Notification.BigTextStyle().bigText(line))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .build(),
+    )
+    return true
+}
+
 internal fun postCarrierAlert(
     context: Context,
     subscriptionId: Int,
@@ -822,6 +867,13 @@ internal fun postCarrierAlert(
             .setLabel(context.getString(R.string.messages_input_hint))
             .build(),
     ).build()
+
+    // Not agreed yet: say that a text came, but not from whom or what it says.
+    // A failure notice keeps its line, which is ours; only the sender is left out.
+    if (!RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) {
+        val line = if (failureNotice) body else context.getString(R.string.notif_text_before_consent)
+        return postNoticeWithoutContent(context, line, threadKey)
+    }
 
     // #1391: a texts-list WARN arrival carries its may-be-spam wording inside
     // this single carrier alert — warning-first, so the collapsed shade shows

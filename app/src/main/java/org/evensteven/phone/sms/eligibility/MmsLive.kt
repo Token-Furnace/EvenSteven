@@ -549,7 +549,7 @@ internal object MmsLive {
                 // be fetched; the notice names no sender and quotes nothing.
                 if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
                     log("FETCH category=role_lost")
-                    if (row !in quiet) alert(c, sub, MmsRules.UNKNOWN_SENDER, listOf(MmsRules.UNKNOWN_SENDER), c.getString(R.string.messages_mms_picture_not_downloaded), failureNotice = true)
+                    if (row !in quiet) postNoticeWithoutContent(c, c.getString(R.string.messages_mms_picture_not_downloaded))
                     return
                 }
                 if (!ok) { log("FETCH category=failed code=$code http=$http"); if (row >= 0) notifyDownloadFailed(c, row, sub); return }

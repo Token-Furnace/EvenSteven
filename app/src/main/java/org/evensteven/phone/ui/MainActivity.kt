@@ -494,6 +494,8 @@ private fun EvenStevenMainScreen(
     var blockedCarrierMessages by remember { mutableStateOf<List<org.evensteven.phone.model.VoipMessage>>(emptyList()) }
     var carrierVersion by remember { mutableIntStateOf(0) }
     var textsAgreed by remember { mutableStateOf(RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) }
+    /** Roles explained since this open, see [heldRoleToExplain]. */
+    var heldRolesAsked by rememberSaveable { mutableStateOf(emptyList<RoleConsent>()) }
     // A picture from the new-message dialog is read off-main, then leaves on the main scope (#1106).
     val newMessagePictureScope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(selectedTab, carrierVersion, textsAgreed) {
@@ -941,6 +943,8 @@ private fun EvenStevenMainScreen(
         if (incomingEvent != null) {
             applyNav(snapshotNav().applyIncomingEvent(incomingEvent))
             if (incomingEvent.openMessageThreadKey.isNotBlank()) {
+                // A tapped text notice explains again, also after "Not now".
+                heldRolesAsked = heldRolesAsked - RoleConsent.TEXTS
                 app.voipMessageRepository.markThreadRead(incomingEvent.openMessageThreadKey)
                 SipForegroundService.cancelIncomingMessageNotification(context, incomingEvent.openMessageThreadKey)
             }
@@ -1164,9 +1168,8 @@ private fun EvenStevenMainScreen(
     }
     // A role given in Android's settings skipped the explanation: show it now.
     // Never over a call; the data stays unused until the user agrees.
-    var heldRolesAsked by rememberSaveable { mutableStateOf(emptyList<RoleConsent>()) }
     val noCall = callState.primaryCall == null
-    LaunchedEffect(isDefaultDialer, smsRoleAction, noCall, shownRoleConsent.value) {
+    LaunchedEffect(isDefaultDialer, smsRoleAction, noCall, shownRoleConsent.value, heldRolesAsked) {
         if (!noCall || shownRoleConsent.value != null) return@LaunchedEffect
         heldRoleToExplain(
             phoneRoleHeld = isDefaultDialer,
