@@ -34,6 +34,8 @@ import org.evensteven.phone.data.TextsChoice
 import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
 import org.evensteven.smsprovider.ContactResult
 import org.evensteven.smsinbound.InboundAlertMode
+import org.evensteven.smsinbound.decideInboundAlert
+import org.evensteven.smsinbound.toSenderContactOutcome
 import org.evensteven.phone.telecom.homeCountry
 
 private const val SMS_ROLE_LOG_TAG = "SmsRoleProof"
@@ -69,10 +71,16 @@ internal fun deliverOnAndroid(
             return // gate_exception already logged
         }
     }
+    // #1513: our own database must never keep a text out of Android's store.
     AndroidSmsProofDatabase(context).use { helper ->
-        val sql = SmsProofSqlDatabase(helper.writableDatabase)
-        val store = SqliteSmsStore(sql)
-        val journal = SqliteDeliveryJournal(sql)
+        val (store, journal) = try {
+            val sql = SmsProofSqlDatabase(helper.writableDatabase)
+            SqliteSmsStore(sql) to SqliteDeliveryJournal(sql)
+        } catch (e: Exception) {
+            log.logSafely("DELIVERY_EXCEPTION category=private_database error=${e.javaClass.simpleName}")
+            deliverWithoutPrivateDatabase(context, complete, role, flashText, log)
+            return
+        }
         val gateway = AndroidSmsProviderGateway(context.contentResolver, role)
         // #448/#958 intake wiring: screen the assembled message before any
         // durable storage/provider insert. Blocked messages go to the
@@ -1127,4 +1135,110 @@ internal fun postMmsSendFailure(
     }
     return manager.areNotificationsEnabled() &&
         manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
+}
+
+// ---------------------------------------------------------------------------
+// #1513: nothing of ours may keep a text out of Android's own message store.
+// ---------------------------------------------------------------------------
+
+/**
+ * A text our strict decoder refused, decoded by Android instead and handed to
+ * the normal delivery path: same screening, duplicate check, notice and retry.
+ * Null when Android cannot decode it either, or when it is a class-0 text,
+ * which is shown and never stored (3GPP TS 23.038 section 4).
+ *
+ * TS 23.040 section 9.2.3.9 lets a receiver treat a protocol identifier it
+ * does not support as an ordinary short message, so refusing one loses a text.
+ */
+internal fun decodeRefusedText(context: Context, intent: android.content.Intent): IntakeOutcome.Complete? {
+    if (FlashSms.isFlash(intent)) return null
+    val parts = runCatching { android.provider.Telephony.Sms.Intents.getMessagesFromIntent(intent) }
+        .getOrNull()?.filterNotNull().orEmpty()
+    val sender = parts.firstOrNull()?.originatingAddress?.takeIf(String::isNotBlank) ?: return null
+    val body = parts.joinToString("") { it.messageBody.orEmpty() }.takeIf(String::isNotBlank) ?: return null
+    val subscriptionId = refusedTextSubscription(intent) ?: return null
+    val now = System.currentTimeMillis()
+    return IntakeOutcome.Complete(
+        message = org.evensteven.smsinbound.AssembledMessage(
+            key = org.evensteven.smsinbound.MessageKey(subscriptionId, sender, -1),
+            body = body,
+            partCount = parts.size,
+            completedAt = now,
+        ),
+        contact = MmsLive.contactOf(context, sender),
+        wireIdentity = refusedTextIdentity(intent, subscriptionId) ?: return null,
+        alertAllowed = true, // the alert mode is applied once, by DurableSmsDelivery
+    )
+}
+
+/** The SIM named by the intent, else the default SIM for texts: a missing extra must not lose the text. */
+private fun refusedTextSubscription(intent: android.content.Intent): Int? =
+    listOf(
+        intent.getIntExtra("subscription", -1),
+        intent.getIntExtra(android.telephony.SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX, -1),
+        android.telephony.SubscriptionManager.getDefaultSmsSubscriptionId(),
+    ).firstOrNull { it >= 0 && it != android.telephony.SubscriptionManager.DEFAULT_SUBSCRIPTION_ID }
+
+/** Digest of the raw PDUs. They hold the carrier's time stamp, so a second identical text differs and only a redelivery matches. */
+private fun refusedTextIdentity(intent: android.content.Intent, subscriptionId: Int): String? {
+    @Suppress("DEPRECATION")
+    val pdus = runCatching { intent.extras?.get("pdus") as? Array<*> }.getOrNull() ?: return null
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    digest.update("sms-refused-v1:$subscriptionId".toByteArray())
+    for (pdu in pdus) {
+        val bytes = pdu as? ByteArray ?: return null
+        digest.update(java.nio.ByteBuffer.allocate(Int.SIZE_BYTES).putInt(bytes.size).array())
+        digest.update(bytes)
+    }
+    return "refused:" + digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+}
+
+/**
+ * The app's private database does not open (storage full, damaged file): the
+ * text goes straight to Android's store. A text from a blocked sender has no
+ * blocked folder to go to now; it is stored without a notice, not dropped.
+ */
+private fun deliverWithoutPrivateDatabase(
+    context: Context,
+    complete: IntakeOutcome.Complete,
+    role: AndroidSmsRoleGate,
+    flashText: Boolean,
+    log: (String) -> Unit,
+) {
+    val outcome = runCatching { screenIncomingSms(context, complete).outcome }.getOrNull()
+    val blocked = outcome is org.evensteven.phone.screening.ScreeningOutcome.Reject ||
+        outcome is org.evensteven.phone.screening.ScreeningOutcome.SilentReject
+    val assembled = complete.message
+    // Before the user agreed it is stored instead: the display shows sender and text.
+    if (flashText && !blocked && RoleConsentStore.isAgreed(context, RoleConsent.TEXTS) && FlashSms.showText(context, assembled.displayName?.takeIf(String::isNotBlank) ?: assembled.key.sender, assembled.body)) return
+    val inserted = runCatching {
+        AndroidSmsProviderGateway(context.contentResolver, role).insert(
+            org.evensteven.smspersistence.StoredMessage(
+                assembled.key.subscriptionId, assembled.key.sender, assembled.key.reference,
+                assembled.body, assembled.completedAt.coerceAtLeast(1), assembled.firstPartAt,
+            ),
+        )
+    }.getOrElse { org.evensteven.smsprovider.ProviderInsert.Failed(it.javaClass.simpleName) }
+    val stored = inserted.isInAndroidStore()
+    log.logSafely("PRIVATE_DATABASE_DOWN category=delivery_runtime provider_stored=$stored")
+    when {
+        !stored -> postCarrierStorageFailureAlert(context, complete, STORE_SAVE_FAILED)
+        !blocked && decideInboundAlert(smsAlertModeFor(context), complete.contact.toSenderContactOutcome()) ->
+            postCarrierSmsAlert(context, complete, null)
+    }
+}
+
+/**
+ * Tries every text again that did not reach Android's store, at app start and
+ * when the history loads (so also after the texting role came back). A text
+ * that fails again stays for the next time. No notice: the user was told when
+ * the insert failed.
+ */
+internal fun retryFailedProviderInserts(context: Context): Int {
+    val role = AndroidSmsRoleGate(context)
+    if (!role.isSmsRoleHeld()) return 0
+    return AndroidSmsProofDatabase(context).use { helper ->
+        SqliteDeliveryJournal(SmsProofSqlDatabase(helper.writableDatabase))
+            .retryProviderInserts(AndroidSmsProviderGateway(context.contentResolver, role), smsRoleLogger)
+    }
 }
