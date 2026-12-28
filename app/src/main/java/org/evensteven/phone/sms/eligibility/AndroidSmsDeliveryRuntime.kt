@@ -338,11 +338,14 @@ private fun screenIncomingSms(
  * contact's display name today; the decision branches on the identity
  * only, so the display name (when assembly carried one) is passed through.
  */
-private fun ContactResult.toScreeningIdentity(displayName: String?): CallerIdentity = when (this) {
+internal fun ContactResult.toScreeningIdentity(displayName: String?): CallerIdentity = when (this) {
     is ContactResult.Found -> CallerIdentity.Saved(displayName.orEmpty())
     ContactResult.Missing -> CallerIdentity.Unsaved
     ContactResult.TimedOut -> CallerIdentity.LookupError
     ContactResult.AccessRevoked -> CallerIdentity.ContactsUnavailable
+    // The lookup was deliberately skipped. A saved sender must not be
+    // blocked by rejectUnknown while agreement is pending.
+    ContactResult.ConsentGated -> CallerIdentity.ContactsUnavailable
 }
 
 /**

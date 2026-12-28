@@ -416,8 +416,11 @@ internal object MmsLive {
     private val contactWorker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
 
     internal fun contactOf(c: Context, from: String): ContactResult =
-        if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) ContactResult.AccessRevoked
-        else AndroidContactLookup(c.contentResolver, contactWorker).lookup(from)
+        // Play submission: consent-gated reads nothing; the distinct outcome
+        // keeps saved-senders-only alerts working (InboundAlertPolicy).
+        if (!org.evensteven.phone.data.RoleConsentStore.contactsAccess(c)) ContactResult.ConsentGated
+        else if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) ContactResult.AccessRevoked
+        else AndroidContactLookup(c.contentResolver, contactWorker, consent = { org.evensteven.phone.data.RoleConsentStore.contactsAccess(c) }).lookup(from)
 
     /** Same saved-senders-only rule as texts (#39); the stored row stays unread either way. */
     private fun alert(c: Context, sub: Int, from: String, people: List<String>, body: String, failureNotice: Boolean = false) {

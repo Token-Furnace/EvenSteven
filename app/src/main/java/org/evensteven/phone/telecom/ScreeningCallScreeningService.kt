@@ -177,7 +177,7 @@ internal fun Call.Details.toIncomingCall(
     recentlyDialled: (String) -> Boolean = { false },
 ): IncomingCall {
     val number = handle?.schemeSpecificPart
-    val telecomName = contactDisplayName
+    val telecomName = if (org.evensteven.phone.data.RoleConsentStore.canReadContacts(context)) contactDisplayName else null
     return IncomingCall(
         number = number,
         presentation = handlePresentation.toScreeningPresentation(),

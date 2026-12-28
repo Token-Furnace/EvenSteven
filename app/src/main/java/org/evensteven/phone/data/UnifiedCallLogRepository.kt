@@ -297,7 +297,7 @@ class UnifiedCallLogRepository(
                         callLogAccess = DefaultDialerHelper.hasCallLogAccess(appContext),
                         contactsAccess = ContextCompat.checkSelfPermission(
                             appContext, Manifest.permission.READ_CONTACTS
-                        ) == PackageManager.PERMISSION_GRANTED,
+                        ) == PackageManager.PERMISSION_GRANTED && RoleConsentStore.contactsAccess(appContext),
                         resolveName = resolve@{ rec ->
                             var contacted = applyContactName(rec, contactLookup.orEmpty(), homeCountry(appContext))
                             sipNames[contacted.remoteNumber]
@@ -920,13 +920,15 @@ class UnifiedCallLogRepository(
         }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
-    /** Null when contacts cannot be read: no permission or a failed query. */
+    /** Null when contacts cannot be read: no permission, no consent, or a failed query. */
     private fun buildContactNameLookup(): Map<String, String>? {
         if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_CONTACTS)
             != PackageManager.PERMISSION_GRANTED
         ) {
             return null
         }
+        // Play submission: consent-gated reads nothing, whatever the permission.
+        if (!RoleConsentStore.contactsAccess(appContext)) return null
         // Row collection only; keying/dedupe policy lives in :data
         // buildContactNameLookup so tests exercise the real loop (#517).
         return runCatching {
@@ -1052,7 +1054,9 @@ class UnifiedCallLogRepository(
                 while (gen == refreshGeneration.get() && count < RECENTS_HISTORY_CAP && cursor.moveToNext()) {
                     val sysId = cursor.getLong(0)
                     val number = cursor.getString(1).orEmpty()
-                    val cachedName = cursor.getString(2).orEmpty()
+                    // Play submission: consent-gated never surfaces Android's
+                    // cached contact name, whatever the permission.
+                    val cachedName = if (RoleConsentStore.contactsAccess(appContext)) cursor.getString(2).orEmpty() else ""
                     val callType = cursor.getInt(3)
                     val dateMs = cursor.getLong(4)
                     val durationSec = cursor.getLong(5)

@@ -63,6 +63,16 @@ class RoleConsentTest {
         assertNull(ask(phone = true, texts = false, asked = setOf(RoleConsent.CALLS)))
     }
 
+    @Test
+    fun consentBodiesHaveOneBulletPerUse() {
+        val strings = source("src/main/res/values/strings.xml").readLines()
+        for ((role, count) in listOf("calls" to 2, "texts" to 3)) {
+            val body = strings.single { it.contains("name=\"role_consent_${role}_body\"") }
+            assertEquals(count, body.split("\\n").count { it.startsWith("• ") })
+            assertFalse(body.contains("REAL bullets"))
+        }
+    }
+
     private fun source(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }
 
     @Test
