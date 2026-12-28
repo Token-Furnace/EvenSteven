@@ -201,9 +201,7 @@ class UnifiedCallLogRepository(
                 val lines = simRepository.inventory.value.lines
                 val contactLookup = buildContactNameLookup(lines.map { it.homeCountry }.toSet() + setOf(null))
                 fun withContact(row: UnifiedCallRecord): UnifiedCallRecord {
-                    val region = if (row.transportType == CallTransportType.CELLULAR && row.lineId != null) {
-                        lines.singleOrNull { it.id == row.lineId }?.homeCountry
-                    } else null
+                    val region = row.homeCountryOn(lines)
                     return applyContactName(row, contactLookup?.get(region).orEmpty(), region)
                 }
                 val callerLabels = readCallerLabels()
