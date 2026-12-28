@@ -2549,11 +2549,17 @@ private fun EvenStevenMainScreen(
         // interim verdict composition to the agreed Steve+Shri layout until the
         // engine slice lands its verdict (PENDING-SHRI-RULING wording/format marks).
         val context = LocalContext.current
-        val verdict = chainToFailureVerdict(
+        val composed = chainToFailureVerdict(
                 chain, callFailureWords(LocalContext.current), callFailureAppEndedRingingLine(LocalContext.current)
             )
             .withRefusedVideo(context, chain, app.callCoordinator.placedWithVideo(chain))
-            .copy(details = callFailureDetails(context, app.callCoordinator.failedCallFactsOf(chain), chain.endedAtMs))
+        val verdict = composed.copy(
+            details = assembleMoreInfoDetails(
+                facts = callFailureDetails(context, app.callCoordinator.failedCallFactsOf(chain), chain.endedAtMs),
+                verdict = composed,
+                appEndedRingingLine = callFailureAppEndedRingingLine(context),
+            )
+        )
         // #851 interim emit via the existing category-only log seam (codes only,
         // never raw text/numbers per capture privacy rule); #851 in-app event log
         // hookup pending owner Shri-SMU - do not build #851 here.
@@ -2704,6 +2710,23 @@ internal fun callFailureDetails(context: Context, facts: FailedCallFacts, endedA
 ).mapNotNull { (label, value) ->
     value?.let { context.getString(R.string.label_value_format, context.getString(label), it) }
 }
+
+/**
+ * #833 repair (job 400 L1, board 179b7e9f): the failure dialog's "More info"
+ * assembles the app's own facts ([facts]: line, server, time and connection,
+ * each only when known) plus the approved app-ended line exactly once, only
+ * when the app itself ended the unanswered internet call at its ringing limit.
+ * [verdict.details] carries that approved line on exactly that watchdog case
+ * (chainToFailureVerdict), so network-ends-first - the code received, no
+ * app-ended line (Shri 8133079551) - a user tap End and own declines keep it
+ * out. The facts stay first, the approved line last (catalogue
+ * call_failure_more_info states column).
+ */
+internal fun assembleMoreInfoDetails(
+    facts: List<String>,
+    verdict: FailureVerdict,
+    appEndedRingingLine: String,
+): List<String> = facts + verdict.details.filter { it == appEndedRingingLine }
 
 /**
  * #833 verdict composition, two lines (Shri and Steve, 21 and 23 December).

@@ -132,6 +132,23 @@ class CallFailureSurfaceWiringTest {
     }
 
     @Test
+    fun mainActivity_moreInfoAssembly_keepsFactsAndApprovedLineOnceWatchdogOnly() {
+        val main = read("app/src/main/java/org/evensteven/phone/ui/MainActivity.kt")
+        // #833 repair (job 400 L1): the dialog's More info must not replace the
+        // verdict details (the approved app-ended line) with the facts alone.
+        assertTrue("facts still assembled for More info",
+            Regex("""callFailureDetails\(context, app\.callCoordinator\.failedCallFactsOf\(chain\), chain\.endedAtMs\)""").containsMatchIn(main))
+        assertTrue("approved app-ended line still composed",
+            Regex("""callFailureAppEndedRingingLine\(context\)""").containsMatchIn(main))
+        assertTrue("assembly helper wired",
+            Regex("""assembleMoreInfoDetails\(""").containsMatchIn(main))
+        assertTrue("details no longer replaced by facts alone (overwrite pinned out)",
+            !Regex("""\.copy\(details = callFailureDetails\(""").containsMatchIn(main))
+        assertTrue("assembly takes the composed verdict's details",
+            Regex("""assembleMoreInfoDetails\([\s\S]{0,400}?verdict""").containsMatchIn(main))
+    }
+
+    @Test
     fun openDialogs_registersCallFailureDialogOnlyWhenFailureClass() {
         val main = read("app/src/main/java/org/evensteven/phone/ui/MainActivity.kt")
         assertTrue("openDialogs adds call_failure_dialog when failurePresent (failure-class)",
