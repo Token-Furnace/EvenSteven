@@ -78,6 +78,39 @@ class VoicemailStoreTest {
     }
 
     @Test
+    fun provisioningLoginAndReadOnlyBindingSurviveTogether() {
+        store.update { it.copy(unencryptedAccepted = true) }
+        val reply = rig.login("new-provisioning-password")
+        assertTrue(store.saveProvisioning(reply, resetConsent = true))
+
+        val afterRestart = restarted()
+        assertEquals(reply, afterRestart.readLogin())
+        assertTrue(afterRestart.verificationPending)
+        assertEquals(VoicemailPhase.READY, afterRestart.state.value.phase)
+        assertFalse(afterRestart.state.value.unencryptedAccepted)
+    }
+
+    @Test
+    fun sameEndpointProvisioningKeepsConsentButStillStartsReadOnlyVerification() {
+        val reply = rig.login("updated-password")
+        store.update { it.copy(unencryptedAccepted = true) }
+        assertTrue(store.saveProvisioning(reply, resetConsent = false))
+
+        val afterRestart = restarted()
+        assertEquals(reply, afterRestart.readLogin())
+        assertTrue(afterRestart.verificationPending)
+        assertTrue(afterRestart.state.value.unencryptedAccepted)
+    }
+
+    @Test
+    fun cleartextConsentAndRetryBindingSurviveTogether() {
+        store.acceptUnencryptedForVerification()
+        val afterRestart = restarted()
+        assertTrue(afterRestart.verificationPending)
+        assertTrue(afterRestart.state.value.unencryptedAccepted)
+    }
+
+    @Test
     fun audioIsKeptPrivateAndOutOfBackups() {
         val name = store.writeAudio(9, "amr", byteArrayOf(1, 2, 3))
         val file = store.audio(message(9, file = name))!!

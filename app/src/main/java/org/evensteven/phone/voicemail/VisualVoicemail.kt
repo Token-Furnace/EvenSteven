@@ -236,16 +236,11 @@ class VisualVoicemail private constructor(private val app: Context) {
             is ActivationReply.Ready -> {
                 val old = store.readLogin()
                 Log.i(TAG, "login saved: first=${old == null} changed=${old != null && old != reply}")
-                if (!store.saveLogin(reply)) return fail(VoicemailProblem.INCOMPLETE_REPLY)
                 // Telus changes the password with every new message, which needs no new consent.
                 // Another server does.
-                if (needsNewConsent(old, reply)) {
-                    store.update { it.copy(unencryptedAccepted = false) }
+                if (!store.saveProvisioning(reply, needsNewConsent(old, reply))) {
+                    return fail(VoicemailProblem.INCOMPLETE_REPLY)
                 }
-                // A Ready STATUS is a provisioning verification entry, also for new or changed
-                // credentials: its first listing stays read-only until it completes cleanly.
-                verification.provisioningEntry()
-                store.update { it.copy(phase = VoicemailPhase.READY, problem = null) }
                 scheduleChecks()
                 sync()
             }
@@ -284,10 +279,7 @@ class VisualVoicemail private constructor(private val app: Context) {
 
     /** The user read the warning about the missing encryption and wants to go on. */
     fun acceptUnencrypted() {
-        store.update { it.copy(unencryptedAccepted = true) }
-        // The cleartext-consent retry stays part of the provisioning verification in flight: the
-        // binding survived recreation, and re-entering keeps the retry read-only until clean.
-        if (store.state.value.problem == VoicemailProblem.NOT_ENCRYPTED) verification.provisioningEntry()
+        store.acceptUnencryptedForVerification()
         refresh()
     }
 

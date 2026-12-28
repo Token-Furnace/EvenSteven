@@ -9,6 +9,8 @@ import static org.junit.Assert.fail;
 import java.io.EOFException;
 import java.io.File;
 import java.io.FileInputStream;
+import java.net.InetAddress;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.KeyStore;
@@ -16,6 +18,8 @@ import java.util.ArrayList;
 import java.util.List;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLServerSocket;
+import javax.net.ssl.SSLHandshakeException;
 import javax.net.ssl.TrustManagerFactory;
 import org.evensteven.voicemail.omtp.FakeVvmImapServer.FaultMode;
 import org.evensteven.voicemail.omtp.FakeVvmImapServer.StoredMessage;
@@ -222,6 +226,57 @@ public class VvmImapClientTest {
                 fail("expected TlsRequiredException");
             } catch (TlsRequiredException expected) {
                 // ok
+            }
+        }
+    }
+
+    @Test
+    public void startTlsRejectsCertificateForAnotherEndpointName() throws Exception {
+        try (FakeVvmImapServer server = new FakeVvmImapServer(testSslContext, "vvm.test", USER, PASS)) {
+            Config wrongName = new Config(
+                    "not-the-certificate-name.invalid", server.getPort(), USER, PASS,
+                    TlsPolicy.REQUIRE_TLS, testSslContext.getSocketFactory(), 5000, 5000,
+                    "audio/amr", null);
+            try (VvmImapClient client = new VvmImapClient(wrongName, (host, port, timeout) -> {
+                Socket socket = new Socket(server.getHost(), port);
+                socket.setSoTimeout(timeout);
+                return socket;
+            })) {
+                client.connectAndAuthenticate();
+                fail("STARTTLS must reject a certificate for another host");
+            } catch (SSLHandshakeException expected) {
+                // Endpoint identification rejected the trusted test certificate's wrong name.
+            }
+        }
+    }
+
+    @Test
+    public void implicitTlsRejectsCertificateForAnotherEndpointName() throws Exception {
+        try (SSLServerSocket server = (SSLServerSocket) testSslContext.getServerSocketFactory()
+                .createServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            Thread peer = new Thread(() -> {
+                try (Socket accepted = server.accept()) {
+                    accepted.getInputStream().read();
+                } catch (Exception ignored) {
+                    // A rejected TLS handshake is the expected negative control.
+                }
+            });
+            peer.start();
+            Config wrongName = new Config(
+                    "not-the-certificate-name.invalid", server.getLocalPort(), USER, PASS,
+                    TlsPolicy.IMPLICIT_TLS, testSslContext.getSocketFactory(), 5000, 5000,
+                    "audio/amr", null);
+            try (VvmImapClient client = new VvmImapClient(wrongName, (host, port, timeout) -> {
+                Socket socket = new Socket("127.0.0.1", port);
+                socket.setSoTimeout(timeout);
+                return socket;
+            })) {
+                client.connectAndAuthenticate();
+                fail("implicit TLS must reject a certificate for another host");
+            } catch (SSLHandshakeException expected) {
+                // Endpoint identification runs during the implicit TLS handshake too.
+            } finally {
+                peer.join(5000);
             }
         }
     }

@@ -60,8 +60,9 @@ class VoicemailStore(context: Context) {
     private val audioDir = File(context.noBackupFilesDir, "voicemail")
 
     // Same Android Keystore encryption as the other secrets, with its own key.
+    private val loginBlob = LoginBlob(prefs)
     private val login = PhoneBlockKeyStore(
-        blobStore = LoginBlob(prefs),
+        blobStore = loginBlob,
         cipher = PhoneBlockKeyStore.KeystoreSecretCipher("evensteven_visual_voicemail"),
     )
 
@@ -75,7 +76,12 @@ class VoicemailStore(context: Context) {
     /** A provisioning verification in flight, remembered across process recreation. */
     var verificationPending: Boolean
         get() = prefs.getBoolean("verification_pending", false)
-        set(value) = prefs.edit().putBoolean("verification_pending", value).apply()
+        @Synchronized
+        set(value) {
+            check(prefs.edit().putBoolean("verification_pending", value).commit()) {
+                "Provisioning verification state could not be saved"
+            }
+        }
 
     @Synchronized
     fun update(rebuiltValidity: Long? = null, change: (VoicemailState) -> VoicemailState) {
@@ -121,6 +127,42 @@ class VoicemailStore(context: Context) {
         JSONObject().put("host", reply.host).put("port", reply.port)
             .put("user", reply.userName).put("password", reply.password).toString(),
     )
+
+    /** Save a Ready STATUS and its read-only verification binding in one durable preferences edit. */
+    @Synchronized
+    fun saveProvisioning(reply: ActivationReply.Ready, resetConsent: Boolean): Boolean {
+        val json = JSONObject().put("host", reply.host).put("port", reply.port)
+            .put("user", reply.userName).put("password", reply.password).toString()
+        loginBlob.extras = { editor ->
+            editor.putString("phase", VoicemailPhase.READY.name)
+                .putString("problem", null)
+                .putBoolean("verification_pending", true)
+            if (resetConsent) editor.putBoolean("unencrypted_ok", false)
+        }
+        val saved = try {
+            login.write(json)
+        } finally {
+            loginBlob.extras = null
+        }
+        if (saved) {
+            mutable.value = mutable.value.copy(
+                phase = VoicemailPhase.READY,
+                problem = null,
+                unencryptedAccepted = if (resetConsent) false else mutable.value.unencryptedAccepted,
+            )
+        }
+        return saved
+    }
+
+    /** Persist cleartext consent and the read-only retry binding together. */
+    @Synchronized
+    fun acceptUnencryptedForVerification() {
+        check(
+            prefs.edit().putBoolean("unencrypted_ok", true)
+                .putBoolean("verification_pending", true).commit(),
+        ) { "Mailbox security choice could not be saved" }
+        mutable.value = mutable.value.copy(unencryptedAccepted = true)
+    }
 
     fun readLogin(): ActivationReply.Ready? = login.read()?.let { text ->
         runCatching {
@@ -196,10 +238,15 @@ class VoicemailStore(context: Context) {
     }
 
     private class LoginBlob(private val prefs: SharedPreferences) : PhoneBlockKeyStore.BlobStore {
+        var extras: ((SharedPreferences.Editor) -> Unit)? = null
         override fun read(): String? = prefs.getString("login", null)
 
         @Suppress("ApplySharedPref") // The login must be on disk before the first connection.
-        override fun write(value: String?): Boolean = prefs.edit().putString("login", value).commit()
+        override fun write(value: String?): Boolean {
+            val editor = prefs.edit().putString("login", value)
+            extras?.invoke(editor)
+            return editor.commit()
+        }
     }
 }
 
