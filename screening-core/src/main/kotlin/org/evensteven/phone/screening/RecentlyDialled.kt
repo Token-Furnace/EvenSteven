@@ -4,33 +4,19 @@ package org.evensteven.phone.screening
 object RecentlyDialled {
     const val WINDOW_MS: Long = 7L * 24 * 60 * 60 * 1000
 
-    /** Shorter numbers are extensions or service codes and must be equal. */
-    private const val MIN_SUBSCRIBER_DIGITS = 7
-
     fun contains(dialled: Collection<String>, caller: String?, region: String? = null): Boolean =
         dialled.any { sameNumber(it, caller, region) }
 
-    /**
-     * People dial national forms (`020 7946 0000`, `011 44 20...`, `*67 902...`)
-     * while networks deliver `+44 20...`, so one number may end with the other.
-     * Two full `+` numbers must be equal.
-     *
-     * When [region] is known, compare country-aware E.164 digits (trunk rules) so
-     * national dialled forms like RU `8 912...` match `+7912...`. Without region the
-     * legacy suffix-join is kept and ambiguous numbers stay separate.
-     */
+    /** Match the complete address before post-dial tones, never an arbitrary suffix. */
     internal fun sameNumber(dialled: String, caller: String?, region: String? = null): Boolean {
-        val a = ScreeningRules.normalize(dialled.substringBefore(',').substringBefore(';'))
-        val b = ScreeningRules.normalize(caller)
-        if (a.isEmpty() || b.isEmpty()) return false
-        if (region != null) {
-            val origin = dialled.substringBefore(',').substringBefore(';').removePrefix("*67")
-            return ScreeningRules.numbersMatch(caller, origin, region)
-        }
-        val x = ScreeningRules.canonicalNumber(a).trimStart('0')
-        val y = ScreeningRules.canonicalNumber(b).trimStart('0')
-        if (x == y) return x.isNotEmpty()
-        if (a.startsWith("+") && b.startsWith("+")) return false
-        return minOf(x.length, y.length) >= MIN_SUBSCRIBER_DIGITS && (x.endsWith(y) || y.endsWith(x))
+        val origin = dialled.substringBefore(',').substringBefore(';').trim().removePrefix("*67")
+        if (ScreeningRules.numbersMatch(caller, origin, region)) return true
+        // Preserve local seven-digit NANP callbacks. A foreign international
+        // number with the same subscriber digits cannot qualify.
+        if (region != null && CallerCountry.callingCode(region) != "1") return false
+        val local = CountryPhoneReader.phoneText(origin) ?: return false
+        if (local.length != 7 || local.first() !in '2'..'9') return false
+        val full = CountryPhoneReader.internationalDigits(caller, region ?: "US") ?: return false
+        return CountryPhoneReader.isNanp(full) && full.endsWith(local)
     }
 }

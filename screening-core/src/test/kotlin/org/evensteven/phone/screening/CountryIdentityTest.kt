@@ -3,113 +3,94 @@ package org.evensteven.phone.screening
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 
-/** Consumer-level checks for the country identity oracle; all numbers are synthetic. */
-class CountryIdentityTest {
-    private data class Row(val iso: String, val group: String, val national: String, val e164: String, val exit: String)
-
-    private val rows: List<Row> by lazy {
-        File("testdata/country-identities.tsv").readLines().drop(1).filter(String::isNotBlank).map { line ->
-            val c = line.split('\t')
-            require(c.size == 5) { "Expected five non-emergency columns: $line" }
-            Row(c[0], c[1], c[2], c[3], c[4])
-        }
-    }
-
-    private fun call(number: String, region: String) = IncomingCall(number, homeCountry = region)
-    private val denyBase get() = ScreeningConfig(enabled = true)
-    private val allowBase get() = ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT))
-    private val smsBase get() = SmsScreeningConfig(enabled = true, rejectUnknown = true, keywordRules = setOf("offer|silent_reject"))
-
-    @Test fun callDenyAndAllowMatchBothNationalInternationalDirectionsAcrossOracle() {
-        assertEquals("oracle rows", 37, rows.size)
-        assertEquals("one row per ISO", rows.size, rows.map { it.iso }.toSet().size)
-        for (r in rows) {
-            // AR mobile dialling adds 9 after the country code. Its national mobile
-            // shape is ambiguous with fixed-line identity absent an explicit +549.
-            if (r.iso == "AR") continue
-            assertEquals("${r.iso} national deny -> intl caller", ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY),
-                ScreeningRules.decide(call(r.e164, r.iso), denyBase.copy(explicitDeny = setOf(r.national))))
-            assertEquals("${r.iso} intl deny -> national caller", ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY),
-                ScreeningRules.decide(call(r.national, r.iso), denyBase.copy(explicitDeny = setOf(r.e164))))
-            assertEquals("${r.iso} national allow -> intl caller", ScreeningDecision.AllowRing,
-                ScreeningRules.decide(call(r.e164, r.iso), allowBase.copy(explicitAllow = setOf(r.national))))
-            assertEquals("${r.iso} intl allow -> national caller", ScreeningDecision.AllowRing,
-                ScreeningRules.decide(call(r.national, r.iso), allowBase.copy(explicitAllow = setOf(r.e164))))
-            // Positive reject control proves allow's ring is due to the matching entry.
-            assertEquals("${r.iso} allow control", ScreeningDecision.Reject(RejectReason.UNKNOWN),
-                ScreeningRules.decide(call(r.e164, r.iso), allowBase))
-        }
-    }
-
-    @Test fun smsDenyAndAllowMatchBothNationalInternationalDirectionsAcrossOracle() {
-        for (r in rows) {
-            if (r.iso == "AR") continue
-            assertEquals("${r.iso} national SMS deny", ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY),
-                ScreeningRules.decideSms(IncomingSms(r.e164, homeCountry = r.iso), smsBase.copy(explicitDeny = setOf(r.national))))
-            assertEquals("${r.iso} international SMS deny", ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY),
-                ScreeningRules.decideSms(IncomingSms(r.national, homeCountry = r.iso), smsBase.copy(explicitDeny = setOf(r.e164))))
-            assertEquals("${r.iso} national SMS allow", ScreeningDecision.AllowRing,
-                ScreeningRules.decideSms(IncomingSms(r.e164, body = "offer", homeCountry = r.iso), smsBase.copy(explicitAllow = setOf(r.national))))
-            assertEquals("${r.iso} international SMS allow", ScreeningDecision.AllowRing,
-                ScreeningRules.decideSms(IncomingSms(r.national, body = "offer", homeCountry = r.iso), smsBase.copy(explicitAllow = setOf(r.e164))))
-            assertEquals("${r.iso} SMS allow control", ScreeningDecision.SilentReject(RejectReason.UNKNOWN),
-                ScreeningRules.decideSms(IncomingSms(r.e164, body = "offer", homeCountry = r.iso), smsBase))
-        }
-    }
-
-    @Test fun spamListAndRecentDialUseCountryIdentity() {
-        assertEquals("oracle rows", 37, rows.size)
-        assertEquals("one row per ISO", rows.size, rows.map { it.iso }.toSet().size)
-        for (r in rows) {
-            val parsed = SpamListParser.parse(r.national, CallerCountry.callingCode(r.iso))
-            assertTrue("${r.iso} spam list parses", parsed is SpamListParse.Ok)
-            if (parsed is SpamListParse.Ok) {
-                val digits = r.e164.removePrefix("+")
-                assertEquals("${r.iso} real spam match", r.iso != "AR", parsed.list.contains(digits))
-                assertFalse("${r.iso} adjacent number misses", parsed.list.contains(digits.dropLast(1) + if (digits.last() == '9') '8' else '9'))
+/** First five columns of #1492 at c6052e6f9. Each country gets its own XML results. */
+@RunWith(Parameterized::class)
+class CountryIdentityTest(
+    private val iso: String,
+    private val national: String,
+    private val international: String,
+    private val exits: String,
+) {
+    companion object {
+        @JvmStatic @Parameterized.Parameters(name = "{0} {1}")
+        fun cases(): List<Array<String>> {
+            val rows = File("testdata/country-identities.tsv").readLines().drop(1).map { line ->
+                val c = line.split('\t')
+                require(c.size == 5)
+                arrayOf(c[0], c[2], c[3], c[4])
             }
-            assertEquals("${r.iso} recently dialled national -> intl", r.iso != "AR", RecentlyDialled.contains(listOf(r.national), r.e164, r.iso))
-            assertEquals("${r.iso} recently dialled intl -> national", r.iso != "AR", RecentlyDialled.contains(listOf(r.e164), r.national, r.iso))
+            require(rows.size == 37 && rows.map { it[0] }.distinct().size == 37)
+            return rows + listOf(arrayOf("IN", "98765 43210", "+919876543210", "00"))
         }
-        val br = rows.single { it.iso == "BR" }
-        assertFalse("BR different area identity", RecentlyDialled.contains(listOf(br.national), "+5512900000001", "BR"))
-        assertNotEquals("distinct country identities stay distinct", ScreeningRules.canonicalNumber(br.e164, "BR"),
-            ScreeningRules.canonicalNumber("+5411900000001", "AR"))
     }
 
-    @Test fun callerCountryAndExitPrefixesUseOracleRows() {
-        for (r in rows) {
-            assertEquals("${r.iso} caller country", r.iso, CallerCountry.of(r.e164, r.iso))
-            assertEquals("${r.iso} national country", r.iso, CallerCountry.of(r.national, r.iso))
-            val digits = r.e164.removePrefix("+")
-            val exit = if (r.exit == "00xx") "0021" else r.exit.substringBefore(',')
-            if (exit.isNotBlank()) {
-                assertEquals("${r.iso} exit $exit", digits, CallerCountry.internationalDigits(exit + digits, r.iso))
-            }
+    // The AR row supplies no domestic 15 mobile token. Never invent +549.
+    private val equivalent = iso != "AR"
+    private val digits = international.removePrefix("+")
+    private val directions = listOf(national to international, international to national)
+
+    @Test fun callDenyAndAllow() {
+        for ((entry, caller) in directions) {
+            val call = IncomingCall(caller, homeCountry = iso)
+            val base = ScreeningConfig(enabled = true)
+            val deny = base.copy(explicitDeny = setOf(entry))
+            assertEquals(if (equivalent) ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY) else ScreeningDecision.AllowRing,
+                ScreeningRules.decide(call, deny))
+            val strict = base.copy(actions = rejecting(CallRule.NOT_CONTACT))
+            val rejected = ScreeningDecision.Reject(RejectReason.UNKNOWN)
+            assertEquals(rejected, ScreeningRules.decide(call, strict))
+            assertEquals(if (equivalent) ScreeningDecision.AllowRing else rejected,
+                ScreeningRules.decide(call, strict.copy(explicitAllow = setOf(entry))))
         }
-        // AR explicit mobile +549 is separable; national 11... alone is not.
-        assertEquals("5491100000001", CallerCountry.internationalDigits("+5491100000001", "AR"))
-        assertNotEquals("AR mobile and landline ambiguity remains separate", CallerCountry.internationalDigits("1100000001", "AR"),
-            CallerCountry.internationalDigits("+5491100000001", "AR"))
-        assertEquals("India can be typed without trunk zero", "919876543210", CallerCountry.internationalDigits("9876543210", "IN"))
-        val inRow = rows.single { it.iso == "IN" }
-        assertEquals("India oracle without trunk zero", ScreeningRules.canonicalNumber(inRow.e164, "IN"),
-            ScreeningRules.canonicalNumber(inRow.national.removePrefix("0"), "IN"))
-        assertEquals("AR mobile/fixed-line national forms remain separate", ScreeningDecision.AllowRing,
-            ScreeningRules.decide(call("+5491100000001", "AR"), denyBase.copy(explicitDeny = setOf("1100000001"))))
     }
 
-    @Test fun sharedSuffixDoesNotCreateCrossCountryMatchAndUnknownRegionStaysLegacy() {
-        val gb = rows.single { it.iso == "GB" }
-        val fr = rows.single { it.iso == "FR" }
-        val rule = denyBase.copy(explicitDeny = setOf(gb.national))
-        assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(call(fr.e164, "GB"), rule))
-        assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(IncomingCall(gb.national), denyBase.copy(explicitDeny = setOf(gb.e164))))
-        assertTrue(RecentlyDialled.contains(listOf(gb.national), gb.e164, "GB"))
-        assertFalse(RecentlyDialled.contains(listOf(gb.national), fr.e164, "GB"))
+    @Test fun textDenyAndAllow() {
+        for ((entry, sender) in directions) {
+            val sms = IncomingSms(sender, body = "offer", homeCountry = iso)
+            val base = SmsScreeningConfig(enabled = true)
+            assertEquals(if (equivalent) ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY) else ScreeningDecision.AllowRing,
+                ScreeningRules.decideSms(sms, base.copy(explicitDeny = setOf(entry))))
+            // Even 8-digit national senders bypassing rejectUnknown must fail this control.
+            val strict = base.copy(keywordRules = setOf("offer|silent_reject"))
+            val rejected = ScreeningDecision.SilentReject(RejectReason.UNKNOWN)
+            assertEquals(rejected, ScreeningRules.decideSms(sms, strict))
+            assertEquals(if (equivalent) ScreeningDecision.AllowRing else rejected,
+                ScreeningRules.decideSms(sms, strict.copy(explicitAllow = setOf(entry))))
+        }
+    }
+
+    @Test fun spamListAndRecentlyDialled() {
+        val code = CallerCountry.callingCode(iso)
+        for ((entry, caller) in directions) {
+            val parsed = SpamListParser.parse(entry, code) as SpamListParse.Ok
+            val key = requireNotNull(SpamListParser.internationalDigits(caller, code))
+            assertEquals(equivalent, parsed.list.contains(key))
+            assertFalse(parsed.list.contains(key.dropLast(1) + if (key.last() == '9') '8' else '9'))
+            assertEquals(equivalent, RecentlyDialled.contains(listOf(entry), caller, iso))
+        }
+    }
+
+    @Test fun nationalPlanAndExplicitIdentities() {
+        assertEquals(iso, CallerCountry.of(national, iso))
+        assertEquals(iso, CallerCountry.of(international, iso))
+        assertEquals(equivalent, CallerCountry.internationalDigits(national, iso) == digits)
+        val key = requireNotNull(CountryPhoneReader.internationalDigits(national, iso))
+        assertEquals(key, CountryPhoneReader.internationalDigits("+$key", null))
+        assertEquals(digits, CountryPhoneReader.internationalDigits(international, "GB"))
+    }
+
+    @Test fun originExitCodesReachAnotherCountry() {
+        val target = if (iso == "GB") "61491570006" else "447700900123"
+        for (prefix in exits.split(',')) {
+            // The xx in Brazil stands for a two-digit carrier selection code.
+            val dialled = prefix.replace("xx", "21") + target
+            assertEquals(dialled, target, CallerCountry.internationalDigits(dialled, iso))
+            assertTrue(ScreeningRules.isAllowed(dialled, ScreeningConfig(explicitAllow = setOf("+$target")), iso))
+        }
     }
 }

@@ -50,6 +50,8 @@ class IdentityBoundaryTest {
                 remoteNumber = caller, remoteName = caller, nameSource = CallerNameSource.NUMBER,
                 direction = CallDirection.INCOMING, timestampMs = 1L, durationSec = 0L,
             )
+            val unknown = buildContactNameLookup(sequenceOf(contact to "Other"))
+            if (contact != "447700900123") assertEquals(contact, row, applyContactName(row, unknown))
             val lookup = buildContactNameLookup(sequenceOf(contact to "Other"), "GB")
             assertEquals(contact, row, applyContactName(row, lookup, "GB"))
         }

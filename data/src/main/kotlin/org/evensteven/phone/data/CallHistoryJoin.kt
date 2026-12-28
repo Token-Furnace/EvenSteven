@@ -1,7 +1,6 @@
 package org.evensteven.phone.data
 
 import org.evensteven.phone.model.CallDirection
-import org.evensteven.phone.screening.CallerCountry
 import org.evensteven.phone.screening.CountryPhoneReader
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
@@ -95,13 +94,9 @@ fun applyContactName(
     contactLookup: Map<String, String>,
     regionIso: String? = null
 ): UnifiedCallRecord {
-    if (contactLookup.isEmpty() || record.remoteNumber.isBlank()) return record
+    if (contactLookup.isEmpty() || !SystemCallLogMapper.isEligibleLabelNumber(record.remoteNumber)) return record
     val exactKey = canonicalFavoriteNumber(record.remoteNumber, regionIso)
-    val resolved = contactLookup[exactKey] ?: if (regionIso == null) {
-        // Only legacy, unscoped lookups may contain these aliases.
-        val digits = CountryPhoneReader.phoneText(record.remoteNumber)?.removePrefix("+")
-        if (digits != null && digits.length >= 7) contactLookup["s:${digits.takeLast(9)}"] else null
-    } else null
+    val resolved = contactLookup[exactKey]
     return when {
         !resolved.isNullOrBlank() ->
             record.copy(remoteName = resolved, nameSource = CallerNameSource.CONTACT)
@@ -159,9 +154,8 @@ fun applyBuiltInName(
  *
  * First hit wins per key (`putIfAbsent`): duplicate provider rows
  * for one canonical number resolve deterministically to the first
- * name seen. Blank numbers/names are skipped. A legacy `s:<last9digits>`
- * alias is registered only for unattributed numbers in a regionless lookup,
- * matching [applyContactName]'s fallback key.
+ * name seen. Blank numbers/names are skipped. Never store suffix aliases:
+ * two different people can share the last nine digits even within a country.
  */
 fun buildContactNameLookup(
     rows: Sequence<Pair<String, String>>,
@@ -175,13 +169,6 @@ fun buildContactNameLookup(
         val key = canonicalFavoriteNumber(number, regionIso)
         if (key.isNotEmpty()) {
             map.putIfAbsent(key, name)
-        }
-        if (regionIso == null) {
-            val digits = CountryPhoneReader.phoneText(number)?.removePrefix("+") ?: continue
-            if (digits.length >= 7 && CountryPhoneReader.internationalDigits(number, null)
-                    ?.let(CallerCountry::countryForInternationalDigits) == null) {
-                map.putIfAbsent("s:${digits.takeLast(9)}", name)
-            }
         }
     }
     return map
