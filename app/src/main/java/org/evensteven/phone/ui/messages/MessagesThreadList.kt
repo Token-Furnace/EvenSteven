@@ -83,7 +83,10 @@ private fun MessagesStateTwoEmpty(moreInfo: String?) {
         )
         moreInfo?.let { info ->
             Spacer(Modifier.height(8.dp))
-            TextButton(onClick = { open = !open }) {
+            TextButton(
+                onClick = { open = !open },
+                modifier = Modifier.testTag("messages_state2_more_info")
+            ) {
                 Text(stringResource(R.string.call_failure_more_info))
             }
             if (open) {
@@ -127,12 +130,18 @@ private fun MessagesStateCard(state: CarrierListState, onTryAgain: (() -> Unit)?
         ) {
             if (state is CarrierListState.Failed) {
                 onTryAgain?.let {
-                    TextButton(onClick = it) {
+                    TextButton(
+                        onClick = it,
+                        modifier = Modifier.testTag("messages_state4_try_again")
+                    ) {
                         Text(stringResource(R.string.messages_try_again))
                     }
                 }
             }
-            TextButton(onClick = { open = !open }) {
+            TextButton(
+                onClick = { open = !open },
+                modifier = Modifier.testTag("messages_state_card_more_info")
+            ) {
                 Text(stringResource(R.string.call_failure_more_info))
             }
         }
@@ -189,7 +198,10 @@ private fun MessagesStateBanner(
             )
             if (state is CarrierListState.Failed && onTryAgain != null) {
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onTryAgain) {
+                TextButton(
+                    onClick = onTryAgain,
+                    modifier = Modifier.testTag("messages_banner_try_again")
+                ) {
                     Text(stringResource(R.string.messages_try_again))
                 }
             }

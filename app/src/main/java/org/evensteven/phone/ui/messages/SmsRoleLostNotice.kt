@@ -131,4 +131,3 @@ fun simOrPhoneAccountsExist(context: Context): Boolean {
 }
 
 private const val TAG_SMS_ROLE_LOST_NOTICE_DISMISS = "sms_role_lost_notice_dismiss"
-private const val TAG_SMS_ROLE_LOST_NOTICE_SET_DEFAULT = "sms_role_lost_notice_set_default"
