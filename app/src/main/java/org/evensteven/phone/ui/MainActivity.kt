@@ -598,7 +598,7 @@ private fun EvenStevenMainScreen(
     // default-texting-app state changes, whatever watcher the history holder armed.
     DisposableEffect(Unit) {
         val receiver = object : android.content.BroadcastReceiver() {
-            override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+            override fun onReceive(received: android.content.Context?, intent: android.content.Intent?) {
                 if (intent?.action != android.provider.Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED) return
                 val prev = carrierNotDefaultApp
                 carrierNotDefaultApp = org.evensteven.phone.sms.defaultTextingAppOtherThanOwn(context)
