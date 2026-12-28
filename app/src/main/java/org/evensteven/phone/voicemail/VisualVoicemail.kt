@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
@@ -60,9 +61,8 @@ class VisualVoicemail private constructor(private val app: Context) {
             }
     }.getOrNull()
 
-    /** Samsung's own app takes the carrier's voicemail texts where it is installed. */
-    fun samsungVoicemailAppPresent(): Boolean = SAMSUNG_VOICEMAIL.any { name ->
-        runCatching { app.packageManager.getApplicationInfo(name, 0).enabled }.getOrDefault(false)
+    fun samsungVoicemailAppPresent(): Boolean = hasSamsungVoicemail { name, flags ->
+        app.packageManager.getApplicationInfo(name, flags).flags
     }
 
     /** The provider's name as the SIM gives it, for texts shown to the user. */
@@ -570,7 +570,6 @@ class VisualVoicemail private constructor(private val app: Context) {
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 20_000
         private const val NOTICE_PAUSE_MS = 30_000L
-        private val SAMSUNG_VOICEMAIL = listOf("com.samsung.vvm", "com.samsung.vvm.se")
 
         @Volatile
         private var instance: VisualVoicemail? = null
@@ -583,6 +582,19 @@ class VisualVoicemail private constructor(private val app: Context) {
             "${e.javaClass.simpleName} ${e.message.orEmpty().replace(Regex("\\d{4,}"), "#").take(120)}"
     }
 }
+
+/** Even a disabled package can receive voicemail texts. Only count this user's installations. */
+internal fun hasSamsungVoicemail(applicationFlags: (String, Int) -> Int): Boolean =
+    listOf("com.samsung.vvm", "com.samsung.vvm.se").any { name ->
+        try {
+            val flags = applicationFlags(name, PackageManager.MATCH_DISABLED_COMPONENTS)
+            flags and ApplicationInfo.FLAG_INSTALLED != 0
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    }
 
 /** A new password alone is not a new server: the user's agreement to it still holds. */
 internal fun needsNewConsent(old: ActivationReply.Ready?, new: ActivationReply.Ready) =

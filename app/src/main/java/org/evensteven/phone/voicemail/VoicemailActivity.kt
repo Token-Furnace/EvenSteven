@@ -121,6 +121,15 @@ private fun VoicemailScreen(voicemail: VisualVoicemail, modifier: Modifier) {
             VoicemailPhase.OFF -> item { TurnOnNotice(voicemail) }
             VoicemailPhase.WAITING_FOR_CARRIER -> item { Waiting(state, voicemail.samsungVoicemailAppPresent(), onRetry = voicemail::turnOn, onCancel = { turningOff = true }) }
             VoicemailPhase.READY -> {
+                if (state.mailboxFull) {
+                    item {
+                        Text(
+                            stringResource(R.string.vvm_mailbox_full, state.mailboxUsed, state.mailboxLimit),
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("vvm_mailbox_full"),
+                        )
+                    }
+                }
                 if (state.problem == VoicemailProblem.NOT_ENCRYPTED) {
                     item { NotEncryptedWarning(voicemail, state.subscriptionId, state.mobileDataOnly) }
                 }
@@ -131,6 +140,9 @@ private fun VoicemailScreen(voicemail: VisualVoicemail, modifier: Modifier) {
                         }
                         OutlinedButton(onClick = { turningOff = true }, modifier = Modifier.testTag("vvm_turn_off")) { Text(stringResource(R.string.vvm_turn_off)) }
                     }
+                }
+                if (voicemail.samsungVoicemailAppPresent()) {
+                    item { Text(stringResource(R.string.vvm_samsung), Modifier.testTag("vvm_samsung")) }
                 }
                 if (state.problem != VoicemailProblem.NOT_ENCRYPTED) {
                     item { SwitchLine(R.string.vvm_mobile_only, state.mobileDataOnly, voicemail::useMobileDataOnly) }
@@ -215,6 +227,15 @@ private fun NotEncryptedWarning(voicemail: VisualVoicemail, subId: Int, mobileDa
     }
 }
 
+internal val VoicemailState.mailboxFull: Boolean
+    get() = phase == VoicemailPhase.READY && mailboxLimit > 0 && mailboxUsed >= mailboxLimit
+
+internal fun waitingText(late: Boolean, samsungApp: Boolean): Int = when {
+    !late -> R.string.vvm_waiting
+    samsungApp -> R.string.vvm_no_reply_samsung
+    else -> R.string.vvm_no_reply
+}
+
 @Composable
 private fun Waiting(state: VoicemailState, samsungApp: Boolean, onRetry: () -> Unit, onCancel: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -226,13 +247,7 @@ private fun Waiting(state: VoicemailState, samsungApp: Boolean, onRetry: () -> U
     }
     val late = now - state.requestedAtMs > REPLY_WAIT_MS
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val text = when {
-            !late -> R.string.vvm_waiting
-            // Samsung's app takes the carrier's answer, so "not answered" would be wrong.
-            samsungApp -> R.string.vvm_no_reply_samsung
-            else -> R.string.vvm_no_reply
-        }
-        Text(stringResource(text), Modifier.testTag("vvm_waiting"))
+        Text(stringResource(waitingText(late, samsungApp)), Modifier.testTag("vvm_waiting"))
         if (late) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onRetry, modifier = Modifier.testTag("vvm_send_again")) { Text(stringResource(R.string.vvm_send_again)) }

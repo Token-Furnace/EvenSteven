@@ -1,0 +1,94 @@
+{
+  "area": "voicemail-status",
+  "base": "efcb93b19",
+  "entries": [
+    {
+      "id": "vvm_mailbox_full",
+      "parent": null,
+      "kind": "text",
+      "role": "status",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.vvm_mailbox_full",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`",
+      "dataSource": "Ready mailbox with a positive message limit and usage at or above it.",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailStore.kt#`VoicemailState`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Ready mailbox with a positive message limit and usage at or above it.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`"
+    },
+    {
+      "id": "vvm_samsung",
+      "parent": null,
+      "kind": "text",
+      "role": "status",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.vvm_samsung",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`",
+      "dataSource": "Ready mailbox with either Samsung voicemail package installed for the calling user.",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VisualVoicemail.kt#`hasSamsungVoicemail`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Ready mailbox with either Samsung voicemail package installed for the calling user.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`"
+    },
+    {
+      "id": "vvm_waiting",
+      "parent": null,
+      "kind": "text",
+      "role": "status",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.vvm_waiting",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "timeoutResources": [
+          "R.string.vvm_no_reply",
+          "R.string.vvm_no_reply_samsung"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`Waiting`",
+      "dataSource": "Awaiting setup. After one minute the message depends on Samsung voicemail presence.",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`waitingText`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Awaiting setup. After one minute the message depends on Samsung voicemail presence.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`Waiting`"
+    }
+  ]
+}

@@ -73,8 +73,21 @@ class VoicemailScreenTest {
         rig.waiting()
         rig.voicemail.store.update { it.copy(requestedAtMs = System.currentTimeMillis() - 61_000) }
         open()
-        shown(R.string.vvm_no_reply)
+        shown(if (rig.voicemail.samsungVoicemailAppPresent()) R.string.vvm_no_reply_samsung else R.string.vvm_no_reply)
         shown(R.string.vvm_send_again)
+    }
+
+    @Test
+    fun fullWarningUsesCarrierCountsAndClearsWhenSpaceReturns() {
+        rig.ready()
+        rig.voicemail.store.update { it.copy(mailboxUsed = 17, mailboxLimit = 17) }
+        open()
+        compose.onNodeWithTag("vvm_mailbox_full").assertIsDisplayed()
+            .assertTextEquals(string(R.string.vvm_mailbox_full, 17, 17))
+        rig.voicemail.store.update { it.copy(mailboxUsed = 16) }
+        compose.onNodeWithTag("vvm_mailbox_full").assertDoesNotExist()
+        rig.drain()
+        assertEquals(0, rig.server.connections.get())
     }
 
     @Test

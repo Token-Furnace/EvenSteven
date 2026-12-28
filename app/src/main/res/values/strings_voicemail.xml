@@ -11,8 +11,8 @@
     <string name="vvm_turn_off">Turn off</string>
     <string name="vvm_turn_off_question">Turn off visual voicemail? The messages saved in EvenSteven are deleted. A text is sent to your carrier to stop the service. Messages at your carrier stay.</string>
     <string name="vvm_waiting">Waiting for your carrier\'s answer…</string>
-    <string name="vvm_no_reply">Your carrier has not answered. You can send the request again.</string>
-    <string name="vvm_no_reply_samsung">Samsung\'s voicemail app is taking your carrier\'s answer, so EvenSteven cannot set up. Remove that app, then send again.</string>
+    <string name="vvm_no_reply">EvenSteven has not received a reply. You can try again or call your voicemail.</string>
+    <string name="vvm_no_reply_samsung">EvenSteven has not received a reply. Samsung\'s voicemail app may have received it instead. You can call your voicemail to check for messages.</string>
     <string name="vvm_send_again">Send again</string>
     <string name="vvm_refresh">Check for messages</string>
     <string name="vvm_checking">Checking…</string>
@@ -39,8 +39,8 @@
     <string name="vvm_problem_connection">The connection to your mailbox failed. Try again.</string>
     <string name="vvm_problem_login">Your mailbox refused the login. Your saved messages are kept. Set up visual voicemail again to check for new ones.</string>
     <string name="vvm_set_up_again">Set up again</string>
-    <string name="vvm_mailbox_full">Your voicemail box is full (%1$d of %2$d). Callers cannot leave a message until you delete some.</string>
-    <string name="vvm_samsung">Samsung\'s voicemail app is installed and takes your carrier\'s notices. EvenSteven checks for new messages every 30 minutes and when you open this screen.</string>
+    <string name="vvm_mailbox_full">Your carrier reported a full mailbox (%1$d of %2$d messages). Delete messages to make room for new ones.</string>
+    <string name="vvm_samsung">Samsung\'s voicemail app may receive new message alerts instead of EvenSteven. Tap “Check for messages” to check manually.</string>
     <string name="vvm_deleted">Marked for deletion</string>
     <string name="vvm_undo">Undo</string>
     <string name="vvm_machine_made">Transcript made on this phone. It may have mistakes.</string>
