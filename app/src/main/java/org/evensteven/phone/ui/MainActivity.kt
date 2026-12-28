@@ -223,6 +223,8 @@ import org.evensteven.phone.labcontrol.LabBanner
 import org.evensteven.phone.labcontrol.LabControl
 import org.evensteven.phone.ui.setup.SetupHost
 import org.evensteven.phone.ui.setup.SetupPermissionRow
+import org.evensteven.phone.ui.settings.SimRoleReadFailure
+import org.evensteven.phone.ui.settings.simRoleReadFailure
 import org.evensteven.phone.ui.setup.hiddenBehindSetup
 import org.evensteven.phone.ui.setup.rememberSetupController
 import org.evensteven.phone.labcontrol.RegisterLabHost
@@ -1819,6 +1821,15 @@ private fun EvenStevenMainScreen(
         }
     }
 
+    // #1507: Android refuses the SIM details until EvenSteven is the phone app (#1502).
+    val requestPhoneAppForSims: (() -> Unit)? = requestDefaultDialer.takeIf {
+        simRoleReadFailure(
+            hasLines = availableLines.sims.isNotEmpty(),
+            androidRefusedRead = simInventory.androidRefusedRead,
+            isDefaultDialer = isDefaultDialer,
+        ) == SimRoleReadFailure.DEFAULT_DIALER_REQUIRED
+    }
+
     if (shellPlan.showDialpadSheet && !setup.visible) {
         DialpadSheet(
             initialNumber = dialpadNumber,
@@ -1843,6 +1854,7 @@ private fun EvenStevenMainScreen(
                 pendingLinePick = PendingLinePick(number, displayName, filterKind, withVideo)
             },
             onAllowPhoneAccess = allowPhoneAccess,
+            onRequestPhoneApp = requestPhoneAppForSims,
             onDismiss = {
                 dialpadCallFailure = null
                 applyNav(snapshotNav().closeDialpad())
@@ -2264,6 +2276,7 @@ private fun EvenStevenMainScreen(
         )
         LinePickerDialog(
             onAllowPhoneAccess = allowPhoneAccess,
+            onRequestPhoneApp = requestPhoneAppForSims,
             targetDisplay = stringResource(R.string.choose_line_title),
             lines = reqLines,
             filterKind = LineTransportKind.SIM,
@@ -2283,6 +2296,7 @@ private fun EvenStevenMainScreen(
     if (shellPlan.showLinePicker) pendingLinePick?.let { pick ->
         LinePickerDialog(
             onAllowPhoneAccess = allowPhoneAccess,
+            onRequestPhoneApp = requestPhoneAppForSims,
             targetDisplay = pick.displayName.ifBlank { pick.number }
                 .ifBlank { stringResource(R.string.history_unknown) },
             lines = availableLines,

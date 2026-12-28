@@ -63,14 +63,17 @@ internal data class LinePickerContent(
     val enabledSips: List<SipLineDescriptor>,
     @StringRes val emptyMessageRes: Int?,
     /** #1507: the SIMs cannot be listed until Phone access is allowed. */
-    val offerPhoneAccess: Boolean = false
+    val offerPhoneAccess: Boolean = false,
+    /** #1507: Android refused the SIM details because EvenSteven is not the phone app. */
+    val offerPhoneApp: Boolean = false
 )
 
 internal fun linePickerContent(
     lines: AvailableLinesSnapshot,
     filterKind: LineTransportKind? = null,
     withVideo: Boolean = false,
-    phoneAccessMissing: Boolean = false
+    phoneAccessMissing: Boolean = false,
+    phoneAppNeeded: Boolean = false
 ): LinePickerContent {
     val visibleSims = if (filterKind == LineTransportKind.SIP) emptyList() else lines.sims
     val enabledSips = if (filterKind == LineTransportKind.SIM) {
@@ -81,14 +84,15 @@ internal fun linePickerContent(
         lines.enabledSips
     }
     val offerPhoneAccess = phoneAccessMissing && filterKind != LineTransportKind.SIP && lines.sims.isEmpty()
+    val offerPhoneApp = phoneAppNeeded && filterKind != LineTransportKind.SIP && lines.sims.isEmpty()
     val emptyMessageRes = when {
         // A SIP address was dialed but there is no SIP account to place it on,
         // even when SIM cards are available.
         filterKind == LineTransportKind.SIP && enabledSips.isEmpty() -> R.string.sip_uri_needs_sip_line
-        !offerPhoneAccess && visibleSims.isEmpty() && enabledSips.isEmpty() -> R.string.no_lines_available
+        !offerPhoneAccess && !offerPhoneApp && visibleSims.isEmpty() && enabledSips.isEmpty() -> R.string.no_lines_available
         else -> null
     }
-    return LinePickerContent(visibleSims, enabledSips, emptyMessageRes, offerPhoneAccess)
+    return LinePickerContent(visibleSims, enabledSips, emptyMessageRes, offerPhoneAccess, offerPhoneApp)
 }
 
 @Composable
@@ -100,9 +104,17 @@ fun LinePickerDialog(
     onSelectLine: (CallLineId) -> Unit,
     onDismiss: () -> Unit,
     /** Not null while Phone access is missing; asks for it. */
-    onAllowPhoneAccess: (() -> Unit)? = null
+    onAllowPhoneAccess: (() -> Unit)? = null,
+    /** Not null while the SIM read is refused for want of the phone app role; asks for it. */
+    onRequestPhoneApp: (() -> Unit)? = null
 ) {
-    val content = linePickerContent(lines, filterKind, withVideo, onAllowPhoneAccess != null)
+    val content = linePickerContent(
+        lines,
+        filterKind,
+        withVideo,
+        phoneAccessMissing = onAllowPhoneAccess != null,
+        phoneAppNeeded = onRequestPhoneApp != null
+    )
     val visibleSims = content.visibleSims
     val enabledSips = content.enabledSips
     AlertDialog(
@@ -137,6 +149,15 @@ fun LinePickerDialog(
                         modifier = Modifier.testTag("line_picker_allow_phone_button")
                     ) {
                         Text(stringResource(R.string.sim_permission_required))
+                    }
+                }
+
+                if (content.offerPhoneApp) {
+                    TextButton(
+                        onClick = { onRequestPhoneApp?.invoke() },
+                        modifier = Modifier.testTag("line_picker_phone_app_button")
+                    ) {
+                        Text(stringResource(R.string.sim_not_default_phone_app))
                     }
                 }
 

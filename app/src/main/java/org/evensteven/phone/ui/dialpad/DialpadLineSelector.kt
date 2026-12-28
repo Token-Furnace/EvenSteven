@@ -154,12 +154,15 @@ internal fun DialpadLineMenu(
     onDismissRequest: () -> Unit,
     onSelectLine: (CallLineId) -> Unit,
     /** Not null while Phone access is missing; asks for it. */
-    onAllowPhoneAccess: (() -> Unit)? = null
+    onAllowPhoneAccess: (() -> Unit)? = null,
+    /** Not null while the SIM read is refused for want of the phone app role; asks for it. */
+    onRequestPhoneApp: (() -> Unit)? = null
 ) {
     val model = dialpadLineMenuModel(
         sipOnly = sipOnly,
         lines = lines,
-        phoneAccessMissing = onAllowPhoneAccess != null
+        phoneAccessMissing = onAllowPhoneAccess != null,
+        phoneAppNeeded = onRequestPhoneApp != null
     )
     DropdownMenu(
         expanded = expanded,
@@ -270,6 +273,17 @@ internal fun DialpadLineMenu(
                 onClick = {
                     onDismissRequest()
                     onAllowPhoneAccess?.invoke()
+                }
+            )
+        }
+
+        if (model.offerPhoneApp) {
+            DropdownMenuItem(
+                modifier = Modifier.testTag("dialpad_line_menu_phone_app_item"),
+                text = { Text(stringResource(R.string.sim_not_default_phone_app)) },
+                onClick = {
+                    onDismissRequest()
+                    onRequestPhoneApp?.invoke()
                 }
             )
         }

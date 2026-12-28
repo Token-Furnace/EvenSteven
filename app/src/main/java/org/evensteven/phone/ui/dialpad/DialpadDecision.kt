@@ -144,7 +144,9 @@ data class DialpadLineMenuModel(
     val showSipSection: Boolean,
     val emptyMessage: DialpadLineMenuEmptyMessage?,
     /** #1507: the SIMs cannot be listed until Phone access is allowed. */
-    val offerPhoneAccess: Boolean = false
+    val offerPhoneAccess: Boolean = false,
+    /** #1507: Android refused the SIM details because EvenSteven is not the phone app. */
+    val offerPhoneApp: Boolean = false
 )
 
 /**
@@ -155,11 +157,13 @@ data class DialpadLineMenuModel(
 fun dialpadLineMenuModel(
     sipOnly: Boolean,
     lines: AvailableLinesSnapshot,
-    phoneAccessMissing: Boolean = false
+    phoneAccessMissing: Boolean = false,
+    phoneAppNeeded: Boolean = false
 ): DialpadLineMenuModel {
     val enabledSips = lines.enabledSips
     val offerPhoneAccess = phoneAccessMissing && !sipOnly && lines.sims.isEmpty()
-    val emptyMessage = if (!offerPhoneAccess && enabledSips.isEmpty() && (sipOnly || lines.sims.isEmpty())) {
+    val offerPhoneApp = phoneAppNeeded && !sipOnly && lines.sims.isEmpty()
+    val emptyMessage = if (!offerPhoneAccess && !offerPhoneApp && enabledSips.isEmpty() && (sipOnly || lines.sims.isEmpty())) {
         if (sipOnly) {
             DialpadLineMenuEmptyMessage.SIP_URI_NEEDS_SIP_LINE
         } else {
@@ -173,7 +177,8 @@ fun dialpadLineMenuModel(
         showDivider = !sipOnly && lines.sims.isNotEmpty() && enabledSips.isNotEmpty(),
         showSipSection = enabledSips.isNotEmpty(),
         emptyMessage = emptyMessage,
-        offerPhoneAccess = offerPhoneAccess
+        offerPhoneAccess = offerPhoneAccess,
+        offerPhoneApp = offerPhoneApp
     )
 }
 

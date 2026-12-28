@@ -129,6 +129,7 @@ fun DialpadSheet(
         withVideo: Boolean
     ) -> Unit = { _, _, _, _ -> },
     onAllowPhoneAccess: (() -> Unit)? = null,
+    onRequestPhoneApp: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -351,7 +352,8 @@ fun DialpadSheet(
                         showLineMenu = false
                         lineMenuSipOnly = false
                     },
-                    onAllowPhoneAccess = onAllowPhoneAccess
+                    onAllowPhoneAccess = onAllowPhoneAccess,
+                    onRequestPhoneApp = onRequestPhoneApp
                 )
             }
 
