@@ -436,3 +436,49 @@ outside the source tree:
   asking F-Droid to ship our signature (reproducible builds), make the
   recipe match the published build: `-PabiSplits=true` and the
   `B * 10 + offset` codes (`VercodeOperation`).
+
+### Everyday GitHub test builds for 1.2.0
+
+The Everyday test releases workflow handles alpha and beta only. Its APK is
+**EvenSteven Alpha** (`org.evensteven.phone.alpha`). This test package has its
+own signing identity and data. Keep the ordinary app as the default for calls
+and messages. Never submit this artifact to Play. Production signing belongs
+to a separate human-approved publisher.
+
+At 16:17 UTC daily, or by dispatch on main, the workflow checks Android CI on
+the newest successful main push still on main and pins that commit through publication. It skips a commit already published as an alpha. It uses
+the approved alpha.1 draft above Install and verify, replaces the obsolete
+download details, and links the first comparison from 2288b4308. Later alphas include bounded notes since the previous alpha. Only the isolated signer
+uses the main-only everyday-test environment. EVERYDAY_P12 is the base64
+test keystore and EVERYDAY_PASS its password. The SHA-256 pin is public.
+The emulator installs the signed APK without Play and watches the launch.
+The metadata writer checks the tested digest and ancestry again before publication.
+
+Set repository variable EVERYDAY_OFF=true to stop new runs. Cancel any
+in-flight run separately. Check failed Actions notifications, draft assets
+and tags before retrying. Never move an existing tag or replace a published APK.
+
+Beta dispatch is disabled until signed evidence is verified with a pinned public key. Leave FURNACE_BETA_EVIDENCE unset. The proposed independent Furnace collector supplies the
+FURNACE_BETA_EVIDENCE repository variable and sends repository_dispatch
+event everyday-beta-evidence. Dispatch payloads cannot supply results.
+Only grant variable writes to the trusted operator or collector, never to the
+build or signing jobs. The JSON object contains alpha (published tag) and
+cases keyed by the 18 case names in scripts/everyday.py plus upgrade.
+Each run and check must come from an independently verified free Furnace
+seat receipt. See scripts/test_everyday.py for the exact field layout.
+Never copy fixtures into settings. The collector must verify actual job
+ownership, exit, return digest, emulator and artifacts before export.
+Without the collector, leave the variable unset. An open beta: blocker
+prevents promotion. A beta reuses the tested APK byte for byte, including
+its alpha version name. The first alpha has no upgrade baseline.
+
+For receipt export, use a reviewed copy of `python3 -I scripts/everyday.py collect`
+on the independent Furnace controller with a JSON object on stdin. Its keys
+are alpha, commit, apk, previous_apk (the latter two are SHA-256 values) and
+jobs (CSV case ID or upgrade to the independent h check job ID). The export
+reads the controller's saved files, free route ledger and counted verdict.
+Declare beta-results.json plus each referenced proof with --result. In that
+file each CSV case maps to case, commit, apk, verdict, black_box, proof and
+proof_sha256. Upgrade additionally requires previous_apk, data_retained
+and in_place. CHECK.md must identify each verified case and report digest.
+No test account, number or screenshot belongs in the GitHub variable.

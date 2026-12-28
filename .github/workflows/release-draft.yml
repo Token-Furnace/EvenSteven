@@ -16,7 +16,8 @@ name: Release draft
 
 on:
   push:
-    tags: ['v*']
+    # Test tags belong to everyday.yml. The production version is unrelated.
+    tags: ['v*', '!v1.2.0-alpha.[1-9]*', '!v1.2.0-beta.[1-9]*']
   workflow_dispatch:
     inputs:
       tag:
@@ -43,6 +44,10 @@ jobs:
     steps:
       - name: Check the tag name
         run: |
+          if [[ "$TAG" =~ ^v1[.]2[.]0-(alpha|beta)[.][1-9][0-9]*$ ]]; then
+            echo "::error::Use Everyday test releases for this tag."
+            exit 1
+          fi
           semver='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.[1-9][0-9]*)?$'
           if ! [[ "$TAG" =~ $semver ]]; then
             echo "::error::$TAG is not vMAJOR.MINOR.PATCH[-alpha.N|-beta.N|-rc.N]. Tags cannot be deleted; see docs/RELEASING.md 'Recovery'."
