@@ -1,6 +1,7 @@
 package org.evensteven.phone.screening.scamcallcheck
 
 import org.evensteven.phone.screening.CallerCountry
+import org.evensteven.phone.screening.CountryPhoneReader
 import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.CallerPresentation
 import org.evensteven.phone.screening.CallRule
@@ -84,11 +85,30 @@ object ScamCallCheckNumbers {
         // report-template construction that share this util.
         if (rawBlocked(number)) return null
         val international = CallerCountry.internationalDigits(number, homeCountry) ?: return null
+        // Expanding local identity matching must not enable new requests (#1458).
+        val text = ScreeningRules.normalize(number)
+        if (!text.startsWith("+") && !lookupForm(text, homeCountry?.uppercase(), international)) return null
         // Provider contract: Digits-only canonical E.164 number, including
         // country code, pattern ^[0-9]{8,15}$ (OpenAPI /api/number/{e164}).
         if (international.length !in 8..15) return null
         if (!international.all { it in '0'..'9' }) return null
         return international
+    }
+
+    /** Only formats already eligible for lookup before the local reader was extended. */
+    private fun lookupForm(text: String, iso: String?, digits: String): Boolean {
+        if (iso == null) return text == digits && digits.startsWith("1")
+        if (CallerCountry.callingCode(iso) == "1") return true
+        if (text.startsWith("00")) return text.drop(2) == digits
+        if (text.startsWith("810") && iso in setOf("KZ", "RU")) return false
+        return when (iso) {
+            "IN" -> text.startsWith("0")
+            "KZ" -> !text.startsWith("8")
+            "GB", "IE", "DE", "FR", "AU", "JP", "ZA", "NG", "NL", "TR", "PH", "PY",
+            "RU", "IT", "BR", "CN", "MX", "DK", "NO", "SG", "CO", "CL" ->
+                !CountryPhoneReader.explicitInternational(text, iso)
+            else -> false
+        }
     }
 
     /**
@@ -172,10 +192,7 @@ object ScamCallCheckNumbers {
 
         val config = screeningConfig
         if (config != null && caller.number != null) {
-            val canonicalDigits = ScreeningRules.canonicalNumber(ScreeningRules.normalize(caller.number))
-            val allowMatch = config.explicitAllow.any {
-                ScreeningRules.canonicalNumber(ScreeningRules.normalize(it)) == canonicalDigits
-            }
+            val allowMatch = ScreeningRules.isAllowed(caller.number, config, caller.homeCountry)
             if (allowMatch) return ScamCallCheckSkip.ALLOWED_NUMBER
         }
 
@@ -201,11 +218,7 @@ object ScamCallCheckNumbers {
      */
     fun locallyBlocked(caller: ScamCallCheckCaller, config: ScreeningConfig?): Boolean {
         val number = caller.number ?: return false
-        val normalized = ScreeningRules.normalize(number)
-        if (normalized.isEmpty()) return false
-        val canonicalDigits = ScreeningRules.canonicalNumber(normalized)
-        val deny = config ?: return false
-        return deny.explicitDeny.any { ScreeningRules.canonicalNumber(ScreeningRules.normalize(it)) == canonicalDigits }
+        return config?.explicitDeny?.any { ScreeningRules.numbersMatch(number, it, caller.homeCountry) } == true
     }
 
     /**

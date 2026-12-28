@@ -71,10 +71,8 @@ object CarrierSmsHistoryMapper {
     /** Canonical grouping digits: NANP 11-digit forms fold to 10 digits; country-aware via the shared reader when [regionIso] is known (#1458). */
     fun canonicalAddressDigits(address: String, regionIso: String? = null): String {
         if (regionIso != null) {
-            val read = CountryPhoneReader.internationalDigits(address, regionIso)
-            if (read != null) {
-                return if (read.length == 11 && read.startsWith("1")) read.substring(1) else read
-            }
+            val text = CountryPhoneReader.phoneText(address) ?: return ""
+            if (text.length >= 7) return org.evensteven.phone.screening.ScreeningRules.canonicalNumber(text, regionIso)
         }
         val digits = address.filter { it in '0'..'9' }
         return if (digits.length == 11 && digits.startsWith("1")) {
@@ -185,15 +183,20 @@ object CarrierSmsHistoryMapper {
     fun mapHistory(
         rows: List<CarrierSmsRow>,
         regionIso: String? = null,
+        regionForSubscription: (Int) -> String? = { regionIso },
     ): Pair<List<VoipConversation>, Map<String, List<VoipMessage>>> {
         val keys = orderKeys(rows)
-        val rowsByIndexThread = rows.indices.groupBy { carrierThreadKey(rows[it].subscriptionId, rows[it].address, regionIso) }
+        val regions = rows.map { it.subscriptionId }.distinct().associateWith(regionForSubscription)
+        val rowsByIndexThread = rows.indices.groupBy { index ->
+            val row = rows[index]
+            carrierThreadKey(row.subscriptionId, row.address, regions[row.subscriptionId])
+        }
         val rowsByThread = rowsByIndexThread.mapValues { (_, indexes) ->
             indexes.sortedBy { keys[it] }.map { rows[it] }
         }
         val lastKeyByThread = rowsByIndexThread.mapValues { (_, indexes) -> indexes.maxOf { keys[it] } }
         val byThread = rowsByThread.mapValues { (_, threadRows) ->
-            threadRows.map { toMessage(it, regionIso) }
+            threadRows.map { toMessage(it, regions[it.subscriptionId]) }
         }
         val conversations = byThread.map { (threadKey, messages) ->
             val last = messages.last()

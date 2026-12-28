@@ -21,6 +21,9 @@ fun canonicalFavoriteNumber(raw: String, regionIso: String? = null): String {
     if (regionIso != null) {
         val read = CountryPhoneReader.internationalDigits(trimmed, regionIso)
         if (read != null) return read
+        // Keep an unattributed national address out of the international key space.
+        val local = CountryPhoneReader.phoneText(trimmed) ?: return lower
+        if (local.length >= 7) return "local:$local"
     }
     val digits = trimmed.filter { it in '0'..'9' }
     return if (digits.isNotEmpty()) digits else lower
@@ -94,12 +97,11 @@ fun applyContactName(
 ): UnifiedCallRecord {
     if (contactLookup.isEmpty() || record.remoteNumber.isBlank()) return record
     val exactKey = canonicalFavoriteNumber(record.remoteNumber, regionIso)
-    val digits = record.remoteNumber.filter { it in '0'..'9' }
-    val read = CountryPhoneReader.internationalDigits(record.remoteNumber, regionIso)
-    val iso = read?.let(CallerCountry::countryForInternationalDigits)
-    val resolved = contactLookup[exactKey]
-        ?: if (iso != null && digits.length >= 7) contactLookup["s:$iso:${digits.takeLast(9)}"] else null
-        ?: if (digits.length >= 7) contactLookup["s:${digits.takeLast(9)}"] else null
+    val resolved = contactLookup[exactKey] ?: if (regionIso == null) {
+        // Only legacy, unscoped lookups may contain these aliases.
+        val digits = CountryPhoneReader.phoneText(record.remoteNumber)?.removePrefix("+")
+        if (digits != null && digits.length >= 7) contactLookup["s:${digits.takeLast(9)}"] else null
+    } else null
     return when {
         !resolved.isNullOrBlank() ->
             record.copy(remoteName = resolved, nameSource = CallerNameSource.CONTACT)
@@ -157,8 +159,8 @@ fun applyBuiltInName(
  *
  * First hit wins per key (`putIfAbsent`): duplicate provider rows
  * for one canonical number resolve deterministically to the first
- * name seen. Blank numbers/names are skipped. An `s:<last9digits>`
- * alias is also registered for numbers with at least 7 digits,
+ * name seen. Blank numbers/names are skipped. A legacy `s:<last9digits>`
+ * alias is registered only for unattributed numbers in a regionless lookup,
  * matching [applyContactName]'s fallback key.
  */
 fun buildContactNameLookup(
@@ -174,14 +176,10 @@ fun buildContactNameLookup(
         if (key.isNotEmpty()) {
             map.putIfAbsent(key, name)
         }
-        val digits = number.filter { it in '0'..'9' }
-        if (digits.length >= 7) {
-            val read = CountryPhoneReader.internationalDigits(number, regionIso)
-            val iso = read?.let(CallerCountry::countryForInternationalDigits)
-            if (iso != null) {
-                // Same-country suffix alias only: a name never crosses countries (#1458).
-                map.putIfAbsent("s:$iso:${digits.takeLast(9)}", name)
-            } else {
+        if (regionIso == null) {
+            val digits = CountryPhoneReader.phoneText(number)?.removePrefix("+") ?: continue
+            if (digits.length >= 7 && CountryPhoneReader.internationalDigits(number, null)
+                    ?.let(CallerCountry::countryForInternationalDigits) == null) {
                 map.putIfAbsent("s:${digits.takeLast(9)}", name)
             }
         }

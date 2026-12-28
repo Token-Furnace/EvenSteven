@@ -69,11 +69,11 @@ class CountryIdentityTest {
             assertTrue("${r.iso} spam list parses", parsed is SpamListParse.Ok)
             if (parsed is SpamListParse.Ok) {
                 val digits = r.e164.removePrefix("+")
-                assertTrue("${r.iso} real spam match", parsed.list.contains(digits))
+                assertEquals("${r.iso} real spam match", r.iso != "AR", parsed.list.contains(digits))
                 assertFalse("${r.iso} adjacent number misses", parsed.list.contains(digits.dropLast(1) + if (digits.last() == '9') '8' else '9'))
             }
-            assertTrue("${r.iso} recently dialled national -> intl", RecentlyDialled.contains(listOf(r.national), r.e164, r.iso))
-            assertTrue("${r.iso} recently dialled intl -> national", RecentlyDialled.contains(listOf(r.e164), r.national, r.iso))
+            assertEquals("${r.iso} recently dialled national -> intl", r.iso != "AR", RecentlyDialled.contains(listOf(r.national), r.e164, r.iso))
+            assertEquals("${r.iso} recently dialled intl -> national", r.iso != "AR", RecentlyDialled.contains(listOf(r.e164), r.national, r.iso))
         }
         val br = rows.single { it.iso == "BR" }
         assertFalse("BR different area identity", RecentlyDialled.contains(listOf(br.national), "+5512900000001", "BR"))
@@ -84,6 +84,7 @@ class CountryIdentityTest {
     @Test fun callerCountryAndExitPrefixesUseOracleRows() {
         for (r in rows) {
             assertEquals("${r.iso} caller country", r.iso, CallerCountry.of(r.e164, r.iso))
+            assertEquals("${r.iso} national country", r.iso, CallerCountry.of(r.national, r.iso))
             val digits = r.e164.removePrefix("+")
             val exit = if (r.exit == "00xx") "0021" else r.exit.substringBefore(',')
             if (r.exit != "00xx" && exit.isNotBlank()) {

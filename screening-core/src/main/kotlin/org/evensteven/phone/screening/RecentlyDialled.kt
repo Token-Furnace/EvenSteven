@@ -23,14 +23,9 @@ object RecentlyDialled {
         val a = ScreeningRules.normalize(dialled.substringBefore(',').substringBefore(';'))
         val b = ScreeningRules.normalize(caller)
         if (a.isEmpty() || b.isEmpty()) return false
-        // Country-aware E.164 comparison when a region is known.
         if (region != null) {
-            val da = CountryPhoneReader.internationalDigits(a, region)
-            val db = CountryPhoneReader.internationalDigits(b, region)
-            if (da != null && db != null) return da == db
-            // One or both unattributable with this region: fall through to legacy
-            // suffix-join only for non-ambiguous forms (preserve extensions/service
-            // codes) but never equate two full + numbers.
+            val origin = dialled.substringBefore(',').substringBefore(';').removePrefix("*67")
+            return ScreeningRules.numbersMatch(caller, origin, region)
         }
         val x = ScreeningRules.canonicalNumber(a).trimStart('0')
         val y = ScreeningRules.canonicalNumber(b).trimStart('0')
