@@ -57,7 +57,9 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     @Volatile
     private var blockedCache: List<VoipMessage>? = null
 
-    /** #1509: the last SMS-provider query failure loadHistory swallowed. */
+    /** #1509: the last SMS-provider query failure loadHistory swallowed. Each
+     * caller clears it with getAndSet before acting, so a failure is reported
+     * once by the read that hit it and cannot be stolen by another caller. */
     private val lastReadFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
 
     /** #1509: Android returned a null cursor: no type, no message ("Android gave no reason"). */
@@ -65,7 +67,9 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
 
     override fun quickConversations(context: Context): List<VoipConversation> {
         if (!AndroidSmsRoleGate(context).isSmsRoleHeld() || !textsAgreed(context)) return emptyList()
-        val carrier = quickHistory(context).first
+        val carrier = quickHistory(
+            context,
+        ).first
         lastReadFailure.getAndSet(null)?.let { cause ->
             throw IllegalStateException(
                 if (cause is NullCursorException) "carrier_sms_null_cursor"
