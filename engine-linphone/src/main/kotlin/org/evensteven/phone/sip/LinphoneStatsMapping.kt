@@ -1,6 +1,7 @@
 package org.evensteven.phone.sip
 
 import java.util.Locale
+import org.linphone.core.CallStats
 
 /**
  * Issue #489: pure, SDK-free mapping helpers for the debug event-stream
@@ -17,6 +18,10 @@ import java.util.Locale
  * `Core.currentPreviewVideoDefinition()`, `Core.getVideoDevice()`) are read.
  */
 internal object LinphoneStatsMapping {
+
+    /** Null while the call has no sound figures: that is no proof of a silent microphone (#1564). */
+    fun soundPacketsSent(audio: CallStats?): Long? =
+        audio?.let { stats -> runCatching { stats.rtpPacketSent.toLong() }.getOrNull() }
 
     /**
      * `MediaDirection` enum name -> stable upper-snake token understood by the

@@ -44,6 +44,7 @@ class RealInterfaceConformanceTest {
         "onSipCameraNotWorking", "onSipVideoDisplayError", // media item (b)
         "onSipVideoUnavailable", // #834 audio only, with the reason
         "onIncomingCallRefusedBeforeNotify", // #1371 refused-before-notify report
+        "onSipHoldNotEnded", // #1564 the engine's own short hold could not be ended
         "onIncomingCallSuppressed", // #1371 suppressed second call kept as missed
     )
 
@@ -98,15 +99,15 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realListenerSurfaceIsExactlyThe21Callbacks() {
+    fun realListenerSurfaceIsExactlyThe22Callbacks() {
         // 14 original callbacks + onIncomingRejected (#49)
         // + onSipVideoUpgradeRejected (#532)
         // + onSipCameraNotWorking/onSipVideoDisplayError (media item b)
         // + onSipVideoUnavailable (#834) + onIncomingCallRefusedBeforeNotify (#1371)
-        // + onIncomingCallSuppressed (#1371) = 21.
+        // + onIncomingCallSuppressed (#1371) = 21, + onSipHoldNotEnded (#1564) = 22.
         // Both new callbacks default no-op: DefaultImpls coverage keeps the
         // forwarding/default behavior exercised (names() derives defaults).
-        assertEquals(21, callbacks.size)
+        assertEquals(22, callbacks.size)
         assertEquals(callbacks, names(VoipEngineListener::class.java))
     }
 }

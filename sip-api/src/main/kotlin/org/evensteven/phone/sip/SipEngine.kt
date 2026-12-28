@@ -153,6 +153,11 @@ interface VoipEngineListener {
      * [onRemoteHoldChanged]; implementations must never route one into the other.
      */
     fun onSipLocalHoldChanged(callKey: String, onHold: Boolean) = Unit
+    /**
+     * The engine put [callKey] on hold for a moment by itself (see [SipEngine.reopenMicCapture]) and
+     * could not end that hold. The call is really on hold now and has to show it (#1564).
+     */
+    fun onSipHoldNotEnded(callKey: String) = Unit
     fun onCallEncryptionChanged(
         callKey: String,
         encryption: SipMediaEncryption,

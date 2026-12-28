@@ -288,7 +288,11 @@ class LinphoneEngine(
     // resume when the call was actually paused first.
     // Issue #57/#58: asymmetric local-pause marker (see LinphoneLocalPauseMarker).
     private val localPauseMarker = LinphoneLocalPauseMarker()
-    private val micReopen = LinphoneMicReopen()
+    private val micReopen = LinphoneMicReopen(
+        resume = ::resumeAfterMicReopen,
+        later = { delayMs, task -> mainHandler.postDelayed(task, delayMs) },
+        onStuck = ::showStuckMicReopenHold,
+    )
     private val endedKeys = HashSet<String>()
 
     // #845 lab-only file audio: the one call currently fed from a WAV file
@@ -3227,6 +3231,7 @@ class LinphoneEngine(
                 engineRating = LinphoneStatsMapping.rating(runCatching { call.currentQuality }.getOrNull()),
                 lateRatePercent = audio?.localLateRate?.coerceAtLeast(0f),
                 micSilenced = micSilencedByAndroid(),
+                soundPacketsSent = LinphoneStatsMapping.soundPacketsSent(audio),
                 videoStream = video?.let { runCatching { videoStreamStats(key, call, it) }.getOrNull() },
                 farReportAgeMs = farAudioAgeMs,
             )
@@ -3281,7 +3286,7 @@ class LinphoneEngine(
     /**
      * #1564, #1221: the SDK opens the recorder only when it builds the sound stream. Neither a
      * device change nor `audioRouteChanged()` builds a new one (measured on the S25), a hold does.
-     * So: hold, and resume when the core reports Paused (see [resumeAfterMicReopen]).
+     * So: hold, and resume when the core reports Paused (see [LinphoneMicReopen]).
      *
      * RFC 3264 section 8.4: "If the stream to be placed on hold was previously a sendrecv media
      * stream, it is placed on hold by marking it as sendonly." The other side hears nothing for
@@ -3293,11 +3298,7 @@ class LinphoneEngine(
         val call = calls[key] ?: return MicReopenResult.Refused(MicReopenRefusal.UNKNOWN_CALL)
         val state = runCatching { call.state }.getOrNull()
             ?: return MicReopenResult.Refused(MicReopenRefusal.SDK_ERROR)
-        if (micReopen.isRunning(key)) {
-            // An earlier resume was refused: the call must not stay on a hold nobody asked for.
-            if (state == Call.State.Paused) resumeAfterMicReopen(key)
-            return MicReopenResult.Invoked
-        }
+        if (micReopen.isRunning(key)) return MicReopenResult.Invoked
         // In every other state the next stream start opens the microphone anyway.
         if (state != Call.State.StreamsRunning || labAudioKey != null) return MicReopenResult.Invoked
         micReopen.start(key)
@@ -3311,14 +3312,19 @@ class LinphoneEngine(
         return MicReopenResult.Invoked
     }
 
-    private fun resumeAfterMicReopen(key: String) {
-        val call = calls[key] ?: return
-        if (!micReopen.isRunning(key)) return // the user pressed Hold meanwhile, or the call ended
-        if (runCatching { call.resume() }.getOrDefault(-1) == 0) {
-            micReopen.finish(key)
-        } else {
-            log("Microphone reopen: resume refused, tried again with the next reopen")
-        }
+    /** @return false when the core refused; the call is then still on our hold. */
+    private fun resumeAfterMicReopen(key: String): Boolean {
+        val call = calls[key] ?: return true
+        if (runCatching { call.state }.getOrNull() != Call.State.Paused) return true
+        return (runCatching { call.resume() }.getOrDefault(-1) == 0)
+            .also { if (!it) log("Microphone reopen: resume refused") }
+    }
+
+    /** The hold stays on: show it, so that Resume is there for the user. */
+    private fun showStuckMicReopenHold(key: String) {
+        if (key !in calls || key in endedKeys) return
+        log("Microphone reopen: call stays on hold")
+        listener.onSipHoldNotEnded(key)
     }
 
     override fun canHold(): Boolean = !closedFlag // #57 capability pre-gate.
@@ -3326,11 +3332,15 @@ class LinphoneEngine(
     override fun setHold(key: String, hold: Boolean): Boolean {
         val call = calls[key] ?: return false
         // #1564: our own short hold is under way. It becomes the user's; a second pause() would fail.
-        if (hold && micReopen.finish(key)) {
-            if (runCatching { call.state }.getOrNull() == Call.State.Paused) {
-                mainHandler.post { if (calls[key] === call) listener.onSipLocalHoldChanged(key, true) }
+        if (hold && micReopen.isRunning(key)) {
+            val state = runCatching { call.state }.getOrNull()
+            if (state == Call.State.Pausing || state == Call.State.Paused) {
+                micReopen.finish(key)
+                if (state == Call.State.Paused) {
+                    mainHandler.post { if (calls[key] === call) listener.onSipLocalHoldChanged(key, true) }
+                }
+                return true
             }
-            return true
         }
         val result = runCatching { if (hold) call.pause() == 0 else call.resume() == 0 }
         val accepted = result.getOrDefault(false)
@@ -3340,6 +3350,7 @@ class LinphoneEngine(
         }
         val confirmed = accepted && calls[key] === call
         if (confirmed) {
+            if (hold) micReopen.finish(key) // the user's hold, never resumed by us (#1564)
             // Synchronous local-pause marker on engine acceptance (#58 residual):
             // between pause() == 0 and the core's Paused callback the SDK would
             // still return 0 from sendDtmf while transmitting nothing, so the
@@ -5176,8 +5187,7 @@ class LinphoneEngine(
                 unarmKeyFrameRequests(call)
                 localPauseMarker.onPausedConfirmed(key)
                 if (micReopen.isRunning(key)) {
-                    // Posted: the core still has to acknowledge the hold (#1564).
-                    mainHandler.post { resumeAfterMicReopen(key) }
+                    micReopen.onPaused(key) // #1564
                 } else {
                     listener.onSipLocalHoldChanged(key, true)
                 }

@@ -27,7 +27,10 @@ class SilentMicWatch {
      * @return true when the engine should open the microphone again now
      */
     fun onTick(sent: Long?, micAllowed: Boolean): Boolean {
-        if (sent == null) return false
+        if (sent == null) {
+            silentTicks = minOf(silentTicks, 0) // only silence we can count, second after second
+            return false
+        }
         if (sent != lastSent) {
             // Also after a restart of the stream, when the count starts again at 0.
             pause(sent)

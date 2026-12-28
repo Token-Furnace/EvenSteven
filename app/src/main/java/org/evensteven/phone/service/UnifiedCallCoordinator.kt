@@ -3728,7 +3728,7 @@ class UnifiedCallCoordinator(
         onSipLog(debugFigureLine)
         if (EvenStevenEvents.isGateEnabled()) Log.i("EvenStevenSip", debugFigureLine)
         checkCallQuality(nowMs, snapshot, info.isMuted)
-        reopenSilentMicrophone(info, snapshot?.packetsSent?.toLong())
+        reopenSilentMicrophone(info, snapshot?.soundPacketsSent)
         // #1211: the settled video chip may never re-fire on the answering
         // side, so re-apply it from stats while the remote picture is claimed
         // but the badge still lacks the negotiated video codec. Remote off
@@ -5014,6 +5014,14 @@ class UnifiedCallCoordinator(
             }
             HoldSignalResult.Dropped -> Unit
         }
+    }
+
+    /** #1564: nobody asked for this hold, but it is real: show it, so the user can resume. */
+    override fun onSipHoldNotEnded(callKey: String) {
+        captionPipelines[callKey]?.setPaused(true)
+        publishConfirmedLocalHold(callKey, hold = true, late = false)
+        if (captionPipelines[callKey] != null) _captionsActive.value = false
+        onSipLog("sip_mic_reopen hold not ended, shown as hold")
     }
 
     /**
