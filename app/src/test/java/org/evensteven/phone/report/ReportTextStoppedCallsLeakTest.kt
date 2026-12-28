@@ -182,6 +182,58 @@ class ReportTextStoppedCallsLeakTest {
     }
 
     @Test
+    fun nonCanonicalDateAndIpFragmentsAreRemovedAndWarn() {
+        val variants = listOf(
+            // 2-digit years, leading-zero/misaligned parts, yy-first and 2-part years.
+            "28-12-26",
+            "26.12.28",
+            "28 12 26",
+            "\u0662\u0668-\u0661\u0662-\u0662\u0666", // ٢٨-١٢-٢٦
+            "\uFF12\uFF18-\uFF11\uFF12-\uFF12\uFF16", // ２８-１２-２６
+            "026-12-28",
+            "0-12-28",
+            "12-0-28",
+            "28-12-026",
+            "2026-12-028",
+            "028-12-2026",
+            "12-2026-28",
+            "28-2026-12",
+            "2026.12",
+            "12.2026",
+            "26.12",
+            "26-12-28",
+            "2-28-26",
+            "99-99-99",
+            "00.00.00",
+            "(28)-12-26",
+            "+28-12-26",
+            "28-(12)-26",
+            "28-12-26.",
+            "2026(12)28",
+            // IP fragments and groups outside the old 4-6-group skeleton.
+            "192.168.100",
+            "192.168.0",
+            "172.16.0",
+            "192.168",
+            "1.2.3.4.5.6.7.8",
+            "9.9.9.9.9.9.9",
+            "192.168.0.1000",
+            "1234.5678.9012.3456",
+            "1.9.2.1.6.8.0.1.0.0",
+            "192\u00A0168.0.123", // NBSP as an IP group separator
+        )
+        variants.forEach { number ->
+            val body = prefill(number, "app stopped")
+            assertTrue("non-canonical '$number' not marked removed: $body", body.contains("Call [removed] stopped"))
+            assertFalse("non-canonical '$number' leaked in: $body", body.contains(number))
+            assertTrue("non-canonical '$number' did not warn", report(number, "app stopped").removedPrivateDetails)
+        }
+        // Compact 20261228 is a single digit group and stays on the phone path;
+        // the review records that as note-only (8-digit stub ambiguity), not
+        // gating, so it is deliberately not asserted as removed here.
+    }
+
+    @Test
     fun validCallNumberControlsAreMaskedWithoutWarning() {
         val controls = listOf(
             "1555",
@@ -193,6 +245,17 @@ class ReportTextStoppedCallsLeakTest {
             "+ 555 0100",
             "+1 555 010 0000",
             "1.555.123.4567",
+            // Dotted/international forms that must stay masked without a warning.
+            "+44 20 7946 0958",
+            "+44.20.7946.0958",
+            "0.800.123.4567",
+            "0800.123.456",
+            "555-123-456",
+            "555.123.456",
+            "555.123.4567",
+            "123.456.7890",
+            "011 555 0100",
+            "00 555 0100",
         )
         controls.forEach { number ->
             val result = report(number, "app stopped")

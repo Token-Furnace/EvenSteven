@@ -24,21 +24,94 @@ object ReportSanitizer {
     data class NumberSanitized(val text: String, val removed: Boolean)
 
     private val PHONE_LIKE = Regex("^\\+?[\\p{Nd} \t\u00A0().\\-]+$")
-    // IP/date skeletons: Unicode digits and separators (spaces, parens, hyphens,
-    // dots), 4-6 dot-separated groups of 1-3 digits with at least one dot, or
-    // yyyy-mm-dd / dd-mm-yyyy with 4-1-2 / 1-2-4 digits. Checked before the
-    // phone allowlist so non-canonical spellings cannot fall through to the
-    // masked-last-3 path with removed=false.
-    private val IP_EDGES = "[+\\s()\\-.]*"
-    private val IP_GROUP_SEPARATOR = "[.\\s()\\-]+"
-    private val IPV4_SKELETON =
-        Regex("^(?=.*\\.)${IP_EDGES}\\p{Nd}{1,3}(?:${IP_GROUP_SEPARATOR}\\p{Nd}{1,3}){3,5}${IP_EDGES}$")
-    private val DATE_SEPARATOR = "[-.\\s\\p{Z}]+"
-    private val DATE_EDGES = "[+\\s()\\-.]*"
-    private val DATE_YYYY_FIRST =
-        Regex("^${DATE_EDGES}\\p{Nd}{4}${DATE_SEPARATOR}\\p{Nd}{1,2}${DATE_SEPARATOR}\\p{Nd}{1,2}${DATE_EDGES}$")
-    private val DATE_DDMMYYYY =
-        Regex("^${DATE_EDGES}\\p{Nd}{1,2}${DATE_SEPARATOR}\\p{Nd}{1,2}${DATE_SEPARATOR}\\p{Nd}{4}${DATE_EDGES}$")
+
+    // IP/date shapes are classified from their digit groups rather than one
+    // exact regex: the spellings are too varied (2-digit years, leading-zero
+    // and misaligned parts, 2-part years, 2-10 dotted groups, NBSP/paren
+    // separators). Group lengths are counted in code points and digit runs use
+    // \p{Nd}, so JVM and Android classify the same text the same way; \s is
+    // ASCII-only by default on the JVM and Android's regex support can differ,
+    // which is the platform divergence to avoid.
+    private val NUMBER_GROUP_RUN = Regex("\\p{Nd}+")
+
+    private data class NumberShape(
+        val groups: List<String>,
+        val hasDot: Boolean,
+        val digitCount: Int,
+    )
+
+    private fun numberShape(value: String): NumberShape {
+        val groups = NUMBER_GROUP_RUN.findAll(value).map { it.value }.toList()
+        return NumberShape(
+            groups = groups,
+            hasDot = value.contains('.'),
+            digitCount = groups.sumOf { it.codePointCount(0, it.length) },
+        )
+    }
+
+    private fun digitValue(group: String): Int =
+        buildString {
+            group.codePoints().forEach { append(Character.getNumericValue(it)) }
+        }.toIntOrNull() ?: -1
+
+    /**
+     * True when a PHONE_LIKE value is date/IP-shaped rather than a phone.
+     * Removing too much is fine (the user sees the result and can reword);
+     * leaving an IP/date fragment visible is not. The tests pin both the
+     * removals and the valid-phone controls.
+     */
+    private fun isDateOrIpShape(shape: NumberShape): Boolean {
+        val lengths = shape.groups.map { it.codePointCount(0, it.length) }
+        val values = shape.groups.map(::digitValue)
+
+        // Three-part dates: the middle part is a 1-2 digit month/day, so
+        // dd-mm-yy, yy-mm-dd, yyyy-mm-dd, dd-mm-yyyy, leading-zero/misaligned
+        // parts and yy-first all fall here. The middle-length guard keeps
+        // 3-group international numbers such as "00 555 0100" (middle 3 digits)
+        // on the phone path.
+        if (shape.groups.size == 3 &&
+            lengths[1] in 1..2 && lengths[2] in 2..4 && lengths[0] in 1..4
+        ) return true
+        // mm-yyyy-dd / dd-yyyy-mm spellings.
+        if (shape.groups.size == 3 &&
+            lengths[1] == 4 && lengths[0] in 1..2 && lengths[2] in 1..2
+        ) return true
+        // Two-part year-month / month-year / yy-mm.
+        if (shape.groups.size == 2) {
+            val first = lengths[0]
+            val second = lengths[1]
+            if ((first == 4 && second in 1..2) ||
+                (first in 1..2 && second == 4) ||
+                (first in 1..2 && second in 1..2)
+            ) return true
+        }
+
+        if (shape.hasDot) {
+            val allShort = lengths.all { it in 1..3 }
+            // 2-3 dotted groups of 1-3 digit octets: catches 192.168,
+            // 192.168.100 and 172.16.0. A leading 555 or a 456 octet is not
+            // a valid IPv4, so "555.123.456" and "123.456.789" stay on the
+            // phone path.
+            if (shape.groups.size in 2..3 && allShort && values.all { it in 0..255 }) return true
+            // 4 groups of 1-3 digits regardless of octet values: catches
+            // 256.256.256.256 and 999.168.0.1 (and over-removes exotic
+            // 4-group dotted phones, which the doc allows).
+            if (shape.groups.size == 4 && allShort) return true
+            // 4 groups, first three valid octets, last octet out of range:
+            // 192.168.0.1000 is an invalid IPv4, not a phone.
+            if (shape.groups.size == 4 &&
+                lengths.take(3).all { it <= 3 } &&
+                values.take(3).all { it in 0..255 } &&
+                values[3] !in 0..255
+            ) return true
+            // 5+ dotted groups of 1-3 digits: dotted fragments/floods.
+            if (shape.groups.size >= 5 && allShort) return true
+            // E.164 numbers are at most 15 digits; a dotted 16+ digit value
+            // cannot be a phone.
+            if (shape.digitCount >= 16) return true
+        }
+        return false
+    }
 
     // Hyphens, minus signs, dots, brackets and spaces as Asian keyboards type them
     // too, and the invisible direction marks around numbers in Arabic or Hebrew text.
@@ -164,17 +237,17 @@ object ReportSanitizer {
      * usual separators, an optional leading +) is a number: it is masked with
      * the last three digits kept (#851). SIP URIs, e-mails, names, short stubs,
      * IP addresses and dates are not phone numbers and are removed, including
-     * non-canonical spellings (spaces/parens/hyphens between octets or date
-     * parts, fullwidth/Arabic-Indic digits, trailing separators). The IP/date
-     * skeletons are checked before the phone allowlist so they cannot fall
-     * through to Masking.maskNumber with removed=false.
+     * non-canonical spellings: spaces/NBSP/parens/hyphens between octets or
+     * date parts, fullwidth/Arabic-Indic digits, 2-digit years, leading-zero
+     * and misaligned date parts, 2-part years, and dotted IP fragments with
+     * 2-10 groups or out-of-range octets. The shape check runs before the
+     * phone allowlist so none of these can fall through to
+     * Masking.maskNumber with removed=false.
      */
     fun sanitizeNumber(value: String): NumberSanitized {
         val trimmed = value.trim()
         if (trimmed.isEmpty()) return NumberSanitized(text = "", removed = false)
-        if (IPV4_SKELETON.matches(trimmed) || DATE_YYYY_FIRST.matches(trimmed) ||
-            DATE_DDMMYYYY.matches(trimmed)
-        ) return NumberSanitized(REMOVED, true)
+        if (isDateOrIpShape(numberShape(trimmed))) return NumberSanitized(REMOVED, true)
         if (!PHONE_LIKE.matches(trimmed)) return NumberSanitized(REMOVED, true)
         val digits = trimmed.count { it.isDigit() }
         if (digits < 4) return NumberSanitized(REMOVED, true)
