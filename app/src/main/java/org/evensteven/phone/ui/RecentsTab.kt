@@ -67,6 +67,7 @@ import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.model.callDirectionLabelRes
 import org.evensteven.phone.model.screenedRowText
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
 import java.text.NumberFormat
@@ -93,9 +94,15 @@ internal fun RecentsTab(
     onClearSip: () -> Unit,
     truncated: Boolean,
     truncatedCap: Int,
-    groupedCallsEnabled: Boolean = true
+    groupedCallsEnabled: Boolean = true,
+    /** Set while SIM calls are hidden because the user has not agreed; opens the explanation. */
+    onExplainSimCalls: (() -> Unit)? = null,
+    /** #1521 permission case: no call-log access (not the phone app) and no rows to show. */
+    noCallAccessNote: Int? = null
 ) {
     val inSelectionMode = selectedKeys.isNotEmpty()
+    val explainSimCalls = onExplainSimCalls?.takeIf { filter != RecentsFilter.SIP }
+    val callAccessNote = noCallAccessNote?.takeIf { filter != RecentsFilter.SIP }
 
     // #1383: repeated calls collapse into one row while the setting is on; the
     // groups are newest-first exactly like the logs they come from.
@@ -237,14 +244,21 @@ internal fun RecentsTab(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    when (readState) {
-                        RecentsReadState.LOADING -> RecentsStateLoading()
-                        RecentsReadState.FAILED -> Text(
+                    when {
+                        explainSimCalls != null -> SimCallsHiddenNote(explainSimCalls)
+                        readState == RecentsReadState.LOADING -> RecentsStateLoading()
+                        readState == RecentsReadState.FAILED -> Text(
                             text = stringResource(R.string.recents_read_error),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        RecentsReadState.LOADED -> Text(
+                        callAccessNote != null -> Text(
+                            text = stringResource(callAccessNote),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        else -> Text(
                             text = stringResource(R.string.recents_empty),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -257,6 +271,8 @@ internal fun RecentsTab(
                 }
             }
         } else {
+            // Internet calls are listed, so nothing else would tell that SIM calls are missing.
+            explainSimCalls?.let { SimCallsHiddenNote(it, Modifier.fillMaxWidth()) }
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(bottom = 88.dp)
@@ -512,6 +528,25 @@ private fun RecentRowItem(
                     }
                 }
             }
+        }
+    }
+}
+
+/** SIM calls are hidden until the user agrees to the use of the call history. */
+@Composable
+private fun SimCallsHiddenNote(onExplain: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier.padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = stringResource(R.string.recents_sim_hidden),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        TextButton(onClick = onExplain, modifier = Modifier.testTag("recents_sim_hidden_action")) {
+            Text(stringResource(R.string.recents_sim_hidden_action))
         }
     }
 }
