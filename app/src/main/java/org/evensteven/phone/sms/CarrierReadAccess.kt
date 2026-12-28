@@ -1,6 +1,7 @@
 package org.evensteven.phone.sms
 
 import android.content.Context
+import android.content.Intent
 import android.provider.Telephony
 
 /**
@@ -10,11 +11,13 @@ import android.provider.Telephony
  * EvenSteven itself (or nothing) is the default texting app.
  */
 fun defaultTextingAppOtherThanOwn(context: Context): String? {
-    val roleHolders = runCatching {
-        context.getSystemService(android.app.role.RoleManager::class.java)
-            ?.getRoleHolders(android.app.role.RoleManager.ROLE_SMS).orEmpty()
-    }.getOrNull().orEmpty()
-    val pkg = roleHolders.firstOrNull { it != context.packageName }
+    val resolved = runCatching {
+        val intent = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:1"))
+        context.packageManager.resolveActivity(
+            intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
+        )?.activityInfo?.packageName
+    }.getOrNull()
+    val pkg = resolved?.takeIf { it.isNotBlank() }
         ?: runCatching { Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull()
     if (pkg.isNullOrBlank() || pkg == context.packageName) return null
     val label = runCatching {
