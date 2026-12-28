@@ -263,6 +263,8 @@ class LinphoneEngine(
     // like the settle re-checks above; the holder token additionally
     // suppresses a runnable the handler already dequeued.
     private val encryptionTerminateRunnables = HashMap<String, DeferredEncryptionTermination>()
+    private val earlyMediaEncryption =
+        EarlyMediaEncryptionCheck { delayMs, task -> mainHandler.postDelayed(task, delayMs) }
     private val incomingPins = HashMap<String, Pair<String, SipMediaEncryption>>()
     private val connectedKeys = HashSet<String>()
     // Issue #1102: keys the peer ANSWERED (Connected/StreamsRunning
@@ -2896,17 +2898,25 @@ class LinphoneEngine(
      * policy stays at Connected/StreamsRunning, so ringing is never hung up
      * early; the publication is what turns CHECKING into the early-media
      * outcome (plain -> red banner, protected -> nothing).
+     * #1566: the streams start after this state change, so a plain reading is
+     * read again before it is reported ([EarlyMediaEncryptionCheck]). From the
+     * answer on [emitEncryptionState] is the only reporter.
      */
     private fun reportEarlyMediaEncryption(key: String, call: Call) {
-        if (closedFlag || key in endedKeys || calls[key] !== call) return
-        val enc = fromLinphoneEncryption(call.currentParams?.mediaEncryption)
-        val sas = runCatching { call.authenticationToken }.getOrNull().orEmpty()
-        val verified = when (enc) {
-            SipMediaEncryption.ZRTP -> runCatching { call.authenticationTokenVerified }.getOrDefault(false)
-            SipMediaEncryption.SRTP, SipMediaEncryption.DTLS -> true
-            SipMediaEncryption.NONE -> false
+        val read = {
+            if (closedFlag || key in endedKeys || key in q850AnsweredKeys || calls[key] !== call) null
+            else fromLinphoneEncryption(call.currentParams?.mediaEncryption)
         }
-        listener.onCallEncryptionChanged(key, enc, verified, sas)
+        earlyMediaEncryption.start(key, read) { enc ->
+            val sas = runCatching { call.authenticationToken }.getOrNull().orEmpty()
+            val verified = when (enc) {
+                SipMediaEncryption.ZRTP -> runCatching { call.authenticationTokenVerified }.getOrDefault(false)
+                SipMediaEncryption.SRTP, SipMediaEncryption.DTLS -> true
+                SipMediaEncryption.NONE -> false
+            }
+            log("Early media encryption enc=" + enc.name)
+            listener.onCallEncryptionChanged(key, enc, verified, sas)
+        }
     }
 
     /** Codec badge for the first-connect event (#50; shared by Connected and settle paths). */
@@ -5301,6 +5311,7 @@ class LinphoneEngine(
     private fun finishCall(key: String, reason: String) {
         unbindTap(key)
         q850AnsweredKeys.remove(key)
+        earlyMediaEncryption.forget(key)
         cancelEncryptionHold(key)
         cancelBluetoothRetry(key)
         releaseLocalPlayback(key, "call ended")
