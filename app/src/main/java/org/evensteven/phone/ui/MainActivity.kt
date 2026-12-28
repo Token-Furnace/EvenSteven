@@ -645,6 +645,7 @@ private fun EvenStevenMainScreen(
         mutableStateOf(SmsRoleSupportHolder.actionFor(context))
     }
     var dismissDefaultBanner by remember { mutableStateOf(false) }
+    var dismissRoleRefusedCard by remember { mutableStateOf(false) }
     // #1103 ongoing leg: the lost-SMS-role notice is dismissible, but a
     // restored role clears the dismiss so the next loss re-shows it.
     var smsRoleLostNoticeDismissed by remember { mutableStateOf(false) }
@@ -781,9 +782,14 @@ private fun EvenStevenMainScreen(
         app.callLogRepository.refreshAll()
     }
 
+    // #1503 states declared before their launchers (local forward references
+    // do not compile inside a composable body).
+    var defaultDialerRoleRefused by remember { mutableStateOf(false) }
+    var defaultDialerReturnedResult by remember { mutableStateOf("") }
+
     val defaultDialerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
-    ) {
+    ) { result ->
         isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
         if (isDefaultDialer) {
             val grantedCallLog = listOf(
@@ -798,11 +804,25 @@ private fun EvenStevenMainScreen(
                 permissionsLauncher.launch(missing.toTypedArray())
             }
         }
+        // #1503 Shri approved (review fix): when the request ENDED and the app
+        // still is not default (refused, cancelled, or an unexpected OK that
+        // granted nothing), show the card with what Android really returned;
+        // cancellation vs actual denial is not distinguishable here, so the
+        // wording never invents a cause ("If Android blocked it...").
+        val roleStillAbsent = !DefaultDialerHelper.isDefaultDialer(context)
+        val code = result.resultCode
+        defaultDialerReturnedResult = roleResultLabel(code)
+        if (roleStillAbsent) {
+            defaultDialerRoleRefused = true
+            dismissRoleRefusedCard = false
+        } else {
+            defaultDialerRoleRefused = false
+        }
         app.simRepository.refreshSims()
         app.callLogRepository.refreshAll()
     }
 
-    // Independent CALL_SCREENING role (#35): on return ONLY re-read the
+// Independent CALL_SCREENING role (#35): on return ONLY re-read the
     // screening role state. Never request call-log permissions and never
     // refresh dialer/SIM state here - those belong to the dialer launcher.
     var screeningRoleDenied by remember { mutableStateOf(false) }
@@ -1443,6 +1463,14 @@ private fun EvenStevenMainScreen(
                     }
                 }
 
+                if (defaultDialerRoleRefused && !isDefaultDialer && !dismissRoleRefusedCard) {
+                    Spacer(Modifier.height(8.dp))
+                    RoleRefusedCard(
+                        context = context,
+                        returnedResult = defaultDialerReturnedResult,
+                        onDismiss = { dismissRoleRefusedCard = true }
+                    )
+                }
                 if (!isDefaultDialer && !dismissDefaultBanner) {
                     Spacer(Modifier.height(8.dp))
                     Surface(
@@ -1880,6 +1908,10 @@ private fun EvenStevenMainScreen(
             settingsRepository = app.settingsRepository,
             isDefaultDialer = isDefaultDialer,
             onRequestDefaultDialer = requestDefaultDialer,
+            roleRefused = defaultDialerRoleRefused,
+            roleRefusedResult = defaultDialerReturnedResult,
+            dismissRoleRefused = dismissRoleRefusedCard,
+            onDismissRoleRefused = { dismissRoleRefusedCard = true },
             screeningRoleAction = screeningRoleAction,
             onRequestScreeningRole = requestScreeningRole,
             smsRoleAction = smsRoleAction,
@@ -2823,4 +2855,11 @@ private fun deleteCarrierTexts(
             }
         }
     }.start()
+}
+
+/** #1503: verbatim Android role-request result label, shown in More info. Pure, testable. */
+internal fun roleResultLabel(code: Int): String = when (code) {
+    android.app.Activity.RESULT_OK -> "RESULT_OK ($code)"
+    android.app.Activity.RESULT_CANCELED -> "RESULT_CANCELED ($code)"
+    else -> "resultCode $code"
 }
