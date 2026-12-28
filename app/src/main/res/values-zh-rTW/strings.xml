@@ -884,6 +884,10 @@
     <string name="backup_saved_without_passwords">你的設定已儲存。密碼未包含在內。</string>
     <string name="backup_failed">無法儲存備份。請嘗試其他位置。</string>
     <string name="backup_problem_title">操作未成功</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">還原設定</string>
     <string name="restore_passphrase_explain">請輸入建立此備份時選擇的密碼短語。</string>
     <string name="restore_button">還原</string>
