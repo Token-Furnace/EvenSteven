@@ -1,0 +1,248 @@
+{
+  "area": "voicemail-status",
+  "base": "efcb93b19",
+  "entries": [
+    {
+      "id": "vvm_mailbox_full",
+      "parent": null,
+      "kind": "text",
+      "role": "status",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.vvm_mailbox_full",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`",
+      "dataSource": "Ready mailbox with a positive message limit and usage at or above it.",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailStore.kt#`VoicemailState`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Ready mailbox with a positive message limit and usage at or above it.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`"
+    },
+    {
+      "id": "vvm_samsung",
+      "parent": null,
+      "kind": "text",
+      "role": "status",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.vvm_samsung",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`",
+      "dataSource": "Ready mailbox with either Samsung voicemail package installed for the calling user.",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VisualVoicemail.kt#`hasSamsungVoicemail`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Ready mailbox with either Samsung voicemail package installed for the calling user.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`"
+    },
+    {
+      "id": "vvm_waiting",
+      "parent": null,
+      "kind": "text",
+      "role": "status",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.vvm_waiting",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "timeoutResources": [
+          "R.string.vvm_no_reply",
+          "R.string.vvm_no_reply_samsung"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`Waiting`",
+      "dataSource": "Awaiting setup. After one minute the message depends on Samsung voicemail presence.",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`waitingText`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Awaiting setup. After one minute the message depends on Samsung voicemail presence.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`Waiting`"
+    },
+    {
+      "id": "vvm_set_up_again",
+      "parent": null,
+      "kind": "button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.vvm_set_up_again",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "relatedResources": [
+          "R.string.vvm_problem_login"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Review activation on the saved SIM."
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen|call:Button|onClick={reviewing=true}`",
+      "dataSource": "Mailbox state and subscription at review",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VvmLifecycle.kt#`retryActivation`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Login refused on a ready mailbox.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`"
+    },
+    {
+      "id": "vvm_retry_notice",
+      "parent": null,
+      "kind": "text",
+      "role": "status",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.vvm_retry_notice",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`",
+      "dataSource": "Mailbox state and subscription at review",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VvmLifecycle.kt#`retryActivation`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Reviewing the activation text and possible charges.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`"
+    },
+    {
+      "id": "vvm_retry_confirm",
+      "parent": null,
+      "kind": "button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.vvm_retry_send",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Check the role and original subscription before sending one activation text."
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen|call:TextButton|onClick={if(reviewing){}`",
+      "dataSource": "Mailbox state and subscription at review",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VvmLifecycle.kt#`retryActivation`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Activation review is open.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`"
+    },
+    {
+      "id": "vvm_retry_cancel",
+      "parent": null,
+      "kind": "button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "android.R.string.cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Dismiss without sending."
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen|call:TextButton|onClick={reviewing=false}`",
+      "dataSource": "Mailbox state and subscription at review",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VvmLifecycle.kt#`retryActivation`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Activation review is open.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`"
+    },
+    {
+      "id": "vvm_retry_issue",
+      "parent": null,
+      "kind": "text",
+      "role": "status",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.vvm_retry_changed",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "relatedResources": [
+          "R.string.vvm_retry_sim",
+          "R.string.vvm_retry_multiple",
+          "R.string.vvm_problem_not_default"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`",
+      "dataSource": "Mailbox state and subscription at review",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VvmLifecycle.kt#`retryActivation`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "The retry could not be sent safely.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`"
+    }
+  ]
+}

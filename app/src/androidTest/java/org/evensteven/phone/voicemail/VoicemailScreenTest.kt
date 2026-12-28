@@ -1,0 +1,214 @@
+package org.evensteven.phone.voicemail
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.evensteven.phone.R
+import org.evensteven.voicemail.testkit.KnownBug
+import org.evensteven.voicemail.testkit.KnownBugRule
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.rules.TestRule
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class VoicemailScreenTest {
+    private val rig = VoicemailRig()
+    private val compose = createEmptyComposeRule()
+    @get:Rule val rules: TestRule = RuleChain.outerRule(KnownBugRule()).around(rig).around(compose)
+    private var activity: ActivityScenario<VoicemailActivity>? = null
+
+    @After fun close() {
+        activity?.close()
+    }
+
+    private fun open() {
+        activity = ActivityScenario.launch(VoicemailActivity::class.java)
+        compose.waitForIdle()
+    }
+
+    private fun string(id: Int, vararg args: Any) = rig.context.getString(id, *args)
+    private fun shown(id: Int) = compose.onNodeWithText(string(id)).assertIsDisplayed()
+    private fun count(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().size
+
+    private fun show(vararg messages: SavedVoicemail, problem: VoicemailProblem? = null) {
+        rig.ready()
+        rig.voicemail.store.update { it.copy(messages = messages.toList(), problem = problem, lastSyncAtMs = 1) }
+        open()
+    }
+
+    private fun message(uid: Long, caller: String? = "5555550123", file: String? = "$uid.amr") =
+        SavedVoicemail(uid, caller, System.currentTimeMillis(), 65, false, false, file)
+
+    @Test
+    fun whileOffThereIsNoListAndNoTurnOnWithoutASupportedSim() {
+        org.junit.Assume.assumeTrue(rig.voicemail.supportedSim() == null)
+        open()
+        shown(R.string.vvm_not_supported)
+        assertEquals(0, count("vvm_turn_on"))
+        assertEquals(0, count("vvm_refresh"))
+    }
+
+    @Test
+    fun aFreshRequestShowsWaitingWithoutButtons() {
+        rig.waiting()
+        rig.voicemail.store.update { it.copy(requestedAtMs = System.currentTimeMillis()) }
+        open()
+        shown(R.string.vvm_waiting)
+        compose.onNodeWithText(string(R.string.vvm_send_again)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aMinuteWithoutAnAnswerOffersToSendAgain() {
+        rig.waiting()
+        rig.voicemail.store.update { it.copy(requestedAtMs = System.currentTimeMillis() - 61_000) }
+        open()
+        shown(if (rig.voicemail.samsungVoicemailAppPresent()) R.string.vvm_no_reply_samsung else R.string.vvm_no_reply)
+        shown(R.string.vvm_send_again)
+    }
+
+    @Test
+    fun fullWarningUsesCarrierCountsAndClearsWhenSpaceReturns() {
+        rig.ready()
+        rig.voicemail.store.update { it.copy(mailboxUsed = 17, mailboxLimit = 17) }
+        open()
+        compose.onNodeWithTag("vvm_mailbox_full").assertIsDisplayed()
+            .assertTextEquals(string(R.string.vvm_mailbox_full, 17, 17))
+        rig.voicemail.store.update { it.copy(mailboxUsed = 16) }
+        compose.onNodeWithTag("vvm_mailbox_full").assertDoesNotExist()
+        rig.drain()
+        assertEquals(0, rig.server.connections.get())
+    }
+
+    @Test
+    fun anEmptyMailboxSaysSo() {
+        show()
+        shown(R.string.vvm_empty)
+    }
+
+    @Test
+    fun aMessageShowsCallerAndCanBePlayedAndDeleted() {
+        show(message(1))
+        compose.onNodeWithText("5555550123").assertIsDisplayed()
+        compose.onNodeWithTag("vvm_play").assertIsDisplayed()
+        compose.onNodeWithTag("vvm_delete").assertIsDisplayed()
+    }
+
+    @Test
+    fun aHiddenCallerAndMissingAudioAreNamed() {
+        show(message(1, caller = null, file = null))
+        shown(R.string.vvm_unknown_caller)
+        shown(R.string.vvm_no_audio)
+        assertEquals(0, count("vvm_play"))
+    }
+
+    @Test
+    fun playingAMissingFileSaysItFailedAndDoesNotMarkItHeard() {
+        show(message(1))
+        compose.onNodeWithTag("vvm_play").performClick()
+        shown(R.string.vvm_play_failed)
+        assertEquals(false, rig.state.messages.single().heard)
+    }
+
+    @Test
+    fun deletingNeedsASecondTap() {
+        show(message(1))
+        compose.onNodeWithTag("vvm_delete").performClick()
+        compose.onNodeWithText(string(R.string.vvm_delete_question)).assertIsDisplayed()
+        assertEquals(1, rig.state.messages.size)
+        assertEquals(0, rig.server.connections.get())
+        compose.onNodeWithText(string(android.R.string.cancel)).performClick()
+        compose.onNodeWithText(string(R.string.vvm_delete_question)).assertDoesNotExist()
+    }
+
+    @Test
+    fun confirmedDeleteHidesTheMessageAndUndoRestoresItWithoutConnecting() {
+        show(message(1))
+        compose.onNodeWithTag("vvm_delete").performClick()
+        compose.onNodeWithTag("vvm_confirm").performClick()
+        compose.onNodeWithTag("vvm_message").assertDoesNotExist()
+        compose.onNodeWithTag("vvm_play").assertDoesNotExist()
+        assertEquals(setOf(1L), rig.state.pendingDelete)
+        compose.onNodeWithTag("vvm_undo").performClick()
+        compose.onNodeWithTag("vvm_undo").assertDoesNotExist()
+        compose.onNodeWithTag("vvm_play").assertIsDisplayed()
+        assertTrue(rig.state.pendingDelete.isEmpty())
+        assertEquals(0, rig.server.connections.get())
+    }
+
+    @Test
+    fun queuedDeleteHasNoPlayOrExpiredUndo() {
+        rig.ready()
+        rig.voicemail.store.update {
+            it.copy(messages = listOf(message(1)), pendingDelete = setOf(1L), lastSyncAtMs = 1)
+        }
+        open()
+        shown(R.string.vvm_empty)
+        compose.onNodeWithTag("vvm_message").assertDoesNotExist()
+        compose.onNodeWithTag("vvm_undo").assertDoesNotExist()
+    }
+
+    @Test
+    fun withoutConsentTheWarningIsShownAndContinueIsTheConsent() {
+        rig.ready(unencryptedAccepted = false)
+        rig.voicemail.store.update { it.copy(problem = VoicemailProblem.NOT_ENCRYPTED) }
+        open()
+        compose.onNodeWithTag("vvm_not_encrypted").assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.vvm_continue)).performClick()
+        rig.drain()
+        assertTrue(rig.state.unencryptedAccepted)
+        assertEquals(1, rig.server.sent("AUTHENTICATE").size)
+    }
+
+    @Test
+    fun eachProblemHasItsOwnMessage() {
+        val expected = mapOf(
+            VoicemailProblem.NOT_DEFAULT_DIALER to R.string.vvm_problem_not_default,
+            VoicemailProblem.SIM_NOT_FOUND to R.string.vvm_not_supported,
+            VoicemailProblem.TEXT_NOT_SENT to R.string.vvm_problem_text_not_sent,
+            VoicemailProblem.NOT_SUBSCRIBED to R.string.vvm_problem_not_subscribed,
+            VoicemailProblem.BLOCKED to R.string.vvm_problem_blocked,
+            VoicemailProblem.CLIENT_NOT_ACCEPTED to R.string.vvm_problem_client,
+            VoicemailProblem.MAILBOX_NOT_SET_UP to R.string.vvm_problem_mailbox,
+            VoicemailProblem.CARRIER_ERROR to R.string.vvm_problem_carrier,
+            VoicemailProblem.INCOMPLETE_REPLY to R.string.vvm_problem_carrier,
+            VoicemailProblem.NO_MOBILE_NETWORK to R.string.vvm_problem_mobile,
+            VoicemailProblem.CONNECTION to R.string.vvm_problem_connection,
+            VoicemailProblem.LOGIN_REFUSED to R.string.vvm_problem_login,
+        )
+        assertEquals(VoicemailProblem.entries.toSet() - VoicemailProblem.NOT_ENCRYPTED, expected.keys)
+        rig.ready()
+        open()
+        for ((problem, id) in expected) {
+            rig.voicemail.store.update { it.copy(problem = problem) }
+            compose.waitForIdle()
+            compose.onNodeWithTag("vvm_problem").assertTextEquals(string(id))
+        }
+    }
+
+    /** The wording approved on 27 December (PR 1478 comment). */
+    @Test
+    @KnownBug("the screen still has the older warning text")
+    fun theWarningIsTheApprovedOne() {
+        val text = string(R.string.vvm_not_encrypted_text, "TELUS")
+        assertTrue(text, "not EvenSteven's" in text && "On Wi-Fi" in text)
+    }
+
+    /** Turning off sends a text to the carrier, which also costs and may affect another app. */
+    @Test
+    @KnownBug("the turn-off question does not say that a text is sent to the provider")
+    fun turningOffSaysThatATextIsSent() {
+        val question = string(R.string.vvm_turn_off_question).lowercase()
+        assertTrue(question, "text" in question || "sms" in question)
+    }
+}

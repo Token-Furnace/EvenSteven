@@ -618,6 +618,7 @@ dependencies {
     implementation(project(":core-model"))
     implementation(project(":core-routing"))
     implementation(project(":core-messaging"))
+    implementation(project(":voicemail-omtp"))
     implementation(project(":feature-push"))
     implementation(project(":feature-push-android"))
     if (googlePush) {
@@ -968,3 +969,7 @@ if (reportClientCert != null && reportClientKey != null) {
         variant.sources.assets?.addGeneratedSourceDirectory(generate, GenerateReportClientCertificate::outputDir)
     }
 }
+
+// The scripted mailbox server is shared with voicemail-omtp's tests.
+android.sourceSets.getByName("test").java.srcDir("../voicemail-omtp/src/sharedTest/kotlin")
+android.sourceSets.getByName("androidTest").java.srcDir("../voicemail-omtp/src/sharedTest/kotlin")

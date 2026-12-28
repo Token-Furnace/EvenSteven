@@ -39,6 +39,7 @@ include(":shell", ":shell-ui", ":shell-settings", ":core-model")
 // feature-api modules, which the standalone shell must not configure (#20 slice 3).
 include(":core-routing")
 include(":core-messaging")
+include(":voicemail-omtp")
 include(":feature-push")
 
 // Optional Google (FCM) push transport switch (#708): value semantics,
