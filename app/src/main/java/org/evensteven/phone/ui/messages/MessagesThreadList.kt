@@ -230,12 +230,13 @@ fun ThreadList(
 ) {
     if (items.isEmpty()) {
         when {
-            // #1509 state1: texts are still being read; never render "empty" meanwhile.
-            carrierLoading -> MessagesStateOneLoading()
+            // #1509 state3/state4 are known states: they outrank the loading sign.
             carrierState != null -> MessagesStateCard(
                 state = carrierState,
                 onTryAgain = onTryAgain,
             )
+            // #1509 state1: texts are still being read; never render "empty" meanwhile.
+            carrierLoading -> MessagesStateOneLoading()
             else -> MessagesStateTwoEmpty(moreInfo = emptyOkMoreInfo)
         }
         return
