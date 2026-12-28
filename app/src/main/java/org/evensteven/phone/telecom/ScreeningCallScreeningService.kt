@@ -184,7 +184,10 @@ internal fun Call.Details.toIncomingCall(
         // Telecom does not promise a contact name here, so a missing name is
         // checked in Contacts before it counts.
         identity = when {
-            !telecomName.isNullOrBlank() -> CallerIdentity.Saved(telecomName)
+            // Play submission: consent-gated never counts Telecom's resolved
+            // contact name as saved either; rejectUnknown then applies.
+            !telecomName.isNullOrBlank() && org.evensteven.phone.data.RoleConsentStore.contactsAccess(context) ->
+                CallerIdentity.Saved(telecomName)
             number.isNullOrBlank() -> CallerIdentity.ContactsUnavailable
             // The block list alone needs no contacts, so no lookup delays the call.
             !EvenStevenApp.instance.settingsRepository.current.screeningEnabled -> CallerIdentity.ContactsUnavailable

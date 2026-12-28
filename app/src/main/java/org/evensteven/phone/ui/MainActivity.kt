@@ -1160,12 +1160,27 @@ private fun EvenStevenMainScreen(
     }
 
     val shownRoleConsent = rememberSaveable { mutableStateOf<RoleConsent?>(null) }
+    // Play submission: the contacts permission question moved after the Agree.
+    // Asked once the user Agrees to the calls explanation — the roleConsentGate
+    // agree path and the held-role explain path both land here — and only when
+    // the permission is still missing. First start asks no contacts question
+    // before any consent (startupPermissions no longer carries READ_CONTACTS).
+    val askContactsPermissionIfMissing: () -> Unit = {
+        if (!hasPermission(context, Manifest.permission.READ_CONTACTS)) {
+            permissionsLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
+        }
+    }
     val roleConsentGate = remember(context) {
         RoleConsentGate(
             shownRoleConsent,
             save = { consent, agreed ->
                 RoleConsentStore.setAgreed(context, consent, agreed)
                 if (consent == RoleConsent.TEXTS) textsAgreed = agreed else callsAgreed = agreed
+                if (!RoleConsentStore.contactsAccess(context)) {
+                    org.evensteven.phone.telecom.ContactNames.invalidate()
+                }
+                if (consent == RoleConsent.CALLS && agreed) askContactsPermissionIfMissing()
+                if (agreed) contactsRefreshTick++
                 app.callLogRepository.onRoleOrPermissionChanged()
             },
         ) { agreed ->
@@ -1785,7 +1800,9 @@ private fun EvenStevenMainScreen(
                     rows = filteredContactRows,
                     listState = contactsListState,
                     hasPermission = MainPermissionDecisions.canShowContactsContent(
-                        hasContacts = hasContactsPermission,
+                        // Play submission: consent-gated (no calls/texts agreement
+                        // yet) is the no-access state even with the permission.
+                        hasContacts = hasContactsPermission && (callsAgreed || textsAgreed),
                         hasPhone = hasPhonePermission
                     ),
                     onRequestPermission = {

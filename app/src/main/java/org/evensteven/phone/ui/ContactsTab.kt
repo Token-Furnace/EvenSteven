@@ -229,6 +229,10 @@ internal data class LoadedContacts(
 
 internal fun loadDeviceContacts(context: Context): LoadedContacts {
     val result = LinkedHashMap<String, DeviceContact>()
+    // Play submission: consent-gated loads nothing, whatever the permission.
+    if (!org.evensteven.phone.data.RoleConsentStore.contactsAccess(context)) {
+        return LoadedContacts(emptyList(), emptyMap())
+    }
     runCatching {
         context.contentResolver.query(
             ContactsContract.CommonDataKinds.Phone.CONTENT_URI,

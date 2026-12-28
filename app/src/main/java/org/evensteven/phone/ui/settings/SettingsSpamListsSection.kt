@@ -133,8 +133,10 @@ internal fun SpamListsSettings(canAdd: Boolean, spamLists: SpamListsSeam) {
     val addRefusal by spamLists.addRefusal.collectAsState()
     val saveFailed by spamLists.saveFailed.collectAsState()
     // Read again on resume: access may have been given or taken in system settings.
+    // Play submission: consent-gated keeps the import blocked row blocked too.
     fun contactsAccess() =
-        context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED &&
+            org.evensteven.phone.data.RoleConsentStore.contactsAccess(context)
     var canReadContacts by remember { mutableStateOf(contactsAccess()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {

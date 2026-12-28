@@ -2103,7 +2103,7 @@ class UnifiedCallCoordinator(
         _sipActiveCall.value?.let { SipForegroundService.refreshCallNotification(appContext, it) }
         for (leg in listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value)) {
             sipConnections[leg.callId]?.setCallerDisplayName(
-                CallPeers.telecomName(leg.remoteNumber), TelecomManager.PRESENTATION_ALLOWED
+                CallPeers.telecomName(leg.remoteNumber, appContext), TelecomManager.PRESENTATION_ALLOWED
             )
         }
     }

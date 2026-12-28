@@ -43,6 +43,7 @@ import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.data.DialledSimNumbers
+import org.evensteven.phone.data.RoleConsentStore
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.model.FailedCallTarget
@@ -1749,7 +1750,7 @@ class CellularCallManager(
                     if (callKey != null &&
                         shouldApplyLookupResult(
                             isCurrent = lookupGuard.isCurrent(callKey, number, token),
-                            hasPermission = canReadContacts(),
+                            hasPermission = canReadContacts() && RoleConsentStore.contactsAccess(context),
                             allowsLookup = allowsLookup,
                             currentNumber = currentNumber,
                             queriedNumber = number,
@@ -1775,7 +1776,8 @@ class CellularCallManager(
         }
 
     private fun lookupContact(phoneNumber: String): ResolvedContact? {
-        if (!canReadContacts()) return null
+        // Play submission: consent-gated reads nothing, whatever the permission.
+        if (!canReadContacts() || !RoleConsentStore.contactsAccess(context)) return null
         return findContact(context, phoneNumber).getOrNull()
             ?.takeIf { it.name.isNotBlank() || it.photoUri != null }
     }

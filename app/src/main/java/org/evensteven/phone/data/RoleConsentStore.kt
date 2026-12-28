@@ -17,6 +17,15 @@ object RoleConsentStore {
     fun isAgreed(context: Context, consent: RoleConsent): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(consent.name, false)
 
+    /**
+     * Whether contacts may be read at all: the user agreed to the calls or the
+     * texts explanation, both of which disclose the contacts use (approved
+     * calls words bullet / pending texts wording). Until then no contacts read
+     * may run, whatever the permission state.
+     */
+    fun contactsAccess(context: Context): Boolean =
+        isAgreed(context, RoleConsent.CALLS) || isAgreed(context, RoleConsent.TEXTS)
+
     fun setAgreed(context: Context, consent: RoleConsent, agreed: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(consent.name, agreed).apply()
     }

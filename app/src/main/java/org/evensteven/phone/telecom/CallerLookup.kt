@@ -8,10 +8,13 @@ import android.provider.ContactsContract
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import java.util.Locale
+import org.evensteven.phone.data.RoleConsentStore
 import org.evensteven.phone.screening.CallerIdentity
 
 /** Contact saved under [phoneNumber], null when there is none, or the lookup failure. */
 internal fun findContact(context: Context, phoneNumber: String): Result<ResolvedContact?> = runCatching {
+    // Play submission: consent-gated (no calls/texts agreement yet) reads nothing.
+    if (!RoleConsentStore.contactsAccess(context)) return@runCatching null
     val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(phoneNumber))
     val columns = arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME, ContactsContract.PhoneLookup.PHOTO_URI)
     val cursor = checkNotNull(context.contentResolver.query(uri, columns, null, null, null)) {
