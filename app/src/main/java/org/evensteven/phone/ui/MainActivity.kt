@@ -2631,13 +2631,13 @@ private fun EvenStevenMainScreen(
         // engine slice lands its verdict (PENDING-SHRI-RULING wording/format marks).
         val context = LocalContext.current
         val composed = chainToFailureVerdict(
-                chain, callFailureWords(LocalContext.current), callFailureAppEndedRingingLine(context)
+                chain, callFailureWords(LocalContext.current), callFailureAppEndedRingingLine(LocalContext.current)
             )
             .withRefusedVideo(context, chain, app.callCoordinator.placedWithVideo(chain))
         val baseDetails = assembleMoreInfoDetails(
                 facts = callFailureDetails(context, app.callCoordinator.failedCallFactsOf(chain), chain.endedAtMs),
                 verdict = composed,
-                appEndedRingingLine = callFailureAppEndedRingingLine(context),
+                appEndedRingingLine = callFailureAppEndedRingingLine(LocalContext.current),
             )
         // #815 SIP 486: "The line is busy" main + "SIP 486" small line; More info
         // carries the 486 explanation first, then the received safe phrase once
