@@ -25,6 +25,11 @@
     <string name="default_dialer_subtitle">Erforderlich für GSM/SIM-Anrufe und den Pixel-Anrufbildschirm</string>
     <string name="set_default">Festlegen</string>
     <string name="default_dialer_active">Als Standard-Telefon-App aktiv</string>
+    <string name="role_refused_title">EvenSteven wurde nicht als Standard-Telefon-App festgelegt</string>
+    <string name="role_refused_more_info">Falls Android dies blockiert hat: Tippe in den App-Infos auf das Dreipunktmenü und dann auf Eingeschränkte Einstellungen erlauben. Tippe danach erneut auf Als Standard festlegen.</string>
+    <string name="role_refused_more_info_result">Android hat zurückgegeben: %1$s</string>
+    <string name="role_refused_action_app_info">App-Infos öffnen</string>
+    <string name="role_refused_action_more_info">Weitere Infos</string>
 
     <string name="filter_all">Alle</string>
     <string name="filter_sim">SIM</string>
