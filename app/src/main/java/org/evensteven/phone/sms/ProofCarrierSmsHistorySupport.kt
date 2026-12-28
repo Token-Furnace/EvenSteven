@@ -64,6 +64,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     private class NullCursorException : Exception()
 
     override fun quickConversations(context: Context): List<VoipConversation> {
+        if (!AndroidSmsRoleGate(context).isSmsRoleHeld() || !textsAgreed(context)) return emptyList()
         val carrier = quickHistory(context).first
         lastReadFailure.getAndSet(null)?.let { cause ->
             throw IllegalStateException(
@@ -606,7 +607,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         context: Context,
     ): Pair<List<VoipConversation>, Map<String, List<VoipMessage>>> {
         val gate = AndroidSmsRoleGate(context)
-        if (!gate.isSmsRoleHeld()) return emptyList<VoipConversation>() to emptyMap()
+        if (!gate.isSmsRoleHeld() || !textsAgreed(context)) return emptyList<VoipConversation>() to emptyMap()
         val projection = arrayOf(
             Telephony.Sms._ID,
             Telephony.Sms.SUBSCRIPTION_ID,
