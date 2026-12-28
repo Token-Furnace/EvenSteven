@@ -15,6 +15,7 @@ class RouteSwitchEchoBypassTest {
         var failReads = 0
         var failWrites = 0
         var ignoreWrites = 0
+        var ignoredDisables = 0
         var setterWrites = 0
         var failures = 0
         val active = mutableMapOf<String, Call>()
@@ -40,7 +41,9 @@ class RouteSwitchEchoBypassTest {
                     failWrites--
                     error("injected enable failure")
                 }
-                if (value && ignoreWrites > 0) {
+                if (!value && ignoredDisables > 0) {
+                    ignoredDisables--
+                } else if (value && ignoreWrites > 0) {
                     ignoreWrites-- // Model a silent SDK no-op; readback stays false.
                 } else {
                     call.enabled = value
@@ -259,6 +262,25 @@ class RouteSwitchEchoBypassTest {
         assertTrue(call.enabled)
         assertEquals(0, f.setterWrites)
         assertEquals(0, f.failures)
+    }
+
+    @Test
+    fun silentDisableRetriesBeforeTheMoveAndAbandonsAnUnavailableFilter() {
+        val f = Fixture()
+        val call = f.add("call")
+        f.ignoredDisables = 1
+        f.switch("call", call)
+        assertFalse("cancellation still on at the device change", call.enabled)
+        assertEquals(2, f.setterWrites)
+        f.advanceTo(800L)
+        assertTrue(call.enabled)
+
+        f.ignoredDisables = 2
+        f.switch("call", call)
+        assertTrue(call.enabled)
+        assertEquals(5, f.setterWrites)
+        f.fireCancelled(f.timers.lastIndex)
+        assertEquals("no later write to an unrelated filter", 5, f.setterWrites)
     }
 
     @Test

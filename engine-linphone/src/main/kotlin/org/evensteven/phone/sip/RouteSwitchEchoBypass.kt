@@ -74,8 +74,19 @@ internal class RouteSwitchEchoBypass<C : Any>(
         if (!schedule(window, delay)) return
         forget(key)
         windows[key] = window
-        // A rebuild may have replaced the filter since the previous switch.
-        if (wasEnabled && runCatching { setEnabled(call, false) }.isFailure) restoreNow(key)
+        if (!wasEnabled) return
+        // A rebuild may replace the filter, or the SDK may ignore the setter
+        // while it has none. Retry once before the move. A late bypass cannot
+        // fix a backlog and would expose the peer to echo for no benefit.
+        try {
+            repeat(2) {
+                setEnabled(call, false)
+                if (!enabled(call)) return
+            }
+            forget(key) // Still enabled. Do not write to a future filter.
+        } catch (_: Exception) {
+            restoreNow(key) // The write may have succeeded before an error.
+        }
     }
 
     fun restoreNow(key: String) {
