@@ -66,8 +66,12 @@
     <string name="section_sip_accounts">حسابات SIP</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
-    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
-    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
+    <string name="sip_engine_baresip_unavailable_title">Help bring Baresip to EvenSteven</string>
+    <string name="sip_engine_baresip_unavailable_message">Baresip is another engine for internet calls. EvenSteven\'s code is built to work with it, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
+    <string name="sip_engine_baresip_unavailable_github">View on GitHub</string>
+    <string name="sip_engine_baresip_unavailable_close">Close</string>
+    <string name="sip_engine_baresip_unavailable_option">Looking for a contributor</string>
+    <string name="sip_engine_baresip_fallback_notice">Your calls are using Linphone. Baresip isn\'t available in this version.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">عبر %1$s</string>
     <string name="emergency_override_hint">رقم طوارئ — سيتم الاتصال عبر الشبكة الخلوية</string>
@@ -94,6 +98,10 @@
     <string name="in_call_connection_lost">انقطع الاتصال</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">تم رفض إذن الكاميرا - لم يبدأ الفيديو</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -192,6 +200,8 @@
     <string name="appearance_section_title">المظهر والصوت</string>
     <string name="dynamic_color_title">ألوان Material You الديناميكية</string>
     <string name="dynamic_color_subtitle">استخدام ألوان الخلفية (Android 12+)</string>
+    <string name="dynamic_color_old_android_body">Colours from your wallpaper need Android 12 or newer.</string>
+    <string name="dynamic_color_why">Why wallpaper colours are not available</string>
 
     <string name="custom_ringback_title">نغمة انتظار مخصصة</string>
     <string name="custom_ringback_subtitle">تشغيل ملف صوتي خاص بك أثناء الاتصال</string>
@@ -215,6 +225,9 @@
     <string name="show_password">إظهار كلمة المرور</string>
     <string name="hide_password">إخفاء كلمة المرور</string>
     <string name="refresh_button">تحديث</string>
+    <string name="group_repeat_calls_title">تجميع المكالمات المتكررة</string>
+    <string name="group_repeat_calls_subtitle">إظهار المكالمات المتكررة من الرقم نفسه في صف واحد مع العدد</string>
+    <string name="recents_grouped_calls_title">المكالمات في هذه المجموعة</string>
     <string name="access_state_on">مفعّل</string>
     <string name="access_state_off">غير مفعّل</string>
     <string name="server_hint">الخادم / IP</string>
@@ -324,6 +337,9 @@
     <string name="messages_empty_subtitle">أرسل رسالة SIP MESSAGE إلى أي عنوان SIP URI أو رقم داخلي</string>
     <string name="messages_no_sip_hint">قم بتفعيل وتسجيل حساب SIP في الإعدادات لإرسال واستقبال الرسائل</string>
     <string name="messages_new">رسالة SIP جديدة</string>
+    <string name="messages_all_caught_up">تمت قراءة كل شيء</string>
+    <string name="messages_state_new">جديد</string>
+    <string name="messages_state_unread">غير مقروء</string>
     <string name="messages_from_account">الإرسال عبر حساب SIP</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>
@@ -396,6 +412,11 @@
     <string name="msg_status_not_confirmed">غير مؤكد</string>
     <string name="notif_carrier_reply">رد</string>
     <string name="notif_carrier_not_sent">لم يُرسل: %1$s</string>
+    <string name="notif_sms_role_lost_title">EvenSteven ليس تطبيق الرسائل النصية الافتراضي لديك</string>
+    <string name="notif_sms_role_lost">لن تظهر رسائل SIM الجديدة هنا. لإظهارها هنا مرة أخرى، اجعل EvenSteven تطبيق الرسائل النصية الافتراضي.</string>
+    <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
+    <string name="notif_sms_not_saved">لديك رسالة جديدة تعذّر حفظها. يمكنك قراءتها هنا فقط.</string>
+    <string name="notif_sms_receive_failed">لديك رسالة جديدة تعذّر استلامها. لم يُذكر أي سبب.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -506,6 +527,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">لا يمكن للمكالمات الواردة استخدام الشاشة الكاملة</string>
     <string name="fsi_explainer_subtitle">اسمح للمكالمات الواردة باستخدام الشاشة الكاملة حتى تتمكن شاشة المكالمة من الظهور فوق شاشة القفل. بدون هذا الإذن، أجب من الإشعار.</string>
+    <string name="notifications_denied_title">الإشعارات متوقفة</string>
+    <string name="notifications_denied_subtitle">قد لا تظهر المكالمات الواردة. شغّل الإشعارات.</string>
     <string name="sip_log_copy">نسخ السجل</string>
     <string name="sip_log_copied">تم نسخ سجل SIP</string>
     <plurals name="notif_connecting">
@@ -526,7 +549,41 @@
     </plurals>
     <string name="sip_log_toggle">تسجيل السجل</string>
     <string name="sip_log_clear">مسح</string>
+    <string name="quality_title">جودة المكالمة</string>
+    <string name="quality_you_hear">ما تسمعه</string>
+    <string name="quality_your_sound">صوتك</string>
+    <string name="quality_you_see">ما تراه</string>
+    <string name="quality_your_picture">صورتك</string>
+    <string name="quality_good">جيدة</string>
+    <string name="quality_fair">متوسطة</string>
+    <string name="quality_poor">ضعيفة</string>
+    <string name="quality_unknown">غير معروف</string>
+    <string name="quality_no_problems">لم يتم العثور على مشكلات.</string>
+    <string name="quality_no_sound">لا يصل أي صوت من الطرف الآخر.</string>
+    <string name="quality_mic_silent">الميكروفون لديك لا يعطي أي صوت. قد لا يسمعك الطرف الآخر.</string>
+    <string name="quality_no_picture">لم تصل صورة الطرف الآخر.</string>
+    <string name="quality_frozen">تجمدت صورة الطرف الآخر.</string>
+    <string name="quality_black">كانت صورة الطرف الآخر سوداء أو مظلمة جدًا.</string>
+    <string name="quality_loss_in">جزء من صوت الطرف الآخر لا يصل إليك.</string>
+    <string name="quality_loss_out">جزء من صوتك لا يصل إلى الطرف الآخر.</string>
+    <string name="quality_delay">هناك تأخير طويل بينكما.</string>
+    <string name="quality_try_again">أنهِ المكالمة واتصل مرة أخرى. إذا تكرر ذلك، فبدّل بين Wi-Fi وبيانات الجوال.</string>
+    <string name="quality_try_mic">تأكد من تفعيل الوصول إلى الميكروفون ومن عدم استخدام تطبيق آخر له.</string>
+    <string name="quality_try_video">أوقف الفيديو ثم شغّله مرة أخرى. يمكن أن يستمر الصوت بدونه.</string>
+    <string name="quality_try_camera">اطلب من الطرف الآخر كشف الكاميرا أو تشغيل ضوء.</string>
+    <string name="quality_try_network">اقترب من شبكة Wi-Fi أو استخدم شبكة أخرى. إيقاف الفيديو يساعد أيضًا.</string>
+    <string name="quality_details">التفاصيل</string>
+    <string name="quality_share">مشاركة التقرير</string>
+    <string name="quality_lost_in">الصوت المفقود في الطريق إليك</string>
+    <string name="quality_lost_out">الصوت المفقود في الطريق إلى الطرف الآخر</string>
+    <string name="quality_round_trip">التأخير ذهابًا وإيابًا</string>
+    <string name="quality_silent_time">مدة عدم وصول الصوت</string>
+    <string name="quality_frozen_time">مدة تجمد الصورة</string>
+    <string name="quality_black_time">مدة الصورة السوداء</string>
+    <string name="quality_seconds">%1$s ث</string>
     <string name="call_stats_title">إحصائيات المكالمة</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">في انتظار تدفق وسائط RTP&#8230;</string>
     <string name="call_stats_peer">الطرف الآخر</string>
     <string name="call_stats_audio">الصوت</string>
@@ -549,6 +606,7 @@
     <string name="messages_delete_failed">تعذر حذف كل شيء. ربما ما زالت بعض الرسائل على هذا الهاتف.</string>
     <string name="history_elsewhere">تم الرد على جهاز آخر</string>
     <string name="history_voicemail">البريد الصوتي</string>
+    <string name="history_emergency">طوارئ</string>
     <string name="history_unknown">غير معروفة</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
@@ -620,7 +678,20 @@
     <string name="screening_role_active">دور فحص المكالمات مفعّل</string>
     <string name="screening_role_action">إعداد الفحص</string>
     <string name="sms_role_title">الرسائل النصية مع EvenSteven</string>
-    <string name="sms_role_subtitle">اختياري. يبقى تطبيق المراسلة الافتراضي دون تغيير.</string>
+    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
+    <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
+    <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
+    <string name="role_consent_calls_title">Use EvenSteven for your calls?</string>
+    <string name="role_consent_calls_body">EvenSteven will read this phone\'s call history to show your recent calls and to recognize people you called. It deletes entries only when you choose to. Your call history stays on this phone.</string>
+    <string name="role_consent_agree">Agree</string>
+    <string name="role_consent_not_now">ليس الآن</string>
+    <string name="role_way_out_title">Use another app instead?</string>
+    <string name="role_way_out_calls">EvenSteven is still your phone app. Calls work, but your mobile call history is not shown here. You can choose another phone app in Android settings.</string>
+    <string name="role_way_out_texts">EvenSteven is still your texting app. New texts still come to EvenSteven, but it does not show them until you agree. You can choose another texting app in Android settings.</string>
+    <string name="role_way_out_settings">Open Android settings</string>
+    <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
+    <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">دور تطبيق SMS الافتراضي نشط</string>
     <string name="sms_role_action">إعداد الرسائل النصية</string>
     <string name="screening_section_title">فحص المكالمات</string>
@@ -678,8 +749,6 @@
     <string name="screening_reason_number">في قائمة الحظر لديك</string>
     <string name="screening_reason_contacts">ليس في جهات الاتصال</string>
     <string name="spam_list_covers_callshield">‏CallShield من SysAdminDoc يجمع شكاوى FTC/FCC الأمريكية مع تقارير المجتمع. يشمل الأرقام المجانية المشتركة بين الولايات المتحدة وكندا.</string>
-    <string name="spam_list_covers_colombia">‏OpenCallShield من jhonsu01 يستخدم مساهمات المجتمع</string>
-    <string name="spam_list_covers_chile">‏SpamChile من racuna (منذ 2024) يركز على المكالمات المزعجة التشيلية في الغالب</string>
     <string name="spam_list_covers_paraguay">‏Lista Hũ من Marcelo Elizeche Landó يجمع تقارير المجتمع في باراغواي</string>
     <string name="spam_lists_title">قوائم أرقام المكالمات المزعجة</string>
     <string name="spam_lists_intro">ينزّل هاتفك القوائم التي تختارها من ناشريها ويتحقق من المتصلين على الهاتف نفسه. جهات الاتصال والأرقام المسموح بها ترنّ دائمًا.</string>
@@ -699,12 +768,16 @@
     <string name="spam_list_not_downloaded">لم تُنزَّل بعد، لذا لا تتم مطابقة أي متصل. اضغط على «تحديث الآن»</string>
     <string name="spam_list_update">التحديث الآن</string>
     <string name="spam_list_remove">إزالة</string>
+    <string name="spam_list_texts_default">الرسائل الواردة من أرقام القائمة: الافتراضي لكل القوائم</string>
+    <string name="spam_list_texts_list">الرسائل الواردة من أرقام القائمة</string>
+    <string name="spam_list_texts_warn">تحذير</string>
+    <string name="spam_list_texts_move_blocked">النقل إلى المحظورة</string>
     <string name="spam_list_error_download">فشل آخر تنزيل. لا تزال أي نسخة سابقة مستخدمة.</string>
     <string name="spam_list_error_large">القائمة كبيرة جدًا. لا تزال أي نسخة سابقة مستخدمة.</string>
     <string name="spam_list_error_unreadable">الملف الذي تم تنزيله ليس قائمة أرقام قابلة للقراءة. لا تزال أي نسخة سابقة مستخدمة.</string>
     <string name="spam_list_error_shrank">القائمة الجديدة أقل من نصف الحجم، لذا لا تزال النسخة السابقة مستخدمة. اضغط «التحديث الآن» لقبولها.</string>
     <string name="spam_list_error_grew">القائمة الجديدة أكبر بكثير من القديمة، لذا لا تزال النسخة السابقة مستخدمة. اضغط «التحديث الآن» لقبولها.</string>
-    <string name="spam_list_error_unsupported">لا تحتوي القائمة الجديدة على أرقام من بلد مدعوم (US, CA, CL, CO, PY). لا تزال أي نسخة سابقة مستخدمة.</string>
+    <string name="spam_list_error_unsupported">لا تحتوي القائمة الجديدة على أرقام من بلد مدعوم (%1$s). لا تزال أي نسخة سابقة مستخدمة.</string>
     <string name="spam_list_error_save">تعذّر على هذا الهاتف حفظ القائمة. تحقق من مساحة التخزين المتاحة وحاول مرة أخرى.</string>
     <string name="screening_reason_spam_list">في قائمة أرقام مزعجة</string>
     <string name="spam_warning">مكالمة مزعجة محتملة: في القائمة %1$s</string>
@@ -735,6 +808,17 @@
         <item quantity="many">الصفوف غير المقروءة التي تم تخطيها: %1$d</item>
         <item quantity="other">الصفوف غير المقروءة التي تم تخطيها: %1$d</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock هو دليل مجتمعي اختياري لأرقام المكالمات المزعجة. أنشئ حساب PhoneBlock مجانيًا، ثم انسخ مفتاح API الشخصي الخاص بك من إعدادات الحساب.</string>
+    <string name="phoneblock_attribution">يستخدم خدمة PhoneBlock من phoneblock.net. EvenSteven ليس تابعًا لـ PhoneBlock.</string>
+    <string name="phoneblock_token_label">مفتاح PhoneBlock API</string>
+    <string name="phoneblock_paste">لصق المفتاح</string>
+    <string name="phoneblock_open_settings">فتح إعدادات PhoneBlock</string>
+    <string name="phoneblock_check">التحقق من المفتاح</string>
+    <string name="phoneblock_clear">مسح المفتاح</string>
+    <string name="phoneblock_check_ok">تم قبول مفتاح PhoneBlock.</string>
+    <string name="phoneblock_check_invalid">لم يُقبل مفتاح PhoneBlock. تحقق من المفتاح وحاول مرة أخرى.</string>
+    <string name="phoneblock_check_cleared">تم مسح مفتاح PhoneBlock.</string>
 
     <string name="sms_screening_section_title">فحص الرسائل النصية</string>
     <string name="sms_screening_enable_title">فحص الرسائل النصية الواردة</string>
@@ -899,9 +983,10 @@
     <string name="captions_consent_body">ما تقوله أنت والطرف الآخر في مكالمات SIP يُحوَّل إلى نص على هذا الهاتف ويُحفظ مع المكالمة إلى أن تحذف المكالمة. لا يتم إبلاغ الطرف الآخر. أخبره، واطلب موافقته أولاً حيث يشترط القانون ذلك.\n\nلا يُرسَل النص إلى أي أحد.</string>
     <string name="captions_consent_confirm">تشغيل</string>
     <string name="captions_no_engine">لا توجد تسميات توضيحية مباشرة: محرك الكلام غير جاهز. تحقق من \"التسميات التوضيحية المباشرة\" في الإعدادات.</string>
-    <string name="captions_in_use_by_held_call">لا توجد تسميات توضيحية في هذه المكالمة: المكالمة المعلّقة تستخدمها.</string>
+    <string name="captions_in_use_by_held_call">لا توجد تسميات توضيحية في هذه المكالمة بينما هناك مكالمة أخرى معلّقة.</string>
     <string name="captions_none_this_call">لا توجد تسميات توضيحية في هذه المكالمة.</string>
     <string name="captions_download_progress">جارٍ تنزيل نموذج الكلام: %1$d%% من %2$d MB</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">توقف التنزيل: لا يوجد اتصال. حاول مرة أخرى للمتابعة من حيث توقف.</string>
     <string name="captions_download_failed_space">لا توجد مساحة تخزين فارغة كافية لنموذج الكلام.</string>
     <string name="captions_download_failed_file">تعذّر حفظ نموذج الكلام. حاول مرة أخرى.</string>
@@ -912,6 +997,7 @@
     <string name="captions_unavailable_subtitle">غير متاح على هذا الهاتف</string>
     <string name="captions_npu_title">NPU مطلوبة</string>
     <string name="captions_npu_body">التسميات التوضيحية المباشرة تحتاج هاتفًا مزودًا بوحدة NPU مدعومة، وهي شريحة مصممة للكلام والعمل بالذكاء الاصطناعي. هذا الهاتف لا يحتوي على واحدة تدعمها EvenSteven بعد، لذا تبقى التسميات التوضيحية متوقفة.</string>
+    <string name="captions_old_android_body">Live captions need Android 12 or newer and a phone with a supported AI chip.</string>
     <string name="captions_npu_why">لماذا التسميات التوضيحية غير متاحة</string>
     <string name="captions_old_model_title">لم يعد نموذج الكلام القديم مستخدمًا.</string>
     <string name="captions_old_model_size">%1$d ميجابايت</string>
@@ -975,6 +1061,8 @@
     <string name="slow_captions_other">الشخص الآخر فقط</string>
     <string name="slow_captions_other_body">لا يُسجَّل أي شيء.</string>
     <string name="slow_captions_off">إيقاف التسميات التوضيحية</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">يمكنك تغيير ذلك في الإعدادات.</string>
     <string name="slow_captions_setting_title">إذا كان هذا الهاتف أبطأ من أن يعالج الطرفين</string>
     <string name="slow_captions_ask">اسألني أثناء المكالمة</string>
@@ -1004,8 +1092,6 @@
     <string name="legacy_history_title">لم يُنقل سجل المكالمات السابق</string>
     <string name="legacy_history_message">تعذّر نقل سجل المكالمات السابق والمفضلة وتسميات المتصلين إلى مساحة التخزين المشفّرة الجديدة. لم يُحذف أي شيء: النسخة القديمة لا تزال على هذا الهاتف. يحاول EvenSteven مرة أخرى عند كل بدء تشغيل.</string>
     <string name="spam_list_license_callshield">الكود MIT؛ تختلف قواعد البيانات المصدر حسب المصدر — راجع README الناشر</string>
-    <string name="spam_list_license_opencallshield">المشروع MIT؛ احتفظ بالإشعار عند المشاركة</string>
-    <string name="spam_list_license_spamchile">GPL-2.0 للقائمة؛ احتفظ بالإشعارات وشارك التغييرات بموجب GPL</string>
     <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: الإسناد إلى Marcelo Elizeche Landó، استخدام غير تجاري، المشاركة بالمثل</string>
     <string name="spam_list_freshness">تحديث موثّق اعتبارًا من %1$s</string>
     <string name="spam_list_terms_govern">تسري على هذه القائمة شروط الناشر المعلنة على موقعه.</string>
@@ -1015,7 +1101,7 @@
     <string name="spam_list_install_valid">تثبيت الأرقام الصالحة فقط</string>
     <string name="spam_list_dont_install">عدم التثبيت</string>
     <string name="spam_list_zero_valid">لم يتم العثور على أرقام صالحة في هذه القائمة، لذلك لم يتم تثبيت أي شيء.</string>
-    <string name="spam_list_unsupported_countries">لم يتم العثور في هذه القائمة على أرقام من بلد مدعوم، لذلك لم يتم تثبيت أي شيء. الأرقام المدعومة هي أرقام US, CA, CL, CO, PY فقط.</string>
+    <string name="spam_list_unsupported_countries">لم يتم العثور في هذه القائمة على أرقام من بلد مدعوم، لذلك لم يتم تثبيت أي شيء. الأرقام المدعومة هي أرقام %1$s فقط.</string>
     <string name="spam_list_add_failed">تعذّر تنزيل القائمة، لذلك لم يتم تثبيت أي شيء.</string>
     <string name="spam_list_add_too_large">القائمة كبيرة جدًا، لذلك لم يتم تثبيت أي شيء.</string>
     <string name="spam_list_back">رجوع</string>
@@ -1072,6 +1158,9 @@
     <string name="notif_incoming_off_title">لا يمكنك استقبال مكالمات الإنترنت</string>
     <string name="notif_incoming_off_start_blocked">لم يسمح Android لتطبيق EvenSteven بالاستمرار في العمل في الخلفية. افتح التطبيق لإعادة الاتصال.</string>
     <string name="notif_incoming_off_time_limit">تم بلوغ الحد الزمني للعمل في الخلفية في Android. افتح التطبيق لإعادة الاتصال.</string>
+    <string name="in_call_more">المزيد</string>
+    <string name="video_self_view">الفيديو الخاص بك</string>
+    <string name="video_move_self_view">نقل الفيديو الخاص بك</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>
@@ -1095,10 +1184,32 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">متقدم</string>
     <string name="emergency_advanced_removed_line">السطر المختار سابقًا — لم يعد متاحًا</string>
+    <string name="quality_score">درجة الصوت المقدّرة</string>
+    <string name="quality_score_value">%1$s من 4.5</string>
+    <string name="quality_score_note">محسوبة من برنامج الترميز والفقدان والتأخير. يصل خط الهاتف العادي إلى نحو 3.3.</string>
     <!-- Issue #987: texts and pictures in the backup -->
     <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
     <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
+    <string name="held_text_close">Close</string>
+    <string name="notif_sms_storage_full">لديك رسالة جديدة تعذّر استلامها. ذاكرة الهاتف ممتلئة.</string>
+    <string name="sim_full_notice">بطاقة SIM ممتلئة. قد لا تُحفظ الرسائل الجديدة.</string>
+    <string name="notif_android_code">رمز Android %1$d</string>
+    <string name="held_error_name">لم يذكر Android أي سبب.</string>
+    <string name="notif_more_info">مزيد من المعلومات</string>
+    <string name="messages_mms_picture_too_large">الصورة كبيرة جدًا بالنسبة إلى بطاقة SIM؛ لم يتم إرسال أي شيء.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
+    <string name="peer_caller_id_name">اسم معرّف المتصل: %1$s</string>
+    <string name="peer_sender_name">اسم المرسل: %1$s</string>
 </resources>

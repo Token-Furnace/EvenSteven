@@ -10,6 +10,7 @@ import org.evensteven.phone.sms.eligibility.ProofMmsRuntime
 import org.evensteven.phone.sms.eligibility.deletePrivateBlockedCopies
 import org.evensteven.phone.sms.eligibility.deletePrivateInboundCopies
 import org.evensteven.phone.sms.eligibility.smsRoleLogger
+import org.evensteven.phone.telecom.homeCountry
 
 /** Android's SMS and MMS store plus the app's private copies. Blocking. */
 internal class AndroidCarrierTextStore(private val context: Context) : CarrierTextStore {
@@ -27,7 +28,7 @@ internal class AndroidCarrierTextStore(private val context: Context) : CarrierTe
     )?.use { cursor ->
         buildMap {
             while (cursor.moveToNext()) {
-                put(cursor.getLong(0), CarrierSmsHistoryMapper.carrierThreadKey(cursor.getInt(1), cursor.getString(2).orEmpty()))
+                put(cursor.getLong(0), CarrierSmsHistoryMapper.carrierThreadKey(cursor.getInt(1), cursor.getString(2).orEmpty(), homeCountry(context)))
             }
         }
     }

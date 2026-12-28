@@ -47,7 +47,9 @@ object CallNotices {
      * the main screen holds its dialog, and the call screen may hold its banner:
      * a failure held back like that does not count as shown.
      * While a notice could not be seen ([canShow] is false) the failure stays
-     * pending, so the next screen still shows its dialog.
+     * pending, so the next screen still shows its dialog; past
+     * [SETTLE_LOCK_BOUND_MS] of that wait it is surfaced on the lock screen
+     * through [showLocked] instead of being held silently, still unconsumed.
      */
     suspend fun relayFailures(
         failures: StateFlow<CauseChain?>,
@@ -58,10 +60,12 @@ object CallNotices {
         canShow: () -> Boolean,
         consume: () -> Unit,
         show: (CauseChain) -> Unit,
+        showLocked: (CauseChain) -> Unit = {},
         settleMs: Long = SCREEN_SETTLE_MS,
     ) {
         var shownInDialog: CauseChain? = null
         var shownOnCallScreen: CauseChain? = null
+        var shownLockedNotice: CauseChain? = null
         combine(failures, mainScreens, callScreenVisible, callLive, callScreenBanner) { failure, main, inCall, live, banner ->
             FailureView(
                 failure = failure.takeIf(::isFailureClass),
@@ -83,7 +87,20 @@ object CallNotices {
                 return@collectLatest
             }
             if (main) return@collectLatest // The dialog opens when the call ends.
-            while (!canShow()) delay(settleMs)
+            // #486: while the display is dark or locked no toast can be seen, so
+            // the wait is bounded; past it the failure is surfaced on the lock
+            // screen instead of being held silently, still unconsumed.
+            val lockDeadline = System.currentTimeMillis() + SETTLE_LOCK_BOUND_MS
+            while (!canShow()) {
+                if (System.currentTimeMillis() >= lockDeadline) {
+                    if (failure !== shownLockedNotice) {
+                        showLocked(failure)
+                        shownLockedNotice = failure
+                    }
+                    return@collectLatest
+                }
+                delay(settleMs)
+            }
             if (failures.value === failure) {
                 consume()
                 show(failure)
@@ -100,4 +117,6 @@ object CallNotices {
     )
 
     private const val SCREEN_SETTLE_MS = 1_000L
+    /** #486: how long a failure waits for a display that can show a toast. */
+    private const val SETTLE_LOCK_BOUND_MS = 10_000L
 }

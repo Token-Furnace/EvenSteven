@@ -58,7 +58,7 @@ class BluetoothRouteDenialWiringTest {
         )
         assertTrue(
             "guard must consult the policy before anything dispatches",
-            fn.contains("bluetoothRoutePermitted(route, granted)")
+            fn.contains("bluetoothRoutePermitted(route, sdkAtLeast31, granted)")
         )
         assertTrue(
             "non-BT routes must short-circuit before any permission read",

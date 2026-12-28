@@ -48,8 +48,13 @@ class VoipMsDualPort(
 
     override fun wakeAt(endpoint: String): Boolean = relay.wakeAt(endpoint)
 
-    override fun send(message: ProviderOutgoing): ProviderSendOutcome =
-        if (directCanServe(message)) direct.send(message) else relay.send(message)
+    override fun send(message: ProviderOutgoing): ProviderSendOutcome {
+        // #1457: an ambiguous recipient must not reach either sink, and a
+        // refused recipient must never fall back to the relay.
+        VoipMsRecipientGuard.refusal(message.peer, lineDidNorthAmerican = config.sendFrom != null)
+            ?.let { return ProviderSendOutcome.Answered(ProviderStatus.REFUSED, it) }
+        return if (directCanServe(message)) direct.send(message) else relay.send(message)
+    }
 
     // Fail-closed: see the class KDoc. A direct-routed NoAnswer may have
     // left, and the contract val cannot promise per-route retry safety.

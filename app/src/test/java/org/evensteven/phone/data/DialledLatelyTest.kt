@@ -35,4 +35,20 @@ class DialledLatelyTest {
         assertFalse(dialledLately(number, nothing, broken, simHistoryAllowed = false))
         assertTrue(dialledLately(number, { listOf(number) }, broken, simHistoryAllowed = false))
     }
+
+    @Test
+    fun `without access a SIM number dialled in the app may still call back`() {
+        assertTrue(dialledLately(number, nothing, broken, simHistoryAllowed = false, appSimNumbers = { listOf(number) }))
+        // With access the call history answers alone.
+        assertFalse(dialledLately(number, nothing, nothing, simHistoryAllowed = true, appSimNumbers = { listOf(number) }))
+    }
+
+    @Test
+    fun `dialled numbers are kept for the window only, newest first`() {
+        val now = 1_000_000_000_000L
+        val week = org.evensteven.phone.screening.RecentlyDialled.WINDOW_MS
+        val kept = keepDialled(mapOf("old" to now - week - 1, "edge" to now - week, "a" to now - 2, "b" to now - 1), now, max = 2)
+        assertEquals(listOf("b", "a"), kept.keys.toList())
+        assertEquals(setOf("edge"), keepDialled(mapOf("old" to now - week - 1, "edge" to now - week), now, max = 2).keys)
+    }
 }

@@ -4,6 +4,8 @@ import org.evensteven.counterjoin.JoinItem
 import org.evensteven.counterjoin.JoinRow
 import org.evensteven.counterjoin.JoinedSet
 import org.evensteven.counterjoin.joinPresentation
+import org.evensteven.phone.data.CarrierSmsHistoryMapper
+import org.evensteven.phone.messaging.TextPeer
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.RegistrationState
@@ -92,24 +94,46 @@ fun isOnline(account: SipAccount?, accountStatus: AccountStatus?): Boolean =
 
 fun VoipConversation.toThreadListItemUi(
     accountLabel: String?,
-    registrationKind: RegistrationKind
-): ThreadListItemUi = ThreadListItemUi(
+    registrationKind: RegistrationKind,
+    seenLastMessageIdByThread: Map<String, String> = emptyMap(),
+    contactOf: (String) -> String? = { null },
+): ThreadListItemUi = TextPeer.of(contactOf, this).let { peer -> ThreadListItemUi(
     threadKey = threadKey,
     accountId = accountId,
     remoteAddress = remoteAddress,
     remoteDisplayName = remoteDisplayName,
-    title = remoteDisplayName,
-    preview = lastMessagePreview,
-    initial = initialFor(remoteDisplayName),
+    title = peer.title ?: remoteDisplayName,
+    sentName = peer.sentName,
+    preview = previewFor(contactOf),
+    initial = initialFor(peer.title ?: remoteDisplayName),
     unreadCount = unreadCount,
     timestampMs = lastTimestampMs,
     accountLabel = accountLabelOrFallback(accountLabel),
     registrationKind = registrationKind,
+    // Null only for stub conversations with no row behind them (MMS registry
+    // stubs), whose ordering identity is the threadKey itself (see model).
+    lastMessageId = lastMessageId?.takeIf { it.isNotEmpty() } ?: threadKey,
+    readState = threadReadState(
+        unreadCount = unreadCount,
+        threadKey = threadKey,
+        lastMessageId = lastMessageId?.takeIf { it.isNotEmpty() } ?: threadKey,
+        seenLastMessageIdByThread = seenLastMessageIdByThread,
+    ),
     // #1114: a blank preview on a plain SIP thread is a text-less arrival
     // stored as a placeholder row, never a picture message.
     previewIsCannotShow = lastMessagePreview.isBlank() &&
         transport == org.evensteven.phone.model.VoipMessageTransport.SIP_SIMPLE
-)
+) }
+
+/** Group and blocked-folder previews name a member; they read as the saved name too. */
+private fun VoipConversation.previewFor(contactOf: (String) -> String?): String {
+    if (threadKey != CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY) {
+        return TextPeer.groupBody(contactOf, remoteAddress, lastMessagePreview)
+    }
+    val name = contactOf(remoteAddress) ?: return lastMessagePreview
+    if (!lastMessagePreview.startsWith(remoteAddress)) return lastMessagePreview
+    return name + lastMessagePreview.substring(remoteAddress.length)
+}
 
 /**
  * Whole-list mapping with the original lookups applied per row:
@@ -119,10 +143,14 @@ fun List<VoipConversation>.toThreadListItems(
     sipAccounts: List<SipAccount>,
     sipStatuses: Map<String, AccountStatus>,
     carrierAccountLabel: String? = null,
+    seenLastMessageIdByThread: Map<String, String> = emptyMap(),
+    contactOf: (String) -> String? = { null },
 ): List<ThreadListItemUi> {
     val accountLabels = sipAccounts.toAccountLabels()
     return map { conversation ->
         conversation.toThreadListItemUi(
+            seenLastMessageIdByThread = seenLastMessageIdByThread,
+            contactOf = contactOf,
             // Carrier threads have no SIP account; label them from the
             // caller-resolved SIM badge instead of the "SIP" fallback.
             accountLabel = accountLabels[conversation.accountId]

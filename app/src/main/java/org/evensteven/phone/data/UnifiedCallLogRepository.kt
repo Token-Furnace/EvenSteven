@@ -1,6 +1,7 @@
 package org.evensteven.phone.data
 
 import org.evensteven.phone.telecom.DefaultDialerHelper
+import org.evensteven.phone.telecom.BuiltInNumberNames
 import android.Manifest
 import android.content.ContentValues
 import android.content.Context
@@ -11,6 +12,7 @@ import android.os.Looper
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.Settings
+import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -25,7 +27,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import net.zetetic.database.sqlcipher.SQLiteDatabase
+import org.evensteven.phone.sip.CallQualitySummary
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallFailureFields
 import org.evensteven.phone.screening.RecentlyDialled
@@ -38,6 +42,7 @@ import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.NearWriteUp
 import org.evensteven.phone.model.callLogLabelRes
 import org.evensteven.phone.model.FavoriteContact
+import org.evensteven.phone.telecom.ContactNames
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.isFailureClass
@@ -48,6 +53,7 @@ import org.evensteven.phone.report.CrashReportingOptIn
 import org.evensteven.phone.report.ProcessExitReader
 import org.evensteven.phone.report.StoppedCall
 import org.json.JSONArray
+import org.evensteven.phone.telecom.homeCountry
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.CompletableFuture
@@ -176,6 +182,7 @@ class UnifiedCallLogRepository(
         observeSystemCallLog()
         val gen = refreshGeneration.incrementAndGet()
         ioScope.launch {
+            runCatching { DialledSimNumbers.tidy(appContext) }
             // The first open imports the old plaintext history.
             if (store.isReady) runCatching { store.readableDatabase }
             _legacyHistoryStranded.value = store.legacyHistoryStranded
@@ -239,6 +246,47 @@ class UnifiedCallLogRepository(
                 // empty), same rule as the SIP rows above.
                 val transcriptIds = readTranscriptCallIds()
                 publishNearWriteUps()
+                // HistoryPublication resolves names on Main; do all platform
+                // built-in lookups here while this refresh is still on IO.
+                val builtInNames = BuiltInNumberNames(appContext)
+                if (gen != refreshGeneration.get()) return@withLock
+                // Keys go through builtInNumberNameKey: applyBuiltInName
+                // canonicalizes the row's remoteNumber, so raw data-class keys
+                // would miss formatted numbers (defect #1381 review).
+                // #1489: SIP addresses the number map misses, asked of the
+                // platform's PhoneLookup like the notices do.
+                val sipNames = HashMap<String, String>()
+                // #1475 trace: ContactNames.nameFor is a provider lookup; SIP rows
+                // repeat users across rows, so resolve each distinct user once per
+                // refresh and reuse the result (failure/permission semantics and
+                // SIP name precedence unchanged).
+                val sipNameMemo = HashMap<String, String?>()
+                val distinct = linkedSetOf<Pair<CallLineId?, String>>()
+                (labeledSip.orEmpty() + labeledMerged).forEach { record ->
+                    val contacted = applyContactName(record, contactLookup.orEmpty(), homeCountry(appContext))
+                    if (contacted.nameSource != CallerNameSource.CONTACT) {
+                        if (contactLookup != null && record.transportType == CallTransportType.SIP) {
+                            val user = record.remoteNumber.removePrefix("sips:").removePrefix("sip:")
+                                .substringBefore('@')
+                            if (user.any(Char::isDigit) && user.all { it.isDigit() || it in "+ ().-" }) {
+                                val name = if (sipNameMemo.containsKey(user)) {
+                                    sipNameMemo[user]
+                                } else {
+                                    ContactNames.nameFor(appContext, user).also { sipNameMemo[user] = it }
+                                }
+                                name?.let { sipNames[record.remoteNumber] = it }
+                            }
+                        }
+                        distinct += contacted.lineId to contacted.remoteNumber
+                    }
+                }
+                val builtInByKey = mutableMapOf<BuiltInNumberNameKey, String>()
+                val ctx = builtInNames.snapshot()
+                val seq = distinct.asSequence().map { (lineId, number) -> number to lineId }
+                for (entry in ctx.resolveAll(seq)) {
+                    if (gen != refreshGeneration.get()) return@withLock
+                    builtInByKey[entry.key] = entry.value
+                }
                 withContext(Dispatchers.Main.immediate) {
                     if (gen != refreshGeneration.get()) return@withContext
                     if (transcriptIds != null) _transcriptCallIds.value = transcriptIds
@@ -250,7 +298,25 @@ class UnifiedCallLogRepository(
                         contactsAccess = ContextCompat.checkSelfPermission(
                             appContext, Manifest.permission.READ_CONTACTS
                         ) == PackageManager.PERMISSION_GRANTED,
-                        resolveName = { applyContactName(it, contactLookup) }
+                        resolveName = resolve@{ rec ->
+                            var contacted = applyContactName(rec, contactLookup.orEmpty(), homeCountry(appContext))
+                            sipNames[contacted.remoteNumber]
+                                ?.takeIf { contacted.transportType == CallTransportType.SIP }
+                                ?.let { contacted = contacted.copy(remoteName = it, nameSource = CallerNameSource.CONTACT) }
+                            if (contacted.nameSource == CallerNameSource.CONTACT) return@resolve contacted
+                            // A failed contacts read leaves the row as it was (#1489).
+                            val ruled = if (contactLookup == null) contacted else applySentNameRule(contacted)
+                            val wording = builtInByKey[builtInNumberNameKey(ruled.lineId, ruled.remoteNumber)]
+                                ?: builtInByKey[builtInNumberNameKey(null, ruled.remoteNumber)]
+                                ?: return@resolve ruled
+                            applyBuiltInName(
+                                ruled,
+                                mapOf(
+                                    builtInNumberNameKey(ruled.lineId, ruled.remoteNumber) to wording,
+                                    builtInNumberNameKey(null, ruled.remoteNumber) to wording,
+                                )
+                            )
+                        }
                     )
                     // #1296: publish the truncation hint with the rows. A failed
                     // local SIP read keeps the previous flag, exactly like the
@@ -296,6 +362,7 @@ class UnifiedCallLogRepository(
         // Additive defaulted param LAST so all existing callers are unchanged
         // compile-wise; null stores NULL (legacy decode exactly as before).
         causeJson: String? = null,
+        quality: CallQualitySummary? = null,
     ) {
         ioScope.launch {
             var rowId = -1L
@@ -317,6 +384,15 @@ class UnifiedCallLogRepository(
                 try {
                     rowId = db.insert("sip_call_logs", null, values)
                     check(rowId != -1L) { "sip_call_logs insert failed" }
+                    // Neither may the quality figures cost the call its row.
+                    quality?.let {
+                        runCatching {
+                            db.execSQL(
+                                "INSERT INTO call_quality (call_id, summary) VALUES (?, ?)",
+                                arrayOf<Any?>(rowId, it.encode()),
+                            )
+                        }
+                    }
                     // A reason that cannot be stored must not cost the call its row.
                     blockReason?.let {
                         runCatching { insertScreenedCall(db, CallTransportType.SIP, timestampMs, it) }
@@ -370,6 +446,16 @@ class UnifiedCallLogRepository(
     fun transcriptForCall(callId: Long): ClosedTranscript? {
         if (!store.isReady) return null
         return runCatching { transcripts.read(callId) }.getOrNull()
+    }
+
+    /** Quality of one saved call, null when none was measured. Reads the database: not on the main thread. */
+    fun qualityForCall(callId: Long): CallQualitySummary? {
+        if (!store.isReady) return null
+        return runCatching {
+            readableDatabase.rawQuery(
+                "SELECT summary FROM call_quality WHERE call_id = ?", arrayOf(callId.toString()),
+            ).use { if (it.moveToFirst()) CallQualitySummary.decode(it.getString(0)) else null }
+        }.getOrNull()
     }
 
     private fun publishNearWriteUps() {
@@ -455,6 +541,7 @@ class UnifiedCallLogRepository(
                     db.delete("sip_call_transcript_segments", null, null)
                     db.delete("sip_call_transcript_meta", null, null)
                     db.delete("near_write_up", null, null)
+                    db.delete("call_quality", null, null)
                     // Telemetry 2 (#851): a cleared history must not keep in-flight traces.
                     db.delete("sip_call_trace", null, null)
                     db.delete("sip_call_logs", null, null)
@@ -675,6 +762,7 @@ class UnifiedCallLogRepository(
                             db.delete("sip_call_transcript_segments", "call_id IN ($placeholders)", args)
                             db.delete("sip_call_transcript_meta", "call_id IN ($placeholders)", args)
                             db.delete("near_write_up", "call_id IN ($placeholders)", args)
+                            db.delete("call_quality", "call_id IN ($placeholders)", args)
                             db.delete("sip_call_logs", "id IN ($placeholders)", args)
                             // #609: the row is gone for good (AUTOINCREMENT ids are
                             // never reused), so its merged-order key is dead weight;
@@ -832,11 +920,12 @@ class UnifiedCallLogRepository(
         }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
-    private fun buildContactNameLookup(): Map<String, String> {
+    /** Null when contacts cannot be read: no permission or a failed query. */
+    private fun buildContactNameLookup(): Map<String, String>? {
         if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_CONTACTS)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            return emptyMap()
+            return null
         }
         // Row collection only; keying/dedupe policy lives in :data
         // buildContactNameLookup so tests exercise the real loop (#517).
@@ -855,9 +944,9 @@ class UnifiedCallLogRepository(
                     while (cursor.moveToNext()) {
                         yield(cursor.getString(0).orEmpty() to cursor.getString(1).orEmpty())
                     }
-                })
-            } ?: emptyMap()
-        }.getOrElse { emptyMap() }
+                }, homeCountry(appContext))
+            }
+        }.getOrNull()
     }
 
     /**
@@ -930,12 +1019,7 @@ class UnifiedCallLogRepository(
     }
 
     private fun readSystemCellularLogs(gen: Long): List<UnifiedCallRecord> {
-        if (!DefaultDialerHelper.isDefaultDialer(appContext) ||
-            ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_CALL_LOG)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            return emptyList()
-        }
+        if (!DefaultDialerHelper.hasCallLogAccess(appContext)) return emptyList()
 
         val list = mutableListOf<UnifiedCallRecord>()
         val projection = arrayOf(
@@ -1176,18 +1260,44 @@ class UnifiedCallLogRepository(
         }
     }.getOrDefault(emptyList())
 
+
     /**
      * #609 merged-seq adapter (call-log DB): one AUTOINCREMENT seq per
      * (source, source_id) in `merged_call_seq`; newly seen pairs insert in
      * [MergedSeqOrdering.newKeysInAssignOrder] order, known pairs never
      * update, authoritative seqs are read back, and past the prune bound
      * non-visible rows are deleted. Refresh IO scope only, never main.
+     *
+     * #1328: ONE-TIME repair renumbers every listed call by its wall time
+     * (marker written in the same transaction); afterwards new calls keep
+     * #609 arrival order. Exception (#1334): a new row more than one day
+     * older than the phone clock NOW did not just arrive — place it by
+     * time, renumber again by time when that happens; after a clock jump
+     * new calls are close to now and stay on top.
      */
     private fun assignMergedCallSeqs(encounter: List<UnifiedCallRecord>): Map<MergedSeqKey, Long> {
+        try {
+            return assignMergedCallSeqsChecked(encounter)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A failed renumber must leave a trace: the refresh falls back to
+            // time order, and without this line the broken table would stay
+            // silently broken. Fixed text only: no numbers, no names.
+            Log.w(TAG, "merged call seq assignment failed; recents falls back to time order")
+            throw e
+        }
+    }
+
+    private fun assignMergedCallSeqsChecked(
+        encounter: List<UnifiedCallRecord>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Map<MergedSeqKey, Long> {
         val encounterKeys = encounter.mapNotNull { it.mergedSeqKey() }
         val db = writableDatabase
-        // Idempotent guard; schema v1 creates the table.
+        // Idempotent guards; schema v1 creates the tables.
         db.execSQL(CallHistorySchema.MERGED_CALL_SEQ)
+        db.execSQL(CallHistorySchema.MERGED_CALL_SEQ_FIX)
         val existing = readMergedCallSeqs()
         val newKeys = MergedSeqOrdering.newKeysInAssignOrder(existing.keys, encounterKeys)
         if (newKeys.isNotEmpty()) {
@@ -1209,6 +1319,65 @@ class UnifiedCallLogRepository(
             }
         }
         var seqs = readMergedCallSeqs()
+        // #1328 repair: highest seq ever used in this table — max of the
+        // table's own MAX(seq) and sqlite_sequence (deleted rows included) —
+        // so the renumber starts ABOVE it: no number another row still has is
+        // handed out (seq INTEGER PRIMARY KEY) and none is ever reused.
+        val tableMax = db.compileStatement(
+            "SELECT COALESCE(MAX(seq), 0) FROM merged_call_seq"
+        ).use { it.simpleQueryForLong() }
+        val sequenceMax = runCatching {
+            db.compileStatement(
+                "SELECT COALESCE(MAX(seq), 0) FROM sqlite_sequence WHERE name = 'merged_call_seq'"
+            ).use { it.simpleQueryForLong() }
+        }.getOrDefault(0L)
+        val highWater = maxOf(tableMax, sequenceMax)
+        val encounterWalls = encounter.mapNotNull { row ->
+            row.mergedSeqKey()?.let { key -> key to row.timestampMs }
+        }
+        // #1328 ONE-TIME repair: the marker remembers it ran, written in the
+        // same transaction as the renumber below, so an abort rolls both back
+        // and the next start retries. While absent every listed call renumbers
+        // by wall time; once set new calls keep #609 arrival order unless the
+        // #1334 exception fires (a new row older than one day than the phone
+        // clock NOW did not just arrive: renumber again by time).
+        val repaired = mergedCallSeqFixDone(db)
+        val plan = when {
+            !repaired -> MergedSeqOrdering.renumberByWallTimePlan(seqs, encounterWalls, highWater)
+            MergedSeqOrdering.hasOldArrival(newKeys.toSet(), encounterWalls, nowMs) ->
+                MergedSeqOrdering.renumberByWallTimePlan(seqs, encounterWalls, highWater)
+            // #1328/#1321 self-heal: a key inserted earlier but never placed by
+            // wall time (missed decision / renumber did not follow the insert)
+            // is no longer "new", so hasOldArrival cannot catch it again. Detect
+            // an old-vs-now misplaced row by its persisted seq vs wall time.
+            MergedSeqOrdering.hasMisplacedOldArrival(seqs, encounterWalls, nowMs) ->
+                MergedSeqOrdering.renumberByWallTimePlan(seqs, encounterWalls, highWater)
+            else -> emptyMap()
+        }
+        if (plan.isNotEmpty() || !repaired) {
+            db.beginTransaction()
+            try {
+                for ((key, newSeq) in plan) {
+                    db.update(
+                        "merged_call_seq",
+                        ContentValues().apply { put("seq", newSeq) },
+                        "source = ? AND source_id = ?",
+                        arrayOf(key.source, key.sourceId),
+                    )
+                }
+                // The marker lands in the SAME transaction: a rolled-back
+                // renumber forgets the repair and the next start retries it.
+                if (!repaired) markMergedCallSeqFix(db)
+                // Every new number sits above the highest seq ever used, so
+                // AUTOINCREMENT follows on its own: the next handed-out seq is
+                // above every renumbered row and one is never re-issued; the
+                // AUTOINCREMENT bookkeeping is left untouched.
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            seqs = seqs + plan
+        }
         if (MergedSeqOrdering.shouldPrune(seqs.size)) {
             val stale = seqs.keys - encounterKeys.toSet()
             if (stale.isNotEmpty()) {
@@ -1229,6 +1398,24 @@ class UnifiedCallLogRepository(
             }
         }
         return seqs
+    }
+
+    /** True when the ONE-TIME #1328 renumber marker row is present. */
+    private fun mergedCallSeqFixDone(db: SQLiteDatabase): Boolean {
+        db.execSQL(CallHistorySchema.MERGED_CALL_SEQ_FIX) // idempotent guard for old stores
+        return db.rawQuery(
+            "SELECT flag FROM merged_call_seq_fix WHERE flag = ?",
+            arrayOf(CallHistorySchema.MERGED_CALL_SEQ_FIX_FLAG),
+        ).use { cursor -> cursor.moveToNext() }
+    }
+
+    /** Writes the ONE-TIME #1328 renumber marker; caller owns the transaction. */
+    private fun markMergedCallSeqFix(db: SQLiteDatabase) {
+        db.insertWithOnConflict(
+            "merged_call_seq_fix", null,
+            ContentValues().apply { put("flag", CallHistorySchema.MERGED_CALL_SEQ_FIX_FLAG) },
+            SQLiteDatabase.CONFLICT_IGNORE,
+        )
     }
 
     private fun readMergedCallSeqs(): Map<MergedSeqKey, Long> {
@@ -1273,15 +1460,19 @@ class UnifiedCallLogRepository(
      * [callLogs] is still empty then. A failed read throws, so that the caller can
      * let the call ring instead of taking the number for never dialled.
      */
-    fun wasRecentlyDialled(number: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+    fun wasRecentlyDialled(
+        number: String,
+        nowMs: Long = System.currentTimeMillis(),
+        region: String? = null,
+    ): Boolean {
         val since = (nowMs - RecentlyDialled.WINDOW_MS).toString()
         return dialledLately(
             number,
             sipNumbers = { sipNumbersDialledSince(since) },
             simNumbers = { simNumbersDialledSince(since) },
-            simHistoryAllowed = ContextCompat.checkSelfPermission(
-                appContext, Manifest.permission.READ_CALL_LOG
-            ) == PackageManager.PERMISSION_GRANTED,
+            simHistoryAllowed = DefaultDialerHelper.hasCallLogAccess(appContext),
+            region = region,
+            appSimNumbers = { DialledSimNumbers.recent(appContext, nowMs) },
         )
     }
 
@@ -1371,6 +1562,8 @@ class UnifiedCallLogRepository(
     }
 
     companion object {
+        private const val TAG = "UnifiedCallLog"
+
         private const val MAX_SCREENED_CALLS = 500
 
         /** #1296: how many newest rows Recents keeps per history source. */

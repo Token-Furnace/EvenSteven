@@ -23,7 +23,7 @@ UI_FILES = {
     "SettingsNetworkSections.kt": NETWORK,
     "SettingsScreeningSections.kt": SCREENING_UI,
 }
-BASE = "6c497828d"  # re-pinned 2026-12-24: manifest since 1a34cee evolved via landed PRs (#844 ringing meta, #834 NearWriteUpJobService + taskAffinity, #957/#1097/#1131 FGS specialUse/microphone types, #1096 CALL_PHONE permission, #1019 fullUser); guard tracks changes from this pin forward, screening shape still hermetically checked below
+BASE = "e449a92b1"  # PR #1363's base: includes all landed manifest changes; guard tracks changes introduced by this PR, screening shape still hermetically checked below
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 DISCLAIMER = (
     r"Screens SIP calls, and cellular calls that Android passes to EvenSteven.\n"
@@ -186,7 +186,7 @@ class ScreeningUiWiring(unittest.TestCase):
             # #19 slice 2 moved the UnifiedPush receiver/service and the
             # distributor REGISTER query to :feature-push-android; #643
             # owns InCallActivity's rotation attrs (configChanges added,
-            # screenOrientation portrait -> fullSensor); every other
+            # screenOrientation portrait -> fullUser); every other
             # manifest change since BASE is still a screening-guard failure.
             self.assertEqual(
                 self._without_push(base_text),

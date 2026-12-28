@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -17,6 +18,7 @@ import android.os.SystemClock
 import android.util.Log
 import org.linphone.core.Account
 import org.linphone.core.AudioDevice
+import org.linphone.core.AuthInfo
 import org.linphone.core.Call
 import org.linphone.core.CallListener
 import org.linphone.core.CallListenerStub
@@ -127,6 +129,7 @@ class LinphoneEngine(
     private val sipTrustRoots: () -> String,
     private val debugBuild: Boolean,
     private val fdroidWithoutAmr: Boolean,
+    private val monOff: Boolean = false,
 ) : SipEngine {
 
     // Retained for AudioManager communication-device release (BT-SCO
@@ -163,6 +166,21 @@ class LinphoneEngine(
     private val registrationEvidence = HashMap<String, RegistrationEvidence>()
     private val registrationFields = HashMap<String, List<Any>>()
     private val recoveryRunnables = HashMap<String, Runnable>()
+    // Issue #1372: accounts whose native object is still alive while a
+    // REGISTER Expires: 0 sign-off is owed before core.removeAccount().
+    // The id -> Account map lets the orphan purge skip the native object and
+    // lets a re-add finalize it; the runnable map holds the bounded main-handler
+    // task so shutdown can cancel/finalize it.
+    private val pendingUnregisters = HashMap<String, Account>()
+    private val pendingUnregisterRunnables = HashMap<String, Runnable>()
+    // Issue #1372 follow-up: the deleted line's login context (liblinphone
+    // AuthInfo) is retained ONLY while its sign-off REGISTER Expires: 0 can
+    // still need it: a 401 challenge must be repeatable with credentials
+    // (RFC 3261 22.2) before the native drop. Refs are snapshotted at delete
+    // time; unrelated accounts' AuthInfo is never touched and no password or
+    // credential field is ever logged. Bounded by SIGN_OFF_AUTH_EXTENSIONS_MAX.
+    private val pendingSignoffAuthInfos = HashMap<String, List<AuthInfo>>()
+    private val pendingSignoffAuthExtensions = HashMap<String, Int>()
     private val consecutive503Failures = HashMap<String, Int>()
     // Issue #755: transport-liveness bookkeeping. lastTraffic is a monotonic
     // (elapsedRealtime) timestamp of the last successful registration — the
@@ -304,7 +322,8 @@ class LinphoneEngine(
         BluetoothLinkWait(
             now = android.os.SystemClock::elapsedRealtime,
             startTimer = { task -> mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.BLUETOOTH_LINK_TIMEOUT_MS) },
-            stopTimer = mainHandler::removeCallbacks
+            stopTimer = mainHandler::removeCallbacks,
+            isConfirmed = ::bluetoothCommDeviceActive
         )
     }
     private var bluetoothLinkWaitDone = false
@@ -345,14 +364,15 @@ class LinphoneEngine(
     // not claimed here; the SDK-callback path remains as the other seam.
     private val mainExecutorCompat = Executor { command -> mainHandler.post(command) }
 
-    // Held as Any so no API-31 listener type is referenced by a field type;
-    // the listener object is created inside the register call below and cast
-    // back only inside the unregister. Both APIs are API 31+ and the floor is
-    // 33 (#851), so no version gate is needed any more.
+    // Held as Any so no API-31 listener type is created (or referenced by a
+    // field type) on API 30 devices where the interface does not exist:
+    // the listener object is created only inside the SDK_INT-gated
+    // register call below, and cast back only inside the gated unregister.
     @Volatile
     private var bluetoothCommDeviceChangedListener: Any? = null
 
     private fun registerBluetoothCommDeviceListener() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         if (bluetoothCommDeviceChangedListener != null) return
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         val listener = AudioManager.OnCommunicationDeviceChangedListener { _device ->
@@ -371,6 +391,7 @@ class LinphoneEngine(
     }
 
     private fun unregisterBluetoothCommDeviceListener() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val listener = bluetoothCommDeviceChangedListener
             as? AudioManager.OnCommunicationDeviceChangedListener ?: return
         bluetoothCommDeviceChangedListener = null
@@ -400,6 +421,21 @@ class LinphoneEngine(
     // terminateAllCalls during shutdown must not start a second sequence.
     private var shutdownInProgress = false
 
+    // #1371: SIP Call-IDs of incoming INVITEs the stack refused before the
+    // app saw them as a live call (EarlyAborted/busy), already reported to the
+    // coordinator. Dedupe per engine instance; retransmissions share Call-ID.
+    // Bounded FIFO to avoid unbounded growth over long-lived engine sessions.
+    private val reportedEarlyRefusedCallIds = object : LinkedHashSet<String>() {
+        override fun add(element: String): Boolean {
+            val added = super.add(element)
+            while (size > EARLY_REFUSED_CALL_ID_CAP) {
+                val eldest = iterator().next()
+                remove(eldest)
+            }
+            return added
+        }
+    }
+
     private val coreListener = object : CoreListenerStub() {
         override fun onAccountRegistrationStateChanged(
             core: Core,
@@ -408,7 +444,13 @@ class LinphoneEngine(
             message: String
         ) {
             if (closedFlag) return
+            observePendingSignoff(account, state)
             handleRegistration(account, state, message)
+        }
+
+        override fun onCallLogUpdated(core: Core, callLog: org.linphone.core.CallLog) {
+            if (closedFlag) return
+            handleCallLogUpdated(callLog)
         }
 
         override fun onCallStateChanged(
@@ -471,7 +513,19 @@ class LinphoneEngine(
         if (!nativeLibDir.isNullOrBlank()) {
             runCatching { factory.mspluginsDir = nativeLibDir }
         }
-        core = factory.createCore(null, null, context.applicationContext)
+        // #1241 case-split: watcher OFF only for tunnel-only phones (monOff).
+        // [sip] auto_net_state_mon is read at core creation only; setting it
+        // after createCore() has no effect, so it must ride the creation config.
+        // Case 1 (no tunnel line) and mixed phones keep the SDK watcher exactly
+        // as main (creation config absent = default ON).
+        core = if (monOff) {
+            factory.createCoreWithConfig(
+                factory.createConfigFromString("[sip]\nauto_net_state_mon=0\n"),
+                context.applicationContext
+            ).also { it.isNetworkReachable = true }
+        } else {
+            factory.createCore(null, null, context.applicationContext)
+        }
         // System store + bundled Mozilla roots + supplement (+ lab CA in debug), never
         // the lab CA alone: replacing the list broke every public TLS provider.
         core.setRootCa(sipTrustRoots())
@@ -486,9 +540,14 @@ class LinphoneEngine(
         core.setVideoCaptureEnabled(true)
         core.setVideoDisplayEnabled(true)
         core.videoActivationPolicy?.let { policy ->
-            policy.automaticallyInitiate = false
-            policy.automaticallyAccept = false
-            core.videoActivationPolicy = policy
+            // #1451: the pinned SDK returns a const policy, and mutating it in
+            // place logs two CoreExceptions ("is const! ... clone it first").
+            // Clone first (the supported writable path), set the flags on the
+            // clone and install that; read-back then reflects the flags.
+            val writable = policy.clone()
+            writable.automaticallyInitiate = false
+            writable.automaticallyAccept = false
+            core.videoActivationPolicy = writable
         }
         selectPreferredFrontCamera()
         core.setKeepAliveEnabled(true)
@@ -501,6 +560,11 @@ class LinphoneEngine(
         core.setNativeRingingEnabled(false)
         core.disableCallRinging(true)
         core.setVibrationOnIncomingCallEnabled(false)
+        // #1526: no delivery, read or typing notice leaves the phone. The SDK
+        // sends delivery notices by default. RFC 5438 section 14.2: "It is
+        // strongly RECOMMENDED that the IM Recipient obtain the user's consent
+        // before sending an IMDN."
+        core.imNotifPolicy?.clear() ?: log("Receipts: SDK policy missing, not switched off")
         core.setPushNotificationEnabled(false)
         core.setRegisterOnlyWhenNetworkIsUp(false)
         core.setSipTransportTimeout(10000)
@@ -515,6 +579,13 @@ class LinphoneEngine(
         core.config.setBool("sip", "only_one_codec", false)
         core.config.setBool("sip", "reinvite_on_media_change", true)
         core.config.setBool("sip", "sdp_200_ack", false)
+        // #1525: the SDK keeps its own copy of every text. Hold it in memory
+        // only, so nothing readable stays on the phone after a delete; the app's
+        // encrypted voip_messages.db is the one stored copy. ":memory:" keeps
+        // the SDK's message handling as it is, unlike running it without a
+        // database. Must be set before core.start(). Files from older versions
+        // are removed at app start (SdkMessageCopy).
+        core.config.setString("storage", "uri", ":memory:")
         core.config.setBool("rtp", "symmetric", true)
         core.config.setInt("sip", "keepalive_period", 15000)
         core.config.setInt("sip", "reg_retry_interval", 15000)
@@ -522,10 +593,15 @@ class LinphoneEngine(
 
         core.transports?.let { transports ->
             transports.udpPort = -1
-            transports.tcpPort = -1
-            transports.tlsPort = -1
+            transports.tcpPort = -2
+            transports.tlsPort = -2
             core.transports = transports
         }
+
+        // Attachments are never fetched automatically, whatever their type.
+        core.maxSizeForAutoDownloadIncomingFiles = -1
+        core.isAutoDownloadVoiceRecordingsEnabled = false
+        core.isAutoDownloadIcalendarsEnabled = false
 
         core.addListener(coreListener)
         registerBluetoothCommDeviceListener()
@@ -638,6 +714,10 @@ class LinphoneEngine(
      * Utility payloads (telephone-event / CN) remain untouched so DTMF always works.
      */
     override fun applyAudioCodecPreferences(preferences: List<AudioCodecPreference>) {
+        if (closedFlag) {
+            listener.onSipLog("evensteven: applyAudioCodecPreferences refused: engine closed")
+            return
+        }
         if (preferences.isEmpty()) return
         val allTypes = core.audioPayloadTypes
         if (allTypes.isEmpty()) return
@@ -697,6 +777,24 @@ class LinphoneEngine(
      */
     private val outgoingMessages =
         java.util.concurrent.ConcurrentHashMap<String, Pair<ChatMessage, ChatMessageListenerStub>>()
+    // #1449: own outgoing texts kept briefly, so a provider-reflected copy of
+    // one of them (From = this line's own identity) is recognised on arrival
+    // before it can be filed as an incoming message with ourselves. Bounded;
+    // field names only, never content, in logs.
+    private val outgoingTextLedger =
+        java.util.concurrent.ConcurrentLinkedDeque<SipSelfCopyPolicy.OutgoingRef>()
+    private val outgoingLedgerRefs =
+        java.util.concurrent.ConcurrentHashMap<String, SipSelfCopyPolicy.OutgoingRef>()
+    private val outgoingDispatchId = java.util.concurrent.atomic.AtomicLong()
+
+    /** #1449: forget exactly the dispatched text [ref], never an equal twin. */
+    private fun dropExactLedger(ref: SipSelfCopyPolicy.OutgoingRef) {
+        // Reference identity only: the dispatched entry itself leaves the
+        // ledger; an equal twin (identical fields, distinct object) keeps its
+        // own protection. One atomic pass removes it without draining and
+        // rebuilding the deque, which could race a concurrent send's add.
+        outgoingTextLedger.removeIf { it === ref }
+    }
 
     override fun sendSipMessage(accountId: String, target: String, body: String): String? {
         val meta = accountMeta[accountId]
@@ -766,6 +864,7 @@ class LinphoneEngine(
                         listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.SENT, "")
                         runCatching { message.removeListener(this) }
                         outgoingMessages.remove(trackedId)
+                        outgoingLedgerRefs.remove(trackedId)
                     }
                     ChatMessage.State.NotDelivered -> {
                         val err = message.errorInfo
@@ -784,6 +883,10 @@ class LinphoneEngine(
                         listener.onSipMessageStateChanged(trackedId, status, detail)
                         runCatching { message.removeListener(this) }
                         outgoingMessages.remove(trackedId)
+                        // #1449: a refused send is never reflected back; forget exactly
+                        // its ledger entry so a later arrival with the same body from
+                        // another in-flight send keeps its own protection.
+                        outgoingLedgerRefs.remove(trackedId)?.let(::dropExactLedger)
                     }
                     else -> Unit
                 }
@@ -793,7 +896,30 @@ class LinphoneEngine(
         // message can be collected and its bubble shows "sending" for ever.
         outgoingMessages[trackedId] = msg to msgListener
         msg.addListener(msgListener)
-        msg.send()
+        // #1449: remember the outgoing text briefly (never its peer in logs) so
+        // a provider-reflected copy of it is recognised on arrival. A real
+        // message to this very line is flagged toSelf so its own delivery keeps
+        // arriving; the ledger stays bounded.
+        val toSelf = localAddr.username == peerAddr.username &&
+            localAddr.domain?.equals(peerAddr.domain, ignoreCase = true) == true
+        val pushed = SipSelfCopyPolicy.OutgoingRef(
+            accountId, toSelf, cleanBody, SystemClock.elapsedRealtime(), outgoingDispatchId.incrementAndGet()
+        )
+        outgoingTextLedger.add(pushed)
+        outgoingLedgerRefs[trackedId] = pushed
+        while (outgoingTextLedger.size > OUTGOING_TEXT_LEDGER_CAP) outgoingTextLedger.pollFirst()
+        try {
+            msg.send()
+        } catch (t: Throwable) {
+            // #1449: a send that blew up never reaches the provider, so it is
+            // never reflected back; forget exactly this ledger entry, release
+            // both tracked maps and the SDK listener, then propagate.
+            dropExactLedger(pushed)
+            runCatching { msg.removeListener(msgListener) }
+            outgoingMessages.remove(trackedId)
+            outgoingLedgerRefs.remove(trackedId)
+            throw t
+        }
         log("-> SIP MESSAGE sent")
         return trackedId
     }
@@ -835,7 +961,16 @@ class LinphoneEngine(
             fromUser.isNotBlank() -> fromUser
             else -> from?.asStringUriOnly().orEmpty()
         }
-        val fromName = from?.displayName.orEmpty().ifBlank { fromUser.ifBlank { fromAddr } }
+        // #1489: fromAddress of a received MESSAGE can come without the display
+        // name the From header carried (RFC 3261 section 20.20), so read the header.
+        val sentName = from?.displayName.orEmpty().ifBlank {
+            runCatching {
+                message.getCustomHeader("From")?.takeIf { '<' in it }?.let {
+                    Factory.instance().createAddress(it.substringBeforeLast('>') + ">")?.displayName
+                }
+            }.getOrNull().orEmpty()
+        }
+        val fromName = sentName.ifBlank { fromUser.ifBlank { fromAddr } }
 
         val local = message.toAddress ?: chatRoom.localAddress
         val localUser = local?.username
@@ -846,6 +981,30 @@ class LinphoneEngine(
         val accountId = linphoneMessageAccountId(accountMeta, localUser, localDomain)
         if (accountId == null) {
             log("<- SIP MESSAGE for unknown line suppressed ${SipIncomingMessagePolicy.describe(contentType, partTypes, partSizes)}")
+            return
+        }
+
+        // #1449: a provider can reflect our own outgoing MESSAGE back to us
+        // (From = this line's own identity, body equal to the outgoing text,
+        // distinct from any IMDN). Filed as incoming it would open a separate
+        // conversation with ourselves before the peer's reply. The gate fires
+        // before any reply exists, correlates direction and account only —
+        // never body or time alone — and keeps real messages to oneself
+        // (their outgoing ref is toSelf) and ordinary peer texts (From is the
+        // peer's, not ours) arriving.
+        val ownIdentity = accounts[accountId]?.params?.identityAddress
+        val reflectedSelfCopy = SipSelfCopyPolicy.isReflectedSelfCopy(
+            ledger = outgoingTextLedger.toList(),
+            accountId = accountId,
+            body = text,
+            fromUser = fromUser,
+            fromDomain = fromDomain,
+            ownUser = ownIdentity?.username,
+            ownDomain = ownIdentity?.domain,
+            nowMs = SystemClock.elapsedRealtime(),
+        )
+        if (reflectedSelfCopy) {
+            log("<- SIP MESSAGE reflected self-copy suppressed ${SipIncomingMessagePolicy.describe(contentType, partTypes, partSizes)}")
             return
         }
 
@@ -927,6 +1086,10 @@ class LinphoneEngine(
                         return@forEach
                     }
                     removeAccount(acc.id)
+                    // Issue #1372: finalize any deferred sign-off for this id
+                    // before the replacement account is installed, so no old
+                    // native Account outlives the swap.
+                    finalizePendingUnregister(acc.id)
                     addAccount(
                         acc = verdict.effectiveAccount,
                         fields = verdict.registrationFields,
@@ -943,6 +1106,9 @@ class LinphoneEngine(
         // Purge any orphaned accounts in liblinphone Core (e.g. after editing username/domain)
         val liveSet = accounts.values.toList()
         core.accountList.forEach { coreAcc ->
+            // Issue #1372: an account whose native object is still owed a
+            // sign-off is not orphaned yet; skipping keeps the bounded window.
+            if (pendingUnregisters.values.any { it === coreAcc }) return@forEach
             if (liveSet.none { it === coreAcc }) {
                 runCatching {
                     val p = coreAcc.params.clone()
@@ -969,6 +1135,17 @@ class LinphoneEngine(
         }
         core.refreshRegisters()
     }
+
+    override fun onDnsServers(dns: List<String>) {
+        if (closedFlag) return
+        if (!monOff) return // case 1 / mixed: SDK watcher maintains DNS
+        // #1241: empty list keeps the previous set (guard); never clear DNS on
+        // a transient empty LinkProperties.
+        if (dns.isEmpty()) return
+        runCatching { core.setDnsServersApp(dns.toTypedArray()) }
+    }
+
+
 
     /**
      * Called when the app returns to foreground. Wakes liblinphone out of background throttle
@@ -1049,6 +1226,10 @@ class LinphoneEngine(
     }
 
     override fun removeAll() {
+        // Issue #1372: each removeAccount() detaches the native account behind
+        // a bounded sign-off window and does not block the caller. Those
+        // pending sign-offs are finalized (native drop) by shutdown()/close()
+        // and are bounded by UNREGISTER_SIGNOFF_TIMEOUT_MS in the meantime.
         accounts.keys.toList().forEach { removeAccount(it) }
     }
 
@@ -1186,7 +1367,22 @@ class LinphoneEngine(
             runCatching { core.terminateAllCalls() }
             // Issue #755: this teardown ends every transport by lifetime, not policy.
             runCatching { diagnostics?.engineShutdown("linphone") }
+            // Issue #1372: cancel any sign-off task that has not fired, flush
+            // what liblinphone still queues with one bounded iterate(), then
+            // removeAll() and finalize the pending native drops. Shutdown is
+            // terminal, so no sign-off is owed afterwards; none of this blocks
+            // beyond the existing shutdown work.
+            runCatching {
+                pendingUnregisterRunnables.keys.toList().forEach { id ->
+                    pendingUnregisterRunnables[id]?.let { mainHandler.removeCallbacks(it) }
+                }
+                dropAllRetainedSignoffAuth()
+                pendingUnregisters.clear()
+                pendingUnregisterRunnables.clear()
+            }
+            runCatching { core.iterate() }
             runCatching { removeAll() }
+            runCatching { finalizePendingUnregisters() }
             runCatching { core.removeListener(coreListener) }
             val stopSucceeded = runCatching { core.stop() }.isSuccess
             // Set LAST: drops every coreListener callback after this point.
@@ -1360,14 +1556,35 @@ class LinphoneEngine(
         val linAccount = accounts.remove(id) ?: return
         val prevMeta = accountMeta.remove(id)
         registrationFields.remove(id)
+        // Issue #1372: the local delete is complete here — the account is out
+        // of accounts/accountMeta/registrationFields and UNREGISTERED is
+        // emitted below before this method returns. Only the native object is
+        // kept alive briefly so liblinphone can emit the sign-off REGISTER
+        // (Expires: 0, RFC 3261 10.2.2) before core.removeAccount().
+        // isRegisterEnabled=false together with expires=0 queues liblinphone's
+        // own unregister on the next core iterate; the native account must stay
+        // alive long enough for that update to send the REGISTER Expires: 0.
         runCatching {
             val params = linAccount.params.clone()
             if (params.isRegisterEnabled) {
                 params.isRegisterEnabled = false
+                params.expires = 0
                 linAccount.params = params
             }
         }
-        runCatching { core.removeAccount(linAccount) }
+        // The queued sign-off is sent by liblinphone's registration update; if
+        // the stack refuses it (or the engine is closed), drop the native
+        // account immediately, as before.
+        val signoffQueued = if (closedFlag) {
+            false
+        } else {
+            runCatching { linAccount.refreshRegister() }.isSuccess
+        }
+        if (signoffQueued) {
+            schedulePendingUnregister(id, linAccount)
+        } else {
+            runCatching { core.removeAccount(linAccount) }
+        }
         // Remove stale AuthInfo for the old username/authUser so editing a SIP number
         // can never leave previous credentials active in liblinphone Core.
         // Descriptor identity host (issue #51): liblinphone AuthInfo domains
@@ -1384,6 +1601,7 @@ class LinphoneEngine(
             runCatching { linAccount.params.identityAddress?.username }.getOrNull()
                 ?.takeIf { it.isNotBlank() }?.let { add(it) }
         }
+        val staleAuths = mutableListOf<AuthInfo>()
         if (oldUsers.isNotEmpty() && oldDomain.isNotBlank()) {
             val activeKeys = accountMeta.values.flatMap { m ->
                 val d = ((SignalingRoute.resolve(m) as? SignalingRoute.Spec)?.identityHost
@@ -1402,11 +1620,98 @@ class LinphoneEngine(
                 val stillUsed = "$u@${infoDomain.lowercase()}" in activeKeys ||
                     (uid.isNotBlank() && "$uid@${infoDomain.lowercase()}" in activeKeys)
                 if (matchesOld && !stillUsed) {
-                    runCatching { core.removeAuthInfo(info) }
+                    staleAuths.add(info)
                 }
             }
         }
+        // Issue #1372 follow-up: when a sign-off is queued the stale AuthInfo
+        // (this deleted line's login context, and only it) is retained until
+        // the sign-off completes so the stack can repeat the REGISTER with
+        // credentials after a 401 challenge; dropSignoffAuth removes them at
+        // completion/timeout/re-add/shutdown. Without a queued sign-off the
+        // stale AuthInfo leaves at once, as before. Unrelated accounts' AuthInfo
+        // (stillUsed) is never retained and never removed here.
+        if (signoffQueued) {
+            pendingSignoffAuthInfos[id] = staleAuths.toList()
+        } else {
+            staleAuths.forEach { runCatching { core.removeAuthInfo(it) } }
+        }
         listener.onRegistrationChanged(AccountStatus(id, RegistrationState.UNREGISTERED))
+    }
+
+    // Issue #1372: keep a native Account alive for a bounded window so the
+    // queued REGISTER Expires: 0 can reach the registrar. finalizePendingUnregister
+    // is idempotent and is the single way the native drop is performed early
+    // (re-add) or on shutdown.
+    private fun schedulePendingUnregister(id: String, linAccount: Account) {
+        // A previous sign-off for this id may still be owed: finalize it so the
+        // newest refreshRegister wins and no old native object outlives the swap.
+        finalizePendingUnregister(id)
+        val runnable = Runnable {
+            // The task may have been finalized (or replaced) while queued.
+            if (pendingUnregisters[id] !== linAccount) return@Runnable
+            finalizePendingUnregister(id)
+        }
+        pendingUnregisters[id] = linAccount
+        pendingUnregisterRunnables[id] = runnable
+        mainHandler.postDelayed(runnable, UNREGISTER_SIGNOFF_TIMEOUT_MS)
+    }
+
+    private fun finalizePendingUnregister(id: String) {
+        val linAccount = pendingUnregisters.remove(id)
+        pendingUnregisterRunnables.remove(id)?.let { mainHandler.removeCallbacks(it) }
+        dropSignoffAuth(id)
+        if (linAccount != null) runCatching { core.removeAccount(linAccount) }
+    }
+
+    private fun finalizePendingUnregisters() {
+        (pendingUnregisters.keys + pendingSignoffAuthInfos.keys).toSet()
+            .forEach { finalizePendingUnregister(it) }
+    }
+
+    // Issue #1372 follow-up: a deleted line's sign-off REGISTER Expires: 0
+    // answered 401 must be repeatable with credentials by the stack (RFC 3261
+    // 22.2). While the sign-off is owed, watch only that pending account:
+    // Cleared (unregister 200) completes it, a 401 challenge re-arms the bounded
+    // window for the authenticated retry (bounded retries, cap
+    // SIGN_OFF_AUTH_EXTENSIONS_MAX), any other terminal failure drops the
+    // retained context. Nothing is published: the deleted line already
+    // reported UNREGISTERED locally.
+    private fun observePendingSignoff(account: Account, state: LinRegState) {
+        val id = pendingUnregisters.entries.firstOrNull { it.value === account }?.key ?: return
+        when (state) {
+            LinRegState.Cleared -> finalizePendingUnregister(id)
+            LinRegState.Failed -> {
+                val code = runCatching { account.errorInfo?.protocolCode }.getOrNull() ?: 0
+                if (code == 401) extendPendingSignoff(id) else finalizePendingUnregister(id)
+            }
+            else -> Unit
+        }
+    }
+
+    private fun extendPendingSignoff(id: String) {
+        val runnable = pendingUnregisterRunnables[id] ?: return
+        val extensions = (pendingSignoffAuthExtensions[id] ?: 0) + 1
+        if (extensions > SIGN_OFF_AUTH_EXTENSIONS_MAX) {
+            finalizePendingUnregister(id)
+            return
+        }
+        pendingSignoffAuthExtensions[id] = extensions
+        mainHandler.removeCallbacks(runnable)
+        mainHandler.postDelayed(runnable, UNREGISTER_SIGNOFF_TIMEOUT_MS)
+    }
+
+    // Issue #1372 follow-up: drop the retained login context of a deleted
+    // line once its sign-off can no longer need it (completed, timed out,
+    // re-added, shutdown). Id-only bookkeeping: credential fields are never
+    // read or logged here.
+    private fun dropSignoffAuth(id: String) {
+        pendingSignoffAuthExtensions.remove(id)
+        pendingSignoffAuthInfos.remove(id)?.forEach { runCatching { core.removeAuthInfo(it) } }
+    }
+
+    private fun dropAllRetainedSignoffAuth() {
+        pendingSignoffAuthInfos.keys.toList().forEach { dropSignoffAuth(it) }
     }
 
     private fun cancelRecovery(id: String) {
@@ -1601,6 +1906,30 @@ class LinphoneEngine(
         return size ?: videoReceivedSizes[key]
     }
 
+    /**
+     * Not `Call.getRecordVolume()`: it stayed at -120 dB on the called side of a
+     * call whose other end clearly heard the microphone (24 December 2026).
+     */
+    private fun micSilencedByAndroid(): Boolean? {
+        // isClientSilenced needs API 29 (CaptureEnergyProbe.kt); below it the
+        // platform has no client-silenced concept, so stay honestly null.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return runCatching {
+            // any, not all: activeRecordingConfigurations spans every app
+            // (no public per-client uid to isolate ours with), and in the
+            // documented case — another app holds the microphone so ours is
+            // silenced while theirs is not — `all` would read false forever
+            // and MICROPHONE_SILENT would never fire. With `any`, a foreign
+            // silenced recording during our call could false-positive; that
+            // needs a second VOICE_COMMUNICATION client silenced while ours
+            // is not, which the platform arbitration makes rare.
+            appContext.getSystemService(AudioManager::class.java).activeRecordingConfigurations
+                .filter { it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION }
+                .takeIf { it.isNotEmpty() }
+                ?.any { it.isClientSilenced }
+        }.getOrNull()
+    }
+
     private fun videoStreamStats(key: String, call: Call, stats: CallStats): VideoStreamStats {
         val params = call.currentParams
         val sent = params?.sentVideoDefinition
@@ -1698,6 +2027,89 @@ class LinphoneEngine(
                 if (!sent) keepaliveProbeUptimeMs.remove(id)
             }
         }
+    }
+
+    /**
+     * #1371: liblinphone refused an incoming INVITE before creating a Call
+     * object (e.g. second call while busy / duplicated caller / too many
+     * calls). It reports this as a CallLog with status EarlyAborted, dir
+     * Incoming and a Busy/486 error. No IncomingReceived reaches
+     * onCallStateChanged, so the coordinator's normal busy-decline path
+     * would never record it. Report it so the coordinator can keep a missed
+     * trace + notification. Dedupe by SIP Call-ID (retransmissions share it).
+     */
+    private fun handleCallLogUpdated(callLog: org.linphone.core.CallLog) {
+        val dir = runCatching { callLog.dir }.getOrNull() ?: return
+        if (dir != Call.Dir.Incoming) return
+        val status = runCatching { callLog.status }.getOrNull() ?: return
+        if (status != Call.Status.EarlyAborted) return
+        val error = runCatching { callLog.errorInfo }.getOrNull()
+        val reason = runCatching { error?.reason }.getOrNull()
+        val protocolCode = runCatching { error?.protocolCode }.getOrNull() ?: 0
+        // Refusal class filter. Busy class (486 Busy: duplicated caller, too
+        // many calls) is always a before-notify refusal while a call is live;
+        // liblinphone requires it, so report unconditionally. Widened class:
+        // NotAcceptable 488 (empty negotiated SDP / mandatory-encryption
+        // incompatible offer refused before notify dispatch) and NotAcceptable
+        // code 0 (malformed/zero-stream SDP before call_received) are also
+        // before-notify refusals, but they can hit an idle first call too, so
+        // report them only while the engine actually holds another live call.
+        // App-declined declines (post-IncomingReceived decline busy/488/603)
+        // log status Aborted/Declined, never EarlyAborted, so the status gate
+        // above already excludes them; no double report of the control path.
+        val busyClass = reason == Reason.Busy || protocolCode == 486
+        val widenedClass = !busyClass &&
+            ((reason == Reason.NotAcceptable) || protocolCode == 488 || protocolCode == 0)
+        val anotherCallLive = runCatching { core.calls.isNotEmpty() }.getOrDefault(false)
+        if (!busyClass && !(widenedClass && anotherCallLive)) return
+        val callId = runCatching { callLog.callId }.getOrNull().orEmpty()
+        if (callId.isBlank()) return
+        if (!reportedEarlyRefusedCallIds.add(callId)) return
+        val remote = runCatching { callLog.remoteAddress }.getOrNull()
+            ?: runCatching { callLog.fromAddress }.getOrNull()
+        val number = runCatching { remote?.username }.getOrNull().orEmpty()
+        val displayName = runCatching { remote?.displayName }.getOrNull().orEmpty()
+        val name = displayName.ifBlank { number }
+        val hasDisplayName = displayName.isNotBlank()
+        // Resolve local account like the IncomingReceived path: prefer the To
+        // address bound to a known account; never guess.
+        val to = runCatching { callLog.toAddress }.getOrNull()
+        val entries = accountMeta.entries.map { (id, meta) ->
+            IncomingAccountBinder.Entry(
+                accountId = id,
+                username = meta.cleanUser,
+                domain = meta.domain.trim()
+            )
+        }
+        val resolved = IncomingAccountBinder.resolve(
+            exactId = null,
+            toUser = runCatching { to?.username }.getOrNull(),
+            toDomain = runCatching { to?.domain }.getOrNull(),
+            accounts = entries
+        )
+        val accountId = (resolved as? IncomingAccountBinder.Result.Exact)?.accountId.orEmpty()
+        val pinnedMeta = accountId.takeIf { it.isNotBlank() }?.let { accountMeta[it] }
+        val snapshot = pinnedMeta?.let { meta ->
+            incomingAccountSnapshot(meta, meta.mediaEncryption)
+        }
+        val causeText = reason?.name.orEmpty()
+        // No raw call identifier / remote phrase in logs (private diagnostics guard).
+        log(
+            "SIP early-refused incoming (no IncomingReceived): " +
+                "cause=$causeText code=$protocolCode"
+        )
+        val report = Runnable {
+            if (closedFlag) return@Runnable
+            listener.onIncomingCallRefusedBeforeNotify(
+                callId = callId,
+                accountId = accountId,
+                number = number,
+                name = name,
+                hasDisplayName = hasDisplayName,
+                accountSnapshot = snapshot
+            )
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) report.run() else mainHandler.post(report)
     }
 
     private fun handleRegistration(account: Account, state: LinRegState, message: String) {
@@ -2252,15 +2664,20 @@ class LinphoneEngine(
             emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
             if (acceptRc == 0) {
                 log("Remote video upgrade ${if (accept) "accepted" else "declined"}")
+                emitVideoState(key, call, incomingVideoOffer = false)
             } else {
                 log("Video upgrade ${if (accept) "accept" else "decline"} failed rc=$acceptRc")
                 if (accept) {
                     listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
                 }
+                // Issue #750 Part B follow-up (G1): the refusal failed (rc!=0),
+                // so the pending re-INVITE is unanswered - re-emit the offer
+                // (re-offer) instead of clearing banner and offer over a request
+                // nobody answered, so the UI banner / coordinator retry can
+                // answer it. A failed accept already surfaced the rejection and
+                // keeps the offer cleared.
+                emitVideoState(key, call, incomingVideoOffer = acceptRc != 0 && !accept)
             }
-            // Keep derived-state emission (currentParams) even on failure so the
-            // UI reflects actual media state; never emit the success-shaped log.
-            emitVideoState(key, call, incomingVideoOffer = false)
         }.onFailure { err ->
             log("Video upgrade response error: ${err.javaClass.simpleName}")
         }
@@ -2807,6 +3224,8 @@ class LinphoneEngine(
                 micEnabled = micEnabled,
                 microphoneMuted = microphoneMuted,
                 engineRating = LinphoneStatsMapping.rating(runCatching { call.currentQuality }.getOrNull()),
+                lateRatePercent = audio?.localLateRate?.coerceAtLeast(0f),
+                micSilenced = micSilencedByAndroid(),
                 videoStream = video?.let { runCatching { videoStreamStats(key, call, it) }.getOrNull() },
                 farReportAgeMs = farAudioAgeMs,
             )
@@ -2885,13 +3304,12 @@ class LinphoneEngine(
     override fun canUseVideo(): Boolean = videoCodecs.offer().isNotEmpty()
 
     /**
-     * Issue #60 S2 staging: the pinned SDK exposes recording (javap-verified
-     * signatures), so this engine reports support, but on-device recording
-     * is UNVERIFIED and no caller consumes these ops yet. True from
-     * [startRecording] means the engine confirmed [Call.isRecording] after
-     * the start call; a future indicator must key off that, never a tap.
+     * Issue #60 S2 recording staging: on-device recording is unverified,
+     * so this engine must not advertise recording support. Return true only
+     * when recording support is verified and the engine can confirm recording
+     * state; a future indicator must key off that state, never a tap.
      */
-    override fun canRecordCall(): Boolean = true
+    override fun canRecordCall(): Boolean = false
 
     override fun startRecording(key: String, path: String): Boolean {
         val call = calls[key] ?: return false
@@ -2901,9 +3319,29 @@ class LinphoneEngine(
                 false
             } else {
                 params.recordFile = path
-                call.params = params
-                call.startRecording()
-                call.isRecording && calls[key] === call
+                // Issue #50: never drop mandatory encryption on re-INVITE.
+                requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
+                // Issue #4: MediaSession::setParams skips the params store for
+                // connected calls (state>3 guard), so the record file set on the
+                // params never lands via the setter and Call.startRecording()
+                // reads an empty record file and no-ops. Call.update stores the
+                // params without that guard (socks-turn rebound pattern), so the
+                // record file reaches the media session.
+                val updateRc = call.update(params)
+                if (updateRc != 0) {
+                    log("Recording params re-INVITE failed rc=$updateRc")
+                    false
+                } else {
+                    // Settle the renegotiated streams before the SDK start call
+                    // attaches the recorder to them.
+                    if (!settleStreamsRunning(call)) {
+                        log("Recording start not settled: streams not running")
+                        false
+                    } else {
+                        call.startRecording()
+                        call.isRecording && calls[key] === call
+                    }
+                }
             }
         }
         val accepted = result.getOrDefault(false)
@@ -2926,6 +3364,23 @@ class LinphoneEngine(
             log(if (err != null) "Recording stop failed: ${err.javaClass.simpleName}" else "Recording stop failed")
         }
         return stopped
+    }
+
+    /**
+     * Issue #4: after the recording re-INVITE, wait bounded for the call to
+     * settle back in StreamsRunning before the SDK start call attaches the
+     * recorder to live streams. Already settled exits immediately; a call that
+     * ends or never settles fails closed (honest false).
+     */
+    private fun settleStreamsRunning(call: Call): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + RECORDING_SETTLE_MAX_MS
+        while (true) {
+            val state = runCatching { call.state }.getOrNull()
+            if (state == Call.State.StreamsRunning) return true
+            if (state == null || state.isTerminal()) return false
+            if (SystemClock.elapsedRealtime() >= deadline) return false
+            Thread.sleep(RECORDING_SETTLE_POLL_MS)
+        }
     }
 
     // ---------------------------------------------------------------- Lab file audio (#845)
@@ -3173,6 +3628,13 @@ class LinphoneEngine(
     }
 
     override fun sendDtmf(key: String, digit: Char): Boolean {
+        if (closedFlag) {
+            listener.onSipLog("evensteven: sendDtmf refused: engine closed")
+            return false
+        }
+        if (key in endedKeys) {
+            return listener.sendDtmfOnce(digit, ended = true) { false }
+        }
         val call = calls[key] ?: run {
             listener.onSipLog("DTMF refused: unknown call")
             return false
@@ -3182,11 +3644,13 @@ class LinphoneEngine(
         // Issue #58 step 3: while Paused, the SDK returns 0 yet transmits
         // nothing, so a locally held call is refused (one digit-free log
         // line, not sent) before the SDK call via sendDtmfOnce's guard.
+        // Issue #58 step 4: also respect ended-call refusal via the same path.
         // Remote hold is refused too (#58 residual, parity with Baresip
         // which conflates remote hold into its held flag).
         return listener.sendDtmfOnce(
             digit,
-            held = localPauseMarker.isLocallyPaused(key) || key in remoteHeldKeys
+            held = localPauseMarker.isLocallyPaused(key) || key in remoteHeldKeys,
+            ended = key in endedKeys
         ) { call.sendDtmf(it) == 0 }
     }
 
@@ -3316,7 +3780,7 @@ class LinphoneEngine(
      * regardless of SCO audio state. Used only pre-API31 for hold-wanted:
      * availableCommunicationDevices does not exist there and
      * bluetoothScoDeviceAvailable() returns true unconditionally, which
-     * would arm a pointless hold on headset-less API 26-30 devices.
+     * would arm a pointless hold on headset-less API 30 devices.
      */
     @SuppressLint("MissingPermission")
     private fun bluetoothHeadsetProfileConnected(): Boolean = runCatching {
@@ -3339,7 +3803,7 @@ class LinphoneEngine(
             // must read as "possibly wanted" (arm; the limit bounds the
             // mistake), never as "no headset" (the ccpump DEFECTS-1 case
             // on 2216aaf7c6: first outgoing call after process start
-            // never armed on API 26-30). Once the proxy lands, its
+            // never armed on API 30). Once the proxy lands, its
             // connectedDevices decide for real.
             bluetoothHeadsetProfileConnected() || bluetoothHeadsetProxyRequestInFlight()
         }
@@ -3786,9 +4250,12 @@ class LinphoneEngine(
     private fun bluetoothCommDeviceActive(): Boolean = runCatching {
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             ?: return false
-        // communicationDevice is API 31+, always available at the #851 floor.
-        am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-            am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        } else {
+            @Suppress("DEPRECATION") am.isBluetoothScoOn
+        }
     }.getOrDefault(false)
 
     private fun bluetoothCycle(key: String?): BluetoothAudioRoutePolicy.Cycle =
@@ -3803,14 +4270,15 @@ class LinphoneEngine(
     }
 
     /**
-     * Fresh BLUETOOTH_CONNECT check for engine-initiated re-asserts. The
-     * coordinator already refuses denied Bluetooth taps before dispatch
-     * (#56 slice 7); this keeps the D4 callback-driven path from ever
-     * becoming a permission bypass or an exception-thrash loop.
-     * Category-only: no permission state is cached or logged beyond
-     * granted/not-granted.
+     * Fresh BLUETOOTH_CONNECT check for engine-initiated re-asserts (API 31+
+     * only; pre-31 legacy SCO needs no runtime permission). The coordinator
+     * already refuses denied Bluetooth taps before dispatch (#56 slice 7);
+     * this keeps the D4 callback-driven path from ever becoming a
+     * permission bypass or an exception-thrash loop. Category-only: no
+     * permission state is cached or logged beyond granted/not-granted.
      */
     private fun bluetoothConnectGrantedForReassert(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
         return appContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) ==
             PackageManager.PERMISSION_GRANTED
     }
@@ -3935,7 +4403,7 @@ class LinphoneEngine(
      */
     private fun reassertBluetoothCommunicationDevice(): Boolean {
         // Defense in depth (#56 slice 7 invariant): never drive
-        // setCommunicationDevice without BLUETOOTH_CONNECT.
+        // setCommunicationDevice without BLUETOOTH_CONNECT on API 31+.
         if (!bluetoothConnectGrantedForReassert()) {
             log("bluetooth comm device reassert skipped: BLUETOOTH_CONNECT not granted")
             clearSelectedCommDevice() // so that Telecom's choice of the headset counts
@@ -3944,17 +4412,23 @@ class LinphoneEngine(
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             ?: return false
         val accepted = runCatching {
-            val sco = am.availableCommunicationDevices.firstOrNull { device ->
-                device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                    device.type == AudioDeviceInfo.TYPE_BLE_HEADSET
-            } ?: return@runCatching false
-            // Documented recovery: clear first so the platform re-negotiates
-            // SCO even when the communication device never left Bluetooth
-            // (the stuck-release case), then select the SCO device. When the
-            // comm device is already elsewhere, no clear is needed (and none
-            // can drop the call audio on a failed select).
-            if (bluetoothCommDeviceActive()) am.clearCommunicationDevice()
-            am.setCommunicationDevice(sco)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val sco = am.availableCommunicationDevices.firstOrNull { device ->
+                    device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                        device.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                } ?: return@runCatching false
+                // Documented recovery: clear first so the platform re-negotiates
+                // SCO even when the communication device never left Bluetooth
+                // (the stuck-release case), then select the SCO device. When the
+                // comm device is already elsewhere, no clear is needed (and none
+                // can drop the call audio on a failed select).
+                if (bluetoothCommDeviceActive()) am.clearCommunicationDevice()
+                am.setCommunicationDevice(sco)
+            } else {
+                @Suppress("DEPRECATION") am.setBluetoothScoOn(true)
+                @Suppress("DEPRECATION") am.startBluetoothSco()
+                true
+            }
         }.getOrDefault(false)
         log("bluetooth comm device reassert requested: accepted=$accepted")
         // The headset replaced this app's earlier choice of a phone device.
@@ -3979,6 +4453,7 @@ class LinphoneEngine(
      * return to the headset starts with 0.5-1 s of silence.
      */
     private fun selectPhoneCommDevice(route: AudioRoute): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
         val types = when (route) {
             AudioRoute.EARPIECE -> setOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
             AudioRoute.SPEAKER -> setOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
@@ -4008,8 +4483,28 @@ class LinphoneEngine(
         phoneCommDeviceSelected = false
         headsetCommDeviceSelected = false
         runCatching {
-            (appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager).clearCommunicationDevice()
+            val am = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                am.clearCommunicationDevice()
+            } else {
+                releaseLegacySco(am)
+            }
         }
+    }
+
+    /**
+     * Android 11: undoes both halves of the legacy headset request.
+     *
+     * isBluetoothScoOn follows the flag this app set with setBluetoothScoOn(true),
+     * not the link itself. stopBluetoothSco() alone leaves that flag on, so the
+     * call would look as if it were still on Bluetooth after leaving it.
+     */
+    @Suppress("DEPRECATION")
+    private fun releaseLegacySco(am: AudioManager) {
+        am.stopBluetoothSco()
+        am.setBluetoothScoOn(false)
+        phoneCommDeviceSelected = false
+        headsetCommDeviceSelected = false
     }
 
     /**
@@ -4046,11 +4541,15 @@ class LinphoneEngine(
         }
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val accepted = am != null && runCatching {
-            am.clearCommunicationDevice()
-            phoneCommDeviceSelected = false
-            headsetCommDeviceSelected = false
-            if (BluetoothAudioRoutePolicy.shouldSelectPhoneCommDevice(route, clearFailedBefore)) {
-                selectPhoneCommDevice(route)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                am.clearCommunicationDevice()
+                phoneCommDeviceSelected = false
+                headsetCommDeviceSelected = false
+                if (BluetoothAudioRoutePolicy.shouldSelectPhoneCommDevice(route, clearFailedBefore)) {
+                    selectPhoneCommDevice(route)
+                }
+            } else {
+                releaseLegacySco(am)
             }
             true
         }.getOrDefault(false)
@@ -4346,11 +4845,54 @@ class LinphoneEngine(
             Call.State.IncomingReceived, Call.State.IncomingEarlyMedia -> {
                 val existing = storedKeyOf(call)
                 if (existing != null) {
-                    // #50 early media: the ringing incoming call already has
-                    // far-end media before the answer.
-                    if (state == Call.State.IncomingEarlyMedia) {
-                        reportEarlyMediaEncryption(existing, call)
+                    val ownership = calls.incomingCallOwnership(
+                        event = call,
+                        key = existing,
+                        pointer = { it.nativePointer },
+                        dialog = { it.callLog?.callId },
+                        sameEndpoint = ::sameEndpointMatch
+                    )
+                    if (ownership == IncomingCallOwnership.SAME_CALL) {
+                        // #50 early media: the ringing incoming call already has
+                        // far-end media before the answer.
+                        if (state == Call.State.IncomingEarlyMedia) {
+                            reportEarlyMediaEncryption(existing, call)
+                        }
+                        return
                     }
+                    // #1371: a second incoming INVITE from the same endpoint (or
+                    // an SDK wrapper with a blank Call-ID and a reused native
+                    // pointer) was folded into the live call. Do not drop it:
+                    // report the refusal so the coordinator leaves a missed row
+                    // + notice, then decline the INVITE.
+                    val remote = call.remoteAddress
+                    val number = remote?.username.orEmpty()
+                    val displayName = remote?.displayName.orEmpty()
+                    val name = displayName.ifBlank { number }
+                    val accountId = resolveIncomingAccountId(call)
+                    if (accountId.isNullOrBlank()) {
+                        // Cannot attribute the line; keep the refusal visible as a
+                        // rejected incoming call (row only, no line-specific notice)
+                        // instead of dropping it.
+                        log("SIP incoming suppressed: unresolved account line")
+                        listener.onIncomingRejected(
+                            UUID.randomUUID().toString(), number, name, "ambiguous", 0
+                        )
+                        runCatching { call.decline(Reason.Busy) }
+                        return
+                    }
+                    log("SIP incoming suppressed: second call same endpoint refused busy")
+                    listener.onIncomingCallSuppressed(
+                        UUID.randomUUID().toString(),
+                        accountId.orEmpty(),
+                        number,
+                        name,
+                        hasVideoOffer = runCatching { call.remoteParams?.isVideoEnabled == true }.getOrDefault(false),
+                        hasDisplayName = displayName.isNotBlank(),
+                        accountSnapshot = null,
+                        reason = "same_endpoint_different_or_ambiguous_call"
+                    )
+                    runCatching { call.decline(Reason.Busy) }
                     return
                 }
                 tapBridge?.forceSoftwareEc(call.nativePointer)
@@ -4544,21 +5086,53 @@ class LinphoneEngine(
                 val key = keyOf(call) ?: return
                 val remoteWantsVideo = call.remoteParams?.isVideoEnabled == true
                 val localHasVideo = call.currentParams?.isVideoEnabled == true
-                if (remoteWantsVideo && !localHasVideo) {
-                    runCatching { call.deferUpdate() }
-                    log("Remote peer requested video upgrade")
-                    refusedVideoPackets.remove(key)
-                    emitVideoState(key, call, incomingVideoOffer = true)
-                } else {
-                    // Accept Asterisk/PBX mid-call codec renegotiation (e.g. G722 -> PCMA) or media updates
-                    runCatching { call.acceptUpdate(null) }
-                    // Issue #50: a renegotiation is a fresh encryption
-                    // observation; a downgrade here terminates (deferred)
-                    // instead of waiting for a later StreamsRunning.
-                    emitEncryptionState(key, call, settled = true)
-                    emitVideoState(key, call, incomingVideoOffer = false)
-                    // #834 K6: the update can recreate the audio stream/filter.
-                    bindTap(key, call)
+                // Issue #750 Part B follow-up (G4): the account's Video switch
+                // verdict for this call's account. Off = video is refused on
+                // every later update: the video stream goes out with params
+                // video off, the update itself is answered, audio carries on.
+                val accountId = incomingPins[key]?.first
+                    ?: runCatching { call.params?.account?.let(::accountIdOf) }.getOrNull()
+                val switchOff = accountId?.let { accountMeta[it]?.videoEnabled == false } ?: false
+                when {
+                    remoteWantsVideo && !localHasVideo && !switchOff -> {
+                        runCatching { call.deferUpdate() }
+                        log("Remote peer requested video upgrade")
+                        refusedVideoPackets.remove(key)
+                        emitVideoState(key, call, incomingVideoOffer = true)
+                    }
+                    switchOff && (remoteWantsVideo || localHasVideo) -> {
+                        // G4: switch off - never accept this update with video.
+                        // Refuse the video stream (params video off) so the
+                        // re-INVITE is answered stream-level and audio keeps
+                        // negotiating against the offer.
+                        val params = runCatching { core.createCallParams(call) }.getOrNull()
+                        if (params != null) {
+                            runCatching {
+                                // Issue #50: re-pin the mandatory mode on renegotiation.
+                                requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
+                                params.isVideoEnabled = false
+                                params.videoDirection = MediaDirection.Inactive
+                                call.isCameraEnabled = false
+                                call.acceptUpdate(params)
+                            }
+                        } else {
+                            runCatching { call.acceptUpdate(null) }
+                        }
+                        emitEncryptionState(key, call, settled = true)
+                        emitVideoState(key, call, incomingVideoOffer = false)
+                        bindTap(key, call)
+                    }
+                    else -> {
+                        // Accept Asterisk/PBX mid-call codec renegotiation (e.g. G722 -> PCMA) or media updates
+                        runCatching { call.acceptUpdate(null) }
+                        // Issue #50: a renegotiation is a fresh encryption
+                        // observation; a downgrade here terminates (deferred)
+                        // instead of waiting for a later StreamsRunning.
+                        emitEncryptionState(key, call, settled = true)
+                        emitVideoState(key, call, incomingVideoOffer = false)
+                        // #834 K6: the update can recreate the audio stream/filter.
+                        bindTap(key, call)
+                    }
                 }
             }
 
@@ -4745,17 +5319,43 @@ class LinphoneEngine(
 
     private fun keyOf(call: Call): String? = storedKeyOf(call)?.takeUnless { it in endedKeys }
 
+    private fun sameEndpointMatch(stored: Call, event: Call): Boolean {
+        val remote = event.remoteAddressAsString
+        return !remote.isNullOrBlank() && stored.dir == event.dir &&
+            stored.remoteAddressAsString == remote
+    }
+
     private fun storedKeyOf(call: Call): String? = runCatching {
         calls.resolveCall(
             event = call,
             pointer = { it.nativePointer },
             dialog = { it.callLog?.callId },
-            sameEndpoint = { stored, event ->
-                val remote = event.remoteAddressAsString
-                !remote.isNullOrBlank() && stored.dir == event.dir && stored.remoteAddressAsString == remote
-            }
+            sameEndpoint = ::sameEndpointMatch
         )
     }.getOrNull()
+
+    /** #1371: account a suppressed incoming INVITE belongs to, or null. */
+    private fun resolveIncomingAccountId(call: Call): String? {
+        val exactAccount = runCatching { call.params?.account }.getOrNull()
+        val exactId = exactAccount?.let { accountIdOf(it) }
+        val to = call.toAddress
+        val entries = accountMeta.entries.map { (id, meta) ->
+            IncomingAccountBinder.Entry(
+                accountId = id,
+                username = meta.cleanUser,
+                domain = meta.domain.trim()
+            )
+        }
+        return when (val resolved = IncomingAccountBinder.resolve(
+            exactId = exactId,
+            toUser = to?.username,
+            toDomain = to?.domain,
+            accounts = entries
+        )) {
+            is IncomingAccountBinder.Result.Exact -> resolved.accountId
+            else -> null
+        }
+    }
 
     private fun accountIdOf(account: Account): String? {
         // Strict reference equality so removed/stale Account objects finishing unregister
@@ -4933,12 +5533,32 @@ class LinphoneEngine(
     companion object {
         private const val TAG = "EvenStevenSip"
         private const val ENCRYPTION_SETTLE_GRACE_MS = 3_000L
+        // #1371: bounded dedupe for pre-notify refused Call-IDs.
+        private const val EARLY_REFUSED_CALL_ID_CAP = 64
+        // #1449: own outgoing texts kept briefly for reflected-copy matching.
+        private const val OUTGOING_TEXT_LEDGER_CAP = 96
         /** A week: the SDK has no documented "off" value for its no-RTP limits. */
         private const val NO_SILENCE_HANGUP_SEC = 604_800
         // #831 D5: settle time before the debug capture probe reads the mic, so
         // it starts after the SDK's own capture stream is up (StreamsRunning).
         private const val CAPTURE_PROBE_SETTLE_MS = 2_000L
+        // Issue #4: bounded settle after the recording re-INVITE before the SDK
+        // start call attaches the recorder to the renegotiated streams.
+        private const val RECORDING_SETTLE_MAX_MS = 2_000L
+        private const val RECORDING_SETTLE_POLL_MS = 25L
         private const val VIDEO_STATS_LOG_INTERVAL_MS = 5_000L
+        // Issue #1372: bound the window between deleting a line locally and
+        // dropping its native liblinphone Account. refreshRegister() queues a
+        // REGISTER with Expires: 0 (RFC 3261 10.2.2 sign-off); if the stack
+        // does not emit it within this bounded window, the native account is
+        // dropped anyway and the local delete is already complete.
+        private const val UNREGISTER_SIGNOFF_TIMEOUT_MS = 2000L
+        // Issue #1372 follow-up: how many times a 401 challenge for the
+        // deleted line's sign-off may re-arm the bounded window while the
+        // stack repeats the REGISTER with credentials. Bounded retries: a
+        // server that keeps refusing cannot extend retention forever, and the
+        // retained login context (AuthInfo) is dropped with the finalize.
+        private const val SIGN_OFF_AUTH_EXTENSIONS_MAX = 3
 
         // Linphone's default video definition (VGA); a codec must support it.
         private const val VIDEO_WIDTH = 640

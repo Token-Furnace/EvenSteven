@@ -60,7 +60,7 @@ class VoipConnectionService : ConnectionService() {
                 isIncoming = false
             ).apply {
                 setAddress(SipTelecomHelper.sipAddressOf(pending.number), TelecomManager.PRESENTATION_ALLOWED)
-                setCallerDisplayName(pending.displayName, TelecomManager.PRESENTATION_ALLOWED)
+                setCallerDisplayName(CallPeers.telecomName(pending.number), TelecomManager.PRESENTATION_ALLOWED)
                 setDialing()
             }
         } ?: Connection.createFailedConnection(DisconnectCause(DisconnectCause.ERROR))
@@ -88,7 +88,7 @@ class VoipConnectionService : ConnectionService() {
                 request.address ?: Uri.fromParts("sip", number, null),
                 TelecomManager.PRESENTATION_ALLOWED
             )
-            setCallerDisplayName(displayName, TelecomManager.PRESENTATION_ALLOWED)
+            setCallerDisplayName(CallPeers.telecomName(number), TelecomManager.PRESENTATION_ALLOWED)
         }
 
         if (!EvenStevenApp.instance.callCoordinator.acceptIncomingConnection(callId, conn)) {
@@ -187,6 +187,12 @@ class VoipConnection(
      */
     var telecomAckedMuted: Boolean = false
 
+    /** #833 capture: provisional response codes (180/183) observed app-side for this call, in order, deduped; null when none observed. Set by the coordinator while the call rings. */
+    var appRingingCodes: List<Int>? = null
+
+    /** #833 capture: true when 180 Ringing or 183 early media was observed app-side for this call. */
+    var appFarSideRang: Boolean = false
+
     /** #1178 Telecom reported muted=true for this connection (ack writer). */
     fun recordTelecomMutedAck() {
         telecomAckedMuted = true
@@ -252,7 +258,14 @@ class VoipConnection(
         sipCallId?.let { EvenStevenApp.instance.callCoordinator.onSipRingSilenced(it) }
     }
 
-    override fun onDisconnect() = withOwner { hangupSipCall(it) }
+    override fun onDisconnect() = withOwner {
+        // #833 R2: a platform/Telecom-caused disconnect with no app-initiated
+        // local end pending is platform-origin; tag it so the silent no-final
+        // timeout class is not suppressed by the LOCAL locallyEnded/mediaLost
+        // gates. An app hangup already has a LOCAL pending and stays silent.
+        val platformEnd = !hasPendingEnd(it)
+        hangupSipCall(it, platformEnd = platformEnd)
+    }
 
     override fun onHold() = withOwner { setSipHold(it, true, this@VoipConnection) }
 
@@ -357,6 +370,11 @@ class VoipConnection(
             // shape (label/description/reason untouched).
             val hidden = readHiddenCauseDetails(disconnectCause)
             val telecomLabel = disconnectCause.label?.toString()
+            // #833 fast-refusal capture: only an outgoing never-connected end carries the
+            // app-side ringing evidence (codes + flag) into the chain; answered/incoming
+            // ends keep null/false so existing verdicts and pins are untouched.
+            val outgoingNeverConnected = !isIncoming &&
+                state != Connection.STATE_ACTIVE && state != Connection.STATE_HOLDING
             val chain = CauseChain(
                 telecomCode = cause,
                 telecomLabel = telecomLabel,
@@ -387,6 +405,8 @@ class VoipConnection(
                 // disconnect says whether it ever connected (ACTIVE/HOLDING).
                 isIncoming = isIncoming,
                 neverConnected = state != Connection.STATE_ACTIVE && state != Connection.STATE_HOLDING,
+                lastProvisionalCodes = appRingingCodes.takeIf { outgoingNeverConnected },
+                farSideRang = appFarSideRang && outgoingNeverConnected,
             )
             // Ownership gate: filtered connections (blank sipCallId) stay
             // silent, mirroring withOwner. The publish is isolated so a seam

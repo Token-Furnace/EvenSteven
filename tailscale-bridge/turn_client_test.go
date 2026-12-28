@@ -6,8 +6,10 @@ import (
 	"crypto/hmac"
 	"crypto/sha1"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"hash/crc32"
 	"net"
 	"strconv"
@@ -48,6 +50,7 @@ type fakeTurnServer struct {
 	advertisedIPSequence []string
 	conns                map[net.Conn]struct{}
 	allocCount           int64
+	allocDenyCount       int64 // knob denials counted only AFTER checkAuth passed (harness recording)
 	refreshCount         int64
 	zeroRefreshCount     int64
 	createPermCount      int64
@@ -348,6 +351,7 @@ func (s *fakeTurnServer) serveConn(conn net.Conn) {
 			lt := s.lifetimeSec
 			s.mu.Unlock()
 			if errCode > 0 {
+				atomic.AddInt64(&s.allocDenyCount, 1)
 				resp := encodeStunMessage(stunMsgAllocateError, msg.txID, []stunAttr{
 					makeErrorCodeAttr(errCode, "Denied"),
 				}, key, true)
@@ -668,6 +672,12 @@ func TestTurnClientAllocationDeniedFailClosed(t *testing.T) {
 			if after.FailuresTotal-before.FailuresTotal != 1 {
 				t.Fatalf("failuresTotal delta = %d, want 1", after.FailuresTotal-before.FailuresTotal)
 			}
+			if after.AllocationsTotal-before.AllocationsTotal != 0 {
+				t.Fatalf("refused allocation incremented allocationsTotal: %d -> %d", before.AllocationsTotal, after.AllocationsTotal)
+			}
+			if after.WithdrawalsTotal-before.WithdrawalsTotal != 0 {
+				t.Fatalf("refused allocation incremented withdrawalsTotal: %d -> %d", before.WithdrawalsTotal, after.WithdrawalsTotal)
+			}
 			if after.AllocationsActive != before.AllocationsActive {
 				t.Fatalf("allocationsActive changed on failure: %d -> %d", before.AllocationsActive, after.AllocationsActive)
 			}
@@ -715,9 +725,11 @@ func TestTurnClientRefreshFailureTriggersCallbackAndCleanup(t *testing.T) {
 	if after.FailuresTotal-before.FailuresTotal != 1 {
 		t.Fatalf("failuresTotal delta = %d, want 1", after.FailuresTotal-before.FailuresTotal)
 	}
-	if after.AllocationsTotal-before.AllocationsTotal != 1 || after.WithdrawalsTotal-before.WithdrawalsTotal != 1 {
-		t.Fatalf("expected 1 alloc and 1 withdrawal, got alloc=%d wd=%d",
-			after.AllocationsTotal-before.AllocationsTotal, after.WithdrawalsTotal-before.WithdrawalsTotal)
+	if after.AllocationsTotal-before.AllocationsTotal != 1 {
+		t.Fatalf("allocationsTotal delta = %d, want 1", after.AllocationsTotal-before.AllocationsTotal)
+	}
+	if after.WithdrawalsTotal-before.WithdrawalsTotal != 1 {
+		t.Fatalf("withdrawalsTotal delta = %d, want 1", after.WithdrawalsTotal-before.WithdrawalsTotal)
 	}
 	if after.AllocationsActive != before.AllocationsActive {
 		t.Fatalf("allocationsActive leaked: before=%d after=%d", before.AllocationsActive, after.AllocationsActive)
@@ -781,6 +793,233 @@ func TestTurnClientCloseTransportDropDuringRefresh(t *testing.T) {
 	}
 }
 
+// TestTurnRelayStatsFailureCounters pins the #53 acceptance case-6 counters
+// through the in-process fake TURN server. A refused allocation must move
+// only failuresTotal; a refresh loss must move failuresTotal,
+// allocationsTotal and withdrawalsTotal and leave allocationsActive
+// unchanged; a clean cancel and repeated Close must release exactly what
+// they took and be idempotent; repeated allocations must balance exactly.
+// TurnRelayStats() carries counters only (no credentials).
+func TestTurnRelayStatsFailureCounters(t *testing.T) {
+	cfgFor := func(srv *fakeTurnServer, pass string, pool *x509.CertPool) turnConfig {
+		return turnConfig{
+			host:      srv.host,
+			port:      srv.port,
+			user:      "turn-user",
+			pass:      pass,
+			realm:     "lab.realm",
+			transport: "TLS",
+			rootCAs:   pool,
+		}
+	}
+
+	t.Run("refused-allocations", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			code int
+			pass string
+		}{
+			{"403-forbidden", 403, "turn-pass"},
+			{"508-insufficient-capacity", 508, "turn-pass"},
+			{"401-bad-credentials", 0, "wrong-turn-pass"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				cert, pool := testCAAndLeaf(t)
+				srv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+				srv.allocateErrCode = tc.code
+				before := readStats(t)
+
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				alloc, err := newTurnAllocation(ctx, cfgFor(srv, tc.pass, pool), nil)
+				if err == nil {
+					_ = alloc.Close()
+					t.Fatalf("expected refused allocation (%s)", tc.name)
+				}
+				after := readStats(t)
+				if got := after.FailuresTotal - before.FailuresTotal; got != 1 {
+					t.Fatalf("failuresTotal delta = %d, want 1 (%s)", got, tc.name)
+				}
+				if got := after.AllocationsTotal - before.AllocationsTotal; got != 0 {
+					t.Fatalf("allocationsTotal delta = %d, want 0 for refused allocation (%s)", got, tc.name)
+				}
+				if got := after.AllocationsActive - before.AllocationsActive; got != 0 {
+					t.Fatalf("allocationsActive delta = %d, want 0 for refused allocation (%s)", got, tc.name)
+				}
+				if got := after.WithdrawalsTotal - before.WithdrawalsTotal; got != 0 {
+					t.Fatalf("withdrawalsTotal delta = %d, want 0 for refused allocation (%s)", got, tc.name)
+				}
+			})
+		}
+	})
+
+	t.Run("refresh-loss", func(t *testing.T) {
+		cert, pool := testCAAndLeaf(t)
+		srv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+		srv.lifetimeSec = 1
+		srv.refreshErrCode = 403
+		srv.refreshErrAfter = 0
+
+		before := readStats(t)
+		failedCh := make(chan string, 1)
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		alloc, err := newTurnAllocation(ctx, cfgFor(srv, "turn-pass", pool), func(reason string) {
+			failedCh <- reason
+		})
+		if err != nil {
+			t.Fatalf("newTurnAllocation: %v", err)
+		}
+		defer func() { _ = alloc.Close() }()
+
+		select {
+		case reason := <-failedCh:
+			if reason == "" {
+				t.Fatal("expected non-empty failure reason")
+			}
+		case <-time.After(4 * time.Second):
+			t.Fatal("timeout waiting for refresh failure callback")
+		}
+		after := readStats(t)
+		if got := after.FailuresTotal - before.FailuresTotal; got != 1 {
+			t.Fatalf("failuresTotal delta = %d, want 1 (refresh loss)", got)
+		}
+		if got := after.AllocationsTotal - before.AllocationsTotal; got != 1 {
+			t.Fatalf("allocationsTotal delta = %d, want 1 (allocated then dropped)", got)
+		}
+		if got := after.WithdrawalsTotal - before.WithdrawalsTotal; got != 1 {
+			t.Fatalf("withdrawalsTotal delta = %d, want 1 (drop releases allocation)", got)
+		}
+		if got := after.AllocationsActive - before.AllocationsActive; got != 0 {
+			t.Fatalf("allocationsActive delta = %d, want 0 after refresh-loss cleanup", got)
+		}
+	})
+
+	t.Run("cancel-and-repeated-close", func(t *testing.T) {
+		cert, pool := testCAAndLeaf(t)
+		srv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+		before := readStats(t)
+
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		alloc, err := newTurnAllocation(ctx, cfgFor(srv, "turn-pass", pool), nil)
+		if err != nil {
+			t.Fatalf("newTurnAllocation: %v", err)
+		}
+		created := readStats(t)
+		if got := created.AllocationsTotal - before.AllocationsTotal; got != 1 {
+			t.Fatalf("allocationsTotal delta after create = %d, want 1", got)
+		}
+		if got := created.AllocationsActive - before.AllocationsActive; got != 1 {
+			t.Fatalf("allocationsActive delta after create = %d, want 1", got)
+		}
+		if got := created.WithdrawalsTotal - before.WithdrawalsTotal; got != 0 {
+			t.Fatalf("withdrawalsTotal delta after create = %d, want 0", got)
+		}
+
+		if err := alloc.Close(); err != nil {
+			t.Fatalf("first Close: %v", err)
+		}
+		afterClose := readStats(t)
+		if got := afterClose.AllocationsTotal - before.AllocationsTotal; got != 1 {
+			t.Fatalf("allocationsTotal delta after Close = %d, want 1", got)
+		}
+		if got := afterClose.AllocationsActive - before.AllocationsActive; got != 0 {
+			t.Fatalf("allocationsActive delta after Close = %d, want 0", got)
+		}
+		if got := afterClose.WithdrawalsTotal - before.WithdrawalsTotal; got != 1 {
+			t.Fatalf("withdrawalsTotal delta after Close = %d, want 1", got)
+		}
+
+		if err := alloc.Close(); err != nil {
+			t.Fatalf("second Close: %v", err)
+		}
+		cancel()
+		again := readStats(t)
+		if again != afterClose {
+			t.Fatalf("second Close changed counters: %+v -> %+v", afterClose, again)
+		}
+	})
+
+	t.Run("repeated-allocations", func(t *testing.T) {
+		cert, pool := testCAAndLeaf(t)
+		srv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+		before := readStats(t)
+
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		allocs := make([]*turnAllocation, 0, 2)
+		for i := 0; i < 2; i++ {
+			alloc, err := newTurnAllocation(ctx, cfgFor(srv, "turn-pass", pool), nil)
+			if err != nil {
+				t.Fatalf("newTurnAllocation #%d: %v", i+1, err)
+			}
+			allocs = append(allocs, alloc)
+		}
+		afterTwo := readStats(t)
+		if got := afterTwo.AllocationsTotal - before.AllocationsTotal; got != 2 {
+			t.Fatalf("allocationsTotal delta after 2 creates = %d, want 2", got)
+		}
+		if got := afterTwo.AllocationsActive - before.AllocationsActive; got != 2 {
+			t.Fatalf("allocationsActive delta after 2 creates = %d, want 2", got)
+		}
+		if got := afterTwo.WithdrawalsTotal - before.WithdrawalsTotal; got != 0 {
+			t.Fatalf("withdrawalsTotal delta after 2 creates = %d, want 0", got)
+		}
+		for i, alloc := range allocs {
+			if err := alloc.Close(); err != nil {
+				t.Fatalf("Close #%d: %v", i+1, err)
+			}
+		}
+		afterClosed := readStats(t)
+		if got := afterClosed.AllocationsTotal - before.AllocationsTotal; got != 2 {
+			t.Fatalf("allocationsTotal delta after 2 closes = %d, want 2", got)
+		}
+		if got := afterClosed.AllocationsActive - before.AllocationsActive; got != 0 {
+			t.Fatalf("allocationsActive delta after 2 closes = %d, want 0", got)
+		}
+		if got := afterClosed.WithdrawalsTotal - before.WithdrawalsTotal; got != 2 {
+			t.Fatalf("withdrawalsTotal delta after 2 closes = %d, want 2", got)
+		}
+	})
+
+	t.Run("stats-json-non-sensitive", func(t *testing.T) {
+		const sentinel = "STATS_SENTINEL_SECRET"
+		cert, pool := testCAAndLeaf(t)
+		srv := startFakeTurnServer(t, cert, "turn-user", sentinel, "lab.realm")
+		before := readStats(t)
+
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		alloc, err := newTurnAllocation(ctx, cfgFor(srv, sentinel, pool), nil)
+		if err != nil {
+			t.Fatalf("newTurnAllocation: %v", err)
+		}
+		defer func() { _ = alloc.Close() }()
+
+		raw := TurnRelayStats()
+		if strings.Contains(raw, sentinel) {
+			t.Fatalf("TurnRelayStats leaked a credential: %s", raw)
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(raw), &fields); err != nil {
+			t.Fatalf("TurnRelayStats invalid JSON: %v (%s)", err, raw)
+		}
+		if len(fields) != 4 {
+			t.Fatalf("TurnRelayStats exposed %d fields, want 4: %s", len(fields), raw)
+		}
+		for _, key := range []string{"allocationsTotal", "allocationsActive", "withdrawalsTotal", "failuresTotal"} {
+			if _, ok := fields[key]; !ok {
+				t.Fatalf("TurnRelayStats missing %q: %s", key, raw)
+			}
+		}
+		after := readStats(t)
+		if got := after.AllocationsTotal - before.AllocationsTotal; got != 1 {
+			t.Fatalf("allocationsTotal delta = %d, want 1", got)
+		}
+	})
+}
+
 // TestVerifyStunMessageIntegrityRoundTrip pins the client-side
 // MESSAGE-INTEGRITY verification added after the #500 review: a
 // correctly signed message verifies, a tampered one does not, and an
@@ -838,5 +1077,103 @@ func TestRefreshIntervalCappedBelowPermissionExpiry(t *testing.T) {
 	c := &turnAllocation{}
 	if got := c.refreshInterval(); got != turnPermRefreshEvery/2 {
 		t.Fatalf("default lifetime wake = %v, want %v", got, turnPermRefreshEvery/2)
+	}
+}
+
+// TestTurnClientRepeatedDeniedCalls (case 4) verifies that N repeated denied
+// allocations leave statistics consistent: failuresTotal = N, no leak on
+// allocationsTotal/allocationsActive, and withdrawalsTotal unchanged. The
+// server denies with the distinctive TURN 403 Forbidden knob after
+// authentication, so neither the normal 401 challenge nor a wrong-auth 401
+// denial can satisfy the per-iteration checks; a denied allocation must
+// return (nil, err), so zero Close calls run on this path.
+func TestTurnClientRepeatedDeniedCalls(t *testing.T) {
+	N := 5
+	before := readStats(t)
+
+	for i := 0; i < N; i++ {
+		t.Run("denied-"+strconv.Itoa(i), func(t *testing.T) {
+			cert, pool := testCAAndLeaf(t)
+			srv := startFakeTurnServer(t, cert, "turn-user", "turn-pass-secret", "lab.realm")
+			srv.allocateErrCode = 403 // server knob: deny every allocation, after auth, with TURN 403 Forbidden (TURN error code, not HTTP)
+
+			// Per-iteration context with margin: the denial comes back in
+			// milliseconds, so this timeout fires only on a real hang and can
+			// never satisfy the denied-error checks below silently.
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+
+			alloc, err := newTurnAllocation(ctx, turnConfig{
+				host:      srv.host,
+				port:      srv.port,
+				user:      "turn-user",
+				pass:      "turn-pass-secret",
+				realm:     "lab.realm",
+				transport: "TLS",
+				rootCAs:   pool,
+			}, nil)
+
+			// Per-iteration server-denial verification, recorded via the
+			// fakeTurnServer knobs: the deny knob srv.allocateErrCode is still
+			// armed at 403 and srv.allocCount (granted allocations) is still 0,
+			// so the server denied instead of granting; the client-visible
+			// denial is the TURN 403 Forbidden error code below.
+			if srv.allocateErrCode != 403 {
+				t.Fatalf("server deny knob changed to %d, want 403", srv.allocateErrCode)
+			}
+			if granted := atomic.LoadInt64(&srv.allocCount); granted != 0 {
+				t.Fatalf("server granted %d allocations despite deny knob, want 0", granted)
+			}
+
+			// Authenticated denial actually happened AFTER auth: the fake
+			// server counts knob denials (srv.allocDenyCount) only past
+			// checkAuth, so the normal 401 challenge and a wrong-auth 401
+			// denial never reach it. Exactly one authenticated Allocate retry
+			// runs, so the counter must be 1: 0 means the knob denial never
+			// fired after the authenticated flow, and anything else means an
+			// unexpected repeat — both fail here.
+			if denied := atomic.LoadInt64(&srv.allocDenyCount); denied != 1 {
+				t.Fatalf("server denied %d allocations after auth, want 1 (knob denial after authenticated flow never fired)", denied)
+			}
+
+			// err must be the exact typed TURN denial, not merely nonnil and
+			// not a generic 401 silence: turnError op=allocate code=403 (TURN
+			// 403 Forbidden — a TURN error code, not HTTP). The normal 401
+			// challenge and a wrong-auth 401 denial surface as code 401 and
+			// fail here, as do timeouts and any other nonnil error.
+			if err == nil {
+				t.Fatal("expected denied error, got nil")
+			}
+			var te *turnError
+			if !errors.As(err, &te) || te.op != "allocate" || te.code != 403 {
+				t.Fatalf("newTurnAllocation err = %v, want typed turnError op=allocate code=403 (TURN 403 Forbidden denial)", err)
+			}
+			if strings.Contains(err.Error(), "context deadline exceeded") {
+				t.Fatalf("newTurnAllocation err is a timeout, want server denial: %v", err)
+			}
+
+			// Denied allocations must return nil: under the denial knob a
+			// nonnil allocation is unexpected and fails the iteration
+			// outright (the idempotent-Close bonus applies only when a nonnil
+			// allocation is legitimate, which never happens under the denial
+			// knob), so zero Close calls run on this path.
+			if alloc != nil {
+				t.Fatalf("denial knob returned nonnil allocation %v, want nil", alloc)
+			}
+		})
+	}
+
+	after := readStats(t)
+	if after.FailuresTotal-before.FailuresTotal != int64(N) {
+		t.Fatalf("failuresTotal delta = %d, want %d", after.FailuresTotal-before.FailuresTotal, N)
+	}
+	if after.AllocationsTotal != before.AllocationsTotal {
+		t.Fatalf("allocationsTotal leaked: before=%d after=%d", before.AllocationsTotal, after.AllocationsTotal)
+	}
+	if after.AllocationsActive != before.AllocationsActive {
+		t.Fatalf("allocationsActive leaked: before=%d after=%d", before.AllocationsActive, after.AllocationsActive)
+	}
+	if after.WithdrawalsTotal != before.WithdrawalsTotal {
+		t.Fatalf("withdrawalsTotal changed though denied allocs never close: before=%d after=%d", before.WithdrawalsTotal, after.WithdrawalsTotal)
 	}
 }

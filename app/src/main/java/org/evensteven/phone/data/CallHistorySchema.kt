@@ -31,6 +31,18 @@ object CallHistorySchema {
         )
     """
 
+    // #1328 ONE-TIME renumber marker: the row remembers that the
+    // renumber-by-wall-time repair ran, written in the same transaction as
+    // the renumber itself so an abort rolls both back and the next start
+    // retries the repair.
+    const val MERGED_CALL_SEQ_FIX = """
+        CREATE TABLE IF NOT EXISTS merged_call_seq_fix (
+            flag TEXT PRIMARY KEY NOT NULL
+        )
+    """
+
+    const val MERGED_CALL_SEQ_FIX_FLAG = "renumber-by-time"
+
     // #834 (DESIGN-C 3.1): per-call transcript header. `evidence` is a
     // nullable opaque actual-mode string from the backend (DESIGN-D
     // checkStatus etc.); it is recorded, never parsed into a claim.
@@ -84,6 +96,19 @@ object CallHistorySchema {
             resume_ms  INTEGER NOT NULL DEFAULT 0,
             end_ms     INTEGER,
             created_ms INTEGER NOT NULL,
+            FOREIGN KEY (call_id) REFERENCES sip_call_logs(id) ON DELETE CASCADE
+        )
+    """
+
+    /**
+     * How good a call was, as `CallQualitySummary.encode` writes it: figures and
+     * fixed words, no number, name or address. Goes with its call row. Created
+     * on every open, for the same reason as [NEAR_WRITE_UP].
+     */
+    const val CALL_QUALITY = """
+        CREATE TABLE IF NOT EXISTS call_quality (
+            call_id INTEGER PRIMARY KEY,
+            summary TEXT NOT NULL,
             FOREIGN KEY (call_id) REFERENCES sip_call_logs(id) ON DELETE CASCADE
         )
     """

@@ -21,8 +21,11 @@ import android.os.SystemClock
 import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallAudioState
+import android.telecom.DisconnectCause
 import android.telecom.InCallService
+import android.telecom.PhoneAccount
 import android.telecom.PhoneAccountHandle
+import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -34,10 +37,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.evensteven.phone.model.peer
 import org.evensteven.phone.service.SipCallTransitions
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.routing.AndroidEmergencyDetector
+import org.evensteven.phone.data.DialledSimNumbers
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.model.FailedCallTarget
@@ -124,6 +129,21 @@ class CellularCallManager(
     // coordinator publishes it to the shared lastCallFailure slot and logs a
     // category-only line. Defaulted so existing constructions keep compiling.
     private val onCellularCallFailure: (CauseChain, FailedCallTarget?) -> Unit = { _, _ -> },
+    // #1230: the SIM call transitioned ringing -> answered, whoever answered
+    // it (call key, headset/car button, watch, another app through Telecom,
+    // auto-answer). Telecom's answer-time mute(false) policy flip runs for
+    // every answerer, so the #1207 answer-window guard must arm on this
+    // platform transition too, not only in the app's own Answer funnel.
+    private val onSimCallAnswered: () -> Unit = {},
+    // #1230 gap B: ring-time mute-arm seeding (snapshot + muted-since-ring
+    // latch) for an incoming SIM call, regardless of quiet/silent screening.
+    // Seeding must exist before the answer funnel can fire, so it runs even
+    // where the pause-gated callback below is skipped for quiet calls.
+    private val onSimRingMuteSeed: () -> Unit = {},
+    // #1230 gap A hygiene: the tracked SIM call stopped ringing without an
+    // answer (declined, missed, caller hung up), so its ring-time arms never
+    // reach the funnel and must not go stale until the next ring.
+    private val onSimRingEnded: () -> Unit = {},
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val dtmf = CellularDtmf<Call>(
@@ -168,6 +188,7 @@ class CellularCallManager(
     private val finalCaptureTasks = HashMap<Call, Runnable>()
     private val emergencyDetector = AndroidEmergencyDetector(context)
     private val contacts = CallContacts<Call, ResolvedContact>()
+    private val builtInNames = CallContacts<Call, String>()
     // #958: name of the spam list a ringing caller is on, looked up once per call.
     private val spamWarnings = CallContacts<Call, String>()
     // Generation guard for async contact lookups: confined to the same
@@ -187,6 +208,7 @@ class CellularCallManager(
         lookupGuard.invalidateAll()
         contacts.invalidateAll()
         spamWarnings.invalidateAll()
+        builtInNames.invalidateAll()
         refreshState()
     }
     private val contactsObserver = object : ContentObserver(mainHandler) {
@@ -243,12 +265,31 @@ class CellularCallManager(
     /**
      * #833 B2 repair: per-call incoming flag taken when the call is first
      * added (STATE_RINGING at add = incoming). Call.Details.callDirection
-     * (API 29+) is authoritative at capture time; this tracked flag is the
-     * below-29 fallback, where details carry no direction and the state at
-     * disconnect is already DISCONNECTED. Entries die with the call
+     * is authoritative at capture time; this tracked flag is the fallback
+     * for DIRECTION_UNKNOWN, where the state at disconnect is already DISCONNECTED. Entries die with the call
      * (releaseCall) or at service teardown, like the other per-call maps.
      */
     private val incomingCallFlags = HashMap<Call, Boolean>()
+
+    /**
+     * #1230: last seen Telecom state per tracked call, for the ringing ->
+     * answered transition detection that arms the platform answer funnel for
+     * every answerer. Entries die with the call (releaseCall), like the other
+     * per-call maps.
+     */
+    private val simCallPrevStates = HashMap<Call, Int>()
+
+    /** #1230: calls whose answered transition already fired the platform funnel once. */
+    private val simCallAnswerFired = HashSet<Call>()
+
+    /**
+     * #1230 gap A hygiene: tracked calls that were seen ringing. A ringing call
+     * that is released without the answer funnel having fired ended without an
+     * answer (declined, missed, caller hung up), so its ring-time mute arms are
+     * cleared through [onSimRingEnded] instead of going stale. Entries die with
+     * the call (releaseCall), like the other per-call maps.
+     */
+    private val simCallRangSeen = HashSet<Call>()
 
     /**
      * 3-layer isolation guard: ensures self-managed SIP calls can NEVER be double-handled
@@ -279,11 +320,27 @@ class CellularCallManager(
         if (calls.contains(call)) return
         // Also covers emergency calls dialed outside our dial pad (lock screen, SOS).
         if (isOutgoingEmergencyCall(call)) settingsRepository.noteEmergencyCall()
+        // Never in the way of the call itself.
+        if (call.details?.callDirection == Call.Details.DIRECTION_OUTGOING) {
+            runCatching { DialledSimNumbers.note(context, call.details?.handle?.schemeSpecificPart) }
+        }
         if (calls.isEmpty()) userMuteToggledInSession = false
         val callId = "cell_${UUID.randomUUID()}"
         calls.add(call)
         callIds[call] = callId
         incomingCallFlags[call] = call.stateCompat() == Call.STATE_RINGING // #833 B2 fallback direction
+        simCallPrevStates[call] = call.stateCompat()
+        // #1230 gap B: seed the ring-time mute arms (snapshot + muted-since-ring
+        // latch) for every incoming SIM call regardless of quiet/silent
+        // screening, BEFORE the already-answered-at-add funnel below can fire
+        // (a quiet call never reaches the !quiet gate at the pause site below,
+        // and refreshState's late pause re-arms after the funnel). Outgoing
+        // calls never seed: the answer flip is incoming-answered only.
+        if (isIncomingSimCall(call) || call.stateCompat() == Call.STATE_RINGING) onSimRingMuteSeed()
+        // #1230: a call added already answered (quiet call answered on a watch
+        // or headset shows up now) never saw a ringing state here: fire the
+        // platform answer funnel once for it too, whoever answered it.
+        detectSimCallAnswered(call, call.stateCompat(), fromAdd = true)
         audioAssertedCalls.remove(call)
         registerContactsObserver()
 
@@ -293,11 +350,21 @@ class CellularCallManager(
             }
 
             override fun onStateChanged(c: Call, state: Int) {
+                // #895: another app placed a call with no default SIM -> Telecom
+                // asks the default dialer to select a phone account. Answer it;
+                // never sit on CONNECTING forever.
+                if (state == Call.STATE_SELECT_PHONE_ACCOUNT &&
+                    binding.owns(service) && callbacks[call] === this) {
+                    handleSelectPhoneAccount(c)
+                }
                 // Capture the disconnect cause before refreshState() retires
                 // the call (releaseCall unregisters this callback).
                 if (state == Call.STATE_DISCONNECTED &&
                     binding.owns(service) && callbacks[call] === this) {
                     c.details?.let { captureDisconnectCause(c, it) }
+                }
+                if (binding.owns(service) && callbacks[call] === this) {
+                    detectSimCallAnswered(c, state)
                 }
                 refreshIfCurrent()
             }
@@ -353,6 +420,10 @@ class CellularCallManager(
         // Issue #30: start the initial lookup (onCallAdded was the only
         // trigger before; onDetailsChanged now covers late numbers too).
         maybeStartIdentityLookup(call)
+        // #895: call may arrive already in STATE_SELECT_PHONE_ACCOUNT (no default SIM).
+        if (call.stateCompat() == Call.STATE_SELECT_PHONE_ACCOUNT) {
+            handleSelectPhoneAccount(call)
+        }
         if (!quiet) launchInCallScreenIfNeeded(isIncoming)
     }
 
@@ -371,10 +442,181 @@ class CellularCallManager(
         }
     }
 
+    /**
+     * #1230 platform answer funnel trigger: the SIM call transitioned
+     * ringing -> answered, whoever answered it (call key, headset/car button,
+     * watch, another app through Telecom, auto-answer). Telecom's answer-time
+     * mute(false) policy flip runs for every answerer, not only the app's own
+     * Answer button (AOSP Telecomm CallAudioManager.onIncomingCallAnswered:
+     * "Turn off mute when a new incoming call is answered iff it's not a
+     * handover." -> mute(false)), so the #1207 answer-window guard must arm
+     * on this platform transition too. Fires once per call cycle; outgoing
+     * calls never fire (the flip is incoming-answered only).
+     */
+    private fun detectSimCallAnswered(c: Call, newState: Int, fromAdd: Boolean = false) {
+        val prev = simCallPrevStates[c]
+        simCallPrevStates[c] = newState
+        if (c.parent != null) return
+        if (!isIncomingSimCall(c)) return
+        // #1230 gap A hygiene: remember every tracked incoming call seen
+        // ringing (at add or on a later ringing transition) so its release
+        // without an answer can clear the ring-time mute arms.
+        if (newState == Call.STATE_RINGING) simCallRangSeen.add(c)
+        if (newState !in ANSWERED_STATES) return
+        if (!fromAdd && prev != Call.STATE_RINGING) return
+        if (simCallAnswerFired.add(c)) onSimCallAnswered()
+    }
+
+    private fun isIncomingSimCall(c: Call): Boolean {
+        val details = c.details
+        if (details != null) return captureIsIncoming(c, details)
+        return incomingCallFlags[c] == true
+    }
+
+    /**
+     * #1230 gap A: a tracked incoming SIM call is still ringing or unanswered
+     * (not yet ACTIVE/HOLDING, not disconnected/disconnecting) — the window in
+     * which a mute=true apply to the SIP primary must arm the muted-since-ring
+     * latch. Reads the tracked calls directly, NOT the display snapshot: quiet
+     * or silent-screened calls are filtered out of the snapshot's primary, so
+     * the snapshot alone cannot see them ringing. Outgoing calls never open the
+     * window: the answer flip is incoming-answered only.
+     */
+    fun simCallRingingOrUnanswered(): Boolean = calls.any { isRingingOrUnanswered(it) }
+
+    /** #1230 D1: one tracked call still rings/unanswered (see [simCallRingingOrUnanswered]). */
+    private fun isRingingOrUnanswered(call: Call): Boolean {
+        if (call.parent != null) return false
+        if (!isIncomingSimCall(call) && call.stateCompat() != Call.STATE_RINGING) return false
+        val state = call.stateCompat()
+        return state !in ANSWERED_STATES &&
+            state != Call.STATE_DISCONNECTED && state != Call.STATE_DISCONNECTING
+    }
+
+    /**
+     * #1230 D1: one tracked SIM call is answered/active (ACTIVE or HOLDING, not
+     * disconnected/disconnecting) — while it lives, a service-wide
+     * VoipConnection.setMuted(true) push would mute the SIM leg's mic too, so the
+     * SIP re-assert must stay local and Telecom's re-push deferred until the SIM
+     * call ends. Reads the tracked calls directly, NOT the display snapshot: a
+     * quiet/silent-screened answered call can stay filtered out of the
+     * snapshot's primary, so the snapshot alone cannot see it answered.
+     * Conference children ride their parent's state and never gate alone.
+     */
+    fun simCallAnsweredOrActive(): Boolean = calls.any { isAnsweredOrActive(it) }
+
+    /** #1230 D1: one tracked call is answered/active (see [simCallAnsweredOrActive]). */
+    private fun isAnsweredOrActive(call: Call): Boolean {
+        if (call.parent != null) return false
+        val state = call.stateCompat()
+        return state in ANSWERED_STATES &&
+            state != Call.STATE_DISCONNECTED && state != Call.STATE_DISCONNECTING
+    }
+
     /** The SIM [call] is on, or while that is not known every SIM it may be on. */
     private fun linesOf(call: Call): Collection<String> = knownSimLine(call)?.let(::listOf)
         ?: EvenStevenApp.instance.effectiveScreeningConfig.actions
             .possibleSimLines(simRepository.inventory.value.bindings.map { it.ringAccountKey })
+
+    /**
+     * #895: handle a call waiting for phone-account selection. Chooses a SIM via
+     * the pure [choosePhoneAccount] (no Android types) over call-capable SIM
+     * handles, then answers Telecom. Fail-closed: on FailCall or on any error we
+     * disconnect; we never silently dial on another line.
+     */
+    private fun handleSelectPhoneAccount(call: Call) {
+        if (call !in calls) return
+        if (call.stateCompat() != Call.STATE_SELECT_PHONE_ACCOUNT) return
+        val tm = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+        // Use getCallCapablePhoneAccounts() (call-capable SIM/telephony accounts).
+        val handles = runCatching {
+            @Suppress("MissingPermission")
+            tm.getCallCapablePhoneAccounts()
+        }.getOrDefault(emptyList())
+        val candidates = handles.filter(::isCellularAccountHandle)
+        val candidateIds = candidates.map { it.id.orEmpty() }
+        val preferredId = resolvePreferredSelectAccountId(candidateIds)
+        val isEmergency = isOutgoingEmergencyCall(call)
+        val decision = choosePhoneAccount(
+            candidateIds = candidateIds,
+            preferredId = preferredId,
+            isEmergency = isEmergency,
+        )
+        Log.i(
+            TAG,
+            "selectPhoneAccount decision=${decision::class.java.simpleName} " +
+                "candidates=${candidateIds.size} emergency=$isEmergency"
+        )
+        when (decision) {
+            is SelectPhoneAccountDecision.AutoSelect -> {
+                val handle = candidates.firstOrNull { it.id == decision.accountId } ?: candidates.firstOrNull()
+                if (handle != null) {
+                    runCatching { call.phoneAccountSelected(handle, false) }
+                        .onFailure {
+                            Log.w(TAG, "phoneAccountSelected failed; disconnecting", it)
+                            disconnectSelectAccountFailure(call)
+                        }
+                } else {
+                    disconnectSelectAccountFailure(call)
+                }
+            }
+            SelectPhoneAccountDecision.PromptUser -> {
+                // Reuse the existing line-picker UI mechanism: surface a request to
+                // the coordinator/MainActivity via the shared pending-pick channel.
+                // The picker resolves to phoneAccountSelected(pickedHandle,false);
+                // dismiss without pick disconnects (fail closed). Wired through the
+                // coordinator's select-phone-account request flow.
+                EvenStevenApp.instance.callCoordinator.requestSelectPhoneAccount(
+                    callId = callIds[call].orEmpty(),
+                    candidateHandleIds = candidateIds,
+                    onSelected = { handleId ->
+                        val h = candidates.firstOrNull { it.id == handleId }
+                        if (h != null && call in calls &&
+                            call.stateCompat() == Call.STATE_SELECT_PHONE_ACCOUNT
+                        ) {
+                            runCatching { call.phoneAccountSelected(h, false) }
+                                .onFailure { disconnectSelectAccountFailure(call) }
+                        } else if (call in calls) {
+                            disconnectSelectAccountFailure(call)
+                        }
+                    },
+                    onDismiss = { if (call in calls) disconnectSelectAccountFailure(call) }
+                )
+            }
+            SelectPhoneAccountDecision.FailCall -> disconnectSelectAccountFailure(call)
+        }
+    }
+
+    private fun disconnectSelectAccountFailure(call: Call) {
+        // android.telecom.Call.disconnect() takes no cause; fail closed by
+        // disconnecting (no silent auto-dial on another line).
+        runCatching { call.disconnect() }
+    }
+
+    private fun isCellularAccountHandle(handle: PhoneAccountHandle): Boolean {
+        if (handle.componentName.packageName == context.packageName) return false
+        if (handle.id == SipTelecomHelper.ACCOUNT_ID) return false
+        val tm = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+        val account = runCatching { tm.getPhoneAccount(handle) }.getOrNull() ?: return false
+        if (account.hasCapabilities(PhoneAccount.CAPABILITY_SELF_MANAGED)) return false
+        val isSim = account.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION) ||
+            account.hasCapabilities(PhoneAccount.CAPABILITY_CALL_PROVIDER)
+        // Exclude our SIP scheme-only accounts; accept SIM/call-provider telephony.
+        val schemes = account.supportedUriSchemes
+        val looksSipOnly = schemes.contains(PhoneAccount.SCHEME_SIP) && !schemes.contains(PhoneAccount.SCHEME_TEL)
+        return isSim && !looksSipOnly
+    }
+
+    /**
+     * Preferred account id for auto-selection: the user's selected SIM line if it
+     * maps to a call-capable handle present among [candidateIds]; else null.
+     */
+    private fun resolvePreferredSelectAccountId(candidateIds: List<String>): String? {
+        val selected = settingsRepository.current.selectedLineId as? CallLineId.Sim ?: return null
+        val binding = simRepository.inventory.value.bindings.firstOrNull { it.descriptor.id == selected }
+        val handleId = binding?.handle?.id
+        return handleId?.takeIf { it in candidateIds }
+    }
 
     /** Null unless the SIM itself is known: a mere handle id could miss that SIM's own choice. */
     private fun knownSimLine(call: Call): String? {
@@ -400,6 +642,20 @@ class CellularCallManager(
      */
     private fun releaseCall(call: Call): Boolean {
         cancelFinalCaptureAttempt(call) // #833 svc-e R4: bound window ends with release.
+        // #1230 gap A hygiene: a tracked incoming call that was seen ringing and
+        // is released without the answer funnel having fired (declined, missed,
+        // caller hung up while ringing) ends its ring without an answer: its
+        // ring-time mute arms must not go stale until the next ring.
+        // #1230 D1: only clear the coordinator's ring-time mute arms when NO
+        // other tracked SIM call still rings/unanswered — a second ringing
+        // SIM call's arms must survive this call's unanswered end.
+        if (call.parent == null &&
+            simCallRangSeen.contains(call) &&
+            !simCallAnswerFired.contains(call) &&
+            calls.none { it !== call && isRingingOrUnanswered(it) }
+        ) {
+            onSimRingEnded()
+        }
         val callback = callbacks.remove(call) ?: return false
         val callKey = callIds[call]
         dtmf.disconnected(call)
@@ -408,6 +664,9 @@ class CellularCallManager(
         if (calls.isEmpty()) userMuteToggledInSession = false
         callIds.remove(call)
         screened.remove(call)
+        simCallPrevStates.remove(call)
+        simCallRangSeen.remove(call)
+        simCallAnswerFired.remove(call)
         callDisconnectCauses.remove(call) // #833 svc-e: per-call capture dies with the call.
         connectedElapsedStamps.remove(call)
         incomingCallFlags.remove(call)
@@ -417,6 +676,7 @@ class CellularCallManager(
         // Issue #29/#30: drop the cached contact with the call itself, so a
         // released call can never serve its identity/photo again.
         contacts.forget(call)
+        builtInNames.forget(call)
         spamWarnings.forget(call)
         return true
     }
@@ -597,14 +857,12 @@ class CellularCallManager(
 
     /**
      * #833 B2: direction of a disconnected call at capture time.
-     * Call.Details.callDirection (API 29+) is authoritative when known;
-     * below API 29 (and for DIRECTION_UNKNOWN) the flag tracked at add
-     * time (ringing at add = incoming) is the fallback.
+     * Call.Details.callDirection is authoritative when known; for
+     * DIRECTION_UNKNOWN the flag tracked at add time (ringing at add =
+     * incoming) is the fallback.
      */
     private fun captureIsIncoming(call: Call, details: android.telecom.Call.Details): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            details.callDirection != android.telecom.Call.Details.DIRECTION_UNKNOWN
-        ) {
+        if (details.callDirection != android.telecom.Call.Details.DIRECTION_UNKNOWN) {
             return details.callDirection == android.telecom.Call.Details.DIRECTION_INCOMING
         }
         return incomingCallFlags[call] ?: (call.stateCompat() == Call.STATE_RINGING)
@@ -813,6 +1071,12 @@ class CellularCallManager(
         dtmf.finish()
         resetAudioState()
         audioAssertedCalls.clear()
+        // #1230 D3: per-call answer-detection maps die with teardown too, or a
+        // rebind re-adding the same Call already-answered would suppress the
+        // funnel via stale simCallAnswerFired entries.
+        simCallPrevStates.clear()
+        simCallRangSeen.clear()
+        simCallAnswerFired.clear()
         userMuteToggledInSession = false
         lastLoggedAudioState = null
         droppedBindingCallbacks = 0
@@ -832,6 +1096,7 @@ class CellularCallManager(
         lingerRegistered.forEach { (call, cb) ->
             runCatching { call.unregisterCallback(cb) }
         }
+        builtInNames.clear()
         calls.clear()
         callIds.clear()
         screened.clear()
@@ -1214,6 +1479,9 @@ class CellularCallManager(
             simBadgeFallback = context.getString(R.string.sim_badge),
             historyUnknownFallback = noIdentityLabel(details),
             contactPhotoUri = cached?.photoUri,
+            builtInName = if (CellularSnapshotComposer.shouldRunBuiltInLookup(presentation, cached?.name)) {
+                builtInNameFor(call, number, details.accountHandle?.let(::simLineId))
+            } else null,
         )
 
         val handle = details.accountHandle
@@ -1242,6 +1510,7 @@ class CellularCallManager(
             remoteNumber = composed.remoteNumber,
             remoteName = composed.displayName,
             nameSource = composed.nameSource,
+            sentName = composed.sentName,
             // Photo is gated with the name (audit §8.3 assumption): the
             // composer keeps it only when the name may show and a lookup
             // was allowed to run; manager pre-gating above stays intact.
@@ -1325,12 +1594,16 @@ class CellularCallManager(
             simBadgeFallback = context.getString(R.string.sim_badge),
             historyUnknownFallback = noIdentityLabel(call.details),
             contactPhotoUri = cached?.photoUri,
+            builtInName = if (CellularSnapshotComposer.shouldRunBuiltInLookup(presentation, cached?.name)) {
+                builtInNameFor(call, number, call.details.accountHandle?.let(::simLineId))
+            } else null,
         )
         return SecondaryCallInfo(
             callId = id,
             transportType = CallTransportType.CELLULAR,
             remoteName = composed.displayName,
             nameSource = composed.nameSource,
+            sentName = composed.sentName,
             remoteNumber = composed.remoteNumber,
             phase = mapPhase(call.stateCompat()),
             lineLabel = simRepository.resolveLabelForHandle(call.details.accountHandle),
@@ -1467,6 +1740,15 @@ class CellularCallManager(
             ?.takeIf { it.name.isNotBlank() || it.photoUri != null }
     }
 
+    /** Built-in lookup runs on IO; completion follows the existing callback-thread cache pattern. */
+    private fun builtInNameFor(call: Call, number: String, lineId: CallLineId?): String? =
+        builtInNames.resolve(call, number, key = lineId) { complete ->
+            lookupScope.launch {
+                val name = BuiltInNumberNames(context).nameFor(number, lineId)
+                mainHandler.post { if (complete(name)) refreshState() }
+            }
+        }
+
     private fun launchInCallScreenIfNeeded(isIncoming: Boolean) {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
@@ -1597,8 +1879,9 @@ class CellularCallManager(
         // Issue #29/#30: one pure title/body seam for both builders, over
         // the already-gated snapshot values. No shown number -> no
         // bullet/number in the body; no identity at all -> Unknown title.
+        val peer = info.peer(null)
         val identity = cellularNotificationIdentity(
-            remoteName = info.remoteName,
+            remoteName = peer.title.orEmpty(),
             remoteNumber = info.remoteNumber,
             lineLabel = info.lineLabel,
             unknownLabel = context.getString(R.string.history_unknown),
@@ -1606,46 +1889,51 @@ class CellularCallManager(
         val spamWarning = info.spamListName?.let { context.getString(R.string.spam_warning, it) }
         val body = withScreeningNotice(
             context.screeningNotice(info),
-            withScreeningNotice(spamWarning, identity.body)
+            withScreeningNotice(
+                spamWarning,
+                withScreeningNotice(context.callerIdLine(peer), identity.body)
+            )
         )
 
-        val caller = Person.Builder()
-            .setName(identity.title)
-            .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
-            .setImportant(true)
-            .build()
-        val builder = Notification.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(identity.title)
-            .setContentText(body)
-            .setContentIntent(openIntent)
-            .setCategory(Notification.CATEGORY_CALL)
-            .setOngoing(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val caller = Person.Builder()
+                .setName(identity.title)
+                .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
+                .setImportant(true)
+                .build()
+            val builder = Notification.Builder(context, channelId)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle(identity.title)
+                .setContentText(body)
+                .setContentIntent(openIntent)
+                .setCategory(Notification.CATEGORY_CALL)
+                .setOngoing(true)
 
-        if (isIncoming) {
-            builder.setStyle(
-                Notification.CallStyle.forIncomingCall(caller, declineOrHangupIntent, answerIntent)
-            )
-            if (fullScreen) builder.setFullScreenIntent(openIntent, true)
-        } else {
-            builder.setStyle(Notification.CallStyle.forOngoingCall(caller, declineOrHangupIntent))
-            if (info.connectedAtMs > 0L) {
-                builder.setWhen(info.connectedAtMs)
-                builder.setUsesChronometer(true)
+            if (isIncoming) {
+                builder.setStyle(
+                    Notification.CallStyle.forIncomingCall(caller, declineOrHangupIntent, answerIntent)
+                )
+                if (fullScreen) builder.setFullScreenIntent(openIntent, true)
+            } else {
+                builder.setStyle(Notification.CallStyle.forOngoingCall(caller, declineOrHangupIntent))
+                if (info.connectedAtMs > 0L) {
+                    builder.setWhen(info.connectedAtMs)
+                    builder.setUsesChronometer(true)
+                }
             }
+            // Lockscreen defense-in-depth (issue #29 D2): the public version
+            // carries no number/name; actions/contentIntent stay on the
+            // main notification only.
+            val publicVersion = Notification.Builder(context, channelId)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle(context.getString(R.string.history_unknown))
+                .build()
+            builder.setPublicVersion(publicVersion)
+            val posted = runCatching { nm.notify(notificationId, builder.build()) }.isSuccess
+            if (posted) return
         }
-        // Lockscreen defense-in-depth (issue #29 D2): the public version
-        // carries no number/name; actions/contentIntent stay on the
-        // main notification only.
-        val publicVersion = Notification.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(context.getString(R.string.history_unknown))
-            .build()
-        builder.setPublicVersion(publicVersion)
-        val posted = runCatching { nm.notify(notificationId, builder.build()) }.isSuccess
-        if (posted) return
 
-        // Fallback if the CallStyle notification was rejected (e.g. Android 14+ non-FGS)
+        // Fallback if API < 31 or Android 14+ rejects non-FGS CallStyle
         val fallbackBuilder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(identity.title)
@@ -1749,7 +2037,14 @@ class CellularCallManager(
 
 
 
-    private fun Call.stateCompat(): Int = details.state
+    private fun Call.stateCompat(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            details.state
+        } else {
+            @Suppress("DEPRECATION")
+            state
+        }
+    }
 
     companion object {
     /**

@@ -1463,6 +1463,47 @@ class DialpadDecisionRegressionTest {
     }
 
     @Test
+    fun quickContactMatches_internationalStoredMatchesNationalTyped() {
+        // Contact stored "+44 7400 123456" found when user types "07400123456" (UK),
+        // same for Australia (+61/0400) and India (+91/098765). Unformatted digits:
+        // searchDigits(dialpadOnly=true) rejects spaces, so spaced input is a
+        // rejection control, not a match.
+        val uk = DeviceContact(id = "contact_uk", name = "UK", number = "+44 7400 123456")
+        val au = DeviceContact(id = "contact_au", name = "AU", number = "+61 400 000 000")
+        val india = DeviceContact(id = "contact_in", name = "IN", number = "+91 98765 43210")
+        assertEquals(listOf(uk), quickContactMatches("07400123456", listOf(uk, bob)))
+        assertEquals(listOf(au), quickContactMatches("0400000000", listOf(au, bob)))
+        assertEquals(listOf(india), quickContactMatches("09876543210", listOf(india, bob)))
+        // Without the trunk zero also matches.
+        assertEquals(listOf(uk), quickContactMatches("7400123456", listOf(uk, bob)))
+        // Spaced dialpad input is rejected by searchDigits(dialpadOnly=true).
+        assertEquals(emptyList<DeviceContact>(), quickContactMatches("07400 123456", listOf(uk)))
+    }
+
+    @Test
+    fun quickContactMatches_storedTrunkZeroMatchesShortTypedQuery() {
+        // Stored "07123456" (nationalDigits strips stored leading 0 -> "7123456")
+        // is found when user types "07" (nationalDigits keeps "07", length 2).
+        // Literal fallback contact.digitsOnly.contains(query) catches this because
+        // normalization stripped the stored zero but kept the query's.
+        val stored = DeviceContact(id = "contact_stored", name = "Stored", number = "07123456")
+        assertEquals(listOf(stored), quickContactMatches("07", listOf(stored, bob)))
+    }
+
+    @Test
+    fun quickContactMatches_shortQuery_doesNotOverMatch() {
+        // Two-digit "07" must not become "7" and match any number with a 7.
+        val sevens = DeviceContact(id = "contact_sevens", name = "Sevens", number = "777777")
+        assertEquals(emptyList<DeviceContact>(), quickContactMatches("07", listOf(sevens, bob)))
+        // "00" must not become "0" and match any number with a 0.
+        assertEquals(emptyList<DeviceContact>(), quickContactMatches("00", listOf(bob, carol)))
+        // Typing a longer international form must not match bob whose national
+        // digits are a suffix substring of it.
+        val alice = DeviceContact(id = "contact_alice", name = "Alice", number = "12025550101")
+        assertEquals(listOf(alice), quickContactMatches("+12025550101", listOf(alice, bob)))
+    }
+
+    @Test
     fun quickContactMatches_hyphenatedQuery_returnsEmptyViaDialpadOnlySearchDigits() {
         // DeviceContact.searchDigits(dialpadOnly = true) rejects any
         // character other than digits and '+', '*', '#', hyphen included,
