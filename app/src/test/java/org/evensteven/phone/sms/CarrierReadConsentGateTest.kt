@@ -39,6 +39,7 @@ class CarrierReadConsentGateTest {
         val quick = fn("override fun quickConversations(", "\n    override fun conversations(")
         val qs = quick.indexOf("quickHistory(")
         assertTrue("quick read call present", qs >= 0)
+        assertTrue("context-first call formatting kept", quick.startsWith("quickHistory(\n", qs))
         val beforeQuery = quick.substring(0, qs)
         assertTrue(beforeQuery.contains("!textsAgreed(context)"))
         val ms = quick.indexOf("mmsStubConversations", qs)
