@@ -743,59 +743,31 @@ internal object MmsLive {
         // arrival-newest under clock jumps; wall date stays display-only
         // (rows carry dateMs for display). #1110: uncapped, every row loads.
         val base = "m_type IN (128,130,132) AND (ct_l IS NULL OR ct_l NOT LIKE '${MmsRules.INCOMPLETE}%')"
-        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS), base, null, "_id DESC")?.use { q ->
-            val raws = buildList {
-                while (q.moveToNext()) {
-                    add(RawMmsRow(q.getLong(0), q.getInt(1), q.getLong(2), q.getInt(3), q.getInt(4), q.getInt(5), q))
-                }
+        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS), base, null, "_id DESC")?.use { q -> val numbers = mutableMapOf<Int, List<String>>(); buildList {
+            while (q.moveToNext()) {
+                val id = q.getLong(0); val box = q.getInt(3); val sub = q.getInt(1); var text = ""; var pic = 0L; var videoPic = 0L
+                val who = people(c, id); val several = who.to.size + who.cc.size > 1
+                val own = if (several) MmsRules.ownAmong(who.to + who.cc, numbers.getOrPut(sub) { ownNumbers(c, sub) }) else null
+                val from = if (box == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null
+                val peers = peers(who, from, own)
+                c.contentResolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text"), "mid=$id", null, "seq")?.use { p -> while (p.moveToNext()) { val t = p.getString(1).orEmpty(); if (t.startsWith("image/") && pic == 0L) pic = p.getLong(0); if (t.startsWith("video/") && videoPic == 0L) videoPic = p.getLong(0); if (t == "text/plain") text += p.getString(2).orEmpty() } }
+                // In a group the bubble must say who wrote it.
+                if (from != null && peers.size > 1) text = "${shown(c, from)}: $text"
+                // Shown as one-to-one because we cannot tell which recipient we are: say so.
+                if (from != null && MmsRules.groupUnresolved(who.to, who.cc, own)) text = listOf(text, c.getString(R.string.messages_mms_group_reply_sender_only)).filter(String::isNotBlank).joinToString("\n\n")
+                val respSt: Int? = if (q.isNull(6)) null else q.getInt(6)
+                if (q.getInt(4) == 130) text = c.getString(
+                    when {
+                        MmsRules.downloadPermanentlyUnavailable(q.getInt(4), respSt) -> R.string.messages_mms_picture_unavailable
+                        MmsRules.downloadFailed(q.getInt(4), respSt) -> R.string.messages_mms_download_failed
+                        else -> R.string.messages_mms_picture_not_downloaded
+                    },
+                )
+                val extId = if (q.getInt(4) == 130) "mms:$id:pending" else "mms:$id:${if (pic != 0L) pic else videoPic}"
+                if (peers.isNotEmpty()) add(CarrierSmsHistoryMapper.CarrierSmsRow(id, sub, peers.joinToString(";") { shown(c, it) }, text, q.getLong(2) * 1000, box, q.getInt(5) != 0, unconfirmed = box == Telephony.Mms.MESSAGE_BOX_FAILED && MmsWire.isUnconfirmedRespStatus(respSt), externalId = extId))
             }
-            parallelRows(c, raws)
-        }.orEmpty()
+        } }.orEmpty()
     }.getOrElse { log("ROWS category=${it.javaClass.simpleName}"); emptyList() }
-private fun parallelRows(c: Context, raws: List<RawMmsRow>): List<CarrierSmsHistoryMapper.CarrierSmsRow> {
-    val numbers = java.util.concurrent.ConcurrentHashMap<Int, List<String>>()
-    val executor = java.util.concurrent.Executors.newFixedThreadPool(8)
-    val futures = raws.map { raw ->
-        executor.submit(java.util.concurrent.Callable { rowOf(c, raw, numbers) })
-    }
-    val rows = futures.map { runCatching { it.get() }.getOrNull() }
-    executor.shutdown()
-    return rows.filterNotNull()
-}
-
-private fun rowOf(
-    c: Context, raw: RawMmsRow, numbers: java.util.concurrent.ConcurrentHashMap<Int, List<String>>,
-): CarrierSmsHistoryMapper.CarrierSmsRow? {
-    val id = raw.id; val box = raw.box; val sub = raw.sub
-    var text = ""; var pic = 0L; var videoPic = 0L
-    val who = people(c, id); val several = who.to.size + who.cc.size > 1
-    val own = if (several) MmsRules.ownAmong(who.to + who.cc, numbers.computeIfAbsent(sub) { ownNumbers(c, sub) }) else null
-    val from = if (box == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null
-    val peers = peers(who, from, own)
-    c.contentResolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text"), "mid=$id", null, "seq")?.use { p -> while (p.moveToNext()) { val t = p.getString(1).orEmpty(); if (t.startsWith("image/") && pic == 0L) pic = p.getLong(0); if (t.startsWith("video/") && videoPic == 0L) videoPic = p.getLong(0); if (t == "text/plain") text += p.getString(2).orEmpty() } }
-    if (from != null && peers.size > 1) text = "${shown(c, from)}: $text"
-    if (from != null && MmsRules.groupUnresolved(who.to, who.cc, own)) text = listOf(text, c.getString(R.string.messages_mms_group_reply_sender_only)).filter(String::isNotBlank).joinToString("\n\n")
-    val respSt = raw.respSt
-    var finalText = text
-    if (raw.mType == 130) finalText = c.getString(
-        when {
-            MmsRules.downloadPermanentlyUnavailable(raw.mType, respSt) -> R.string.messages_mms_picture_unavailable
-            MmsRules.downloadFailed(raw.mType, respSt) -> R.string.messages_mms_download_failed
-            else -> R.string.messages_mms_picture_not_downloaded
-        },
-    )
-    val extId = if (raw.mType == 130) "mms:$id:pending" else "mms:$id:${if (pic != 0L) pic else videoPic}"
-    if (peers.isNotEmpty()) return CarrierSmsHistoryMapper.CarrierSmsRow(id, sub, peers.joinToString(";") { shown(c, it) }, finalText, raw.date * 1000, box, raw.read != 0, unconfirmed = box == Telephony.Mms.MESSAGE_BOX_FAILED && MmsWire.isUnconfirmedRespStatus(respSt), externalId = extId)
-    return null
-}
-
-
-}
-private class RawMmsRow(
-    val id: Long, val sub: Int, val date: Long, val box: Int, val mType: Int, val read: Int,
-    q: android.database.Cursor,
-) {
-    val respSt: Int? = if (q.isNull(6)) null else q.getInt(6)
 }
 
 class MmsResultReceiver : BroadcastReceiver() {
