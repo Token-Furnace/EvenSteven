@@ -10,7 +10,6 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.evensteven.phone.R
-import org.evensteven.voicemail.testkit.KnownBug
 import org.evensteven.voicemail.testkit.KnownBugRule
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -198,15 +197,13 @@ class VoicemailScreenTest {
 
     /** The wording approved on 27 December (PR 1478 comment). */
     @Test
-    @KnownBug("the screen still has the older warning text")
     fun theWarningIsTheApprovedOne() {
-        val text = string(R.string.vvm_not_encrypted_text, "TELUS")
+        val text = string(R.string.vvm_not_encrypted_text)
         assertTrue(text, "not EvenSteven's" in text && "On Wi-Fi" in text)
     }
 
     /** Turning off sends a text to the carrier, which also costs and may affect another app. */
     @Test
-    @KnownBug("the turn-off question does not say that a text is sent to the provider")
     fun turningOffSaysThatATextIsSent() {
         val question = string(R.string.vvm_turn_off_question).lowercase()
         assertTrue(question, "text" in question || "sms" in question)

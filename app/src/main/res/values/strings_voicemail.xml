@@ -5,7 +5,7 @@
     <string name="vvm_notice_text">Read your voicemail as a list and play messages in any order. Turning this on sends a text to %1$s and may change how your mailbox works. %1$s may charge for visual voicemail or for the text. Messages are downloaded and kept on this phone.</string>
     <string name="vvm_your_provider">Your phone provider</string>
     <string name="vvm_not_encrypted_title">Voicemail without encryption</string>
-    <string name="vvm_not_encrypted_text">%1$s does not offer encryption for visual voicemail. This is a limit of your phone provider, not of EvenSteven. On a shared Wi-Fi network, others could listen to your messages. You can choose to use mobile data only.</string>
+    <string name="vvm_not_encrypted_text">Your provider doesn\'t encrypt visual voicemail. This is your provider\'s limitation, not EvenSteven\'s. On Wi-Fi, others on the same network could listen to your messages.</string>
     <string name="vvm_continue">Continue</string>
     <string name="vvm_turn_on">Accept and turn on</string>
     <string name="vvm_turn_off">Turn off</string>
@@ -48,7 +48,4 @@
     <string name="vvm_samsung">Samsung\'s voicemail app may receive new message alerts instead of EvenSteven. Tap “Check for messages” to check manually.</string>
     <string name="vvm_deleted">Marked for deletion</string>
     <string name="vvm_undo">Undo</string>
-    <string name="vvm_machine_made">Transcript made on this phone. It may have mistakes.</string>
-    <string name="vvm_no_speech">No speech found</string>
-    <string name="vvm_transcribing">Making transcript…</string>
 </resources>

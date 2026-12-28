@@ -12,6 +12,7 @@ data class VoicemailCarrier(
     val activationNumber: String,
     val activationText: String,
     val deactivationText: String,
+    val warnBeforeActivation: Boolean = false,
 )
 
 /**
@@ -24,6 +25,7 @@ private const val TELUS_CARRIER_ID = 1404
 
 private val CARRIERS = mapOf(
     TELUS_CARRIER_ID to VoicemailCarrier(
+        warnBeforeActivation = true,
         activationNumber = "7723",
         // The form Telus is known to accept (observed 2026-12-27).
         activationText = "Activate:pv=11;ct=;pt=5499;",

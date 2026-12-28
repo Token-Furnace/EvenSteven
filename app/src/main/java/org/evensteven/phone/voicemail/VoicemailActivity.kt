@@ -136,7 +136,7 @@ internal fun VoicemailScreen(
             }
         }
         when (state.phase) {
-            VoicemailPhase.OFF -> item { TurnOnNotice(voicemail) }
+            VoicemailPhase.OFF -> item { TurnOnNotice(voicemail, state.mobileDataOnly) }
             VoicemailPhase.WAITING_FOR_CARRIER -> item {
                 Waiting(
                     state, voicemail.samsungVoicemailAppPresent(),
@@ -164,7 +164,7 @@ internal fun VoicemailScreen(
                     }
                 }
                 if (state.problem == VoicemailProblem.NOT_ENCRYPTED) {
-                    item { NotEncryptedWarning(voicemail, state.subscriptionId, state.mobileDataOnly) }
+                    item { NotEncryptedWarning(voicemail, state.mobileDataOnly) }
                 }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -261,14 +261,18 @@ internal fun VoicemailScreen(
 }
 
 @Composable
-private fun TurnOnNotice(voicemail: VisualVoicemail) {
-    val subId = remember { voicemail.supportedSim()?.first }
+private fun TurnOnNotice(voicemail: VisualVoicemail, mobileDataOnly: Boolean) {
+    val sim = remember { voicemail.supportedSim() }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (subId == null) {
+        if (sim == null) {
             Text(stringResource(R.string.vvm_not_supported))
             return@Column
         }
-        Text(stringResource(R.string.vvm_notice_text, providerName(voicemail, subId)))
+        Text(stringResource(R.string.vvm_notice_text, providerName(voicemail, sim.first)))
+        if (sim.second.warnBeforeActivation) {
+            Text(stringResource(R.string.vvm_not_encrypted_text))
+            SwitchLine(R.string.vvm_mobile_only, mobileDataOnly, voicemail::useMobileDataOnly)
+        }
         Button(onClick = voicemail::turnOn, modifier = Modifier.testTag("vvm_turn_on")) {
             Text(stringResource(R.string.vvm_turn_on))
         }
@@ -281,11 +285,11 @@ private fun providerName(voicemail: VisualVoicemail, subId: Int): String =
 
 /** Shown only after the server itself offered no encryption, and before any login is sent. */
 @Composable
-private fun NotEncryptedWarning(voicemail: VisualVoicemail, subId: Int, mobileDataOnly: Boolean) {
+private fun NotEncryptedWarning(voicemail: VisualVoicemail, mobileDataOnly: Boolean) {
     Card(Modifier.fillMaxWidth().testTag("vvm_not_encrypted")) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.vvm_not_encrypted_title), fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.vvm_not_encrypted_text, providerName(voicemail, subId)))
+            Text(stringResource(R.string.vvm_not_encrypted_text))
             SwitchLine(R.string.vvm_mobile_only, mobileDataOnly, voicemail::useMobileDataOnly)
             Button(onClick = voicemail::acceptUnencrypted, modifier = Modifier.testTag("vvm_continue")) { Text(stringResource(R.string.vvm_continue)) }
         }

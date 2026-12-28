@@ -135,13 +135,11 @@ class VvmMimeParserTest {
     // The three below are forms other open-source clients handle; Telus has not been seen to send them.
 
     @Test
-    @KnownBug("the first audio part wins even when it is empty")
     fun anEmptyAudioPartDoesNotHideTheRealOne() {
         assertArrayEquals(audio, mixed(part("audio/amr", ""), part("audio/amr", b64(audio))).audioBytes())
     }
 
     @Test
-    @KnownBug("audio inside a nested multipart is not found")
     fun audioInANestedMultipartIsFound() {
         val inner = "--z\r\nContent-Type: audio/amr\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(audio)}\r\n--z--"
         val mail = mixed("--q\r\nContent-Type: multipart/alternative; boundary=z\r\n\r\n$inner\r\n")
@@ -149,7 +147,6 @@ class VvmMimeParserTest {
     }
 
     @Test
-    @KnownBug("an .amr attachment labelled application/octet-stream is ignored")
     fun anAmrFileWithAGenericTypeIsTaken() {
         val mail = mixed(
             part("application/octet-stream", b64(audio), "Content-Disposition: attachment; filename=a.amr\r\n"),

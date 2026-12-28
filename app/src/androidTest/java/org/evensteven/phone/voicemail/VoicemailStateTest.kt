@@ -5,7 +5,6 @@ import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import org.evensteven.voicemail.testkit.KnownBug
 import org.evensteven.voicemail.testkit.KnownBugRule
 import org.evensteven.voicemail.testkit.ScriptedMailbox.Companion.voiceMail
 import org.evensteven.voicemail.testkit.ScriptedMailbox.Mail
@@ -505,7 +504,6 @@ class VoicemailStateTest {
     }
 
     @Test
-    @KnownBug("phase=OFF is saved by store.clear() on the worker, behind a running sync; a restart finds READY")
     fun offIsSavedBeforeTheUserCanLeave() {
         rig.ready()
         val release = CountDownLatch(1)
@@ -532,7 +530,6 @@ class VoicemailStateTest {
     }
 
     @Test
-    @KnownBug("one message the parser refuses ends the whole sync, so no later message ever arrives")
     fun oneBrokenMessageDoesNotHideTheOthers() {
         server.messages[1] = Mail("garbage with no header end".toByteArray())
         mail(2)

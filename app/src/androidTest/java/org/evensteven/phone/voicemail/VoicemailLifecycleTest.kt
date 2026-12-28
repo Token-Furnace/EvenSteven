@@ -5,7 +5,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.evensteven.phone.telecom.DefaultDialerHelper
-import org.evensteven.voicemail.testkit.KnownBug
 import org.evensteven.voicemail.testkit.KnownBugRule
 import org.evensteven.voicemail.testkit.ScriptedMailbox.Reply
 import org.junit.Assert.assertEquals
@@ -127,7 +126,6 @@ class VoicemailLifecycleTest {
 
     /** Turn off during a slow sync, then a restart before it ends: the repair must not undo it. */
     @Test
-    @KnownBug("OFF is only saved after the running sync; the start-up repair then enables the service again")
     fun turningOffDuringASyncIsNotUndoneByTheRepair() {
         assumeTrue(becomeDialer())
         rig.ready()
