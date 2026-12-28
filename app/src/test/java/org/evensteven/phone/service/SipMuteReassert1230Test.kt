@@ -230,7 +230,12 @@ class SipMuteReassert1230Test {
         // user-unmute-long-before exclusion guards the push.
         assertTrue(
             "all four arms join the condition",
-            funnel.contains("leg.isMuted || flipBlessed || leg.callId in snapshot || leg.callId in latch")
+            funnel.contains("isMuted = leg.isMuted") && funnel.contains("flipBlessed = flipBlessed") &&
+                funnel.contains("mutedDuringSimRing = leg.callId in snapshot || leg.callId in latch")
+        )
+        assertTrue(
+            "#1581: the blessing counts only for a leg that was muted before",
+            funnel.contains("everUnmuted = leg.callId in sipLastUnmuteApplyAtMs")
         )
         assertTrue("exclusion present", funnel.contains("userUnmutedLongBefore"))
         val excludeAt = funnel.indexOf("userUnmutedLongBefore")
