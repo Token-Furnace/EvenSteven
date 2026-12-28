@@ -4,7 +4,7 @@ import android.Manifest
 import org.evensteven.phone.ui.MainPermissionDecisions
 
 /** #1507: the steps of the first-run setup wizard, in order. */
-enum class SetupStep { PHONE_APP, PERMISSIONS, TEXTS, SETUP }
+enum class SetupStep { WELCOME, PHONE_APP, PERMISSIONS, TEXTS, SETUP }
 
 /** #1507: one row of the permission step and of the Setup page. */
 enum class SetupPermissionRow(private val permissions: List<String>) {
@@ -61,6 +61,8 @@ object SetupDecisions {
             (row != SetupPermissionRow.NOTIFICATIONS || snapshot.notificationsOn)
 
     fun needsStep(step: SetupStep, snapshot: SetupSnapshot): Boolean = when (step) {
+        // Says what the app is before anything is asked.
+        SetupStep.WELCOME -> true
         SetupStep.PHONE_APP -> snapshot.phoneRoleAvailable && !snapshot.phoneRoleHeld
         SetupStep.PERMISSIONS -> missingPermissions(snapshot).isNotEmpty()
         SetupStep.TEXTS -> !snapshot.smsRoleHeld && snapshot.textingAppLabel != null

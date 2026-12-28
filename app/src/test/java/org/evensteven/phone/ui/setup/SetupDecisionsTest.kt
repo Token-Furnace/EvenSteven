@@ -107,8 +107,18 @@ class SetupDecisionsTest {
         assertEquals(SetupStep.SETUP, SetupDecisions.nextStep(SetupStep.TEXTS, nothing))
         assertEquals(SetupStep.TEXTS, SetupDecisions.previousStep(SetupStep.SETUP, nothing))
         assertEquals(SetupStep.PHONE_APP, SetupDecisions.previousStep(SetupStep.PERMISSIONS, nothing))
-        assertNull(SetupDecisions.previousStep(SetupStep.PHONE_APP, nothing))
-        assertNull(SetupDecisions.previousStep(SetupStep.PERMISSIONS, snapshot(roleHeld = true)))
+        assertEquals(SetupStep.WELCOME, SetupDecisions.previousStep(SetupStep.PHONE_APP, nothing))
+        assertEquals(SetupStep.WELCOME, SetupDecisions.previousStep(SetupStep.PERMISSIONS, snapshot(roleHeld = true)))
+        assertNull(SetupDecisions.previousStep(SetupStep.WELCOME, nothing))
+    }
+
+    @Test
+    fun welcomeComesFirstAndAStoredStepIsKept() {
+        val nothing = snapshot()
+        assertEquals(SetupStep.WELCOME, SetupStep.entries.first())
+        assertEquals(SetupStep.WELCOME, SetupDecisions.shownStep(SetupStep.WELCOME, nothing))
+        assertEquals(SetupStep.PHONE_APP, SetupDecisions.nextStep(SetupStep.WELCOME, nothing))
+        assertEquals(SetupStep.TEXTS, SetupDecisions.shownStep(SetupStep.TEXTS, nothing))
     }
 
     @Test
