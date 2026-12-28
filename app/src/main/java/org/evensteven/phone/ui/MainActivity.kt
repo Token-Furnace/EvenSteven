@@ -2629,23 +2629,29 @@ private fun EvenStevenMainScreen(
         // #833 slice b: svc-e lands the verbatim capture chain in lastCallFailure;
         // interim verdict composition to the agreed Steve+Shri layout until the
         // engine slice lands its verdict (PENDING-SHRI-RULING wording/format marks).
-        val context0 = LocalContext.current
+        val context = LocalContext.current
         val composed = chainToFailureVerdict(
-                chain, callFailureWords(LocalContext.current), callFailureAppEndedRingingLine(LocalContext.current)
+                chain, callFailureWords(context), callFailureAppEndedRingingLine(context)
             )
-            .withRefusedVideo(context0, chain, app.callCoordinator.placedWithVideo(chain))
+            .withRefusedVideo(context, chain, app.callCoordinator.placedWithVideo(chain))
         val baseDetails = assembleMoreInfoDetails(
-                facts = callFailureDetails(context0, app.callCoordinator.failedCallFactsOf(chain), chain.endedAtMs),
+                facts = callFailureDetails(context, app.callCoordinator.failedCallFactsOf(chain), chain.endedAtMs),
                 verdict = composed,
-                appEndedRingingLine = callFailureAppEndedRingingLine(context0),
+                appEndedRingingLine = callFailureAppEndedRingingLine(context),
             )
         // #815 SIP 486: "The line is busy" main + "SIP 486" small line; More info
-        // carries the 486 explanation first, then network said Busy Here, then facts.
+        // carries the 486 explanation first, then the received safe phrase once
+        // when it is a plain observed reason phrase, then facts.
+        val observedPhrase = chain.sipStatus?.takeIf { it == 486 }?.let {
+            val label = chain.telecomLabel?.takeIf { it.isNotBlank() }
+            val desc = chain.telecomDescription?.takeIf { it.isNotBlank() }
+            val codeLine = sipCodeLine
+            desc?.takeIf { d -> (label == null || d != label) && d != codeLine }
+        }
+        val safePhraseLines = observedPhrase?.let { listOf(context.getString(R.string.call_failure_network_said, it)) }
         val fullDetails = if (chain.sipStatus == 486) {
-            listOfNotNull(
-                context0.getString(R.string.call_failure_486_explained),
-                context0.getString(R.string.call_failure_network_said, "Busy Here"),
-            ) + baseDetails
+            listOfNotNull(context.getString(R.string.call_failure_486_explained)) +
+                (safePhraseLines ?: emptyList()) + baseDetails
         } else baseDetails
         val verdict = composed.copy(details = fullDetails)
         // #851 interim emit via the existing category-only log seam (codes only,
