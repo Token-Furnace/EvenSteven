@@ -316,11 +316,7 @@ private fun Waiting(state: VoicemailState, samsungApp: Boolean, onRetry: () -> U
         if (late) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onRetry, modifier = Modifier.testTag("vvm_send_again")) { Text(stringResource(R.string.vvm_send_again)) }
-<<<<<<< HEAD
                 OutlinedButton(onClick = onCancel, modifier = Modifier.testTag("vvm_cancel_setup")) { Text(stringResource(R.string.vvm_turn_off)) }
-=======
-                OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.vvm_turn_off)) }
->>>>>>> 88d8fd616 (fix(voicemail): confirm activation retries on the saved SIM and retain cached rows (#1471))
             }
         }
     }

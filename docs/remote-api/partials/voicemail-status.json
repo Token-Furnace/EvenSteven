@@ -124,36 +124,6 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`"
     },
     {
-      "id": "vvm_send_again",
-      "parent": null,
-      "kind": "button",
-      "role": "button",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.vvm_send_again",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "visible",
-        "hidden"
-      ],
-      "actions": [
-        "Review another activation request."
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`Waiting|call:Button|onClick=onRetry`",
-      "dataSource": "Mailbox state and subscription at review",
-      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VvmLifecycle.kt#`retryActivation`",
-      "enginePaths": {
-        "baresip": "n/a",
-        "linphone": "n/a",
-        "parity": "engine-neutral"
-      },
-      "conditions": "The activation reply is overdue.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`Waiting`"
-    },
-    {
       "id": "vvm_retry_notice",
       "parent": null,
       "kind": "text",
