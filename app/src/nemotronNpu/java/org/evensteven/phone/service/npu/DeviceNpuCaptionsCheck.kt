@@ -131,16 +131,29 @@ class DeviceNpuCaptionsCheck(
         val measured = probedVerdict(SELF_TEST) {
             val answer = selfTest()
             answer.load?.let { cache.putSpeed(keyOf(SELF_TEST), SpeedRecord(it, SpeechSpeedTest.MAX_LOAD, nowMs())) }
-            if (answer.outcome in NOT_PASSED) onNotPassed()
-            answer.outcome
+            if (answer.outcome == BackendProbeOutcome.TOO_SLOW && firstNarrowMiss(answer.load)) {
+                BackendProbeOutcome.TIMED_OUT
+            } else {
+                if (answer.outcome in NOT_PASSED) onNotPassed()
+                answer.outcome
+            }
         }
-        // Not measured (a call came first, or no answer in time) is no reason to
+        // Not measured (a call came first, no answer in time, one narrow miss) is no reason to
         // take the switch away: nothing is remembered and it is asked again.
         val notMeasured = measured is NpuCaptionsCheck.Result.Unsupported &&
             measured.reason == NpuCaptionsCheck.Reason.PROBE_TIMEOUT
         if (!notMeasured) return measured
         onNotMeasured()
         return NpuCaptionsCheck.Result.Supported
+    }
+
+    /** Other work on the phone may explain a narrow miss: it is no result the first time, and tested again. */
+    private fun firstNarrowMiss(load: Double?): Boolean {
+        if (load == null || SpeechSpeedTest.clearlyTooSlow(load)) return false
+        val key = keyOf(SELF_TEST)
+        if (cache.firstFailure(key) != null) return false
+        cache.putFirstFailure(key, appStart())
+        return true
     }
 
     private fun onCpu(): Boolean = NpuChipModels.forSocModel(socModel()) == null && cpuRoute()

@@ -47,6 +47,10 @@ class CaptionCapabilityCheckTest(unittest.TestCase):
         self.assertEqual(CHECK.parse_result('noise\nCAPTION-CHECK {"load": 0.4}\n'), {"load": 0.4})
         self.assertIsNone(CHECK.parse_result("noise"))
 
+    def test_heat_step(self):
+        self.assertEqual(CHECK.parse_thermal("IsStatusOverride: false\nThermal Status: 1\n"), 1)
+        self.assertIsNone(CHECK.parse_thermal(""))
+
     def test_guards_stop_a_hot_or_empty_phone(self):
         args = SimpleNamespace(max_minutes=1, start_c=32.0, stop_c=37.0, min_battery=30)
         phone = CHECK.Phone(args)

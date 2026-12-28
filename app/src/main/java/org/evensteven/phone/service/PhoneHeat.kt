@@ -17,6 +17,10 @@ class PhoneHeat(context: Context) {
         batteryTenthsC = ::batteryTenthsC,
     )
 
+    /** The first step of Android's heat scale; before Android 10 nothing tells. */
+    fun warm(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+        powerManager.currentThermalStatus >= PowerManager.THERMAL_STATUS_LIGHT
+
     /** The last battery broadcast is sticky, so this registers nothing. */
     private fun batteryTenthsC(): Int? =
         appContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))

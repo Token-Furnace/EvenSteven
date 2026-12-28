@@ -13,7 +13,7 @@ class CpuRouteCheckTest {
     private var filesPresent = true
     private var hot = false
     private var selfTest = BackendProbeOutcome.OPENED
-    private var load: Double? = 0.4
+    private var load: Double? = 1.7
     private var version = 1
     private var model = "model-1"
     private var notices = 0
@@ -143,7 +143,6 @@ class CpuRouteCheckTest {
     @Test
     fun theMeasuredSpeedIsStoredWithTheLimitAlsoWhenTheTestFailed() {
         selfTest = BackendProbeOutcome.TOO_SLOW
-        load = 1.7
         check().hardwareResult()
         assertEquals(SpeedRecord(1.7, SpeechSpeedTest.MAX_LOAD, 1234L), check().measuredSpeed())
     }
@@ -161,6 +160,30 @@ class CpuRouteCheckTest {
         appStart = "start-2"
         check().hardwareResult()
         assertEquals(1, notices)
+    }
+
+    @Test
+    fun aNarrowMissIsTestedAgainAndCountsTheSecondTime() {
+        selfTest = BackendProbeOutcome.TOO_SLOW
+        load = SpeechSpeedTest.MAX_LOAD * 1.1
+        assertEquals(NpuCaptionsCheck.Result.Supported, check().hardwareResult())
+        assertEquals(0, notices)
+        assertEquals(1, notMeasured)
+        assertEquals(NpuCaptionsCheck.Reason.NOT_TESTED, (check().result() as NpuCaptionsCheck.Result.Unsupported).reason)
+        assertEquals(tooSlow, check().hardwareResult())
+        assertEquals(1, notices)
+        assertEquals(2, selfTests)
+    }
+
+    @Test
+    fun aNarrowMissFollowedByAPassIsAPass() {
+        selfTest = BackendProbeOutcome.TOO_SLOW
+        load = SpeechSpeedTest.MAX_LOAD * 1.1
+        check().hardwareResult()
+        selfTest = BackendProbeOutcome.OPENED
+        assertEquals(NpuCaptionsCheck.Result.Supported, check().hardwareResult())
+        assertEquals(NpuCaptionsCheck.Result.Supported, check().result())
+        assertEquals(0, notices)
     }
 
     @Test

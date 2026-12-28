@@ -287,6 +287,8 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
             )
             val result = when {
                 measured == null -> NpuProtocol.SELF_TEST_NOT_RUN
+                // Warm phones already slow down: such a time can prove a pass, never a failure.
+                !measured.fastEnough() && heat.warm() -> NpuProtocol.SELF_TEST_NOT_RUN
                 !measured.fastEnough() -> NpuProtocol.SELF_TEST_TOO_SLOW
                 !measured.understood -> NpuProtocol.SELF_TEST_FAILED
                 else -> NpuProtocol.SELF_TEST_PASSED

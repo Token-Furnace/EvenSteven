@@ -18,13 +18,14 @@ import org.evensteven.phone.service.npucaption.NpuModelPack
 internal object SpeechSpeedTest {
 
     /**
-     * The minimum is a Galaxy S20 (owner decision, #1543). A Galaxy S20 FE
-     * (SM8250) measured 0.33, 0.33, 0.55 and 0.48 in four tests in a row on
-     * 28 December 2026. The limit lies just above the slowest of them, because
-     * an S20 must never be refused; the table is in
+     * The minimum is a Galaxy S20 (owner decision, #1543). On 28 December 2026
+     * a Galaxy S20 FE measured 0.33 twice when cool and a slower phone, the
+     * OnePlus Nord N10, 0.63 and 0.67; the limit lies between them. The same
+     * S20 then measured 0.55 and 0.48 when warm, so a result a little over the
+     * limit is not final, see [clearlyTooSlow]. Table:
      * docs/TRANSCRIPTION-ENGINE-MATRIX.md.
      */
-    const val MAX_LOAD = 0.6
+    const val MAX_LOAD = 0.45
 
     /** Goes up when the clip, the rounds or the way of measuring change: old results no longer count. */
     const val VERSION = 1
@@ -63,6 +64,9 @@ internal object SpeechSpeedTest {
         fun fastEnough(limit: Double = MAX_LOAD): Boolean = load <= limit
     }
 
+    /** So far over the limit that a second test would not change it. */
+    fun clearlyTooSlow(load: Double, limit: Double = MAX_LOAD): Boolean = load > GIVE_UP_FACTOR * limit
+
     fun understood(text: String): Boolean {
         val heard = text.lowercase().split(Regex("[^a-z]+")).toSet()
         return CLIP_WORDS.count { it in heard } * 3 >= CLIP_WORDS.size * 2
@@ -92,7 +96,7 @@ internal object SpeechSpeedTest {
                 for (piece in pieces) {
                     if (cancelled()) return false
                     sides.forEach { it.decode(piece, clip.rateHz) }
-                    if (timed && (nowNs() - startedNs) / clipNs > GIVE_UP_FACTOR * limit) break
+                    if (timed && clearlyTooSlow((nowNs() - startedNs) / clipNs, limit)) break
                 }
                 if (timed) {
                     loads += (nowNs() - startedNs) / clipNs
@@ -108,7 +112,7 @@ internal object SpeechSpeedTest {
         if (!round(chunks.take(2), timed = false)) return null
         repeat(ROUNDS) {
             if (!round(chunks, timed = true)) return null
-            if (loads.last() > GIVE_UP_FACTOR * limit) return Measured(loads, text)
+            if (clearlyTooSlow(loads.last(), limit)) return Measured(loads, text)
         }
         return Measured(loads, text)
     }

@@ -92,6 +92,12 @@ def parse_battery(text):
     return number("temperature") / 10, number("level")
 
 
+def parse_thermal(text):
+    """Android's heat step, 0 = none; None when the phone does not say."""
+    found = re.search(r"Thermal Status: (\d+)", text)
+    return int(found.group(1)) if found else None
+
+
 class Phone:
     def __init__(self, args):
         self.args = args
@@ -173,6 +179,7 @@ def check(args):
                 if result is None:
                     raise RuntimeError(f"no result, exit {code}: {text.strip()[-1500:]}")
                 result["battery_c"] = [before, phone.guard()[0]]
+                result["thermal_status"] = parse_thermal(phone.shell("dumpsys thermalservice", check=False))
                 results.append(result)
                 print(json.dumps(result), flush=True)
                 if result["result"] == "ERROR":

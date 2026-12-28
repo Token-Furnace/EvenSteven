@@ -57,9 +57,9 @@ class SpeechSpeedTestTest {
 
     @Test
     fun theWarmUpIsNotTimedAndTheBestRoundCounts() {
-        secondsPerSecond = { round -> listOf(5.0, 0.4, 0.2, 0.3)[round] }
+        secondsPerSecond = { round -> listOf(5.0, 0.3, 0.2, 0.25)[round] }
         val measured = measure()!!
-        assertEquals(listOf(80L, 40L, 60L), measured.loads.map { Math.round(it * 100) })
+        assertEquals(listOf(60L, 40L, 50L), measured.loads.map { Math.round(it * 100) })
         assertEquals(0.4, measured.load, 0.001)
     }
 
@@ -69,9 +69,20 @@ class SpeechSpeedTestTest {
         val measured = measure()!!
         assertEquals(1, measured.loads.size)
         assertFalse(measured.fastEnough(0.5))
-        // Two warm-up steps and two timed steps, both sides each.
-        assertEquals(8, decoded)
+        // Two warm-up steps and one timed step, both sides each.
+        assertEquals(6, decoded)
         assertEquals(0, open)
+    }
+
+    /** The figures of 28 December 2026 that set the limit. */
+    @Test
+    fun theLimitTakesACoolS20AndRefusesASlowerPhone() {
+        fun passes(load: Double) = SpeechSpeedTest.Measured(listOf(load), "").fastEnough()
+        assertTrue(passes(0.33))
+        assertFalse(passes(0.63))
+        assertTrue(SpeechSpeedTest.clearlyTooSlow(0.63))
+        // A warm S20: not passed, but not final either.
+        assertFalse(SpeechSpeedTest.clearlyTooSlow(0.55))
     }
 
     @Test

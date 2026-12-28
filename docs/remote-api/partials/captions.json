@@ -183,7 +183,8 @@
           "R.string.captions_unavailable_subtitle",
           "R.string.close",
           "R.string.captions_cpu_unavailable_title",
-          "R.string.captions_cpu_unavailable_body"
+          "R.string.captions_cpu_unavailable_body",
+          "R.string.ok"
         ]
       },
       "states": [
