@@ -204,7 +204,7 @@ fun SetupHost(
     val snapshot = key(tick) { readSnapshot(context) }
 
     var current by remember {
-        mutableStateOf(SetupStore.step(context) ?: SetupStep.PHONE_APP)
+        mutableStateOf(SetupStore.step(context) ?: SetupStep.WELCOME)
     }
     val wizard = controller.wizard
     val shown = if (wizard) SetupDecisions.shownStep(current, snapshot) else SetupStep.SETUP
@@ -240,6 +240,9 @@ fun SetupHost(
                     }
                 }
                 when (shown) {
+                    SetupStep.WELCOME -> WelcomeStep(
+                        onStart = { goTo(SetupDecisions.nextStep(shown, snapshot)) },
+                    )
                     SetupStep.PHONE_APP -> PhoneAppStep(
                         refusedCard = refusedCard,
                         onSetDefault = onRequestDefaultDialer,
@@ -289,6 +292,16 @@ private fun SetupBody(text: String) {
 }
 
 private val wideButton = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+
+@Composable
+private fun WelcomeStep(onStart: () -> Unit) {
+    SetupTitle(stringResource(R.string.setup_welcome_title))
+    SetupBody(stringResource(R.string.setup_welcome_body))
+    SetupBody(stringResource(R.string.setup_welcome_next))
+    Button(onClick = onStart, modifier = wideButton.testTag("setup_start_button")) {
+        Text(stringResource(R.string.setup_start))
+    }
+}
 
 @Composable
 private fun PhoneAppStep(refusedCard: @Composable () -> Unit, onSetDefault: () -> Unit, onSkip: () -> Unit) {
