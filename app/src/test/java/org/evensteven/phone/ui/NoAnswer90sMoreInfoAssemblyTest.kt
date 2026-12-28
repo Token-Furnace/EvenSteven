@@ -22,7 +22,7 @@ import org.junit.Test
  * call early, before any watchdog, and the approved line stays out.
  */
 class NoAnswer90sMoreInfoAssemblyTest {
-    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found", "The line is busy")
     private val appEndedLine = "EvenSteven ended the call after 90 seconds of ringing."
     private val facts = listOf(
         "Line: s833-90s",
