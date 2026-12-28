@@ -76,13 +76,10 @@ class SpeechSpeedTestTest {
 
     /** The figures of 28 December 2026 that set the limit. */
     @Test
-    fun theLimitTakesACoolS20AndRefusesASlowerPhone() {
+    fun theLimitTakesEveryS20ResultAndRefusesASlowerPhone() {
         fun passes(load: Double) = SpeechSpeedTest.Measured(listOf(load), "").fastEnough()
-        assertTrue(passes(0.33))
-        assertFalse(passes(0.63))
-        assertTrue(SpeechSpeedTest.clearlyTooSlow(0.63))
-        // A warm S20: not passed, but not final either.
-        assertFalse(SpeechSpeedTest.clearlyTooSlow(0.55))
+        listOf(0.328, 0.329, 0.553, 0.480).forEach { assertTrue("S20 $it", passes(it)) }
+        listOf(0.633, 0.665).forEach { assertFalse("OnePlus Nord N10 $it", passes(it)) }
     }
 
     @Test

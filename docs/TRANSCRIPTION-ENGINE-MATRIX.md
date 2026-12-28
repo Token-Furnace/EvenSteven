@@ -111,7 +111,7 @@ Owner decision of 2026-12-27: capable phones without a supported NPU caption on 
 
 - Model: sherpa-onnx Nemotron 3.5 ASR streaming 0.6B int8, 1120 ms chunk, 475 MB download, 682 MB installed, OpenMDW-1.1 (the same model and licence as the NPU pack, no NVIDIA cost agreement). 4 threads.
 - Phones: arm64, Android 12 or later, about 6 GB of memory or more, chip without an NPU pack.
-- Speed test once the model is there (`SpeechSpeedTest`, #1543): 9.7 s of computer speech on two streams at once, best of three rounds, at most 0.45 of real time. A warm phone can pass but not fail; a narrow miss is tested a second time. The result is stored and the test runs again when the app, the phone's software, the model, the test or the limit changes.
+- Speed test once the model is there (`SpeechSpeedTest`, #1543): 9.7 s of computer speech on two streams at once, best of three rounds, at most 0.6 of real time. A warm phone can pass but not fail; a narrow miss is tested a second time. The result is stored and the test runs again when the app, the phone's software, the model, the test or the limit changes.
 - Heat: warm (thermal status MODERATE or headroom 0.9) captions the other person only; hot (SEVERE or 1.0) pauses. Not yet tried on a phone.
 - NNAPI is a named backend without a pack; the engine refuses it.
 
@@ -126,7 +126,7 @@ Owner decision of 2026-12-27: capable phones without a supported NPU caption on 
 | Galaxy S20 FE (SM8250) | CPU | 0.33, 0.33, 0.55, 0.48 | 30.8 to 32.5 C |
 | OnePlus Nord N10 (Android 11) | CPU, for comparison only | 0.63, 0.67 | 24.8 to 25.8 C |
 
-The limit of 0.45 lies between the cool S20 (0.33) and the OnePlus (0.63). The S20 got slower during its four tests; heat or other work on the phone may be the cause, that was not separated. That is why a warm or narrow miss is not final. Not measured: the same test inside the app, and a phone between these two.
+An S20 must always pass, so the limit of 0.6 lies just above its slowest test (0.55) and below the fastest test of the OnePlus (0.63). The S20 got slower during its four tests; heat or other work on the phone may be the cause, that was not separated. The gap is small: a miss on a warm phone does not count, and a narrow miss is tested a second time. A phone slower than a cool S20 (0.33) but under 0.6 passes. Not measured: the same test inside the app, and a phone between these two.
 
 ## Still to measure
 

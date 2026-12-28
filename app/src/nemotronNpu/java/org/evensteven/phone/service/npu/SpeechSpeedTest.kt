@@ -18,14 +18,15 @@ import org.evensteven.phone.service.npucaption.NpuModelPack
 internal object SpeechSpeedTest {
 
     /**
-     * The minimum is a Galaxy S20 (owner decision, #1543). On 28 December 2026
-     * a Galaxy S20 FE measured 0.33 twice when cool and a slower phone, the
-     * OnePlus Nord N10, 0.63 and 0.67; the limit lies between them. The same
-     * S20 then measured 0.55 and 0.48 when warm, so a result a little over the
-     * limit is not final, see [clearlyTooSlow]. Table:
+     * The minimum is a Galaxy S20, and an S20 must always pass (owner
+     * decision, #1543). On 28 December 2026 a Galaxy S20 FE measured 0.33
+     * twice, then 0.55 and 0.48 as it warmed up; a slower phone, the OnePlus
+     * Nord N10, measured 0.63 and 0.67 when cool. The limit lies between the
+     * slowest S20 test and the fastest OnePlus test. That gap is small, so a
+     * narrow miss is not final, see [clearlyTooSlow]. Table:
      * docs/TRANSCRIPTION-ENGINE-MATRIX.md.
      */
-    const val MAX_LOAD = 0.45
+    const val MAX_LOAD = 0.6
 
     /** Goes up when the clip, the rounds or the way of measuring change: old results no longer count. */
     const val VERSION = 1
