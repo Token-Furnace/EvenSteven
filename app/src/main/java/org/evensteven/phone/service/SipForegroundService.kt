@@ -649,8 +649,11 @@ class SipForegroundService : Service() {
                 (context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
             Log.w(TAG, "showIncomingCallNotification: canUseFullScreenIntent=$canFsi isKeyguardLocked=$isKeyguardLocked")
             // A call that screening silenced waits in the shade: no banner, no full screen.
-            val fullScreen = !call.ringsQuietly &&
-                incomingPresentation(canFsi, isKeyguardLocked) == IncomingPresentation.FULL_SCREEN
+            // #3: ask also when the user has switched full-screen access off. Android then drops
+            // the request and opens nothing, but it accepts a CallStyle notice only with one.
+            // Without it the plain notice was posted, and Android stacked that one with the
+            // app's other notices, which hides Answer and Decline.
+            val requestFullScreen = !call.ringsQuietly
             val channelId = if (call.ringsQuietly) CHANNEL_ONGOING_CALL else CHANNEL_INCOMING_CALL
             val warning = listOfNotNull(
                 context.screeningNotice(call),
@@ -751,7 +754,7 @@ class SipForegroundService : Service() {
                     .setContentIntent(fullScreenIntent)
                     .setPublicVersion(publicVersion)
                     .setOnlyAlertOnce(update)
-                    .apply { if (fullScreen) setFullScreenIntent(fullScreenIntent, true) }
+                    .apply { if (requestFullScreen) setFullScreenIntent(fullScreenIntent, true) }
                     .setCategory(Notification.CATEGORY_CALL)
                     .setOngoing(true)
                     .apply {
@@ -794,7 +797,7 @@ class SipForegroundService : Service() {
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setContentIntent(fullScreenIntent)
                 .setPublicVersion(publicFallbackVersion)
-                .apply { if (fullScreen) setFullScreenIntent(fullScreenIntent, true) }
+                .apply { if (requestFullScreen) setFullScreenIntent(fullScreenIntent, true) }
                 .addAction(0, context.getString(R.string.notif_answer), answerIntent)
                 .addAction(0, context.getString(R.string.notif_decline), declineIntent)
                 .apply {

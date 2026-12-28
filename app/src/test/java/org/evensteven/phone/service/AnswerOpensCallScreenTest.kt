@@ -59,4 +59,16 @@ class AnswerOpensCallScreenTest {
         assertTrue(handler.contains("answerCurrentOrById(callId, transport)"))
         assertTrue(handler.contains("answerCurrentOrById(callId, transport, withVideo = true)"))
     }
+
+    // #3: Android accepts a CallStyle notice only with a full-screen request, also when the user
+    // has switched full-screen access off; the plain notice gets stacked and hides Answer.
+    @Test
+    fun aRingingCallAsksForFullScreenAlsoWithoutAccess_aSilencedOneNever() {
+        assertTrue(incoming.contains("val requestFullScreen = !call.ringsQuietly\n"))
+        assertEquals(
+            "both the call-style and the plain notice",
+            2,
+            incoming.split("if (requestFullScreen) setFullScreenIntent(fullScreenIntent, true)").size - 1
+        )
+    }
 }

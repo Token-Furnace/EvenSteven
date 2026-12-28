@@ -19,11 +19,9 @@ fun shouldSetFullScreenIntent(sdkInt: Int, canUseFullScreenIntentRaw: Boolean): 
     sdkInt < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || canUseFullScreenIntentRaw
 
 /**
- * Transcribes the current full-screen-vs-notification condition shared by
- * SipForegroundService.showIncomingCallNotification and
- * CellularCallManager.postCellularNotification: both currently set the
- * full-screen intent iff canFsi is true, regardless of keyguard state.
- * isKeyguardLocked stays explicit so the matrix pins that it does not gate FSI.
+ * Whether CellularCallManager.postCellularNotification sets the full-screen intent: iff canFsi is
+ * true, regardless of keyguard state. isKeyguardLocked stays explicit so the matrix pins that it
+ * does not gate FSI. SIP calls always ask (#3), see SipForegroundService.showIncomingCallNotification.
  */
 fun incomingPresentation(canFsi: Boolean, isKeyguardLocked: Boolean): IncomingPresentation =
     if (canFsi) IncomingPresentation.FULL_SCREEN else IncomingPresentation.NOTIFICATION
