@@ -40,7 +40,9 @@ data class ReportText(val text: String, val removedPrivateDetails: Boolean) {
                 }
                 appendEnvironment(environment)
                 if (crash != null) appendCrash(crash)
-                if (!stoppedCalls.isNullOrEmpty()) appendStoppedCalls(stoppedCalls)
+                if (!stoppedCalls.isNullOrEmpty()) {
+                    removed = appendStoppedCalls(stoppedCalls) || removed
+                }
             }
             return ReportText(text.trim(), removed)
         }
@@ -59,12 +61,16 @@ data class ReportText(val text: String, val removedPrivateDetails: Boolean) {
         }
 
         /** #851 Telemetry 2: stopped calls ride along, number masked last-3 like every export. */
-        private fun StringBuilder.appendStoppedCalls(stoppedCalls: List<StoppedCall>) {
+        private fun StringBuilder.appendStoppedCalls(stoppedCalls: List<StoppedCall>): Boolean {
             append("\n### Calls stopped during a call\n")
+            var removed = false
             stoppedCalls.forEach { call ->
-                append("Call ${Masking.maskNumber(call.number)} stopped during call (${call.reason})\n")
+                val reason = ReportSanitizer.sanitizeFreeText(call.reason)
+                removed = removed || reason.warned
+                append("Call ${Masking.maskNumber(call.number)} stopped during call (${reason.text})\n")
             }
             append("\n")
+            return removed
         }
 
         private fun StringBuilder.appendCrash(crash: CrashRecord) {
