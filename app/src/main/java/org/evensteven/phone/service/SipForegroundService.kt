@@ -613,6 +613,31 @@ class SipForegroundService : Service() {
             }
         }
 
+        /**
+         * An "Answer" button for exactly the SIP call [callId]. Both forms end in
+         * answerCurrentOrById, which answers a ringing call only once. The per-call data URI
+         * makes the PendingIntent identity call-specific.
+         */
+        private fun answerPendingIntent(
+            context: Context,
+            requestCode: Int,
+            answerAction: String,
+            callId: String,
+            opensCallScreen: Boolean
+        ): PendingIntent {
+            val target = if (opensCallScreen) InCallActivity::class.java else CallActionReceiver::class.java
+            val intent = Intent(context, target).apply {
+                action = answerAction
+                data = Uri.parse(sipActionUri(callId))
+                putExtra(CallActionReceiver.EXTRA_CALL_ID, callId)
+                putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            if (!opensCallScreen) return PendingIntent.getBroadcast(context, requestCode, intent, flags)
+            intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            return PendingIntent.getActivity(context, requestCode, intent, flags)
+        }
+
         fun showIncomingCallNotification(context: Context, call: UnifiedCallInfo, update: Boolean = false) {
             noticeCallId = call.callId
             val peer = CallPeers.cached(call)
@@ -641,21 +666,12 @@ class SipForegroundService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            // Broadcast answer, mirroring decline: CallActionReceiver routes
-            // to answerCurrentOrById, whose SIP transition (exact id +
-            // INCOMING phase) is once-only, and answerSipCall launches the
-            // in-call UI after a successful transition. The per-call data
-            // URI makes PendingIntent identity call-specific.
-            val answerIntent = PendingIntent.getBroadcast(
-                context,
-                1,
-                Intent(context, CallActionReceiver::class.java).apply {
-                    action = CallActionReceiver.ACTION_ANSWER
-                    data = Uri.parse(sipActionUri(call.callId))
-                    putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
-                    putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
-                },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            // #1569: from a broadcast the app is in the background, and Android refuses
+            // to let it open the call screen. On an unlocked phone the button therefore
+            // opens InCallActivity itself, which answers this exact call.
+            val answerOpensScreen = answerOpensCallScreen(isKeyguardLocked)
+            val answerIntent = answerPendingIntent(
+                context, 1, CallActionReceiver.ACTION_ANSWER, call.callId, answerOpensScreen
             )
 
             val declineIntent = PendingIntent.getBroadcast(
@@ -691,16 +707,8 @@ class SipForegroundService : Service() {
                     (call.pinnedAudioOnlyProvider ?: domainAudioOnly) != true
             val answerVideoIntent = if (call.incomingVideoOffer) {
                 if (lineCanDoVideo) {
-                    PendingIntent.getBroadcast(
-                        context,
-                        4,
-                        Intent(context, CallActionReceiver::class.java).apply {
-                            action = CallActionReceiver.ACTION_ANSWER_WITH_VIDEO
-                            data = Uri.parse(sipActionUri(call.callId))
-                            putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
-                            putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
-                        },
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    answerPendingIntent(
+                        context, 4, CallActionReceiver.ACTION_ANSWER_WITH_VIDEO, call.callId, answerOpensScreen
                     )
                 } else {
                     null

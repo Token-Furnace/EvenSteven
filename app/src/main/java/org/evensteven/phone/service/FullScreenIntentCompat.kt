@@ -49,6 +49,15 @@ fun shouldLaunchDirectActivity(
     notificationsDenied: Boolean = false
 ): Boolean = isIncoming && (notificationsDenied || canFsi || (!isLocked && !isScreenOff))
 
+/**
+ * #1569: whether "Answer" in a SIP call's notification opens the call screen, which then
+ * answers, or only sends a broadcast. A broadcast leaves the app in the background, where
+ * Android blocks opening the call screen. On a locked phone the broadcast stays: Android asks
+ * for the PIN before a notification button may open a screen, and a call must stay answerable
+ * without it.
+ */
+fun answerOpensCallScreen(isKeyguardLocked: Boolean): Boolean = !isKeyguardLocked
+
 /** Category-only reason a direct launch was suppressed; logged, never user-facing. */
 fun fsiLaunchSuppressionReason(isLocked: Boolean, isScreenOff: Boolean): String = when {
     isLocked && isScreenOff -> "locked_screen_off"
