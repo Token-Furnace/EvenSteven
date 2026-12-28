@@ -878,6 +878,8 @@
     <string name="backup_contents_sim_names">SIM names</string>
     <string name="backup_contents_tailscale">Tailscale sign-in</string>
     <string name="backup_contents_next">Next</string>
+    <string name="restore_contents_title">Restore from backup?</string>
+    <string name="restore_contents_explain">Choose what to restore from this backup. Items you leave out stay untouched on this phone.</string>
     <string name="backup_dialog_explain">選擇一個密碼短語。它會保護檔案內的密碼。恢復時需要用到它，如果忘記就無法找回。</string>
     <string name="backup_passphrase_label">密碼短語</string>
     <string name="backup_passphrase_confirm_label">重複密碼短語</string>

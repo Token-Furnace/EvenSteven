@@ -42,6 +42,7 @@ import org.evensteven.phone.data.backup.BackupException
 import org.evensteven.phone.data.backup.BackupFailure
 import org.evensteven.phone.data.backup.SettingsBackupCodec
 import org.evensteven.phone.ui.seam.BackupSeam
+import org.evensteven.phone.ui.seam.SeamBackupPart
 import org.evensteven.phone.ui.seam.SeamBackupSelection
 import org.evensteven.phone.ui.seam.SeamRestoreSummary
 import java.text.SimpleDateFormat
@@ -78,6 +79,19 @@ object BackupTags {
     const val CONTENTS_SPAM = "backup_contents_spam"
     const val CONTENTS_SIM_NAMES = "backup_contents_sim_names"
     const val CONTENTS_TAILSCALE = "backup_contents_tailscale"
+    const val RESTORE_CONTENTS = "restore_contents"
+    const val RESTORE_CONTENTS_GO = "restore_contents_go"
+    const val RESTORE_CONTENTS_SETTINGS = "restore_contents_settings"
+    const val RESTORE_CONTENTS_LINES = "restore_contents_lines"
+    const val RESTORE_CONTENTS_SECRETS = "restore_contents_secrets"
+    const val RESTORE_CONTENTS_TEXTS = "restore_contents_texts"
+    const val RESTORE_CONTENTS_PICTURES = "restore_contents_pictures"
+    const val RESTORE_CONTENTS_RING = "restore_contents_ring"
+    const val RESTORE_CONTENTS_SPAM = "restore_contents_spam"
+    const val RESTORE_CONTENTS_SIM_NAMES = "restore_contents_sim_names"
+    const val RESTORE_CONTENTS_TAILSCALE = "restore_contents_tailscale"
+    const val RESTORE_CONTENTS_FAVOURITES = "restore_contents_favourites"
+    const val RESTORE_CONTENTS_CALL_HISTORY = "restore_contents_call_history"
 }
 
 enum class PassphraseStrength { TOO_SHORT, OK, STRONG }
@@ -105,6 +119,8 @@ private sealed interface Stage {
     class ConfirmNodeState(val file: ByteArray) : Stage
     /** This phone already has lines: ask before they are replaced. */
     class ConfirmReplace(val file: ByteArray) : Stage
+    /** Issue #1518: the popup listing what the file actually contains; pick what to restore. */
+    class AskRestoreContents(val file: ByteArray, val pass: CharArray?, val parts: List<SeamBackupPart>) : Stage
     data class Restored(val summary: SeamRestoreSummary) : Stage
     data class Failed(val messageRes: Int) : Stage
 }
@@ -121,6 +137,8 @@ class BackupRestoreController internal constructor(
     private var pendingPassphrase: CharArray? = null
     /** Passphrase held between the clash warning and the confirmed restore; wiped on any exit. */
     private var pendingRestorePassphrase: CharArray? = null
+    /** The inspected file's parts, held for the restore popup (issue #1518). */
+    private var pendingRestoreParts: List<SeamBackupPart> = emptyList()
     private var saveRequested = false
     /** Issue #1518: what the user chose to go into the backup. */
     private var contents by mutableStateOf(SeamBackupSelection())
@@ -197,23 +215,25 @@ class BackupRestoreController internal constructor(
                 }
                 inspection.getOrThrow().tailscaleNodeState -> {
                     pendingRestorePassphrase = pass
+                    pendingRestoreParts = inspection.getOrThrow().partsInFile
                     stage = Stage.ConfirmNodeState(file)
                 }
                 backup.sipAccountsPresent() && inspection.getOrThrow().linesInFile -> {
                     pendingRestorePassphrase = pass
+                    pendingRestoreParts = inspection.getOrThrow().partsInFile
                     stage = Stage.ConfirmReplace(file)
                 }
-                else -> applyRestore(file, pass)
+                else -> showRestoreContents(file, pass, inspection.getOrThrow().partsInFile)
             }
         }
     }
 
-    /** Step 2: apply the inspected file. */
-    private fun applyRestore(file: ByteArray, pass: CharArray?) {
+    /** Step 2: apply the inspected file, picking only [selection] parts (issue #1518). */
+    private fun applyRestore(file: ByteArray, pass: CharArray?, selection: SeamBackupSelection = SeamBackupSelection(favourites = true, callHistory = true)) {
         stage = Stage.Working
         workScope.launch {
             val result = withContext(Dispatchers.IO) {
-                backup.restore(file, pass)
+                backup.restore(file, pass, selection)
             }
             pass?.fill('\u0000')
             val failure = (result.exceptionOrNull() as? BackupException)?.failure
@@ -293,6 +313,11 @@ class BackupRestoreController internal constructor(
                 onCancel = ::cancelConfirm,
                 onConfirm = { confirmRestore(s.file) },
             )
+            is Stage.AskRestoreContents -> RestoreContentsDialog(
+                parts = s.parts,
+                onCancel = { cancelRestoreContents(s) },
+                onRestore = { draft -> applyRestore(s.file, s.pass, draft) },
+            )
             is Stage.Restored -> MessageDialog(
                 title = stringResource(R.string.restore_done_title),
                 lines = restoredLines(s.summary),
@@ -310,13 +335,26 @@ class BackupRestoreController internal constructor(
     private fun cancelConfirm() {
         pendingRestorePassphrase?.fill('\u0000')
         pendingRestorePassphrase = null
+        pendingRestoreParts = emptyList()
         stage = Stage.Idle
     }
 
     private fun confirmRestore(file: ByteArray) {
         val pass = pendingRestorePassphrase
         pendingRestorePassphrase = null
-        applyRestore(file, pass)
+        showRestoreContents(file, pass, pendingRestoreParts)
+    }
+
+    /** Issue #1518: the popup listing what the file actually contains; pick what to restore. */
+    private fun showRestoreContents(file: ByteArray, pass: CharArray?, parts: List<SeamBackupPart>) {
+        pendingRestoreParts = parts
+        stage = Stage.AskRestoreContents(file, pass, parts)
+    }
+
+    private fun cancelRestoreContents(s: Stage.AskRestoreContents) {
+        s.pass?.fill('\u0000')
+        pendingRestoreParts = emptyList()
+        stage = Stage.Idle
     }
 
     @Composable
@@ -508,6 +546,101 @@ private fun RestorePassphraseDialog(wrong: Boolean, onCancel: () -> Unit, onRest
         },
         dismissButton = { TextButton(onClick = onCancel, modifier = Modifier.testTag(BackupTags.CANCEL)) { Text(stringResource(R.string.backup_cancel)) } },
     )
+}
+
+@Composable
+private fun RestoreContentsDialog(
+    parts: List<SeamBackupPart>,
+    onCancel: () -> Unit,
+    onRestore: (SeamBackupSelection) -> Unit,
+) {
+    var draft by remember { mutableStateOf(SeamBackupSelection(favourites = true, callHistory = true)) }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.restore_contents_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag(BackupTags.RESTORE_CONTENTS)) {
+                Text(stringResource(R.string.restore_contents_explain), style = MaterialTheme.typography.bodyMedium)
+                parts.forEach { part ->
+                    restoreRow(part, part.partChecked(draft)) { draft = draft.togglePart(part) }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onRestore(draft) }, modifier = Modifier.testTag(BackupTags.RESTORE_CONTENTS_GO)) {
+                Text(stringResource(R.string.restore_button))
+            }
+        },
+        dismissButton = { TextButton(onClick = onCancel, modifier = Modifier.testTag(BackupTags.CANCEL)) { Text(stringResource(R.string.backup_cancel)) } },
+    )
+}
+
+/** One checkbox row per part the file actually carries; starts checked (propose all on). */
+@Composable
+private fun restoreRow(part: SeamBackupPart, checked: Boolean, toggle: () -> Unit) {
+    Row(
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable { toggle() }.testTag(part.testTag()),
+    ) {
+        Checkbox(checked = checked, onCheckedChange = { toggle() })
+        Text(stringResource(part.labelRes()), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+private fun SeamBackupPart.testTag(): String = when (this) {
+    SeamBackupPart.SETTINGS -> BackupTags.RESTORE_CONTENTS_SETTINGS
+    SeamBackupPart.LINES -> BackupTags.RESTORE_CONTENTS_LINES
+    SeamBackupPart.SECRETS -> BackupTags.RESTORE_CONTENTS_SECRETS
+    SeamBackupPart.TEXTS -> BackupTags.RESTORE_CONTENTS_TEXTS
+    SeamBackupPart.PICTURES -> BackupTags.RESTORE_CONTENTS_PICTURES
+    SeamBackupPart.RING -> BackupTags.RESTORE_CONTENTS_RING
+    SeamBackupPart.SPAM_LISTS -> BackupTags.RESTORE_CONTENTS_SPAM
+    SeamBackupPart.SIM_NAMES -> BackupTags.RESTORE_CONTENTS_SIM_NAMES
+    SeamBackupPart.TAILSCALE_SIGNIN -> BackupTags.RESTORE_CONTENTS_TAILSCALE
+    SeamBackupPart.FAVOURITES -> BackupTags.RESTORE_CONTENTS_FAVOURITES
+    SeamBackupPart.CALL_HISTORY -> BackupTags.RESTORE_CONTENTS_CALL_HISTORY
+}
+
+private fun SeamBackupPart.labelRes(): Int = when (this) {
+    SeamBackupPart.SETTINGS -> R.string.backup_contents_settings
+    SeamBackupPart.LINES -> R.string.backup_contents_accounts
+    SeamBackupPart.SECRETS -> R.string.backup_contents_secrets
+    SeamBackupPart.TEXTS -> R.string.backup_contents_texts
+    SeamBackupPart.PICTURES -> R.string.backup_contents_pictures
+    SeamBackupPart.RING -> R.string.backup_contents_ring
+    SeamBackupPart.SPAM_LISTS -> R.string.backup_contents_spam
+    SeamBackupPart.SIM_NAMES -> R.string.backup_contents_sim_names
+    SeamBackupPart.TAILSCALE_SIGNIN -> R.string.backup_contents_tailscale
+    SeamBackupPart.FAVOURITES -> R.string.backup_contents_favourites
+    SeamBackupPart.CALL_HISTORY -> R.string.backup_contents_call_history
+}
+
+private fun SeamBackupPart.partChecked(draft: SeamBackupSelection): Boolean = when (this) {
+    SeamBackupPart.SETTINGS -> draft.settings
+    SeamBackupPart.LINES -> draft.accounts
+    SeamBackupPart.SECRETS -> draft.secrets
+    SeamBackupPart.TEXTS -> draft.texts
+    SeamBackupPart.PICTURES -> draft.pictures
+    SeamBackupPart.RING -> draft.ring
+    SeamBackupPart.SPAM_LISTS -> draft.spamLists
+    SeamBackupPart.SIM_NAMES -> draft.simNames
+    SeamBackupPart.TAILSCALE_SIGNIN -> draft.tailscaleSignIn
+    SeamBackupPart.FAVOURITES -> draft.favourites
+    SeamBackupPart.CALL_HISTORY -> draft.callHistory
+}
+
+private fun SeamBackupSelection.togglePart(part: SeamBackupPart): SeamBackupSelection = when (part) {
+    SeamBackupPart.SETTINGS -> copy(settings = !settings)
+    SeamBackupPart.LINES -> copy(accounts = !accounts)
+    SeamBackupPart.SECRETS -> copy(secrets = !secrets)
+    SeamBackupPart.TEXTS -> copy(texts = !texts)
+    SeamBackupPart.PICTURES -> copy(pictures = !pictures)
+    SeamBackupPart.RING -> copy(ring = !ring)
+    SeamBackupPart.SPAM_LISTS -> copy(spamLists = !spamLists)
+    SeamBackupPart.SIM_NAMES -> copy(simNames = !simNames)
+    SeamBackupPart.TAILSCALE_SIGNIN -> copy(tailscaleSignIn = !tailscaleSignIn)
+    SeamBackupPart.FAVOURITES -> copy(favourites = !favourites)
+    SeamBackupPart.CALL_HISTORY -> copy(callHistory = !callHistory)
 }
 
 @Composable

@@ -878,6 +878,8 @@
     <string name="backup_contents_sim_names">SIM names</string>
     <string name="backup_contents_tailscale">Tailscale sign-in</string>
     <string name="backup_contents_next">Next</string>
+    <string name="restore_contents_title">Restore from backup?</string>
+    <string name="restore_contents_explain">Choose what to restore from this backup. Items you leave out stay untouched on this phone.</string>
     <string name="backup_dialog_explain">パスフレーズを選んでください。ファイル内のパスワードを保護します。復元に必要で、忘れると復元できません。</string>
     <string name="backup_passphrase_label">パスフレーズ</string>
     <string name="backup_passphrase_confirm_label">パスフレーズを再入力</string>

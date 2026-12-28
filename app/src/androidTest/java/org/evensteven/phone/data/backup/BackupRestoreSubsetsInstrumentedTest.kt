@@ -158,6 +158,60 @@ class BackupRestoreSubsetsInstrumentedTest {
     }
 
     @Test
+    fun restoreSelectionSettingsOnlyLeavesLinesUntouched() {
+        seed()
+        val file = runBlocking { SettingsBackupManager.forApp(app).createBackup(phrase.toCharArray()) }
+        wipe()
+        val summary = runBlocking {
+            SettingsBackupManager.forApp(app).restore(file, phrase.toCharArray(), subset(settings = true))
+        }
+        assertEquals(ThemeMode.DARK, app.settingsRepository.current.themeMode)
+        assertNull(summary.lines)
+        assertTrue(app.sipAccountRepository.getAccounts().none { it.id == lineId })
+    }
+
+    @Test
+    fun restoreSelectionNothingChosenLeavesPhoneUntouched() {
+        seed()
+        val file = runBlocking { SettingsBackupManager.forApp(app).createBackup(phrase.toCharArray()) }
+        app.settingsRepository.setThemeMode(ThemeMode.LIGHT)
+        val before = app.sipAccountRepository.getAccount(lineId)?.password
+        val summary = runBlocking {
+            SettingsBackupManager.forApp(app).restore(file, phrase.toCharArray(), subset())
+        }
+        assertEquals(before, app.sipAccountRepository.getAccount(lineId)?.password)
+        assertEquals(ThemeMode.LIGHT, app.settingsRepository.current.themeMode) // untouched, not restored-over
+        assertNull(summary.lines)
+        assertNull(summary.preferences)
+    }
+
+    @Test
+    fun restoreSelectionSecretsUnpickedKeepsPhonePasswords() {
+        seed()
+        val file = runBlocking { SettingsBackupManager.forApp(app).createBackup(phrase.toCharArray()) }
+        val summary = runBlocking {
+            SettingsBackupManager.forApp(app).restore(file, phrase.toCharArray(), subset(accounts = true))
+        }
+        assertEquals(fakePass, app.sipAccountRepository.getAccount(lineId)?.password)
+        assertNull(summary.textsShown)
+    }
+
+    @Test
+    fun oldBackupMadeBeforeThisChangeStillRestores() {
+        seed()
+        val made = runBlocking { SettingsBackupManager.forApp(app).createBackup(phrase.toCharArray()) }
+        val payload = SettingsBackupCodec.decrypt(made, phrase.toCharArray())
+        payload.remove("ring")
+        payload.remove("spamLists")
+        val oldStyle = SettingsBackupCodec.encrypt(payload, phrase.toCharArray())
+        wipe()
+        val summary = runBlocking { SettingsBackupManager.forApp(app).restore(oldStyle, phrase.toCharArray()) }
+        assertEquals(1, summary.lines)
+        assertEquals(fakePass, app.sipAccountRepository.getAccount(lineId)?.password)
+        assertEquals(ThemeMode.DARK, app.settingsRepository.current.themeMode)
+    }
+
+    @Test
     fun plainBackupStillLeavesProtectedPartsOut() {
         seed()
         val file = runBlocking {

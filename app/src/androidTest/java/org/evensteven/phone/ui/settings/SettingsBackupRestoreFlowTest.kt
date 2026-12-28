@@ -153,8 +153,10 @@ class SettingsBackupRestoreFlowTest {
         composeRule.onNodeWithTag(BackupTags.RESTORE_PASSPHRASE).performTextReplacement(phrase)
         composeRule.onNodeWithTag(BackupTags.RESTORE_GO).performClick()
         // A test device that is really signed in to Built-in Tailscale gets the clash warning first.
-        composeRule.waitUntil(30_000) { nodeExists(BackupTags.RESULT) || nodeExists(BackupTags.RESTORE_ANYWAY) }
+        composeRule.waitUntil(30_000) { nodeExists(BackupTags.RESULT) || nodeExists(BackupTags.RESTORE_ANYWAY) || nodeExists(BackupTags.RESTORE_CONTENTS_GO) }
         if (nodeExists(BackupTags.RESTORE_ANYWAY)) composeRule.onNodeWithTag(BackupTags.RESTORE_ANYWAY).performClick()
+        composeRule.waitUntil(15_000) { nodeExists(BackupTags.RESULT) || nodeExists(BackupTags.RESTORE_CONTENTS_GO) }
+        if (nodeExists(BackupTags.RESTORE_CONTENTS_GO)) composeRule.onNodeWithTag(BackupTags.RESTORE_CONTENTS_GO).performClick()
         composeRule.waitUntil(30_000) { nodeExists(BackupTags.RESULT) }
         val line = app.sipAccountRepository.getAccount("flow-line")
         assertEquals(fakePass, line?.password)
@@ -211,6 +213,8 @@ class SettingsBackupRestoreFlowTest {
         composeRule.waitUntil(15_000) { nodeExists(BackupTags.RESTORE_PASSPHRASE) }
         composeRule.onNodeWithTag(BackupTags.RESTORE_PASSPHRASE).performTextInput(phrase)
         composeRule.onNodeWithTag(BackupTags.RESTORE_GO).performClick()
+        composeRule.waitUntil(15_000) { nodeExists(BackupTags.RESTORE_CONTENTS_GO) || nodeExists(BackupTags.RESTORE_ANYWAY) }
+        if (nodeExists(BackupTags.RESTORE_CONTENTS_GO)) composeRule.onNodeWithTag(BackupTags.RESTORE_CONTENTS_GO).performClick()
     }
 
     /** Signed-in node state in the real file format, with invented keys. */

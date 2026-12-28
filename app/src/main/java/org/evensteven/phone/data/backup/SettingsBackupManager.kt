@@ -76,6 +76,8 @@ data class RestoreInspection(
     val tailscaleNodeState: Boolean,
     /** The file carries a lines part at all (issue #1518 subsets). */
     val linesInFile: Boolean = false,
+    /** Every part the file actually carries, for the restore popup (issue #1518). */
+    val parts: List<BackupPart> = emptyList(),
 )
 
 /** A part field that must be well formed when present; null when the file predates it. */
@@ -192,6 +194,8 @@ class SettingsBackupManager internal constructor(
         val messagesPart: JSONObject?,
         /** Issue #987 pictures part, null in older backups and in files without a passphrase. */
         val picturesPart: JSONObject?,
+        /** Every part the file carries, for the restore popup (issue #1518). */
+        val parts: List<BackupPart> = emptyList(),
     )
 
     /**
@@ -239,7 +243,7 @@ class SettingsBackupManager internal constructor(
                 }.isSuccess
             }
             val picturesPart = partOrDamaged(payload, SettingsBackupCodec.PICTURES_FIELD, media::picturesPartWellFormed)
-            return ValidatedParts(prefs, sipPart, ringPart, simNames, spamPart, nodeState, messagesPart, picturesPart)
+            return ValidatedParts(prefs, sipPart, ringPart, simNames, spamPart, nodeState, messagesPart, picturesPart, payloadParts(payload))
         } catch (e: Exception) {
             nodeState?.fill(0)
             throw e
@@ -254,6 +258,7 @@ class SettingsBackupManager internal constructor(
                 lines = parts.sipPart?.optJSONArray("sipAccounts")?.length() ?: 0,
                 tailscaleNodeState = parts.nodeState != null,
                 linesInFile = parts.sipPart != null,
+                parts = parts.parts,
             )
         } finally {
             parts.nodeState?.fill(0)
@@ -267,59 +272,64 @@ class SettingsBackupManager internal constructor(
      * stopped; without one, the sign-in already on this phone stays as it is. When any store
      * cannot be written, all of them are put back ([RestoreTransaction]).
      */
-    suspend fun restore(file: ByteArray, passphrase: CharArray?): RestoreSummary {
+    suspend fun restore(file: ByteArray, passphrase: CharArray?, restoreSelection: BackupSelection = BackupSelection(favourites = true, callHistory = true)): RestoreSummary {
         val parts = decryptAndValidate(file, passphrase)
         try {
             var spamUrlsBefore = emptySet<String>()
             val applySettings = {
                 val fileTexts = extractTextsKeysFromBackupPrefs(parts.prefs)
                 val withPrivate = parts.sipPart?.optJSONObject("credentials") != null
+                // Issue #1518 restore popup: items not picked are left untouched on the phone.
+                val sipPart = if (restoreSelection.accounts) parts.sipPart else null
+                val secretsPart = if (restoreSelection.secrets) parts.sipPart else sipPart?.let { snap ->
+                    JSONObject(snap.toString()).also { it.remove("credentials") }
+                }
                 RestoreTransaction.run(listOfNotNull(
-                    // Issue #1518: a subset backup leaves parts out; an absent part restores nothing.
-                    parts.sipPart?.let { RestoreTransaction.Step(sip::checkpoint) { sip.restoreSnapshot(it) } },
-                    if (parts.prefs != null) RestoreTransaction.Step(settings::checkpoint) { restorePrefs(parts) } else null,
-                    parts.ringPart?.let { RestoreTransaction.Step(ring::checkpoint) {
+                    sipPart?.let { RestoreTransaction.Step(sip::checkpoint) { sip.restoreSnapshot(secretsPart ?: it) } },
+                    if (parts.prefs != null && restoreSelection.settings) RestoreTransaction.Step(settings::checkpoint) { restorePrefs(parts) } else null,
+                    parts.ringPart?.takeIf { restoreSelection.ring }?.let { RestoreTransaction.Step(ring::checkpoint) {
                         ring.restoreBackup(it, keepSimEntries = parts.sipPart?.optJSONObject("credentials") == null)
                     } },
-                    parts.simNames?.let { RestoreTransaction.Step(sims::checkpoint) { sims.restoreCustomNames(it) } },
-                    parts.spamPart?.let { RestoreTransaction.Step(spamLists::checkpoint) {
+                    parts.simNames?.takeIf { restoreSelection.simNames }?.let { RestoreTransaction.Step(sims::checkpoint) { sims.restoreCustomNames(it) } },
+                    parts.spamPart?.takeIf { restoreSelection.spamLists }?.let { RestoreTransaction.Step(spamLists::checkpoint) {
                         spamUrlsBefore = spamLists.lists.value.mapTo(HashSet()) { list -> list.offer.url }
                         if (!spamLists.restoreBackup(it, withPrivate = withPrivate)) false
                         else if (!withPrivate) {
                             // Plain (unauthenticated) import: never activate Texts filtering from file.
                             true
-                        } else if (fileTexts.isEmpty()) true
+                        } else if (fileTexts.isEmpty() || !restoreSelection.texts) true
                         else settings.alignTextsKeysAfterSpamRestore(spamLists.restoredIds, fileTexts)
                     } },
                     // No spamLists part: still apply file texts on protected restore (same-device round-trip).
-                    if (parts.spamPart == null && withPrivate && fileTexts.isNotEmpty()) RestoreTransaction.Step(settings::checkpoint) {
+                    if (parts.spamPart == null && withPrivate && fileTexts.isNotEmpty() && restoreSelection.settings && restoreSelection.texts) RestoreTransaction.Step(settings::checkpoint) {
                         settings.alignTextsKeysAfterSpamRestore(emptyMap(), fileTexts)
                     } else null,
                 ))
             }
-            if (parts.nodeState == null) {
+            val nodeState = if (restoreSelection.tailscaleSignIn) parts.nodeState else null
+            if (nodeState == null) {
                 applySettings()
             } else {
                 try {
-                    tailscale.replaceNodeState(parts.nodeState, applySettings)
+                    tailscale.replaceNodeState(nodeState, applySettings)
                 } catch (_: NodeStateWriteException) {
                     throw BackupException(BackupFailure.WRITE_FAILED)
                 }
             }
             val cred = parts.sipPart?.optJSONObject("credentials")
             val s = settings.current
-            val history = restoreHistory(parts)
+            val history = restoreHistory(parts, restoreSelection)
             return RestoreSummary(
-                lines = parts.sipPart?.optJSONArray("sipAccounts")?.length(),
+                lines = if (restoreSelection.accounts) parts.sipPart?.optJSONArray("sipAccounts")?.length() else null,
                 tailscaleSettings = s.embeddedTailscaleEnabled || s.embeddedTailscaleControlUrl.isNotBlank() ||
                     parts.prefs?.optJSONObject("settings")?.has("embedded_ts_hostname") == true,
                 tailscaleSignIn = cred?.optString("tailscaleAuthKey").orEmpty().isNotEmpty(),
-                preferences = parts.prefs?.let { p ->
+                preferences = if (restoreSelection.settings) parts.prefs?.let { p ->
                     (p.optJSONObject("settings")?.length() ?: 0) + (p.optJSONObject("smsScreening")?.length() ?: 0)
-                },
+                } else null,
                 credentialsIncluded = cred != null,
-                tailscaleNodeStateIncluded = parts.nodeState != null,
-                spamLists = parts.spamPart?.let { spamRestoreResult(spamUrlsBefore, spamLists.lists.value, cred != null) },
+                tailscaleNodeStateIncluded = parts.nodeState != null && restoreSelection.tailscaleSignIn,
+                spamLists = parts.spamPart?.takeIf { restoreSelection.spamLists }?.let { spamRestoreResult(spamUrlsBefore, spamLists.lists.value, cred != null) },
                 texts = history.first,
                 pictures = history.second,
                 historyFailed = history.third,
@@ -335,23 +345,24 @@ class SettingsBackupManager internal constructor(
      * carries [RestoreSummary.historyFailed] so the UI can say the texts did not come back instead
      * of silently losing them again.
      */
-    private fun restoreHistory(parts: ValidatedParts): Triple<Int?, Int?, Boolean> {
-        if (parts.messagesPart == null && parts.picturesPart == null) return Triple(null, null, false)
-        val textsPlanned = parts.messagesPart?.let { MessagesHistoryBackup.rows(it).size }
-        val picturesPlanned = parts.picturesPart?.let(::countPictureFiles)
+    private fun restoreHistory(parts: ValidatedParts, restoreSelection: BackupSelection): Triple<Int?, Int?, Boolean> {
+        val textsPart = parts.messagesPart?.takeIf { restoreSelection.texts }
+        val picturesPart = parts.picturesPart?.takeIf { restoreSelection.pictures }
+        if (textsPart == null && picturesPart == null) return Triple(null, null, false)
+        val textsPlanned = textsPart?.let { MessagesHistoryBackup.rows(it).size }
+        val picturesPlanned = picturesPart?.let(::countPictureFiles)
         // Each part is attempted on its own: a quarantined message store must not keep the
         // pictures from coming back too (#987 repair D5). Counts are reported only for the
         // parts that actually came back, so a failure never prints "restored" (D3).
-        val textsOk = parts.messagesPart == null || runCatching {
-            val mp = parts.messagesPart!!
+        val textsOk = textsPart == null || runCatching {
             check(
                 messages.restoreMessagesHistory(
-                    MessagesHistoryBackup.rows(mp), MessagesHistoryBackup.seqs(mp), MessagesHistoryBackup.backupAnnounced(mp),
+                    MessagesHistoryBackup.rows(textsPart!!), MessagesHistoryBackup.seqs(textsPart), MessagesHistoryBackup.backupAnnounced(textsPart),
                 )
             )
         }.isSuccess
-        val picturesOk = parts.picturesPart == null || runCatching { media.restorePictures(parts.picturesPart) }.isSuccess
-        val failed = (parts.messagesPart != null && !textsOk) || (parts.picturesPart != null && !picturesOk)
+        val picturesOk = picturesPart == null || runCatching { media.restorePictures(picturesPart) }.isSuccess
+        val failed = (textsPart != null && !textsOk) || (picturesPart != null && !picturesOk)
         return Triple(if (textsOk) textsPlanned else null, if (picturesOk) picturesPlanned else null, failed)
     }
 
@@ -397,6 +408,21 @@ class SettingsBackupManager internal constructor(
         if (after.embeddedTailscaleControlUrl != before.embeddedTailscaleControlUrl) sip.setTailscaleAuthKey("")
         if (after.pushNtfyServerUrl != before.pushNtfyServerUrl) sip.setNtfyAuthToken("")
         return true
+    }
+
+    /** Every part [payload] carries, in popup order (issue #1518 restore popup). */
+    private fun payloadParts(payload: JSONObject): List<BackupPart> = buildList {
+        if (payload.has("prefs")) add(BackupPart.SETTINGS)
+        if (payload.has("sip")) add(BackupPart.LINES)
+        if (payload.optJSONObject("sip")?.has("credentials") == true) add(BackupPart.SECRETS)
+        if (payload.has(SettingsBackupCodec.MESSAGES_FIELD)) add(BackupPart.TEXTS)
+        if (payload.has(SettingsBackupCodec.PICTURES_FIELD)) add(BackupPart.PICTURES)
+        if (payload.has("ring")) add(BackupPart.RING)
+        if (payload.has("spamLists")) add(BackupPart.SPAM_LISTS)
+        if (payload.has("simNames")) add(BackupPart.SIM_NAMES)
+        if (payload.has(SettingsBackupCodec.NODE_STATE_FIELD)) add(BackupPart.TAILSCALE_SIGNIN)
+        if (payload.has("favourites")) add(BackupPart.FAVOURITES)
+        if (payload.has("callHistory")) add(BackupPart.CALL_HISTORY)
     }
 
     companion object {

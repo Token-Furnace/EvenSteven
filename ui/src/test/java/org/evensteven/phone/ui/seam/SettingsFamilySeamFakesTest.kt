@@ -278,7 +278,7 @@ class SettingsFamilySeamFakesTest {
         override fun needsPassphrase(file: ByteArray): Boolean = needs
         override fun inspectRestore(file: ByteArray, passphrase: CharArray?): Result<SeamBackupInspection> =
             Result.success(SeamBackupInspection(tailscaleNodeState = true))
-        override suspend fun restore(file: ByteArray, passphrase: CharArray?): Result<SeamRestoreSummary> =
+        override suspend fun restore(file: ByteArray, passphrase: CharArray?, selection: SeamBackupSelection): Result<SeamRestoreSummary> =
             Result.success(
                 SeamRestoreSummary(
                     lines = 2, tailscaleSettings = true, tailscaleSignIn = false, preferences = 1, credentialsIncluded = true,

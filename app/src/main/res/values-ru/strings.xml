@@ -927,6 +927,8 @@
     <string name="backup_contents_sim_names">SIM names</string>
     <string name="backup_contents_tailscale">Tailscale sign-in</string>
     <string name="backup_contents_next">Next</string>
+    <string name="restore_contents_title">Restore from backup?</string>
+    <string name="restore_contents_explain">Choose what to restore from this backup. Items you leave out stay untouched on this phone.</string>
     <string name="backup_dialog_explain">Выберите парольную фразу. Она защищает ваши пароли внутри файла. Она нужна для восстановления, и её нельзя восстановить, если вы её забудете.</string>
     <string name="backup_passphrase_label">Парольная фраза</string>
     <string name="backup_passphrase_confirm_label">Повторите парольную фразу</string>

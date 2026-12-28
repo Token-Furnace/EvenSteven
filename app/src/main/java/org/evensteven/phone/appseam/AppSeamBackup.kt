@@ -2,6 +2,7 @@ package org.evensteven.phone.appseam
 
 import android.content.Context
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.data.backup.BackupPart
 import org.evensteven.phone.data.backup.BackupSelection
 import org.evensteven.phone.data.backup.RestoreSummary
 import org.evensteven.phone.data.backup.SettingsBackupManager
@@ -9,6 +10,7 @@ import org.evensteven.phone.data.backup.SpamRestoreResult
 import org.evensteven.phone.spamlist.SpamListStore
 import org.evensteven.phone.ui.seam.BackupSeam
 import org.evensteven.phone.ui.seam.SeamBackupInspection
+import org.evensteven.phone.ui.seam.SeamBackupPart
 import org.evensteven.phone.ui.seam.SeamBackupSelection
 import org.evensteven.phone.ui.seam.SeamRestoreSummary
 import org.evensteven.phone.ui.seam.SeamSpamRestoreResult
@@ -50,11 +52,11 @@ object AppSeamBackup : BackupSeam {
     override fun inspectRestore(file: ByteArray, passphrase: CharArray?): Result<SeamBackupInspection> =
         runCatching {
             val i = manager.inspectRestore(file, passphrase)
-            SeamBackupInspection(i.tailscaleNodeState, i.linesInFile)
+            SeamBackupInspection(i.tailscaleNodeState, i.linesInFile, i.parts.map { it.toSeam() })
         }
 
-    override suspend fun restore(file: ByteArray, passphrase: CharArray?): Result<SeamRestoreSummary> =
-        runCatching { mirrorRestoreSummary(manager.restore(file, passphrase)) }
+    override suspend fun restore(file: ByteArray, passphrase: CharArray?, selection: SeamBackupSelection): Result<SeamRestoreSummary> =
+        runCatching { mirrorRestoreSummary(manager.restore(file, passphrase, selection.toBackupSelection())) }
 
     override fun restartServices(context: Context, restartTailscale: Boolean) {
         SettingsBackupManager.restartServices(context, EvenStevenApp.instance, restartTailscale)
@@ -81,3 +83,6 @@ fun SeamBackupSelection.toBackupSelection(): BackupSelection = BackupSelection(
     simNames = simNames,
     tailscaleSignIn = tailscaleSignIn,
 )
+
+/** Part mirror onto the seam carrier (issue #1518 restore popup). */
+fun BackupPart.toSeam(): SeamBackupPart = SeamBackupPart.valueOf(name)
