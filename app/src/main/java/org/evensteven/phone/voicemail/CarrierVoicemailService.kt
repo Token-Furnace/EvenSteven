@@ -23,12 +23,13 @@ class CarrierVoicemailService : VisualVoicemailService() {
     }
 
     override fun onSmsReceived(task: VisualVoicemailTask, sms: VisualVoicemailSms) {
-        if (!isOurs(sms.phoneAccountHandle)) return task.finish()
+        val receivedSubId = subscription(sms.phoneAccountHandle) ?: return task.finish()
         val fields = sms.fields
         voicemail.onCarrierText(
             event = sms.prefix,
             fields = fields?.keySet().orEmpty().mapNotNull { key -> fields.getString(key)?.let { key to it } }.toMap(),
             done = task::finish,
+            receivedSubId = receivedSubId,
         )
     }
 
@@ -48,9 +49,12 @@ class CarrierVoicemailService : VisualVoicemailService() {
 
     override fun onStopped(task: VisualVoicemailTask) = Unit
 
-    private fun isOurs(handle: PhoneAccountHandle): Boolean {
-        val subId = getSystemService(TelephonyManager::class.java).getSubscriptionId(handle)
-        return subId == voicemail.store.state.value.subscriptionId
+    private fun isOurs(handle: PhoneAccountHandle): Boolean =
+        subscription(handle) == voicemail.store.state.value.subscriptionId
+
+    private fun subscription(handle: PhoneAccountHandle?): Int? = handle?.let {
+        runCatching { getSystemService(TelephonyManager::class.java).getSubscriptionId(it) }
+            .getOrNull()?.takeIf { id -> id >= 0 }
     }
 }
 

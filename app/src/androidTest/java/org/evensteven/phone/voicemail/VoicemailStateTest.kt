@@ -43,6 +43,20 @@ class VoicemailStateTest {
     }
 
     @Test
+    fun aStatusForAnotherOrUnknownSimCannotReplaceTheLogin() {
+        rig.waiting()
+        val reply = mapOf("st" to "R", "rc" to "0", "srv" to "127.0.0.1",
+            "ipt" to server.port.toString(), "u" to server.user, "pw" to server.password)
+        for (sub in listOf(-1, 2)) {
+            rig.text("STATUS", reply, sub)
+            assertNull(rig.voicemail.store.readLogin())
+            assertEquals(VoicemailPhase.WAITING_FOR_CARRIER, state.phase)
+        }
+        rig.text("STATUS", reply, 1)
+        assertEquals(rig.login(), rig.voicemail.store.readLogin())
+    }
+
+    @Test
     fun aReadyStatusSavesTheLoginAndAsksBeforeAnUnencryptedLogin() {
         rig.waiting()
         rig.status()

@@ -51,12 +51,12 @@ class VoicemailRig : ExternalResource() {
     fun ready(unencryptedAccepted: Boolean = true, password: String = server.password) {
         assertTrue(voicemail.store.saveLogin(login(password)))
         voicemail.store.update {
-            it.copy(phase = VoicemailPhase.READY, unencryptedAccepted = unencryptedAccepted)
+            it.copy(subscriptionId = 1, phase = VoicemailPhase.READY, unencryptedAccepted = unencryptedAccepted)
         }
     }
 
     fun waiting() = voicemail.store.update {
-        it.copy(phase = VoicemailPhase.WAITING_FOR_CARRIER, unencryptedAccepted = false)
+        it.copy(subscriptionId = 1, phase = VoicemailPhase.WAITING_FOR_CARRIER, unencryptedAccepted = false)
     }
 
     fun sync() {
@@ -71,9 +71,9 @@ class VoicemailRig : ExternalResource() {
         drain()
     }
 
-    fun text(event: String?, fields: Map<String, String>) {
+    fun text(event: String?, fields: Map<String, String>, receivedSubId: Int = 1) {
         val done = CountDownLatch(1)
-        voicemail.onCarrierText(event, fields, done::countDown)
+        voicemail.onCarrierText(event, fields, done::countDown, receivedSubId)
         assertTrue("done was never called", done.await(60, TimeUnit.SECONDS))
     }
 

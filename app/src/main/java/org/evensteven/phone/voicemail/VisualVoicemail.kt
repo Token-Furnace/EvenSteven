@@ -190,14 +190,19 @@ class VisualVoicemail private constructor(private val app: Context) {
     }
 
     /** A voicemail text from the carrier, already split into fields by Android. */
-    fun onCarrierText(event: String?, fields: Map<String, String>, done: () -> Unit) {
+    fun onCarrierText(event: String?, fields: Map<String, String>, done: () -> Unit, receivedSubId: Int) {
         Log.i(
             TAG,
             "carrier text $event keys=${fields.keys} st=${fields["st"]} rc=${fields["rc"]} ev=${fields["ev"]}",
         )
-        if (store.state.value.phase == VoicemailPhase.OFF) return done()
+        fun belongsToMailbox() = store.state.value.let {
+            it.phase != VoicemailPhase.OFF && receivedSubId >= 0 && it.subscriptionId == receivedSubId
+        }
+        if (!belongsToMailbox()) return done()
         worker.execute {
             try {
+                // The user may have switched lines while this task waited behind a sync.
+                if (!belongsToMailbox()) return@execute
                 when (event) {
                     OmtpConstants.STATUS_SMS_PREFIX -> onStatus(fields)
                     OmtpConstants.SYNC_SMS_PREFIX -> if (store.readLogin() != null) syncAfterNotice()
@@ -681,5 +686,3 @@ internal fun callerNumber(from: String): String? {
     return address.substringBefore('@').trim().trim('"')
         .takeIf { it.isNotEmpty() && it.trimStart('+').all(Char::isDigit) }
 }
-
-

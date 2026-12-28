@@ -8,7 +8,6 @@ import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
-import org.evensteven.voicemail.testkit.KnownBug
 import org.evensteven.voicemail.testkit.KnownBugRule
 import org.evensteven.voicemail.testkit.ScriptedMailbox.Companion.voiceMail
 import org.evensteven.voicemail.testkit.ScriptedMailbox.Mail
@@ -86,7 +85,6 @@ class VoicemailRestartWindowTest {
 
     /** A second STATUS with a new login, after an earlier listing already succeeded. */
     @Test
-    @KnownBug("onStatus commits the new login before it saves verification_pending")
     fun dyingRightAfterTheNewLoginKeepsTheNextListingReadOnly() {
         rig.server.messages[1] = Mail(voiceMail(), listOf("\\UNHEARD"))
         rig.ready()
@@ -102,6 +100,7 @@ class VoicemailRestartWindowTest {
                 "u" to rig.server.user, "pw" to rig.server.password,
             ),
             done::countDown,
+            receivedSubId = 1,
         )
         assertTrue(done.await(60, TimeUnit.SECONDS))
         drain(first)
@@ -111,7 +110,8 @@ class VoicemailRestartWindowTest {
         val restarted = newProcess(rig.context)
         assertEquals("localhost", restarted.store.readLogin()?.host)
         assertTrue(restarted.store.state.value.messages.single().heardNotSent)
-        restarted.refresh()
+        assertTrue("changed host must revoke consent", !restarted.store.state.value.unencryptedAccepted)
+        restarted.acceptUnencrypted()
         drain(restarted)
         // Without this a restart that never reaches the server would look like a safe one.
         assertTrue("the restarted app listed the mailbox", rig.server.sent("UID ").isNotEmpty())
