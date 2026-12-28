@@ -22,7 +22,7 @@
     <string name="return_to_call">Вярнуцца</string>
 
     <string name="default_dialer_title">Зрабіць EvenSteven тэлефонам па змаўчанні</string>
-    <string name="default_dialer_subtitle">Патрэбна для званкоў праз SIM і адзінага экрана Pixel</string>
+    <string name="default_dialer_subtitle">Патрэбна для званкоў праз вашу SIM-карту</string>
     <string name="set_default">Выбраць</string>
     <string name="default_dialer_active">Усталявана тэлефонам па змаўчанні</string>
 

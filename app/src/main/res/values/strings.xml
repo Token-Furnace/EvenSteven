@@ -25,9 +25,9 @@
 
     <!-- Default dialer banner -->
     <string name="default_dialer_title">Set EvenSteven as default phone app</string>
-    <string name="default_dialer_subtitle">Required for native GSM/SIM calls and the Pixel call screen</string>
+    <string name="default_dialer_subtitle">Needed for calls on your SIM</string>
     <string name="set_default">Set default</string>
-    <string name="default_dialer_active">Default phone app is active</string>
+    <string name="default_dialer_active">EvenSteven is your default phone app</string>
 
     <!-- Filters & Lists -->
     <string name="filter_all">All</string>

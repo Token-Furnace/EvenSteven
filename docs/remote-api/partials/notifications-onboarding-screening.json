@@ -1011,7 +1011,7 @@
       "kind": "role_prompt",
       "role": "default_dialer_role",
       "label": {
-        "text": "Set EvenSteven as default phone app / Required for native GSM/SIM calls and the Pixel call screen",
+        "text": "Set EvenSteven as default phone app / Needed for calls on your SIM",
         "stringResource": "R.string.default_dialer_title; R.string.default_dialer_subtitle",
         "contentDescriptionResource": null,
         "contentDescriptionText": "Close icon uses R.string.close"
@@ -1046,7 +1046,7 @@
       "kind": "role_prompt",
       "role": "default_dialer_role",
       "label": {
-        "text": "Set EvenSteven as default phone app / Required for native GSM/SIM calls and the Pixel call screen",
+        "text": "Set EvenSteven as default phone app / Needed for calls on your SIM",
         "stringResource": "R.string.default_dialer_title; R.string.default_dialer_subtitle; R.string.default_dialer_active",
         "contentDescriptionResource": null,
         "contentDescriptionText": null

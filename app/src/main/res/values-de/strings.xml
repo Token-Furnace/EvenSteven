@@ -22,7 +22,7 @@
     <string name="return_to_call">Zurück</string>
 
     <string name="default_dialer_title">EvenSteven als Standard-Telefon-App festlegen</string>
-    <string name="default_dialer_subtitle">Erforderlich für GSM/SIM-Anrufe und den Pixel-Anrufbildschirm</string>
+    <string name="default_dialer_subtitle">Erforderlich für Anrufe mit deiner SIM-Karte</string>
     <string name="set_default">Festlegen</string>
     <string name="default_dialer_active">Als Standard-Telefon-App aktiv</string>
 

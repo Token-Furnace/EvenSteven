@@ -22,7 +22,7 @@
     <string name="return_to_call">返回</string>
 
     <string name="default_dialer_title">將 EvenSteven 設為預設電話程式</string>
-    <string name="default_dialer_subtitle">原生 GSM/SIM 通話及 Pixel 通話畫面所需</string>
+    <string name="default_dialer_subtitle">透過你的 SIM 卡通話所需</string>
     <string name="set_default">設為預設</string>
     <string name="default_dialer_active">已設為預設電話程式</string>
 

@@ -22,7 +22,7 @@
     <string name="return_to_call">Повернутися</string>
 
     <string name="default_dialer_title">Зробити EvenSteven телефоном за замовчуванням</string>
-    <string name="default_dialer_subtitle">Потрібно для дзвінків через SIM та єдиного екрана Pixel</string>
+    <string name="default_dialer_subtitle">Потрібно для дзвінків через вашу SIM-карту</string>
     <string name="set_default">Вибрати</string>
     <string name="default_dialer_active">Встановлено телефоном за замовчуванням</string>
 

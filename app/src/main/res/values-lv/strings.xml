@@ -22,7 +22,7 @@
     <string name="return_to_call">Atgriezties</string>
 
     <string name="default_dialer_title">Iestatīt EvenSteven kā noklusējuma tālruni</string>
-    <string name="default_dialer_subtitle">Nepieciešams GSM/SIM zvaniem un Pixel zvana ekrānam</string>
+    <string name="default_dialer_subtitle">Nepieciešams zvaniem, izmantojot jūsu SIM karti</string>
     <string name="set_default">Iestatīt</string>
     <string name="default_dialer_active">Noklusējuma tālruņa lietotne aktīva</string>
 

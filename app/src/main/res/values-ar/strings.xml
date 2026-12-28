@@ -22,7 +22,7 @@
     <string name="return_to_call">العودة</string>
 
     <string name="default_dialer_title">تعيين EvenSteven كتطبيق الهاتف الافتراضي</string>
-    <string name="default_dialer_subtitle">مطلوب لمكالمات GSM/SIM وشاشة مكالمات Pixel</string>
+    <string name="default_dialer_subtitle">مطلوب للمكالمات عبر شريحة SIM الخاصة بك</string>
     <string name="set_default">تعيين</string>
     <string name="default_dialer_active">تطبيق الهاتف الافتراضي مفعّل</string>
 
