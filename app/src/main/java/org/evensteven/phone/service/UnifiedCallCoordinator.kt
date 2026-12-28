@@ -1371,7 +1371,7 @@ class UnifiedCallCoordinator(
         // configured emergency line, that is the effective line; otherwise the
         // requested line is what was actually attempted.
         val effectiveLine: CallLineId? =
-            if (isEmergency && policy.emergencyNoSimLine != null && !hasUsableCellular(lines)) {
+            if (isEmergency && !isEmergencyRetry && policy.emergencyNoSimLine != null && !hasUsableCellular(lines)) {
                 policy.emergencyNoSimLine
             } else {
                 requestedLine
@@ -1383,7 +1383,8 @@ class UnifiedCallCoordinator(
                 requestedLine = requestedLine,
                 lines = lines,
                 policy = policy,
-                emergencyDetector = emergencyDetector
+                emergencyDetector = emergencyDetector,
+                isEmergencyRetry = isEmergencyRetry
             )
         ) {
             is RouteResult.Rejected -> {
@@ -1391,7 +1392,7 @@ class UnifiedCallCoordinator(
                 onSipLog("STRICT ROUTE BLOCKED")
                 _lastCallError.value = StrictErrorState(message = msg)
                 (result.error as? RouteError.SipAccountNotOnline)?.let {
-                    recordLineNotOnline(it, rawNumber, displayName, requestedLine)
+                    recordLineNotOnline(it, rawNumber, displayName, effectiveLine)
                 }
                 CallPlacementResult.Blocked(
                     msg,
