@@ -31,15 +31,15 @@ object CpuCaptions {
     fun nativeArm64(): Boolean = Build.SUPPORTED_ABIS.orEmpty().firstOrNull() == "arm64-v8a"
 
     fun deviceRoute(context: Context): Boolean {
-        val sdk = Build.VERSION.SDK_INT
-        if (!ENABLED || sdk < Build.VERSION_CODES.S) return false
+        if (!ENABLED) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
         val memory = ActivityManager.MemoryInfo()
         context.applicationContext.getSystemService(ActivityManager::class.java)?.getMemoryInfo(memory)
         val soc = Build.SOC_MODEL
         return eligible(
             enabled = true,
             arm64 = nativeArm64(),
-            sdk = sdk,
+            sdk = Build.VERSION.SDK_INT,
             totalMemBytes = memory.totalMem,
             hasNpuPack = soc != null && NpuModelPacks.forChip(soc) != null,
         )
