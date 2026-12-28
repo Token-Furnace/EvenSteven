@@ -45,26 +45,26 @@ class MicReopenSoundWatchTest {
 
     @Test
     fun soundWatchSamplesEngineStatsAndCountsAdvancingUplink() {
-        val watch = coordinator.substringAfter("private fun reopenSoundWatchLoopInner")
+        val watch = coordinator.substringAfter("private suspend fun reopenSoundWatchLoopInner")
         assertTrue("watch ticks at the media sampler cadence", watch.contains("MediaHealthMonitor.SAMPLE_INTERVAL_MS"))
         assertTrue("watch reads engine call stats", watch.contains("engine?.getCallStats(callId)"))
         assertTrue(
-            "sound counted = uplink RTP sent advancing (packets and bytes)",
-            watch.contains("snap.packetsSent > s0p") && watch.contains("snap.bytesSent > s0b")
+            "counting delegates to the pure production core",
+            watch.contains("ReopenSoundCount.observe(st")
         )
         assertTrue(
-            "counter reset re-baselines instead of counting",
-            watch.contains("snap.packetsSent < s0p")
-        )
-        assertTrue(
-            "sound proven needs sustained ticks (burst filter)",
+            "sound proven needs sustained ticks passed to the core (burst filter)",
             watch.contains("REOPEN_SOUND_ADVANCE_TICKS")
+        )
+        assertTrue(
+            "interruptions reset to a fresh baseline in the watch",
+            watch.contains("ReopenSoundCount.observe(st, interrupted = true")
         )
     }
 
     @Test
     fun soundWatchPausesWhileHeldOrMutedAndRetriesReopenOnce() {
-        val watch = coordinator.substringAfter("private fun reopenSoundWatchLoopInner")
+        val watch = coordinator.substringAfter("private suspend fun reopenSoundWatchLoopInner")
         assertTrue("held pauses the window", watch.contains("info.isOnHold"))
         assertTrue("pending hold pauses the window", watch.contains("info.holdPending"))
         assertTrue("deliberate mute pauses the window", watch.contains("info.isMuted"))
@@ -76,7 +76,7 @@ class MicReopenSoundWatchTest {
 
     @Test
     fun soundWatchResolvesProvenDeadAndResetsWithPermissionLoss() {
-        val watch = coordinator.substringAfter("private fun reopenSoundWatchLoopInner")
+        val watch = coordinator.substringAfter("private suspend fun reopenSoundWatchLoopInner")
         assertTrue("proven resolves PROVEN", watch.contains("MicReopenFlow.PROVEN"))
         assertTrue("unproven resolves DEAD", watch.contains("MicReopenFlow.DEAD"))
         assertTrue("DEAD keeps sampling until sound is proven", watch.contains("if (dead || sampleAt < deadline) continue"))

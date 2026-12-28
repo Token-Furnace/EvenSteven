@@ -4624,51 +4624,41 @@ class UnifiedCallCoordinator(
     }
 
     private suspend fun reopenSoundWatchLoopInner(callId: String) {
-        var s0p = -1L
-        var s0b = -1L
+        var st = ReopenSampleState()
         var deadline = SystemClock.elapsedRealtime() + REOPEN_SOUND_WINDOW_MS
         var lastSampleAt = SystemClock.elapsedRealtime()
-        var advancing = 0
         var retried = false
         var dead = false
         while (true) {
             delay(MediaHealthMonitor.SAMPLE_INTERVAL_MS)
             val sampleAt = SystemClock.elapsedRealtime()
             val info = sipCallById(callId) ?: break
-            if (info.isOnHold || info.holdPending || info.isMuted) {
+            val paused = info.isOnHold || info.holdPending || info.isMuted
+            if (paused) {
                 // Freeze the sound-count window while capture is intentionally
-                // unavailable; elapsed hold/mute time must not expire it.
+                // unavailable; elapsed hold/mute time must not expire it, and
+                // the interruption resets the count to a fresh baseline so an
+                // inherited delta across it can never promote PROVEN alone.
                 deadline += sampleAt - lastSampleAt
                 lastSampleAt = sampleAt
+                st = ReopenSoundCount.observe(st, interrupted = true, null, null).state
                 continue
             }
             lastSampleAt = sampleAt
             val snap = engine?.getCallStats(callId)
-            if (snap != null) {
-                if (s0p < 0L) {
-                    // first usable baseline after the lever ran
-                    s0p = snap.packetsSent.toLong()
-                    s0b = snap.bytesSent.toLong()
-                } else if (snap.packetsSent < s0p || snap.bytesSent < s0b) {
-                    // counter reset (fresh stream): re-baseline, do not count yet
-                    s0p = snap.packetsSent.toLong()
-                    s0b = snap.bytesSent.toLong()
-                    advancing = 0
-                } else if (snap.packetsSent > s0p && snap.bytesSent > s0b) {
-                    // Count consecutive usable samples, not cumulative growth
-                    // from the first baseline. A stalled counter breaks the run.
-                    s0p = snap.packetsSent.toLong()
-                    s0b = snap.bytesSent.toLong()
-                    advancing++
-                    if (advancing >= REOPEN_SOUND_ADVANCE_TICKS) {
-                        resolveReopenFlow(MicReopenFlow.PROVEN, callId)
-                        return
-                    }
+            val outcome =
+                if (snap != null) {
+                    ReopenSoundCount.observe(
+                        st, false, snap.packetsSent.toLong(), snap.bytesSent.toLong(), REOPEN_SOUND_ADVANCE_TICKS
+                    )
                 } else {
-                    s0p = snap.packetsSent.toLong()
-                    s0b = snap.bytesSent.toLong()
-                    advancing = 0
+                    // unusable stats are an interruption too: fresh baseline
+                    ReopenSoundCount.observe(st, true, null, null)
                 }
+            st = outcome.state
+            if (outcome.promoted) {
+                resolveReopenFlow(MicReopenFlow.PROVEN, callId)
+                return
             }
             if (dead || sampleAt < deadline) continue
             // window expired without counted sound
@@ -4683,10 +4673,8 @@ class UnifiedCallCoordinator(
                     dead = true
                     continue
                 }
-                s0p = -1L
-                s0b = -1L
+                st = ReopenSampleState()
                 deadline = SystemClock.elapsedRealtime() + REOPEN_SOUND_WINDOW_MS
-                advancing = 0
                 continue
             }
             resolveReopenFlow(MicReopenFlow.DEAD, callId)
