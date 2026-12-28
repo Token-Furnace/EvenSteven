@@ -4043,7 +4043,7 @@ class UnifiedCallCoordinator(
     private val ringingLimitJobs = mutableMapOf<String, Job>()
     // #833 90s no-answer: callKeys the ringing limit actually ended (conn==null
     // carry chains read the flag from here; the connection flag covers the rest).
-    private val firedRingingLimitKeys = mutableSetOf<String>()
+    private val firedRingingLimitKeys = FiredRingingLimitKeys()
 
     private fun armRingingLimit(callId: String) {
         if (ringingLimits.containsKey(callId) || ringingLimitJobs.containsKey(callId)) return
@@ -4080,11 +4080,13 @@ class UnifiedCallCoordinator(
             ?: _sipSecondaryLeg.value?.takeIf { it.callId == callId } ?: return
         // Never cut an answered call: an answer (even one racing the limit)
         // moves the call to ACTIVE/ON_HOLD and the watchdog stands down.
-        if (info.connectedAtMs > 0L || info.phase == CallPhase.ACTIVE || info.phase == CallPhase.ON_HOLD) {
-            return
-        }
-        if (info.phase == CallPhase.ENDED || info.phase == CallPhase.IDLE || info.phase == CallPhase.DISCONNECTING) return
-        if (info.earlyMediaFlowing) return // early media arrived meanwhile: stand down, never cut it
+        if (!shouldFireRingingLimit(
+                isIncoming = info.isIncoming,
+                connectedAtMs = info.connectedAtMs,
+                phase = info.phase,
+                earlyMediaFlowing = info.earlyMediaFlowing,
+            )
+        ) return
         // The app itself ends the unanswered internet call: normal CANCEL once.
         sipConnections[callId]?.appRangLimitEnded = true
         firedRingingLimitKeys.add(callId)
@@ -6520,6 +6522,10 @@ class UnifiedCallCoordinator(
     }
 
     override fun onCallEnded(callKey: String, reason: String) {
+        // Consume at callback entry so every end path, including untracked or
+        // duplicate cleanup, releases the marker. Keep the snapshot for the
+        // conn==null carry chain built later in this same callback.
+        val appEndedRingingLimit = firedRingingLimitKeys.consume(callKey)
         // #833 90s no-answer: the network or the user ended first - the ringing
         // limit stands down and nothing changes for the wording.
         standDownRingingLimit(callKey)
@@ -6677,7 +6683,7 @@ class UnifiedCallCoordinator(
                     !endedInfo.isIncoming && endedInfo.connectedAtMs == 0L,
                 // #833 90s no-answer: the conn==null carry keeps the app-ended
                 // flag so the wording stays honest on never-registered paths.
-                appEndedRingingLimit = callKey in firedRingingLimitKeys &&
+                appEndedRingingLimit = appEndedRingingLimit &&
                     !endedInfo.isIncoming && endedInfo.connectedAtMs == 0L
             )
             // Emergency later-failure: an outgoing, never-connected emergency
