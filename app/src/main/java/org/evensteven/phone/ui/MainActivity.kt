@@ -599,7 +599,7 @@ private fun EvenStevenMainScreen(
     DisposableEffect(Unit) {
         val receiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(received: android.content.Context?, intent: android.content.Intent?) {
-                if (intent?.action != android.provider.Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED) return
+                if (intent?.action != org.evensteven.phone.sms.SmsRoleBroadcasts.defaultSmsPackageChanged) return
                 val prev = carrierNotDefaultApp
                 carrierNotDefaultApp = org.evensteven.phone.sms.defaultTextingAppOtherThanOwn(context)
                 if (prev != carrierNotDefaultApp) carrierVersion++
@@ -607,7 +607,7 @@ private fun EvenStevenMainScreen(
         }
         androidx.core.content.ContextCompat.registerReceiver(
             context, receiver,
-            android.content.IntentFilter(android.provider.Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED),
+            android.content.IntentFilter(org.evensteven.phone.sms.SmsRoleBroadcasts.defaultSmsPackageChanged),
             androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
         )
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
