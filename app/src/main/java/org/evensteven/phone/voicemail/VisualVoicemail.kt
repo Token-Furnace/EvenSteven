@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.telephony.VisualVoicemailSmsFilterSettings
@@ -17,7 +19,6 @@ import java.io.IOException
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import org.evensteven.phone.telecom.DefaultDialerHelper
@@ -40,8 +41,13 @@ class VisualVoicemail private constructor(private val app: Context) {
     val appContext: Context get() = app
     val store = VoicemailStore(app)
     private val worker = Executors.newSingleThreadScheduledExecutor { Thread(it, "visual-voicemail") }
-    /** Deletions the user can still take back. */
-    private val undoable: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+    // A busy mailbox worker must not stretch the visible Undo period.
+    private val timer = Handler(Looper.getMainLooper())
+    private val deletes = VoicemailDeletes(
+        update = store::update,
+        schedule = { delay, expire -> timer.postDelayed({ expire() }, delay) },
+        flush = { worker.execute { flushDeletes() } },
+    )
     /** Read-only binding of the provisioning verification in flight, if any, kept across recreation. */
     private val verification = ProvisioningVerification(PrefsVerificationPersist(store))
 
@@ -117,7 +123,6 @@ class VisualVoicemail private constructor(private val app: Context) {
     /** Local cleanup only: the SIM is gone, or the user turned the service off. */
     fun forget(subId: Int) {
         store.markOff()
-        undoable.clear()
         verification.abandon()
         release(subId)
         worker.execute { store.clear() }
@@ -274,29 +279,14 @@ class VisualVoicemail private constructor(private val app: Context) {
         refresh()
     }
 
-    /**
-     * Hides a message and deletes it at the carrier after [UNDO_MS]. Offline, it stays queued and
-     * goes with the next sync.
-     */
-    fun requestDelete(uid: Long) {
-        if (store.state.value.messages.none { it.uid == uid }) return
-        undoable.add(uid)
-        store.update { it.copy(pendingDelete = it.pendingDelete + uid) }
-        worker.schedule(
-            {
-                if (undoable.remove(uid)) flushDeletes()
-            },
-            UNDO_MS,
-            TimeUnit.MILLISECONDS,
-        )
-    }
+    fun requestDelete(uid: Long) = deletes.request(uid)
 
-    fun undoDelete(uid: Long) {
-        if (undoable.remove(uid)) store.update { it.copy(pendingDelete = it.pendingDelete - uid) }
+    fun undoDelete(uid: Long, window: DeleteWindow? = store.state.value.undoWindows[uid]) {
+        if (window != null) deletes.undo(uid, window)
     }
 
     private fun flushDeletes() {
-        if (store.state.value.phase != VoicemailPhase.READY) return
+        if (store.state.value.phase != VoicemailPhase.READY || store.state.value.dueDeletes.isEmpty()) return
         // A provisioning verification keeps the mailbox read-only; its sync goes first.
         if (verification.listing() == ListingMode.READ_ONLY) return sync()
         var rebuilt = false
@@ -307,7 +297,7 @@ class VisualVoicemail private constructor(private val app: Context) {
 
     /** Deletes at the carrier first; the local copy goes only after the server agreed. */
     private fun deleteDue(mailbox: VvmImapClient) {
-        for (uid in store.state.value.pendingDelete - undoable) {
+        for (uid in store.state.value.dueDeletes) {
             val message = store.state.value.messages.firstOrNull { it.uid == uid }
             if (message != null) {
                 try {
@@ -340,7 +330,7 @@ class VisualVoicemail private constructor(private val app: Context) {
         // A rebuilt mailbox renumbers its messages: the saved list stays on screen until the new one
         // is complete, and nothing stored under the old numbers is sent to the server.
         val rebuilt = if (firstAuth) openInboxReadOnly(mailbox) else openInbox(mailbox)
-        if (rebuilt) store.update { it.copy(pendingDelete = emptySet()) }
+        if (rebuilt) store.update { it.copy(pendingDelete = emptySet(), undoWindows = emptyMap()) }
         if (!firstAuth && !rebuilt) {
             verification.flushPendingHeard(OmptMailboxSession(mailbox), store.state.value.messages) { uid ->
                 store.update { s ->
@@ -387,7 +377,14 @@ class VisualVoicemail private constructor(private val app: Context) {
         if (rebuilt) {
             val kept = fresh.mapNotNull { it.audioFile }.toSet()
             saved.filter { it.audioFile !in kept }.forEach(store::deleteAudio)
-            store.update { it.copy(messages = fresh.sortedByDescending { m -> m.receivedAtMs }) }
+            // Requests made while the old rows were visible also belong to the old UID namespace.
+            store.update {
+                it.copy(
+                    messages = fresh.sortedByDescending { m -> m.receivedAtMs },
+                    pendingDelete = emptySet(),
+                    undoWindows = emptyMap(),
+                )
+            }
             store.uidValidity = mailboxValidity
         }
         val quota = runCatching { mailbox.messageQuota() }.getOrNull()
@@ -573,7 +570,6 @@ class VisualVoicemail private constructor(private val app: Context) {
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 20_000
         private const val NOTICE_PAUSE_MS = 30_000L
-        private const val UNDO_MS = 5_000L
         private val SAMSUNG_VOICEMAIL = listOf("com.samsung.vvm", "com.samsung.vvm.se")
 
         @Volatile

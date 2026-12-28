@@ -48,7 +48,11 @@ data class VoicemailState(
     /** Messages in the carrier's mailbox and how many fit; 0 when the server does not say. */
     val mailboxUsed: Int = 0,
     val mailboxLimit: Int = 0,
-)
+    /** Only the queue survives process death. A restored request has no active Undo timer. */
+    val undoWindows: Map<Long, DeleteWindow> = emptyMap(),
+) {
+    val dueDeletes: Set<Long> get() = pendingDelete - undoWindows.keys
+}
 
 /** Saved state, message list, audio files and the encrypted mailbox login. */
 class VoicemailStore(context: Context) {
@@ -76,6 +80,7 @@ class VoicemailStore(context: Context) {
     @Synchronized
     fun update(change: (VoicemailState) -> VoicemailState) {
         val next = change(mutable.value)
+        if (next === mutable.value) return
         mutable.value = next
         val messages = JSONArray()
         next.messages.forEach { m ->
@@ -102,7 +107,7 @@ class VoicemailStore(context: Context) {
 
     /** "Off" is on disk before anything else happens, so a restart cannot turn it back on. */
     fun markOff() {
-        update { it.copy(phase = VoicemailPhase.OFF) }
+        update { it.copy(phase = VoicemailPhase.OFF, undoWindows = emptyMap()) }
         prefs.edit().putString("phase", VoicemailPhase.OFF.name).commit()
     }
 

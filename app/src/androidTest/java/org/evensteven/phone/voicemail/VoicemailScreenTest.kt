@@ -119,6 +119,33 @@ class VoicemailScreenTest {
     }
 
     @Test
+    fun confirmedDeleteHidesTheMessageAndUndoRestoresItWithoutConnecting() {
+        show(message(1))
+        compose.onNodeWithTag("vvm_delete").performClick()
+        compose.onNodeWithTag("vvm_confirm").performClick()
+        compose.onNodeWithTag("vvm_message").assertDoesNotExist()
+        compose.onNodeWithTag("vvm_play").assertDoesNotExist()
+        assertEquals(setOf(1L), rig.state.pendingDelete)
+        compose.onNodeWithTag("vvm_undo").performClick()
+        compose.onNodeWithTag("vvm_undo").assertDoesNotExist()
+        compose.onNodeWithTag("vvm_play").assertIsDisplayed()
+        assertTrue(rig.state.pendingDelete.isEmpty())
+        assertEquals(0, rig.server.connections.get())
+    }
+
+    @Test
+    fun queuedDeleteHasNoPlayOrExpiredUndo() {
+        rig.ready()
+        rig.voicemail.store.update {
+            it.copy(messages = listOf(message(1)), pendingDelete = setOf(1L), lastSyncAtMs = 1)
+        }
+        open()
+        shown(R.string.vvm_empty)
+        compose.onNodeWithTag("vvm_message").assertDoesNotExist()
+        compose.onNodeWithTag("vvm_undo").assertDoesNotExist()
+    }
+
+    @Test
     fun withoutConsentTheWarningIsShownAndContinueIsTheConsent() {
         rig.ready(unencryptedAccepted = false)
         rig.voicemail.store.update { it.copy(problem = VoicemailProblem.NOT_ENCRYPTED) }

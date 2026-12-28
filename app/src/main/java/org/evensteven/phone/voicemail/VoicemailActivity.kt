@@ -129,7 +129,7 @@ private fun VoicemailScreen(voicemail: VisualVoicemail, modifier: Modifier) {
                         Button(onClick = { voicemail.refresh() }, enabled = !state.syncing, modifier = Modifier.testTag("vvm_refresh")) {
                             Text(stringResource(if (state.syncing) R.string.vvm_checking else R.string.vvm_refresh))
                         }
-                        OutlinedButton(onClick = { turningOff = true }) { Text(stringResource(R.string.vvm_turn_off)) }
+                        OutlinedButton(onClick = { turningOff = true }, modifier = Modifier.testTag("vvm_turn_off")) { Text(stringResource(R.string.vvm_turn_off)) }
                     }
                 }
                 if (state.problem != VoicemailProblem.NOT_ENCRYPTED) {
@@ -137,8 +137,14 @@ private fun VoicemailScreen(voicemail: VisualVoicemail, modifier: Modifier) {
                 }
                 item { SwitchLine(R.string.vvm_loudspeaker, loudspeaker) { loudspeaker = it } }
                 if (playFailed) item { Text(stringResource(R.string.vvm_play_failed), color = MaterialTheme.colorScheme.error) }
-                if (state.messages.isEmpty() && state.lastSyncAtMs > 0) item { Text(stringResource(R.string.vvm_empty)) }
-                items(state.messages, key = { it.uid }) { message ->
+                val rows = state.messages.filter { it.uid !in state.pendingDelete || it.uid in state.undoWindows }
+                if (rows.isEmpty() && state.lastSyncAtMs > 0) item { Text(stringResource(R.string.vvm_empty)) }
+                items(rows, key = { it.uid }) { message ->
+                    val window = state.undoWindows[message.uid]
+                    if (window != null) {
+                        UndoRow(message) { voicemail.undoDelete(message.uid, window) }
+                        return@items
+                    }
                     MessageCard(
                         message = message,
                         playing = playing == message.uid,
@@ -204,7 +210,7 @@ private fun NotEncryptedWarning(voicemail: VisualVoicemail, subId: Int, mobileDa
             Text(stringResource(R.string.vvm_not_encrypted_title), fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.vvm_not_encrypted_text, providerName(voicemail, subId)))
             SwitchLine(R.string.vvm_mobile_only, mobileDataOnly, voicemail::useMobileDataOnly)
-            Button(onClick = voicemail::acceptUnencrypted) { Text(stringResource(R.string.vvm_continue)) }
+            Button(onClick = voicemail::acceptUnencrypted, modifier = Modifier.testTag("vvm_continue")) { Text(stringResource(R.string.vvm_continue)) }
         }
     }
 }
@@ -229,9 +235,22 @@ private fun Waiting(state: VoicemailState, samsungApp: Boolean, onRetry: () -> U
         Text(stringResource(text), Modifier.testTag("vvm_waiting"))
         if (late) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onRetry) { Text(stringResource(R.string.vvm_send_again)) }
-                OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.vvm_turn_off)) }
+                Button(onClick = onRetry, modifier = Modifier.testTag("vvm_send_again")) { Text(stringResource(R.string.vvm_send_again)) }
+                OutlinedButton(onClick = onCancel, modifier = Modifier.testTag("vvm_cancel_setup")) { Text(stringResource(R.string.vvm_turn_off)) }
             }
+        }
+    }
+}
+
+@Composable
+private fun UndoRow(message: SavedVoicemail, onUndo: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.vvm_deleted))
+            Text(message.caller ?: stringResource(R.string.vvm_unknown_caller), style = MaterialTheme.typography.bodySmall)
+        }
+        TextButton(onClick = onUndo, modifier = Modifier.testTag("vvm_undo")) {
+            Text(stringResource(R.string.vvm_undo))
         }
     }
 }
@@ -273,7 +292,15 @@ private fun MessageCard(
 private fun SwitchLine(label: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(label), Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            modifier = if (label == R.string.vvm_mobile_only) {
+                Modifier.testTag("vvm_mobile_only")
+            } else {
+                Modifier.testTag("vvm_loudspeaker")
+            },
+        )
     }
 }
 
@@ -287,7 +314,7 @@ private fun ConfirmDialog(question: Int, action: Int, onDismiss: () -> Unit, onC
                 Text(stringResource(action))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag("vvm_cancel")) { Text(stringResource(android.R.string.cancel)) } },
     )
 }
 

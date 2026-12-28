@@ -27,7 +27,7 @@
     <string name="vvm_stop">Stop</string>
     <string name="vvm_play_failed">The message could not be played.</string>
     <string name="vvm_delete">Delete</string>
-    <string name="vvm_delete_question">Delete this message? It is also deleted at your carrier and cannot be restored.</string>
+    <string name="vvm_delete_question">Delete this message? You have 5 seconds to undo. After that, EvenSteven will delete it at your carrier when connected.</string>
     <string name="vvm_problem_not_default">Make EvenSteven your default phone app to use visual voicemail.</string>
     <string name="vvm_problem_text_not_sent">The text to your carrier could not be sent. Check your mobile signal and try again.</string>
     <string name="vvm_problem_not_subscribed">Your plan does not include visual voicemail. Ask your carrier to add it.</string>
@@ -41,7 +41,7 @@
     <string name="vvm_set_up_again">Set up again</string>
     <string name="vvm_mailbox_full">Your voicemail box is full (%1$d of %2$d). Callers cannot leave a message until you delete some.</string>
     <string name="vvm_samsung">Samsung\'s voicemail app is installed and takes your carrier\'s notices. EvenSteven checks for new messages every 30 minutes and when you open this screen.</string>
-    <string name="vvm_deleted">Message deleted</string>
+    <string name="vvm_deleted">Marked for deletion</string>
     <string name="vvm_undo">Undo</string>
     <string name="vvm_machine_made">Transcript made on this phone. It may have mistakes.</string>
     <string name="vvm_no_speech">No speech found</string>

@@ -1,0 +1,492 @@
+{
+  "area": "voicemail",
+  "base": "efcb93b19",
+  "entries": [
+    {
+      "id": "settings_visual_voicemail",
+      "parent": "settings_main",
+      "kind": "button",
+      "role": "settings_visual_voicemail",
+      "label": {
+        "stringResource": "R.string.vvm_title",
+        "relatedResources": []
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Open visual voicemail from settings"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`VisualVoicemailRow|mod:clickable|onClick=onClick`",
+      "dataSource": "LinesAndSettingsSheet",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:VisualVoicemailRow|onClick={context.startActivity(}`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Settings row",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:VisualVoicemailRow|onClick={context.startActivity(}`"
+    },
+    {
+      "id": "vvm_refresh",
+      "parent": "vvm_screen",
+      "kind": "button",
+      "role": "vvm_refresh",
+      "label": {
+        "stringResource": "R.string.vvm_refresh",
+        "relatedResources": [
+          "R.string.vvm_checking"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Check for messages"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen|call:Button|onClick={voicemail.refresh()}`",
+      "dataSource": "Visual voicemail screen state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailStore.kt#`VoicemailState`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Ready and idle",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen|call:Button|onClick={voicemail.refresh()}`"
+    },
+    {
+      "id": "vvm_turn_off",
+      "parent": "vvm_screen",
+      "kind": "button",
+      "role": "vvm_turn_off",
+      "label": {
+        "stringResource": "R.string.vvm_turn_off",
+        "relatedResources": [
+          "R.string.vvm_turn_off_question"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Ask to turn off voicemail"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen|call:OutlinedButton|onClick={turningOff=true}`",
+      "dataSource": "Visual voicemail screen state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailStore.kt#`VoicemailState`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Ready",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen|call:OutlinedButton|onClick={turningOff=true}`"
+    },
+    {
+      "id": "vvm_turn_on",
+      "parent": "vvm_screen",
+      "kind": "button",
+      "role": "vvm_turn_on",
+      "label": {
+        "stringResource": "R.string.vvm_turn_on",
+        "relatedResources": [
+          "R.string.vvm_notice_text",
+          "R.string.vvm_your_provider",
+          "R.string.vvm_not_supported"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Accept setup and request activation"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`TurnOnNotice|call:Button|onClick=voicemail::turnOn`",
+      "dataSource": "Visual voicemail screen state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailStore.kt#`VoicemailState`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Off with a supported SIM",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`TurnOnNotice|call:Button|onClick=voicemail::turnOn`"
+    },
+    {
+      "id": "vvm_continue",
+      "parent": "vvm_screen",
+      "kind": "button",
+      "role": "vvm_continue",
+      "label": {
+        "stringResource": "R.string.vvm_continue",
+        "relatedResources": [
+          "R.string.vvm_not_encrypted_title",
+          "R.string.vvm_not_encrypted_text"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Accept unencrypted access"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`NotEncryptedWarning|call:Button|onClick=voicemail::acceptUnencrypted`",
+      "dataSource": "Visual voicemail screen state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailStore.kt#`VoicemailState`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Encryption warning visible",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`NotEncryptedWarning|call:Button|onClick=voicemail::acceptUnencrypted`"
+    },
+    {
+      "id": "vvm_send_again",
+      "parent": "vvm_screen",
+      "kind": "button",
+      "role": "vvm_send_again",
+      "label": {
+        "stringResource": "R.string.vvm_send_again",
+        "relatedResources": [
+          "R.string.vvm_waiting",
+          "R.string.vvm_no_reply",
+          "R.string.vvm_no_reply_samsung"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Repeat setup request"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`Waiting|call:Button|onClick=onRetry`",
+      "dataSource": "Visual voicemail screen state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailStore.kt#`VoicemailState`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Carrier reply overdue",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`Waiting|call:Button|onClick=onRetry`"
+    },
+    {
+      "id": "vvm_cancel_setup",
+      "parent": "vvm_screen",
+      "kind": "button",
+      "role": "vvm_cancel_setup",
+      "label": {
+        "stringResource": "R.string.vvm_turn_off",
+        "relatedResources": []
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Ask to stop setup"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`Waiting|call:OutlinedButton|onClick=onCancel`",
+      "dataSource": "Visual voicemail screen state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailStore.kt#`VoicemailState`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Carrier reply overdue",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`Waiting|call:OutlinedButton|onClick=onCancel`"
+    },
+    {
+      "id": "vvm_undo",
+      "parent": "vvm_screen",
+      "kind": "button",
+      "role": "vvm_undo",
+      "label": {
+        "stringResource": "R.string.vvm_undo",
+        "relatedResources": [
+          "R.string.vvm_deleted",
+          "R.string.vvm_unknown_caller"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Restore this message"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`UndoRow|call:TextButton|onClick=onUndo`",
+      "dataSource": "Visual voicemail screen state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailStore.kt#`VoicemailState`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Active five-second window for this message",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`UndoRow|call:TextButton|onClick=onUndo`"
+    },
+    {
+      "id": "vvm_play",
+      "parent": "vvm_screen",
+      "kind": "button",
+      "role": "vvm_play",
+      "label": {
+        "stringResource": "R.string.vvm_play",
+        "relatedResources": [
+          "R.string.vvm_stop",
+          "R.string.vvm_play_failed",
+          "R.string.vvm_no_audio",
+          "R.string.vvm_unknown_caller",
+          "R.string.vvm_new",
+          "R.string.vvm_heard"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Play or stop this message"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`MessageCard|call:TextButton|onClick=if(playing)onStopelseonPlay`",
+      "dataSource": "Visual voicemail screen state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailStore.kt#`VoicemailState`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Visible message with audio",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`MessageCard|call:TextButton|onClick=if(playing)onStopelseonPlay`"
+    },
+    {
+      "id": "vvm_delete",
+      "parent": "vvm_screen",
+      "kind": "button",
+      "role": "vvm_delete",
+      "label": {
+        "stringResource": "R.string.vvm_delete",
+        "relatedResources": [
+          "R.string.vvm_delete_question"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Ask to delete this message"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`MessageCard|call:TextButton|onClick=onDelete`",
+      "dataSource": "Visual voicemail screen state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailStore.kt#`VoicemailState`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Visible message",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`MessageCard|call:TextButton|onClick=onDelete`"
+    },
+    {
+      "id": "vvm_mobile_only",
+      "parent": "vvm_screen",
+      "kind": "switch",
+      "role": "vvm_mobile_only",
+      "label": {
+        "stringResource": "R.string.vvm_mobile_only",
+        "relatedResources": []
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Toggle mobile data only"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`SwitchLine|call:Switch|onCheckedChange=onChange`",
+      "dataSource": "Visual voicemail screen state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailStore.kt#`VoicemailState`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Ready",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`SwitchLine|call:Switch|onCheckedChange=onChange`"
+    },
+    {
+      "id": "vvm_loudspeaker",
+      "parent": "vvm_screen",
+      "kind": "switch",
+      "role": "vvm_loudspeaker",
+      "label": {
+        "stringResource": "R.string.vvm_loudspeaker",
+        "relatedResources": []
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Choose speaker for playback"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`SwitchLine|call:Switch|onCheckedChange=onChange`",
+      "dataSource": "Visual voicemail screen state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailStore.kt#`VoicemailState`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Ready",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`SwitchLine|call:Switch|onCheckedChange=onChange`"
+    },
+    {
+      "id": "vvm_confirm",
+      "parent": "vvm_screen",
+      "kind": "button",
+      "role": "vvm_confirm",
+      "label": {
+        "stringResource": "R.string.vvm_delete",
+        "relatedResources": [
+          "R.string.vvm_turn_off"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Confirm the pending action"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`ConfirmDialog|call:TextButton|onClick={onDismiss()}`",
+      "dataSource": "Visual voicemail screen state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailStore.kt#`VoicemailState`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Confirmation dialog open",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`ConfirmDialog|call:TextButton|onClick={onDismiss()}`"
+    },
+    {
+      "id": "vvm_cancel",
+      "parent": "vvm_screen",
+      "kind": "button",
+      "role": "vvm_cancel",
+      "label": {
+        "stringResource": "android.R.string.cancel",
+        "relatedResources": []
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Dismiss without changes"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`ConfirmDialog|call:TextButton|onClick=onDismiss`",
+      "dataSource": "Visual voicemail screen state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailStore.kt#`VoicemailState`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Confirmation dialog open",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`ConfirmDialog|call:TextButton|onClick=onDismiss`"
+    },
+    {
+      "id": "vvm_problem",
+      "parent": "vvm_screen",
+      "kind": "text",
+      "role": "vvm_problem",
+      "label": {
+        "stringResource": "R.string.vvm_problem_not_default",
+        "relatedResources": [
+          "R.string.vvm_problem_text_not_sent",
+          "R.string.vvm_problem_not_subscribed",
+          "R.string.vvm_problem_blocked",
+          "R.string.vvm_problem_client",
+          "R.string.vvm_problem_mailbox",
+          "R.string.vvm_problem_carrier",
+          "R.string.vvm_problem_mobile",
+          "R.string.vvm_problem_connection",
+          "R.string.vvm_problem_login",
+          "R.string.vvm_not_supported"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`problemText`",
+      "dataSource": "Visual voicemail screen state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailStore.kt#`VoicemailState`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Mailbox problem other than the encryption warning",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`problemText`"
+    },
+    {
+      "id": "vvm_screen",
+      "parent": "settings_visual_voicemail",
+      "kind": "screen",
+      "role": "vvm_screen",
+      "label": {
+        "stringResource": "R.string.vvm_title",
+        "relatedResources": [
+          "R.string.vvm_empty"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`",
+      "dataSource": "Visual voicemail screen state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailStore.kt#`VoicemailState`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Activity open",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`"
+    }
+  ]
+}

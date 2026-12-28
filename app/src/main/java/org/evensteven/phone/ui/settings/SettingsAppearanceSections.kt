@@ -683,6 +683,7 @@ internal fun VisualVoicemailRow(onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
+            .testTag("settings_visual_voicemail")
             .clickable(onClick = onClick)
     ) {
         Row(
