@@ -145,12 +145,13 @@ class RoleConsentTest {
     }
 
     @Test
-    fun thePrivacyTextsSayHowManyScreenedCallsAreKept() {
+    fun thePrivacyTextsMatchScreeningAndRecording() {
         val kept = source("src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt").readText()
             .substringAfter("MAX_SCREENED_CALLS = ").substringBefore("\n")
         val policy = listOf(File("../PRIVACY.md"), File("PRIVACY.md")).first { it.exists() }
         listOf(source("src/main/res/raw/privacy_notice.txt"), policy).forEach {
             val text = it.readText()
+            assertTrue(it.name, text.contains("This version cannot record calls."))
             assertTrue(it.name, text.contains("For the newest $kept calls it blocked or silenced, it keeps the time, the reason"))
             assertFalse(it.name, text.contains("no screening history"))
         }
