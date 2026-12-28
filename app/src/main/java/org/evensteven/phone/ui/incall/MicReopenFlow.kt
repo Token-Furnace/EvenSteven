@@ -12,7 +12,8 @@ package org.evensteven.phone.ui.incall
  *   open, retry pending) — the notice stays until the watch resolves.
  * - [DEAD]: the lever ran (or was refused) but sound was not counted within the
  *   window, after one retry-reopen — the honest Option-B persisted card owns the
- *   state until the call ends; nothing claims sound.
+ *   state while unresolved; the watcher keeps observing, so later counted sound
+ *   still promotes PROVEN and clears the card; until then nothing claims sound.
  */
 enum class MicReopenFlow {
     PROVEN,
