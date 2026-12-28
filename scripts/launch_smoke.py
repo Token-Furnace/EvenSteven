@@ -53,8 +53,12 @@ def install(apk, update=False):
         adb("uninstall", PACKAGE, check=False)
         if f"package:{PACKAGE}" in shell(f"pm list packages {PACKAGE}").split():
             raise SmokeError("old install is still there: not a fresh install")
-    # No -g: a new user starts without runtime permissions.
-    adb("install", *(["-r"] if update else []), apk)
+    # Alpha runs only on an isolated emulator; pregrant its runtime requests so
+    # the smoke judges app activity instead of a system permission dialog.
+    options = ["-r"] if update else []
+    if PACKAGE.endswith(".alpha"):
+        options.append("-g")
+    adb("install", *options, apk)
 
 
 def screen_state():
@@ -82,6 +86,7 @@ def launch(watch, start_timeout=90):
         raise SmokeError(f"am start: {out}")
 
     pid, shown_at, start = None, None, time.monotonic()
+    deadline = start + start_timeout + watch
     while True:
         crash_log = adb("logcat", "-b", "crash", "-d")
         if crashes(crash_log, PACKAGE):
@@ -92,21 +97,29 @@ def launch(watch, start_timeout=90):
         pid = now_pid or pid
         now = time.monotonic()
         if shown_at is None:
-            # The system logs "Displayed" at our first frame. Our own permission
-            # question can cover the screen before that; asking it also proves
-            # that Application and Activity onCreate ran.
             log = adb("logcat", "-d", "-s", "ActivityTaskManager:I")
-            if pid and (f"Displayed {PACKAGE}/" in log or "action.REQUEST_PERMISSIONS" in log):
-                shown_at = now
-            elif now - start > start_timeout:
-                raise SmokeError(f"no first frame within {start_timeout}s (pid {pid})\n{screen_state()}")
-        elif now - shown_at >= watch:
             if PACKAGE.endswith(".alpha"):
                 state = shell("dumpsys activity activities")
-                if not any(PACKAGE + "/" in line and "ResumedActivity" in line
-                           for line in state.splitlines()):
-                    raise SmokeError("test app did not remain in foreground")
+                resumed = any(PACKAGE + "/" in line and "ResumedActivity" in line
+                              for line in state.splitlines())
+                if pid and f"Displayed {PACKAGE}/" in log and resumed:
+                    shown_at = now
+            elif pid and (f"Displayed {PACKAGE}/" in log or "action.REQUEST_PERMISSIONS" in log):
+                shown_at = now
+            if shown_at is None and now - start > start_timeout:
+                subject = "resumed app" if PACKAGE.endswith(".alpha") else "first frame"
+                raise SmokeError(f"no {subject} within {start_timeout}s (pid {pid})\n{screen_state()}")
+        elif PACKAGE.endswith(".alpha"):
+            state = shell("dumpsys activity activities")
+            if not any(PACKAGE + "/" in line and "ResumedActivity" in line
+                       for line in state.splitlines()):
+                raise SmokeError("test app left foreground during watch")
+            if now - shown_at >= watch:
+                return
+        elif now - shown_at >= watch:
             return
+        if now > deadline:
+            raise SmokeError(f"total launch watch exceeded {start_timeout + watch}s")
         time.sleep(1)
 
 

@@ -14,7 +14,7 @@ on:
 
 permissions: {}
 concurrency:
-  group: everyday-test-${{ github.event.pull_request.number || 'releases' }}
+  group: everyday-test-${{ github.event.pull_request.number || (github.event_name == 'repository_dispatch' && 'beta' || 'alpha') }}
   cancel-in-progress: false
 
 env:
@@ -31,6 +31,7 @@ jobs:
       contents: read
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
+      source: ${{ steps.plan.outputs.source }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -44,11 +45,30 @@ jobs:
           else
             python3 -I scripts/everyday.py plan
           fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: github.event_name != 'pull_request' && steps.plan.outputs.tag
+        with:
+          ref: ${{ steps.plan.outputs.source }}
+          persist-credentials: false
+      - name: Verify pinned source
+        if: github.event_name != 'pull_request' && steps.plan.outputs.tag
+        env:
+          SOURCE_SHA: ${{ steps.plan.outputs.source }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test -f scripts/everyday.py
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         if: steps.plan.outputs.tag
         with:
           java-version: '17'
           distribution: temurin
+      # Restore the same reviewed Linphone dependency as Android CI. A new
+      # upstream file with the same version still has to pass the SHA pin.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        if: steps.plan.outputs.tag
+        with:
+          gradle-version: '8.14.9'
+          cache-read-only: true
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         if: steps.plan.outputs.tag
         with:
@@ -65,8 +85,8 @@ jobs:
           go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261202152028-1141fba19917
           go install golang.org/x/mobile/cmd/gobind@v0.0.0-20261202152028-1141fba19917
           export PATH="$(go env GOPATH)/bin:$PATH"
-          bash scripts/build-tailscale-bridge.sh
-          ./gradlew :app:assembleRelease --no-daemon -Peveryday="${TAG#v}" -PeverydayCode="$((1000 + GITHUB_RUN_NUMBER))" -PremoteControl=false
+          bash scripts/build-tailscale-bridge.sh --ci-tested
+          gradle :app:assembleRelease --no-daemon -Peveryday="${TAG#v}" -PeverydayCode="$((1000 + GITHUB_RUN_NUMBER))" -PremoteControl=false
           apk=app/build/outputs/apk/release/app-release-unsigned.apk
           python3 scripts/check_no_remote_control.py "$apk"
           python3 scripts/check_npu_captions_apk.py --expect on "$apk"
@@ -165,7 +185,7 @@ jobs:
           script: python3 -I scripts/launch_smoke.py --everyday everyday.apk --watch 25
 
   publish:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.sign.result == 'success'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.sign.result == 'success' && needs.smoke.result == 'success' && vars.EVERYDAY_OFF != 'true'
     needs: [build, sign, smoke]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -181,6 +201,7 @@ jobs:
         with:
           name: signed-test
       - env:
+          SOURCE_SHA: ${{ needs.build.outputs.source }}
           EXPECTED_TAG: ${{ needs.build.outputs.tag }}
           SMOKED_SHA256: ${{ needs.sign.outputs.digest }}
           GH_TOKEN: ${{ github.token }}
@@ -189,21 +210,10 @@ jobs:
           python3 -I scripts/everyday.py publish
 
   promote:
-    if: github.repository == 'Token-Furnace/EvenSteven' && github.ref == 'refs/heads/main' && github.event_name == 'repository_dispatch' && vars.EVERYDAY_OFF != 'true'
+    # Keep dispatch inert until the independent collector signs the evidence
+    # and the verifier has its pinned public key.
+    if: github.event_name == 'repository_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      actions: read
-      contents: write
-      issues: read
+    permissions: {}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          FURNACE_EVIDENCE: ${{ vars.FURNACE_BETA_EVIDENCE }}
-        run: |
-          export APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-          python3 -I scripts/everyday.py promote
+      - run: echo "::error::Beta disabled pending signed evidence" && exit 1

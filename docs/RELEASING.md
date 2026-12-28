@@ -446,19 +446,19 @@ and messages. Never submit this artifact to Play. Production signing belongs
 to a separate human-approved publisher.
 
 At 16:17 UTC daily, or by dispatch on main, the workflow checks Android CI on
-the exact main push. It skips a commit already published as an alpha. It uses
+the newest successful main push still on main and pins that commit through publication. It skips a commit already published as an alpha. It uses
 the approved alpha.1 draft above Install and verify, replaces the obsolete
-download details, and adds GitHub release notes. Only the isolated signer
+download details, and links the first comparison from 2288b4308. Later alphas include bounded notes since the previous alpha. Only the isolated signer
 uses the main-only everyday-test environment. EVERYDAY_P12 is the base64
 test keystore and EVERYDAY_PASS its password. The SHA-256 pin is public.
 The emulator installs the signed APK without Play and watches the launch.
-The metadata writer checks the tested digest and main again before publication.
+The metadata writer checks the tested digest and ancestry again before publication.
 
 Set repository variable EVERYDAY_OFF=true to stop new runs. Cancel any
 in-flight run separately. Check failed Actions notifications, draft assets
 and tags before retrying. Never move an existing tag or replace a published APK.
 
-Beta has no schedule. The independent Furnace collector supplies the
+Beta dispatch is disabled until signed evidence is verified with a pinned public key. Leave FURNACE_BETA_EVIDENCE unset. The proposed independent Furnace collector supplies the
 FURNACE_BETA_EVIDENCE repository variable and sends repository_dispatch
 event everyday-beta-evidence. Dispatch payloads cannot supply results.
 Only grant variable writes to the trusted operator or collector, never to the

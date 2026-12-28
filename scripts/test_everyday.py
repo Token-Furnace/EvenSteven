@@ -139,3 +139,67 @@ class Everyday(unittest.TestCase):
             e.check_tag(e.FIRST, "f"*40)
         with self.assertRaisesRegex(SystemExit, "test tags"):
             e.check_tag("v1.2.0", SHA)
+
+    @patch.object(e, "api")
+    def test_newest_green_ancestor(self, api):
+        runs = [dict(head_sha=k * 40, conclusion=v) for k, v in
+                [("a", None), ("b", "failure"), ("c", "success"), ("1", "success")]]
+        api.side_effect = [{"workflow_runs": runs}, {"status": "diverged"}, {"status": "ahead"},
+                           {"status": "identical"}, {"status": "behind"}]
+        self.assertEqual(SHA, e.newest_green())
+        e.current(SHA)
+        with self.assertRaisesRegex(SystemExit, "left main"):
+            e.current(SHA)
+
+    @patch.object(e, "stage")
+    @patch.object(e, "api")
+    @patch.object(Path, "read_bytes", return_value=b"test")
+    def test_bounded_notes(self, read, api, stage):
+        first = dict(tag_name=e.FIRST, prerelease=True, body=(
+            "WARNING Help wanted Security issues\n## Install and verify\nobsolete"))
+        with patch.dict(e.os.environ, EXPECTED_TAG=e.FIRST,
+                        SMOKED_SHA256=e.hashlib.sha256(b"test").hexdigest()):
+            api.return_value = {"status": "ahead"}
+            e.publish([first], e.FIRST, None, SHA)
+            api.assert_called_once()
+            body = stage.call_args.args[5]
+            self.assertIn("compare/2288b4308", body)
+            self.assertNotIn("obsolete", body)
+            self.assertIn("separate app", body)
+            tag = "v1.2.0-alpha.2"
+            e.os.environ["EXPECTED_TAG"] = tag
+            api.side_effect = [{"status": "ahead"}, {"body": "merged PR 🧪\n" * 20000}]
+            e.publish([first], tag, first, SHA)
+            self.assertEqual(api.call_args.kwargs["previous_tag_name"], e.FIRST)
+            body = stage.call_args.args[5]
+            self.assertLess(len(body.encode()), 120000)
+            self.assertIn("merged PR", body)
+            self.assertIn(e.CERT, body)
+            self.assertIn("full comparison", body)
+
+    def test_reserved_tag_does_not_get_reused(self):
+        self.assertEqual(e.plan([], "alpha", SHA, [e.FIRST, "v1.2.0-beta.9"])[0], "v1.2.0-alpha.2")
+
+    @patch.object(e, "check_tag")
+    @patch.object(e.subprocess, "run")
+    @patch.object(e, "api")
+    def test_only_replace_our_unpublished_asset(self, api, upload, check):
+        from unittest.mock import Mock, call
+        apk = Path("evensteven-" + e.FIRST + ".apk")
+        asset = dict(id=5, name=apk.name, digest="sha256:" + OLD, uploader={"login":"github-actions[bot]"})
+        draft = dict(id=7, draft=True, prerelease=True, assets=[asset], tag_name=e.FIRST,
+                     body="<!-- everyday-test -->", target_commitish=SHA)
+        gate = Mock()
+        for bad in (dict(draft, draft=False), dict(draft, body="other"),
+                    dict(draft, assets=[dict(asset, uploader={"login":"other"})])):
+            api.return_value = bad
+            with self.assertRaises(SystemExit):
+                e.stage([draft], e.FIRST, SHA, apk, APK, "notes", gate)
+            self.assertNotIn(call("releases/assets/5", "DELETE"), api.call_args_list)
+        upload.assert_not_called()
+        api.side_effect = [draft, None, dict(draft, assets=[]),
+                           dict(draft, assets=[dict(asset, digest="sha256:" + APK)]),
+                           dict(draft, draft=False, html_url="fixture"), {"sha": SHA}]
+        e.stage([draft], e.FIRST, SHA, apk, APK, "notes", gate)
+        self.assertIn(call("releases/assets/5", "DELETE"), api.call_args_list)
+        upload.assert_called_once()

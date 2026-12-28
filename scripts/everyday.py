@@ -22,7 +22,8 @@ def api(path, method="GET", **fields):
     cmd = ["gh", "api", f"repos/{REPO}/{path}", "-X", method]
     if fields:
         cmd += ["--input", "-"]
-    return json.loads(subprocess.check_output(cmd, input=json.dumps(fields).encode() if fields else None))
+    data = subprocess.check_output(cmd, input=json.dumps(fields).encode() if fields else None)
+    return json.loads(data) if data else None
 
 
 def releases():
@@ -36,7 +37,13 @@ def releases():
         page += 1
 
 
-def plan(rows, channel, sha):
+def alpha_tags():
+    prefix = "refs/tags/"
+    return [r["ref"][len(prefix):] for r in api("git/matching-refs/tags/v1.2.0-alpha.")
+            if r["ref"].startswith(prefix)]
+
+
+def plan(rows, channel, sha, tags=()):
     require(channel == "alpha", "invalid test channel")
     live = [r for r in rows if not r["draft"] and "-alpha." in r["tag_name"]]
     require(all(r["prerelease"] for r in live), "unexpected stable release")
@@ -45,15 +52,35 @@ def plan(rows, channel, sha):
         return None
     if not previous:
         require(channel == "alpha", "publish alpha.1 first")
-    numbers = [int(m[2]) for r in live if (m := TAG.fullmatch(r["tag_name"])) and m[1] == channel]
+    names = [r["tag_name"] for r in live] + list(tags)
+    numbers = [int(m[2]) for name in names if (m := TAG.fullmatch(name)) and m[1] == channel]
     return f"v1.2.0-{channel}.{max(numbers, default=0)+1}", previous
 
 
+def on_main(sha):
+    require(re.fullmatch("[0-9a-f]{40}", sha), "invalid source")
+    return api(f"compare/{sha}...main?per_page=1")["status"] in ("ahead", "identical")
+
+
+def newest_green():
+    page = 1
+    seen = set()
+    while True:
+        runs = api("actions/workflows/android-ci.yml/runs?branch=main&event=push"
+                   f"&per_page=100&page={page}")["workflow_runs"]
+        for run in runs:
+            sha = run["head_sha"]
+            if sha in seen:
+                continue
+            seen.add(sha)
+            if run["conclusion"] == "success" and on_main(sha):
+                return sha
+        require(len(runs) == 100, "no green main commit")
+        page += 1
+
+
 def current(sha):
-    require(os.environ["GITHUB_REPOSITORY"] == REPO and os.environ["GITHUB_REF"] == "refs/heads/main"
-            and re.fullmatch("[0-9a-f]{40}", sha), "only original main")
-    require(api("commits/main")["sha"] == sha, "main moved")
-    green(sha)
+    require(on_main(sha), "source left main")
 
 
 def green(sha):
@@ -74,11 +101,14 @@ def publish(rows, tag, previous, sha):
     require(digest == os.environ["SMOKED_SHA256"], "different APK after smoke")
     start = previous["tag_name"] if previous else "2288b43081a9e3501e24213ee75f8376ff56d76c"
     require(api(f"compare/{start}...{sha}?per_page=1")["status"] == "ahead", "not a main advance")
-    changes = api("releases/generate-notes", "POST", tag_name=tag, target_commitish=sha,
-                  **({"previous_tag_name": start} if previous else {}))["body"]
+    # Omitting previous_tag_name would request the repository's entire history.
+    changes = ""
+    if previous:
+        changes = api("releases/generate-notes", "POST", tag_name=tag, target_commitish=sha,
+                      previous_tag_name=start)["body"]
     body = prefix + f"""## Install and verify
 
-Download `{apk.name}`. **EvenSteven Alpha** (`org.evensteven.phone.alpha`) installs separately.
+Download `{apk.name}`. EvenSteven Alpha is a separate app. It installs beside the regular EvenSteven and does not replace it. Your settings and history do not move between them on their own.
 Keep your usual phone and messaging defaults. This test certificate cannot upgrade the regular app.
 
 - APK SHA-256 `{digest}`
@@ -88,10 +118,15 @@ Keep your usual phone and messaging defaults. This test certificate cannot upgra
 
 ## Changes
 
-{changes}
 [Compare source](https://github.com/{REPO}/compare/{start}...{sha})
 """
-    stage(rows, tag, sha, apk, digest, body, current)
+    # Preserve the comparison link, verification details and room for beta credits.
+    room = 119_900 - len(body.encode())
+    require(room > 0, "approved template too long")
+    if len(changes.encode()) > room:
+        changes = changes.encode()[:room].decode(errors="ignore").rpartition("\n")[0]
+        changes += "\n… See the full comparison above."
+    stage(rows, tag, sha, apk, digest, body + changes, current)
 
 
 def check_tag(tag, sha):
@@ -108,9 +143,18 @@ def stage(rows, tag, sha, apk, digest, body, gate):
     draft = next((r for r in rows if r["tag_name"] == tag), None)
     require(not draft or (draft["draft"] and draft["prerelease"]), "unexpected release")
     fields = dict(tag_name=tag, target_commitish=sha, name=f"EvenSteven {tag} (testing only)",
-                  draft=True, prerelease=True, body=body)
+                  draft=True, prerelease=True, body=body + "\n<!-- everyday-test -->")
     if draft:
-        require(not draft["assets"] or draft["target_commitish"] == sha, "reconcile stale draft assets")
+        draft = api(f"releases/{draft['id']}")
+        require(draft["draft"] and draft["prerelease"] and draft["tag_name"] == tag, "draft changed")
+        if draft["assets"]:
+            require(len(draft["assets"]) == 1, "unexpected extra assets")
+            asset = draft["assets"][0]
+            require(asset["name"] == apk.name and asset["uploader"]["login"] == "github-actions[bot]"
+                    and "<!-- everyday-test -->" in draft["body"], "not a workflow asset")
+            if asset.get("digest") != "sha256:" + digest or draft["target_commitish"] != sha:
+                gate(sha)
+                api(f"releases/assets/{asset['id']}", "DELETE")
         draft = api(f"releases/{draft['id']}", "PATCH", **fields)
     else:
         draft = api("releases", "POST", **fields)
@@ -280,14 +324,17 @@ def promote(rows):
 def main():
     if sys.argv[1] == "collect":
         return export()
-    sha = os.environ["GITHUB_SHA"]
+    require(os.environ["GITHUB_REPOSITORY"] == REPO and os.environ["GITHUB_REF"] == "refs/heads/main",
+            "only original main")
     if sys.argv[1] == "promote":
-        return promote(releases())
+        raise SystemExit("beta disabled pending verification of signed Furnace evidence")
+    sha = newest_green() if sys.argv[1] == "plan" else os.environ["SOURCE_SHA"]
     current(sha)
     rows = releases()
-    choice = plan(rows, os.environ["CHANNEL"], sha)
+    choice = plan(rows, os.environ["CHANNEL"], sha, alpha_tags())
     if sys.argv[1] == "plan":
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+            print("source=" + sha, file=out)
             print("tag=" + (choice[0] if choice else ""), file=out)
     elif sys.argv[1] == "publish" and choice:
         publish(rows, *choice, sha)
