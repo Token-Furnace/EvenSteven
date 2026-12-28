@@ -446,6 +446,7 @@ class UnifiedCallCoordinator(
     private val micReopenRetried = mutableSetOf<String>()
     private val micReopenResolved = mutableSetOf<String>()
     private val _micReopenFlow = MutableStateFlow(MicReopenFlow.PROVEN)
+    private var micReopenFlowCallId: String? = null
     val micReopenFlow: StateFlow<MicReopenFlow> = _micReopenFlow.asStateFlow()
 
     /** Raw category of the last engine failure, shown under a text's error (#864). */
@@ -4592,7 +4593,7 @@ class UnifiedCallCoordinator(
         cancelReopenSoundWatch(callId)
         micReopenRetried.remove(callId)
         micReopenResolved.remove(callId)
-        if (_micReopenFlow.value != MicReopenFlow.PROVEN) _micReopenFlow.value = MicReopenFlow.PROVEN
+        resetReopenFlow(callId)
     }
 
     // #1249mic suggestion 2: host-side microphone-sound watch. The reopen lever
@@ -4601,6 +4602,8 @@ class UnifiedCallCoordinator(
     // upstream (engine stats RTP sent advancing, reset-aware) within the
     // window. While unresolved the notice stays; window expiry without sound
     // retries the reopen lever ONCE, then resolves DEAD (Option-B honest card).
+    // DEAD is provisional: keep observing this call until counted sound proves
+    // capture is flowing or the call ends.
     private fun armReopenSoundWatch(callId: String) {
         if (micReopenWatchJobs.containsKey(callId) || micReopenResolved.contains(callId)) return
         resolveReopenFlow(MicReopenFlow.UNRESOLVED, callId)
@@ -4624,12 +4627,22 @@ class UnifiedCallCoordinator(
         var s0p = -1L
         var s0b = -1L
         var deadline = SystemClock.elapsedRealtime() + REOPEN_SOUND_WINDOW_MS
+        var lastSampleAt = SystemClock.elapsedRealtime()
         var advancing = 0
         var retried = false
+        var dead = false
         while (true) {
             delay(MediaHealthMonitor.SAMPLE_INTERVAL_MS)
+            val sampleAt = SystemClock.elapsedRealtime()
             val info = sipCallById(callId) ?: break
-            if (info.isOnHold || info.holdPending || info.isMuted) continue // paused: window not consumed
+            if (info.isOnHold || info.holdPending || info.isMuted) {
+                // Freeze the sound-count window while capture is intentionally
+                // unavailable; elapsed hold/mute time must not expire it.
+                deadline += sampleAt - lastSampleAt
+                lastSampleAt = sampleAt
+                continue
+            }
+            lastSampleAt = sampleAt
             val snap = engine?.getCallStats(callId)
             if (snap != null) {
                 if (s0p < 0L) {
@@ -4642,16 +4655,22 @@ class UnifiedCallCoordinator(
                     s0b = snap.bytesSent.toLong()
                     advancing = 0
                 } else if (snap.packetsSent > s0p && snap.bytesSent > s0b) {
+                    // Count consecutive usable samples, not cumulative growth
+                    // from the first baseline. A stalled counter breaks the run.
+                    s0p = snap.packetsSent.toLong()
+                    s0b = snap.bytesSent.toLong()
                     advancing++
                     if (advancing >= REOPEN_SOUND_ADVANCE_TICKS) {
                         resolveReopenFlow(MicReopenFlow.PROVEN, callId)
                         return
                     }
                 } else {
+                    s0p = snap.packetsSent.toLong()
+                    s0b = snap.bytesSent.toLong()
                     advancing = 0
                 }
             }
-            if (SystemClock.elapsedRealtime() < deadline) continue
+            if (dead || sampleAt < deadline) continue
             // window expired without counted sound
             if (!retried && !micReopenRetried.contains(callId)) {
                 retried = true
@@ -4661,7 +4680,8 @@ class UnifiedCallCoordinator(
                 val retry = reopenMicCaptureOnGrant(callId)
                 if (retry !is MicReopenResult.Invoked) {
                     resolveReopenFlow(MicReopenFlow.DEAD, callId)
-                    return
+                    dead = true
+                    continue
                 }
                 s0p = -1L
                 s0b = -1L
@@ -4670,16 +4690,27 @@ class UnifiedCallCoordinator(
                 continue
             }
             resolveReopenFlow(MicReopenFlow.DEAD, callId)
-            return
+            dead = true
         }
         // call gone: the notice gates off with the call anyway; reset the flow
         // so a stale DEAD can never card a later granted call without a lever
-        if (_micReopenFlow.value != MicReopenFlow.PROVEN) _micReopenFlow.value = MicReopenFlow.PROVEN
+        resetReopenFlow(callId)
     }
 
     private fun resolveReopenFlow(state: MicReopenFlow, callId: String) {
+        // This is a single public flow, so only a currently live SIP call may
+        // publish into it. A late watcher from an ended call cannot overwrite
+        // the state belonging to the current call.
+        if (sipCallById(callId)?.transportType != CallTransportType.SIP) return
         if (state != MicReopenFlow.UNRESOLVED) micReopenResolved.add(callId)
+        micReopenFlowCallId = callId
         if (_micReopenFlow.value != state) _micReopenFlow.value = state
+    }
+
+    private fun resetReopenFlow(callId: String) {
+        if (micReopenFlowCallId != callId) return
+        micReopenFlowCallId = null
+        if (_micReopenFlow.value != MicReopenFlow.PROVEN) _micReopenFlow.value = MicReopenFlow.PROVEN
     }
 
     /**

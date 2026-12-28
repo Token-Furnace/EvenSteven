@@ -66,10 +66,10 @@ object MicNoticeDecisions {
     }
 
     /**
-     * #1221 reopen Option B: the grant mid-call could not reopen capture
-     * ([Refused]) or the reopen lever ran without counted sound ([DEAD]) — the
-     * notice does NOT clear on grant; it persists honestly until the call ends
-     * instead of claiming sound. Wording honesty (#1249mic2): the card wording
+     * #1221 reopen Option B: a refused reopen remains shown while the
+     * sound-count watch is unresolved; retry expiry also shows it at DEAD.
+     * Late counted sound can still
+     * prove capture and clear the card. Wording honesty (#1249mic2): the card wording
      * is silent-safe while nothing is sent ("Microphone off / could not be
      * re-opened"), never "allowed" or "sound resumes" claims. Same placement
      * gates as the missing-mic notice (SIP CONNECTING/ACTIVE unheld unmuted);

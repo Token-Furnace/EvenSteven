@@ -10,7 +10,8 @@ import org.junit.Test
  * notice any more — the reopen lever arms a host-side sound-count watch, and
  * the notice clears only after microphone sound was counted (flow PROVEN).
  * No sound within the window keeps the notice (UNRESOLVED) and retries the
- * reopen lever ONCE; still no sound resolves DEAD (Option-B honest card).
+ * reopen lever ONCE; still no sound resolves DEAD (Option-B honest card), but
+ * the watcher continues so later counted sound can promote the flow to PROVEN.
  * RED on the stacked head -> GREEN with the fix.
  */
 class MicReopenSoundWatchTest {
@@ -65,7 +66,9 @@ class MicReopenSoundWatchTest {
     fun soundWatchPausesWhileHeldOrMutedAndRetriesReopenOnce() {
         val watch = coordinator.substringAfter("private fun reopenSoundWatchLoopInner")
         assertTrue("held pauses the window", watch.contains("info.isOnHold"))
+        assertTrue("pending hold pauses the window", watch.contains("info.holdPending"))
         assertTrue("deliberate mute pauses the window", watch.contains("info.isMuted"))
+        assertTrue("paused time extends the deadline", watch.contains("deadline += sampleAt - lastSampleAt"))
         assertTrue("retry-reopen once after window expiry", watch.contains("micReopenRetried.add(callId)"))
         assertTrue("retry re-runs the reopen lever", watch.contains("reopenMicCaptureOnGrant(callId)"))
         assertTrue("retried once only", watch.contains("!retried"))
@@ -76,6 +79,9 @@ class MicReopenSoundWatchTest {
         val watch = coordinator.substringAfter("private fun reopenSoundWatchLoopInner")
         assertTrue("proven resolves PROVEN", watch.contains("MicReopenFlow.PROVEN"))
         assertTrue("unproven resolves DEAD", watch.contains("MicReopenFlow.DEAD"))
+        assertTrue("DEAD keeps sampling until sound is proven", watch.contains("if (dead || sampleAt < deadline) continue"))
+        assertTrue("retry refusal marks DEAD and continues watching", watch.contains("resolveReopenFlow(MicReopenFlow.DEAD, callId)\n                    dead = true\n                    continue"))
+        assertTrue("window expiry marks DEAD without ending the watcher", watch.contains("resolveReopenFlow(MicReopenFlow.DEAD, callId)\n            dead = true"))
         assertTrue("watch unresolved state exists", coordinator.contains("MicReopenFlow.UNRESOLVED"))
         assertTrue(
             "permission loss forgets the retry (revoke->grant re-opens once more)",
@@ -93,10 +99,9 @@ class MicReopenSoundWatchTest {
             "decisions gate on the flow state",
             decisions.contains("flow: MicReopenFlow")
         )
-        assertTrue(
-            "dead flow hands the state to the Option-B card",
-            decisions.contains("flow == MicReopenFlow.DEAD")
-        )
+        assertTrue("refusal or DEAD flow shows the Option-B card", decisions.contains("reopen == MicReopenOutcome.REFUSED || flow == MicReopenFlow.DEAD"))
+        assertTrue("PROVEN flow clears the Option-B card", decisions.contains("if (flow == MicReopenFlow.PROVEN) return false"))
+        assertTrue("refusal keeps the honest card while flow is unresolved", decisions.contains("reopen == MicReopenOutcome.REFUSED || flow"))
     }
 
     @Test
