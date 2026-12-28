@@ -34,4 +34,13 @@ class ShareReadAllowedTest {
         val check = copy.indexOf("if (!shareReadAllowed(this, source)) return@runCatching null")
         assertTrue(check in 0 until copy.indexOf("contentResolver.openInputStream(source)"))
     }
+
+    @Test
+    fun android15AsksAboutTheSenderAndAnErrorIsANo() {
+        val rule = File("src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt").readText()
+            .substringAfter("private fun shareReadAllowed(").substringBefore("val granted =")
+        assertTrue(rule.contains("SDK_INT >= 35"))
+        assertTrue(rule.contains("initialCaller.checkContentUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION)"))
+        assertTrue(rule.contains("getOrDefault(false)"))
+    }
 }

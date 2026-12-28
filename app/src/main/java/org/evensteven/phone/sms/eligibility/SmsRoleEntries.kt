@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -462,9 +463,10 @@ internal fun shareAuthorityAllowed(scheme: String?, authority: String?, ownPacka
 }
 
 /**
- * A shared picture is read only when the sender handed this app access to it
- * (every normal share does), or when any app may read that provider. This
- * app's own permissions never count.
+ * Before Android 15: a shared picture is read only when this app was handed
+ * access to it (normal shares do that), or when any app may read that provider.
+ * This app's own permissions never count. Android records no handover when this
+ * app already holds the provider's permission, so such a share is refused too.
  */
 internal fun shareReadAllowed(grantedToUs: Boolean, provider: ShareProvider?): Boolean =
     grantedToUs || provider != null && provider.exported && !provider.guarded &&
@@ -474,7 +476,15 @@ internal fun shareReadAllowed(grantedToUs: Boolean, provider: ShareProvider?): B
 /** What the package manager says about a provider; [guarded]: it asks for a permission for some or all paths. */
 internal data class ShareProvider(val authority: String, val exported: Boolean, val guarded: Boolean)
 
-private fun shareReadAllowed(context: Context, source: Uri): Boolean {
+private fun shareReadAllowed(context: Activity, source: Uri): Boolean {
+    // Android 15 and later say whether the sender itself could read the address.
+    // An error (an address that was not in the request) is a no.
+    if (Build.VERSION.SDK_INT >= 35) {
+        return runCatching {
+            context.initialCaller.checkContentUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
+    }
     val granted = context.checkUriPermission(
         source, android.os.Process.myPid(), android.os.Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION,
     ) == android.content.pm.PackageManager.PERMISSION_GRANTED
