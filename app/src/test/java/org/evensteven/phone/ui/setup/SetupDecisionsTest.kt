@@ -81,6 +81,12 @@ class SetupDecisionsTest {
     }
 
     @Test
+    fun internetHintOnlyWithoutASipAccount() {
+        assertTrue(SetupDecisions.showInternetHint(snapshot()))
+        assertFalse(SetupDecisions.showInternetHint(snapshot().copy(hasSipAccount = true)))
+    }
+
+    @Test
     fun satisfiedStepsAreSkipped() {
         assertEquals(SetupStep.PHONE_APP, SetupDecisions.shownStep(SetupStep.PHONE_APP, snapshot()))
         assertEquals(

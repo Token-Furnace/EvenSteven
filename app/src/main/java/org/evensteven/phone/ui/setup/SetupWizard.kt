@@ -2,7 +2,6 @@ package org.evensteven.phone.ui.setup
 
 import android.content.Context
 import android.os.Build
-import android.provider.Telephony
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +45,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.evensteven.phone.R
 import org.evensteven.phone.labcontrol.LabControl
+import org.evensteven.phone.sms.defaultSmsPackage
 import org.evensteven.phone.telecom.DefaultDialerHelper
 import org.evensteven.phone.ui.MainPermissionDecisions
 import org.evensteven.phone.ui.RoleRefusedCard
@@ -75,9 +75,9 @@ object SetupStore {
     }
 }
 
-private fun readSnapshot(context: Context): SetupSnapshot {
+private fun readSnapshot(context: Context, hasSipAccount: Boolean = false): SetupSnapshot {
     val sdk = Build.VERSION.SDK_INT
-    val smsPackage = runCatching { Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull()
+    val smsPackage = defaultSmsPackage(context)
     val label = smsPackage?.let {
         runCatching {
             val pm = context.packageManager
@@ -94,6 +94,7 @@ private fun readSnapshot(context: Context): SetupSnapshot {
         notificationsOn = sdk < 33 || MainPermissionDecisions.areNotificationsEnabled(context),
         smsRoleHeld = smsPackage == context.packageName,
         textingAppLabel = label,
+        hasSipAccount = hasSipAccount,
     )
 }
 
@@ -164,6 +165,7 @@ fun Modifier.hiddenBehindSetup(hidden: Boolean): Modifier =
 @Composable
 fun SetupHost(
     controller: SetupController,
+    hasSipAccount: Boolean,
     roleRefused: Boolean,
     roleRefusedResult: String,
     onDismissRoleRefused: () -> Unit,
@@ -201,7 +203,7 @@ fun SetupHost(
         askedNotifications = android.Manifest.permission.POST_NOTIFICATIONS in missing
         requestPermissions(missing.toTypedArray())
     }
-    val snapshot = key(tick) { readSnapshot(context) }
+    val snapshot = key(tick) { readSnapshot(context, hasSipAccount) }
 
     var current by remember {
         mutableStateOf(SetupStore.step(context) ?: SetupStep.WELCOME)
@@ -417,6 +419,9 @@ private fun SetupPage(
             onSetUp = null,
             id = "sim_texts",
         )
+    }
+    if (SetupDecisions.showInternetHint(snapshot)) {
+        SetupBody(stringResource(R.string.setup_internet_hint))
     }
     Button(onClick = onDone, modifier = wideButton.testTag("setup_done_button")) {
         Text(stringResource(R.string.setup_done))

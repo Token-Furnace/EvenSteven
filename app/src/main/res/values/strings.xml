@@ -1214,4 +1214,5 @@
     <string name="setup_row_subtitle">Phone app, permissions and texts</string>
     <string name="setup_row_phone_app">Phone app</string>
     <string name="setup_row_sim_texts">SIM texts</string>
+    <string name="setup_internet_hint">For internet calls, open Lines and add a SIP account.</string>
 </resources>

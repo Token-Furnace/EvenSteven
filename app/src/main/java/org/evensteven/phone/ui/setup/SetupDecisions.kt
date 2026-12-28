@@ -38,6 +38,7 @@ data class SetupSnapshot(
     val smsRoleHeld: Boolean,
     /** Android's name for the current texting app; null when there is none. */
     val textingAppLabel: String?,
+    val hasSipAccount: Boolean = false,
 )
 
 /** #1507: pure decisions of the setup wizard and the Setup page. */
@@ -79,6 +80,9 @@ object SetupDecisions {
     /** Null on the first step that has something to do: Back then leaves the app. */
     fun previousStep(shown: SetupStep, snapshot: SetupSnapshot): SetupStep? =
         SetupStep.entries.lastOrNull { it < shown && needsStep(it, snapshot) }
+
+    /** The Setup page says where to add an internet line until there is one. */
+    fun showInternetHint(snapshot: SetupSnapshot): Boolean = !snapshot.hasSipAccount
 
     fun storedStep(name: String?): SetupStep? = SetupStep.entries.firstOrNull { it.name == name }
 

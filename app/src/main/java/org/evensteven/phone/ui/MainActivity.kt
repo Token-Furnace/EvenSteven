@@ -2613,6 +2613,7 @@ private fun EvenStevenMainScreen(
 
     SetupHost(
         controller = setup,
+        hasSipAccount = sipAccounts.isNotEmpty(),
         roleRefused = defaultDialerRoleRefused && !dismissRoleRefusedCard,
         roleRefusedResult = defaultDialerReturnedResult,
         onDismissRoleRefused = { dismissRoleRefusedCard = true },
