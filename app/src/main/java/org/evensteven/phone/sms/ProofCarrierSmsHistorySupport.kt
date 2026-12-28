@@ -677,7 +677,13 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         failAbandonedOutbox(context)
         MmsLive.settleAbandoned(context)
         // App-start/history-load duty: retry pending picture downloads in background.
-        Thread { runCatching { org.evensteven.phone.sms.eligibility.MmsLive.retryPending(context.applicationContext) } }.start()
+        // Kept texts and pictures first: the role may just have come back (#1513).
+        Thread {
+            val app = context.applicationContext
+            runCatching { org.evensteven.phone.sms.eligibility.retryFailedProviderInserts(app) }
+            runCatching { org.evensteven.phone.sms.eligibility.MmsLive.finishKept(app) }
+            runCatching { org.evensteven.phone.sms.eligibility.MmsLive.retryPending(app) }
+        }.start()
         val projection = arrayOf(
             Telephony.Sms._ID,
             Telephony.Sms.SUBSCRIPTION_ID,

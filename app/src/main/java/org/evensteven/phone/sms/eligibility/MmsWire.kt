@@ -165,6 +165,8 @@ internal object MmsWire {
         }
         return h
     }
+    /** Known MMS PDU types other than M-Notification.ind (OMA-TS-MMS_ENC, X-Mms-Message-Type): sends, answers, delivery and read reports. */
+    fun isOtherPdu(d: ByteArray): Boolean = d.size >= 2 && d[0] == 0x8C.toByte() && (d[1].toInt() and 255).let { it in 0x80..0x88 && it != 0x82 }
     fun notice(d: ByteArray): Notice { val h = head(In(d), 0x82); return Notice(h.tid ?: throw Bad(0, 0x98), h.loc ?: throw Bad(0, 0x83), h.from) }
     fun received(d: ByteArray): Received {
         val i = In(d); val h = head(i, 0x84)
