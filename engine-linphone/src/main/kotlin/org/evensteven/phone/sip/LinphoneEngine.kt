@@ -3231,7 +3231,7 @@ class LinphoneEngine(
                 engineRating = LinphoneStatsMapping.rating(runCatching { call.currentQuality }.getOrNull()),
                 lateRatePercent = audio?.localLateRate?.coerceAtLeast(0f),
                 micSilenced = micSilencedByAndroid(),
-                soundPacketsSent = LinphoneStatsMapping.soundPacketsSent(audio),
+                soundPacketsSent = LinphoneStatsMapping.soundPacketsSent { audio?.rtpPacketSent?.toLong() },
                 videoStream = video?.let { runCatching { videoStreamStats(key, call, it) }.getOrNull() },
                 farReportAgeMs = farAudioAgeMs,
             )
