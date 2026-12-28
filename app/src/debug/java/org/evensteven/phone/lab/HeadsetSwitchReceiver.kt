@@ -206,34 +206,6 @@ class HeadsetSwitchReceiver : BroadcastReceiver() {
                 override fun onServiceDisconnected(profile: Int) = update(null)
             }
             if (!adapter.getProfileProxy(context, listener, BluetoothProfile.HEADSET)) return false
-            val changed = object : BroadcastReceiver() {
-                override fun onReceive(context: Context, intent: Intent) {
-                    if (isInitialStickyBroadcast) return // the state before this command
-                    if (intent.action == BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED) {
-                        synchronized(lock) { lock.notifyAll() }
-                        HeadsetSwitchTelemetry.current?.event(
-                            "bt_sco_broadcast",
-                            mapOf(
-                                "state" to intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1),
-                                "previous" to intent.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1),
-                            ),
-                        )
-                    } else {
-                        HeadsetSwitchTelemetry.current?.event(
-                            "audio_sco_broadcast",
-                            mapOf("state" to intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1)),
-                        )
-                    }
-                }
-            }
-            ContextCompat.registerReceiver(
-                context,
-                changed,
-                IntentFilter(BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED).apply {
-                    addAction(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
-                },
-                ContextCompat.RECEIVER_EXPORTED,
-            )
             return true
         }
 

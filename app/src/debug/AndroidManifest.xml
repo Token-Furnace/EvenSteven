@@ -12,6 +12,10 @@
 
     <application>
         <provider
+            android:name=".lab.HeadsetAudioStartupProvider"
+            android:authorities="${applicationId}.headsetaudio"
+            android:exported="false" />
+        <provider
             android:name=".devfixture.DebugSipFixtureProvider"
             android:authorities="${applicationId}.devfixture.sip"
             android:exported="false"
