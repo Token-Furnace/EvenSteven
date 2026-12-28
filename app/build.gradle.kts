@@ -685,6 +685,8 @@ dependencies {
         implementation(files(sherpaQnnAar))
     }
     testImplementation(libs.junit)
+    testImplementation("org.mockito:mockito-core:5.14.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation(libs.sqlite.jdbc)
     testImplementation("org.json:json:20240303")
     debugImplementation(libs.androidx.ui.tooling)
