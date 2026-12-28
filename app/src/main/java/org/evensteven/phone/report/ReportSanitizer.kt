@@ -24,8 +24,21 @@ object ReportSanitizer {
     data class NumberSanitized(val text: String, val removed: Boolean)
 
     private val PHONE_LIKE = Regex("^\\+?[\\p{Nd} \t\u00A0().\\-]+$")
-    private val IPV4 = Regex("^\\d{1,3}(?:\\.\\d{1,3}){3}$")
-    private val DATE = Regex("^\\d{4}-\\d{1,2}-\\d{1,2}$")
+    // IP/date skeletons: Unicode digits and separators (spaces, parens, hyphens,
+    // dots), 4-6 dot-separated groups of 1-3 digits with at least one dot, or
+    // yyyy-mm-dd / dd-mm-yyyy with 4-1-2 / 1-2-4 digits. Checked before the
+    // phone allowlist so non-canonical spellings cannot fall through to the
+    // masked-last-3 path with removed=false.
+    private val IP_EDGES = "[+\\s()\\-.]*"
+    private val IP_GROUP_SEPARATOR = "[.\\s()\\-]+"
+    private val IPV4_SKELETON =
+        Regex("^(?=.*\\.)${IP_EDGES}\\p{Nd}{1,3}(?:${IP_GROUP_SEPARATOR}\\p{Nd}{1,3}){3,5}${IP_EDGES}$")
+    private val DATE_SEPARATOR = "[-.\\s\\p{Z}]+"
+    private val DATE_EDGES = "[+\\s()\\-.]*"
+    private val DATE_YYYY_FIRST =
+        Regex("^${DATE_EDGES}\\p{Nd}{4}${DATE_SEPARATOR}\\p{Nd}{1,2}${DATE_SEPARATOR}\\p{Nd}{1,2}${DATE_EDGES}$")
+    private val DATE_DDMMYYYY =
+        Regex("^${DATE_EDGES}\\p{Nd}{1,2}${DATE_SEPARATOR}\\p{Nd}{1,2}${DATE_SEPARATOR}\\p{Nd}{4}${DATE_EDGES}$")
 
     // Hyphens, minus signs, dots, brackets and spaces as Asian keyboards type them
     // too, and the invisible direction marks around numbers in Arabic or Hebrew text.
@@ -150,13 +163,18 @@ object ReportSanitizer {
      * The stopped-call number field. Only a phone-shaped value (digits and the
      * usual separators, an optional leading +) is a number: it is masked with
      * the last three digits kept (#851). SIP URIs, e-mails, names, short stubs,
-     * IP addresses and dates are not phone numbers and are removed, so the
-     * allowlist cannot be used to smuggle an address or a name into the body.
+     * IP addresses and dates are not phone numbers and are removed, including
+     * non-canonical spellings (spaces/parens/hyphens between octets or date
+     * parts, fullwidth/Arabic-Indic digits, trailing separators). The IP/date
+     * skeletons are checked before the phone allowlist so they cannot fall
+     * through to Masking.maskNumber with removed=false.
      */
     fun sanitizeNumber(value: String): NumberSanitized {
         val trimmed = value.trim()
         if (trimmed.isEmpty()) return NumberSanitized(text = "", removed = false)
-        if (IPV4.matches(trimmed) || DATE.matches(trimmed)) return NumberSanitized(REMOVED, true)
+        if (IPV4_SKELETON.matches(trimmed) || DATE_YYYY_FIRST.matches(trimmed) ||
+            DATE_DDMMYYYY.matches(trimmed)
+        ) return NumberSanitized(REMOVED, true)
         if (!PHONE_LIKE.matches(trimmed)) return NumberSanitized(REMOVED, true)
         val digits = trimmed.count { it.isDigit() }
         if (digits < 4) return NumberSanitized(REMOVED, true)

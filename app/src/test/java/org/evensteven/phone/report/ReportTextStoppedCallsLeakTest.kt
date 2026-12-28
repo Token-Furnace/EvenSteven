@@ -155,4 +155,51 @@ class ReportTextStoppedCallsLeakTest {
         assertTrue(body.contains("support"))
         assertFalse(body.contains("LabAccountZXQ-7"))
     }
+
+    @Test
+    fun nonCanonicalIpAndDateVariantsAreRemovedAndWarn() {
+        val variants = listOf(
+            "192.168.0.100.",
+            "192 . 168 . 0 . 100",
+            "１９２.１６８.０.１００",
+            "192.0(2).7",
+            "1.2.3.4.5",
+            "١٢٣.٤٥٦.٧٨٩.٠",
+            "2026 - 12 - 28",
+            "28.12.2026",
+            "17.05.1990",
+            "+2026-12-28",
+            "２٠٢٦-١٢-٢٨",
+            "2026.12.28",
+            "2026 12 28",
+        )
+        variants.forEach { number ->
+            val body = prefill(number, "app stopped")
+            assertTrue("non-canonical '$number' not marked removed: $body", body.contains("Call [removed] stopped"))
+            assertFalse("non-canonical '$number' leaked in: $body", body.contains(number))
+            assertTrue("non-canonical '$number' did not warn", report(number, "app stopped").removedPrivateDetails)
+        }
+    }
+
+    @Test
+    fun validCallNumberControlsAreMaskedWithoutWarning() {
+        val controls = listOf(
+            "1555",
+            "6109",
+            "+15550100",
+            "+1 (555) 123-4567",
+            "(555) 123-4567",
+            "555-010-0000",
+            "+ 555 0100",
+            "+1 555 010 0000",
+            "1.555.123.4567",
+        )
+        controls.forEach { number ->
+            val result = report(number, "app stopped")
+            assertFalse("valid control '$number' wrongly removed/warned", result.removedPrivateDetails)
+            assertFalse("valid control '$number' marked removed", result.text.contains("Call [removed] stopped"))
+            assertTrue("valid control '$number' not masked", result.text.contains("Call "))
+            assertFalse("valid control '$number' raw leaked in: ${result.text}", result.text.contains(number))
+        }
+    }
 }
