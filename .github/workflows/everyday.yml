@@ -2,13 +2,19 @@ name: Everyday test releases
 on:
   schedule:
     - cron: '17 16 * * *'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/everyday.yml'
+      - 'scripts/everyday.py'
+      - 'scripts/launch_smoke.py'
   workflow_dispatch:
   repository_dispatch:
     types: [everyday-beta-evidence]
 
 permissions: {}
 concurrency:
-  group: everyday-test-releases
+  group: everyday-test-${{ github.event.pull_request.number || 'releases' }}
   cancel-in-progress: false
 
 env:
@@ -17,7 +23,7 @@ env:
 
 jobs:
   build:
-    if: github.repository == 'Token-Furnace/EvenSteven' && github.ref == 'refs/heads/main' && github.event_name != 'repository_dispatch' && vars.EVERYDAY_OFF != 'true'
+    if: github.repository == 'Token-Furnace/EvenSteven' && (github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && github.event_name != 'repository_dispatch')) && vars.EVERYDAY_OFF != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -32,7 +38,12 @@ jobs:
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -I scripts/everyday.py plan
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            echo tag=v1.2.0-alpha.1 >> "$GITHUB_OUTPUT"
+          else
+            python3 -I scripts/everyday.py plan
+          fi
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         if: steps.plan.outputs.tag
         with:
@@ -72,7 +83,7 @@ jobs:
 
   sign:
     needs: build
-    if: needs.build.outputs.tag
+    if: needs.build.outputs.tag && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment: everyday-test
     timeout-minutes: 10
@@ -112,7 +123,10 @@ jobs:
 
   smoke:
     runs-on: ubuntu-24.04
-    needs: sign
+    needs: [build, sign]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.build.outputs.tag &&
+      (github.event_name == 'pull_request' || needs.sign.result == 'success')
     timeout-minutes: 20
     permissions:
       contents: read
@@ -123,11 +137,22 @@ jobs:
           sparse-checkout: scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: signed-test
+          name: ${{ github.event_name == 'pull_request' && 'unsigned' || 'signed-test' }}
+      - name: Rehearse with an ephemeral key and no environment credentials
+        if: github.event_name == 'pull_request'
+        run: |
+          key="$RUNNER_TEMP/disposable.p12"
+          trap 'rm -f "$key"' EXIT
+          keytool -genkeypair -keystore "$key" -storepass throwaway -alias smoke -keyalg RSA -validity 2 -dname CN=smoke
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" sign --ks "$key" --ks-pass pass:throwaway --out everyday.apk app-release-unsigned.apk
+          "$tools/apksigner" verify --print-certs everyday.apk
       - env:
           DIGEST: ${{ needs.sign.outputs.digest }}
         run: |
-          echo "$DIGEST  everyday.apk" | sha256sum -c -
+          if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            echo "$DIGEST  everyday.apk" | sha256sum -c -
+          fi
           sudo chmod 666 /dev/kvm
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
@@ -140,6 +165,7 @@ jobs:
           script: python3 -I scripts/launch_smoke.py --everyday everyday.apk --watch 25
 
   publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.sign.result == 'success'
     needs: [build, sign, smoke]
     runs-on: ubuntu-24.04
     timeout-minutes: 10

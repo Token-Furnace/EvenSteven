@@ -211,6 +211,19 @@ class ScreeningUiWiring(unittest.TestCase):
         InCallActivity rotation attrs (configChanges/screenOrientation) removed."""
         root = ET.fromstring(text)
         for app in root.findall("application"):
+            # Main already has this private entry for held texts.
+            for alias in app.findall("activity-alias"):
+                if len(alias) == 0 and alias.attrib == {
+                    ANDROID + "name": ".ui.HeldTextEntry",
+                    ANDROID + "exported": "false",
+                    ANDROID + "targetActivity": ".ui.MainActivity",
+                }:
+                    app.remove(alias)
+            # Resolve the everyday placeholders only on the intended nodes.
+            for node in [app, *app.findall("service")]:
+                if node is app or node.get(ANDROID + "name") == ".telecom.ScreeningCallScreeningService":
+                    if node.get(ANDROID + "label") == "${appLabel}":
+                        node.set(ANDROID + "label", "@string/app_name")
             for tag in ("receiver", "service"):
                 for node in list(app.findall(tag)):
                     name = node.get(ANDROID + "name") or ""
@@ -221,6 +234,8 @@ class ScreeningUiWiring(unittest.TestCase):
                         app.remove(node)
             for activity in app.findall("activity"):
                 if activity.get(ANDROID + "name") == ".ui.incall.InCallActivity":
+                    if activity.get(ANDROID + "taskAffinity") == "${applicationId}.incall":
+                        activity.set(ANDROID + "taskAffinity", "org.evensteven.phone.incall")
                     # #643 owns in-call rotation: orientation/configChanges.
                     for attr in ("configChanges", "screenOrientation"):
                         activity.attrib.pop(ANDROID + attr, None)

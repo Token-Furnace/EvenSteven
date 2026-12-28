@@ -14,19 +14,25 @@ OLD = "3" * 64
 
 
 def pair(case):
-    test = dict(case=case, seat_job="400-test-111", worker="tester", target="emulator",
+    test = dict(case=case, seat_job="400-test-111", worker="test", target="emulator",
                 commit=SHA, apk=APK, free=True, black_box=True, route="furnace-h seat",
                 receipt_sha256="4" * 64, verdict="PASS")
     if case == "upgrade":
         test.update(data_retained=True, previous_apk=OLD, in_place=True)
-    check = dict(test, seat_job="401-check-112", worker="checker", verdict="AGREE",
+    check = dict(test, seat_job="401-check-112", worker="check", checked_job=test["seat_job"], verdict="AGREE",
                  checked_sha256=test["receipt_sha256"], receipt_sha256="5" * 64)
     return dict(run=test, check=check)
 
 
 class Everyday(unittest.TestCase):
     def test_exact_suite(self):
-        self.assertEqual(18, len(e.CASES))
+        # Independent acceptance list from the approved test inventory.
+        expected = set("""
+            J36-01-APP J36-02-APP J36-04-APP J36-05-APP J36-06-APP J36-07-APP J36-08-SIM J36-09-APP
+            J05-01-SIM J05-10-SIP J09-01-SIM J09-05-SIP J27-01-SIM J31-01-SIM J31-01-SIP
+            J31-04-SIM J37-01-SIP J31-09-SIM
+        """.split())
+        self.assertEqual(expected, e.CASES)
         valid = {k: pair(k) for k in e.CASES | {"upgrade"}}
         e.evidence(valid, SHA, APK, OLD)
         for name in valid:
@@ -34,7 +40,7 @@ class Everyday(unittest.TestCase):
                 e.evidence({k: v for k, v in valid.items() if k != name}, SHA, APK, OLD)
         for role, field, value in [
             ("run", "free", False), ("run", "verdict", "SETUP"),
-            ("check", "worker", "tester"), ("check", "seat_job", "400-test-111"),
+            ("check", "checked_job", "401-test-110"), ("check", "worker", "test"), ("check", "seat_job", "400-test-111"),
             ("check", "verdict", "UNSURE"), ("check", "checked_sha256", OLD),
             ("run", "target", "S25"), ("run", "commit", "0"*40), ("run", "apk", OLD),
             ("run", "in_place", False), ("run", "data_retained", False),
@@ -74,3 +80,62 @@ class Everyday(unittest.TestCase):
             else:
                 with self.assertRaises(SystemExit):
                     e.green(SHA)
+
+    def test_controller_reads_real_files_and_rejects_replayed_reports(self):
+        import hashlib
+        import json
+        import re
+        import tempfile
+        from unittest.mock import Mock
+
+        h = Mock()
+        h.JOB = re.compile(r"\d{3}-[a-z0-9]+-\d+")
+        check, job = "401-check-222", "400-test-111"
+        routes = {"test": {"free": ["provider"]}, "check": {"free": ["other"]}}
+        h.job_overlap.return_value = False
+        h.job_end.return_value = (999, "seen")
+        h.pve.return_value = Mock(returncode=0, stdout='{"calls":1,"by":{"provider":{"cost":0}}}\n@@END\n')
+        h.checked_job.side_effect = lambda j: job if j == check else ""
+        h.check_verdict.return_value = ("AGREE", "")
+        case = "J36-01-APP"
+        with tempfile.TemporaryDirectory() as folder:
+            h.H = Path(folder)
+            h.saved_dir.return_value = h.H
+            for j, route in ((job, "provider"), (check, "other")):
+                d = h.H / "jobs" / j
+                d.mkdir(parents=True)
+                (d / "seen").write_text("exit 0")
+                (d / "launch.json").write_text('{"kind":"ct","needs":"emulator:ui"}')
+                (d / "door.jsonl").write_text(json.dumps(dict(model="furnace/"+j.split("-")[1],
+                                                             state="ok", route=route)))
+            report = h.H / "beta-results.json"
+            result = dict(case=case, verdict="PASS", black_box=True, commit=SHA,
+                          apk=APK, proof="frame.png", proof_sha256=OLD)
+            report.write_text(json.dumps({case: result}))
+            digest = hashlib.sha256(report.read_bytes()).hexdigest()
+            h.check_inputs.return_value = ({"theirs/beta-results.json": ("result", report, digest, 100),
+                                             "theirs/frame.png": ("result", None, OLD, 4)}, "")
+            h._job_text.return_value = f"AGREE\n{case} {digest}".encode()
+            self.assertEqual(e.collect(h, {case: check}, routes)[case]["check"]["checked_job"], job)
+            h.check_verdict.return_value = ("UNSURE", "")
+            with self.assertRaises(SystemExit):
+                e.collect(h, {case: check}, routes)
+            h.check_verdict.return_value = ("AGREE", "")
+            report.write_text("{}")
+            with self.assertRaises(SystemExit):
+                e.collect(h, {case: check}, routes)
+
+    @patch.dict(e.os.environ, EXPECTED_TAG=e.FIRST)
+    @patch.object(e, "api")
+    def test_missing_draft_and_conflicting_tag(self, api):
+        with self.assertRaisesRegex(SystemExit, "missing approved"):
+            e.publish([], e.FIRST, None, SHA)
+        api.assert_not_called()
+        api.return_value = []
+        e.check_tag(e.FIRST, SHA)
+        api.return_value = [{"ref": "refs/tags/" + e.FIRST, "object": {"type": "commit", "sha": SHA}}]
+        e.check_tag(e.FIRST, SHA)
+        with self.assertRaisesRegex(SystemExit, "immutable"):
+            e.check_tag(e.FIRST, "f"*40)
+        with self.assertRaisesRegex(SystemExit, "test tags"):
+            e.check_tag("v1.2.0", SHA)

@@ -26,9 +26,14 @@ def api(path, method="GET", **fields):
 
 
 def releases():
-    pages = subprocess.check_output(["gh", "api", "--paginate", "--slurp",
-                                     f"repos/{REPO}/releases?per_page=100"])
-    return [r for page in json.loads(pages) for r in page if TAG.fullmatch(r["tag_name"])]
+    rows = []
+    page = 1
+    while True:
+        batch = api(f"releases?per_page=100&page={page}")
+        rows.extend(r for r in batch if TAG.fullmatch(r["tag_name"]))
+        if len(batch) < 100:
+            return rows
+        page += 1
 
 
 def plan(rows, channel, sha):
@@ -59,7 +64,8 @@ def green(sha):
 
 def publish(rows, tag, previous, sha):
     require(tag == os.environ["EXPECTED_TAG"] and TAG.fullmatch(tag), "plan changed")
-    first = next(r for r in rows if r["tag_name"] == FIRST)
+    first = next((r for r in rows if r["tag_name"] == FIRST), None)
+    require(first and first["prerelease"] and first.get("body"), "missing approved alpha.1 template")
     prefix, marker, _ = first["body"].partition("## Install and verify")
     require(marker and "Help wanted" in prefix and "Security issues" in prefix and "WARNING" in prefix,
             "missing approved notes")
@@ -88,7 +94,17 @@ Keep your usual phone and messaging defaults. This test certificate cannot upgra
     stage(rows, tag, sha, apk, digest, body, current)
 
 
+def check_tag(tag, sha):
+    require(TAG.fullmatch(tag), "test tags only")
+    refs = api(f"git/matching-refs/tags/{tag}")
+    for ref in refs:
+        if ref["ref"] == f"refs/tags/{tag}":
+            require(ref["object"]["type"] == "commit" and ref["object"]["sha"] == sha,
+                    "immutable tag conflict")
+
+
 def stage(rows, tag, sha, apk, digest, body, gate):
+    check_tag(tag, sha)
     draft = next((r for r in rows if r["tag_name"] == tag), None)
     require(not draft or (draft["draft"] and draft["prerelease"]), "unexpected release")
     fields = dict(tag_name=tag, target_commitish=sha, name=f"EvenSteven {tag} (testing only)",
@@ -106,19 +122,18 @@ def stage(rows, tag, sha, apk, digest, body, gate):
     require(len(assets) == 1 and assets[0]["name"] == apk.name and
             assets[0]["digest"] == "sha256:" + digest, "unexpected draft bytes")
     gate(sha)
-    require(not any(ref["ref"] == f"refs/tags/{tag}" for ref in api(f"git/matching-refs/tags/{tag}")),
-            "tag already exists")
+    check_tag(tag, sha)
     result = api(path, "PATCH", draft=False, prerelease=True, make_latest="false")
     require(result["prerelease"] and not result["draft"] and api(f"commits/{tag}")["sha"] == sha,
             "release readback failed")
     print(result["html_url"], digest)
 
 
-CASES = frozenset(
-    [f"J36-{n:02d}" for n in (1, 2, 4, 5, 6, 7, 8, 9)] +
-    ["J05-01 SIM", "J05-10 SIP", "J09-01 SIM", "J09-05 SIP", "J27-01 SIM",
-     "J31-01 SIM", "J31-01 SIP", "J31-04 SIM", "J37-01 SIP", "J31-09"]
-)
+CASES = frozenset("""
+J36-01-APP J36-02-APP J36-04-APP J36-05-APP J36-06-APP J36-07-APP J36-08-SIM J36-09-APP
+J05-01-SIM J05-10-SIP J09-01-SIM J09-05-SIP J27-01-SIM J31-01-SIM J31-01-SIP
+J31-04-SIM J37-01-SIP J31-09-SIM
+""".split())
 
 
 def evidence(receipts, sha, digest, previous_digest):
@@ -127,19 +142,99 @@ def evidence(receipts, sha, digest, previous_digest):
     for case, pair in receipts.items():
         run, check = pair["run"], pair["check"]
         for result in (run, check):
-            require(re.fullmatch(r"[0-9]+-[a-zA-Z0-9_-]+-[0-9]+", result["seat_job"])
+            require(re.fullmatch(r"(?:3[0-5]\d|[4-7]\d\d)-[a-z0-9]+-\d+", result["seat_job"])
+                    and result["worker"] == result["seat_job"].split("-")[1]
                     and re.fullmatch("[a-f0-9]{64}", result["receipt_sha256"])
                     and result["case"] == case and result["commit"] == sha and result["apk"] == digest
                     and result["route"] == "furnace-h seat" and result["free"] is True
                     and result["target"] == "emulator" and result["black_box"] is True,
                     f"invalid seat receipt for {case}")
-        require(run["seat_job"] != check["seat_job"] and run["worker"] and check["worker"]
+        require(run["seat_job"][:3] != check["seat_job"][:3]
+                and check["checked_job"] == run["seat_job"]
                 and run["worker"] != check["worker"] and run["verdict"] == "PASS"
                 and check["verdict"] == "AGREE" and check["checked_sha256"] == run["receipt_sha256"]
                 and check["receipt_sha256"] != run["receipt_sha256"], f"missing independent pass for {case}")
         if case == "upgrade":
             require(run["previous_apk"] == previous_digest and previous_digest != digest
                     and run["data_retained"] is True and run["in_place"] is True, "upgrade not proved")
+
+
+def collect(h, jobs, routes):
+    """Controller only. Job IDs are pointers, never worker-supplied verdicts."""
+    cache = {}
+
+    def seat(job):
+        if job in cache:
+            return cache[job]
+        require(h.JOB.fullmatch(job) and h.is_ct(job[:3]), "expected a Furnace seat job")
+        root = h.H / "jobs" / job
+        launch = json.loads((root / "launch.json").read_bytes())
+        model = job.split("-")[1]
+        require(launch["kind"] == "ct" and launch["needs"].startswith("emulator")
+                and not launch.get("source") and not launch.get("luna")
+                and (root / "seen").read_text().strip() == "exit 0", "ineligible or unfinished seat")
+        require(not h.job_overlap(job), "ambiguous seat attribution")
+        calls = [json.loads(line) for line in (root / "door.jsonl").read_text().splitlines()]
+        used = {c["route"] for c in calls if c["state"] == "ok"}
+        require(used and used <= set(routes[model]["free"]) - {"subq"}
+                and all(c["model"] == "furnace/" + model for c in calls if c["state"] == "ok"),
+                "free worker route not established")
+        vm, _, start = job.split("-")
+        end, how = h.job_end(job)
+        require(how == "seen", "incomplete accounting window")
+        usage = h.pve(f"tokens {int(start)} {int(end)} {vm} {h.DOORNAME.get(model, model)}", 60)
+        lines = usage.stdout.splitlines()
+        require(not usage.returncode and lines[-1:] == ["@@END"], "no usage receipt")
+        ledger = json.loads(lines[0])
+        require(ledger["calls"] > 0 and ledger["by"]
+                and all(row.get("cost") in (0, None) for row in ledger["by"].values()),
+                "charged or empty seat")
+        require(h.saved_dir(job).is_dir(), "wait for completed collection")
+        files, why = h.check_inputs(job)
+        require(files is not None, why)
+        metadata = dict(worker=model, seat_job=job, target="emulator", route="furnace-h seat", free=True)
+        cache[job] = files, metadata
+        return files, metadata
+
+    results = {}
+    for case, check in jobs.items():
+        _, reviewer = seat(check)
+        job = h.checked_job(check)
+        require(job and h.check_verdict(check)[0] == "AGREE", "no counted independent agreement")
+        files, tester = seat(job)
+        require(not h.checked_job(job), "expected a test job")
+        _, report, digest, _ = files["theirs/beta-results.json"]
+        raw = report.read_bytes()
+        require(hashlib.sha256(raw).hexdigest() == digest, "report changed")
+        result = json.loads(raw)[case]
+        require(result["case"] == case and result["verdict"] == "PASS" and result["black_box"] is True,
+                "missing black-box result")
+        proof = files["theirs/" + result["proof"]]
+        require(proof[2] == result["proof_sha256"] and proof[3] > 0, "missing measured evidence")
+        review = h._job_text(check, "CHECK.md")
+        require(review and digest.encode() in review and case.encode() in review,
+                "checker must identify the case and report digest")
+        base = dict(case=case, commit=result["commit"], apk=result["apk"], black_box=True)
+        run = dict(base, **tester, verdict="PASS", receipt_sha256=digest)
+        if case == "upgrade":
+            for field in ("previous_apk", "data_retained", "in_place"):
+                run[field] = result[field]
+        results[case] = dict(run=run, check=dict(base, **reviewer, verdict="AGREE",
+                              receipt_sha256=hashlib.sha256(review).hexdigest(),
+                              checked_sha256=digest, checked_job=job))
+    return results
+
+
+def export():
+    # Run this mode only from the reviewed copy on the independent seat controller.
+    sys.path.insert(0, "/opt/leads")
+    import h
+    packet = json.load(sys.stdin)
+    require(set(packet["jobs"]) == CASES | {"upgrade"}, "expected one checker job per case")
+    require(TAG.fullmatch(packet["alpha"]) and "-alpha." in packet["alpha"], "expected alpha")
+    results = collect(h, packet["jobs"], h.snapshot()["routes"])
+    evidence(results, packet["commit"], packet["apk"], packet["previous_apk"])
+    print(json.dumps(dict(alpha=packet["alpha"], cases=results), separators=(",", ":")))
 
 
 def beta_gate(sha):
@@ -183,6 +278,8 @@ def promote(rows):
 
 
 def main():
+    if sys.argv[1] == "collect":
+        return export()
     sha = os.environ["GITHUB_SHA"]
     if sys.argv[1] == "promote":
         return promote(releases())

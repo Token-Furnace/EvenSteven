@@ -471,3 +471,14 @@ ownership, exit, return digest, emulator and artifacts before export.
 Without the collector, leave the variable unset. An open beta: blocker
 prevents promotion. A beta reuses the tested APK byte for byte, including
 its alpha version name. The first alpha has no upgrade baseline.
+
+For receipt export, use a reviewed copy of `python3 -I scripts/everyday.py collect`
+on the independent Furnace controller with a JSON object on stdin. Its keys
+are alpha, commit, apk, previous_apk (the latter two are SHA-256 values) and
+jobs (CSV case ID or upgrade to the independent h check job ID). The export
+reads the controller's saved files, free route ledger and counted verdict.
+Declare beta-results.json plus each referenced proof with --result. In that
+file each CSV case maps to case, commit, apk, verdict, black_box, proof and
+proof_sha256. Upgrade additionally requires previous_apk, data_retained
+and in_place. CHECK.md must identify each verified case and report digest.
+No test account, number or screenshot belongs in the GitHub variable.
