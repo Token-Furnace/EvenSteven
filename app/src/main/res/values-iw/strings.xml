@@ -409,7 +409,7 @@
     <string name="notif_sms_not_saved">יש לך הודעה חדשה שלא ניתן היה לשמור. אתה יכול לקרוא אותה רק כאן</string>
     <string name="notif_sms_receive_failed">יש לך הודעה חדשה שלא ניתן היה לקבל. לא ניתנה סיבה</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
