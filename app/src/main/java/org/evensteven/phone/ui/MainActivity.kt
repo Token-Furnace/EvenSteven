@@ -1167,10 +1167,11 @@ private fun EvenStevenMainScreen(
         }
     }
     // A role given in Android's settings skipped the explanation: show it now.
-    // Never over a call; the data stays unused until the user agrees.
-    val noCall = callState.primaryCall == null
-    LaunchedEffect(isDefaultDialer, smsRoleAction, noCall, shownRoleConsent.value, heldRolesAsked) {
-        if (!noCall || shownRoleConsent.value != null) return@LaunchedEffect
+    // Never over a call or a number about to be dialled; the data stays unused
+    // until the user agrees.
+    val mayExplain = callState.primaryCall == null && !showDialpad && incomingEvent == null
+    LaunchedEffect(isDefaultDialer, smsRoleAction, mayExplain, shownRoleConsent.value, heldRolesAsked) {
+        if (!mayExplain || shownRoleConsent.value != null) return@LaunchedEffect
         heldRoleToExplain(
             phoneRoleHeld = isDefaultDialer,
             textsRoleHeld = smsRoleAction == SmsRoleAction.ALREADY_HELD,

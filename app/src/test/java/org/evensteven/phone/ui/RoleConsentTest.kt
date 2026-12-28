@@ -158,11 +158,18 @@ class RoleConsentTest {
     }
 
     @Test
+    fun theExplanationNeverCoversACallOrANumberToDial() {
+        val main = source("src/main/java/org/evensteven/phone/ui/MainActivity.kt").readText()
+        assertTrue(main.contains("val mayExplain = callState.primaryCall == null && !showDialpad && incomingEvent == null\n"))
+        assertTrue(main.contains("if (!mayExplain || shownRoleConsent.value != null) return@LaunchedEffect"))
+    }
+
+    @Test
     fun tappingATextNoticeExplainsAgainAfterNotNow() {
         val main = source("src/main/java/org/evensteven/phone/ui/MainActivity.kt").readText()
         val opened = main.substringAfter("if (incomingEvent.openMessageThreadKey.isNotBlank()) {").substringBefore("onConsumeIncomingEvent()")
         assertTrue(opened.contains("heldRolesAsked = heldRolesAsked - RoleConsent.TEXTS"))
-        assertTrue(main.contains("LaunchedEffect(isDefaultDialer, smsRoleAction, noCall, shownRoleConsent.value, heldRolesAsked)"))
+        assertTrue(main.contains("LaunchedEffect(isDefaultDialer, smsRoleAction, mayExplain, shownRoleConsent.value, heldRolesAsked)"))
         // Same rule, by behaviour: asked once per open, and again when taken out.
         val ask = { asked: Set<RoleConsent> -> heldRoleToExplain(false, true, { false }, asked) }
         assertEquals(null, ask(setOf(RoleConsent.TEXTS)))
