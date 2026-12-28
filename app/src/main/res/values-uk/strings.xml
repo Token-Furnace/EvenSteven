@@ -184,6 +184,7 @@
     <string name="sim_discovery_unavailable">SIM-лінії тимчасово недоступні</string>
     <string name="sim_not_default_phone_app">SIM-картки не відображаються. EvenSteven не є телефонним додатком за умовчанням</string>
     <string name="sim_set_default">Установити за умовчанням</string>
+    <string name="sim_more_info">Детальніше</string>
     <string name="rename">Перейменувати</string>
 
     <string name="routing_section_title">Сувора маршрутизація дзвінків</string>

@@ -25,9 +25,35 @@ data class SimInventory(
     val lines = bindings.map { it.descriptor }
 }
 
-class SimRepository(context: Context) {
+/**
+ * Maps a discovery pass to the settings inventory. Kept pure so the refusal
+ * mapping (SecurityException metadata vs genuine null vs unrelated failure) is
+ * testable without Android services. [androidRefusedRead] is carried through;
+ * the banner decision is driven by it in [simRoleReadFailure].
+ */
+internal fun inventoryFor(
+    bindings: List<BoundSimLine<PhoneAccountHandle>>,
+    metadataError: String?,
+    androidRefusedRead: Boolean,
+): SimInventory = when {
+    bindings.isEmpty() -> SimInventory(
+        simDiscoveryStatus(bindings.size, metadataError),
+        discoveryError = metadataError,
+        androidRefusedRead = androidRefusedRead,
+    )
+    bindings.distinctBy { it.descriptor.id }.size != bindings.size -> SimInventory(SimStatus.UNAVAILABLE)
+    else -> SimInventory(SimStatus.READY, bindings)
+}
+
+class SimRepository internal constructor(
+    context: Context,
+    private val discoveryFactory: (Context) -> SimDiscovery,
+) {
     private val app = context.applicationContext
-    private val discovery = SimDiscovery(app)
+    private val discovery = discoveryFactory(app)
+
+    constructor(context: Context) : this(context, { SimDiscovery(it) }) {}
+
     private val prefs = app.getSharedPreferences("evensteven_sim_prefs", Context.MODE_PRIVATE)
     private val current = MutableStateFlow(load())
     val inventory = current.asStateFlow()
@@ -60,16 +86,8 @@ class SimRepository(context: Context) {
                     )
                 )
             }
-            when {
-                !canRead() -> SimInventory(SimStatus.RESTRICTED)
-                bindings.isEmpty() -> SimInventory(
-                    simDiscoveryStatus(bindings.size, result.metadataError),
-                    discoveryError = result.metadataError,
-                    androidRefusedRead = result.androidRefusedRead
-                )
-                bindings.distinctBy { it.descriptor.id }.size != bindings.size -> SimInventory(SimStatus.UNAVAILABLE)
-                else -> SimInventory(SimStatus.READY, bindings)
-            }
+            if (!canRead()) return SimInventory(SimStatus.RESTRICTED)
+            inventoryFor(bindings, result.metadataError, result.androidRefusedRead)
         } catch (error: SecurityException) {
             SimInventory(SimStatus.RESTRICTED, discoveryError = error.message ?: error.javaClass.name)
         } catch (_: RuntimeException) {

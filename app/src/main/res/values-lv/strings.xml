@@ -183,6 +183,7 @@
     <string name="sim_discovery_unavailable">SIM līnijas laiku nav pieejamas</string>
     <string name="sim_not_default_phone_app">SIM kartes netiek rādītas. EvenSteven nav noklusējuma tālruņa lietotne</string>
     <string name="sim_set_default">Iestatīt kā noklusējuma</string>
+    <string name="sim_more_info">Vairāk informācijas</string>
     <string name="rename">Pārdēvēt</string>
 
     <string name="routing_section_title">Stingrā zvanu maršrutēšana</string>

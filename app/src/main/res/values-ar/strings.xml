@@ -186,6 +186,7 @@
     <string name="sim_discovery_unavailable">خطوط SIM غير متاحة مؤقتًا</string>
     <string name="sim_not_default_phone_app">لا تظهر شرائح SIM. ليس EvenSteven تطبيق الهاتف الافتراضي</string>
     <string name="sim_set_default">تعيين كافتراضي</string>
+    <string name="sim_more_info">مزيد من المعلومات</string>
     <string name="rename">تسمية</string>
 
     <string name="routing_section_title">توجيه المكالمات الصارم</string>

@@ -36,9 +36,12 @@ internal fun simDiscoveryStatus(lineCount: Int, metadataError: String?): SimStat
 }
 
 @SuppressLint("MissingPermission")
-internal class SimDiscovery(private val context: Context) {
-    private val telecom = context.getSystemService(TelecomManager::class.java)
-
+internal class SimDiscovery(
+    private val context: Context,
+    private val telecom: TelecomManager? = context.getSystemService(TelecomManager::class.java),
+    private val phone: TelephonyManager? = context.getSystemService(TelephonyManager::class.java),
+    private val subscriptions: SubscriptionManager? = context.getSystemService(SubscriptionManager::class.java),
+) {
     fun read(): SimDiscoveryResult {
         val counts = ExclusionCounts()
         val allHandles = checkNotNull(telecom).callCapablePhoneAccounts
@@ -52,8 +55,8 @@ internal class SimDiscovery(private val context: Context) {
         }
 
         // Account metadata may require phone-number access. The handle mapping does not.
-        val phone = checkNotNull(context.getSystemService(TelephonyManager::class.java))
-        val subscriptions = checkNotNull(context.getSystemService(SubscriptionManager::class.java))
+        val phone = checkNotNull(phone)
+        val subscriptions = checkNotNull(subscriptions)
         val active = checkNotNull(subscriptions.activeSubscriptionInfoList)
             .filter { it.supportsVoice() }
             .map { VoiceSubscription(it.subscriptionId, it.simSlotIndex, it.displayName?.toString().orEmpty(), it.iconTint) }

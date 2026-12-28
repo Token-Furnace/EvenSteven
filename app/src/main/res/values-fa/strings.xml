@@ -182,6 +182,7 @@
     <string name="sim_discovery_unavailable">خطوط سیم موقتاً در دسترس نیستند</string>
     <string name="sim_not_default_phone_app">سیم‌کارت‌ها نمایش داده نمی‌شوند. EvenSteven برنامهٔ پیش‌فرض تلفن نیست</string>
     <string name="sim_set_default">تنظیم به‌عنوان پیش‌فرض</string>
+    <string name="sim_more_info">مزيد از اطلاعات</string>
     <string name="rename">تغییر نام</string>
 
     <string name="routing_section_title">مسیریابی سخت‌گیرانه تماس</string>

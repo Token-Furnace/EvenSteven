@@ -184,6 +184,7 @@
     <string name="sim_discovery_unavailable">קווי SIM אינם זמינים באופן זמני</string>
     <string name="sim_not_default_phone_app">כרטיסי SIM אינם מוצגים. EvenSteven אינה אפליקציית הטלפון המוגדרת כברירת מחדל</string>
     <string name="sim_set_default">הגדרה כברירת מחדל</string>
+    <string name="sim_more_info">עוד מידע</string>
     <string name="rename">שנה שם</string>
 
     <string name="routing_section_title">ניתוב שיחות קפדני</string>

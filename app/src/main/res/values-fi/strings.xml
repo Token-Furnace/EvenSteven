@@ -182,6 +182,7 @@
     <string name="sim_discovery_unavailable">SIM-linjat ovat väliaikaisesti ei saatavilla</string>
     <string name="sim_not_default_phone_app">SIM-kortteja ei näytetä. EvenSteven ei ole puhelimen oletussovellus</string>
     <string name="sim_set_default">Aseta oletukseksi</string>
+    <string name="sim_more_info">Lisätiedot</string>
     <string name="rename">Nimeä</string>
 
     <string name="routing_section_title">Tiukka puhelunreititys</string>

@@ -182,6 +182,7 @@
     <string name="sim_discovery_unavailable">Líneas SIM no disponibles temporalmente</string>
     <string name="sim_not_default_phone_app">No se muestran las SIM. EvenSteven no es la aplicación de teléfono predeterminada</string>
     <string name="sim_set_default">Establecer como predeterminada</string>
+    <string name="sim_more_info">Más información</string>
     <string name="rename">Renombrar</string>
 
     <string name="routing_section_title">Enrutamiento estricto</string>

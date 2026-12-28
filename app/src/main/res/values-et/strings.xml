@@ -182,6 +182,7 @@
     <string name="sim_discovery_unavailable">SIM-liinid on ajutiselt kättesaamatud</string>
     <string name="sim_not_default_phone_app">SIM-kaarte ei kuvata. EvenSteven ei ole telefoni vaikerakendus</string>
     <string name="sim_set_default">Määra vaikerakenduseks</string>
+    <string name="sim_more_info">Rohkem teab</string>
     <string name="rename">Nimeta ümber</string>
 
     <string name="routing_section_title">Range kõnede marsruutimine</string>
