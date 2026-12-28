@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.SimCard
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.telecom.TelecomManager
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -125,25 +124,21 @@ private fun preinstalledToneTitle(uri: String): String? {
 internal fun SimSectionHeader(
     status: SimStatus,
     hasLines: Boolean,
-    discoveryError: String? = null,
+    androidRefusedRead: Boolean = false,
+    isDefaultDialer: Boolean,
     onAllowAccess: () -> Unit,
     onSetDefaultDialer: () -> Unit
 ) {
     SettingsSectionHeader(title = stringResource(R.string.section_sim_cards))
     Spacer(Modifier.height(8.dp))
-    val context = LocalContext.current
-    val isDefaultDialer = remember {
-        context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage == context.packageName
-    }
-    val roleReadFailure = simRoleReadFailure(status, hasLines, discoveryError, isDefaultDialer)
-    var showDiscoveryError by remember { mutableStateOf(false) }
+    val roleReadFailure = simRoleReadFailure(hasLines, androidRefusedRead, isDefaultDialer)
     if (roleReadFailure != SimRoleReadFailure.NONE) {
         Text(
             text = stringResource(
                 if (roleReadFailure == SimRoleReadFailure.DEFAULT_DIALER_REQUIRED) {
                     R.string.sim_not_default_phone_app
                 } else {
-                    R.string.sim_discovery_denied
+                    R.string.sim_discovery_unavailable
                 }
             ),
             style = MaterialTheme.typography.bodySmall,
@@ -153,16 +148,9 @@ internal fun SimSectionHeader(
             if (roleReadFailure == SimRoleReadFailure.DEFAULT_DIALER_REQUIRED) TextButton(onClick = onSetDefaultDialer) {
                 Text(stringResource(R.string.sim_set_default))
             }
-            TextButton(onClick = { showDiscoveryError = true }) { Text(stringResource(R.string.sim_more_info)) }
         }
-        if (showDiscoveryError) AlertDialog(
-            onDismissRequest = { showDiscoveryError = false },
-            confirmButton = { TextButton(onClick = { showDiscoveryError = false }) { Text(stringResource(R.string.close)) } },
-            title = { Text(stringResource(R.string.sim_more_info)) },
-            text = { Text(discoveryError.orEmpty().ifBlank { stringResource(R.string.sim_error_not_returned) }) },
-        )
     }
-    if (!hasLines) {
+    if (!hasLines && roleReadFailure == SimRoleReadFailure.NONE) {
         val message = when (simEmptyReason(status)) {
             SimEmptyReason.PERMISSION_REQUIRED -> R.string.sim_permission_required
             SimEmptyReason.DISCOVERY_UNAVAILABLE -> R.string.sim_discovery_unavailable

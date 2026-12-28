@@ -25,6 +25,8 @@ private const val SIM_DISCOVERY_TAG = "SimDiscovery"
 internal data class SimDiscoveryResult(
     val lines: List<BoundSimLine<PhoneAccountHandle>>,
     val metadataError: String?,
+    /** True only when Android explicitly denied getPhoneAccount metadata access. */
+    val androidRefusedRead: Boolean = false,
 )
 
 internal fun simDiscoveryStatus(lineCount: Int, metadataError: String?): SimStatus = when {
@@ -67,6 +69,7 @@ internal class SimDiscovery(private val context: Context) {
         val matches = matchSubscriptions(mapped, active)
         check(active.isEmpty() || matches.isNotEmpty())
         var metadataError: String? = null
+        var androidRefusedRead = false
         val eligible = matches.mapNotNull { (handle, sim) ->
             val accountResult = runCatching { telecom?.getPhoneAccount(handle) }
             val account = accountResult.getOrNull()
@@ -74,6 +77,7 @@ internal class SimDiscovery(private val context: Context) {
                 metadataError = accountResult.exceptionOrNull()?.message
                     ?: accountResult.exceptionOrNull()?.javaClass?.name
             }
+            if (accountResult.exceptionOrNull() is SecurityException) androidRefusedRead = true
             // Fail-closed on absent/unreadable metadata (#27 residual): the
             // subscription mapping above proves a voice subscription, but not
             // enabled / tel / not-self-managed, so an unverifiable handle is
@@ -118,7 +122,7 @@ internal class SimDiscovery(private val context: Context) {
             )
         }
         counts.logIfAny()
-        return SimDiscoveryResult(lines, metadataError)
+        return SimDiscoveryResult(lines, metadataError, androidRefusedRead)
     }
 
     private fun airplaneModeOn(): Boolean = runCatching {

@@ -76,12 +76,11 @@ fun simEmptyReason(status: SimStatus): SimEmptyReason = when (status) {
 enum class SimRoleReadFailure { NONE, DEFAULT_DIALER_REQUIRED, ANDROID_REFUSED }
 
 fun simRoleReadFailure(
-    status: SimStatus,
     hasLines: Boolean,
-    discoveryError: String?,
+    androidRefusedRead: Boolean,
     isDefaultDialer: Boolean
 ): SimRoleReadFailure = when {
-    hasLines || status != SimStatus.RESTRICTED || discoveryError == null -> SimRoleReadFailure.NONE
+    hasLines || !androidRefusedRead -> SimRoleReadFailure.NONE
     isDefaultDialer -> SimRoleReadFailure.ANDROID_REFUSED
     else -> SimRoleReadFailure.DEFAULT_DIALER_REQUIRED
 }

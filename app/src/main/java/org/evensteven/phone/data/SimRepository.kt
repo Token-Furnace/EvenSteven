@@ -20,6 +20,7 @@ data class SimInventory(
     val status: SimStatus,
     val bindings: List<BoundSimLine<PhoneAccountHandle>> = emptyList(),
     val discoveryError: String? = null,
+    val androidRefusedRead: Boolean = false,
 ) {
     val lines = bindings.map { it.descriptor }
 }
@@ -61,7 +62,11 @@ class SimRepository(context: Context) {
             }
             when {
                 !canRead() -> SimInventory(SimStatus.RESTRICTED)
-                bindings.isEmpty() -> SimInventory(simDiscoveryStatus(bindings.size, result.metadataError), discoveryError = result.metadataError)
+                bindings.isEmpty() -> SimInventory(
+                    simDiscoveryStatus(bindings.size, result.metadataError),
+                    discoveryError = result.metadataError,
+                    androidRefusedRead = result.androidRefusedRead
+                )
                 bindings.distinctBy { it.descriptor.id }.size != bindings.size -> SimInventory(SimStatus.UNAVAILABLE)
                 else -> SimInventory(SimStatus.READY, bindings)
             }
