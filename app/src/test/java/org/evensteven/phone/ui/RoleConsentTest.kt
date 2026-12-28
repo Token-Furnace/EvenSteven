@@ -140,11 +140,15 @@ class RoleConsentTest {
     }
 
     @Test
-    fun beforeAgreementAFlashTextIsStoredInsteadOfShown() {
+    fun beforeAgreementAFlashTextIsNeitherShownNorStored() {
         val runtime = source("src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt").readText()
         val flash = runtime.indexOf("if (flashText && RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) {")
         assertTrue(flash in 0 until runtime.indexOf("FlashSms.showText("))
-        assertTrue(runtime.indexOf("DurableSmsDelivery(") > flash)
+        // Before Agree nothing is stored: the consent gate returns before any
+        // durable store or provider write, flash included.
+        val consentGate = runtime.indexOf("if (!textsStorageAgreed(context)) {")
+        assertTrue(consentGate >= 0 && consentGate < runtime.indexOf("DurableSmsDelivery("))
+        assertTrue(consentGate < flash)
         // #1513: the same while the app's own database is down.
         val databaseDown = runtime.substringAfter("private fun deliverWithoutPrivateDatabase(").substringBefore("\n}\n")
         assertTrue(databaseDown.contains("if (flashText && !blocked && RoleConsentStore.isAgreed(context, RoleConsent.TEXTS) && FlashSms.showText("))

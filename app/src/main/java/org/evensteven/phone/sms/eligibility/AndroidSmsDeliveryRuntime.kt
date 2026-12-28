@@ -41,6 +41,14 @@ import org.evensteven.phone.telecom.homeCountry
 private const val SMS_ROLE_LOG_TAG = "SmsRoleProof"
 
 /**
+ * F2 consent gate: true only after the user Agreed to RoleConsent.TEXTS. Before
+ * that EvenSteven persists no received text/picture content anywhere. A broken
+ * preferences read fails closed (nothing stored); it must never crash delivery.
+ */
+internal fun textsStorageAgreed(context: Context): Boolean =
+    runCatching { RoleConsentStore.isAgreed(context, RoleConsent.TEXTS) }.getOrDefault(false)
+
+/**
  * Production attribution logger for the SMS role proof paths. Lines stay
  * category-only, and a logging failure must never escape an instrumented path.
  */
@@ -70,6 +78,37 @@ internal fun deliverOnAndroid(
             )
             return // gate_exception already logged
         }
+    }
+    // F2 release blocker: before the user Agrees to RoleConsent.TEXTS EvenSteven
+    // persists no text/picture content anywhere - no provider row, no private
+    // copy, no blocked row, no retry note, no held queue, no flash store. The
+    // before-consent arrival notice still posts, no-content (approved words);
+    // a blocked sender stays silent exactly as post-agree (never an alert).
+    if (!textsStorageAgreed(context)) {
+        val screening = runCatching { screenIncomingSms(context, complete) }.getOrNull()
+        val blocked = screening?.outcome is org.evensteven.phone.screening.ScreeningOutcome.Reject ||
+            screening?.outcome is org.evensteven.phone.screening.ScreeningOutcome.SilentReject
+        if (blocked) {
+            val reason = when (val outcome = screening?.outcome) {
+                is org.evensteven.phone.screening.ScreeningOutcome.Reject -> outcome.reason.name
+                is org.evensteven.phone.screening.ScreeningOutcome.SilentReject -> outcome.reason.name
+                else -> "deny"
+            }
+            FlightSmsRxRecorder.emit(
+                org.evensteven.flightrecorder.SmsRxCode.EXIT_SCREENING_BLOCKED,
+                f = mapOf("reason" to reason, "stage" to "delivery_runtime"),
+            )
+            return
+        }
+        val contactOutcome = complete.contact.toSenderContactOutcome()
+        if (complete.alertAllowed && decideInboundAlert(smsAlertModeFor(context), contactOutcome)) {
+            postCarrierSmsAlert(context, complete, screening?.warnListName)
+        }
+        FlightSmsRxRecorder.emit(
+            org.evensteven.flightrecorder.SmsRxCode.EXIT_HELD_UNCERTAIN,
+            f = mapOf("reason" to "consent_gated", "stage" to "delivery_runtime"),
+        )
+        return
     }
     // #1513: our own database must never keep a text out of Android's store.
     AndroidSmsProofDatabase(context).use { helper ->
@@ -145,7 +184,8 @@ internal fun deliverOnAndroid(
         // above (blocked folder + audit, never shown). A shown flash is
         // displayed immediately and not stored (3GPP TS 23.038 §4); one that
         // cannot be shown falls through to the durable store path below.
-        // Before the user agreed it is stored instead: the display shows sender and text.
+        // Before the user agreed nothing is stored either: the display is
+        // consent-gated, and the arrival notice stays no-content.
         if (flashText && RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) {
             val display = complete.message.displayName?.takeIf { it.isNotBlank() }
                 ?: complete.message.key.sender
@@ -637,6 +677,10 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
  * surfaced in the app at next start instead of silently discarded.
  */
 private fun queueHeldText(context: Context, complete: IntakeOutcome.Complete, reason: String) {
+    // F2: before Agree no body is persisted, so the held queue stays empty; the
+    // text has no kept copy anywhere and the before-consent notice already said
+    // so without content.
+    if (!textsStorageAgreed(context)) return
     AndroidSmsProofDatabase(context).use { helper ->
         val sql = SmsProofSqlDatabase(helper.writableDatabase)
         runCatching { HeldTextQueue.schema(sql) }
@@ -1209,7 +1253,8 @@ private fun deliverWithoutPrivateDatabase(
     val blocked = outcome is org.evensteven.phone.screening.ScreeningOutcome.Reject ||
         outcome is org.evensteven.phone.screening.ScreeningOutcome.SilentReject
     val assembled = complete.message
-    // Before the user agreed it is stored instead: the display shows sender and text.
+    // Before the user agreed nothing is stored: the flash display is
+    // consent-gated and the consent-gated drop is not a storage failure.
     if (flashText && !blocked && RoleConsentStore.isAgreed(context, RoleConsent.TEXTS) && FlashSms.showText(context, assembled.displayName?.takeIf(String::isNotBlank) ?: assembled.key.sender, assembled.body)) return
     val inserted = runCatching {
         AndroidSmsProviderGateway(context.contentResolver, role).insert(
@@ -1237,6 +1282,9 @@ private fun deliverWithoutPrivateDatabase(
 internal fun retryFailedProviderInserts(context: Context): Int {
     val role = AndroidSmsRoleGate(context)
     if (!role.isSmsRoleHeld()) return 0
+    // F2: before Agree nothing was stored, and retrying pre-agree would persist
+    // content the user has not agreed to; the retry waits for the agreement.
+    if (!textsStorageAgreed(context)) return 0
     return AndroidSmsProofDatabase(context).use { helper ->
         SqliteDeliveryJournal(SmsProofSqlDatabase(helper.writableDatabase))
             .retryProviderInserts(AndroidSmsProviderGateway(context.contentResolver, role), smsRoleLogger)

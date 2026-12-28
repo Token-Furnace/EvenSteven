@@ -312,6 +312,16 @@ internal object MmsLive {
             if (!MmsWire.isOtherPdu(d)) unreadableNotice(c, sub, d)
             return
         }
+        // F2: before Agree nothing is stored - no waiting row, no download temp
+        // file, no kept picture. Reports above stay silent exactly as before;
+        // a message announcement gets the before-consent no-content words and
+        // nothing is parsed further, fetched or stored.
+        if (!org.evensteven.phone.sms.eligibility.textsStorageAgreed(c)) {
+            log("PUSH category=consent_gated")
+            postNoticeWithoutContent(c, c.getString(org.evensteven.phone.R.string.notif_text_before_consent))
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_CONSENT_GATED, f = mapOf("category" to "consent_gated"))
+            return
+        }
         val row = synchronized(rowLock) {
             // Same transaction AND same place: a reused id with a new location is a new message.
             // Plus (main #1098 finding 3c): same content location on the arriving SIM already
@@ -339,6 +349,14 @@ internal object MmsLive {
      * push again adds nothing: the row carries the digest of the raw PDU.
      */
     private fun unreadableNotice(c: Context, sub: Int, d: ByteArray) {
+        // F2: before Agree no waiting row is stored and no failure notice carries
+        // the text; the consent-gated drop is not a storage failure, so the user
+        // hears only the before-consent no-content words.
+        if (!org.evensteven.phone.sms.eligibility.textsStorageAgreed(c)) {
+            log("PUSH category=unparsed consent_gated")
+            postNoticeWithoutContent(c, c.getString(org.evensteven.phone.R.string.notif_text_before_consent))
+            return
+        }
         val tid = unparsedId(d)
         val row = synchronized(rowLock) {
             val known = c.contentResolver.query(MMS, arrayOf("_id"), "m_type=130 AND sub_id=? AND tr_id=?", arrayOf(sub.toString(), tid), null)?.use { it.count } ?: 0
@@ -353,6 +371,13 @@ internal object MmsLive {
     private val quiet = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
     private fun fetch(c: Context, sub: Int, loc: String, row: Long, silent: Boolean = false): Boolean {
+        // F2: before Agree no download starts: its temp PDU file is persisted
+        // content, and nothing may store the finished picture either.
+        if (!org.evensteven.phone.sms.eligibility.textsStorageAgreed(c)) {
+            log("FETCH category=consent_gated row=$row")
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_CONSENT_GATED, f = mapOf("category" to "consent_gated", "row" to row))
+            return false
+        }
         // Acquire the in-flight slot BEFORE touching quiet: a tap during a silent
         // auto-retry must not clear the silent mark of the attempt still running.
         // Without a waiting row (-1) there is nothing to tell two downloads apart: neither may block the other.
@@ -497,6 +522,11 @@ internal object MmsLive {
             log("RETRY_ROW category=sms_role_not_held")
             return false
         }
+        // F2: before Agree a tap retry would fetch and store picture content.
+        if (!org.evensteven.phone.sms.eligibility.textsStorageAgreed(c)) {
+            log("RETRY_ROW category=consent_gated")
+            return false
+        }
         var started = false
         runCatching {
             c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("sub_id", "ct_l", "m_type"), null, null, null)?.use { q ->
@@ -518,6 +548,9 @@ internal object MmsLive {
     /** Retry pending downloads (app start / history load), silently. Selection: [MmsRetryPolicy]. Returns rows started. */
     fun retryPending(c: Context): Int {
         if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) return 0
+        // F2: before Agree pending downloads stay pending; a retry would fetch
+        // and store picture content the user has not agreed to.
+        if (!org.evensteven.phone.sms.eligibility.textsStorageAgreed(c)) return 0
         // A picture of a SIM that is gone can never be fetched; carriers drop old ones.
         val active = runCatching { c.getSystemService(android.telephony.SubscriptionManager::class.java).activeSubscriptionInfoList.orEmpty().map { it.subscriptionId }.toSet() }.getOrDefault(emptySet())
         val pending = runCatching {
@@ -604,6 +637,14 @@ internal object MmsLive {
                 if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
                     log("FETCH category=role_lost")
                     keep = ok || kept; away = true
+                    if (!kept && row !in quiet) postNoticeWithoutContent(c, c.getString(R.string.messages_mms_picture_not_downloaded))
+                    return
+                }
+                // F2: before Agree no picture content is persisted - not stored,
+                // not kept on disk, not acknowledged. The notice names no sender
+                // and quotes nothing, exactly like the role-lost branch above.
+                if (!org.evensteven.phone.sms.eligibility.textsStorageAgreed(c)) {
+                    log("FETCH category=consent_gated")
                     if (!kept && row !in quiet) postNoticeWithoutContent(c, c.getString(R.string.messages_mms_picture_not_downloaded))
                     return
                 }
@@ -708,6 +749,13 @@ internal object MmsLive {
      * that leaves only a note, which [finishKept] removes.
      */
     private fun keepPicture(c: Context, f: File, row: Long, sub: Int, away: Boolean, loc: String) = runCatching {
+        // F2: before Agree no picture byte is kept on disk; the consent-gated
+        // drop must not leave a private copy or the temp PDU behind.
+        if (!org.evensteven.phone.sms.eligibility.textsStorageAgreed(c)) {
+            f.delete()
+            File(f.path + KEPT_INFO).delete()
+            return@runCatching
+        }
         val target = File(keptPictures(c), f.name)
         File(target.path + KEPT_INFO).writeText("$row\n$sub\n$away\n$loc")
         if (f != target) java.nio.file.Files.move(f.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
@@ -724,6 +772,9 @@ internal object MmsLive {
     @Synchronized
     fun finishKept(c: Context) {
         if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) return
+        // F2: before Agree kept pictures stay closed on disk; storing them now
+        // would persist picture content before the agreement.
+        if (!org.evensteven.phone.sms.eligibility.textsStorageAgreed(c)) return
         val files = keptPictures(c).listFiles().orEmpty()
         files.filter { it.name.endsWith(KEPT_INFO) && !File(it.path.removeSuffix(KEPT_INFO)).exists() }.forEach { it.delete() }
         files.filter { !it.name.endsWith(KEPT_INFO) }.forEach { picture ->

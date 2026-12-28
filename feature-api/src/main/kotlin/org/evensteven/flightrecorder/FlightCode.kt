@@ -84,6 +84,8 @@ enum class MmsRxCode(override val source: FlightSource = FlightSource.MMS_RX) : 
     EXIT_FETCH_NO_MANAGER,
     EXIT_FETCH_FAILED,
     FETCH_STARTED,
+    /** Consent-gated drop before Agree: nothing stored, no-content notice only. */
+    EXIT_CONSENT_GATED,
     ;
 }
 
