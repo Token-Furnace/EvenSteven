@@ -73,7 +73,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 cause,
             )
         }
-        if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return emptyList()
+        if (!AndroidSmsRoleGate(context).isSmsRoleHeld() || !textsAgreed(context)) return emptyList()
         return carrier + mmsStubConversations(ProofMmsRuntime.registry.threads())
     }
 
@@ -102,7 +102,11 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         if (threadKey == CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY) {
             return blockedMessages(context)
         } else {
-            return loadHistory(context).second[threadKey].orEmpty()
+            val loaded = loadHistory(context).second[threadKey].orEmpty()
+            // #1509 post-read recheck: role or consent lost while loading must
+            // not serve stale rows to an open thread.
+            if (!AndroidSmsRoleGate(context).isSmsRoleHeld() || !textsAgreed(context)) return emptyList()
+            return loaded
         }
     }
 
@@ -113,9 +117,14 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             blockedCache = null
             return emptyList()
         }
-        return blockedCache ?: keepLatestBlockedRows(
-            org.evensteven.phone.sms.eligibility.loadBlockedCarrierMessages(context),
-        ).also { blockedCache = it }
+        val rows = org.evensteven.phone.sms.eligibility.loadBlockedCarrierMessages(context)
+        // #1509 post-read recheck: role or consent lost while the read was in
+        // flight must discard the result, never cache stale blocked rows.
+        if (!AndroidSmsRoleGate(context).isSmsRoleHeld() || !textsAgreed(context)) {
+            blockedCache = null
+            return emptyList()
+        }
+        return blockedCache ?: keepLatestBlockedRows(rows).also { blockedCache = it }
     }
 
     /**
