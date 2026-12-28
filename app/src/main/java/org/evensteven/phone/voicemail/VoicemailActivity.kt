@@ -59,7 +59,7 @@ class VoicemailActivity : ComponentActivity() {
             val settings by EvenStevenApp.instance.settingsRepository.settings.collectAsState()
             EvenStevenTheme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor) {
                 Surface(Modifier.fillMaxSize()) {
-                    VoicemailScreen(voicemail, Modifier.safeDrawingPadding())
+                    VoicemailScreen(voicemail, Modifier.safeDrawingPadding(), voicemail::retrySetup)
                 }
             }
         }
@@ -85,8 +85,13 @@ internal fun waitingVoicemailPackage(
 
 @SuppressLint("MissingPermission")
 @Composable
-private fun VoicemailScreen(voicemail: VisualVoicemail, modifier: Modifier) {
-    val state by voicemail.store.state.collectAsState()
+internal fun VoicemailScreen(
+    voicemail: VisualVoicemail,
+    modifier: Modifier,
+    retrySetup: (VoicemailState) -> RetryIssue?,
+) {
+    // Capture the exact snapshot reviewed by the user, including the subscription.
+    val state = voicemail.store.state.collectAsState().value
     LaunchedEffect(state.phase, state.subscriptionId, state.requestedAtMs) {
         val app = voicemail.appContext
         val result = withContext(Dispatchers.IO) {
@@ -103,6 +108,8 @@ private fun VoicemailScreen(voicemail: VisualVoicemail, modifier: Modifier) {
     var playFailed by remember { mutableStateOf(false) }
     var loudspeaker by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<SavedVoicemail?>(null) }
+    var reviewing by remember(state) { mutableStateOf(false) }
+    var retryIssue by remember(state) { mutableStateOf<RetryIssue?>(null) }
     var turningOff by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { player.stop() } }
 
@@ -117,10 +124,36 @@ private fun VoicemailScreen(voicemail: VisualVoicemail, modifier: Modifier) {
                 )
             }
         }
+        retryIssue?.let { issue ->
+            item {
+                val message = when (issue) {
+                    RetryIssue.STALE -> R.string.vvm_retry_changed
+                    RetryIssue.NOT_DEFAULT -> R.string.vvm_problem_not_default
+                    RetryIssue.SIM_UNAVAILABLE -> R.string.vvm_retry_sim
+                    RetryIssue.AMBIGUOUS -> R.string.vvm_retry_multiple
+                }
+                Text(stringResource(message), Modifier.testTag("vvm_retry_issue"), color = MaterialTheme.colorScheme.error)
+            }
+        }
         when (state.phase) {
             VoicemailPhase.OFF -> item { TurnOnNotice(voicemail) }
-            VoicemailPhase.WAITING_FOR_CARRIER -> item { Waiting(state, voicemail.samsungVoicemailAppPresent(), onRetry = voicemail::turnOn, onCancel = { turningOff = true }) }
+            VoicemailPhase.WAITING_FOR_CARRIER -> item {
+                Waiting(
+                    state, voicemail.samsungVoicemailAppPresent(),
+                    onRetry = { reviewing = true },
+                    onCancel = { turningOff = true },
+                )
+            }
             VoicemailPhase.READY -> {
+                if (state.problem == VoicemailProblem.LOGIN_REFUSED) {
+                    item {
+                        Button(
+                            onClick = { reviewing = true },
+                            enabled = !state.syncing,
+                            modifier = Modifier.testTag("vvm_set_up_again"),
+                        ) { Text(stringResource(R.string.vvm_set_up_again)) }
+                    }
+                }
                 if (state.mailboxFull) {
                     item {
                         Text(
@@ -147,37 +180,69 @@ private fun VoicemailScreen(voicemail: VisualVoicemail, modifier: Modifier) {
                 if (state.problem != VoicemailProblem.NOT_ENCRYPTED) {
                     item { SwitchLine(R.string.vvm_mobile_only, state.mobileDataOnly, voicemail::useMobileDataOnly) }
                 }
-                item { SwitchLine(R.string.vvm_loudspeaker, loudspeaker) { loudspeaker = it } }
-                if (playFailed) item { Text(stringResource(R.string.vvm_play_failed), color = MaterialTheme.colorScheme.error) }
-                val rows = state.messages.filter { it.uid !in state.pendingDelete || it.uid in state.undoWindows }
-                if (rows.isEmpty() && state.lastSyncAtMs > 0) item { Text(stringResource(R.string.vvm_empty)) }
-                items(rows, key = { it.uid }) { message ->
-                    val window = state.undoWindows[message.uid]
-                    if (window != null) {
-                        UndoRow(message) { voicemail.undoDelete(message.uid, window) }
-                        return@items
-                    }
-                    MessageCard(
-                        message = message,
-                        playing = playing == message.uid,
-                        onPlay = {
-                            val file = voicemail.store.audio(message)
-                            playFailed = file == null
-                            if (file != null) {
-                                playing = message.uid
-                                player.play(file, loudspeaker) { ok ->
-                                    playing = null
-                                    playFailed = !ok
-                                    if (ok) voicemail.markHeard(message.uid)
-                                }
-                            }
-                        },
-                        onStop = { player.stop(); playing = null },
-                        onDelete = { deleting = message },
-                    )
-                }
             }
         }
+        if (state.phase == VoicemailPhase.READY ||
+            (state.phase == VoicemailPhase.WAITING_FOR_CARRIER && state.messages.isNotEmpty())
+        ) {
+            item { SwitchLine(R.string.vvm_loudspeaker, loudspeaker) { loudspeaker = it } }
+            if (playFailed) item { Text(stringResource(R.string.vvm_play_failed), color = MaterialTheme.colorScheme.error) }
+            val rows = state.messages.filter { it.uid !in state.pendingDelete || it.uid in state.undoWindows }
+            if (rows.isEmpty() && state.lastSyncAtMs > 0) item { Text(stringResource(R.string.vvm_empty)) }
+            items(rows, key = { it.uid }) { message ->
+                val window = state.undoWindows[message.uid]
+                if (window != null) {
+                    UndoRow(message) { voicemail.undoDelete(message.uid, window) }
+                    return@items
+                }
+                MessageCard(
+                    message = message,
+                    playing = playing == message.uid,
+                    onPlay = {
+                        val file = voicemail.store.audio(message)
+                        playFailed = file == null
+                        if (file != null) {
+                            playing = message.uid
+                            player.play(file, loudspeaker) { ok ->
+                                playing = null
+                                playFailed = !ok
+                                if (ok) voicemail.markHeard(message.uid)
+                            }
+                        }
+                    },
+                    onStop = { player.stop(); playing = null },
+                    onDelete = { deleting = message },
+                )
+            }
+        }
+    }
+
+    if (reviewing) {
+        AlertDialog(
+            onDismissRequest = { reviewing = false },
+            text = {
+                Text(
+                    stringResource(R.string.vvm_retry_notice, providerName(voicemail, state.subscriptionId)),
+                    Modifier.testTag("vvm_retry_notice"),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (reviewing) {
+                            reviewing = false
+                            retryIssue = retrySetup(state)
+                        }
+                    },
+                    modifier = Modifier.testTag("vvm_retry_confirm"),
+                ) { Text(stringResource(R.string.vvm_retry_send)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { reviewing = false }, modifier = Modifier.testTag("vvm_retry_cancel")) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
     }
 
     deleting?.let { message ->
@@ -251,7 +316,11 @@ private fun Waiting(state: VoicemailState, samsungApp: Boolean, onRetry: () -> U
         if (late) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onRetry, modifier = Modifier.testTag("vvm_send_again")) { Text(stringResource(R.string.vvm_send_again)) }
+<<<<<<< HEAD
                 OutlinedButton(onClick = onCancel, modifier = Modifier.testTag("vvm_cancel_setup")) { Text(stringResource(R.string.vvm_turn_off)) }
+=======
+                OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.vvm_turn_off)) }
+>>>>>>> 88d8fd616 (fix(voicemail): confirm activation retries on the saved SIM and retain cached rows (#1471))
             }
         }
     }

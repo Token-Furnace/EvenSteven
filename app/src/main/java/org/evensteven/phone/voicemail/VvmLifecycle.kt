@@ -39,3 +39,26 @@ fun manualActivation(
     sink.setFilter(subId, carrier.activationNumber)
     sink.sendActivation(subId, carrier.activationNumber, carrier.activationText)
 }
+
+internal enum class RetryIssue { STALE, NOT_DEFAULT, SIM_UNAVAILABLE, AMBIGUOUS }
+
+/** A retry must never adopt the first available SIM or replace a newer setup. */
+internal fun retryActivation(
+    reviewed: VoicemailState,
+    current: VoicemailState,
+    roleHeld: Boolean,
+    sims: List<Pair<Int, VoicemailCarrier>>,
+    activate: (Int, VoicemailCarrier) -> Unit,
+): RetryIssue? {
+    if (current != reviewed || current.syncing ||
+        !(current.phase == VoicemailPhase.WAITING_FOR_CARRIER ||
+            (current.phase == VoicemailPhase.READY && current.problem == VoicemailProblem.LOGIN_REFUSED))
+    ) return RetryIssue.STALE
+    if (!roleHeld) return RetryIssue.NOT_DEFAULT
+    val subId = current.subscriptionId
+    if (subId < 0 || sims.none { it.first == subId }) return RetryIssue.SIM_UNAVAILABLE
+    // CarrierDataTextReceiver cannot distinguish replies from two supported lines.
+    if (sims.size != 1) return RetryIssue.AMBIGUOUS
+    activate(subId, sims.single().second)
+    return null
+}

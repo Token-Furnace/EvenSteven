@@ -54,13 +54,15 @@ class VisualVoicemail private constructor(private val app: Context) {
     private val verification = ProvisioningVerification(PrefsVerificationPersist(store))
 
     /** The SIM that can use the service, or null when no active SIM's carrier is supported. */
+    fun supportedSim(): Pair<Int, VoicemailCarrier>? = supportedSims().firstOrNull()
+
     @SuppressLint("MissingPermission")
-    fun supportedSim(): Pair<Int, VoicemailCarrier>? = runCatching {
+    private fun supportedSims(): List<Pair<Int, VoicemailCarrier>> = runCatching {
         app.getSystemService(SubscriptionManager::class.java).activeSubscriptionInfoList.orEmpty()
-            .firstNotNullOfOrNull { sim ->
+            .mapNotNull { sim ->
                 voicemailCarrierFor(phone(sim.subscriptionId).simCarrierId)?.let { sim.subscriptionId to it }
             }
-    }.getOrNull()
+    }.getOrDefault(emptyList())
 
     fun samsungVoicemailAppPresent(): Boolean = hasSamsungVoicemail { name, flags ->
         app.packageManager.getApplicationInfo(name, flags).flags
@@ -75,17 +77,30 @@ class VisualVoicemail private constructor(private val app: Context) {
     fun turnOn() {
         if (!DefaultDialerHelper.isDefaultDialer(app)) return fail(VoicemailProblem.NOT_DEFAULT_DIALER)
         val (subId, carrier) = supportedSim() ?: return fail(VoicemailProblem.SIM_NOT_FOUND)
-        verification.provisioningEntry()
-        setServiceEnabled(true)
-        store.update {
-            it.copy(
-                phase = VoicemailPhase.WAITING_FOR_CARRIER,
-                subscriptionId = subId,
-                requestedAtMs = System.currentTimeMillis(),
-                problem = null,
-            )
+        activate(subId, carrier)
+    }
+
+    /** Recheck the reviewed subscription at confirmation, before changing filters or saved state. */
+    internal fun retrySetup(reviewed: VoicemailState): RetryIssue? {
+        val sims = supportedSims()
+        val roleHeld = DefaultDialerHelper.isDefaultDialer(app)
+        return synchronized(store) {
+            retryActivation(reviewed, store.state.value, roleHeld, sims, ::activate)
         }
+    }
+
+    private fun activate(subId: Int, carrier: VoicemailCarrier) {
         try {
+            setServiceEnabled(true)
+            verification.provisioningEntry()
+            store.update {
+                it.copy(
+                    phase = VoicemailPhase.WAITING_FOR_CARRIER,
+                    subscriptionId = subId,
+                    requestedAtMs = System.currentTimeMillis(),
+                    problem = null,
+                )
+            }
             manualActivation(
                 object : VvmLifecycleSink {
                     // The components are already enabled before the activation state is stored.
@@ -542,7 +557,7 @@ class VisualVoicemail private constructor(private val app: Context) {
             // Setting up again after a refused login must not throw away the saved messages.
             val phase = when {
                 it.phase != VoicemailPhase.WAITING_FOR_CARRIER -> it.phase
-                store.readLogin() != null -> VoicemailPhase.READY
+                it.messages.isNotEmpty() || store.readLogin() != null -> VoicemailPhase.READY
                 else -> VoicemailPhase.OFF
             }
             it.copy(phase = phase, problem = problem)

@@ -74,4 +74,30 @@ class ComponentLifecycleTest {
         assertTrue(sink.calls.contains("filter(7,7723)"))
         assertTrue(sink.calls.any { it.startsWith("send(7,Activate") })
     }
+
+    @Test fun confirmationCanOnlyActivateTheReviewedLine() {
+        val sink = RecordingSink()
+        val refused = VoicemailState(
+            phase = VoicemailPhase.READY,
+            subscriptionId = 7,
+            problem = VoicemailProblem.LOGIN_REFUSED,
+        )
+        fun retry(
+            current: VoicemailState = refused,
+            roleHeld: Boolean = true,
+            sims: List<Pair<Int, VoicemailCarrier>> = listOf(7 to telus),
+        ) = retryActivation(refused, current, roleHeld, sims) { id, carrier ->
+            manualActivation(sink, id, carrier)
+        }
+
+        assertEquals(RetryIssue.NOT_DEFAULT, retry(roleHeld = false))
+        assertEquals(RetryIssue.STALE, retry(refused.copy(problem = null)))
+        assertEquals(RetryIssue.STALE, retry(refused.copy(subscriptionId = 8)))
+        assertEquals(RetryIssue.SIM_UNAVAILABLE, retry(sims = emptyList()))
+        assertEquals(RetryIssue.SIM_UNAVAILABLE, retry(sims = listOf(8 to telus)))
+        assertEquals(RetryIssue.AMBIGUOUS, retry(sims = listOf(8 to telus, 7 to telus)))
+        assertTrue(sink.calls.isEmpty())
+        assertEquals(null, retry())
+        assertEquals(1, sink.calls.count { it.startsWith("send(7,Activate") })
+    }
 }

@@ -39,6 +39,11 @@
     <string name="vvm_problem_connection">The connection to your mailbox failed. Try again.</string>
     <string name="vvm_problem_login">Your mailbox refused the login. Your saved messages are kept. Set up visual voicemail again to check for new ones.</string>
     <string name="vvm_set_up_again">Set up again</string>
+    <string name="vvm_retry_notice">Send an activation text to %1$s using the same SIM as this mailbox? Your provider may charge for the text or visual voicemail. Setup may change how your mailbox works. Messages use data to download and are saved on this phone.</string>
+    <string name="vvm_retry_send">Send activation text</string>
+    <string name="vvm_retry_changed">Voicemail setup has changed. Check the current status before trying again.</string>
+    <string name="vvm_retry_sim">The SIM used for this mailbox is unavailable. Check that it is active and try again.</string>
+    <string name="vvm_retry_multiple">More than one SIM supports visual voicemail. EvenSteven cannot tell which SIM a reply belongs to. You can call your voicemail instead.</string>
     <string name="vvm_mailbox_full">Your carrier reported a full mailbox (%1$d of %2$d messages). Delete messages to make room for new ones.</string>
     <string name="vvm_samsung">Samsung\'s voicemail app may receive new message alerts instead of EvenSteven. Tap “Check for messages” to check manually.</string>
     <string name="vvm_deleted">Marked for deletion</string>
