@@ -1,5 +1,7 @@
 package org.evensteven.phone.report
 
+import org.evensteven.phone.eventlog.Masking
+
 data class SanitizedText(
     val text: String,
     /** True when something was removed, so the screen can say so. */
@@ -17,6 +19,13 @@ data class SanitizedText(
 object ReportSanitizer {
 
     const val REMOVED = "[removed]"
+
+    /** A number field value: a real phone number masked last-3, anything else removed. */
+    data class NumberSanitized(val text: String, val removed: Boolean)
+
+    private val PHONE_LIKE = Regex("^\\+?[\\p{Nd} \t\u00A0().\\-]+$")
+    private val IPV4 = Regex("^\\d{1,3}(?:\\.\\d{1,3}){3}$")
+    private val DATE = Regex("^\\d{4}-\\d{1,2}-\\d{1,2}$")
 
     // Hyphens, minus signs, dots, brackets and spaces as Asian keyboards type them
     // too, and the invisible direction marks around numbers in Arabic or Hebrew text.
@@ -41,8 +50,16 @@ object ReportSanitizer {
     private const val HOST_LETTER = "[a-z0-9\\u00C0-\\u024F\\u0400-\\u052F]"
 
     private fun rule(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
+    private fun rule(pattern: String, vararg options: RegexOption) =
+        Regex(pattern, (listOf(RegexOption.IGNORE_CASE) + options.toList()).toSet())
 
     private val patterns: List<Regex> = listOf(
+        // Markdown images and reference definitions carry their URL inside the
+        // construct; remove the whole thing before the bare URL rule, which
+        // would otherwise leave "![alt" or "[label]:" behind.
+        Regex("!\\[[^\\]]*\\]\\([^)]*\\)"),
+        Regex("\\[[^\\]]*\\]\\[[^\\]]*\\]"),
+        Regex("^\\s{0,3}\\[[^\\]]+\\]:\\s*\\S+", RegexOption.MULTILINE),
         // Addresses first: their parts would otherwise match the later rules.
         rule("$START(?:sips?|tel|smsto|sms|mmsto|mms|im|xmpp|mailto):\\S+"),
         rule("$START(?:[a-z][a-z0-9+.\\-]*://|www\\.)\\S+"),
@@ -66,12 +83,85 @@ object ReportSanitizer {
         rule("[\\p{L}\\p{Nd}.\\-]+\\.(?:рф|укр|бел|қаз|中国|中國|香港|台灣|台湾|新加坡|ישראל|ایران|السعودية|امارات|مصر)(?::[0-9]+)?"),
         // Seven or more digits of any script, with usual phone separators.
         rule("[+(\\uFF0B\\uFF08]*\\p{Nd}(?:$PHONE_SEPARATOR{0,4}\\p{Nd}){6,}"),
-        // Short internal numbers, when named as such.
+        // Short numbers 2..6 digits when named as such ("number 1234", "code 1234",
+        // "ext. 6109", "extension is 6109"). A bare 4..6 digit run is left
+        // alone: "error 404" and a clock are ordinary.
         rule(
-            "$START$ACCOUNT_WORD(?![a-z])\\.?(?:\\s*(?:number|no\\.?|is|#))*\\s*\\p{Nd}{2,}" +
-                "(?:\\s*(?:,|&|and|or)\\s*\\p{Nd}{2,})*"
+            "$START(?:number|no\\.?|code|ext(?:ension)?s?|account(?:s)?|user ?names?|users?|logins?|" +
+                "pin|password|passcode|passphrase|id|key)" +
+                "(?![a-z])\\.?(?:\\s*(?:number|no\\.?|is|#))?[\\s:=\\uFF1A.]*" +
+                "(\\p{Nd}{2,6}(?:$PHONE_SEPARATOR{0,2}\\p{Nd}{2,6}){0,2})" +
+                "(?:\\s*(?:,|&|and|or)\\s*\\p{Nd}{2,6})*" +
+                "(?![\\p{Nd}])"
+        ),
+        // Account labels written without a separator: "account LabAccountZXQ-7",
+        // "accounts LabAccountZXQ-7", "account is ...", "account label ...",
+        // "login ...". The label is a token that starts with a letter and carries
+        // a digit (LabAccountZXQ-7), so plain words and versions ("1.1.9") stay.
+        rule(
+            "$START$ACCOUNT_WORD(?:s|name)?(?![a-z])[\\s:=\\uFF1A]*(?:label|id|no\\.?|number|is|of)?" +
+                "[\\s:=\\uFF1A]*\\p{L}[\\p{L}\\p{Nd}_.\\-]*\\p{Nd}[\\p{L}\\p{Nd}_.\\-]*$END"
+        ),
+        // A bare account label: at least two capitalised words before a separator
+        // and a digit ("AbcDefGhi-7"), or capitalised words plus an internal
+        // capital run ("LabAccountZXQ-7"). This keeps ordinary hyphenated words
+        // and error codes ("Error-404", "call-back") intact. Deliberately
+        // case-sensitive: the sanitizer's default IGNORE_CASE would erase the
+        // capitalisation that tells a label from an ordinary word.
+        Regex(
+            "$START(?:(?:\\p{Lu}\\p{Ll}+){2,}|\\p{Lu}\\p{Ll}+(?:\\p{Lu}\\p{Ll}+)*\\p{Lu}{2,})" +
+                "[_\\-]\\p{Nd}[\\p{L}\\p{Nd}_.\\-]*$END"
+        ),
+        // Markdown / mentions / HTML / automation: the issue is public, so no
+        // structure or instruction text from the user survives into the body.
+        // A heading from the report's own template drops with the line that
+        // would be its body, so a reason cannot smuggle a section in.
+        rule(
+            "(?im)^\\s{0,3}#{1,6}\\s*(?:Description|Steps to Reproduce|Expected Behavior|Environment|" +
+                "Calls stopped during a call|Last crash or freeze)[^\\n]*\\n[^\\n]*\\n?"
+        ),
+        rule("^\\s{0,3}(?:```+|~~~+).*?(?:```+|~~~+)", RegexOption.DOT_MATCHES_ALL),
+        rule("^\\s{0,3}```[^\\n]*\\n[\\s\\S]*?\\n\\s{0,3}```"),
+        rule("^\\s{0,3}(?:#{1,6}\\s+).*$", RegexOption.MULTILINE),
+        rule("`[^`]*`"),
+        rule("(?<!\\S)\\[[^\\]]*\\]\\([^)]*\\)"),
+        rule("<!--[\\s\\S]*?-->"),
+        rule("(?im)^\\s{0,3}(?:Description|Steps to Reproduce|Expected Behavior|Environment|" +
+            "Calls stopped during a call|Last crash or freeze)\\s*\\n\\s{0,3}(?:=+{3,}|-{3,})\\s*\\n[^\\n]*\\n?"),
+        rule("(?ms)^\\s{0,3}>\\s{0,3}#{1,6}\\s*(?:Description|Steps to Reproduce|Expected Behavior|Environment|" +
+            "Calls stopped during a call|Last crash or freeze)[^\\n]*\\n(?:>[^\\n]*\\n?)*"),
+        rule("#\\d{1,7}(?!\\d)"),
+        rule("(?<!\\S)@[A-Za-z0-9_]{2,}"),
+        rule("</?[a-zA-Z][^>]*>"),
+        rule("\\|"),
+        // Automation / instruction text addressed to a model or a reader.
+        rule("(?i)\\b(?:ignore|disregard|forget)\\s+(?:all\\s+)?(?:previous\\s+)?instructions\\b[\\s\\S]{0,200}"),
+        rule("(?i)\\b(?:you are|act as|system :)\\b[\\s\\S]{0,200}"),
+        // Contact names: "called Alice Smith" / "to Bob Jones" etc. Two
+        // capitalized words after a contact verb are treated as a name.
+        rule(
+            "(?i)(?<![0-9A-Za-z_])(?:called|calling|dialed|dialled|contact(?:ed)?|reached|" +
+                "from|to|at|regarding|about|with)\\s+(?:the\\s+)?" +
+                "[A-Z][\\p{L}\\p{Mn}]+(?:\\s+[A-Z][\\p{L}\\p{Mn}]+){1,3}"
         ),
     )
+
+    /**
+     * The stopped-call number field. Only a phone-shaped value (digits and the
+     * usual separators, an optional leading +) is a number: it is masked with
+     * the last three digits kept (#851). SIP URIs, e-mails, names, short stubs,
+     * IP addresses and dates are not phone numbers and are removed, so the
+     * allowlist cannot be used to smuggle an address or a name into the body.
+     */
+    fun sanitizeNumber(value: String): NumberSanitized {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) return NumberSanitized(text = "", removed = false)
+        if (IPV4.matches(trimmed) || DATE.matches(trimmed)) return NumberSanitized(REMOVED, true)
+        if (!PHONE_LIKE.matches(trimmed)) return NumberSanitized(REMOVED, true)
+        val digits = trimmed.count { it.isDigit() }
+        if (digits < 4) return NumberSanitized(REMOVED, true)
+        return NumberSanitized(Masking.maskNumber(trimmed), false)
+    }
 
     fun sanitizeFreeText(input: String): SanitizedText {
         val clean = patterns.fold(input) { text, pattern -> pattern.replace(text) { REMOVED } }
