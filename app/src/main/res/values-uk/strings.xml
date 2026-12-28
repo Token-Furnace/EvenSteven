@@ -920,6 +920,10 @@
     <string name="backup_saved_without_passwords">Ваші налаштування збережено. Паролі не включено.</string>
     <string name="backup_failed">Не вдалося зберегти копію. Спробуйте інше місце.</string>
     <string name="backup_problem_title">Не спрацювало</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">Відновити налаштування</string>
     <string name="restore_passphrase_explain">Введіть парольну фразу, яку ви обрали під час створення цієї копії.</string>
     <string name="restore_button">Відновити</string>

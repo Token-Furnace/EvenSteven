@@ -917,6 +917,10 @@
     <string name="backup_saved_without_passwords">ההגדרות שלך נשמרו. הסיסמאות לא נכללו.</string>
     <string name="backup_failed">לא ניתן היה לשמור את הגיבוי. נסה מיקום אחר.</string>
     <string name="backup_problem_title">זה לא עבד</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">שחזור הגדרות</string>
     <string name="restore_passphrase_explain">הזן את ביטוי הסיסמה שבחרת כשיצרת את הגיבוי הזה.</string>
     <string name="restore_button">שחזור</string>
