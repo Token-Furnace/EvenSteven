@@ -386,7 +386,7 @@ class MainActivity : ComponentActivity() {
         // Held-text dialog request from the storage-failure heads-up (PR #1098).
         // The dialog data rides the intent extras from the flavor notification;
         // the shared build never reads the proof database here.
-        if (intent?.getBooleanExtra(EXTRA_OPEN_HELD_TEXT, false) == true) {
+        if (openedAsHeldText(intent?.component?.className) && intent?.getBooleanExtra(EXTRA_OPEN_HELD_TEXT, false) == true) {
             showHeldTextDialog.value = true
             heldTextRow.value = HeldTextRow(
                 sender = intent.getStringExtra(HeldTextRow.EXTRA_SENDER).orEmpty(),
