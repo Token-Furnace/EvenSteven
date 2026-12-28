@@ -260,7 +260,7 @@ android {
         applicationId = "org.evensteven.phone"
         minSdk = 30
         targetSdk = 36
-        versionCode = 15
+        versionCode = 18
         // Literal on purpose: repo text tooling (fdroid_checks, release
         // tag gates, release-evidence) parses this line. The commit
         // suffix rides versionNameSuffix instead (below), so the
@@ -269,7 +269,7 @@ android {
         // F-Droid-recipe builds that must match their declared
         // version exactly); BuildConfig GIT_SHA/GIT_COMMIT_TIME are
         // still populated either way.
-        versionName = "1.1.9-dev"
+        versionName = "1.2.0-alpha.1"
         if (versionSuffixEnabled) {
             versionNameSuffix = buildCommitSuffix
         }

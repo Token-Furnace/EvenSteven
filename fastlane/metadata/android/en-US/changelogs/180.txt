@@ -1,0 +1,3 @@
+First test release of EvenSteven 1.2.0. Try SIM and SIP calls in one dialer, switch audio routes, screen unwanted calls, and send SMS and picture messages.
+
+For testing only. Calls can drop after a network change and incoming texts can be lost. Keep another phone app available for important calls and messages. Do not rely on this alpha for emergencies.

@@ -12,6 +12,12 @@ Earlier lab builds (versionCode 9 to 12, never tagged) are described in
 
 ## [Unreleased]
 
+## [1.2.0-alpha.1] - 2026-12-28
+
+**For testing only.** Keep another phone app available. Calls can drop after
+network changes and incoming texts can be lost. Do not rely on this build
+for emergency calls or important messages.
+
 Work merged since the lab build `1.1.9-dev` (versionCode 12), heading for
 v1.2.0 "Daily driver". Grouped by area; a few PRs are linked per theme.
 
@@ -180,4 +186,5 @@ v1.2.0 "Daily driver". Grouped by area; a few PRs are linked per theme.
 - Release process, milestones and draft-release workflow
   ([#485](https://github.com/WikiSteve/EvenSteven/issues/485)).
 
-[Unreleased]: https://github.com/WikiSteve/EvenSteven/commits/main
+[Unreleased]: https://github.com/Token-Furnace/EvenSteven/compare/v1.2.0-alpha.1...main
+[1.2.0-alpha.1]: https://github.com/Token-Furnace/EvenSteven/releases/tag/v1.2.0-alpha.1
