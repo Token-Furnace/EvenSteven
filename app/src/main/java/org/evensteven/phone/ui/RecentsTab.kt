@@ -48,15 +48,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.data.RecentsReadState
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallTransportType
@@ -75,6 +78,7 @@ import java.util.Locale
 internal fun RecentsTab(
     logs: List<UnifiedCallRecord>,
     hasVisibleSipLogs: Boolean,
+    readState: RecentsReadState = RecentsReadState.LOADED,
     listState: LazyListState,
     previousNewestKey: MutableState<String?>,
     filter: RecentsFilter,
@@ -233,11 +237,19 @@ internal fun RecentsTab(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = stringResource(R.string.recents_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    when (readState) {
+                        RecentsReadState.LOADING -> RecentsStateLoading()
+                        RecentsReadState.FAILED -> Text(
+                            text = stringResource(R.string.recents_read_error),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        RecentsReadState.LOADED -> Text(
+                            text = stringResource(R.string.recents_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 // #1296: the hint survives a filter that hides every row.
                 if (truncated) {
@@ -274,6 +286,26 @@ internal fun RecentsTab(
                 }
             }
         }
+    }
+}
+
+/** #1521 state1: the call history is still being read. No buttons, no More info. */
+@Composable
+private fun RecentsStateLoading() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxSize()
+    ) {
+        androidx.compose.material3.CircularProgressIndicator(
+            modifier = Modifier.testTag("recents_loading")
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.recents_loading_title),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center
+        )
     }
 }
 

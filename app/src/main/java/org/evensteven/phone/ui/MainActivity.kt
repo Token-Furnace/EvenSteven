@@ -462,6 +462,7 @@ private fun EvenStevenMainScreen(
     val callState by app.callCoordinator.callState.collectAsState()
     val selectPhoneAccountRequest by app.callCoordinator.selectPhoneAccountRequest.collectAsState()
     val callLogs by app.callLogRepository.callLogs.collectAsState()
+    val callLogsReadState by app.callLogRepository.callLogsReadState.collectAsState()
     val callLogsTruncated by app.callLogRepository.callLogsTruncated.collectAsState()
     val favorites by app.callLogRepository.favorites.collectAsState()
     val legacyHistoryStranded by app.callLogRepository.legacyHistoryStranded.collectAsState()
@@ -1679,6 +1680,7 @@ private fun EvenStevenMainScreen(
                 MainTab.RECENTS -> RecentsTab(
                     logs = filteredLogs,
                     hasVisibleSipLogs = hasVisibleSipLogs,
+                    readState = callLogsReadState,
                     listState = recentsListState,
                     previousNewestKey = recentsPreviousNewestKey,
                     filter = recentsFilter,

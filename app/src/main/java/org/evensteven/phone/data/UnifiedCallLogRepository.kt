@@ -110,6 +110,17 @@ class UnifiedCallLogRepository(
     val callLogs: StateFlow<List<UnifiedCallRecord>> = _callLogs.asStateFlow()
 
     /**
+     * #1521: what the history read knows. [RecentsReadState.LOADING] from
+     * construction until the first refresh publishes, so Recents can show a
+     * loading state instead of the empty wording while the history is read;
+     * [LOADED] once a publication landed; [FAILED] when the local SIP read
+     * failed and nothing authoritative was read (cold start keeps no rows to
+     * retain, so the empty wording must not stand for it).
+     */
+    private val _callLogsReadState = MutableStateFlow(RecentsReadState.LOADING)
+    val callLogsReadState: StateFlow<RecentsReadState> = _callLogsReadState.asStateFlow()
+
+    /**
      * #1296: true when a history source hit its cap in the last refresh, so
      * Recents can say that older calls are not shown. Published with
      * [callLogs]; a failed local SIP read keeps the previous value (same
@@ -185,7 +196,11 @@ class UnifiedCallLogRepository(
             if (store.isReady) runCatching { store.readableDatabase }
             _legacyHistoryStranded.value = store.legacyHistoryStranded
             // Quarantined/unavailable store: reads are empty, nothing to refresh.
-            if (!store.isReady) return@launch
+            // #1521: the read cannot proceed, so the empty wording must not stand for it.
+            if (!store.isReady) {
+                _callLogsReadState.value = RecentsReadState.FAILED
+                return@launch
+            }
             // Serialize refreshes (#34 step 4): warm role-loss bursts (resume +
             // dialer-change receiver + permission callbacks) otherwise launch
             // overlapping reads on Dispatchers.IO. A superseded refresh's
@@ -312,6 +327,11 @@ class UnifiedCallLogRepository(
                     if (sipLogs != null) {
                         _callLogsTruncated.value = sipTruncated == true || cellularTruncated
                     }
+                    // #1521: this publication landed, so the read is no longer
+                    // in flight; a failed local SIP read retains the previous
+                    // rows (warm) but is never an authoritative empty.
+                    _callLogsReadState.value =
+                        if (sipLogs == null) RecentsReadState.FAILED else RecentsReadState.LOADED
                 }
             }
             refreshFavorites()
