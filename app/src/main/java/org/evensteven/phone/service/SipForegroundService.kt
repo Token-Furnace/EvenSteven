@@ -625,17 +625,22 @@ class SipForegroundService : Service() {
             callId: String,
             opensCallScreen: Boolean
         ): PendingIntent {
-            val target = if (opensCallScreen) InCallActivity::class.java else CallActionReceiver::class.java
-            val intent = Intent(context, target).apply {
-                action = answerAction
-                data = Uri.parse(sipActionUri(callId))
-                putExtra(CallActionReceiver.EXTRA_CALL_ID, callId)
-                putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
+            val intent = if (opensCallScreen) {
+                Intent(context, InCallActivity::class.java)
+                    .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            } else {
+                Intent(context, CallActionReceiver::class.java)
             }
+            intent.action = answerAction
+            intent.data = Uri.parse(sipActionUri(callId))
+            intent.putExtra(CallActionReceiver.EXTRA_CALL_ID, callId)
+            intent.putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            if (!opensCallScreen) return PendingIntent.getBroadcast(context, requestCode, intent, flags)
-            intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            return PendingIntent.getActivity(context, requestCode, intent, flags)
+            return if (opensCallScreen) {
+                PendingIntent.getActivity(context, requestCode, intent, flags)
+            } else {
+                PendingIntent.getBroadcast(context, requestCode, intent, flags)
+            }
         }
 
         fun showIncomingCallNotification(context: Context, call: UnifiedCallInfo, update: Boolean = false) {

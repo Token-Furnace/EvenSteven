@@ -39,12 +39,13 @@ class AnswerOpensCallScreenTest {
 
     @Test
     fun theScreenIsOpenedByTheButtonItself() {
-        assertTrue(helper.contains("if (opensCallScreen) InCallActivity::class.java else CallActionReceiver::class.java"))
-        assertTrue(
-            helper.contains("if (!opensCallScreen) return PendingIntent.getBroadcast(context, requestCode, intent, flags)")
-        )
-        assertTrue(helper.contains("return PendingIntent.getActivity(context, requestCode, intent, flags)"))
-        assertTrue("one identity per call", helper.contains("data = Uri.parse(sipActionUri(callId))"))
+        val target = helper.substringAfter("val intent = if (opensCallScreen) {").substringBefore("intent.action =")
+        assertTrue(target.substringBefore("} else {").contains("Intent(context, InCallActivity::class.java)"))
+        assertTrue(target.substringAfter("} else {").contains("Intent(context, CallActionReceiver::class.java)"))
+        val pending = helper.substringAfter("return if (opensCallScreen) {")
+        assertTrue(pending.substringBefore("} else {").contains("PendingIntent.getActivity(context, requestCode, intent, flags)"))
+        assertTrue(pending.substringAfter("} else {").contains("PendingIntent.getBroadcast(context, requestCode, intent, flags)"))
+        assertTrue("one identity per call", helper.contains("intent.data = Uri.parse(sipActionUri(callId))"))
         assertTrue(helper.contains("putExtra(CallActionReceiver.EXTRA_CALL_ID, callId)"))
     }
 
