@@ -8,5 +8,5 @@ sealed class CarrierReadFailure {
     data class AndroidError(val error: String) : CarrierReadFailure()
 }
 
-/** #1509 chosen time limit per load attempt (owner reports it): 120 s. */
-const val CARRIER_READ_TIME_LIMIT_MS = 120_000L
+/** #1509 chosen time limit per load attempt: 30 s, paired with thread-list-first loading (PR #1514 review). */
+const val CARRIER_READ_TIME_LIMIT_MS = 30_000L
