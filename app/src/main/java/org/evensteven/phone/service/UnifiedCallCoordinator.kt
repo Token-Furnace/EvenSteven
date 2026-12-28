@@ -4225,7 +4225,12 @@ class UnifiedCallCoordinator(
             send = {
                 if (cause == DisconnectCause.REJECTED) owner.decline(callId) else owner.hangup(callId)
             },
-            finish = { finishSipEndLocally(callId, cause, reasonText) },
+            finish = {
+                // A local finish with no onCallEnded (send accepted, call already
+                // gone) would never consume the watchdog marker: drop it here.
+                firedRingingLimitKeys.remove(callId)
+                finishSipEndLocally(callId, cause, reasonText)
+            },
             reasonText = reasonText,
             platformEnd = platformEnd,
         )
