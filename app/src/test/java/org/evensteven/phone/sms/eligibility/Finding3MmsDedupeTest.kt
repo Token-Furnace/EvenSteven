@@ -69,22 +69,23 @@ class Finding3MmsDedupeTest {
     // The decision-level negatives (resolver throws, row type != 130, update 0 / throws)
     // run executably in MmsDownloadFailedDecisionTest; the fetch-region wiring pins stay here.
 
-    @Test fun d_fetchFailedWithNegativeRowDoesNotAlert() {
-        // Negative control: when fetch fails with row < 0, no alert should be produced.
-        // This tests the guard at line 543 where we check `if (row >= 0)`.
+    // #1513 turned the next two around: a message whose waiting row could not be
+    // written and whose download failed was lost without a word. It now gets a
+    // notice that names no sender and touches no row.
+    @Test fun d_fetchFailedWithNegativeRowAlertsWithoutTouchingARow() {
         val src = liveSrc()
         val fetchBlock = src.substringAfter("\"org.evensteven.phone.MMS_FETCHED\"").substringBefore("else ->")
-        assertTrue("(d) MMS_FETCHED failure path must check row >= 0 before alert",
-            fetchBlock.contains("if (row >= 0) notifyDownloadFailed"))
+        assertFalse("(d) no failure is silent for want of a row", fetchBlock.contains("if (row >= 0) notifyDownloadFailed"))
+        val notify = src.substringAfter("private fun notifyDownloadFailed(")
+        assertTrue("(d) without a row the notice comes before any row is read or marked",
+            notify.indexOf("if (row < 0) {") in 0 until notify.indexOf("queryRowType"))
     }
 
-    @Test fun d_parseFailureWithNegativeRowDoesNotAlert() {
-        // Negative control: when PDU parse fails with row < 0, no alert should be produced.
-        // This tests the guard at line 545 for unparsable bytes.
+    @Test fun d_parseFailureWithNegativeRowAlerts() {
         val src = liveSrc()
         val fetchBlock = src.substringAfter("\"org.evensteven.phone.MMS_FETCHED\"").substringBefore("else ->")
-        assertTrue("(d) MMS_FETCHED parse failure must check row >= 0 before alert",
-            fetchBlock.contains("if (row >= 0) notifyDownloadFailed") && fetchBlock.contains("unparsed"))
+        assertTrue("(d) a picture that cannot be read is told, with or without a row",
+            fetchBlock.contains("\${e.message}\"); notifyDownloadFailed(c, row, sub); return }"))
     }
 
     @Test fun e_permanentFailureKeepsWaitingRowMarkedUnavailable() {
