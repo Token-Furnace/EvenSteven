@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -40,6 +41,7 @@ import org.evensteven.smsprovider.InboundMmsDescriptorParser
 import org.evensteven.smsprovider.InboundMmsParseResult
 import org.evensteven.smsprovider.SmsRoleGate
 import org.evensteven.smsprovider.SmsSubscriptionEligibilityDecision
+import org.evensteven.phone.telecom.homeCountry
 
 /** This flavor proves entry shape only. No result authorizes handling a payload. */
 internal enum class EntryRefusal {
@@ -460,11 +462,45 @@ internal fun shareAuthorityAllowed(scheme: String?, authority: String?, ownPacka
     return true
 }
 
+/**
+ * A shared picture is read only when this app was handed access to it (normal
+ * shares do that), when the sender itself may read it, or when any app may read
+ * that provider. This app's own permissions never count.
+ *
+ * Android records no handover when this app already holds the provider's
+ * permission; [senderCanRead] covers that case, but only Android 15 and later
+ * can tell. It is never the only test: for a media store picture that was
+ * handed over properly, Android 15 still answered no.
+ */
+internal fun shareReadAllowed(grantedToUs: Boolean, senderCanRead: Boolean, provider: ShareProvider?): Boolean =
+    grantedToUs || senderCanRead || provider != null && provider.exported && !provider.guarded &&
+        // The media store has no permission in its manifest, but checks each reader itself.
+        provider.authority != android.provider.MediaStore.AUTHORITY
+
+/** What the package manager says about a provider; [guarded]: it asks for a permission for some or all paths. */
+internal data class ShareProvider(val authority: String, val exported: Boolean, val guarded: Boolean)
+
+private fun shareReadAllowed(context: Activity, source: Uri): Boolean {
+    // An error (for example an address that was not in the request) is a no.
+    val senderCanRead = Build.VERSION.SDK_INT >= 35 && runCatching {
+        context.initialCaller.checkContentUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }.getOrDefault(false)
+    val granted = context.checkUriPermission(
+        source, android.os.Process.myPid(), android.os.Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION,
+    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    val host = source.authority.orEmpty().substringAfterLast('@')
+    val provider = runCatching { context.packageManager.resolveContentProvider(host, 0) }.getOrNull()?.let {
+        ShareProvider(host, it.exported, it.readPermission != null || !it.pathPermissions.isNullOrEmpty())
+    }
+    return shareReadAllowed(granted, senderCanRead, provider)
+}
+
 internal fun shareOwnAuthority(context: android.content.Context): String =
     context.packageName.orEmpty()
 
 private fun showEntryResult(context: Context, recipient: String, body: String, sub: Int, result: VoipMessageSendResult) {
-    val threadKey = CarrierSmsHistoryMapper.carrierThreadKey(sub, recipient)
+    val threadKey = CarrierSmsHistoryMapper.carrierThreadKey(sub, recipient, homeCountry(context))
     val shown = runCatching {
         postCarrierSendResult(
             context, threadKey, threadKey.hashCode(),
@@ -599,6 +635,7 @@ class ComposeEligibilityActivity : Activity() {
         // never an authority that belongs to this package.
         val own = shareOwnAuthority(this)
         if (!shareAuthorityAllowed(source.scheme, source.authority, own)) return@runCatching null
+        if (!shareReadAllowed(this, source)) return@runCatching null
         val bytes = contentResolver.openInputStream(source)?.use { input ->
             MmsWire.readBounded(input, SHARE_COPY_MAX_BYTES)
         } ?: return@runCatching null

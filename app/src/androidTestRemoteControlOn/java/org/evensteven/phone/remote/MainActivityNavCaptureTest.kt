@@ -1,6 +1,7 @@
 package org.evensteven.phone.remote
 
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.SystemClock
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsSelected
@@ -234,9 +235,8 @@ class MainActivityNavCaptureTest {
                 add("android.permission.READ_PHONE_STATE")
                 add("android.permission.CALL_PHONE")
                 add("android.permission.ANSWER_PHONE_CALLS")
-                // Floor 33 (#851): both are always part of startupPermissions().
-                add("android.permission.POST_NOTIFICATIONS")
-                add("android.permission.BLUETOOTH_CONNECT")
+                if (Build.VERSION.SDK_INT >= 33) add("android.permission.POST_NOTIFICATIONS")
+                if (Build.VERSION.SDK_INT >= 31) add("android.permission.BLUETOOTH_CONNECT")
             }
             val missing = startup.filter {
                 context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED

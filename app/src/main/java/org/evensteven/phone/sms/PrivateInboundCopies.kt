@@ -24,7 +24,7 @@ internal class PrivateInboundCopies(private val sql: SqlDatabase) {
      * acknowledged with that id, so a redelivery of the same message is a
      * duplicate and does not store the deleted text again.
      */
-    fun remove(threadKey: String?, smsIds: Set<Long>, texts: Map<Long, InboxText>): Boolean {
+    fun remove(threadKey: String?, smsIds: Set<Long>, texts: Map<Long, InboxText>, regionIso: String? = null): Boolean {
         sql.transaction {
             texts.forEach { (row, text) ->
                 sql.execute(
@@ -38,15 +38,15 @@ internal class PrivateInboundCopies(private val sql: SqlDatabase) {
                     listOf(row, text.subscriptionId, text.sender, text.body, text.receivedAt),
                 )
             }
-            find(threadKey, smsIds, texts).forEach { id ->
+            find(threadKey, smsIds, texts, regionIso).forEach { id ->
                 sql.execute("DELETE FROM sms_alert WHERE message_id = ?", listOf(id))
                 sql.execute("DELETE FROM inbound_sms WHERE id = ?", listOf(id))
             }
         }
-        return find(threadKey, smsIds, texts).isEmpty()
+        return find(threadKey, smsIds, texts, regionIso).isEmpty()
     }
 
-    private fun find(threadKey: String?, smsIds: Set<Long>, texts: Map<Long, InboxText>): List<Long> =
+    private fun find(threadKey: String?, smsIds: Set<Long>, texts: Map<Long, InboxText>, regionIso: String? = null): List<Long> =
         sql.query(
             """
             SELECT c.id, c.subscription_id, c.sender, c.body, c.received_at, c.provider_id,
@@ -64,6 +64,6 @@ internal class PrivateInboundCopies(private val sql: SqlDatabase) {
             (row["provider_id"] as? Number)?.toLong() in smsIds ||
                 (row["journal_id"] as? Number)?.toLong() in smsIds ||
                 texts.containsValue(text) ||
-                threadKey != null && CarrierSmsHistoryMapper.carrierThreadKey(text.subscriptionId, text.sender) == threadKey
+                threadKey != null && CarrierSmsHistoryMapper.carrierThreadKey(text.subscriptionId, text.sender, regionIso) == threadKey
         }.map { (it.getValue("id") as Number).toLong() }
 }

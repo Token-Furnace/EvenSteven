@@ -1,5 +1,7 @@
 package org.evensteven.phone.sms
 
+import org.evensteven.phone.telecom.homeCountry
+
 import android.content.BroadcastReceiver
 import android.content.ContentValues
 import android.content.Context
@@ -10,6 +12,8 @@ import androidx.core.content.ContextCompat
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
+import org.evensteven.phone.data.RoleConsent
+import org.evensteven.phone.data.RoleConsentStore
 import org.evensteven.phone.messaging.CarrierSmsSendGateway
 import org.evensteven.phone.messaging.CarrierSmsSendOutcome
 import org.evensteven.phone.messaging.SubscriptionRef
@@ -58,7 +62,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // MMS registry threads surface as stub conversations only while the
         // SMS role is held — the same fail-closed gate loadHistory applies
         // (gate closed: no stubs at all, exactly like carrier rows).
-        if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return carrier
+        if (!AndroidSmsRoleGate(context).isSmsRoleHeld() || !textsAgreed(context)) return carrier
         return carrier + mmsStubConversations(ProofMmsRuntime.registry.threads())
     }
 
@@ -76,7 +80,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     override fun blockedMessages(context: Context): List<VoipMessage> {
         // Role gate before cache: a cache hit must never leak rows
         // across a role transition (subagent A F2 residual).
-        if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) {
+        if (!AndroidSmsRoleGate(context).isSmsRoleHeld() || !textsAgreed(context)) {
             blockedCache = null
             return emptyList()
         }
@@ -161,7 +165,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             val started = MmsLive.send(context.applicationContext, subscriptionId, people, null, body)
             cache = null; blockedCache = null
             return if (started) {
-                VoipMessageSendResult.Dispatched("carrier-mms", CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address))
+                VoipMessageSendResult.Dispatched("carrier-mms", CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address, homeCountry(context)))
             } else {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     android.widget.Toast.makeText(
@@ -210,7 +214,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         return settledResult(result, settled) {
             VoipMessageSendResult.Dispatched(
                 externalMessageId = "carrier:$subscriptionId:$rowId",
-                threadKey = CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address),
+                threadKey = CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address, homeCountry(context)),
             )
         }
     }
@@ -298,7 +302,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 "COMPLETE" -> VoipMessageSendResult.Dispatched(
                     externalMessageId = "carrier:$subscriptionId:$messageId",
                     threadKey = CarrierSmsHistoryMapper.carrierThreadKey(
-                        subscriptionId, address,
+                        subscriptionId, address, homeCountry(context),
                     ),
                 )
                 else -> VoipMessageSendResult.Failed(
@@ -420,7 +424,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // App-start duty: re-notice held texts never yet announced (their
         // kept copies are invisible in history). Background, like the
         // pending-download retry in loadHistory.
-        Thread {
+        fun surfaceHeldTexts() = Thread {
             runCatching {
                 org.evensteven.phone.sms.eligibility.surfaceHeldQueue(context.applicationContext)
             }
@@ -428,6 +432,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 org.evensteven.phone.sms.eligibility.notifyHeldTexts(context.applicationContext)
             }
         }.start()
+        surfaceHeldTexts()
         val state = ProofObservingState(context, onChange)
         val observer = object : android.database.ContentObserver(
             android.os.Handler(android.os.Looper.getMainLooper()),
@@ -436,7 +441,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 cache = null; blockedCache = null
                 if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) {
                     state.detachObserver(this)
-                    state.armRegainWatcher { state.registerObservers(this) }
+                    state.armRegainWatcher { state.registerObservers(this); surfaceHeldTexts() }
                     return
                 }
                 onChange()
@@ -461,7 +466,8 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         if (heldAtStart) {
             registerAll()
         } else {
-            state.armRegainWatcher { registerAll() }
+            // Held texts stayed queued while another app had the role.
+            state.armRegainWatcher { registerAll(); surfaceHeldTexts() }
         }
         return AutoCloseable { state.close(observer) }
     }
@@ -561,6 +567,10 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             0
         }
 
+    /** The role can be given in Android's settings, without our explanation. */
+    private fun textsAgreed(context: Context): Boolean =
+        RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)
+
     private fun loadHistory(
         context: Context,
     ): Pair<List<VoipConversation>, Map<String, List<VoipMessage>>> {
@@ -569,7 +579,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // the role gone the list drops at once, texts untouched, and they come
         // back when the role returns (fresh read behind the gate).
         val gate = AndroidSmsRoleGate(context)
-        if (!gate.isSmsRoleHeld()) {
+        if (!gate.isSmsRoleHeld() || !textsAgreed(context)) {
             cache = null
             return emptyList<VoipConversation>() to emptyMap()
         }
@@ -625,7 +635,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // (and every older row inside it) is already among [smsRows]/[mmsRows];
         // the per-thread latest-row backfill #1127 added is superseded and gone.
         val mmsRows = org.evensteven.phone.sms.eligibility.MmsLive.rows(context)
-        return CarrierSmsHistoryMapper.mapHistory(smsRows + mmsRows).also { cache = it }
+        return CarrierSmsHistoryMapper.mapHistory(smsRows + mmsRows, homeCountry(context)).also { cache = it }
     }
 
     private companion object {

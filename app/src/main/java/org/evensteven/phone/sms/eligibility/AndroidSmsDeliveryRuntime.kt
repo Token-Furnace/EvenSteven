@@ -1,5 +1,7 @@
 package org.evensteven.phone.sms.eligibility
 
+import org.evensteven.phone.messaging.TextNoticeNames
+import org.evensteven.phone.messaging.TextPeer
 import org.evensteven.phone.sms.isUnconfirmedSend
 import android.Manifest
 import android.app.Notification
@@ -15,6 +17,8 @@ import android.util.Log
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.sms.AndroidSmsProviderGateway
+import org.evensteven.phone.data.RoleConsent
+import org.evensteven.phone.data.RoleConsentStore
 import org.evensteven.phone.sms.AndroidSmsRoleGate
 import org.evensteven.smspersistence.SqlDatabase
 import org.evensteven.smspersistence.SqliteSmsStore
@@ -133,7 +137,8 @@ internal fun deliverOnAndroid(
         // above (blocked folder + audit, never shown). A shown flash is
         // displayed immediately and not stored (3GPP TS 23.038 §4); one that
         // cannot be shown falls through to the durable store path below.
-        if (flashText) {
+        // Before the user agreed it is stored instead: the display shows sender and text.
+        if (flashText && RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) {
             val display = complete.message.displayName?.takeIf { it.isNotBlank() }
                 ?: complete.message.key.sender
             if (FlashSms.showText(context, display, complete.message.body)) {
@@ -270,7 +275,7 @@ private fun screenIncomingSms(
     // A failed read fails open (false) — never invents a second window.
     val afterEmergencyCall = runCatching { settings.isAfterEmergencyCall() }.getOrDefault(false)
     val recentlyDialled =
-        runCatching { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(sender) }
+        runCatching { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(sender, region = homeCountry(context)) }
             .getOrDefault(false)
 
     // SMS-role membership gate: if ROLE_SMS is not held, fail open (no list
@@ -308,6 +313,7 @@ private fun screenIncomingSms(
             body = message.body,
             afterEmergencyCall = afterEmergencyCall,
             recentlyDialled = recentlyDialled,
+            homeCountry = homeCountry(context),
         ),
         textsListAction = textsAction,
     )
@@ -421,7 +427,7 @@ internal fun deletePrivateInboundCopies(
     // Both create their tables on a phone that never received a text.
     SqliteSmsStore(sql)
     SqliteDeliveryJournal(sql)
-    org.evensteven.phone.sms.PrivateInboundCopies(sql).remove(threadKey, smsIds, texts)
+    org.evensteven.phone.sms.PrivateInboundCopies(sql).remove(threadKey, smsIds, texts, homeCountry(context))
 }
 
 /** Deletes one blocked text, or with a null [id] the whole blocked folder. */
@@ -573,7 +579,7 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
         },
         android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
     )
-    fun build(text: String): Notification = Notification.Builder(context, channel)
+    fun builder(text: String) = Notification.Builder(context, channel)
         .setSmallIcon(android.R.drawable.stat_notify_chat)
         .setContentTitle(display)
         .setContentText(text)
@@ -585,7 +591,6 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
         .setAutoCancel(false)
         .setOngoing(true)
         .setVisibility(Notification.VISIBILITY_PRIVATE)
-        .build()
     // Both kinds carry the whole text, chunked so a long text is never cut
     // off inside a single notification (Shri-approved wording: arrived but
     // not saved -> notif_sms_not_saved + sender and text; small error name;
@@ -601,7 +606,13 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
     parts.forEachIndexed { index, chunk ->
         val text = UnsavedTextNotice.noticeText(header + "\n" + small, chunk, index, parts.size) + "\n" + moreInfo
         val tag = baseTag + ":" + index
-        if (runCatching { manager.notify(tag, 0, build(text)) }.isSuccess) postedTags += tag
+        val notice = builder(text)
+        if (runCatching { manager.notify(tag, 0, notice.build()) }.isSuccess) {
+            postedTags += tag
+            TextNoticeNames.update(context, tag, 0, listOf(display)) { contactOf ->
+                notice.setContentTitle(contactOf(display) ?: display).setOnlyAlertOnce(true).build()
+            }
+        }
     }
     if (postedTags.size == parts.size) return AlertOutcome.Posted
     // A partial set would leave orphan ongoing fragments and a lying
@@ -658,6 +669,7 @@ private fun friendlyReason(reason: String): String? {
  * the queue row (see MainActivity.heldDismiss).
  */
 internal fun surfaceHeldQueue(context: Context) {
+    if (!mayShowHeldTexts(context)) return
     AndroidSmsProofDatabase(context).use { helper ->
         val sql = SmsProofSqlDatabase(helper.writableDatabase)
         runCatching { HeldTextQueue.schema(sql) }
@@ -677,7 +689,16 @@ internal fun removeHeldTextRow(context: Context, id: Long) {
     }
 }
 
+/**
+ * Held texts are shown again only while EvenSteven is the texting app and the
+ * user agreed. Otherwise they stay queued, unchanged, until both are true.
+ */
+private fun mayShowHeldTexts(context: Context): Boolean =
+    AndroidSmsRoleGate(context).isSmsRoleHeld() &&
+        RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)
+
 internal fun notifyHeldTexts(context: Context) {
+    if (!mayShowHeldTexts(context)) return
     AndroidSmsProofDatabase(context).use { helper ->
         val sql = SmsProofSqlDatabase(helper.writableDatabase)
         val journal = SqliteDeliveryJournal(sql)
@@ -718,6 +739,50 @@ internal fun notifyHeldTexts(context: Context) {
     }
 }
 
+private const val NO_CONTENT_TAG = "sms_no_content"
+
+/**
+ * One notice for all such texts, so that not even its tag names a sender. It is
+ * also used when EvenSteven is no longer the texting app, so it asks for no role.
+ * [threadKey] is opened by the tap, once the user agreed.
+ */
+internal fun postNoticeWithoutContent(context: Context, line: String, threadKey: String? = null): Boolean {
+    if (Build.VERSION.SDK_INT >= 33 &&
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
+    ) return false
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    if (!manager.areNotificationsEnabled()) return false
+    val channel = "sms_carrier"
+    manager.createNotificationChannel(
+        NotificationChannel(channel, context.getString(R.string.tab_messages), NotificationManager.IMPORTANCE_DEFAULT),
+    )
+    if (manager.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE) return false
+    val open = android.app.PendingIntent.getActivity(
+        context,
+        NO_CONTENT_TAG.hashCode(),
+        android.content.Intent(context, org.evensteven.phone.ui.MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (threadKey != null) putExtra(org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
+        },
+        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+    )
+    manager.notify(
+        NO_CONTENT_TAG,
+        line.hashCode(),
+        Notification.Builder(context, channel)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(context.getString(R.string.tab_messages))
+            .setContentText(line)
+            .setStyle(Notification.BigTextStyle().bigText(line))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .build(),
+    )
+    return true
+}
+
 internal fun postCarrierAlert(
     context: Context,
     subscriptionId: Int,
@@ -727,9 +792,8 @@ internal fun postCarrierAlert(
     failureNotice: Boolean = false,
     spamListName: String? = null,
 ): Boolean {
-    // POST_NOTIFICATIONS is API 33, exactly the #851 floor: always checked
-    // (main's `SDK_INT >= 33` gate inlined; identical behaviour on 33+).
-    if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+    if (Build.VERSION.SDK_INT >= 33 &&
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
         PackageManager.PERMISSION_GRANTED
     ) return false
     val manager = context.getSystemService(NotificationManager::class.java) ?: return false
@@ -748,7 +812,7 @@ internal fun postCarrierAlert(
     ) return false
 
     val threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper
-        .carrierThreadKey(subscriptionId, sender)
+        .carrierThreadKey(subscriptionId, sender, homeCountry(context))
     val notifId = threadKey.hashCode()
 
     // #1159: a SIM text for the conversation that is on screen is read, not
@@ -804,14 +868,22 @@ internal fun postCarrierAlert(
             .build(),
     ).build()
 
+    // Not agreed yet: say that a text came, but not from whom or what it says.
+    // A failure notice keeps its line, which is ours; only the sender is left out.
+    if (!RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) {
+        val line = if (failureNotice) body else context.getString(R.string.notif_text_before_consent)
+        return postNoticeWithoutContent(context, line, threadKey)
+    }
+
     // #1391: a texts-list WARN arrival carries its may-be-spam wording inside
     // this single carrier alert — warning-first, so the collapsed shade shows
     // the warning while the expanded notice and the thread carry the text.
     // Non-WARN arrivals keep today's notice bytes verbatim.
     val warning = if (spamListName != null) context.getString(R.string.spam_warning, spamListName) else null
-    val notification = Notification.Builder(context, channel)
+    val from = displayName?.takeIf { it.isNotBlank() } ?: sender
+    val builder = Notification.Builder(context, channel)
         .setSmallIcon(android.R.drawable.stat_notify_chat)
-        .setContentTitle(displayName?.takeIf { it.isNotBlank() } ?: sender)
+        .setContentTitle(from)
         .setContentText(if (warning != null) warning else body.take(120))
         .setStyle(
             Notification.BigTextStyle()
@@ -821,8 +893,10 @@ internal fun postCarrierAlert(
         .setAutoCancel(true)
         .setVisibility(Notification.VISIBILITY_PRIVATE)
         .addAction(replyAction)
-        .build()
-    manager.notify(threadKey, notifId, notification)
+    manager.notify(threadKey, notifId, builder.build())
+    TextNoticeNames.update(context, threadKey, notifId, listOf(from)) { contactOf ->
+        builder.setContentTitle(contactOf(from) ?: from).setOnlyAlertOnce(true).build()
+    }
     return true
 }
 
@@ -861,7 +935,7 @@ internal fun postRefusedSmsAlert(context: Context, intent: android.content.Inten
     // subscription would deep-link to a thread that does not exist.
     val subscriptionId = runCatching { intent.getIntExtra("subscription", -1) }.getOrDefault(-1)
     val threadKey = if (sender != null && subscriptionId >= 0) {
-        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, sender)
+        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, sender, homeCountry(context))
     } else {
         null
     }
@@ -882,7 +956,7 @@ internal fun postRefusedSmsAlert(context: Context, intent: android.content.Inten
         android.app.PendingIntent.FLAG_UPDATE_CURRENT or
             android.app.PendingIntent.FLAG_IMMUTABLE,
     )
-    val notification = Notification.Builder(context, channel)
+    val builder = Notification.Builder(context, channel)
         .setSmallIcon(android.R.drawable.stat_notify_chat)
         .setContentTitle(sender ?: context.getString(R.string.tab_messages))
         .setContentText(context.getString(R.string.notif_refused_sms))
@@ -893,8 +967,12 @@ internal fun postRefusedSmsAlert(context: Context, intent: android.content.Inten
         .apply {
             if (body.isNotBlank()) setStyle(Notification.BigTextStyle().bigText(body.take(400)))
         }
-        .build()
-    manager.notify(notifTag, notifId, notification)
+    manager.notify(notifTag, notifId, builder.build())
+    if (sender != null) {
+        TextNoticeNames.update(context, notifTag, notifId, listOf(sender)) { contactOf ->
+            builder.setContentTitle(contactOf(sender) ?: sender).build()
+        }
+    }
     return true
 }
 
@@ -957,9 +1035,7 @@ internal fun postCarrierSendResult(
         },
         android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
     )
-    manager.notify(
-        threadKey, notifId,
-        Notification.Builder(context, channel)
+    val builder = Notification.Builder(context, channel)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(address)
             .setContentText(if (sent) text else carrierSendProblem(context, text, result))
@@ -968,8 +1044,13 @@ internal fun postCarrierSendResult(
             .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .apply { if (sent) setTimeoutAfter(1_000) }
-            .build(),
-    )
+    manager.notify(threadKey, notifId, builder.build())
+    // A "sent" notice is gone in a second: not worth a rename.
+    if (!sent) {
+        TextNoticeNames.update(context, threadKey, notifId, listOf(address)) { contactOf ->
+            builder.setContentTitle(contactOf(address) ?: address).build()
+        }
+    }
     return manager.areNotificationsEnabled() &&
         manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
 }
@@ -1028,9 +1109,7 @@ internal fun postMmsSendFailure(
         },
         android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
     )
-    manager.notify(
-        threadKey, row.toInt(),
-        Notification.Builder(context, channel)
+    val builder = Notification.Builder(context, channel)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(title)
             .setContentText(
@@ -1042,8 +1121,10 @@ internal fun postMmsSendFailure(
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .build(),
-    )
+    manager.notify(threadKey, row.toInt(), builder.build())
+    TextNoticeNames.update(context, threadKey, row.toInt(), TextPeer.members(title)) { contactOf ->
+        builder.setContentTitle(TextPeer.group(contactOf, title)).build()
+    }
     return manager.areNotificationsEnabled() &&
         manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
 }

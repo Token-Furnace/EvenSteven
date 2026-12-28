@@ -200,6 +200,8 @@
     <string name="appearance_section_title">المظهر والصوت</string>
     <string name="dynamic_color_title">ألوان Material You الديناميكية</string>
     <string name="dynamic_color_subtitle">استخدام ألوان الخلفية (Android 12+)</string>
+    <string name="dynamic_color_old_android_body">Colours from your wallpaper need Android 12 or newer.</string>
+    <string name="dynamic_color_why">Why wallpaper colours are not available</string>
 
     <string name="custom_ringback_title">نغمة انتظار مخصصة</string>
     <string name="custom_ringback_subtitle">تشغيل ملف صوتي خاص بك أثناء الاتصال</string>
@@ -677,7 +679,20 @@
     <string name="screening_role_active">دور فحص المكالمات مفعّل</string>
     <string name="screening_role_action">إعداد الفحص</string>
     <string name="sms_role_title">الرسائل النصية مع EvenSteven</string>
-    <string name="sms_role_subtitle">اختياري. يبقى تطبيق المراسلة الافتراضي دون تغيير.</string>
+    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
+    <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
+    <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
+    <string name="role_consent_calls_title">Use EvenSteven for your calls?</string>
+    <string name="role_consent_calls_body">EvenSteven will read this phone\'s call history to show your recent calls and to recognize people you called. It deletes entries only when you choose to. Your call history stays on this phone.</string>
+    <string name="role_consent_agree">Agree</string>
+    <string name="role_consent_not_now">ليس الآن</string>
+    <string name="role_way_out_title">Use another app instead?</string>
+    <string name="role_way_out_calls">EvenSteven is still your phone app. Calls work, but your mobile call history is not shown here. You can choose another phone app in Android settings.</string>
+    <string name="role_way_out_texts">EvenSteven is still your texting app. New texts still come to EvenSteven, but it does not show them until you agree. You can choose another texting app in Android settings.</string>
+    <string name="role_way_out_settings">Open Android settings</string>
+    <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
+    <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">دور تطبيق SMS الافتراضي نشط</string>
     <string name="sms_role_action">إعداد الرسائل النصية</string>
     <string name="screening_section_title">فحص المكالمات</string>
@@ -983,6 +998,7 @@
     <string name="captions_unavailable_subtitle">غير متاح على هذا الهاتف</string>
     <string name="captions_npu_title">NPU مطلوبة</string>
     <string name="captions_npu_body">التسميات التوضيحية المباشرة تحتاج هاتفًا مزودًا بوحدة NPU مدعومة، وهي شريحة مصممة للكلام والعمل بالذكاء الاصطناعي. هذا الهاتف لا يحتوي على واحدة تدعمها EvenSteven بعد، لذا تبقى التسميات التوضيحية متوقفة.</string>
+    <string name="captions_old_android_body">Live captions need Android 12 or newer and a phone with a supported AI chip.</string>
     <string name="captions_npu_why">لماذا التسميات التوضيحية غير متاحة</string>
     <string name="captions_old_model_title">لم يعد نموذج الكلام القديم مستخدمًا.</string>
     <string name="captions_old_model_size">%1$d ميجابايت</string>
@@ -1195,4 +1211,6 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+    <string name="peer_caller_id_name">اسم معرّف المتصل: %1$s</string>
+    <string name="peer_sender_name">اسم المرسل: %1$s</string>
 </resources>
