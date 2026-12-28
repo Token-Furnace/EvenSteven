@@ -1,14 +1,17 @@
 package org.evensteven.phone.service
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * #3 failing-first pins: the ringing-call notification gets a group key of its
- * own so Android does not stack it with the app's other notices ("SIP Online"
- * etc.) when full-screen access is off or Do Not Disturb keeps the screen dark.
- * RED on base (no setGroup) -> GREEN with the fix.
+ * #3 corrected pins (independent finding 08392de5: whole-file string replay
+ * false-passed - compat alone satisfied both transports and deleting the SDK
+ * call or inverting isIncoming stayed green). Scoped per-builder sections:
+ * incoming ringing builders (SDK and compat, SIP and cellular) must wire the
+ * own group key guarded by incoming; ongoing builders must not. Mutation
+ * controls fail individually; corrected implementation passes.
  */
 class IncomingCallGroupTest {
 
@@ -22,48 +25,77 @@ class IncomingCallGroupTest {
         File("app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt")
     ).first { it.exists() }.readText()
 
+    private fun between(src: String, start: String, end: String): String {
+        val from = src.indexOf(start)
+        assertTrue("missing start $start", from >= 0)
+        val to = src.indexOf(end, from + start.length)
+        assertTrue("missing end $end", to > from)
+        return src.substring(from, to)
+    }
+
+    private fun sipIncomingFn(): String = between(sipService, "fun showIncomingCallNotification", "fun showOngoingCallNotification")
+    private fun sipOngoingFn(): String = between(sipService, "fun showOngoingCallNotification", "fun showMissedCallNotification")
+
+    private fun cellularPostFn(): String = cellular.substringAfter("private fun postCellularNotification")
+
     @Test
-    fun sipRingingNotificationHasOwnGroupKey() {
-        assertTrue(
-            "the SDK 31+ ringing notification builder must set its own group",
-            sipService.contains(".setGroup(GROUP_INCOMING_CALL)")
-        )
-        assertTrue(
-            "the compat fallback ringing builder must set the same group",
-            sipService.indexOf(".setGroup(GROUP_INCOMING_CALL)") >= 0 &&
-                sipService.indexOf(".setGroup(GROUP_INCOMING_CALL)", sipService.indexOf(".setGroup(GROUP_INCOMING_CALL)") + 1) >= 0
-        )
-        assertTrue(
-            "the group key constant must be defined",
-            sipService.contains("GROUP_INCOMING_CALL = ")
-        )
+    fun sipSdkIncomingBuilderWiresOwnGroup() {
+        val incoming = sipIncomingFn()
+        val sdk = between(incoming, "val notif = Notification.Builder", ".build()")
+        assertTrue("SDK SIP incoming chain must setGroup its own group", sdk.contains(".setGroup(GROUP_INCOMING_CALL)"))
+        assertTrue("SDK SIP incoming keeps CATEGORY_CALL", sdk.contains(".setCategory(Notification.CATEGORY_CALL)"))
     }
 
     @Test
-    fun cellularRingingNotificationHasOwnGroupKey() {
-        assertTrue(
-            "the cellular ringing builder must set its own group when incoming",
-            cellular.contains("setGroup(GROUP_CELL_INCOMING)")
-        )
-        assertTrue(
-            "the cellular compat fallback must set the group when incoming",
-            cellular.indexOf("fallbackBuilder.setGroup(GROUP_CELL_INCOMING)") >= 0
-        )
-        assertTrue(
-            "the cellular group key constant must be defined",
-            cellular.contains("GROUP_CELL_INCOMING = ")
-        )
+    fun sipCompatIncomingBuilderWiresOwnGroup() {
+        val incoming = sipIncomingFn()
+        val compat = between(incoming, "val fallback = NotificationCompat.Builder", ".build()")
+        assertTrue("compat SIP incoming fallback must setGroup its own group", compat.contains(".setGroup(GROUP_INCOMING_CALL)"))
     }
 
     @Test
-    fun groupKeysAreDistinctPerTransport() {
+    fun sipOngoingBuildersNeverWireRingingGroup() {
+        val ongoing = sipOngoingFn()
+        val sdkOngoing = between(ongoing, "val callStyleNotif = Notification.Builder", ".build()")
+        assertFalse("SDK SIP ongoing must not setGroup the ringing group", sdkOngoing.contains("setGroup"))
+        val compatOngoing = between(ongoing, "val fallback = NotificationCompat.Builder", ".build()")
+        assertFalse("compat SIP ongoing must not setGroup the ringing group", compatOngoing.contains("setGroup"))
+    }
+
+    @Test
+    fun cellularSdkIncomingBuilderWiresOwnGroupGuardedByIncoming() {
+        val post = cellularPostFn()
+        val sdk = between(post, "val builder = Notification.Builder", "val posted")
         assertTrue(
-            "SIP group key value",
-            sipService.contains("evensteven_ringing_call")
+            "cellular SDK incoming guard must arm setGroup exactly for incoming",
+            sdk.contains(".apply { if (isIncoming) setGroup(GROUP_CELL_INCOMING) }")
+        )
+        assertFalse("cellular SDK ongoing else must not setGroup", sdk.substringAfter("} else {").contains("setGroup"))
+    }
+
+    @Test
+    fun cellularCompatIncomingFallbackWiresOwnGroupInsideIncomingBlock() {
+        val post = cellularPostFn()
+        val compat = between(post, "val fallbackBuilder = NotificationCompat.Builder", "fallbackBuilder.setPublicVersion")
+        val incomingBlock = between(compat, "if (isIncoming) {", "} else {")
+        assertTrue(
+            "cellular compat incoming block must setGroup own group before actions",
+            incomingBlock.contains("fallbackBuilder.setGroup(GROUP_CELL_INCOMING)")
         )
         assertTrue(
-            "cellular group key value distinct",
-            cellular.contains("evensteven_ringing_cellular")
+            "group set before answer action in the incoming block",
+            incomingBlock.indexOf("fallbackBuilder.setGroup(GROUP_CELL_INCOMING)") <
+                incomingBlock.indexOf("fallbackBuilder.addAction(0, context.getString(R.string.notif_answer)")
         )
+        val elseBlock = compat.substringAfter("} else {")
+        assertFalse("cellular compat ongoing else must not setGroup", elseBlock.contains("setGroup"))
+    }
+
+    @Test
+    fun groupConstantsOwnPerTransport() {
+        assertTrue(sipService.contains("GROUP_INCOMING_CALL = \"evensteven_ringing_call\""))
+        assertTrue(cellular.contains("GROUP_CELL_INCOMING = \"evensteven_ringing_cellular\""))
+        assertFalse(sipService.contains("evensteven_ringing_cellular"))
+        assertFalse(cellular.contains("evensteven_ringing_call"))
     }
 }
