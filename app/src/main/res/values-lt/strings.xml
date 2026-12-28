@@ -34,6 +34,7 @@
     <string name="remove">Pašalinti</string>
     <string name="favorites_empty">Pridėkite dažnus numerius ar vidinius PBX numerius\ngreitam skambučiui</string>
     <string name="recents_empty">Skambučių istorija tuščia</string>
+    <string name="recents_no_phone_app">Padarykite EvenSteven savo telefono programa, kad matytumėte šio telefono skambučius.</string>
     <string name="recents_loading_title">Įkeliamas skambučių istorija</string>
     <string name="recents_read_error">Nepavyko perskaityti skambučių istorijos</string>
     <string name="recents_truncated_footer">Rodomi tik naujausi %1$s skambučiai — senesni skambučiai vis dar išsaugoti</string>
