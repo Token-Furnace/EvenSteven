@@ -180,6 +180,8 @@
     <string name="sim_none_detected">ئاكتىپ SIM لىنىيە يوق</string>
     <string name="sim_permission_required">SIM لىنىيەلەرنى تېپىش ئۈچۈن تېلېفون زىيارىتىگە رۇخسەت قىلىڭ</string>
     <string name="sim_discovery_unavailable">SIM لىنىيەلەر ۋاقىتلىق ئىشلەتكىلى بولمايدۇ</string>
+    <string name="sim_not_default_phone_app">SIM كارتىلىرى كۆرۈنمەيدۇ. EvenSteven كۆڭۈلدىكى تېلېفون ئەپى ئەمەس</string>
+    <string name="sim_set_default">كۆڭۈلدىكى قىلىپ تەڭشەش</string>
     <string name="rename">نام ئۆزگەرتىش</string>
 
     <string name="routing_section_title">قاتتىق تېلېفون يۆنىلىشى</string>

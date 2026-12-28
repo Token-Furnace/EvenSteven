@@ -182,6 +182,8 @@
     <string name="sim_none_detected">Nėra aktyvių SIM linijų</string>
     <string name="sim_permission_required">Leiskite pasiekti telefoną, kad rastumėte SIM linijas</string>
     <string name="sim_discovery_unavailable">SIM linijos laikinai nepasiekiamos</string>
+    <string name="sim_not_default_phone_app">SIM kortelės nerodomos. „EvenSteven“ nėra numatytoji telefono programa</string>
+    <string name="sim_set_default">Nustatyti kaip numatytąją</string>
     <string name="rename">Pervadinti</string>
 
     <string name="routing_section_title">Griežtas skambučių maršrutizavimas</string>

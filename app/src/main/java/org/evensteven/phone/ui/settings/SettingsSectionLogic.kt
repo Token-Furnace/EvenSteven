@@ -72,6 +72,19 @@ fun simEmptyReason(status: SimStatus): SimEmptyReason = when (status) {
     else -> SimEmptyReason.NONE_DETECTED
 }
 
+/** Only a failed SIM read with Android's restricted result is evidence of role denial. */
+enum class SimRoleReadFailure { NONE, DEFAULT_DIALER_REQUIRED, ANDROID_REFUSED }
+
+fun simRoleReadFailure(
+    hasLines: Boolean,
+    androidRefusedRead: Boolean,
+    isDefaultDialer: Boolean
+): SimRoleReadFailure = when {
+    hasLines || !androidRefusedRead -> SimRoleReadFailure.NONE
+    isDefaultDialer -> SimRoleReadFailure.ANDROID_REFUSED
+    else -> SimRoleReadFailure.DEFAULT_DIALER_REQUIRED
+}
+
 // ---------------------------------------------------------------------------------------------
 // SIP account card
 // ---------------------------------------------------------------------------------------------

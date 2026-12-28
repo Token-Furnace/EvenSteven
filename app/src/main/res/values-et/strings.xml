@@ -180,6 +180,8 @@
     <string name="sim_none_detected">Aktiivseid SIM-liine pole</string>
     <string name="sim_permission_required">Luba telefonile juurdepääs SIM-liinide leidmiseks</string>
     <string name="sim_discovery_unavailable">SIM-liinid on ajutiselt kättesaamatud</string>
+    <string name="sim_not_default_phone_app">SIM-kaarte ei kuvata. EvenSteven ei ole telefoni vaikerakendus</string>
+    <string name="sim_set_default">Määra vaikerakenduseks</string>
     <string name="rename">Nimeta ümber</string>
 
     <string name="routing_section_title">Range kõnede marsruutimine</string>

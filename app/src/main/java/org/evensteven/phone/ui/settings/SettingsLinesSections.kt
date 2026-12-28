@@ -121,10 +121,36 @@ private fun preinstalledToneTitle(uri: String): String? {
 }
 
 @Composable
-internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean, onAllowAccess: () -> Unit) {
+internal fun SimSectionHeader(
+    status: SimStatus,
+    hasLines: Boolean,
+    androidRefusedRead: Boolean = false,
+    isDefaultDialer: Boolean,
+    onAllowAccess: () -> Unit,
+    onSetDefaultDialer: () -> Unit
+) {
     SettingsSectionHeader(title = stringResource(R.string.section_sim_cards))
     Spacer(Modifier.height(8.dp))
-    if (!hasLines) {
+    val roleReadFailure = simRoleReadFailure(hasLines, androidRefusedRead, isDefaultDialer)
+    if (roleReadFailure != SimRoleReadFailure.NONE) {
+        Text(
+            text = stringResource(
+                if (roleReadFailure == SimRoleReadFailure.DEFAULT_DIALER_REQUIRED) {
+                    R.string.sim_not_default_phone_app
+                } else {
+                    R.string.sim_discovery_unavailable
+                }
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (roleReadFailure == SimRoleReadFailure.DEFAULT_DIALER_REQUIRED) TextButton(onClick = onSetDefaultDialer) {
+                Text(stringResource(R.string.sim_set_default))
+            }
+        }
+    }
+    if (!hasLines && roleReadFailure == SimRoleReadFailure.NONE) {
         val message = when (simEmptyReason(status)) {
             SimEmptyReason.PERMISSION_REQUIRED -> R.string.sim_permission_required
             SimEmptyReason.DISCOVERY_UNAVAILABLE -> R.string.sim_discovery_unavailable

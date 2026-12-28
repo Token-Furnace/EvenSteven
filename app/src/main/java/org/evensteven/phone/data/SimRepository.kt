@@ -16,7 +16,12 @@ import org.evensteven.phone.model.userIdFromHandleString
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.resolveLegacy
 
-data class SimInventory(val status: SimStatus, val bindings: List<BoundSimLine<PhoneAccountHandle>> = emptyList()) {
+data class SimInventory(
+    val status: SimStatus,
+    val bindings: List<BoundSimLine<PhoneAccountHandle>> = emptyList(),
+    val discoveryError: String? = null,
+    val androidRefusedRead: Boolean = false,
+) {
     val lines = bindings.map { it.descriptor }
 }
 
@@ -36,7 +41,8 @@ class SimRepository(context: Context) {
     private fun load(): SimInventory {
         if (!canRead()) return SimInventory(SimStatus.RESTRICTED)
         return try {
-            val discovered = discovery.read()
+            val result = discovery.read()
+            val discovered = result.lines
             val candidates = discovered.map { it.descriptor.id }
             val bindings = discovered.map { line ->
                 val id = line.descriptor.id
@@ -56,12 +62,16 @@ class SimRepository(context: Context) {
             }
             when {
                 !canRead() -> SimInventory(SimStatus.RESTRICTED)
-                bindings.isEmpty() -> SimInventory(SimStatus.EMPTY)
+                bindings.isEmpty() -> SimInventory(
+                    simDiscoveryStatus(bindings.size, result.metadataError),
+                    discoveryError = result.metadataError,
+                    androidRefusedRead = result.androidRefusedRead
+                )
                 bindings.distinctBy { it.descriptor.id }.size != bindings.size -> SimInventory(SimStatus.UNAVAILABLE)
                 else -> SimInventory(SimStatus.READY, bindings)
             }
-        } catch (_: SecurityException) {
-            SimInventory(SimStatus.RESTRICTED)
+        } catch (error: SecurityException) {
+            SimInventory(SimStatus.RESTRICTED, discoveryError = error.message ?: error.javaClass.name)
         } catch (_: RuntimeException) {
             SimInventory(SimStatus.UNAVAILABLE)
         }

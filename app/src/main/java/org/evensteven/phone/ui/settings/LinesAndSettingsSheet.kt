@@ -524,7 +524,10 @@ fun LinesAndSettingsSheet(
                 SimSectionHeader(
                     status = simInventory.status,
                     hasLines = simInventory.lines.isNotEmpty(),
-                    onAllowAccess = onAllowSimAccess
+                    androidRefusedRead = simInventory.androidRefusedRead,
+                    isDefaultDialer = isDefaultDialer,
+                    onAllowAccess = onAllowSimAccess,
+                    onSetDefaultDialer = onRequestDefaultDialer
                 )
             }
 

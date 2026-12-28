@@ -22,11 +22,24 @@ import org.evensteven.phone.model.matchSubscriptions
 
 private const val SIM_DISCOVERY_TAG = "SimDiscovery"
 
+internal data class SimDiscoveryResult(
+    val lines: List<BoundSimLine<PhoneAccountHandle>>,
+    val metadataError: String?,
+    /** True only when Android explicitly denied getPhoneAccount metadata access. */
+    val androidRefusedRead: Boolean = false,
+)
+
+internal fun simDiscoveryStatus(lineCount: Int, metadataError: String?): SimStatus = when {
+    lineCount > 0 -> SimStatus.READY
+    metadataError != null -> SimStatus.UNAVAILABLE
+    else -> SimStatus.EMPTY
+}
+
 @SuppressLint("MissingPermission")
 internal class SimDiscovery(private val context: Context) {
     private val telecom = context.getSystemService(TelecomManager::class.java)
 
-    fun read(): List<BoundSimLine<PhoneAccountHandle>> {
+    fun read(): SimDiscoveryResult {
         val counts = ExclusionCounts()
         val allHandles = checkNotNull(telecom).callCapablePhoneAccounts
         for (handle in allHandles) {
@@ -55,8 +68,16 @@ internal class SimDiscovery(private val context: Context) {
         if (handles.isNotEmpty() && mapped.isEmpty()) throw SecurityException()
         val matches = matchSubscriptions(mapped, active)
         check(active.isEmpty() || matches.isNotEmpty())
+        var metadataError: String? = null
+        var androidRefusedRead = false
         val eligible = matches.mapNotNull { (handle, sim) ->
-            val account = runCatching { telecom?.getPhoneAccount(handle) }.getOrNull()
+            val accountResult = runCatching { telecom?.getPhoneAccount(handle) }
+            val account = accountResult.getOrNull()
+            if (accountResult.isFailure && metadataError == null) {
+                metadataError = accountResult.exceptionOrNull()?.message
+                    ?: accountResult.exceptionOrNull()?.javaClass?.name
+            }
+            if (accountResult.exceptionOrNull() is SecurityException) androidRefusedRead = true
             // Fail-closed on absent/unreadable metadata (#27 residual): the
             // subscription mapping above proves a voice subscription, but not
             // enabled / tel / not-self-managed, so an unverifiable handle is
@@ -80,6 +101,7 @@ internal class SimDiscovery(private val context: Context) {
                 handle to sim
             } else if (decision == SimEligibilityDecision.REJECT_METADATA_UNAVAILABLE) {
                 counts.metadataFailures++
+                if (metadataError == null) metadataError = "Phone account metadata unavailable"
                 null
             } else {
                 counts.record(decision, handle)
@@ -100,7 +122,7 @@ internal class SimDiscovery(private val context: Context) {
             )
         }
         counts.logIfAny()
-        return lines
+        return SimDiscoveryResult(lines, metadataError, androidRefusedRead)
     }
 
     private fun airplaneModeOn(): Boolean = runCatching {
