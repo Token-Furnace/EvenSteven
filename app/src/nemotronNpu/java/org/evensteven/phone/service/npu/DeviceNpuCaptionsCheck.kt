@@ -51,7 +51,7 @@ class DeviceNpuCaptionsCheck(
     private val selfTest: () -> SelfTestAnswer = { SelfTestAnswer(backendProbe()) },
     /** A hot phone is throttled: its self-test would say nothing about it. */
     private val tooHot: () -> Boolean = { false },
-    /** Which model and test a remembered answer belongs to; a change asks again (#1543). */
+    /** Which installed build, model and test a remembered answer belongs to; a change asks again (#1543). */
     private val subject: () -> String = { "" },
     /** The speed test was run just now and gave a "no": the user is told, never left to guess. */
     private val onNotPassed: () -> Unit = {},
@@ -95,7 +95,8 @@ class DeviceNpuCaptionsCheck(
         cpuRoute = { CpuCaptions.deviceRoute(context.applicationContext) },
         selfTest = { probeSelfTest(context.applicationContext, log) },
         tooHot = { PhoneHeat(context.applicationContext).hot() },
-        subject = { SpeechSpeedTest.subject(NpuModelPacks.selected()) },
+        // The install time, because lab builds share one version code.
+        subject = { "${installedAt(context.applicationContext)}|" + SpeechSpeedTest.subject(NpuModelPacks.selected()) },
         onNotPassed = LiveCaptionsSupport::reportBenchmarkNotPassed,
         onNotMeasured = { LiveCaptionsSupport.recheckLater(context.applicationContext) },
     )
@@ -249,12 +250,16 @@ class DeviceNpuCaptionsCheck(
 
         private val APP_START: String = UUID.randomUUID().toString()
 
-        /** Memory key of one question: fingerprint + versionCode (+ model and test), hashed for prefs. */
+        /** Memory key of one question: fingerprint + versionCode (+ build, model and test), hashed for prefs. */
         fun cacheKey(question: String, fingerprint: String, versionCode: Int, subject: String = ""): String {
             val raw = "$fingerprint|$versionCode" + if (subject.isEmpty()) "" else "|$subject"
             val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
             return "npu_${question}_" + digest.joinToString("") { "%02x".format(it) }
         }
+
+        private fun installedAt(context: Context): Long = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        }.getOrDefault(0L)
 
         private fun androidVersionCode(context: Context): Int = runCatching {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
