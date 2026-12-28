@@ -89,7 +89,7 @@ class ScreeningCallScreeningService : CallScreeningService() {
                     afterEmergencyCall = EvenStevenApp.instance.settingsRepository.isAfterEmergencyCall(),
                     recentlyDialled = {
                         EvenStevenApp.instance.settingsRepository.current.screeningEnabled &&
-                            lookups.within(true) { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(it) }
+                            lookups.within(true) { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(it, region = homeCountry(this)) }
                     },
                 )
             },

@@ -40,6 +40,7 @@ import org.evensteven.smsprovider.InboundMmsDescriptorParser
 import org.evensteven.smsprovider.InboundMmsParseResult
 import org.evensteven.smsprovider.SmsRoleGate
 import org.evensteven.smsprovider.SmsSubscriptionEligibilityDecision
+import org.evensteven.phone.telecom.homeCountry
 
 /** This flavor proves entry shape only. No result authorizes handling a payload. */
 internal enum class EntryRefusal {
@@ -464,7 +465,7 @@ internal fun shareOwnAuthority(context: android.content.Context): String =
     context.packageName.orEmpty()
 
 private fun showEntryResult(context: Context, recipient: String, body: String, sub: Int, result: VoipMessageSendResult) {
-    val threadKey = CarrierSmsHistoryMapper.carrierThreadKey(sub, recipient)
+    val threadKey = CarrierSmsHistoryMapper.carrierThreadKey(sub, recipient, homeCountry(context))
     val shown = runCatching {
         postCarrierSendResult(
             context, threadKey, threadKey.hashCode(),

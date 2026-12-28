@@ -67,4 +67,48 @@ class RecentlyDialledTest {
         }
         assertEquals(null, SipCaller.dialledNumber("sip:alice2@pbx.example"))
     }
+
+    @Test fun `ru trunk callback recognised with region`() {
+        assertTrue(RecentlyDialled.contains(listOf("8 912 345-67-89"), "+79123456789", "RU"))
+    }
+
+    @Test fun `national dialled matches international caller for probe pairs`() {
+        val pairs = listOf(
+            "GB" to ("020 7946 0018" to "+442079460018"),
+            "IE" to ("061 234 567" to "+35361234567"),
+            "DE" to ("030 123456" to "+4930123456"),
+            "FR" to ("01 23 45 67 89" to "+33123456789"),
+            "AU" to ("02 9374 4000" to "+61293744000"),
+            "IN" to ("011 2345 6789" to "+911123456789"),
+            "BR" to ("11 2345 6789" to "+551123456789"),
+            "CN" to ("10 1234 5678" to "+861012345678"),
+            "JP" to ("03 1234 5678" to "+81312345678"),
+            "ZA" to ("011 234 5678" to "+27112345678"),
+            "NG" to ("01 234 5678" to "+23412345678"),
+            "RU" to ("8 912 345-67-89" to "+79123456789"),
+            "MX" to ("55 1234 5678" to "+525512345678"),
+            "DK" to ("32 12 34 56" to "+4532123456"),
+            "US" to ("202 555 0100" to "+12025550100"),
+        )
+        for ((region, pair) in pairs) {
+            val (dialled, caller) = pair
+            assertTrue("$region $dialled $caller", RecentlyDialled.contains(listOf(dialled), caller, region))
+        }
+    }
+
+    @Test fun `cross country negative and ambiguous no region stays separate`() {
+        // dialled GB national must never recognise FR international same suffix
+        assertFalse(RecentlyDialled.contains(listOf("020 7946 0000"), "+332079460000", "GB"))
+        // ambiguous no-region stays separate (no region, no +, cannot be attributed)
+        assertFalse(RecentlyDialled.contains(listOf("8 912 345-67-89"), "+79123456789", null))
+        assertFalse(RecentlyDialled.contains(listOf("8 912 345-67-89"), "+79123456789"))
+    }
+
+    @Test fun `null region legacy suffix join preserved both ways`() {
+        // Legacy endsWith join after trimStart still joins without region (confirmed behaviour).
+        assertTrue(RecentlyDialled.contains(listOf("02079460000"), "+332079460000"))
+        assertTrue(RecentlyDialled.contains(listOf("020 7946 0000"), "+442079460000"))
+        // With the trusted region the same-suffix foreign caller stays separate.
+        assertFalse(RecentlyDialled.contains(listOf("020 7946 0000"), "+332079460000", "GB"))
+    }
 }
