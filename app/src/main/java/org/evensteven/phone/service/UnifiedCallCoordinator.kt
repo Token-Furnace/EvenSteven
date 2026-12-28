@@ -14,7 +14,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
-import android.os.StatFs
 import android.os.SystemClock
 import android.telecom.DisconnectCause
 import android.telecom.PhoneAccountHandle
@@ -55,14 +54,10 @@ import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.data.UnifiedCallLogRepository
 import org.evensteven.phone.data.RECORDINGS_DIR_NAME
-import org.evensteven.phone.data.deleteOrphanedRecordingPartials
 import org.evensteven.phone.data.discardRecordingPartial
 import org.evensteven.phone.data.holdStopsRecording
 import org.evensteven.phone.data.publishRecording
-import org.evensteven.phone.data.recordingConsentGiven
 import org.evensteven.phone.data.recordingDeleteTarget
-import org.evensteven.phone.data.recordingFileName
-import org.evensteven.phone.data.recordingPartialName
 import org.evensteven.phone.diagnostics.EvenStevenCallDiff
 import org.evensteven.phone.diagnostics.EvenStevenCallSignal
 import org.evensteven.phone.diagnostics.EvenStevenEndReason
@@ -70,6 +65,7 @@ import org.evensteven.phone.lab.LabAudioPolicy
 import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.messaging.IncomingSipText
 import org.evensteven.phone.messaging.SipTextKept
+import org.evensteven.phone.model.PeerIdentity
 import org.evensteven.phone.service.LiveCaptionsSupport
 import org.evensteven.phone.messaging.NanpNumber
 import org.evensteven.phone.messaging.ProviderMedia
@@ -114,6 +110,9 @@ import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.model.NoCaptionsReason
+import org.evensteven.phone.telecom.CallPeers
+import org.evensteven.phone.telecom.ContactNames
+import org.evensteven.phone.telecom.callerIdLine
 import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingCall
 import org.evensteven.phone.ui.ring.RingPolicy
@@ -265,6 +264,14 @@ data class EmergencyFallbackUi(
     val reason: String,
     val triedPickedLineLabel: String?
 )
+
+// #833 Shri decision 27 Dec: end an unanswered internet (SIP) call itself 90 s
+// after ringing started. Android's carrier default ringback limit is
+// KEY_RINGBACK_TIMER_MILLIS_INT = 90000 (com.android.server telecom carrier
+// config; confirmed 90 s with Shri, issue #833 comment 8133079551), so the app
+// matches the behavior users are accustomed to on the carrier default. The
+// message number follows this real time limit (seconds = ms / 1000).
+internal const val RINGBACK_TIMER_MILLIS_INT = 90_000L
 
 /**
  * Central coordinator uniting Cellular (GSM/VoLTE/VoWiFi/CDMA via InCallService)
@@ -2089,6 +2096,16 @@ class UnifiedCallCoordinator(
         }
     }
 
+    // #1489: the saved name arrives after the first post, and contacts change while a call is up.
+    private val contactNameJob = CallPeers.follow(appContext, scope, _sipActiveCall, _sipSecondaryLeg) {
+        _sipActiveCall.value?.let { SipForegroundService.refreshCallNotification(appContext, it) }
+        for (leg in listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value)) {
+            sipConnections[leg.callId]?.setCallerDisplayName(
+                CallPeers.telecomName(leg.remoteNumber), TelecomManager.PRESENTATION_ALLOWED
+            )
+        }
+    }
+
     // #834: same re-post rule for the captions marker (DESIGN-C 5.5): the
     // notification follows LIVE/PAUSED transitions, never "a tapped call
     // exists", and carries no transcript text.
@@ -2130,64 +2147,15 @@ class UnifiedCallCoordinator(
 
     /**
      * Starts recording when inactive, stops it when active (issue #60).
-     * Returns true only on an engine-confirmed start/stop. Fail-closed:
-     * any missing gate leaves recording off and logs a category token only
-     * (never a call id, path, or number).
+     * 1.2.0 no-record-capability (REC-OFF27-BLOCKER4): every recording path is
+     * disabled even when the persisted opt-in is saved ON, so this refuses
+     * immediately — before any engine call, re-INVITE or file work — and logs
+     * the category-token refusal once (never a call id, path, or number).
+     * Returns false; recording never starts through this path.
      */
     fun toggleSipRecording(explicitTapConsent: Boolean, recordAudioGranted: Boolean): Boolean {
-        if (_sipRecordingActive.value) return stopSipRecording()
-        val info = _sipActiveCall.value ?: return false
-        val eng = engine ?: return false
-        val consent = recordingConsentGiven(
-            settingsRepository.isRecordingConsentEnabled(), explicitTapConsent
-        )
-        if (!recordingTileEnabled(
-                info,
-                consent,
-                org.evensteven.phone.ui.incall.engineRecordingSupported(
-                    reported = eng.canRecordCall(),
-                    verifiedOnDevice = false
-                ),
-                recordAudioGranted
-            )
-        ) {
-            onSipLog("sip_recording_start_refused")
-            return false
-        }
-        // Issue #60: atomic publish + exhaustion preflight. The engine
-        // writes a `.partial.wav`; it becomes a `.wav` only after a
-        // confirmed stop with a non-empty file (publishRecording).
-        val dir = recordingsDirectory()
-        // Issue #60 orphan cleanup: no recording is active here (the active
-        // branch above already stopped it), so every leftover `.partial.wav`
-        // is from an interrupted earlier session and can never be published.
-        // Count only: file names carry call ids/timestamps.
-        val orphans = deleteOrphanedRecordingPartials(dir)
-        if (orphans > 0) onSipLog("sip_recording_orphans_cleaned count=$orphans")
-        val freeBytes = runCatching { StatFs(dir.path).availableBytes }.getOrDefault(0L)
-        if (freeBytes < RECORDING_MIN_FREE_BYTES) {
-            onSipLog("sip_recording_start_refused_storage")
-            publishRecordingFailed(info.callId)
-            return false
-        }
-        val partialName = recordingPartialName(recordingFileName(info.callId, System.currentTimeMillis()))
-        val target = File(dir, partialName)
-        val started = runCatching { eng.startRecording(info.callId, target.absolutePath) }
-            .getOrDefault(false)
-        if (!started) {
-            discardRecordingPartial(dir, partialName)
-            onSipLog("sip_recording_start_failed")
-            publishRecordingFailed(info.callId)
-            return false
-        }
-        recordingCallId = info.callId
-        currentRecordingName = partialName
-        _sipRecordingActive.value = true
-        updateSipCallById(info.callId) { current ->
-            SipCallTransitions.recordingStarted(current, info.callId)
-        }
-        onSipLog("sip_recording_started")
-        return true
+        onSipLog("sip_recording_start_refused")
+        return false
     }
 
     /** Publishes FAILED record state on the live snapshot (#60 model wiring). */
@@ -2222,8 +2190,14 @@ class UnifiedCallCoordinator(
      * On confirmed stop the partial is published (rename, non-empty only)
      * and the FINAL name is retained so explicit deletion stays reachable;
      * an empty/failed publish discards the partial instead.
+     *
+     * 1.2.0 no-record-capability (REC-OFF27-BLOCKER4): recording never starts,
+     * so with nothing active this is a safe no-op that returns false without
+     * touching the engine; the engine-confirmed stop path is kept only for a
+     * state that cannot arise.
      */
     fun stopSipRecording(): Boolean {
+        if (!_sipRecordingActive.value) return false
         val callId = recordingCallId ?: return false
         val eng = engine
         val stopped = runCatching { eng?.stopRecording(callId) == true }.getOrDefault(false)
@@ -2263,9 +2237,13 @@ class UnifiedCallCoordinator(
      * Call-end stop (issue #60): the call is ending, so recording state is
      * cleared even if the engine stop reports failure — the engine is
      * tearing the call down anyway. Scoped to the recording call only.
+     *
+     * 1.2.0 no-record-capability (REC-OFF27-BLOCKER4): recording never starts,
+     * so with nothing active this is a safe no-op without engine calls.
      */
     private fun stopSipRecordingForCallEnd(callId: String) {
         if (recordingCallId != callId) return
+        if (!_sipRecordingActive.value) return
         val stopped = runCatching { engine?.stopRecording(callId) == true }.getOrDefault(false)
         recordingCallId = null
         // Issue #60 (checker): same publish gate as user stop — only an
@@ -3947,13 +3925,13 @@ class UnifiedCallCoordinator(
         }
     }
 
-    fun declineSipCall(callId: String) = requestSipEnd(callId, DisconnectCause.REJECTED)
+    fun declineSipCall(callId: String) {
+        requestSipEnd(callId, DisconnectCause.REJECTED)
+    }
 
-    fun hangupSipCall(callId: String, platformEnd: Boolean = false) = requestSipEnd(
-        callId,
-        DisconnectCause.LOCAL,
-        platformEnd = platformEnd,
-    )
+    fun hangupSipCall(callId: String, platformEnd: Boolean = false) {
+        requestSipEnd(callId, DisconnectCause.LOCAL, platformEnd = platformEnd)
+    }
 
     // #1227: BYEs owed for calls the media watchdog ended while the network
     // was gone; retried once the account registers again (see PendingBye).
@@ -4000,6 +3978,79 @@ class UnifiedCallCoordinator(
     )
 
     private val sipProvisional = mutableMapOf<String, ProvisionalTracking>()
+
+    // #833 Shri decision 27 Dec: end an unanswered internet (SIP) call itself,
+    // 90 s after ringing started (see [RINGBACK_TIMER_MILLIS_INT]).
+    // Internet SIP calls only: SIM calls stay with Android and the carrier.
+    // Start at ringing (180 Ringing, RFC 3261 section 21.1 1xx provisional),
+    // NOT when the user taps Call. End with a normal CANCEL (RFC 3261 section
+    // 9.1: CANCEL cancels a pending INVITE before any final response; it MUST
+    // NOT be sent once the call is answered - the fire re-check below never
+    // cuts an answered call). Early media (183 with audio) is never cut off:
+    // RFC 3261 section 13.2.1 lets far-end media flow before the answer, so the
+    // safest handling for early media - and for a 180 that comes with audio -
+    // is to stand down and let the call play out.
+    private data class RingingLimit(
+        val callId: String,
+        val startedAtMs: Long,
+    )
+
+    private val ringingLimits = mutableMapOf<String, RingingLimit>()
+    private val ringingLimitJobs = mutableMapOf<String, Job>()
+    // #833 90s no-answer: callKeys the ringing limit actually ended (conn==null
+    // carry chains read the flag from here; the connection flag covers the rest).
+    private val firedRingingLimitKeys = FiredRingingLimitKeys()
+
+    private fun armRingingLimit(callId: String) {
+        if (ringingLimits.containsKey(callId) || ringingLimitJobs.containsKey(callId)) return
+        val info = _sipActiveCall.value?.takeIf { it.callId == callId } ?: _sipSecondaryLeg.value?.takeIf { it.callId == callId } ?: return
+        if (info.isIncoming) return // incoming calls never get the outgoing ringing limit
+        if (info.earlyMediaFlowing) return // already playing early media: never start on early media alone
+        val started = SystemClock.elapsedRealtime()
+        ringingLimits[callId] = RingingLimit(callId, started)
+        val job = scope.launch {
+            val wait = RINGBACK_TIMER_MILLIS_INT - (SystemClock.elapsedRealtime() - started)
+            if (wait > 0L) delay(wait)
+            fireRingingLimit(callId)
+        }
+        ringingLimitJobs[callId] = job
+    }
+
+    private fun earlyMediaStandDown(callId: String) {
+        // Do not cut off a call already playing early media (183 with audio),
+        // and a 180 that comes with audio gets the same safest handling: stand
+        // down so far-end media keeps flowing (RFC 3261 section 13.2.1).
+        ringingLimits.remove(callId)
+        ringingLimitJobs.remove(callId)?.cancel()
+    }
+
+    private fun standDownRingingLimit(callId: String) {
+        ringingLimits.remove(callId)
+        ringingLimitJobs.remove(callId)?.cancel()
+    }
+
+    private fun fireRingingLimit(callId: String) {
+        ringingLimits.remove(callId) ?: return
+        ringingLimitJobs.remove(callId)
+        val info = _sipActiveCall.value?.takeIf { it.callId == callId }
+            ?: _sipSecondaryLeg.value?.takeIf { it.callId == callId } ?: return
+        // Never cut an answered call: an answer (even one racing the limit)
+        // moves the call to ACTIVE/ON_HOLD and the watchdog stands down.
+        if (!shouldFireRingingLimit(
+                isIncoming = info.isIncoming,
+                connectedAtMs = info.connectedAtMs,
+                phase = info.phase,
+                earlyMediaFlowing = info.earlyMediaFlowing,
+            )
+        ) return
+        // The app itself ends the unanswered internet call: normal CANCEL once.
+        sipConnections[callId]?.appRangLimitEnded = true
+        firedRingingLimitKeys.add(callId)
+        if (!requestSipEnd(callId, DisconnectCause.LOCAL)) {
+            sipConnections[callId]?.appRangLimitEnded = false
+            firedRingingLimitKeys.remove(callId)
+        }
+    }
 
     private fun trimProvisional() {
         while (sipProvisional.size > 64) sipProvisional.remove(sipProvisional.keys.firstOrNull())
@@ -4107,13 +4158,17 @@ class UnifiedCallCoordinator(
         // hangup), so onCallEnded does not suppress the no-final timeout class
         // as locallyEnded or mediaLost.
         platformEnd: Boolean = false,
-    ) {
-        val owner = engine ?: return
+    ): Boolean {
+        // #833 90s no-answer: the user can tap End at any time - any app end
+        // request stands the ringing limit down so the watchdog never sends a
+        // second end.
+        standDownRingingLimit(callId)
+        val owner = engine ?: return false
         // #844: a decline/hangup of a ringing INVITE stops the ring at once;
         // waiting for the engine's end callback would keep it ringing.
         incomingRing.declined(SIP_RING_OWNER_PREFIX + callId)
         val connection = sipConnections[callId]
-        sipEnds.request(
+        return sipEnds.request(
             callId, cause,
             ownsCall = {
                 val activeId = _sipActiveCall.value?.callId
@@ -4126,7 +4181,12 @@ class UnifiedCallCoordinator(
             send = {
                 if (cause == DisconnectCause.REJECTED) owner.decline(callId) else owner.hangup(callId)
             },
-            finish = { finishSipEndLocally(callId, cause, reasonText) },
+            finish = {
+                // A local finish with no onCallEnded (send accepted, call already
+                // gone) would never consume the watchdog marker: drop it here.
+                firedRingingLimitKeys.remove(callId)
+                finishSipEndLocally(callId, cause, reasonText)
+            },
             reasonText = reasonText,
             platformEnd = platformEnd,
         )
@@ -5895,10 +5955,10 @@ class UnifiedCallCoordinator(
         SipForegroundService.showMissedCallNotification(
             appContext,
             quiet.lineLabel,
-            quiet.remoteName.ifBlank { quiet.remoteNumber },
+            callerNumber = quiet.remoteNumber,
+            sentName = quiet.remoteName.takeIf { quiet.nameSource == CallerNameSource.SIP_FROM },
             accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip),
-            quiet = true,
-            callerNumber = quiet.remoteNumber
+            quiet = true
         )
         val timestampMs = System.currentTimeMillis()
         recordSilencedSipCall(
@@ -6055,10 +6115,10 @@ class UnifiedCallCoordinator(
             SipForegroundService.showMissedCallNotification(
                 appContext,
                 lineLabel,
-                caller,
+                callerNumber = number,
+                sentName = name.takeIf { hasDisplayName },
                 accountKey = accountKey,
-                duringCall = true,
-                callerNumber = number
+                duringCall = true
             )
         }
     }
@@ -6118,11 +6178,16 @@ class UnifiedCallCoordinator(
         if (tier == EncryptionGuard.REJECTED_UNPROTECTED_OFFER) {
             // Issue #50: say why the call never rang.
             onSipLog("Incoming SIP refused: line requires encryption, caller offered none")
+            // Already refused, so this lookup delays no ringing (#1489).
+            val peer = PeerIdentity.of(ContactNames.nameFor(appContext, number), name, number)
             _lastCallError.value = StrictErrorState(
-                message = appContext.getString(
-                    R.string.sip_incoming_unencrypted_refused,
-                    name.ifBlank { number }.ifBlank { appContext.getString(R.string.history_unknown) }
-                )
+                message = listOfNotNull(
+                    appContext.getString(
+                        R.string.sip_incoming_unencrypted_refused,
+                        peer.title ?: appContext.getString(R.string.history_unknown)
+                    ),
+                    appContext.callerIdLine(peer)
+                ).joinToString("\n")
             )
         } else {
             onSipLog("Incoming SIP refused: $tier local account (candidates=$candidates)")
@@ -6245,9 +6310,17 @@ class UnifiedCallCoordinator(
         // #834: preload the caption model while the call is still ringing
         // (the load takes seconds - never start it mid-speech).
         prepareCaptionPipeline(callKey)
+        // #833 90s no-answer (Shri 27 Dec): the ringing limit starts at ringing
+        // (180 Ringing), never when the user taps Call and never on early media
+        // alone; early media (183 with audio) stands the watchdog down so a
+        // call already playing far-end media is never cut off.
+        if (earlyMedia) earlyMediaStandDown(callKey) else armRingingLimit(callKey)
     }
 
     override fun onCallConnected(callKey: String, codecName: String) {
+        // #833 90s no-answer: an answer stands the ringing limit down at once -
+        // the app never cuts an answered call.
+        standDownRingingLimit(callKey)
         val secondary = _sipSecondaryLeg.value
         val isSecondary = secondary?.callId == callKey
         var info = if (isSecondary) secondary else _sipActiveCall.value
@@ -6413,6 +6486,13 @@ class UnifiedCallCoordinator(
     }
 
     override fun onCallEnded(callKey: String, reason: String) {
+        // Consume at callback entry so every end path, including untracked or
+        // duplicate cleanup, releases the marker. Keep the snapshot for the
+        // conn==null carry chain built later in this same callback.
+        val appEndedRingingLimit = firedRingingLimitKeys.consume(callKey)
+        // #833 90s no-answer: the network or the user ended first - the ringing
+        // limit stands down and nothing changes for the wording.
+        standDownRingingLimit(callKey)
         // #833 G2c repair E4: capture whether this key was already ended BEFORE
         // the tombstone add below, so a late/duplicate onCallEnded for an
         // already-cleared call stays silent (base :3117 null-safe skip). The
@@ -6564,6 +6644,10 @@ class UnifiedCallCoordinator(
                     ?.takeIf { !endedInfo.isIncoming && endedInfo.connectedAtMs == 0L }?.toList(),
                 farSideRang = (sipProvisional[callKey]?.provisionalCodes
                     ?.any { it == 180 || it == 183 } == true) &&
+                    !endedInfo.isIncoming && endedInfo.connectedAtMs == 0L,
+                // #833 90s no-answer: the conn==null carry keeps the app-ended
+                // flag so the wording stays honest on never-registered paths.
+                appEndedRingingLimit = appEndedRingingLimit &&
                     !endedInfo.isIncoming && endedInfo.connectedAtMs == 0L
             )
             // Emergency later-failure: an outgoing, never-connected emergency
@@ -6741,10 +6825,10 @@ class UnifiedCallCoordinator(
             SipForegroundService.showMissedCallNotification(
                 appContext,
                 info.lineLabel,
-                info.remoteName.ifBlank { info.remoteNumber },
+                callerNumber = info.remoteNumber,
+                sentName = info.remoteName.takeIf { info.nameSource == CallerNameSource.SIP_FROM },
                 accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip),
-                quiet = info.silencedReason(ended.direction) != null,
-                callerNumber = info.remoteNumber
+                quiet = info.silencedReason(ended.direction) != null
             )
         }
 
@@ -7096,6 +7180,8 @@ class UnifiedCallCoordinator(
                 context = appContext,
                 lineLabel = lineLabel,
                 senderName = saved.remoteDisplayName,
+                address = saved.remoteAddress,
+                sentName = saved.remoteDisplayName.takeIf { saved.transport == VoipMessageTransport.SIP_SIMPLE },
                 body = body,
                 threadKey = saved.threadKey,
                 accountKey = account?.let { RingAccountKeys.sip(it.id) },

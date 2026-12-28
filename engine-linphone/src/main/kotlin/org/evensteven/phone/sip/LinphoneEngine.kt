@@ -322,7 +322,8 @@ class LinphoneEngine(
         BluetoothLinkWait(
             now = android.os.SystemClock::elapsedRealtime,
             startTimer = { task -> mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.BLUETOOTH_LINK_TIMEOUT_MS) },
-            stopTimer = mainHandler::removeCallbacks
+            stopTimer = mainHandler::removeCallbacks,
+            isConfirmed = ::bluetoothCommDeviceActive
         )
     }
     private var bluetoothLinkWaitDone = false
@@ -559,6 +560,11 @@ class LinphoneEngine(
         core.setNativeRingingEnabled(false)
         core.disableCallRinging(true)
         core.setVibrationOnIncomingCallEnabled(false)
+        // #1526: no delivery, read or typing notice leaves the phone. The SDK
+        // sends delivery notices by default. RFC 5438 section 14.2: "It is
+        // strongly RECOMMENDED that the IM Recipient obtain the user's consent
+        // before sending an IMDN."
+        core.imNotifPolicy?.clear() ?: log("Receipts: SDK policy missing, not switched off")
         core.setPushNotificationEnabled(false)
         core.setRegisterOnlyWhenNetworkIsUp(false)
         core.setSipTransportTimeout(10000)
@@ -573,6 +579,13 @@ class LinphoneEngine(
         core.config.setBool("sip", "only_one_codec", false)
         core.config.setBool("sip", "reinvite_on_media_change", true)
         core.config.setBool("sip", "sdp_200_ack", false)
+        // #1525: the SDK keeps its own copy of every text. Hold it in memory
+        // only, so nothing readable stays on the phone after a delete; the app's
+        // encrypted voip_messages.db is the one stored copy. ":memory:" keeps
+        // the SDK's message handling as it is, unlike running it without a
+        // database. Must be set before core.start(). Files from older versions
+        // are removed at app start (SdkMessageCopy).
+        core.config.setString("storage", "uri", ":memory:")
         core.config.setBool("rtp", "symmetric", true)
         core.config.setInt("sip", "keepalive_period", 15000)
         core.config.setInt("sip", "reg_retry_interval", 15000)
@@ -584,6 +597,11 @@ class LinphoneEngine(
             transports.tlsPort = -2
             core.transports = transports
         }
+
+        // Attachments are never fetched automatically, whatever their type.
+        core.maxSizeForAutoDownloadIncomingFiles = -1
+        core.isAutoDownloadVoiceRecordingsEnabled = false
+        core.isAutoDownloadIcalendarsEnabled = false
 
         core.addListener(coreListener)
         registerBluetoothCommDeviceListener()
@@ -943,7 +961,16 @@ class LinphoneEngine(
             fromUser.isNotBlank() -> fromUser
             else -> from?.asStringUriOnly().orEmpty()
         }
-        val fromName = from?.displayName.orEmpty().ifBlank { fromUser.ifBlank { fromAddr } }
+        // #1489: fromAddress of a received MESSAGE can come without the display
+        // name the From header carried (RFC 3261 section 20.20), so read the header.
+        val sentName = from?.displayName.orEmpty().ifBlank {
+            runCatching {
+                message.getCustomHeader("From")?.takeIf { '<' in it }?.let {
+                    Factory.instance().createAddress(it.substringBeforeLast('>') + ">")?.displayName
+                }
+            }.getOrNull().orEmpty()
+        }
+        val fromName = sentName.ifBlank { fromUser.ifBlank { fromAddr } }
 
         val local = message.toAddress ?: chatRoom.localAddress
         val localUser = local?.username
@@ -3285,44 +3312,11 @@ class LinphoneEngine(
     override fun canRecordCall(): Boolean = false
 
     override fun startRecording(key: String, path: String): Boolean {
-        val call = calls[key] ?: return false
-        val result = runCatching {
-            val params = core.createCallParams(call)
-            if (params == null) {
-                false
-            } else {
-                params.recordFile = path
-                // Issue #50: never drop mandatory encryption on re-INVITE.
-                requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
-                // Issue #4: MediaSession::setParams skips the params store for
-                // connected calls (state>3 guard), so the record file set on the
-                // params never lands via the setter and Call.startRecording()
-                // reads an empty record file and no-ops. Call.update stores the
-                // params without that guard (socks-turn rebound pattern), so the
-                // record file reaches the media session.
-                val updateRc = call.update(params)
-                if (updateRc != 0) {
-                    log("Recording params re-INVITE failed rc=$updateRc")
-                    false
-                } else {
-                    // Settle the renegotiated streams before the SDK start call
-                    // attaches the recorder to them.
-                    if (!settleStreamsRunning(call)) {
-                        log("Recording start not settled: streams not running")
-                        false
-                    } else {
-                        call.startRecording()
-                        call.isRecording && calls[key] === call
-                    }
-                }
-            }
-        }
-        val accepted = result.getOrDefault(false)
-        if (!accepted) {
-            val err = result.exceptionOrNull()
-            log(if (err != null) "Recording start failed: ${err.javaClass.simpleName}" else "Recording start failed")
-        }
-        return accepted
+        // 1.2.0 no-record-capability (REC-OFF27-BLOCKER4): refuse before any
+        // SDK call — no createCallParams, no recordFile re-INVITE, no settle,
+        // no SDK start call. Recording never starts through this engine.
+        log("Recording start refused: no record capability")
+        return false
     }
 
     override fun stopRecording(key: String): Boolean {
@@ -3378,12 +3372,13 @@ class LinphoneEngine(
      * Refuses unless this is a DEBUG build, [accountId] was configured over
      * adb, and the call is an OUTGOING call to the PBX echo test
      * ([LabAudioGate.callRefusal]): incoming calls and every other number
-     * keep the normal soundcard path. With a record file set the far end is
-     * written to it; with none the output file is null, so the local side
-     * still hears nothing. The record file is deliberately not handed to the
-     * SDK here: [labAudioSteps] splits the apply into steps, and
-     * `Core.setRecordFile()` only runs at StreamsRunning, when the stream's
-     * `soundwrite` filter exists. In this mode the SDK has no soundcard at all:
+     * keep the normal soundcard path. 1.2.0 no-record-capability
+     * (REC-OFF27-BLOCKER4): the RECORD_FILE step refuses, so the far end is
+     * never written even when a record path was configured; with none the
+     * output file is null, so the local side still hears nothing.
+     * [labAudioSteps] splits the apply into steps, and the refused RECORD_FILE
+     * step would have handed the record file to the SDK only at StreamsRunning,
+     * when the stream's `soundwrite` filter exists. In this mode the SDK has no soundcard at all:
      * `linphone_core_set_use_files` clears the ring/play/capture/media cards
      * (`linphonecore.c:7506`, 5.4.129), `audio-stream.cpp:495-496` forces
      * `captcard = playcard = nullptr`, the output resource is
@@ -3482,16 +3477,22 @@ class LinphoneEngine(
     /**
      * #845: executes the ordered steps from [labAudioSteps]. Splitting them by
      * stage is what keeps `Core.setRecordFile()` away from a stream whose
-     * `soundwrite` filter does not exist yet.
+     * `soundwrite` filter does not exist yet; 1.2.0 no-record-capability
+     * (REC-OFF27-BLOCKER4) refuses the RECORD_FILE step outright, so the
+     * far-end recorder is never opened in lab file mode.
      */
     private fun applyLabAudioSteps(stage: LabAudioStage, config: LabAudioConfig) {
         for (step in labAudioSteps(stage, config.recordPath)) {
             when (step) {
                 LabAudioStep.USE_FILES -> core.setUseFiles(true)
                 LabAudioStep.PLAY_FILE -> core.setPlayFile(config.sourcePath)
-                LabAudioStep.RECORD_FILE -> config.recordPath?.let { path ->
-                    File(path).parentFile?.mkdirs()
-                    core.setRecordFile(path)
+                LabAudioStep.RECORD_FILE -> {
+                    // 1.2.0 no-record-capability (REC-OFF27-BLOCKER4): the
+                    // far-end recorder is never opened — refuse before any
+                    // SDK record-file set with a non-null recordPath, so
+                    // lab file mode stays play-only even when a record path
+                    // was configured over adb.
+                    log("lab_audio_record_refused reason=no_record_capability")
                 }
             }
         }

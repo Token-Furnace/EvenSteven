@@ -64,6 +64,7 @@ import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.model.callDirectionLabelRes
 import org.evensteven.phone.model.screenedRowText
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
 import java.text.NumberFormat
@@ -89,9 +90,12 @@ internal fun RecentsTab(
     onClearSip: () -> Unit,
     truncated: Boolean,
     truncatedCap: Int,
-    groupedCallsEnabled: Boolean = true
+    groupedCallsEnabled: Boolean = true,
+    /** Set while SIM calls are hidden because the user has not agreed; opens the explanation. */
+    onExplainSimCalls: (() -> Unit)? = null
 ) {
     val inSelectionMode = selectedKeys.isNotEmpty()
+    val explainSimCalls = onExplainSimCalls?.takeIf { filter != RecentsFilter.SIP }
 
     // #1383: repeated calls collapse into one row while the setting is on; the
     // groups are newest-first exactly like the logs they come from.
@@ -233,11 +237,15 @@ internal fun RecentsTab(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = stringResource(R.string.recents_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (explainSimCalls != null) {
+                        SimCallsHiddenNote(explainSimCalls)
+                    } else {
+                        Text(
+                            text = stringResource(R.string.recents_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 // #1296: the hint survives a filter that hides every row.
                 if (truncated) {
@@ -245,6 +253,8 @@ internal fun RecentsTab(
                 }
             }
         } else {
+            // Internet calls are listed, so nothing else would tell that SIM calls are missing.
+            explainSimCalls?.let { SimCallsHiddenNote(it, Modifier.fillMaxWidth()) }
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(bottom = 88.dp)
@@ -348,9 +358,11 @@ private fun RecentRowItem(
     val resultWordRes = callOutcomeLabelRes(rec.outcome.labelKey)
     val blockReason = LocalContext.current.screenedRowText(rec)
     val resultWord = blockReason ?: resultWordRes?.let { stringResource(it) }
-    val talkBackTitle = rowTitle + (numberBeneath?.let { ", $it" } ?: "")
+    // #1489: the far end's own name, only ever with its label.
+    val sentNameLine = recentSentName(rec)?.let { stringResource(R.string.peer_caller_id_name, it) }
+    val talkBackTitle = listOfNotNull(rowTitle, numberBeneath, sentNameLine).joinToString(", ")
     val talkBackTime = timeWord + countSuffix
-    val talkBackDescription = remember(rowTitle, numberBeneath, directionWord, resultWord, timeWord, count, personalLabel) {
+    val talkBackDescription = remember(talkBackTitle, directionWord, resultWord, timeWord, count, personalLabel) {
         recentRowContentDescription(talkBackTitle, directionWord, resultWord, talkBackTime, personalLabel)
     }
     val lineIndicator = multiLine && rec.lineLabel.isNotBlank()
@@ -403,6 +415,16 @@ private fun RecentRowItem(
                     Text(
                         text = numberBeneath,
                         style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                }
+                if (sentNameLine != null) {
+                    Text(
+                        text = sentNameLine,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -468,6 +490,25 @@ private fun RecentRowItem(
                     }
                 }
             }
+        }
+    }
+}
+
+/** SIM calls are hidden until the user agrees to the use of the call history. */
+@Composable
+private fun SimCallsHiddenNote(onExplain: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier.padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = stringResource(R.string.recents_sim_hidden),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        TextButton(onClick = onExplain, modifier = Modifier.testTag("recents_sim_hidden_action")) {
+            Text(stringResource(R.string.recents_sim_hidden_action))
         }
     }
 }
