@@ -2,6 +2,8 @@ package org.evensteven.phone.ui.settings
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -88,7 +90,12 @@ private sealed interface Stage {
     class ConfirmReplace(val file: ByteArray) : Stage
     data class Restored(val summary: SeamRestoreSummary) : Stage
     data class Failed(val messageRes: Int) : Stage
+    /** Backup save failure shown with the two-button wording dialog (#1522): cause captured. */
+    class SaveFailed(val largeFile: Boolean, val errorText: String?, val writtenBytes: Int?) : Stage
 }
+
+/** What went wrong saving a backup (#1522): null fields mean "not known", not "zero". */
+private data class SaveOutcome(val largeFile: Boolean, val errorText: String?, val writtenBytes: Int? = null)
 
 /** Drives both flows. [Dialogs] must be composed once where the flows are used. */
 class BackupRestoreController internal constructor(
@@ -113,20 +120,92 @@ class BackupRestoreController internal constructor(
         pendingPassphrase = null
         saveRequested = false
         if (uri == null) { stage = Stage.Idle; return }
+        // Snapshot BEFORE any write begins (#1522): an older document the user chose to
+        // overwrite must survive a failed save; only a file this backup created may be cleaned up.
+        val overwriteTarget = documentHasContent(uri)
         // The screen was rebuilt while the file picker was open: the passphrase is gone.
         // Fail visibly instead of quietly writing a file without the passwords.
-        if (!requested) { stage = Stage.Failed(R.string.backup_failed); return }
+        if (!requested) {
+            deleteFailedSave(uri, overwriteTarget)
+            stage = Stage.SaveFailed(largeFile = false, errorText = null, writtenBytes = null)
+            return
+        }
         stage = Stage.Working
         workScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    val bytes = backup.createBackup(pass)
-                    context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
-                }.isSuccess
-            }
+            val outcome = withContext(Dispatchers.IO) { runSave(uri, pass) }
             pass?.fill('\u0000')
-            stage = if (ok) Stage.Saved(withPasswords = pass != null && pass.isNotEmpty()) else Stage.Failed(R.string.backup_failed)
+            if (outcome == null) {
+                stage = Stage.Saved(withPasswords = pass != null && pass.isNotEmpty())
+            } else {
+                deleteFailedSave(uri, overwriteTarget)
+                stage = Stage.SaveFailed(outcome.largeFile, outcome.errorText, outcome.writtenBytes)
+            }
         }
+    }
+
+    /**
+     * The save itself, on IO. Returns null on success, or the failure split the wording dialog needs:
+     * [SaveOutcome.largeFile] Condition A (over the limit or out of memory while making the backup),
+     * [SaveOutcome.errorText] the exact error class+message, null when none was captured.
+     */
+    private suspend fun runSave(uri: Uri, pass: CharArray?): SaveOutcome? {
+        val bytes: ByteArray
+        try {
+            bytes = backup.createBackup(pass)
+        } catch (e: IllegalStateException) {
+            return SaveOutcome(largeFile = e.message == "backup too large", errorText = e.toString())
+        } catch (e: OutOfMemoryError) {
+            return SaveOutcome(largeFile = true, errorText = e.toString())
+        } catch (e: Throwable) {
+            return SaveOutcome(largeFile = false, errorText = e.toString())
+        }
+        // Finished backup over the limit even though it came back without throwing.
+        if (bytes.size > SettingsBackupCodec.MAX_FILE_BYTES) {
+            return SaveOutcome(largeFile = true, errorText = null)
+        }
+        var written = 0
+        try {
+            context.contentResolver.openOutputStream(uri, "wt")!!.use { out ->
+                var off = 0
+                while (off < bytes.size) {
+                    val n = minOf(WRITE_CHUNK, bytes.size - off)
+                    out.write(bytes, off, n)
+                    written += n
+                    off += n
+                }
+            }
+        } catch (e: Throwable) {
+            return SaveOutcome(largeFile = false, errorText = e.toString(), writtenBytes = written.takeIf { it > 0 })
+        }
+        return null
+    }
+
+    /** Best-effort cleanup of the empty or partial file a failed backup leaves behind. */
+    private fun deleteFailedSave(uri: Uri, overwriteTarget: Boolean) {
+        if (overwriteTarget) return // an older document the user chose to overwrite stays
+        runCatching {
+            // SAF documents delete through DocumentsContract; plain contentResolver.delete
+            // returns 0 silently on document uris (observed leftover on the emulator run).
+            try {
+                DocumentsContract.deleteDocument(context.contentResolver, uri)
+            } catch (_: Exception) {
+                context.contentResolver.delete(uri, null, null)
+            }
+        }
+    }
+
+    /** True when the picked uri already holds a document with content: an overwrite target. */
+    private fun documentHasContent(uri: Uri): Boolean {
+        val bySize = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                cursor.moveToFirst() && cursor.getColumnIndex(OpenableColumns.SIZE).let { index ->
+                    index >= 0 && cursor.getLong(index) > 0L
+                }
+            }
+        }.getOrNull()
+        if (bySize == true) return true
+        val byRead = runCatching { context.contentResolver.openInputStream(uri)?.use { it.read() >= 0 } }.getOrNull()
+        return byRead == true
     }
 
     internal fun onOpenSource(uri: Uri?) {
@@ -272,6 +351,12 @@ class BackupRestoreController internal constructor(
                 onDone = { stage = Stage.Idle },
                 tag = BackupTags.ERROR,
             )
+            is Stage.SaveFailed -> SaveFailureDialog(
+                largeFile = s.largeFile,
+                errorText = s.errorText,
+                writtenBytes = s.writtenBytes,
+                onClose = { stage = Stage.Idle },
+            )
         }
     }
 
@@ -309,6 +394,7 @@ class BackupRestoreController internal constructor(
 
     companion object {
         private const val MAX_READ = 32 * 1024 * 1024
+        private const val WRITE_CHUNK = 8192
 
         /** Outlives the settings sheet: a started restore always finishes and restarts the services. */
         private val workScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -509,6 +595,38 @@ private fun MessageDialog(title: String, lines: List<String>, onDone: () -> Unit
         text = { Column(Modifier.testTag(tag), verticalArrangement = Arrangement.spacedBy(4.dp)) { lines.forEach { Text(it) } } },
         confirmButton = { TextButton(onClick = onDone, modifier = Modifier.testTag(BackupTags.DONE)) { Text(stringResource(R.string.backup_done)) } },
     )
+}
+
+/** #1522 wording dialog for a failed backup save: the message, toggleable More info, Close. */
+@Composable
+private fun SaveFailureDialog(largeFile: Boolean, errorText: String?, writtenBytes: Int?, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(if (largeFile) R.string.backup_save_not_saved_large else R.string.backup_save_not_saved)) },
+        text = { SaveFailureMoreInfo(largeFile, errorText, writtenBytes) },
+        confirmButton = {
+            TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
+        },
+    )
+}
+
+/** More info button in place, replaced on tap by the captured lines (#1522). */
+@Composable
+private fun SaveFailureMoreInfo(largeFile: Boolean, errorText: String?, writtenBytes: Int?) {
+    var shown by remember { mutableStateOf(false) }
+    if (!shown) {
+        TextButton(onClick = { shown = true }) { Text(stringResource(R.string.call_failure_more_info)) }
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        buildList {
+            if (largeFile) {
+                add(stringResource(R.string.backup_save_limit, SettingsBackupCodec.MAX_FILE_BYTES / (1024 * 1024)))
+                writtenBytes?.let { add(stringResource(R.string.recordings_size, it)) }
+            }
+            add(errorText ?: stringResource(R.string.backup_save_no_reason))
+        }.forEach { Text(it) }
+    }
 }
 
 /** Reads at most [max] bytes (InputStream.readNBytes needs API 33; minSdk is 26). Null when the file is larger. */

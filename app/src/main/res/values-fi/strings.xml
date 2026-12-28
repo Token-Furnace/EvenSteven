@@ -887,6 +887,10 @@
     <string name="backup_saved_without_passwords">Asetuksesi on tallennettu. Salasanat jätettiin pois.</string>
     <string name="backup_failed">Varmuuskopiota ei voitu tallentaa. Kokeile toista sijaintia.</string>
     <string name="backup_problem_title">Se ei onnistunut</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">Palauta asetukset</string>
     <string name="restore_passphrase_explain">Anna salalause, jonka valitsit tehdessäsi tämän varmuuskopion.</string>
     <string name="restore_button">Palauta</string>

@@ -932,6 +932,10 @@
     <string name="backup_saved_without_passwords">تم حفظ إعداداتك. لم تُضمَّن كلمات المرور.</string>
     <string name="backup_failed">تعذّر حفظ النسخة الاحتياطية. جرّب موقعًا آخر.</string>
     <string name="backup_problem_title">لم ينجح ذلك</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">استعادة الإعدادات</string>
     <string name="restore_passphrase_explain">أدخل عبارة المرور التي اخترتها عند إنشاء هذه النسخة الاحتياطية.</string>
     <string name="restore_button">استعادة</string>
