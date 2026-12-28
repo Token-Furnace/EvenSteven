@@ -99,4 +99,33 @@ class CrashCaptureHandlerTest {
         assertFalse(touched)
         assertTrue(chained)
     }
+
+    @Test
+    fun syntheticCrashCaptureKeepsRetraceFramesWithoutPersistingMessage() {
+        val written = mutableListOf<CrashRecord>()
+        val synthetic = IllegalStateException("SYNTHETIC-PRIVATE-MESSAGE")
+        synthetic.stackTrace = arrayOf(
+            StackTraceElement("org.evensteven.phone.report.CrashCapture", "install", "CrashCapture.kt", 57),
+            StackTraceElement("org.evensteven.phone.ui.MainActivity", "onCreate", "MainActivity.kt", 42),
+        )
+        CrashCapture.CaptureHandler(
+            prev = { _, _ -> },
+            writeRecord = { written.add(it); true },
+            setPending = { },
+            shouldPrompt = { true },
+            buildRecord = { nowMs, throwable -> fakeRecord(nowMs, throwable).copy(
+                frames = StackLines.ofThrowable(throwable),
+            ) },
+        ).uncaughtException(Thread.currentThread(), synthetic)
+
+        assertEquals(1, written.size)
+        val record = written.single()
+        assertEquals("IllegalStateException", record.errorClassSimpleName)
+        assertTrue(record.frames.any { it.contains("CrashCapture.install(CrashCapture.kt:57)") })
+        assertTrue(record.frames.any { it.contains("MainActivity.onCreate(MainActivity.kt:42)") })
+        assertFalse(record.frames.any { it.contains("SYNTHETIC-PRIVATE-MESSAGE") })
+        val serialized = org.json.JSONObject().put("errorClass", record.errorClassSimpleName)
+            .put("frames", org.json.JSONArray(record.frames)).toString()
+        assertFalse(serialized.contains("SYNTHETIC-PRIVATE-MESSAGE"))
+    }
 }
