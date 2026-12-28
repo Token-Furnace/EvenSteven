@@ -135,8 +135,9 @@ object InCallCaptionsLogic {
         )
     }
 
-    /** After the user scrolls: at the bottom re-pins, anywhere else unpins. */
-    fun pinAfterScroll(pinned: Boolean, atBottom: Boolean): Boolean = atBottom
+    /** At the bottom pins. Away from it only the user's own scroll unpins, not text that grew. */
+    fun pinAfterScroll(pinned: Boolean, atBottom: Boolean, userScrolls: Boolean): Boolean =
+        atBottom || (pinned && !userScrolls)
 
     /** A new final keeps the pin only when pinned or near the bottom. */
     fun pinAfterNewFinal(pinned: Boolean, withinOneLineOfBottom: Boolean): Boolean =

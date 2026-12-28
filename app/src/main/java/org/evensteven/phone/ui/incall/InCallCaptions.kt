@@ -25,6 +25,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -258,13 +259,22 @@ private fun CaptionList(ui: CaptionsUiState, maxHeight: Dp) {
                 last.offset + last.size <= info.viewportEndOffset)
         }
     }
-    // Backscroll never fights the user: scrolling away unpins, returning re-pins.
-    LaunchedEffect(atBottom) { pinned = InCallCaptionsLogic.pinAfterScroll(pinned, atBottom) }
-    LaunchedEffect(ui.lines.size) {
+    var following by remember { mutableIntStateOf(0) }
+    val userScrolls = listState.isScrollInProgress && following == 0
+    // Backscroll never fights the user: scrolling away unpins, returning re-pins. New text also moves the end away, that is no scroll.
+    LaunchedEffect(atBottom, userScrolls) {
+        pinned = InCallCaptionsLogic.pinAfterScroll(pinned, atBottom, userScrolls)
+    }
+    LaunchedEffect(ui.lines) {
         if (ui.lines.isEmpty()) return@LaunchedEffect
         pinned = InCallCaptionsLogic.pinAfterNewFinal(pinned, atBottom)
-        if (InCallCaptionsLogic.shouldAutoScroll(pinned)) {
-            listState.scrollToEnd(ui.lines.lastIndex)
+        if (InCallCaptionsLogic.shouldAutoScroll(pinned) && !userScrolls) {
+            following++
+            try {
+                listState.scrollToEnd(ui.lines.lastIndex)
+            } finally {
+                following--
+            }
         }
     }
     Box {

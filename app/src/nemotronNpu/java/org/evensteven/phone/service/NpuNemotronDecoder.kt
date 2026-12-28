@@ -184,6 +184,8 @@ internal class NpuNemotronDecoder(
     }
 
     private fun splitLongLine(text: String) {
+        // The full stop of the line before is no place to cut: that piece would be empty.
+        while (lineStart < text.length && isLeadIn(text[lineStart])) lineStart++
         while (text.length - lineStart > NemotronTuning.MAX_LINE_CHARS) {
             val window = text.substring(lineStart, lineStart + NemotronTuning.MAX_LINE_CHARS)
             val sentenceEnd = SENTENCE_ENDS.maxOf { window.lastIndexOf(it) } + 1
@@ -195,7 +197,9 @@ internal class NpuNemotronDecoder(
 
     /** The engine adds the comma or full stop of the line before only when the next words come. */
     private fun line(text: String): String =
-        text.substring(minOf(lineStart, text.length)).trimStart { it.isWhitespace() || it in ",.;:?!" }.trimEnd()
+        text.substring(minOf(lineStart, text.length)).trimStart(::isLeadIn).trimEnd()
+
+    private fun isLeadIn(c: Char): Boolean = c.isWhitespace() || c in ",.;:?!"
 
     private fun updateLine(text: String) {
         if (text.isEmpty()) return
