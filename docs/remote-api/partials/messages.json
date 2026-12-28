@@ -45,7 +45,8 @@
       "states": [
         "empty",
         "with_threads",
-        "duplicate_thread_keys_disambiguated"
+        "duplicate_thread_keys_disambiguated",
+        "all_caught_up"
       ],
       "actions": [
         "scroll"
@@ -59,7 +60,7 @@
         "linphone": "No engine call; conversations are persisted from inbound/outbound SIP MESSAGE records.",
         "parity": "engine-neutral"
       },
-      "conditions": "Order is exactly the input order, never sorted by timestamp. LazyColumn keys come from stableMessageKeys so duplicate threadKeys stay visible instead of crashing (app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`ThreadList`). Shows MessagesEmptyState when items.isEmpty().",
+      "conditions": "Order is exactly the input order, never sorted by timestamp. LazyColumn keys come from stableMessageKeys so duplicate threadKeys stay visible instead of crashing. Shows MessagesEmptyState when items.isEmpty(). When no thread has unread messages, a calm All-caught-up banner (messages_all_caught_up) heads the list.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`ThreadList`"
     },
     {
@@ -244,11 +245,14 @@
         "text": null,
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stateNewResource": "messages_state_new",
+        "stateUnreadResource": "messages_state_unread"
       },
       "states": [
-        "read",
-        "unread"
+        "new",
+        "unread",
+        "read"
       ],
       "actions": [
         "tap: open thread sheet and mark thread read",
@@ -256,14 +260,14 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`ThreadRow|mod:clickable|onOpen()`",
-      "dataSource": "ThreadListItemUi (threadKey, title, preview, initial, unreadCount, timestampMs, accountLabel, registrationKind)",
+      "dataSource": "ThreadListItemUi (threadKey, title, preview, initial, unreadCount, timestampMs, accountLabel, registrationKind, lastMessageId, readState). unreadCount is the existing SIP is_read count or, for SIM threads, the provider read-flag count; readState NEW/UNREAD/READ is classified against the last-message ids recorded as seen in the list at the previous visit.",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt#`ThreadListItemUi`",
       "enginePaths": {
         "baresip": "No engine call; row renders persisted conversation data.",
         "linphone": "No engine call; row renders persisted conversation data.",
         "parity": "engine-neutral"
       },
-      "conditions": "Rendered per item in input order. Row Surface is clickable -> onOpen(index, item); wiring maps index back to the exact VoipConversation. Opening also calls voipMessageRepository.markThreadRead(threadKey) in MainActivity.",
+      "conditions": "Rendered per item in input order. Row Surface is clickable -> onOpen(index, item); wiring maps index back to the exact VoipConversation. Opening also marks the thread read (SIP is_read in VoipMessageRepository.markThreadRead; SIM provider READ via CarrierSmsHistoryHolder.markRead in MainActivity). NEW rows use primaryContainer, UNREAD surfaceContainerHigh, READ surfaceContainerLow (theme roles); NEW/UNREAD also carry bold text, the unread-count badge and a visible New/Unread label, so state is never colour alone.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`ThreadRow`"
     },
     {
@@ -532,7 +536,8 @@
         "text": null,
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "senderNameResource": "R.string.peer_sender_name"
       },
       "states": [
         "online",
@@ -584,7 +589,7 @@
       "kind": "text",
       "role": "Text",
       "label": {
-        "text": "<account label> • <remoteAddress>",
+        "text": "<account label> \u2022 <remoteAddress>",
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null
@@ -756,7 +761,7 @@
         "baresip": "Displays messages persisted from baresip inbound events and outgoing sends.",
         "linphone": "Displays messages persisted from Linphone inbound events and outgoing sends.",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
       },
       "conditions": "Height clamped between 200dp and 380dp; keys are stableKey; ordering is repository order (never re-sorted). LaunchedEffect scrolls to the last item when the count changes.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`MessageThreadSheet`"
@@ -825,7 +830,7 @@
         "baresip": "Outgoing SIP MESSAGE through UnifiedCallCoordinator.sendSipMessage -> BaresipSipEngine.sendSipMessage; shipped NativeBaresipPort returns Unsupported(SIP_MESSAGE) (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort`), so sends are recorded FAILED.",
         "linphone": "Outgoing SIP MESSAGE through LinphoneEngine.sendSipMessage (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`) with SENDING/DELIVERED/FAILED callbacks.",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
       },
       "conditions": "Status icon branch: QUEUED/SENDING -> schedule, SENT/DELIVERED -> done, FAILED -> error + optional detail + retry, UNKNOWN -> nothing (never retryable).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`"
@@ -882,7 +887,7 @@
         "baresip": "Status comes from baresip MessageState events when the native port emits them.",
         "linphone": "Status comes from Linphone ChatMessage.State InProgress/PendingDelivery (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`).",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
       },
       "conditions": "Outgoing only; schedule icon, decorative (contentDescription null).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`"
@@ -914,7 +919,7 @@
         "baresip": "Status comes from baresip MessageState events when the native port emits them.",
         "linphone": "Delivered/DeliveredToUser/Displayed states map to DELIVERED (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`).",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
       },
       "conditions": "Outgoing only; green done icon, decorative.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`"
@@ -943,12 +948,44 @@
         "baresip": "Shown for every outgoing send while the shipped port reports SIP_MESSAGE unsupported.",
         "linphone": "Shown when chat message state is NotDelivered or send is refused (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`).",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
       },
       "conditions": "Outgoing + definitive FAILED only; UNKNOWN and other statuses never show it.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|viewerPart=part`"
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|if(videoPart)openVideoPart(ctx,part,part`"
+      ]
+    },
+    {
+      "id": "messages_message_rejected_indicator",
+      "parent": "messages_message_bubble_outgoing",
+      "kind": "status_indicator",
+      "role": "Image",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceFailed": "R.string.msg_status_rejected"
+      },
+      "states": [
+        "rejected"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
+      "dataSource": "MessageItemUi.canRetry (outgoing && REJECTED)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt#`visibleErrorDetail`",
+      "enginePaths": {
+        "baresip": "Shown for every outgoing send while the shipped port reports SIP_MESSAGE unsupported.",
+        "linphone": "Shown when the provider refused the message (Rejected status, #757).",
+        "parity": "identical",
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
+      },
+      "conditions": "Outgoing + definitive FAILED only; UNKNOWN and other statuses never show it.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|if(videoPart)openVideoPart(ctx,part,part`"
       ]
     },
     {
@@ -976,12 +1013,12 @@
         "baresip": "Detail is the msg_err_* wording recorded by the coordinator (own sentence, raw reason on the next line), e.g. msg_err_account_offline or msg_err_engine_refused.",
         "linphone": "Detail is the SIP code/phrase from ChatMessage errorInfo (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`).",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
       },
       "conditions": "Rendered only inside the failed branch and only when errorDetail is non-blank; wraps over several lines so the raw reason stays readable.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|viewerPart=part`"
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|if(videoPart)openVideoPart(ctx,part,part`"
       ]
     },
     {
@@ -1045,7 +1082,7 @@
         "baresip": "Composes SIP MESSAGE; dispatch capability is engine-dependent.",
         "linphone": "Composes SIP MESSAGE; dispatch via Linphone chat room.",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
       },
       "conditions": "Text composer with an optional attached-picture preview (#974); words and any attached picture leave only on Send.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt#`MessageComposer`"
@@ -1063,6 +1100,11 @@
         "errorTextResource": [
           "R.string.msg_err_invalid_target",
           "R.string.msg_err_empty_body",
+          "R.string.msg_err_send_error",
+          "R.string.msg_err_picture_not_ready",
+          "R.string.msg_err_no_source",
+          "R.string.msg_err_relay_refused",
+          "R.string.msg_err_relay_auth",
           "R.string.msg_err_account_missing",
           "R.string.msg_err_account_disabled",
           "R.string.msg_err_account_offline",
@@ -1087,6 +1129,39 @@
       },
       "conditions": "Cleared on any draft change; set on failed send/retry. Pre-dispatch validation reasons are produced in app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`endConferenceParticipant` (msg_err_invalid_target) and app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`executeDecision` (msg_err_empty_body) and rendered here at app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt#`MessageComposer` via ThreadUiState.visibleSendError.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt#`ThreadUiState`"
+    },
+    {
+      "id": "messages_mms_gif_still_notice",
+      "parent": "messages_composer",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": "oversize GIF still-only notice",
+        "stringResource": "R.string.messages_mms_gif_still_notice",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "hidden_when_no_oversize_gif",
+        "visible_when_gif_exceeds_carrier_room"
+      ],
+      "actions": [
+        "remove_picture: clears the attachment and the notice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt#`MessageComposer`",
+      "dataSource": "GifStillNotice.stillOnly/stillOnlyNow over the attached picture and draft size (carrier cap via CarrierMessageSizeCap)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/GifStillNotice.kt#`GifStillNotice`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown only for a SIM (carrier) line when an attached animated GIF exceeds the carrier room, so only a still picture would be sent (#1150); Send is blocked while it shows. Also rendered in the new-message window (MessagesNewMessageDialog.kt).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/GifStillNotice.kt#`GifStillNotice`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
+      ]
     },
     {
       "id": "messages_composer_input",
@@ -1368,7 +1443,34 @@
         "linphone": "Static text.",
         "parity": "engine-neutral"
       },
-      "conditions": "Always rendered as the AlertDialog title.",
+      "conditions": "Always rendered as the AlertDialog title: R.string.messages_new (SIP-only window) or R.string.messages_new_any_line when a SIM line can be chosen (#1143).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
+    },
+    {
+      "id": "messages_new_dialog_title_any_line",
+      "parent": "messages_new_message_dialog",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_new_any_line",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_sim_line_choosable"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`",
+      "dataSource": "newMessageWindowWording(simLineChoosable)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`",
+      "enginePaths": {
+        "baresip": "Static text.",
+        "linphone": "Static text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Neutral AlertDialog title (#1143) replacing New SIP Message when a SIM line can be chosen beside SIP lines.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
     },
     {
@@ -1422,7 +1524,34 @@
         "linphone": "Static text.",
         "parity": "engine-neutral"
       },
-      "conditions": "Rendered only when accountOptions is not empty.",
+      "conditions": "Rendered only when accountOptions is not empty: R.string.messages_from_account (SIP-only window) or R.string.messages_from_any_line when a SIM line can be chosen (#1143).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
+    },
+    {
+      "id": "messages_new_from_account_label_any_line",
+      "parent": "messages_new_message_dialog",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_from_any_line",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_sim_line_choosable"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`",
+      "dataSource": "newMessageWindowWording(simLineChoosable)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`",
+      "enginePaths": {
+        "baresip": "Static text.",
+        "linphone": "Static text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Neutral label above the line chips (#1143) replacing Send via SIP account when a SIM line can be chosen beside SIP lines.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
     },
     {
@@ -1456,7 +1585,7 @@
         "linphone": "No engine call; only reads account labels and registration kinds.",
         "parity": "engine-neutral"
       },
-      "conditions": "One chip per enabled account, horizontally scrollable; selection updates selectedRegistration and clears errorText.",
+      "conditions": "One chip per enabled account, wrapped onto further rows when they do not fit (#1143); selection updates selectedRegistration and clears errorText.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
     },
     {
@@ -1591,6 +1720,11 @@
         "errorTextResource": [
           "R.string.msg_err_invalid_target",
           "R.string.msg_err_empty_body",
+          "R.string.msg_err_send_error",
+          "R.string.msg_err_picture_not_ready",
+          "R.string.msg_err_no_source",
+          "R.string.msg_err_relay_refused",
+          "R.string.msg_err_relay_auth",
           "R.string.msg_err_account_missing",
           "R.string.msg_err_account_disabled",
           "R.string.msg_err_account_offline",
@@ -1699,7 +1833,9 @@
         "stringResourcePictureMessage": "R.string.messages_mms_picture_message",
         "stringResourcePictureNotDownloaded": "R.string.messages_mms_picture_not_downloaded",
         "stringResourcePictureNotSent": "R.string.messages_mms_picture_not_sent",
-        "stringResourceTapToRetry": "R.string.messages_mms_tap_to_retry"
+        "stringResourceTapToRetry": "R.string.messages_mms_tap_to_retry",
+        "stringResourceAttachmentPlaceholder": "R.string.messages_mms_attachment_placeholder",
+        "stringResourceVideoTooLarge": "R.string.messages_mms_video_too_large"
       },
       "states": [
         "pending_download",
@@ -2028,7 +2164,7 @@
       "actions": [
         "tap"
       ],
-      "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageOnly)) }) for carrier SMS conversation; testTag messages_add_picture",
+      "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageAndVideo)) }) for carrier SMS conversation; testTag messages_add_picture",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId|call:TextButton|onClick={pick.launch(}`",
       "dataSource": "conversation.transport == CARRIER_SMS && !isBlockedThread",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId`",
@@ -2213,7 +2349,7 @@
       "actions": [
         "tap"
       ],
-      "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageOnly)) }) for SIP line conversation; testTag line_messages_add_picture",
+      "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageAndVideo)) }) for SIP line conversation; testTag line_messages_add_picture",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId|call:TextButton|onClick={pick.launch(}`",
       "dataSource": "conversation.transport != CARRIER_SMS && app.providerMessages.isReady(accountId)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId`",
@@ -2313,6 +2449,34 @@
       },
       "conditions": "A mailbox entry whose content is gone, too large or not on the mailbox server (#925).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt#`onCreate`"
+    },
+    {
+      "id": "messages_all_caught_up_banner",
+      "parent": "messages_thread_list",
+      "kind": "banner",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_all_caught_up",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "hidden_has_unread",
+        "visible_all_caught_up"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`ThreadList`",
+      "dataSource": "List<ThreadListItemUi>.allCaughtUp() (no thread has unreadCount > 0) and the list is non-empty",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt#`allCaughtUp`",
+      "enginePaths": {
+        "baresip": "No engine call; renders persisted conversation unread counts.",
+        "linphone": "No engine call; renders persisted conversation unread counts.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "First LazyColumn item, shown only when items is non-empty and every thread is read. tertiaryContainer/onTertiaryContainer theme pair.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`ThreadList`"
     },
     {
       "id": "counterjoin_offer_dialog",
@@ -3074,6 +3238,359 @@
       },
       "conditions": "Cancel/back/outside dismiss never records.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog|call:TextButton|onClick=onDismiss`"
+    },
+    {
+      "id": "messages_mms_video_attachment",
+      "parent": "messages_mms_row",
+      "kind": "row",
+      "role": "video attachment row",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_mms_attachment_placeholder",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-when: MMS video part cannot decode as a picture",
+        "tap-opens-video-viewer"
+      ],
+      "actions": [
+        "tap: openVideoPart(ctx, part, contentType) (ACTION_VIEW on content://mms/part)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt#`VideoAttachmentRow|mod:clickable|openVideoPart(ctx,part,contentType)`",
+      "dataSource": "MMS row video part (video/* content type) that fails picture decode",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt#`openVideoPart`",
+      "enginePaths": {
+        "baresip": "Not involved: carrier MMS video attachment row, no SIP engine call.",
+        "linphone": "Not involved: carrier MMS video attachment row, no SIP engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown in place of a picture when a row has a video part that does not decode as a picture; caption text remains visible separately.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt#`VideoAttachmentRow`"
+    },
+    {
+      "id": "held_text_dialog",
+      "parent": "main_shell",
+      "kind": "dialog",
+      "role": "held text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.held_text_friendly_line",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "friendly line: R.string.held_text_friendly_line",
+        "small line: reason",
+        "message text",
+        "More info: trace",
+        "Report opens ReportProblemDialog",
+        "Close dismisses"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog`",
+      "dataSource": "HeldTextRow",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/HeldTextData.kt#`HeldTextRow`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "A text that could not be saved is shown in the app (PR #1098)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog`"
+    },
+    {
+      "id": "held_text_report",
+      "parent": "held_text_dialog",
+      "kind": "button",
+      "role": "report",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.report_title",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click: opens ReportProblemDialog"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog|call:TextButton|onClick=onReport`",
+      "dataSource": "onReport",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "held_text_dialog is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog|call:TextButton|onClick=onReport`"
+    },
+    {
+      "id": "held_text_close",
+      "parent": "held_text_dialog",
+      "kind": "button",
+      "role": "dismiss",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.close",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click: closes the dialog"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog|call:TextButton|onClick=onDismiss`",
+      "dataSource": "onDismiss",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "held_text_dialog is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog|call:TextButton|onClick=onDismiss`"
+    },
+    {
+      "id": "held_not_saved_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "notice text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.notif_sms_not_saved",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "dataSource": "reason",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "held text dialog is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`"
+    },
+    {
+      "id": "held_receive_failed_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "notice text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.notif_sms_receive_failed",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "dataSource": "reason",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "held text dialog is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`"
+    },
+    {
+      "id": "held_role_lost_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "notice text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.notif_sms_role_lost",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "dataSource": "reason",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "held text dialog is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`"
+    },
+    {
+      "id": "held_role_lost_title_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "notice title",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.notif_sms_role_lost_title",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "dataSource": "reason",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "held text dialog is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`"
+    },
+    {
+      "id": "held_storage_full_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "notice text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.notif_sms_storage_full",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "dataSource": "reason",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "held text dialog is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`"
+    },
+    {
+      "id": "held_sim_full_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "notice text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sim_full_notice",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "dataSource": "reason",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "held text dialog is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`"
+    },
+    {
+      "id": "held_error_name_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "small line",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.held_error_name",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`",
+      "dataSource": "code",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "rejected notice is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`"
+    },
+    {
+      "id": "held_android_code_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "small line",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.notif_android_code",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`",
+      "dataSource": "code",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "rejected notice is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`"
+    },
+    {
+      "id": "held_more_info_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "action label",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.notif_more_info",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`",
+      "dataSource": "code",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "rejected notice is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`"
     }
   ]
 }

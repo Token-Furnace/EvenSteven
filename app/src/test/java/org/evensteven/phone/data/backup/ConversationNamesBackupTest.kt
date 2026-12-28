@@ -58,6 +58,12 @@ class ConversationNamesBackupTest {
     }
 
     @Test
+    fun `a plain file never carries group names`() {
+        val payload = JSONObject().put("conversationNames", JSONObject().put("k", "Crew"))
+        assertTrue(runCatching { SettingsBackupCodec.plain(payload) }.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test
     fun `a damaged part is refused`() {
         val repo = ConversationNameRepository(FakePrefs())
         val damaged = listOf<Any>(

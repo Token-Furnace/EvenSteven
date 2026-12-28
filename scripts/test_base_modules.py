@@ -42,6 +42,18 @@ class BaseModuleTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "Unexpected"):
                 self.check_entries("base/lib/arm64-v8a/libgojni.so", name)
 
+    def test_forbid_embedded_rejects_gojni_default_allows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            artifact = Path(directory) / "app.aab"
+            with ZipFile(artifact, "w") as archive:
+                archive.writestr("base/lib/arm64-v8a/libgojni.so",
+                                 elf_bytes("base/lib/arm64-v8a/libgojni.so"))
+                archive.writestr("base/lib/arm64-v8a/libc++_shared.so",
+                                 elf_bytes("base/lib/arm64-v8a/libc++_shared.so"))
+            self.assertEqual(2, check(artifact))
+            with self.assertRaisesRegex(ValueError, "Unexpected"):
+                check(artifact, allow_embedded=False)
+
     def test_empty_base_rejected(self):
         with self.assertRaisesRegex(ValueError, "No base"):
             self.check_entries("feature/lib/arm64-v8a/libgojni.so")
@@ -63,6 +75,22 @@ class BaseModuleTests(unittest.TestCase):
             self.check_entries("base/lib/arm64-v8a/libsqlcipher.so",
                                "base/lib/armeabi-v7a/libsqlcipher.so"),
         )
+
+    def test_caption_libraries_only_where_they_belong(self):
+        # #834: the call audio tap on every phone, the NPU engine on arm64 only.
+        self.assertEqual(
+            4,
+            self.check_entries("base/lib/arm64-v8a/libevensteven_tap.so",
+                               "base/lib/armeabi-v7a/libevensteven_tap.so",
+                               "base/lib/arm64-v8a/libsherpa-onnx-jni.so",
+                               "base/lib/arm64-v8a/libQnnHtp.so"),
+        )
+        for name in ("base/lib/armeabi-v7a/libsherpa-onnx-jni.so",
+                     "base/lib/armeabi-v7a/libQnnHtp.so",
+                     "base/lib/arm64-v8a/libQnnCpu.so",
+                     "base/lib/arm64-v8a/libonnxruntime.so"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "Unexpected"):
+                self.check_entries("base/lib/arm64-v8a/libevensteven_tap.so", name)
 
     def check_required_cellular(self, *paths):
         with tempfile.TemporaryDirectory() as directory:

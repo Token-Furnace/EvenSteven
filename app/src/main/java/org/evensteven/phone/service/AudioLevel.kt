@@ -4,7 +4,7 @@ import kotlin.math.log10
 import kotlin.math.sqrt
 
 /**
- * Shared PCM16 level math (#834): one implementation for the Moonshine energy
+ * Shared PCM16 level math (#834): one implementation for the energy
  * gate and the engine-agnostic caption health detector.
  *
  * dBFS is referenced to 32768: a full-scale square wave reads 0 dBFS, a

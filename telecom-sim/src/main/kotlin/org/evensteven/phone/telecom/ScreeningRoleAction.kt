@@ -1,7 +1,6 @@
 package org.evensteven.phone.telecom
 
 import org.evensteven.phone.screening.RoleSnapshot
-import org.evensteven.phone.screening.ScreeningRoleOptIn
 
 /**
  * What the app should do about the independent CALL_SCREENING role.
@@ -25,25 +24,19 @@ enum class ScreeningRoleAction {
 
     /** Role already held: screening may run; there is nothing to request. */
     ALREADY_HELD,
-
-    /** SDK too old: no screening role exists and nothing may be offered. */
-    UNAVAILABLE,
 }
 
 /**
  * Pure inputs for [decideScreeningRoleAction].
  *
- * Mirrors the three [RoleSnapshot] fields the request flow needs. [supported]
- * is `sdkInt >= ScreeningRoleOptIn.MIN_SDK`; below that no role exists.
+ * Mirrors the two [RoleSnapshot] fields the request flow needs.
  */
 data class ScreeningRoleState(
-    val supported: Boolean,
     val roleAvailable: Boolean,
     val roleHeld: Boolean,
 ) {
     companion object {
         fun fromSnapshot(snapshot: RoleSnapshot): ScreeningRoleState = ScreeningRoleState(
-            supported = snapshot.sdkInt >= ScreeningRoleOptIn.MIN_SDK,
             roleAvailable = snapshot.roleAvailable,
             roleHeld = snapshot.roleHeld,
         )
@@ -53,15 +46,13 @@ data class ScreeningRoleState(
 /**
  * Pure role-request decision.
  *
- * Unsupported SDK wins first. Held then wins over availability: some OEMs
- * (Samsung, device-verified) report isRoleAvailable=false for
- * CALL_SCREENING even while the role is held or grantable, so availability
- * must never hide an already-held role. Supported, not held and
- * unavailable routes to the system Default-apps settings screen; only
- * supported, available and not held may produce a role-request intent.
+ * Held wins over availability: some OEMs (Samsung, device-verified) report
+ * isRoleAvailable=false for CALL_SCREENING even while the role is held or
+ * grantable, so availability must never hide an already-held role. Not held
+ * and unavailable routes to the system Default-apps settings screen; only
+ * available and not held may produce a role-request intent.
  */
 fun decideScreeningRoleAction(state: ScreeningRoleState): ScreeningRoleAction = when {
-    !state.supported -> ScreeningRoleAction.UNAVAILABLE
     state.roleHeld -> ScreeningRoleAction.ALREADY_HELD
     state.roleAvailable -> ScreeningRoleAction.REQUEST_SCREENING
     else -> ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS

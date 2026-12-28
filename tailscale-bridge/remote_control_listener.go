@@ -1,3 +1,5 @@
+//go:build remotecontrol
+
 package tsbridge
 
 import (
@@ -47,6 +49,8 @@ var remoteControlWhoisFor = func(srv *tsnet.Server) remoteControlWhoisFunc {
 		return who.Node.Tags, nil
 	}
 }
+
+func init() { stopHooksLocked = append(stopHooksLocked, stopRemoteControlRelayLocked) }
 
 var (
 	rcListener            net.Listener

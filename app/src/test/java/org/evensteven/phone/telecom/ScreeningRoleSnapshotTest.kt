@@ -56,16 +56,18 @@ class ScreeningRoleSnapshotTest {
     }
 
     @Test
-    fun unsupportedSdkAuthorizesNothing() {
+    fun unsupportedSdkFieldNeverGates_roleHeldStillAuthorizes() {
+        // Floor 33 (#851): a snapshot carrying a pre-33 sdkInt value is still
+        // only data; roleHeld is the authorization.
         val snapshot = screeningRoleSnapshot(
             nowMs = 0L,
             sdkInt = 28,
             roleAvailable = true,
             roleHeld = true,
         )
-        assertFalse(snapshot.roleAvailable)
-        assertFalse(snapshot.roleHeld)
-        assertFalse(snapshot.ownComponentEligible)
-        assertFalse(snapshot.screeningPermissionGranted)
+        assertTrue(snapshot.roleAvailable)
+        assertTrue(snapshot.roleHeld)
+        assertTrue(snapshot.ownComponentEligible)
+        assertTrue(snapshot.screeningPermissionGranted)
     }
 }

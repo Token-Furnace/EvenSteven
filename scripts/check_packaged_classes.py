@@ -16,7 +16,8 @@ Engine package roots are derived from this tree, not invented:
     engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/*.kt:1 and
     app/src/engineFull/java/org/evensteven/phone/sip/baresip/*.kt:1; native
     payloads ``libbaresip*`` (BaresipNativePort.kt:19 binds libbaresip).
-  * tailscale-bridge: ``org/evensteven/tsbridge/``. BundledTailnetBridge.kt:4-5
+  * tailscale-bridge: ``org/evensteven/tsbridge/``.
+    app/src/withTailscale/java/org/evensteven/phone/network/BundledTailnetBridge.kt:4-6
     imports ``org.evensteven.tsbridge.Tsbridge``/``StatusCallback``; the Go
     module is ``org.evensteven/tsbridge`` (tailscale-bridge/go.mod) bound with
     ``-javapkg=org.evensteven`` (scripts/build-tailscale-bridge.sh:61).
@@ -86,7 +87,7 @@ ENGINE_FAMILIES = {
     },
     "tailscale-bridge": {
         "roots": ("org/evensteven/tsbridge/",),
-        "native": (),
+        "native": ("libgojni",),
         "allow": (),
         "reason": "embedded Tailscale bridge is packaged in the cellular base",
     },

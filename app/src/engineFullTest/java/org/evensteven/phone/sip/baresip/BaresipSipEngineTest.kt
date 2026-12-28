@@ -998,6 +998,35 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun socksTurnTlsCertTrustRefusalPlainWordsWithoutLeaking() {
+        // Issue #1116 Go leg: bridge setup code -4 (certificate not
+        // trusted) must refuse before the port with the plain words.
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksTurnRelayProvider = { SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED },
+        )
+        pluginEngine.syncAccounts(listOf(socksTurnAccount()))
+        assertTrue(port.added.isEmpty())
+        assertTrue(port.registered.isEmpty())
+        val status = listener.registrations.last()
+        assertEquals(RegistrationState.ERROR, status.state)
+        assertTrue(status.detail.contains("Server certificate not trusted"))
+        assertTrue(status.detail.contains("signalingProxyType"))
+        assertFalse(
+            status.detail.contains("SOCKS_PASS_SENTINEL") ||
+                status.detail.contains("TURN_PASS_SENTINEL") ||
+                status.detail.contains("socks-sentinel") ||
+                status.detail.contains("turn-sentinel"),
+        )
+        assertTrue(
+            listener.logs.none {
+                it.contains("SOCKS_PASS_SENTINEL") || it.contains("TURN_PASS_SENTINEL")
+            },
+        )
+    }
+
+    @Test
     fun socksTurnMissingPluginRefusesFailClosedAndRemovesExistingAccount() {
         var portValue: Int? = 5123
         val pluginEngine = BaresipSipEngine(
@@ -1886,6 +1915,79 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun dtmfEndedCallRefusedBeforeSend() {
+        val key = startCall()
+        val epoch = port.epochOf(key)
+        // End the call: this removes the entry from the calls map and sets ended flag
+        port.emitCallEnded(key, epoch, "normal")
+        // Now try to send DTMF on the ended call
+        assertFalse(engine.sendDtmf(key, '7'))
+        assertTrue(listener.logs.any { it.contains("DTMF refused: call ended") })
+        assertFalse("digit must not appear in logs", listener.logs.any { '7' in it })
+        assertTrue(port.dtmf.isEmpty())
+    }
+
+    @Test
+    fun dtmfEndedCallRefusalIsExactlyOncePerPress() {
+        val key = startCall()
+        val epoch = port.epochOf(key)
+        // End the call: this removes the entry from the calls map and sets ended flag
+        port.emitCallEnded(key, epoch, "normal")
+        repeat(2) {
+            assertFalse(engine.sendDtmf(key, '7'))
+        }
+        assertEquals(
+            listOf("DTMF refused: call ended", "DTMF refused: call ended"),
+            listener.logs.filter { it.contains("DTMF refused") },
+        )
+    }
+
+    @Test
+    fun endedCallKeysBoundEvictsOldestKeepsNewest() {
+        val keys = mutableListOf<String>()
+        repeat(66) { i ->
+            val key = startCall()
+            keys += key
+            // #58: end through the port so the engine records the tombstone.
+            port.emitCallEnded(key, port.epochOf(key), "normal")
+            // The fake port reuses its default native handle; advance it so
+            // each incarnation is a fresh native id (never a live one).
+            port.nextCallId = "call-${i + 2}"
+        }
+        // Cap 64: the two oldest tombstones were evicted, the rest (and the
+        // newest) are still recognized as ended.
+        listener.logs.clear()
+        assertFalse(engine.sendDtmf(keys.first(), '7'))
+        assertEquals("DTMF refused: unknown call", listener.logs.last())
+        assertFalse(engine.sendDtmf(keys[1], '7'))
+        assertEquals("DTMF refused: unknown call", listener.logs.last())
+        listener.logs.clear()
+        assertFalse(engine.sendDtmf(keys[2], '7'))
+        assertEquals("DTMF refused: call ended", listener.logs.last())
+        listener.logs.clear()
+        assertFalse(engine.sendDtmf(keys.last(), '7'))
+        assertEquals("DTMF refused: call ended", listener.logs.last())
+        // The bound does not break new calls: a fresh call starts and DTMF works.
+        val fresh = startCall()
+        assertTrue(engine.hasCall(fresh))
+        port.nextCallId = "call-999"
+        assertTrue(engine.sendDtmf(fresh, '9'))
+        assertEquals(listOf(fresh to '9'), port.dtmf.takeLast(1))
+    }
+
+    @Test
+    fun reusedLiveNativeIdIsRefused() {
+        // A new call must never inherit a native id that is still live; the
+        // fake port reusing "call-1" while the first call is live must be
+        // refused fail-closed rather than silently rebound.
+        val first = startCall()
+        port.nextCallId = "call-1"
+        assertNull(engine.makeCall("acc-1", "sip:carol@example.com"))
+        assertTrue(listener.logs.any { it.contains("call id reused while live") })
+        assertTrue(engine.hasCall(first))
+    }
+
+    @Test
     fun restoredPreferencesCannotDisableMandatoryFallbackCodecs() {
         val saved = listOf(
             AudioCodecPreference("PCMU/8000/1", false),
@@ -2057,7 +2159,7 @@ class BaresipSipEngineTest {
             ),
         )
         assertEquals(
-            AccountStatus("acc-1", RegistrationState.REGISTERED, "ok"),
+            AccountStatus("acc-1", RegistrationState.REGISTERED, "ok", answered = true),
             listener.registrations.last(),
         )
     }
@@ -2086,7 +2188,7 @@ class BaresipSipEngineTest {
         engine.syncAccounts(listOf(account()))
         port.emit(BaresipNativePort.Event.Registration("acc-1", port.attempts.getValue("acc-1"), RegistrationState.REGISTERED, "ok"))
         assertEquals(
-            AccountStatus("acc-1", RegistrationState.REGISTERED, "ok"),
+            AccountStatus("acc-1", RegistrationState.REGISTERED, "ok", answered = true),
             listener.registrations.last(),
         )
         port.emit(BaresipNativePort.Event.AudioDevicesChanged)

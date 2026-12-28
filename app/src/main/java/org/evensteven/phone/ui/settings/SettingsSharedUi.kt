@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -15,8 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -44,7 +45,16 @@ internal fun SettingsSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            // #1192: the Switch below is visual only (onCheckedChange = null), so
+            // Material's 48dp minimum touch box is gone; keep the row's own
+            // touch target at the touchable minimum.
+            .heightIn(min = 48.dp)
+            // #1192: one toggleable stop per row: the merged row node carries the
+            // title/subtitle text, Role.Switch and the toggle state; the inner
+            // Switch is visual only (onClick null semantics merge into the row).
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(vertical = 6.dp)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
@@ -56,15 +66,16 @@ internal fun SettingsSwitchRow(
             )
         }
         Spacer(Modifier.width(10.dp))
-        // Title/subtitle are siblings, not labels of the Switch node; give
-        // the Switch itself the (already localized) title as its CD so
-        // TalkBack announces "<title>, switch, on/off" instead of nothing (#8).
+        // Title/subtitle are merged into the toggleable row stop (#1192), so the
+        // Switch itself needs no name and no semantics of its own: TalkBack reads
+        // "<title> <subtitle>, switch, on/off" from the one row stop. The same
+        // optional testTag is deliberately mirrored here: this is a registry
+        // file, whose interactive sites must carry a tag even when visual-only
+        // (untagged is not allowlistable there), and hosts look the row up by it.
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier
-                .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-                .semantics { contentDescription = title }
+            onCheckedChange = null,
+            modifier = Modifier.then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
         )
     }
 }

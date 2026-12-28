@@ -41,6 +41,20 @@ class LinphoneIncomingPlaceholderTest {
     }
 
     @Test
+    fun textIsReadFromPlainTextPartsOnly() {
+        // Harden handling of non-text messages.
+        val window = handleIncomingWindow()
+        assertFalse(window.contains("message.utf8Text"))
+        assertFalse(window.contains("message.textContent"))
+        assertTrue(window.contains("part.utf8Text"))
+    }
+
+    @Test
+    fun pictureAndFileTypesAreAcceptedByTheLibrary() {
+        assertTrue(source.contains("ACCEPTED_CONTENT_TYPES.forEach(core::addContentTypeSupport)"))
+    }
+
+    @Test
     fun arrivalIsClassifiedByContentType() {
         val window = handleIncomingWindow()
         assertTrue(window.contains("SipIncomingMessagePolicy.classify(text, contentType, partTypes)"))

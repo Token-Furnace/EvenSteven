@@ -11,6 +11,7 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RecordState
+import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
@@ -579,6 +580,34 @@ class SipCallTransitionsTest {
         assertNull(
             SipCallTransitions.encryption(null, callId, SipMediaEncryption.SRTP, false, "")
         )
+    }
+
+    @Test
+    fun encryption_whileUnansweredMarksEarlyMediaFlowingSticky() {
+        val current = sipCall(phase = CallPhase.RINGING)
+
+        val updated = SipCallTransitions.encryption(
+            current, callId, SipMediaEncryption.NONE, false, ""
+        )
+
+        assertEquals(true, updated?.earlyMediaFlowing)
+        // A later publication keeps the marker (sticky) pre-answer.
+        val again = SipCallTransitions.encryption(
+            updated!!, callId, SipMediaEncryption.SRTP, true, "SAS"
+        )
+        assertEquals(true, again?.earlyMediaFlowing)
+        assertEquals(SipMediaEncryption.SRTP, again?.mediaEncryption)
+    }
+
+    @Test
+    fun encryption_whileAnsweredDoesNotMarkEarlyMediaFlowing() {
+        val current = sipCall(phase = CallPhase.ACTIVE, connectedAtMs = 5L)
+
+        val updated = SipCallTransitions.encryption(
+            current, callId, SipMediaEncryption.NONE, false, ""
+        )
+
+        assertEquals(false, updated?.earlyMediaFlowing)
     }
 
     // =========================================================================
@@ -1919,6 +1948,33 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun commitVideoChoice_keepsTheRemoteVideoReportedDuringTheAccept() {
+        // #819: the engine reported the far picture before accept returned.
+        val offered = sipCall(incomingVideoOffer = true, localVideoEnabled = false, isVideoCall = false)
+        val chosen = SipCallTransitions.respondToVideoUpgrade(offered, true, true)!!.info
+        val latest = SipCallTransitions.videoState(
+            offered, offered.callId, local = false, remote = true,
+            incomingOffer = false, canSwitch = true, codecName = "PCMU / H264"
+        ).info
+
+        val committed = SipCallTransitions.commitVideoChoice(latest, chosen)!!
+
+        assertEquals(true, committed.remoteVideoEnabled)
+        assertEquals(true, committed.localVideoEnabled)
+        assertEquals(true, committed.isVideoCall)
+        assertEquals(false, committed.incomingVideoOffer)
+        assertEquals("PCMU / H264", committed.detailBadge)
+    }
+
+    @Test
+    fun commitVideoChoice_neverBringsBackAnEndedCall() {
+        val chosen = sipCall(localVideoEnabled = true)
+        assertNull(SipCallTransitions.commitVideoChoice(null, chosen))
+        val other = chosen.copy(callId = "other")
+        assertEquals(other, SipCallTransitions.commitVideoChoice(other, chosen))
+    }
+
+    @Test
     fun respondToVideoUpgrade_userPickedEarpiece_noUpgrade() {
         // #1160: accepting the far side's video must not override a
         // route the user picked this call.
@@ -2038,6 +2094,106 @@ class SipCallTransitionsTest {
         assertEquals(true, result?.info?.localVideoEnabled)
         assertEquals(true, result?.info?.isVideoCall)
         assertEquals(true, result?.shouldUpgradeToSpeaker)
+    }
+
+    // ------------------------------------------------ #1211 answer-side accept
+
+    @Test
+    fun respondToVideoUpgrade_acceptWithPermission_claimsRemotePictureAndKeepsChipSource() {
+        // #1211: accepting the peer's video expects their picture before the
+        // engine settles; the chip source (detailBadge) is preserved, never
+        // clobbered by the accept itself.
+        val current = sipCall(
+            incomingVideoOffer = true,
+            localVideoEnabled = false,
+            isVideoCall = false,
+            remoteVideoEnabled = false,
+            detailBadge = "opus"
+        )
+
+        val result = SipCallTransitions.respondToVideoUpgrade(current, true, true)
+
+        assertEquals(true, result?.canAccept)
+        assertEquals(true, result?.info?.remoteVideoEnabled)
+        assertEquals(true, result?.info?.localVideoEnabled)
+        assertEquals(true, result?.info?.isVideoCall)
+        assertEquals(false, result?.info?.incomingVideoOffer)
+        assertEquals("opus", result?.info?.detailBadge)
+    }
+
+    @Test
+    fun respondToVideoUpgrade_decline_neverClaimsOrClearsTheRemotePicture() {
+        // #1211 decline unchanged: the remote flag stays exactly as the engine
+        // left it, and the video flag clears exactly as the original code did.
+        val current = sipCall(
+            incomingVideoOffer = true,
+            remoteVideoEnabled = true,
+            isVideoCall = true,
+            localVideoEnabled = false
+        )
+
+        val declined = SipCallTransitions.respondToVideoUpgrade(current, false, true)
+
+        assertEquals(false, declined?.canAccept)
+        assertEquals(true, declined?.info?.remoteVideoEnabled)
+        assertEquals(false, declined?.info?.localVideoEnabled)
+        assertEquals(false, declined?.info?.isVideoCall)
+        assertEquals(false, declined?.info?.incomingVideoOffer)
+    }
+
+    @Test
+    fun acceptRemotePicture_fillsPreSettleFalseNeverDowngradesEngineReport() {
+        val audioOnly = sipCall(remoteVideoEnabled = false)
+        val filled = SipCallTransitions.acceptRemotePicture(audioOnly, callId, chosenRemote = true)
+        assertEquals(true, filled?.remoteVideoEnabled)
+
+        // an engine report (true) is never downgraded by the optimistic claim
+        val reported = sipCall(remoteVideoEnabled = true)
+        assertEquals(
+            true,
+            SipCallTransitions.acceptRemotePicture(reported, callId, chosenRemote = true)?.remoteVideoEnabled
+        )
+        // decline/denied (chosenRemote=false) never touches the flag
+        assertEquals(
+            false,
+            SipCallTransitions.acceptRemotePicture(audioOnly, callId, chosenRemote = false)?.remoteVideoEnabled
+        )
+        // stale or foreign call untouched
+        assertEquals(audioOnly, SipCallTransitions.acceptRemotePicture(audioOnly, "other", true))
+        assertNull(SipCallTransitions.acceptRemotePicture(null, callId, true))
+    }
+
+    @Test
+    fun commitVideoChoice_keepsLatestRemoteAuthoritativeForAToggle() {
+        // #1211 regression pin: a toggle's pre-engine snapshot must not
+        // resurrect a remote flag the engine already cleared.
+        val latest = sipCall(remoteVideoEnabled = false, localVideoEnabled = false)
+        val chosen = sipCall(remoteVideoEnabled = true, localVideoEnabled = true, isVideoCall = true)
+        val committed = SipCallTransitions.commitVideoChoice(latest, chosen)
+        assertEquals(false, committed?.remoteVideoEnabled)
+        assertEquals(true, committed?.localVideoEnabled)
+    }
+
+    @Test
+    fun settledVideoChip_and_applySettledVideoChip() {
+        val stats = SipCallStatsSnapshot(
+            remotePeer = "peer", sipCallId = callId, audioCodec = "opus",
+            audioSampleRateHz = 48000, videoCodec = "H264", encryption = "None",
+            downloadKbps = 0f, uploadKbps = 0f, packetsRecv = 0, packetsSent = 0,
+            bytesRecv = 0, bytesSent = 0, lossRateRxPercent = 0f, lossRateTxPercent = 0f,
+            discardedPackets = 0, jitterMs = 0f, roundTripMs = 0f
+        )
+        assertEquals("opus / H264", SipCallTransitions.settledVideoChip(stats))
+        assertNull(SipCallTransitions.settledVideoChip(stats.copy(videoCodec = "")))
+        assertNull(SipCallTransitions.settledVideoChip(stats.copy(audioCodec = "")))
+
+        val current = sipCall(detailBadge = "opus")
+        assertEquals("opus / H264", SipCallTransitions.applySettledVideoChip(current, callId, "opus / H264")?.detailBadge)
+        // equal chip is a no-op that keeps every other field
+        assertEquals(current, SipCallTransitions.applySettledVideoChip(current, callId, "opus"))
+        // blank/foreign never rewrite
+        assertEquals(current, SipCallTransitions.applySettledVideoChip(current, callId, ""))
+        assertEquals(current, SipCallTransitions.applySettledVideoChip(current, "other", "opus / H264"))
     }
 
     // =========================================================================
@@ -2614,6 +2770,35 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun telecomDisconnectText_engineLocalEncryptionRefusalKeepsItsReason() {
+        // #1212: a mandatory-encryption termination is engine-local (no SIP
+        // code follows it), so without the fallback Telecom shows an empty
+        // text ("code 0"). The engine-local helper surfaces the exact text.
+        val local = SipCallTransitions.engineLocalReasonText("unencrypted media rejected")
+        assertEquals("unencrypted media rejected", local)
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("unencrypted media rejected"),
+            localReasonText = local,
+            locallyEnded = true
+        )
+        assertNull(text.label)
+        assertEquals("unencrypted media rejected", text.description)
+        assertEquals("unencrypted media rejected", text.reason)
+        // Every engine-local string the helper claims to surface, verbatim.
+        for (engineText in listOf(
+            "unencrypted media rejected",
+            "unexpected media encryption",
+            "Media relay not established",
+            "TURN media relay lost",
+        )) {
+            assertEquals(engineText, SipCallTransitions.engineLocalReasonText(engineText))
+        }
+        // Generic ends stay generic: no fabricated local reason.
+        assertNull(SipCallTransitions.engineLocalReasonText("Call ended"))
+        assertNull(SipCallTransitions.engineLocalReasonText("SIP 488 Not Acceptable Here"))
+    }
+
+    @Test
     fun telecomDisconnectText_remoteRejectionIsNotSuppressed() {
         // The suppression is only for ends we initiated: a peer 488 (or a
         // peer-cancelled 487) keeps its text.
@@ -2835,6 +3020,40 @@ class SipCallTransitionsTest {
         // it would overwrite a newer end with older facts.
         assertNull(SipCallTransitions.endSummaryTarget("old", primary, secondary))
         assertNull(SipCallTransitions.endSummaryTarget("a", null, null))
+    }
+
+    @Test
+    fun seenEndRequestType_fillsOnlyTheKnownInviteAndReinviteCases() {
+        // Never connected + peer final response -> the rejected request was
+        // the initial INVITE placement.
+        assertEquals("invite", SipCallTransitions.seenEndRequestType(488, false, false))
+        assertEquals("invite", SipCallTransitions.seenEndRequestType(486, false, false))
+        // Connected + media-negotiation refusal -> mid-call media re-INVITE.
+        assertEquals("reinvite", SipCallTransitions.seenEndRequestType(488, true, false))
+        assertEquals("reinvite", SipCallTransitions.seenEndRequestType(415, true, false))
+        assertEquals("reinvite", SipCallTransitions.seenEndRequestType(606, true, false))
+        // Connected outside the media-rejection class stays unknown.
+        assertNull(SipCallTransitions.seenEndRequestType(486, true, false))
+        assertNull(SipCallTransitions.seenEndRequestType(503, true, false))
+        // Unknown connected state, non-final codes and locally ended ends stay absent.
+        assertNull(SipCallTransitions.seenEndRequestType(488, null, false))
+        assertNull(SipCallTransitions.seenEndRequestType(180, false, false))
+        assertNull(SipCallTransitions.seenEndRequestType(null, false, false))
+        assertNull(SipCallTransitions.seenEndRequestType(488, false, true))
+        assertNull(SipCallTransitions.seenEndRequestType(488, true, true))
+    }
+
+    @Test
+    fun seenEndRejectedMedia_recordsVideoOnlyWhenTheVideoOfferWasRefused() {
+        assertEquals(listOf("video"), SipCallTransitions.seenEndRejectedMedia(488, true, false))
+        assertEquals(listOf("video"), SipCallTransitions.seenEndRejectedMedia(415, true, false))
+        assertEquals(listOf("video"), SipCallTransitions.seenEndRejectedMedia(606, true, false))
+        // No video offer, non-media codes, unknown video and locally ended stay absent.
+        assertNull(SipCallTransitions.seenEndRejectedMedia(488, false, false))
+        assertNull(SipCallTransitions.seenEndRejectedMedia(486, true, false))
+        assertNull(SipCallTransitions.seenEndRejectedMedia(488, null, false))
+        assertNull(SipCallTransitions.seenEndRejectedMedia(488, true, true))
+        assertNull(SipCallTransitions.seenEndRejectedMedia(null, true, false))
     }
 
     @Test
@@ -3354,6 +3573,15 @@ class SipCallTransitionsTest {
     // ------------------------------------------------- #754 media inactivity
 
     @Test
+    fun afterASwapTheSecondCallIsTheOneWithSound() {
+        val held = sipCall(localHold = LocalHoldState.HELD).copy(callId = "a")
+        val talking = sipCall().copy(callId = "b")
+        assertEquals("b", SipCallTransitions.otherTalkingCall("a", held, talking)?.callId)
+        assertNull(SipCallTransitions.otherTalkingCall("b", held, talking))
+        assertNull(SipCallTransitions.otherTalkingCall("a", held, null))
+    }
+
+    @Test
     fun mediaExpected_onlyForAFullyActiveUnheldCall() {
         assertTrue(SipCallTransitions.mediaExpected(sipCall()))
         assertFalse("null call", SipCallTransitions.mediaExpected(null))
@@ -3458,6 +3686,33 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun classifyEnded_answeredThenPeerBye_outgoingWithoutFailureText() {
+        // RFC 3261 section 15: the engine reports a peer BYE without a SIP code.
+        val bye = SipEndReason.parse("Call ended")
+
+        val ended = SipCallTransitions.classifyEnded(
+            outgoingSip(connectedAtMs = 100_000L), 165_000L, endReason = bye
+        )
+
+        assertEquals(CallDirection.OUTGOING, ended.direction)
+        assertFalse(ended.failed)
+        assertNull(ended.failureCodeLine)
+        assertEquals(SipCallTransitions.TelecomDisconnectText(), SipCallTransitions.telecomDisconnectText(bye))
+    }
+
+    @Test
+    fun classifyEnded_answeredThenSignallingLost_failed() {
+        // A blanket "answered means not failed" rule would hide these.
+        for (text in listOf("SIP 503 IO error", "SIP 408 Request timeout", "SIP 481 Call Does Not Exist")) {
+            val ended = SipCallTransitions.classifyEnded(
+                outgoingSip(connectedAtMs = 100_000L), 165_000L, endReason = SipEndReason.parse(text)
+            )
+            assertEquals(text, CallDirection.FAILED, ended.direction)
+            assertTrue(text, ended.failed)
+        }
+    }
+
+    @Test
     fun classifyEnded_answeredQ850Cause0SuppressedText_notFailed() {
         // #1102: answered BYE Q.850 cause=0 reaches the coordinator as
         // code-less suppressed text -> normal outgoing, not FAILED.
@@ -3507,6 +3762,31 @@ class SipCallTransitionsTest {
 
         assertEquals(CallDirection.FAILED, ended.direction)
         assertTrue(ended.failed)
+    }
+
+    @Test
+    fun classifyEnded_connectionLostMidCall_rowSaysSoLikeTheMessage() {
+        // Emulator, 23 December 2026: the message said "Connection lost", the
+        // Recents row "Call not connected", although the call had connected.
+        val ended = SipCallTransitions.classifyEnded(
+            outgoingSip(connectedAtMs = 100_000L), 165_000L, endReason = SipEndReason.parse("Call ended"),
+            mediaLost = true, disconnectCause = DisconnectCause.ERROR, localReasonText = "Connection lost"
+        )
+        assertEquals("Connection lost", ended.failureReasonMain)
+        assertEquals("Connection lost", CallFailureDisplay.lines(
+            ended.failureFields, CallTransportType.SIP,
+            CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")).main)
+        assertEquals("code 1", ended.failureCodeLine)
+    }
+
+    @Test
+    fun classifyEnded_finalSipCode_keepsTheReportedPhraseOverOurOwnText() {
+        val ended = SipCallTransitions.classifyEnded(
+            outgoingSip(connectedAtMs = 0L), 165_000L, endReason = SipEndReason.parse("SIP 486 Busy Here"),
+            localReasonText = "Connection lost"
+        )
+        assertEquals("Busy Here", ended.failureReasonMain)
+        assertNull(ended.failureFields?.telecomDescription)
     }
 
     @Test
@@ -3590,5 +3870,96 @@ class SipCallTransitionsTest {
     @Test
     fun callDirection_failedRoundTrip() {
         assertEquals(CallDirection.FAILED, CallDirection.valueOf("FAILED"))
+    }
+
+    // ------------------------------------------------------------- #599 window
+
+    @Test
+    fun shouldApplyTelecomUnmute_verdictTable() {
+        val w = SipCallTransitions.TELECOM_UNMUTE_ARTEFACT_WINDOW_MS
+
+        // Genuine service transition + ack: applies even inside the window
+        // (pre-existing path, unchanged).
+        assertTrue(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = true,
+                genuineServiceTransition = true,
+                muteOriginTelecom = false,
+                msSinceArtefactEvent = 10L
+            )
+        )
+        // Window passed + ack standing: applies (artefacts only fire at events).
+        assertTrue(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = true,
+                genuineServiceTransition = false,
+                muteOriginTelecom = false,
+                msSinceArtefactEvent = w + 1
+            )
+        )
+        // Window passed + Telecom-originated mute (headset muted it): applies
+        // even unacked — the #599 SIP-only repro (no bound service, no ack).
+        assertTrue(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = false,
+                genuineServiceTransition = false,
+                muteOriginTelecom = true,
+                msSinceArtefactEvent = w + 1
+            )
+        )
+        // No artefact event recorded yet (null stamp): window counts as passed.
+        assertTrue(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = false,
+                genuineServiceTransition = false,
+                muteOriginTelecom = true,
+                msSinceArtefactEvent = null
+            )
+        )
+        // Inside the window: artefact re-delivery dropped even when acked or
+        // Telecom-originated (#1178 cases: hold/resume, second call, route).
+        assertFalse(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = true,
+                genuineServiceTransition = false,
+                muteOriginTelecom = false,
+                msSinceArtefactEvent = 80L
+            )
+        )
+        assertFalse(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = false,
+                genuineServiceTransition = false,
+                muteOriginTelecom = true,
+                msSinceArtefactEvent = 80L
+            )
+        )
+        // Boundary: exactly at the window edge still drops (strict >).
+        assertFalse(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = true,
+                genuineServiceTransition = false,
+                muteOriginTelecom = true,
+                msSinceArtefactEvent = w
+            )
+        )
+        // App-muted + unacked: dropped at any age (privacy fail-safe).
+        assertFalse(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = false,
+                genuineServiceTransition = false,
+                muteOriginTelecom = false,
+                msSinceArtefactEvent = w + 60_000L
+            )
+        )
+        // Genuine transition WITHOUT ack: not enough on its own.
+        assertFalse(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = false,
+                genuineServiceTransition = true,
+                muteOriginTelecom = false,
+                msSinceArtefactEvent = 10L
+            )
+        )
     }
 }

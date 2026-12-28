@@ -1,6 +1,8 @@
 package org.evensteven.phone.ui.messages
 
 import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -54,5 +56,31 @@ class CarrierThreadOpenCancelsNotificationWiringTest {
             .substringBefore("onDismiss =")
         assertTrue(shown.contains("voipMessageRepository.markThreadRead(openKey)"))
         assertTrue(shown.contains("cancelIncomingMessageNotification(app, openKey)"))
+    }
+
+    @Test
+    fun carrierBranchCancelsOnlyTheOpenedThreadTagAndId() {
+        val shown = source("ui/MainActivity.kt")
+            .substringAfter("onActiveThreadChanged = { openKey ->")
+            .substringBefore("onDismiss =")
+        val carrierStart = shown.indexOf("isCarrier")
+        val carrierBranch = shown.substring(carrierStart, shown.indexOf("} else if", carrierStart))
+
+        // #1159: opening/returning to the carrier conversation cancels exactly its
+        // own notice, filed under (threadKey, threadKey.hashCode()) by
+        // postCarrierAlert -- other threads' notifications are untouched.
+        assertEquals(
+            "carrier branch cancels only the opened thread's notification",
+            1,
+            Regex("\\.cancel\\(").findAll(carrierBranch).count()
+        )
+        assertTrue(
+            "cancel uses the opened thread as tag with its hashCode as id",
+            carrierBranch.contains("cancel(openKey, openKey.hashCode())")
+        )
+        assertFalse(
+            "carrier branch must not cancel any other tag/id",
+            carrierBranch.contains("cancel(threadKey")
+        )
     }
 }

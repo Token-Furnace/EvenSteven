@@ -1,8 +1,8 @@
 # EvenSteven #834 - native helpers of the Linphone engine (engineFull only).
 #
 # evensteven_codecs keeps video off the CPU and is in every build that has the
-# engine. evensteven_tap (PCM tap) is optional: -PlinphoneTapNative sets
-# EVENSTEVEN_TAP. Engine-free builds do not configure this project at all
+# engine. evensteven_tap (PCM tap) gives the live captions the call audio: it is
+# in every such build except F-Droid, which has no captions (EVENSTEVEN_TAP). Engine-free builds do not configure this project at all
 # (see app/build.gradle.kts).
 #
 # The tap has no link-time dependency on the Linphone SDK libraries: all

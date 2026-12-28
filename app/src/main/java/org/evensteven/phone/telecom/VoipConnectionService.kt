@@ -60,7 +60,7 @@ class VoipConnectionService : ConnectionService() {
                 isIncoming = false
             ).apply {
                 setAddress(SipTelecomHelper.sipAddressOf(pending.number), TelecomManager.PRESENTATION_ALLOWED)
-                setCallerDisplayName(pending.displayName, TelecomManager.PRESENTATION_ALLOWED)
+                setCallerDisplayName(CallPeers.telecomName(pending.number), TelecomManager.PRESENTATION_ALLOWED)
                 setDialing()
             }
         } ?: Connection.createFailedConnection(DisconnectCause(DisconnectCause.ERROR))
@@ -88,7 +88,7 @@ class VoipConnectionService : ConnectionService() {
                 request.address ?: Uri.fromParts("sip", number, null),
                 TelecomManager.PRESENTATION_ALLOWED
             )
-            setCallerDisplayName(displayName, TelecomManager.PRESENTATION_ALLOWED)
+            setCallerDisplayName(CallPeers.telecomName(number), TelecomManager.PRESENTATION_ALLOWED)
         }
 
         if (!EvenStevenApp.instance.callCoordinator.acceptIncomingConnection(callId, conn)) {
@@ -187,6 +187,12 @@ class VoipConnection(
      */
     var telecomAckedMuted: Boolean = false
 
+    /** #833 capture: provisional response codes (180/183) observed app-side for this call, in order, deduped; null when none observed. Set by the coordinator while the call rings. */
+    var appRingingCodes: List<Int>? = null
+
+    /** #833 capture: true when 180 Ringing or 183 early media was observed app-side for this call. */
+    var appFarSideRang: Boolean = false
+
     /** #1178 Telecom reported muted=true for this connection (ack writer). */
     fun recordTelecomMutedAck() {
         telecomAckedMuted = true
@@ -252,7 +258,14 @@ class VoipConnection(
         sipCallId?.let { EvenStevenApp.instance.callCoordinator.onSipRingSilenced(it) }
     }
 
-    override fun onDisconnect() = withOwner { hangupSipCall(it) }
+    override fun onDisconnect() = withOwner {
+        // #833 R2: a platform/Telecom-caused disconnect with no app-initiated
+        // local end pending is platform-origin; tag it so the silent no-final
+        // timeout class is not suppressed by the LOCAL locallyEnded/mediaLost
+        // gates. An app hangup already has a LOCAL pending and stays silent.
+        val platformEnd = !hasPendingEnd(it)
+        hangupSipCall(it, platformEnd = platformEnd)
+    }
 
     override fun onHold() = withOwner { setSipHold(it, true, this@VoipConnection) }
 
@@ -325,11 +338,15 @@ class VoipConnection(
     }
 
     /**
-     * Issue #532: fills Telecom's disconnect Label/Description/Reason for a
-     * remote SIP rejection so the system call UI and call log show the SIP
-     * code only (per #595 R4 the builder chain emits code-only
-     * "SIP <code>" for label/description/reason, not the phrase) instead of an
-     * empty `(REMOTE)` cause. The four-argument [DisconnectCause] constructor
+     * Issue #532, layout per #833 (Steve+Shri): fills Telecom's disconnect
+     * Label/Description/Reason for a remote SIP rejection instead of an empty
+     * `(REMOTE)` cause: label = the code line (`SIP <code>`, + `Q.850 <n>`
+     * only when the engine's Reason header carried it), description = the
+     * reason phrase exactly as received (bounded; code-only fallback when the
+     * phrase is blank), reason = the code line. The SIP `Server` value is
+     * never copied, and a locally ended call suppresses the SIP text even
+     * when the engine still reports the network's final response for it.
+     * The four-argument [DisconnectCause] constructor
      * is API 23+, below this app's minSdk, so no version guard is needed.
      * Callers without text keep the old single-argument behaviour.
      */
@@ -353,6 +370,11 @@ class VoipConnection(
             // shape (label/description/reason untouched).
             val hidden = readHiddenCauseDetails(disconnectCause)
             val telecomLabel = disconnectCause.label?.toString()
+            // #833 fast-refusal capture: only an outgoing never-connected end carries the
+            // app-side ringing evidence (codes + flag) into the chain; answered/incoming
+            // ends keep null/false so existing verdicts and pins are untouched.
+            val outgoingNeverConnected = !isIncoming &&
+                state != Connection.STATE_ACTIVE && state != Connection.STATE_HOLDING
             val chain = CauseChain(
                 telecomCode = cause,
                 telecomLabel = telecomLabel,
@@ -383,13 +405,16 @@ class VoipConnection(
                 // disconnect says whether it ever connected (ACTIVE/HOLDING).
                 isIncoming = isIncoming,
                 neverConnected = state != Connection.STATE_ACTIVE && state != Connection.STATE_HOLDING,
+                lastProvisionalCodes = appRingingCodes.takeIf { outgoingNeverConnected },
+                farSideRang = appFarSideRang && outgoingNeverConnected,
             )
             // Ownership gate: filtered connections (blank sipCallId) stay
             // silent, mirroring withOwner. The publish is isolated so a seam
             // failure can never skip setDisconnected/destroy below.
             if (!sipCallId.isNullOrBlank()) {
                 runCatching {
-                    EvenStevenApp.instance.callCoordinator.reportCallFailure(chain)
+                    val coordinator = EvenStevenApp.instance.callCoordinator
+                    coordinator.reportCallFailure(chain, sipCallId?.let(coordinator::failedSipCallTarget))
                 }.onFailure {
                     Log.w(TAG, "voip_disconnect_cause publish refused: ${it.javaClass.simpleName}")
                 }

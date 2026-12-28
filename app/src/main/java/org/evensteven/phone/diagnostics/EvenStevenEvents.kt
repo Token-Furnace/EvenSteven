@@ -2,12 +2,12 @@ package org.evensteven.phone.diagnostics
 
 import android.os.SystemClock
 import android.util.Log
-import org.evensteven.remotecontrol.EvenStevenEvent
-import org.evensteven.remotecontrol.EvenStevenEventDispatcher
-import org.evensteven.remotecontrol.EvenStevenEventJson
-import org.evensteven.remotecontrol.EvenStevenEventRingBuffer
-import org.evensteven.remotecontrol.EvenStevenEventSanitizer
-import org.evensteven.remotecontrol.EvenStevenEventSink
+import org.evensteven.events.EvenStevenEvent
+import org.evensteven.events.EvenStevenEventDispatcher
+import org.evensteven.events.EvenStevenEventJson
+import org.evensteven.events.EvenStevenEventRingBuffer
+import org.evensteven.events.EvenStevenEventSanitizer
+import org.evensteven.events.EvenStevenEventSink
 
 /**
  * EvenSteven live-call event stream (issue #489, Steve priority; #624 HOLD rework).

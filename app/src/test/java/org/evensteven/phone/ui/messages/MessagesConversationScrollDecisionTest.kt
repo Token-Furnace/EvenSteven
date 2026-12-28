@@ -17,8 +17,12 @@ class MessagesConversationScrollDecisionTest {
         previousSize: Int? = null,
         newSize: Int = 0,
         wasAtBottom: Boolean = true,
-        lastItemIsOwn: Boolean = false
-    ): Boolean = conversationScrollDecision(previousSize, newSize, wasAtBottom, lastItemIsOwn)
+        lastItemIsOwn: Boolean = false,
+        newestChanged: Boolean = true,
+        previousNewestGone: Boolean = false
+    ): Boolean = conversationScrollDecision(
+        previousSize, newSize, wasAtBottom, lastItemIsOwn, newestChanged, previousNewestGone
+    )
 
     @Test
     fun firstLoadOpensAtTheNewestMessage() {
@@ -60,9 +64,10 @@ class MessagesConversationScrollDecisionTest {
 
     @Test
     fun sameSizeStatusTicksNeverScroll() {
-        assertEquals(false, decision(previousSize = 4, newSize = 4, wasAtBottom = true, lastItemIsOwn = false))
-        assertEquals(false, decision(previousSize = 4, newSize = 4, wasAtBottom = true, lastItemIsOwn = true))
-        assertEquals(false, decision(previousSize = 0, newSize = 0, wasAtBottom = true))
+        // Same size AND same newest identity (a status tick): never scroll.
+        assertEquals(false, decision(previousSize = 4, newSize = 4, wasAtBottom = true, lastItemIsOwn = false, newestChanged = false))
+        assertEquals(false, decision(previousSize = 4, newSize = 4, wasAtBottom = true, lastItemIsOwn = true, newestChanged = false))
+        assertEquals(false, decision(previousSize = 0, newSize = 0, wasAtBottom = true, newestChanged = false))
     }
 
     @Test

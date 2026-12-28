@@ -95,12 +95,6 @@ internal fun SlowPhoneCaptionsCard(
                 fontWeight = FontWeight.SemiBold,
             )
             Choice(
-                title = stringResource(R.string.slow_captions_later),
-                body = stringResource(R.string.slow_captions_later_body),
-                tag = "incall_slow_captions_later",
-                onClick = { choose(SlowPhoneCaptions.MY_SIDE_LATER) },
-            )
-            Choice(
                 title = stringResource(R.string.slow_captions_other),
                 body = stringResource(R.string.slow_captions_other_body),
                 tag = "incall_slow_captions_other",

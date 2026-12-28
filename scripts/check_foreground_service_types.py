@@ -85,10 +85,12 @@ class ZeroAllowEntry:
 
 
 # A zero type is only legal where the platform has no FGS types: below
-# Android 14. The current sites are SipForegroundService's guarded
-# fallbacks, which pass 0 exclusively in the else branch of
-# ``Build.VERSION.SDK_INT >= UPSIDE_DOWN_CAKE``; the API 34+ branches pass
-# an explicit type (and are audited by fgs-type-undeclared).
+# Android 14. The allowlisted sites are SipForegroundService's
+# conditional-mask calls: the idle ones pass 0 in the else branch of
+# ``Build.VERSION.SDK_INT >= UPSIDE_DOWN_CAKE``, and the ongoing-call site
+# only trips the zero-branch detector on a dead ``?: 0`` elvis (it passes
+# its real mask below 34 too); the API 34+ branches pass an explicit type
+# (and are audited by fgs-type-undeclared).
 ZERO_TYPE_ALLOWLIST = (
     ZeroAllowEntry(
         path=(
@@ -116,12 +118,15 @@ ZERO_TYPE_ALLOWLIST = (
             "ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType"
         ),
         reason=(
-            "pre-API-34 conditional zero: fgsType comes from "
-            "FgsTypePolicy.stateMask (ACTIVE_AUDIO/ACTIVE_VIDEO) only in the "
-            "UPSIDE_DOWN_CAKE guard branch and is literal 0 on the "
-            "else/elvis branches (types do not exist below Android 14); the "
-            "API 34+ policy masks (PHONE_CALL / PHONE_CALL|CAMERA) are "
-            "audited via the policy recognizer below."
+            "zero-branch elvis only, never literal 0 at runtime: fgsType is "
+            "FgsTypePolicy.stateMask (ACTIVE_AUDIO/ACTIVE_VIDEO) whose `?: 0` "
+            "elvis is dead for active states (stateMask returns null only "
+            "for RINGING, which this site never passes); below Android 14 "
+            "the call carries the real policy mask — foreground service "
+            "types exist since API 29 and the camera and microphone types "
+            "count since Android 11 — so the allowlisted zero branch never "
+            "materialises; the API 34+ policy masks (PHONE_CALL / "
+            "PHONE_CALL|CAMERA) are audited via the policy recognizer below."
         ),
     ),
     ZeroAllowEntry(

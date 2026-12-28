@@ -1,6 +1,8 @@
 package org.evensteven.phone.sip
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -78,6 +80,19 @@ class SipIncomingMessagePolicyTest {
     }
 
     @Test
+    fun libraryIsAskedToTakePictureAndFileTypes() {
+        // A type missing here is answered 415 and the user sees nothing.
+        val accepted = SipIncomingMessagePolicy.ACCEPTED_CONTENT_TYPES
+        listOf(
+            "image/png", "image/jpeg", "video/mp4", "audio/amr", "application/pdf", "text/vcard",
+            "application/x-acro-filetransfer+json", "multipart/mixed",
+        ).forEach {
+            assertTrue(it, it in accepted)
+        }
+        assertEquals(accepted.size, accepted.distinct().size)
+    }
+
+    @Test
     fun describeCarriesTypeAndSizeOnly() {
         val line = SipIncomingMessagePolicy.describe(
             "image/jpeg",
@@ -85,5 +100,14 @@ class SipIncomingMessagePolicyTest {
             listOf(1200, 40),
         )
         assertEquals("contentType=image/jpeg,image/jpeg parts=2 bytes=1240", line)
+    }
+
+    @Test
+    fun `picture or file is non-text, an empty text is not`() {
+        assertTrue(SipIncomingMessagePolicy.isNonText("image/jpeg"))
+        assertTrue(SipIncomingMessagePolicy.isNonText("multipart/mixed", listOf("text/plain", "application/pdf")))
+        assertFalse(SipIncomingMessagePolicy.isNonText("text/plain", listOf("text/plain")))
+        assertFalse(SipIncomingMessagePolicy.isNonText("multipart/mixed", listOf("/")))
+        assertFalse(SipIncomingMessagePolicy.isNonText(null))
     }
 }

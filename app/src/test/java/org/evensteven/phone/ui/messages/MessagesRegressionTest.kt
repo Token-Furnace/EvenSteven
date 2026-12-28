@@ -68,6 +68,7 @@ class MessagesRegressionTest {
         unreadCount: Int = 0,
         isGroup: Boolean = false,
         customName: String? = null,
+        transport: VoipMessageTransport = VoipMessageTransport.SIP_SIMPLE,
     ) = VoipConversation(
         threadKey = threadKey,
         accountId = accountId,
@@ -76,7 +77,7 @@ class MessagesRegressionTest {
         lastMessagePreview = "preview-$threadKey",
         lastTimestampMs = lastTimestampMs,
         unreadCount = unreadCount,
-        transport = VoipMessageTransport.SIP_SIMPLE,
+        transport = transport,
         isGroup = isGroup,
         customName = customName,
     )
@@ -859,7 +860,7 @@ class MessagesRegressionTest {
     }
 
     private fun initialOfConversation(displayName: String): String =
-        listOf(conversation(displayName = displayName))
+        listOf(conversation(displayName = displayName).copy(remoteAddress = displayName))
             .toThreadListItems(emptyList(), emptyMap())
             .single()
             .initial
@@ -934,7 +935,7 @@ class MessagesRegressionTest {
     @Test
     fun blankCustomNameFallsBackToMemberListTitle() {
         for (blank in listOf("", "   ")) {
-            val conv = conversation(threadKey = "group-2", displayName = "Alice, Bob", isGroup = true, customName = blank)
+            val conv = conversation(threadKey = "group-2", displayName = "Alice, Bob", isGroup = true, customName = blank, transport = VoipMessageTransport.CARRIER_SMS)
             val item = listOf(conv).toThreadListItems(emptyList(), emptyMap()).single()
             assertEquals("Alice, Bob", item.title)
             assertEquals("Alice, Bob", item.remoteDisplayName)
@@ -944,7 +945,7 @@ class MessagesRegressionTest {
 
     @Test
     fun nullCustomNameFallsBackToOneToOneDisplayName() {
-        val conv = conversation(threadKey = "k-1", displayName = "Alice", isGroup = false, customName = null)
+        val conv = conversation(threadKey = "k-1", displayName = "Alice", isGroup = false, customName = null, transport = VoipMessageTransport.CARRIER_SMS)
         val item = listOf(conv).toThreadListItems(emptyList(), emptyMap()).single()
         assertEquals("Alice", item.title)
         assertEquals("Alice", item.remoteDisplayName)
@@ -955,7 +956,7 @@ class MessagesRegressionTest {
 
     @Test
     fun oneToOneConversationUnchangedWithoutNamingFields() {
-        val conv = conversation(threadKey = "k-2", displayName = "Bob")
+        val conv = conversation(threadKey = "k-2", displayName = "Bob", transport = VoipMessageTransport.CARRIER_SMS)
         val item = listOf(conv).toThreadListItems(emptyList(), emptyMap()).single()
         assertEquals("Bob", item.title)
         assertEquals("Bob", item.remoteDisplayName)
@@ -975,9 +976,19 @@ class MessagesRegressionTest {
     }
 
     @Test
+    fun savedContactNamesShowUntilTheGroupIsNamed() {
+        val contactOf = { address: String -> if (address == "+12025550101") "Ann" else null }
+        fun group(name: String?) = conversation(displayName = "x", isGroup = true, customName = name, transport = VoipMessageTransport.CARRIER_SMS)
+            .copy(remoteAddress = "+12025550101;+12025550102", remoteDisplayName = "+12025550101;+12025550102")
+        fun title(name: String?) = group(name).toThreadListItemUi("", RegistrationKind.REGISTERED, contactOf = contactOf).title
+        assertEquals("Ann;+12025550102", title(null))
+        assertEquals("Family", title("Family"))
+    }
+
+    @Test
     fun wholeListMappingResolvesEachRowIndependently() {
-        val named = conversation(threadKey = "g", displayName = "X, Y", isGroup = true, customName = "Team")
-        val plain = conversation(threadKey = "p", displayName = "Zed")
+        val named = conversation(threadKey = "g", displayName = "X, Y", isGroup = true, customName = "Team", transport = VoipMessageTransport.CARRIER_SMS)
+        val plain = conversation(threadKey = "p", displayName = "Zed", transport = VoipMessageTransport.CARRIER_SMS)
         val items = listOf(named, plain).toThreadListItems(emptyList(), emptyMap())
         assertEquals(listOf("Team", "Zed"), items.map { it.title })
         assertEquals(listOf("X, Y", "Zed"), items.map { it.remoteDisplayName })

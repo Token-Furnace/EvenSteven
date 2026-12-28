@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug/lab-only strings: see docs/REMOTE-CONTROL.md -->
+<resources>
+    <string name="route_err_remote_emergency">Экстранныя выклікі заблакаваны пры дыстанцыйным кіраванні. Набярыце нумар на гэтай прыладзе.</string>
+    <string name="remote_control_caption_consent_note">Калі вы ўключыце дыстанцыйнае кіраванне, спалучаная прылада зможа яго прачытаць.</string>
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
+    <string name="remote_control_banner_tap_to_end">Tap to end session</string>
+    <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
+    <string name="remote_control_settings_title">Remote control</string>
+    <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
+    <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
+</resources>

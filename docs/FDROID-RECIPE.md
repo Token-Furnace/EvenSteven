@@ -39,7 +39,7 @@ items 1–2) — the remaining unproven step is the clean buildserver build.
 | EvenSteven source | recipe `commit:` (above) | `recipe_commit_immutable_sha` (format only) + this rehearsal for existence |
 | NDK | `ndk: 27.2.12479018` | recipe text; bridge script fail-closes NDK < 27 |
 | Go (built) | srclib `go@go1.27.4`; `VERSION` + `GOVERSION` tests in recipe. Host bootstrap `go` comes from unpinned `golang-go` apt package or the buildserver image `go` on PATH, with only an executable check | recipe build steps; built Go is pinned, bootstrap Go is not |
-| Linphone SDK | srclib `linphone-sdk@5.4.129` + HEAD test `8121d3ba…` | recipe prebuild |
+| Linphone SDK | srclib `linphone-sdk@5.5.52` + HEAD test `40a0da77…` | recipe prebuild |
 | gomobile / gobind | identical pseudo-version in recipe, CI and bridge script | `gomobile_pin_consistent` in `fdroid_checks.py` |
 | Gradle / AGP / Kotlin | wrapper + catalog pins with `distributionSha256Sum` | repo files |
 | fdroidserver (lint) | `fdroidserver==2.4.6` in CI | `.github/workflows/android-ci.yml` |

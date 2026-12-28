@@ -3,6 +3,7 @@ package org.evensteven.phone.ui.messages
 import androidx.compose.runtime.Immutable
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
 import org.evensteven.phone.messaging.LineMessaging
+import org.evensteven.phone.messaging.ProviderSendAttempts
 import org.evensteven.phone.messaging.ProviderSendPolicy
 import org.evensteven.phone.messaging.SmsLength
 import org.evensteven.phone.messaging.SmsLength.ComposerHint
@@ -44,6 +45,7 @@ enum class MessageStatusKind {
     SENT,
     DELIVERED,
     FAILED,
+    REJECTED,
     RECEIVED,
     UNKNOWN
 }
@@ -74,6 +76,24 @@ val SendOutcome.failureReasonOrNull: String?
  * key is `threadKey` verbatim (no disambiguation, exactly as before),
  * timestamps stay raw [Long]s (formatting stays in the composable).
  */
+/**
+ * How much a thread row still needs the user, beyond the unread count:
+ * - [NEW]: its latest message arrived after the list was last shown (the
+ *   recorded seen last-message id differs, or was never recorded);
+ * - [UNREAD]: that same latest message was already seen in the list on a
+ *   previous visit, but the conversation was not opened (opening a
+ *   conversation clears its unread count, for SIP and SIM alike);
+ * - [READ]: nothing unread in the thread.
+ *
+ * Colour alone never carries this: rows pair it with bold text, the count
+ * badge and a visible New/Unread label.
+ */
+enum class ThreadReadState {
+    NEW,
+    UNREAD,
+    READ
+}
+
 @Immutable
 data class ThreadListItemUi(
     val threadKey: String,
@@ -87,8 +107,14 @@ data class ThreadListItemUi(
     val timestampMs: Long,
     val accountLabel: String,
     val registrationKind: RegistrationKind,
+    /** Latest-inserted message id (#609 identity), or "" when not carried. */
+    val lastMessageId: String = "",
+    /** See [ThreadReadState]; defaults keep older constructions read-neutral. */
+    val readState: ThreadReadState = ThreadReadState.READ,
     /** True when the blank preview is a text-less SIP placeholder (#1114), not a picture message. */
     val previewIsCannotShow: Boolean = false,
+    /** The name the far end sent, only when it differs from [title] (#1489); drawn labelled. */
+    val sentName: String? = null,
     /** #1113 group conversation naming: the row is a group thread when true. */
     val isGroup: Boolean = false,
     /** #1113 group conversation naming: the user-chosen group name, null when unnamed. */
@@ -100,6 +126,31 @@ data class ThreadListItemUi(
     val hasUnread: Boolean get() = unreadCount > 0
     val isRegistered: Boolean get() = registrationKind.isRegistered
 }
+
+/**
+ * Classifies one thread from its existing unread count (SIP `is_read`
+ * rows; SIM provider read flags — never a second read flag) plus the
+ * last-message ids recorded as seen in the list at the previous visit.
+ */
+fun threadReadState(
+    unreadCount: Int,
+    threadKey: String,
+    lastMessageId: String,
+    seenLastMessageIdByThread: Map<String, String>,
+): ThreadReadState = when {
+    unreadCount <= 0 -> ThreadReadState.READ
+    lastMessageId.isNotEmpty() && seenLastMessageIdByThread[threadKey] == lastMessageId ->
+        ThreadReadState.UNREAD
+    else -> ThreadReadState.NEW
+}
+
+/** True when no thread has anything unread (vacuously true for an empty list). */
+fun List<ThreadListItemUi>.allCaughtUp(): Boolean = none { it.hasUnread }
+
+/** threadKey -> lastMessageId for rows that carry one; the next visit's seen record. */
+fun seenSnapshotFor(items: List<ThreadListItemUi>): Map<String, String> =
+    items.filter { it.lastMessageId.isNotEmpty() }
+        .associate { it.threadKey to it.lastMessageId }
 
 /**
  * One message bubble. [body] and [errorDetail] are raw/untrimmed, exactly as the
@@ -139,17 +190,22 @@ data class MessageItemUi(
      */
     val visibleErrorDetail: String?
         get() = if (isOutgoing && errorDetail.isNotBlank() &&
-            (status == MessageStatusKind.FAILED || status == MessageStatusKind.UNKNOWN)
+            (status == MessageStatusKind.FAILED || status == MessageStatusKind.REJECTED || status == MessageStatusKind.UNKNOWN)
         ) errorDetail else null
 
+    /** Plain-words kind of [visibleErrorDetail] for internal category codes; RAW shows the detail as stored. */
+    val visibleErrorDetailKind: ProviderDetailKind
+        get() = providerDetailKind(visibleErrorDetail)
+
     /**
-     * Retry is offered only for a definitive FAILED outcome. The retry path
+     * Retry is offered only for a definitive FAILED or REJECTED outcome. The retry path
      * resends [body] verbatim over SIP, so an uncertain status
-     * ([MessageStatusKind.UNKNOWN] or any non-FAILED value) must never
-     * expose it: the message may already have reached the peer.
+     * ([MessageStatusKind.UNKNOWN] or any non-FAILED/REJECTED value) must never
+     * expose it: the message may already have reached the peer. REJECTED means
+     * the provider refused it: a resend is a fresh user decision, safe to offer.
      */
-    val canRetry: Boolean get() = isOutgoing && status == MessageStatusKind.FAILED
-    val isFailed: Boolean get() = status == MessageStatusKind.FAILED
+    val canRetry: Boolean get() = isOutgoing && (status == MessageStatusKind.FAILED || status == MessageStatusKind.REJECTED)
+    val isFailed: Boolean get() = status == MessageStatusKind.FAILED || status == MessageStatusKind.REJECTED
 
     val showSendingIndicator: Boolean
         get() = isOutgoing &&
@@ -160,6 +216,23 @@ data class MessageItemUi(
             (status == MessageStatusKind.SENT || status == MessageStatusKind.DELIVERED)
 
     val showFailedIndicator: Boolean get() = canRetry
+}
+
+/**
+ * Plain-words kind of a provider failure detail (#1145 signature 4):
+ * internal category codes (send_error, no_source, relay refusals) are
+ * shown as localized sentences by the bubble; every other detail —
+ * including the token port's already-plain sentences — shows as stored.
+ */
+enum class ProviderDetailKind { SEND_ERROR, NO_SOURCE, RELAY_REFUSED, RELAY_AUTH_REFUSED, PICTURE_NOT_READY, RAW }
+
+fun providerDetailKind(detail: String?): ProviderDetailKind = when (detail) {
+    ProviderSendAttempts.SEND_ERROR -> ProviderDetailKind.SEND_ERROR
+    ProviderSendAttempts.NO_SOURCE -> ProviderDetailKind.NO_SOURCE
+    ProviderSendAttempts.RELAY_REFUSED -> ProviderDetailKind.RELAY_REFUSED
+    ProviderSendAttempts.RELAY_AUTH_REFUSED -> ProviderDetailKind.RELAY_AUTH_REFUSED
+    ProviderSendAttempts.PICTURE_NOT_READY -> ProviderDetailKind.PICTURE_NOT_READY
+    else -> ProviderDetailKind.RAW
 }
 
 /** One enabled-account chip in the new-message dialog (enabled only, order preserved). */
@@ -616,8 +689,14 @@ fun resolveActionMessage(items: List<MessageItemUi>, state: ThreadUiState): Mess
  * The list must not jump while the user reads older messages: a new message
  * scrolls to the bottom only when the viewport is already at the end, or when
  * the user's own outgoing message just landed (they sent it, so they expect it
- * at the bottom). Deleting a message and same-size updates (status ticks) never
- * scroll.
+ * at the bottom). Deleting a message never scrolls, and same-size updates whose
+ * newest message did not change (status ticks) never scroll either.
+ *
+ * Past the 200-message load window the count does not grow when a message
+ * arrives (the oldest drops out of the window), so the caller keys the trigger
+ * on the newest message identity change ([newestChanged]) instead of count
+ * growth; a same-size rotation with a new newest message follows the same
+ * at-bottom / own-outgoing rule as growth.
  *
  * @param previousSize size of the message list before this change, or null on
  *   the first composition of the thread (open/reopen: go to the newest message).
@@ -625,16 +704,31 @@ fun resolveActionMessage(items: List<MessageItemUi>, state: ThreadUiState): Mess
  * @param wasAtBottom false exactly when content below the viewport still exists
  *   (`LazyListState.canScrollForward` == true).
  * @param lastItemIsOwn whether the last bubble is outgoing ([MessageItemUi.isOutgoing]).
+ * @param newestChanged whether the newest message identity changed since the
+ *   previous composition (id/timestamp/content key); false for status ticks and
+ *   other same-message updates.
+ * @param previousNewestGone true when the message that was the newest before
+ *   this change is no longer in the list (it was deleted): the list must never
+ *   jump to the bottom for a deletion, whatever the sizes.
  * @return true iff the conversation should scroll to its last item.
  */
 fun conversationScrollDecision(
     previousSize: Int?,
     newSize: Int,
     wasAtBottom: Boolean,
-    lastItemIsOwn: Boolean
+    lastItemIsOwn: Boolean,
+    newestChanged: Boolean = true,
+    previousNewestGone: Boolean = false
 ): Boolean {
     if (newSize <= 0) return false
     if (previousSize == null) return true // first load / reopened thread: open at the newest message
-    if (newSize <= previousSize) return false // delete (shrink) and same-size updates never scroll
+    if (previousNewestGone) return false // the end message was removed: never jump for a delete
+    if (newSize < previousSize) return false // delete (shrink) never scrolls
+    if (newSize == previousSize) {
+        // Same count: a status tick (newest unchanged) never scrolls; a window
+        // rotation past the 200 cap (oldest out, new newest in) follows the
+        // same at-bottom / own-outgoing rule as growth.
+        return newestChanged && (wasAtBottom || lastItemIsOwn)
+    }
     return wasAtBottom || lastItemIsOwn
 }

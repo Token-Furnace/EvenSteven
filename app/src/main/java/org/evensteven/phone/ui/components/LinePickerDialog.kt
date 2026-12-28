@@ -65,10 +65,17 @@ internal data class LinePickerContent(
 
 internal fun linePickerContent(
     lines: AvailableLinesSnapshot,
-    filterKind: LineTransportKind? = null
+    filterKind: LineTransportKind? = null,
+    withVideo: Boolean = false
 ): LinePickerContent {
     val visibleSims = if (filterKind == LineTransportKind.SIP) emptyList() else lines.sims
-    val enabledSips = if (filterKind == LineTransportKind.SIM) emptyList() else lines.enabledSips
+    val enabledSips = if (filterKind == LineTransportKind.SIM) {
+        emptyList()
+    } else if (withVideo) {
+        lines.enabledSips.filter { it.canOfferVideo() }
+    } else {
+        lines.enabledSips
+    }
     val emptyMessageRes = when {
         // A SIP address was dialed but there is no SIP account to place it on,
         // even when SIM cards are available.
@@ -84,10 +91,11 @@ fun LinePickerDialog(
     targetDisplay: String,
     lines: AvailableLinesSnapshot,
     filterKind: LineTransportKind? = null,
+    withVideo: Boolean = false,
     onSelectLine: (CallLineId) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val content = linePickerContent(lines, filterKind)
+    val content = linePickerContent(lines, filterKind, withVideo)
     val visibleSims = content.visibleSims
     val enabledSips = content.enabledSips
     AlertDialog(

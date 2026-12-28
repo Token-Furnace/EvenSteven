@@ -136,30 +136,41 @@ class NtfyMailboxPort(
         val incoming = mutableListOf<ProviderIncoming>()
         val seen = HashSet<String>()
         var lastId = cursor
+        // Cursor before the first entry whose attachment is still unreachable. The next poll
+        // must start again at that entry: duplicates on that re-fetch are handled downstream
+        // (store isStored / the in-page seen set), so re-sending these texts is safe.
+        var heldCursor: String? = null
         var otherNumber = false
         for (rawLine in page.split('\n')) {
             val line = rawLine.trim()
             if (line.isEmpty()) continue
             val entry = runCatching { JSONObject(line) }.getOrNull()
             if (entry == null) {
+                // #1142: a line that is not JSON may be a text in a changed
+                // format; show it as unreadable instead of counting a skip
+                // nobody ever sees while the cursor moves past it.
                 count("line_not_json")
+                incoming += unreadable("line-${line.hashCode()}", nowSeconds() * 1000)
                 continue
             }
             if (entry.opt("event") != "message") continue
             val id = entry.opt("id") as? String
             val body = when (val read = bodyOf(entry)) {
                 is Body.Content -> read.text
-                Body.None -> null
                 Body.Unreadable -> {
                     incoming += unreadable(entry, id ?: "line-${line.hashCode()}")
                     null
                 }
-                // The cursor stays before this entry and the next sync tries again. A page, not
-                // Unavailable: that would hold back the pictures of the texts already stored and
-                // keep a first sync open, whose later texts are stored as read without a notice.
+                // Skip only this entry's body: count it, remember the cursor from before it
+                // (first held entry wins), and keep collecting later texts in the same page.
+                // The cursor stays before this entry so the next poll re-fetches from it. A
+                // page, not Unavailable: that would hold back the pictures of the texts already
+                // stored and keep a first sync open, whose later texts are stored as read without
+                // a notice.
                 Body.Later -> {
                     count("attachment_unreachable")
-                    return ProviderFetch.Page(incoming, emptyList(), lastId, more = false, otherNumber = otherNumber)
+                    if (heldCursor == null) heldCursor = lastId
+                    continue
                 }
             }
             if (!id.isNullOrEmpty()) lastId = id
@@ -171,15 +182,23 @@ class NtfyMailboxPort(
                 is VoipMsWebhook.Result.Rejected -> {
                     count("rejected_" + result.reason.name.lowercase())
                     if (result.reason == VoipMsWebhook.Reason.TO_MISMATCH) otherNumber = true
-                    // Not looked into, so it may be a genuine text.
-                    if (result.reason == VoipMsWebhook.Reason.BODY_TOO_LARGE) incoming += unreadable(entry, id ?: "line-${line.hashCode()}")
+                    // Gates that mean "looked like a text for this line but
+                    // unreadable" (#1142: a format change must not make every
+                    // text vanish). Wrong-event posts and texts for another
+                    // number stay counted/passed-over only, as before.
+                    if (result.reason in UNREADABLE_REJECTIONS) incoming += unreadable(entry, id ?: "line-${line.hashCode()}")
                 }
             }
         }
         val more = answer is MailboxAnswer.Partial
+        // A held entry is not passed: the cursor stays before it, never past a held entry. When
+        // held, more=false so a page is returned (not Unavailable), and the next poll re-fetches
+        // from the held entry.
+        val pageCursor = heldCursor ?: lastId
+        val pageMore = if (heldCursor != null) false else more
         // Not an empty page: the sync would take that for the end of the mailbox.
-        if (more && lastId == cursor) return ProviderFetch.Unavailable("mailbox_unreachable")
-        return ProviderFetch.Page(incoming, emptyList(), lastId, more, otherNumber)
+        if (pageMore && pageCursor == cursor) return ProviderFetch.Unavailable("mailbox_unreachable")
+        return ProviderFetch.Page(incoming, emptyList(), pageCursor, pageMore, otherNumber)
     }
 
     private fun read(url: String, maxBytes: Int): MailboxAnswer = try {
@@ -194,10 +213,12 @@ class NtfyMailboxPort(
     private fun entryTimeMs(entry: JSONObject): Long = (secondsOf(entry, "time") ?: nowSeconds()) * 1000
 
     /** Stands for a text whose content is gone. The sender was in that content, so it is unknown. */
-    private fun unreadable(entry: JSONObject, id: String) = ProviderIncoming(
+    private fun unreadable(entry: JSONObject, id: String) = unreadable(id, entryTimeMs(entry))
+
+    private fun unreadable(id: String, timestampMs: Long) = ProviderIncoming(
         providerId = "mailbox-unreadable:$id",
         peer = UNREADABLE_PEER,
-        timestampMs = entryTimeMs(entry),
+        timestampMs = timestampMs,
         text = String(),
         media = emptyList(),
         unreadable = true,
@@ -232,7 +253,6 @@ class NtfyMailboxPort(
 
     private sealed class Body {
         class Content(val text: String) : Body()
-        object None : Body()
         object Unreadable : Body()
         object Later : Body()
     }
@@ -242,8 +262,9 @@ class NtfyMailboxPort(
         if (attachment == null || attachment == JSONObject.NULL) {
             val message = entry.opt("message")
             if (message is String) return Body.Content(message)
-            count("message_missing")
-            return Body.None
+            // #1142: a message event with no readable text (e.g. the field
+            // was renamed) is shown as unreadable, never skipped silently.
+            return unreadable("message_missing")
         }
         val url = (attachment as? JSONObject)?.opt("url") as? String
         val size = ((attachment as? JSONObject)?.opt("size") as? Number)?.toString()?.toLongOrNull()
@@ -328,6 +349,15 @@ class NtfyMailboxPort(
         private const val DEFAULT_ATTACHMENT_SECONDS = 3 * 3_600L
         /** Not a phone number, so nothing can be sent to it. */
         const val UNREADABLE_PEER = "mailbox"
+
+        /** Rejection reasons that become a visible unreadable row (#1142). */
+        private val UNREADABLE_REJECTIONS = setOf(
+            VoipMsWebhook.Reason.BODY_TOO_LARGE,
+            VoipMsWebhook.Reason.NOT_JSON,
+            VoipMsWebhook.Reason.WRONG_SHAPE,
+            VoipMsWebhook.Reason.ID_INVALID,
+            VoipMsWebhook.Reason.FROM_MISSING,
+        )
         /** Expired; every other failure may pass, also a 401 or 403 from a proxy before the server. */
         private val GONE_STATUSES = setOf(404, 410)
         private val LOCAL_TEST_HOSTS = setOf("127.0.0.1", "localhost")

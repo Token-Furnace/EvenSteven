@@ -158,6 +158,24 @@ class TestAggregate(unittest.TestCase):
         self.assertFalse(v["verdict_ok"])
         self.assertEqual(v["missing_required_libs"], ["libmissing.so", "x86_64/libmsamr.so"])
 
+    def test_forbidden_lib_present_fails_and_absent_passes(self):
+        graded = [result("a.apk", True, True, ["lib/arm64-v8a/libgojni.so",
+                                                "lib/arm64-v8a/libx.so"])]
+        v = bundle.aggregate(graded, [], ["libgojni.so"])
+        self.assertFalse(v["verdict_ok"])
+        self.assertEqual(v["forbidden_present"], ["lib/arm64-v8a/libgojni.so"])
+        clean = [result("a.apk", True, True, ["lib/arm64-v8a/libx.so"])]
+        v2 = bundle.aggregate(clean, [], ["libgojni.so"])
+        self.assertTrue(v2["verdict_ok"], v2)
+        self.assertEqual(v2["forbidden_present"], [])
+
+    def test_forbidden_abi_qualified_matches_only_that_abi(self):
+        graded = [result("a.apk", True, True, ["lib/arm64-v8a/libgojni.so"])]
+        self.assertTrue(
+            bundle.aggregate(graded, [], ["x86_64/libgojni.so"])["verdict_ok"])
+        v = bundle.aggregate(graded, [], ["arm64-v8a/libgojni.so"])
+        self.assertFalse(v["verdict_ok"])
+
     def test_required_libs_in_skipped_apk_do_not_count(self):
         v = bundle.aggregate([result("good.apk", True, True, ["lib/arm64-v8a/libgojni.so"]),
                               result("cfg.apk", False, True, ["lib/arm64-v8a/libmsamr.so"])],

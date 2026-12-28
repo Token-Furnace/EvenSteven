@@ -85,6 +85,7 @@ object TelephoneSearch {
         return when (query.kind) {
             QueryKind.TELEPHONE -> matchesTelephoneDigits(record.remoteNumber, query, digits)
             QueryKind.LITERAL -> literalContains(record.remoteName, query.raw) ||
+                literalContains(record.sentName.orEmpty(), query.raw) ||
                 literalContains(record.remoteNumber, query.raw) ||
                 literalContains(record.lineLabel, query.raw)
         }

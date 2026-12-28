@@ -26,3 +26,10 @@ data class ReportDraft(
     val steps: String = "",
     val expected: String = "",
 )
+
+/**
+ * #851 Telemetry 2: one call that was stopped during a call, for the report's
+ * stopped-calls section. The number is masked before it is printed; only the
+ * stored end reason travels with it.
+ */
+data class StoppedCall(val number: String, val reason: String)

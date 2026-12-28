@@ -88,6 +88,12 @@ data class IncomingSms(
     val presentation: CallerPresentation = CallerPresentation.ALLOWED,
     val identity: CallerIdentity = CallerIdentity.Unsaved,
     val body: String = "",
+    /** True while [EmergencyCallbackWindow] is open, mirroring [IncomingCall.afterEmergencyCall]. */
+    val afterEmergencyCall: Boolean = false,
+    /** The user dialled this sender within [RecentlyDialled.WINDOW_MS], mirroring [IncomingCall.recentlyDialled]. */
+    val recentlyDialled: Boolean = false,
+    /** ISO country of this phone, needed to read senders without a `+` (#1473 repair). */
+    val homeCountry: String? = null,
 )
 
 /** SMS screening configuration (Issue #448). */
@@ -134,6 +140,8 @@ sealed interface ScreeningDecision {
     data class SilentReject(val reason: RejectReason) : ScreeningDecision
     data class Reject(val reason: RejectReason) : ScreeningDecision
     data object Abandon : ScreeningDecision
+    /** Texts Warn list action applied: deliver normally AND warn (notice app-side, exactly once). */
+    data class AllowWarn(val listName: String? = null) : ScreeningDecision
 }
 
 /** Which of the user's rules a call matches, before their actions are applied. */
@@ -167,10 +175,50 @@ object ScreeningRules {
      * does NOT use this (it compares raw digits). Any other length or
      * leading digit is unchanged; note any 11-digit leading-`1` number
      * folds the same way (NANP is the only country bloc with that shape).
+     *
+     * When [regionIso] is known, the shared [CountryPhoneReader] is used so
+     * national and +CC forms equate per country (both directions). Without a
+     * region the legacy NANP fold is preserved and ambiguous national numbers
+     * stay separate (never cross-country folded).
      */
-    fun canonicalNumber(normalized: String): String {
+    fun canonicalNumber(normalized: String, regionIso: String? = null): String {
         val digits = normalized.removePrefix("+")
-        return if (digits.length == 11 && digits.startsWith("1")) digits.substring(1) else digits
+        val read = CountryPhoneReader.internationalDigits(normalized, regionIso)
+        if (read != null) {
+            // Keep NANP in the legacy 10-digit key so 10<->11 fold works even
+            // when only one side was reader-attributable (no-region case).
+            if (read.length == 11 && read.startsWith("1")) return read.substring(1)
+            return read
+        }
+        // Legacy NANP fold: 11-digit leading 1 -> 10-digit national.
+        if (digits.length == 11 && digits.startsWith("1")) return digits.substring(1)
+        return digits
+    }
+
+    /**
+     * True when [raw] and [candidate] name the same number for deny/allow
+     * equality. Uses the shared [CountryPhoneReader] (country-aware, both
+     * directions) when either side can be attributed; falls back to legacy
+     * canonical equality so NANP 10<->11 fold works without region and
+     * unattributable numbers stay separate.
+     */
+    private fun numbersMatch(raw: String, candidate: String, regionIso: String?): Boolean {
+        val n = normalize(raw)
+        val c = normalize(candidate)
+        if (n.isEmpty() || c.isEmpty()) return false
+        val rn = CountryPhoneReader.internationalDigits(n, regionIso)
+        val rc = CountryPhoneReader.internationalDigits(c, regionIso)
+        if (rn != null && rc != null) return rn == rc
+        // One or both unattributable: legacy canonical equality (NANP fold,
+        // same-string match); never cross-country fold. An explicit + form
+        // never collapses onto an unattributable bare number unless the
+        // confirmed legacy NANP fold shape applies (11-digit leading-1).
+        if (n.startsWith("+") != c.startsWith("+")) {
+            val plus = if (n.startsWith("+")) n else c
+            val plusDigits = plus.removePrefix("+").filter { it in '0'..'9' }
+            if (!(plusDigits.length == 11 && plusDigits[0] == '1')) return false
+        }
+        return canonicalNumber(n) == canonicalNumber(c)
     }
 
     /**
@@ -238,12 +286,12 @@ object ScreeningRules {
         // Per-number rules are number-certain, so they outrank the contacts
         // identity below: an explicitly blocked saved caller is rejected,
         // and deny wins over allow when a number is on both lists.
-        val canonicalDigits = canonicalNumber(normalized)
-        val denyMatch = config.explicitDeny.any { canonicalNumber(normalize(it)) == canonicalDigits }
+        val regionIso = call.homeCountry
+        val denyMatch = config.explicitDeny.any { numbersMatch(normalized, it, regionIso) }
         if (denyMatch) return CallMatch.Blocked(RejectReason.EXPLICIT_DENY)
         if (!config.enabled) return CallMatch.None
 
-        if (isAllowed(normalized, config) || call.recentlyDialled) return CallMatch.None
+        if (isAllowed(normalized, config, regionIso) || call.recentlyDialled) return CallMatch.None
 
         when (call.identity) {
             is CallerIdentity.Saved,
@@ -284,16 +332,18 @@ object ScreeningRules {
         }
 
     /** True when the user put this number on the allowed list. */
-    fun isAllowed(number: String, config: ScreeningConfig): Boolean {
-        val canonicalDigits = canonicalNumber(normalize(number))
-        return config.explicitAllow.any { canonicalNumber(normalize(it)) == canonicalDigits }
+    fun isAllowed(number: String, config: ScreeningConfig, regionIso: String? = null): Boolean {
+        return config.explicitAllow.any { numbersMatch(number, it, regionIso) }
     }
 
     /**
      * SMS screening decision with per-number deny/allow and keyword rules.
      * Precedence (highest first), mirroring call [decide] wherever both
      * matchers share a rule:
-     *  1. disabled/fail-open role gates → allow
+     *  1. disabled/fail-open role gates → allow; with screening off the
+     *     exemptions that still ring before the texts list (14) are, in the
+     *     screening-on path's order: emergency sender digits (2), recently
+     *     dialled (12), explicit allow (7) and the identity block (8) (#1392)
      *  2. emergency sender digits (911/112/999/000 and their +/0/1-country
      *     forms) → allow: beats EVERY rule below, withheld included
      *  3. withheld presentation → silent reject when opt-in, else allow
@@ -316,14 +366,77 @@ object ScreeningRules {
      * 10. short codes and sender names → allow: login codes come from them
      *     and nobody saves them as contacts
      * 11. unsaved/rejectUnknown → silent reject, then foreign prefix → reject
-     * 12. otherwise → allow
+     * 12. a sender the user dialled within [RecentlyDialled.WINDOW_MS] rings
+     *     despite the rules below explicit deny (deny above already won), and
+     *     while [EmergencyCallbackWindow] is open every text rings first
+     * 13. otherwise → allow
+     * 14. texts spam-list action (ES-SMS23), only when every rule above passed
+     *     with AllowRing and [textsListAction] != null: MOVE_TO_BLOCKED →
+     *     Reject(RejectReason.SPAM_LIST); Warn → AllowWarn keeping delivery
+     *     (the ONE warning notice is app-side, after every gate). Existing
+     *     Reject/SilentReject decisions are never weakened, and every
+     *     protection above wins over it; immunities ignore the action entirely
+     *     (as if null): nonphone sender (no digits or exactly-5-digit
+     *     shortcode) and OTP-like body ([isOtpLikeBody])
      *
      * NANP matching reuses [canonicalNumber] (issue #36/#455): the
      * `.removePrefix("+")` calls below are no-ops with that impl and
      * keep the comparison in bare-digit space either way.
      */
-    fun decideSms(sms: IncomingSms, config: SmsScreeningConfig): ScreeningDecision {
-        if (!config.enabled) return ScreeningDecision.AllowRing
+    fun decideSms(
+        sms: IncomingSms,
+        config: SmsScreeningConfig,
+        textsListAction: TextsListAction? = null,
+    ): ScreeningDecision {
+        // F2 texts emergency-callback protection: while the window after an
+        // emergency call is open every text rings, mirroring call match()'s
+        // afterEmergencyCall exemption ahead of every rule (deny included).
+        if (sms.afterEmergencyCall) return ScreeningDecision.AllowRing
+
+        // Texts-list choice is independent of the #448 SMS-screening toggle:
+        // default OFF lists still do nothing, WARN/BLOCK still apply when the
+        // user set them. Other SMS rules stay behind config.enabled. The
+        // exemptions below mirror the screening-on path's order exactly
+        // (#1392): an allowed number is delivered and announced whatever the
+        // toggle, and an emergency sender rings before the list applies.
+        if (!config.enabled) {
+            val normalizedOff = normalize(sms.sender)
+            // Emergency senders bypass every blocking rule even with screening
+            // off, exactly like the check below the gate: an emergency text
+            // must get through (precedence item 2, beats the list action).
+            if (normalizedOff.isNotEmpty() &&
+                isEmergencyDigits(normalizedOff.removePrefix("+"))
+            ) {
+                return ScreeningDecision.AllowRing
+            }
+            if (sms.recentlyDialled) return ScreeningDecision.AllowRing
+            // Explicit allow rings with screening off exactly like the
+            // screening-on path below: an allowed sender is never moved to
+            // Blocked nor warned, whatever the toggle (#1392).
+            if (normalizedOff.isNotEmpty()) {
+                val canonicalOff = canonicalNumber(normalizedOff)
+                val canonicalDigitsOff = canonicalOff.removePrefix("+")
+                val digitsOff = normalizedOff.removePrefix("+")
+                val allowMatchOff = config.explicitAllow.any {
+                    val a = normalize(it)
+                    if (sms.homeCountry != null) {
+                        numbersMatch(normalizedOff, it, sms.homeCountry) ||
+                        a.removePrefix("+") == digitsOff
+                    } else {
+                        canonicalNumber(a).removePrefix("+") == canonicalDigitsOff ||
+                        a.removePrefix("+") == digitsOff
+                    }
+                }
+                if (allowMatchOff) return ScreeningDecision.AllowRing
+            }
+            when (sms.identity) {
+                is CallerIdentity.Saved,
+                CallerIdentity.ContactsUnavailable,
+                CallerIdentity.LookupError -> return ScreeningDecision.AllowRing
+                CallerIdentity.Unsaved -> Unit
+            }
+            return textsListDecision(sms, textsListAction) ?: ScreeningDecision.AllowRing
+        }
 
         // Emergency senders bypass EVERY blocking rule, withheld included: an
         // emergency text must get through even when rejectWithheld is opted in,
@@ -352,23 +465,32 @@ object ScreeningRules {
         // that are not withheld-with-opt-in.
         if (normalized.isEmpty()) return ScreeningDecision.AllowRing
 
-        // Per-number deny wins over allow (NANP-canonical matching)
+        // Per-number deny wins over allow (NANP-canonical matching); #1473 repair:
+        // country-aware through the shared reader when the sender carries a home country.
+        val region = sms.homeCountry
         val canonical = canonicalNumber(normalized)
         val digits = normalized.removePrefix("+")
         val canonicalDigits = canonical.removePrefix("+")
 
         val denyMatch = config.explicitDeny.any {
             val d = normalize(it)
-            canonicalNumber(d).removePrefix("+") == canonicalDigits ||
-            d.removePrefix("+") == digits
+            if (region != null) numbersMatch(normalized, it, region) || d.removePrefix("+") == digits
+            else canonicalNumber(d).removePrefix("+") == canonicalDigits ||
+                d.removePrefix("+") == digits
         }
         if (denyMatch) return ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY)
+
+        // F2 recently-dialled exemption (mirrors call decide): a sender the user
+        // dialled within RecentlyDialled.WINDOW_MS rings despite the rules
+        // below; explicit deny above already won.
+        if (sms.recentlyDialled) return ScreeningDecision.AllowRing
 
         // Explicit allow outranks keyword (review HOLD #498): a sender the
         // user explicitly allowed is never keyword-rejected.
         val allowMatch = config.explicitAllow.any {
             val a = normalize(it)
-            canonicalNumber(a).removePrefix("+") == canonicalDigits ||
+            if (region != null) numbersMatch(normalized, it, region) || a.removePrefix("+") == digits
+            else canonicalNumber(a).removePrefix("+") == canonicalDigits ||
             a.removePrefix("+") == digits
         }
         if (allowMatch) return ScreeningDecision.AllowRing
@@ -419,7 +541,26 @@ object ScreeningRules {
             return ScreeningDecision.Reject(RejectReason.FOREIGN)
         }
 
-        return ScreeningDecision.AllowRing
+        // Texts spam-list action (ES-SMS23): every existing rule above passed
+        // with AllowRing. Ignored entirely (as if null) under the ES-SMS23
+        // immunities: nonphone sender (no digits or exactly-5-digit shortcode),
+        // OTP-like body; emergency sender digits already bypassed above and the
+        // emergency-callback window rings first.
+        return textsListDecision(sms, textsListAction) ?: ScreeningDecision.AllowRing
+    }
+
+    private fun textsListDecision(
+        sms: IncomingSms,
+        textsListAction: TextsListAction?,
+    ): ScreeningDecision? {
+        if (textsListAction == null || textsListActionIgnored(sms)) return null
+        if (textsListAction == TextsListAction.MoveToBlocked) {
+            return ScreeningDecision.Reject(RejectReason.SPAM_LIST)
+        }
+        // Warn: delivered normally AND the ONE warning notice app-side;
+        // AllowWarn marks the actual positive warning decision so the
+        // notice fires only after every gate (protections stay AllowRing).
+        return ScreeningDecision.AllowWarn()
     }
 
     /** A short code (3 to 8 digits, never with `+`) or a name such as `Auth0`: not a phone number. */
@@ -448,6 +589,48 @@ object ScreeningRules {
         }
         return false
     }
+
+    /**
+     * ES-SMS23 immunity gate: true when the texts spam-list action must be
+     * ignored entirely (as if null) for this SMS — nonphone sender or
+     * OTP-like body. Emergency sender digits already bypassed earlier, and
+     * the emergency-callback window rings before every rule.
+     */
+    private fun textsListActionIgnored(sms: IncomingSms): Boolean =
+        senderNotPhone(sms.sender) || isOtpLikeBody(sms.body)
+
+    /**
+     * Nonphone sender, digits-only test (ES-SMS23 immunity): sender has no
+     * digits, or sender is exactly 5 digits (shortcode). Canonical
+     * international-digits semantics are deliberately NOT reused here.
+     */
+    private fun senderNotPhone(sender: String?): Boolean {
+        val digits = sender?.filter { it in '0'..'9' }.orEmpty()
+        return digits.isEmpty() || digits.length == 5
+    }
+
+    /**
+     * OTP-like message-body detector (pure, ES-SMS23 immunity): the list
+     * action is ignored when the body matches either pattern: a code word,
+     * then up to three connector words, then up to 24 punctuation separators,
+     * then a 4-8 digit run; or a 4-8 digit run, up to three connector words,
+     * up to 8 punctuation separators, then a code word. The body is read only
+     * here and never exposed by any result.
+     */
+    private fun isOtpLikeBody(body: String): Boolean =
+        OTP_WORD_THEN_DIGITS.containsMatchIn(body) || DIGITS_THEN_OTP_WORD.containsMatchIn(body)
+
+    private const val OTP_WORDS = "(?:code|otp|pin|passcode|verification|verify|codigo|código|clave|verificacion|verificación|nip|bestaetigung|bestätigung|verifizierung|codice|verifica|senha|verificatie|kod|kód|koodi|kod|код|認証|コード|验证码|驗證碼|인증|رمز|bestätigungscode|bestaetigungscode)"
+    private const val OTP_CONNECTORS = "(?:is|was|for|your|the|a|to|here|es|de|la|el|le|est|ist|il|è|e|code|otp|pin|passcode|verification|verify|codigo|código|clave|verificacion|verificación|nip|bestaetigung|bestätigung|verifizierung|codice|verifica|senha|verificatie|kod|kód|koodi|код|認証|コード|验证码|驗證碼|인증|رمز|bestätigungscode|bestaetigungscode)"
+    // Ordinary words require Unicode letter/digit boundaries. CJK and Arabic
+    // tokens are also allowed within naturally unspaced script text.
+    private const val OTP_WORD = "(?:(?<![\\p{L}\\p{N}_])$OTP_WORDS(?![\\p{L}\\p{N}_])|認証コード|認証|コード|验证码|驗證碼|인증|رمز)"
+    private const val OTP_CONNECTOR = "(?:(?<![\\p{L}\\p{N}_])$OTP_CONNECTORS(?![\\p{L}\\p{N}_])|認証コード|認証|コード|验证码|驗證碼|인증|رمز)"
+    private const val OTP_DIGITS = "(?<!\\d)\\d{4,8}(?!\\d)"
+    private val OTP_WORD_THEN_DIGITS =
+        Regex("(?iu)$OTP_WORD(?:[\\s:.\\-]+$OTP_CONNECTOR){0,3}[\\s:.\\-]{0,24}$OTP_DIGITS")
+    private val DIGITS_THEN_OTP_WORD =
+        Regex("(?iu)$OTP_DIGITS(?:[\\s:.\\-]+$OTP_CONNECTOR){0,3}[\\s:.\\-]{0,8}$OTP_WORD")
 }
 
 /**

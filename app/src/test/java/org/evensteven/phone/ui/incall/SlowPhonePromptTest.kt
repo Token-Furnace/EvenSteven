@@ -40,9 +40,9 @@ class SlowPhonePromptTest {
     }
 
     @Test
-    fun notAskedWhenChosenFastOrOff() {
+    fun notAskedWhenChosenKeepingUpOrOff() {
         assertFalse(visible(plan = null))
-        assertFalse(visible(plan = CaptionPlan.of(CaptionSpeed.FAST, SlowPhoneCaptions.ASK)))
+        assertFalse(visible(plan = CaptionPlan.of(CaptionSpeed.UNKNOWN, SlowPhoneCaptions.ASK)))
         assertFalse(visible(plan = CaptionPlan.of(CaptionSpeed.SLOW, SlowPhoneCaptions.OTHER_PERSON_ONLY)))
     }
 }

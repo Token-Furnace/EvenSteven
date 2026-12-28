@@ -9,10 +9,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.pm.PackageManager
+import java.io.File
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.core.content.ContextCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +41,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -61,22 +61,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.messaging.ProviderMessageService
+import org.evensteven.phone.messaging.TextPeer
+import org.evensteven.phone.model.VoipMessageDirection
+import org.evensteven.phone.model.VoipMessageTransport
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
-import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.service.SipCallGuards
 import org.evensteven.phone.sms.carrierFailureText
 import org.evensteven.phone.sms.CarrierSmsHistoryHolder
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.smsprovider.SmsSubscriptionEligibility
 import org.evensteven.smsprovider.SmsSubscriptionCandidate
 import org.evensteven.smsprovider.SmsSubscriptionEligibilityDecision
 import org.evensteven.phone.data.SimInventory
-import org.evensteven.phone.data.BoundSimLine
 import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.AvailableLinesSnapshot
@@ -152,6 +154,57 @@ class PrefsComposerSimLossStore(context: android.content.Context) : ComposerSimL
 
     private companion object {
         private const val DIALOG_KEY = "new_message_dialog"
+    }
+}
+
+/**
+ * Which last message of each thread was already shown in the Messages
+ * list. This is NOT a read flag: unread state stays with the SIP store
+ * (`is_read`) and, for SIM threads, the phone provider's own read flag.
+ * The seen record only tells NEW apart from UNREAD on the next list
+ * visit, and survives restarts in per-thread keys like the composer store.
+ */
+interface SeenThreadStore {
+    /** threadKey -> last message id recorded as seen in the list. */
+    fun seenSnapshot(): Map<String, String>
+
+    /** Record [lastMessageId] as seen for [threadKey]; blank ids store nothing. */
+    fun saveSeen(threadKey: String, lastMessageId: String)
+}
+
+/** SharedPreferences-backed [SeenThreadStore] (composer-store pattern). */
+class PrefsSeenThreadStore(context: android.content.Context) : SeenThreadStore {
+    private val prefs = context.applicationContext.getSharedPreferences(
+        PREFS_NAME, android.content.Context.MODE_PRIVATE
+    )
+
+    override fun seenSnapshot(): Map<String, String> =
+        prefs.all.entries
+            .filter { it.key.startsWith(PREFIX) }
+            .mapNotNull { (key, value) ->
+                (value as? String)?.takeIf { it.isNotEmpty() }
+                    ?.let { key.removePrefix(PREFIX) to it }
+            }.toMap()
+
+    override fun saveSeen(threadKey: String, lastMessageId: String) {
+        if (lastMessageId.isEmpty()) return
+        prefs.edit().putString(PREFIX + threadKey, lastMessageId).apply()
+    }
+
+    private companion object {
+        const val PREFS_NAME = "evensteven_messages_seen"
+        const val PREFIX = "seen:"
+    }
+}
+
+/** In-memory [SeenThreadStore] fakes use; also the process-restart simulation seam. */
+class MemorySeenThreadStore : SeenThreadStore {
+    private val seen = mutableMapOf<String, String>()
+
+    override fun seenSnapshot(): Map<String, String> = seen.toMap()
+
+    override fun saveSeen(threadKey: String, lastMessageId: String) {
+        if (lastMessageId.isNotEmpty()) seen[threadKey] = lastMessageId
     }
 }
 
@@ -287,6 +340,13 @@ fun seedNewMessageUiState(fresh: NewMessageUiState, record: DialogDraftRecord?):
         )
     }
 
+/** #1152 round4: delete only this delivery's unique cache file(s); never a prefix-wide sweep. */
+private fun scopedShareCacheClear(context: Context, prefix: String) {
+    runCatching {
+        File(context.cacheDir, "mms").listFiles()?.filter { it.name.startsWith(prefix) }?.forEach { it.delete() }
+    }
+}
+
 /** What to store of this dialog: only a started draft, and not one that is being sent. */
 fun NewMessageUiState.draftRecordOrNull(): DialogDraftRecord? =
     if (draftStarted && !sending) {
@@ -295,48 +355,16 @@ fun NewMessageUiState.draftRecordOrNull(): DialogDraftRecord? =
         null
     }
 
-/**
- * Live active subscription ids, fail-closed empty (Refs #41). Mirrors the proof
- * flavor's candidatesNow() subscription evidence without referencing smsRoleProof
- * sources: a disabled/removed SIM must never pass as eligible.
- */
-private fun activeSubscriptionIds(context: Context): Set<Int> {
-    // Explicit permission gate (lint MissingPermission): without
-    // READ_PHONE_STATE the answer is fail-closed empty, same as the
-    // runCatching fallback below.
-    if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_PHONE_STATE) !=
-        PackageManager.PERMISSION_GRANTED
-    ) {
-        return emptySet()
-    }
-    return runCatching {
-        android.telephony.SubscriptionManager.from(context)?.activeSubscriptionInfoList
-            ?.map { it.subscriptionId }?.toSet()
-    }.getOrNull().orEmpty()
-}
-
-/**
- * Eligibility candidates exactly like the carrier send stack builds them:
- * bindings with subscriptionId >= 0, smsCapable = enabled = live active subscription.
- */
-private fun simCandidates(simInventory: SimInventory, context: Context): List<SmsSubscriptionCandidate> {
-    val active = activeSubscriptionIds(context.applicationContext)
-    return simInventory.bindings.mapNotNull { binding: BoundSimLine<*> ->
-        binding.subscriptionId?.takeIf { it >= 0 }?.let { subId ->
-            SmsSubscriptionCandidate(
-                subId, binding.descriptor.slotIndex,
-                smsCapable = subId in active, enabled = subId in active,
-            )
-        }
-    }.distinctBy { it.subscriptionId }
-}
+/** Eligibility candidates for texting come from active subscriptions, not from the call inventory. */
+private fun simCandidates(context: Context): List<SmsSubscriptionCandidate> =
+    org.evensteven.phone.sms.textSimCandidates(context)
 
 /** Pre-send SIM-loss gate verdict for [chosenSubId] (Refs #41). */
 private fun simLossGateFor(chosenSubId: Int, context: Context, simInventory: SimInventory): SimLossGate {
-    val label = simInventory.bindings.firstOrNull { it.subscriptionId == chosenSubId }
-        ?.descriptor?.effectiveLabel
+    val label = org.evensteven.phone.sms.textSimLines(context, simInventory)
+        .firstOrNull { it.subscriptionId == chosenSubId }?.descriptor?.effectiveLabel
     val roleReadyNow = SmsRoleSupportHolder.actionFor(context) == org.evensteven.phone.ui.sms.SmsRoleAction.ALREADY_HELD
-    val decision = SmsSubscriptionEligibility.decide(simCandidates(simInventory, context), chosenSubId, roleReadyNow)
+    val decision = SmsSubscriptionEligibility.decide(simCandidates(context), chosenSubId, roleReadyNow)
     return simLossBlock(decision, chosenSubId, label)
 }
 
@@ -377,11 +405,27 @@ fun MessagesTab(
     sipStatuses: Map<String, AccountStatus>,
     onOpenConversation: (VoipConversation) -> Unit,
     onDeleteConversation: (String) -> Unit,
-    onComposeNew: () -> Unit
+    onComposeNew: () -> Unit,
+    seenStore: SeenThreadStore = PrefsSeenThreadStore(LocalContext.current)
 ) {
     val carrierLabel = stringResource(org.evensteven.phone.R.string.sim_badge)
-    val items = remember(conversations, sipAccounts, sipStatuses, carrierLabel) {
-        conversations.toThreadListItems(sipAccounts, sipStatuses, carrierLabel)
+    // One snapshot per list visit (this tab is composed only while the
+    // Messages tab is selected): NEW means "not the last message recorded
+    // as seen at the previous visit". Frozen for the visit, so a text
+    // arriving while the list is open reads NEW here and UNREAD next time.
+    val visitSeen = remember { seenStore.seenSnapshot() }
+    val contactNames = rememberContactNames(remember(conversations) { conversations.flatMap(TextPeer::addresses) })
+    val items = remember(conversations, sipAccounts, sipStatuses, carrierLabel, visitSeen, contactNames) {
+        conversations.toThreadListItems(
+            sipAccounts, sipStatuses, carrierLabel,
+            seenLastMessageIdByThread = visitSeen,
+            contactOf = contactNames::get,
+        )
+    }
+    // Record what this visit showed, per thread, for the next visit.
+    // Per-key writes: a still-loading or empty list erases nothing.
+    LaunchedEffect(items) {
+        items.forEach { seenStore.saveSeen(it.threadKey, it.lastMessageId) }
     }
     val hasEnabledSip = remember(sipAccounts) { hasEnabledSipAccount(sipAccounts) }
 
@@ -423,7 +467,8 @@ fun MessageThreadSheet(
     onDismiss: () -> Unit,
     /** A text sent from another line is in that line's thread: show it there. */
     onSentInOtherThread: (threadKey: String) -> Unit = {},
-    store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current)
+    store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current),
+    eventsSink: EvenStevenEventSinkSeam
 ) {
     val context = LocalContext.current
     val app = org.evensteven.phone.EvenStevenApp.instance
@@ -471,8 +516,9 @@ fun MessageThreadSheet(
 
     // --- Sim-loss pre-send gate (issue #41) ---
     // For carrier threads, gate the chosen line before any send attempt.
-    // Candidates exactly like SmsRoleEntries.candidatesNow(): bindings from simInventory
-    // with subscriptionId>=0, smsCapable=enabled= subId in activeSubscriptionInfoList ids.
+    // Candidates exactly like the carrier send stack builds them now: active
+    // subscriptions through textSimCandidates, so a SIM the call inventory
+    // cannot name still gates correctly without the phone role (#1299 merge).
     val simLossGate by remember(conversation, simInventory, effectiveState.draft) {
         mutableStateOf<SimLossGate?>(null)
     }
@@ -567,11 +613,29 @@ fun MessageThreadSheet(
     // provider-route row as an individual bubble in order.
     val joins = !isCarrier && !isBlockedThread && !conversation.threadKey.startsWith("mms:")
     val joinStages = rememberJoinStages(conversation.threadKey, messages, joins)
-    val messageItems = remember(messages, joins, joinStages) {
+    val contactNames = rememberContactNames(remember(conversation) { TextPeer.addresses(conversation) })
+    val peer = remember(conversation, messages, contactNames) {
+        // An outgoing row carries our copy of the name; the latest incoming one has what was sent.
+        val received = messages.lastOrNull {
+            it.direction == VoipMessageDirection.INCOMING && it.transport == VoipMessageTransport.SIP_SIMPLE
+        }
+        TextPeer.of(
+            contactNames::get,
+            if (received == null) conversation else conversation.copy(
+                remoteDisplayName = received.remoteDisplayName,
+                transport = VoipMessageTransport.SIP_SIMPLE,
+            ),
+        )
+    }
+    val peerTitle = peer.title ?: conversation.remoteDisplayName
+    val messageItems = remember(messages, joins, joinStages, contactNames) {
         if (joins) {
             messages.toJoinPresentedItems(joinStages)
         } else {
-            messages.toMessageItems()
+            messages.toMessageItems().map { item ->
+                if (item.isOutgoing) item
+                else item.copy(body = TextPeer.groupBody(contactNames::get, conversation.remoteAddress, item.body))
+            }
         }
     }
 
@@ -615,9 +679,10 @@ fun MessageThreadSheet(
 
     // #1113 group conversation naming: presentation title only — never fed to
     // onSend/onCallPeer/LinePickerDialog (those keep remoteDisplayName).
-    val groupTitle = conversation.resolvedTitle()
+    val groupTitle = conversation.resolvedTitle(peerTitle)
+    // Under a group name the members stay readable, with saved contact names (#1489).
     val membersLine =
-        if (conversation.isGroup) conversation.remoteDisplayName.takeIf { it.isNotBlank() && it != groupTitle } else null
+        if (conversation.isGroup) peerTitle.takeIf { it.isNotBlank() && it != groupTitle } else null
     val showGroupRename = conversation.isGroup && !isBlockedThread
     var showGroupRenameDialog by remember { mutableStateOf(false) }
 
@@ -702,6 +767,7 @@ fun MessageThreadSheet(
             } else {
             ThreadConversation(
                 title = groupTitle,
+                sentName = peer.sentName.takeIf { conversation.customName.isNullOrBlank() },
                 headerSubtitle = threadHeaderSubtitle(
                     accountLabel = if (isCarrier) stringResource(R.string.sim_badge) else account?.effectiveLabel,
                     remoteAddress = conversation.remoteAddress
@@ -770,7 +836,7 @@ fun MessageThreadSheet(
                                         }
                                     }
                                     Toast.makeText(context, words, Toast.LENGTH_SHORT).show()
-                                    EvenStevenEvents.text(kind = "toast", text = words)
+                                    eventsSink.text(kind = "toast", text = words)
                                 }
                             }
                         }.start()
@@ -827,7 +893,7 @@ fun MessageThreadSheet(
                     onClick = {
                         pick.launch(
                             androidx.activity.result.PickVisualMediaRequest(
-                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo,
                             ),
                         )
                     },
@@ -857,38 +923,54 @@ fun MessageThreadSheet(
                     }
                     val sub = sendAccountId().removePrefix("carrier:").toIntOrNull() ?: -1
                     Thread {
-                        val result = org.evensteven.phone.sms.CarrierSmsHistoryHolder.sendPicture(
-                            context, sub, conversation.remoteAddress, picked, words,
-                        )
-                        android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            val notSent = context.getString(R.string.messages_mms_picture_not_sent)
-                            // #1153: a role-absent refusal names the cause and
-                            // the fix; every other failure keeps the generic words.
-                            val failedReason = when (val failure = result as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed) {
-                                null -> null
-                                else -> when (failure.reason) {
-                                    "sms_role_not_held", "phone_role_not_held" -> carrierFailureText(
-                                        failure,
-                                        context.getString(R.string.msg_status_failed),
-                                        context.getString(R.string.msg_status_not_confirmed),
-                                    )
-                                    else -> notSent
-                                }
+                        // #1150: an oversize animated GIF must not leave silently as a still JPEG.
+                        val textBytes = words.takeIf(String::isNotBlank)?.toByteArray()?.size ?: 0
+                        if (runCatching { GifStillNotice.stillOnlyNow(context, picked.toString(), textBytes, sub) }.getOrElse { false }) {
+                            val notice = context.getString(R.string.messages_mms_gif_still_notice)
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureSendSettled(words, SendOutcome.Failed(notice)))
                             }
-                            threadState = reduceThreadUiState(
-                                threadState,
-                                ThreadUiEvent.PictureSendSettled(
-                                    words,
-                                    if (result is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched) {
-                                        SendOutcome.Dispatched()
-                                    } else {
-                                        SendOutcome.Failed(failedReason ?: notSent)
-                                    },
-                                ),
+                        } else if (runCatching { VideoSendGate.tooLargeNow(context, picked.toString(), textBytes, sub) }.getOrElse { false }) {
+                            // #1151: an oversize video cannot go out byte-identical at all: refuse
+                            // before the carrier path is touched, nothing leaves.
+                            val notice = context.getString(R.string.messages_mms_video_too_large)
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureSendSettled(words, SendOutcome.Failed(notice)))
+                            }
+                        } else {
+                            val result = org.evensteven.phone.sms.CarrierSmsHistoryHolder.sendPicture(
+                                context, sub, conversation.remoteAddress, picked, words,
                             )
-                            if (result !is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched) {
-                                Toast.makeText(context, failedReason ?: notSent, Toast.LENGTH_SHORT).show()
-                                EvenStevenEvents.text(kind = "toast", text = failedReason ?: notSent)
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                val notSent = context.getString(R.string.messages_mms_picture_not_sent)
+                                // #1153: a role-absent refusal names the cause and
+                                // the fix; every other failure keeps the generic words.
+                                val failedReason = when (val failure = result as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed) {
+                                    null -> null
+                                    else -> when (failure.reason) {
+                                        "sms_role_not_held", "phone_role_not_held" -> carrierFailureText(
+                                            failure,
+                                            context.getString(R.string.msg_status_failed),
+                                            context.getString(R.string.msg_status_not_confirmed),
+                                        )
+                                        else -> notSent
+                                    }
+                                }
+                                threadState = reduceThreadUiState(
+                                    threadState,
+                                    ThreadUiEvent.PictureSendSettled(
+                                        words,
+                                        if (result is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched) {
+                                            SendOutcome.Dispatched()
+                                        } else {
+                                            SendOutcome.Failed(failedReason ?: notSent)
+                                        },
+                                    ),
+                                )
+                                if (result !is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched) {
+                                    Toast.makeText(context, failedReason ?: notSent, Toast.LENGTH_SHORT).show()
+                                    eventsSink.text(kind = "toast", text = failedReason ?: notSent)
+                                }
                             }
                         }
                     }.start()
@@ -909,7 +991,7 @@ fun MessageThreadSheet(
                         if (outcome is SendOutcome.Failed && !shown.get()) {
                             val notSent = context.getString(R.string.messages_mms_picture_not_sent)
                             Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
-                            EvenStevenEvents.text(kind = "toast", text = notSent)
+                            eventsSink.text(kind = "toast", text = notSent)
                         }
                     }
                 }
@@ -937,12 +1019,23 @@ fun MessageThreadSheet(
                 effectiveState
             }
 
+            val gifStillNotice by produceState<String?>(null, composerState.attachedPicture, composerState.draft, composerState.sendError, simLossLatch.chosenLineId) {
+                value = if (simPictures && composerState.attachedPicture != null && composerState.sendError == null) {
+                    val sub = sendAccountId().removePrefix("carrier:").toIntOrNull() ?: -1
+                    val textBytes = effectiveState.draftForSendOrNull()?.toByteArray()?.size ?: 0
+                    if (GifStillNotice.stillOnly(context, composerState.attachedPicture, textBytes, sub)) {
+                        context.getString(R.string.messages_mms_gif_still_notice)
+                    } else null
+                } else null
+            }
+
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
             ) {
                 MessageComposer(
                     state = composerState,
+                    gifStillNotice = gifStillNotice,
                     onDraftChanged = { text ->
                         threadState = reduceThreadUiState(threadState, ThreadUiEvent.DraftChanged(text))
                         if (isSimLossBlocked) {
@@ -1019,14 +1112,15 @@ fun MessageThreadSheet(
 
     // Line picker for sim-loss recovery (Refs #41)
     if (showLinePicker) {
-        val availableLines = remember(simInventory) {
+        val textSims = remember(simInventory) { org.evensteven.phone.sms.textSimLines(context, simInventory) }
+        val availableLines = remember(textSims) {
             AvailableLinesSnapshot(
-                sims = simInventory.bindings.map { it.descriptor },
+                sims = textSims.map { it.descriptor },
                 sips = emptyList()
             )
         }
         LinePickerDialog(
-            targetDisplay = conversation.remoteDisplayName,
+            targetDisplay = peerTitle,
             lines = availableLines,
             filterKind = LineTransportKind.SIM,
             onSelectLine = { chosenLine ->
@@ -1034,8 +1128,7 @@ fun MessageThreadSheet(
                 when (chosenLine) {
                     is CallLineId.Sim -> {
                         // Find the subscriptionId for this SIM
-                        val subId = simInventory.bindings
-                            .firstOrNull { it.descriptor.id == chosenLine }?.subscriptionId?.takeIf { it >= 0 }
+                        val subId = textSims.firstOrNull { it.descriptor.id == chosenLine }?.subscriptionId
                         subId?.let { newSubId ->
                             // Update the conversation's accountId to the new choice
                             // The pre-send gate will re-check on next Send tap
@@ -1059,7 +1152,7 @@ fun MessageThreadSheet(
                 cm?.setPrimaryClip(ClipData.newPlainText("SIP Message", item.body))
                 val copied = context.getString(R.string.messages_copied)
                 Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
-                EvenStevenEvents.text(kind = "toast", text = copied)
+                eventsSink.text(kind = "toast", text = copied)
                 threadState = reduceThreadUiState(threadState, ThreadUiEvent.ActionDismissed)
             },
             onDelete = { item ->
@@ -1086,21 +1179,35 @@ internal fun ConversationScrollToBottom(
     threadKey: String
 ) {
     val previousMessageSize = remember(threadKey) { mutableStateOf<Int?>(null) }
+    // Newest-message identity before this composition (id/timestamp/content),
+    // recorded when the scroll effect last ran.
+    val previousNewest = remember(threadKey) { mutableStateOf<Triple<String, Long, String>?>(null) }
+    val newestIdentity: Triple<String, Long, String>? =
+        items.lastOrNull()?.let { Triple(it.id, it.timestampMs, it.body) }
+    // Past the 200-message window the count no longer grows when a message
+    // arrives (oldest drops out), so count growth alone cannot trigger the
+    // scroll: the trigger key is the newest-message identity change.
+    val newestChanged = previousNewest.value != newestIdentity
+    val previousNewestGone =
+        previousNewest.value?.first?.let { id -> items.none { it.id == id } } ?: false
     // Captured during COMPOSITION (before the new items layout) so
     // `canScrollForward` still reflects the pre-insert position: keyed retention
     // shifts firstVisibleItemIndex after layout, which would hide "was at bottom".
-    val shouldScrollToBottom = remember(threadKey, items.size) {
+    val shouldScrollToBottom = remember(threadKey, items.size, newestIdentity) {
         conversationScrollDecision(
             previousSize = previousMessageSize.value,
             newSize = items.size,
             wasAtBottom = !listState.canScrollForward,
-            lastItemIsOwn = items.lastOrNull()?.isOutgoing == true
+            lastItemIsOwn = items.lastOrNull()?.isOutgoing == true,
+            newestChanged = newestChanged,
+            previousNewestGone = previousNewestGone
         )
     }
-    LaunchedEffect(threadKey, items.size) {
+    LaunchedEffect(threadKey, items.size, newestIdentity) {
         // Record before animating: a change landing while this effect is
-        // suspended must still compare against the size it replaced.
+        // suspended must still compare against what it replaced.
         previousMessageSize.value = items.size
+        previousNewest.value = newestIdentity
         if (shouldScrollToBottom) {
             listState.animateScrollToItem(items.lastIndex)
             kotlinx.coroutines.delay(500) // pictures load after the first layout
@@ -1128,7 +1235,12 @@ fun NewSipMessageDialog(
     onSend: (accountId: String, target: String, body: String, pictureUri: String?, onResult: (VoipMessageSendResult) -> Boolean) -> Unit,
     onOpenThread: (accountId: String, target: String, threadKey: String) -> Unit,
     onDismiss: () -> Unit,
-    store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current)
+    store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current),
+    /** #1152: a shared picture pre-attached at open; nothing leaves until Send. */
+    initialPictureUri: String? = null,
+    initialCaption: String? = null,
+    /** #1152 round3: this share delivery's id; marks share-initiated even without fields. */
+    initialShareId: String? = null
 ) {
     val withCounterJoinOffer = rememberCounterJoinOffer(org.evensteven.phone.EvenStevenApp.instance)
     val dialogContext = LocalContext.current
@@ -1137,9 +1249,8 @@ fun NewSipMessageDialog(
     // time is authoritative, so they present as REGISTERED for canSend.
     // Only SIMs that are there now: a gone SIM must not remain sendable (Refs #41).
     val senderOptions = remember(sipAccounts, sipStatuses, carrierOptions, simInventory) {
-        val availableSims = simInventory.bindings
-            .mapNotNull { binding -> binding.subscriptionId?.takeIf { it >= 0 }?.let { "carrier:$it" } }
-            .toSet()
+        val availableSims = org.evensteven.phone.sms.textSimLines(dialogContext, simInventory)
+            .map { "carrier:${it.subscriptionId}" }.toSet()
         sipAccounts.toEnabledAccountOptions(sipStatuses) +
             carrierOptions.filter { !it.id.startsWith("carrier:") || it.id in availableSims }
     }
@@ -1161,15 +1272,44 @@ fun NewSipMessageDialog(
         record = store.dialogRecord(),
     )
 
+    /** #1152: a share pre-attaches its picture and carries its caption words into a fresh dialog. */
+    fun seededDialogState(): NewMessageUiState {
+        // #1152 D4: a share-initiated dialog starts fresh — empty recipient, caption
+        // words in the body — regardless of any stored draft; normal dialogs keep
+        // the draft restore unchanged.
+        val shareInitiated = initialPictureUri != null || initialCaption != null || initialShareId != null
+        val base = if (shareInitiated) {
+            seedNewMessageUiState(
+                fresh = withComposerSender(initialNewMessageUiState(sipAccounts, sipStatuses, ""), senderId),
+                record = null,
+            )
+        } else {
+            seedDialogUiState()
+        }
+        var out = base
+        if (initialPictureUri != null) {
+            out = out.copy(attachedPicture = initialPictureUri, draftStarted = true)
+        }
+        if (initialCaption != null && out.body.isBlank()) {
+            out = out.copy(body = initialCaption)
+        }
+        return out
+    }
+
+    // #1152 D2: the saveable dialog state is keyed on the share identity, so a NEW
+    // share (different uri, words or delivery) re-seeds fresh and the latest share
+    // wins visibly; the same identity resharing an open dialog keeps its state.
+    val shareIdentity = (initialPictureUri ?: "") + "|" + (initialCaption ?: "") + "|" + (initialShareId ?: "")
     var uiState by rememberSaveable(
+        shareIdentity,
         stateSaver = Saver(
             save = { it.encodeNewMessageUiSaveable() },
             restore = {
-                (decodeNewMessageUiSaveable(it) ?: seedDialogUiState()).copy(sending = sendToken != null)
+                (decodeNewMessageUiSaveable(it) ?: seededDialogState()).copy(sending = sendToken != null)
             }
         )
     ) {
-        mutableStateOf(seedDialogUiState())
+        mutableStateOf(seededDialogState())
     }
     // Original: target was remember(initialTarget) — reset on change, other fields kept.
     // Blank initialTarget never clobbers a restart-restored recipient (Refs #41 persistence leg).
@@ -1196,17 +1336,28 @@ fun NewSipMessageDialog(
         onDismiss()
     }
 
+    /** #1152 round5: this delivery's unique cache prefix; null outside a share. */
+    val sharePrefix = initialShareId?.take(12)?.let { "share_picture_${it}." }
+
+    fun clearShareScopedTerminal() {
+        sharePrefix?.let { scopedShareCacheClear(dialogContext, it) }
+    }
+
     val onSent: (NewMessageSendPayload, VoipMessageSendResult) -> Boolean = { payload, res ->
         sendToken = null
         when (res) {
             is VoipMessageSendResult.Dispatched -> {
                 onOpenThread(payload.accountId, payload.target, res.threadKey)
+                // #1152 round5: terminal send — outcome settled and read done, so the
+                // share cache file goes now (immediate, no hook); retryable failure below keeps it.
+                clearShareScopedTerminal()
                 dismissWithClear()
                 true
             }
             is VoipMessageSendResult.Failed -> if (res.mayHaveLeft) {
                 // Staying open would invite a second copy; the thread shows the text as not confirmed.
                 if (res.storedInThread) onOpenThread(payload.accountId, payload.target, "")
+                clearShareScopedTerminal()
                 dismissWithClear()
                 false
             } else {
@@ -1279,9 +1430,37 @@ fun NewSipMessageDialog(
         if (picked != null) onEvent(NewMessageUiEvent.PictureAttached(picked.toString()))
     }
 
+    val gifStillNotice by produceState<String?>(null, uiState.attachedPicture, uiState.body, uiState.selectedAccountId) {
+        value = if (uiState.attachedPicture != null && uiState.selectedAccountId.startsWith("carrier:")) {
+            val sub = uiState.selectedAccountId.removePrefix("carrier:").toIntOrNull() ?: -1
+            val textBytes = uiState.body.trim().toByteArray().size
+            if (GifStillNotice.stillOnly(dialogContext, uiState.attachedPicture, textBytes, sub)) {
+                dialogContext.getString(R.string.messages_mms_gif_still_notice)
+            } else null
+        } else null
+    }
+
+    val videoTooLargeNotice by produceState<String?>(null, uiState.attachedPicture, uiState.body, uiState.selectedAccountId) {
+        value = if (uiState.attachedPicture != null && uiState.selectedAccountId.startsWith("carrier:")) {
+            val sub = uiState.selectedAccountId.removePrefix("carrier:").toIntOrNull() ?: -1
+            val textBytes = uiState.body.takeIf(String::isNotBlank)?.toByteArray()?.size ?: 0
+            if (VideoSendGate.tooLarge(dialogContext, uiState.attachedPicture, textBytes, sub)) {
+                dialogContext.getString(R.string.messages_mms_video_too_large)
+            } else null
+        } else null
+    }
+
+    val targets = remember(uiState.target) { TextPeer.members(uiState.target.replace(',', ';')) }
+    val targetNames = rememberContactNames(targets)
+
     NewMessageDialogUi(
+        targetContactName = targets.mapNotNull(targetNames::get).joinToString(", ").ifEmpty { null },
         state = dialogState,
         accountOptions = accountOptions,
+        gifStillNotice = gifStillNotice,
+        videoTooLargeNotice = videoTooLargeNotice,
+        // #1143: the recovery picker offers SIM lines, so the window wording must not say SIP-only.
+        simRecoveryPickerOffered = isSimLossBlocked,
         // The warning is worded for SIP accounts; a lost SIM has its own reason.
         offlineWarningText = if (dialogState.showOfflineWarning && !isSimLossBlocked) offlineWarning else null,
         onEvent = onEvent,
@@ -1314,14 +1493,26 @@ fun NewSipMessageDialog(
             }
         },
         onDismiss = {
-            sendToken?.let(NewMessageSends.shared::forget)
+            // #1152 round4: evaluate before forget — a forgotten send still settles,
+            // so an in-flight send defers its cache clear to that settle.
+            val token = sendToken
+            val deliveryPrefix = initialShareId?.take(12)?.let { "share_picture_${it}." }
+            val outstanding = token != null && NewMessageSends.shared.isOutstanding(token)
+            if (outstanding) {
+                NewMessageSends.shared.onTokenSettle(token) {
+                    deliveryPrefix?.let { scopedShareCacheClear(dialogContext, it) }
+                }
+            } else {
+                deliveryPrefix?.let { scopedShareCacheClear(dialogContext, it) }
+            }
+            token?.let(NewMessageSends.shared::forget)
             dismissWithClear()
         },
         showAddPicture = pictureLineReady(uiState.selectedAccountId),
         onAddPicture = {
             pickPicture.launch(
                 androidx.activity.result.PickVisualMediaRequest(
-                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo,
                 ),
             )
         },
@@ -1348,9 +1539,10 @@ fun NewSipMessageDialog(
 
     // Line picker for sim-loss recovery (Refs #41)
     if (showLinePicker) {
-        val availableLines = remember(simInventory) {
+        val textSims = remember(simInventory) { org.evensteven.phone.sms.textSimLines(dialogContext, simInventory) }
+        val availableLines = remember(textSims) {
             AvailableLinesSnapshot(
-                sims = simInventory.bindings.map { it.descriptor },
+                sims = textSims.map { it.descriptor },
                 sips = emptyList()
             )
         }
@@ -1362,8 +1554,7 @@ fun NewSipMessageDialog(
                 showLinePicker = false
                 when (chosenLine) {
                     is CallLineId.Sim -> {
-                        val subId = simInventory.bindings
-                            .firstOrNull { it.descriptor.id == chosenLine }?.subscriptionId?.takeIf { it >= 0 }
+                        val subId = textSims.firstOrNull { it.descriptor.id == chosenLine }?.subscriptionId
                         subId?.let { newSubId ->
                             onEvent(NewMessageUiEvent.AccountSelected("carrier:$newSubId", RegistrationKind.REGISTERED))
                         }

@@ -41,6 +41,12 @@ interface BaresipNativePort {
 
         /** Mint the next monotonic dialog-incarnation epoch. Never reset. */
         fun mintCallEpoch(): Long = callEpoch.incrementAndGet()
+
+        /**
+         * [initialize] refused because the previous native engine is still
+         * tearing down in the background. Temporary: try again shortly.
+         */
+        const val ERROR_SHUTDOWN_IN_PROGRESS = -4306
     }
 
     /** What this baresip build actually provides. A missing capability must fail, never degrade. */
@@ -215,6 +221,10 @@ interface BaresipNativePort {
         // can only observe RTCP reports - not an RTCP RX bandwidth - sets
         // this from a real report change; false means no RTCP evidence.
         val rtcpRecent: Boolean = false,
+        // ms since the far-end RTCP report was last observed (#819); null =
+        // none observed yet on this call. Null or stale makes the far-end
+        // sending-loss figure unknown, never a measured 0.
+        val farReportAgeMs: Long? = null,
     )
 
     /** Features a particular baresip build may not provide. */

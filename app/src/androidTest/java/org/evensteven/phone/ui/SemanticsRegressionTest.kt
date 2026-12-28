@@ -6,6 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import androidx.compose.ui.test.performScrollTo
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.AvailableLinesSnapshot
@@ -61,14 +63,16 @@ class SemanticsRegressionTest {
                         label = "Mute",
                         active = true,
                         stateDescription = "On",
-                        onClick = {}
+                        onClick = {},
+                        eventsSink = AppSeamEvenStevenEventSink
                     )
                     PixelControlTile(
                         icon = Icons.Filled.Close,
                         label = "Speaker",
                         active = false,
                         stateDescription = "Off",
-                        onClick = {}
+                        onClick = {},
+                        eventsSink = AppSeamEvenStevenEventSink
                     )
                 }
             }
@@ -100,7 +104,8 @@ class SemanticsRegressionTest {
                         icon = Icons.Filled.Call,
                         label = "Mute",
                         active = false,
-                        onClick = {}
+                        onClick = {},
+                        eventsSink = AppSeamEvenStevenEventSink
                     )
                 }
             }
@@ -119,7 +124,7 @@ class SemanticsRegressionTest {
     }
 
     @Test
-    fun settingsSwitchRowCarriesTheTitleAsTheSwitchContentDescription() {
+    fun settingsSwitchRowIsOneToggleableStopNamedByTitle() {
         composeRule.setContent {
             MaterialTheme {
                 Column {
@@ -139,13 +144,45 @@ class SemanticsRegressionTest {
             }
         }
 
-        // Title/subtitle are sibling texts; the switch itself must be the
-        // node named by the localized title so TalkBack announces
-        // "Wi-Fi calling, switch, on".
-        composeRule.onNodeWithContentDescription("Wi-Fi calling")
-            .assertIsOn()
-        composeRule.onNodeWithContentDescription("Bluetooth")
-            .assertIsOff()
+        // #1192: title/subtitle/Switch merge into the one toggleable row stop:
+        // merged text names it, Role.Switch, and the toggled state reflects checked.
+        fun row(label: String) = composeRule.onNode(
+            hasText(label, substring = true) and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
+        )
+        row("Wi-Fi calling").assertIsOn()
+        row("Bluetooth").assertIsOff()
+        composeRule.onAllNodes(
+            hasText("Wi-Fi calling", substring = true) and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
+        ).assertCountEquals(1)
+    }
+
+    @Test
+    fun settingsSwitchRowClick_togglesThroughTheRowStop() {
+        val toggles = mutableListOf<Boolean>()
+        composeRule.setContent {
+            MaterialTheme {
+                SettingsSwitchRow(
+                    title = "Wi-Fi calling",
+                    subtitle = "Route calls over Wi-Fi",
+                    checked = true,
+                    onCheckedChange = { toggles += it }
+                )
+            }
+        }
+
+        val row = composeRule.onNode(
+            hasText("Wi-Fi calling", substring = true) and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
+        )
+        row.performClick()
+        assertEquals(listOf(false), toggles)
+        row.performClick()
+        // Toggleable emits onValueChange(!checked) per click; this host keeps
+        // checked=true constant (no state feedback), so the second click
+        // emits false again rather than flipping back.
+        assertEquals(listOf(false, false), toggles)
     }
 
     @Test
@@ -237,6 +274,7 @@ class SemanticsRegressionTest {
         composeRule.setContent {
             MaterialTheme {
                 PixelInCallScreen(
+                    eventsSink = AppSeamEvenStevenEventSink,
                     call = UnifiedCallInfo(
                         callId = "call-1",
                         transportType = CallTransportType.CELLULAR,
@@ -272,7 +310,7 @@ class SemanticsRegressionTest {
                     onSelectAudioRoute = { _ -> },
                     dtmfTyped = "",
                     onDtmfDigit = onDtmfDigit,
-                    presentationAllowsName = true
+                    presentationAllowsName = true,
                 )
             }
         }

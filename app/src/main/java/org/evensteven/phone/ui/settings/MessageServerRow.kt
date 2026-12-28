@@ -28,22 +28,29 @@ import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
-import org.evensteven.phone.diagnostics.EvenStevenEvents
+import org.evensteven.phone.messaging.MessageRelayConfig
 import org.evensteven.phone.messaging.RelayMessagePort
 import org.evensteven.phone.messaging.RelayPairingOffer
 import org.evensteven.phone.model.AudioOnlyProviderPolicy
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
+import org.evensteven.phone.ui.seam.ProviderMessagesSeam
+import org.evensteven.phone.ui.seam.SeamRelayConfig
+import org.evensteven.phone.ui.seam.SipAccountSeam
 import java.net.URI
 
 /** Pictures and long texts of a voip.ms line: pair it with the owner's message server, or switch that off (#42). */
 @Composable
-internal fun MessageServerRow(account: SipAccount) {
-    val app = EvenStevenApp.instance
+internal fun MessageServerRow(
+    account: SipAccount,
+    eventsSink: EvenStevenEventSinkSeam,
+    sipAccounts: SipAccountSeam,
+    providerMessages: ProviderMessagesSeam,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var relay by remember(account.id) { mutableStateOf(app.sipAccountRepository.getMessageRelays()[account.id]) }
+    var relay by remember(account.id) { mutableStateOf(sipAccounts.messageRelay(account.id)) }
     var offer by remember(account.id) { mutableStateOf<RelayPairingOffer?>(null) }
     var pairing by remember(account.id) { mutableStateOf(false) }
     if (relay == null && !isVoipMs(account.domain)) return
@@ -51,7 +58,7 @@ internal fun MessageServerRow(account: SipAccount) {
     fun say(text: Int) {
         val message = context.getString(text)
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-        EvenStevenEvents.text(kind = "toast", text = message)
+        eventsSink.text(kind = "toast", text = message)
     }
     fun read(text: String?) {
         offer = RelayPairingOffer.parse(text.orEmpty())
@@ -94,9 +101,12 @@ internal fun MessageServerRow(account: SipAccount) {
                 ) { Text(stringResource(R.string.msgserver_paste)) }
             } else {
                 TextButton(onClick = {
-                    relay?.let { old -> scope.launch(Dispatchers.IO) { RelayMessagePort(old).wakeAt("") } }
-                    app.sipAccountRepository.setMessageRelay(account.id, null)
-                    app.providerMessages.invalidatePort(account.id)
+                    relay?.let { old -> scope.launch(Dispatchers.IO) { RelayMessagePort(MessageRelayConfig(old.url, old.token, old.certSha256)).wakeAt("") } }
+                    sipAccounts.setMessageRelay(account.id, null)
+                    // Like pairing: a source change, so revision-watchers
+                    // (the mailbox off-warning) refresh at once (review D2).
+                    providerMessages.sourceChanged(account.id)
+                    providerMessages.invalidatePort(account.id)
                     relay = null
                 }) { Text(stringResource(R.string.remove)) }
             }
@@ -118,10 +128,10 @@ internal fun MessageServerRow(account: SipAccount) {
                         if (paired == null) {
                             say(R.string.msgserver_failed)
                         } else {
-                            app.sipAccountRepository.setMessageRelay(account.id, paired)
-                            app.providerMessages.sourceChanged(account.id)
-                            app.providerMessages.invalidatePort(account.id)
-                            relay = paired
+                            sipAccounts.setMessageRelay(account.id, SeamRelayConfig(paired.url, paired.token, paired.certSha256, isUsable = true))
+                            providerMessages.sourceChanged(account.id)
+                            providerMessages.invalidatePort(account.id)
+                            relay = SeamRelayConfig(paired.url, paired.token, paired.certSha256, isUsable = true)
                         }
                         pairing = false
                     }

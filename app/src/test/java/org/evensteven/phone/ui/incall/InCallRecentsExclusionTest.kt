@@ -61,12 +61,33 @@ class InCallRecentsExclusionTest {
         val line = incallSrc.lines().firstOrNull { it.contains("setRecentsScreenshotEnabled(false)") }
         assertNotNull("InCallActivity must blank the Recents thumbnail", line)
         assertTrue(
-            "setRecentsScreenshotEnabled is API 33+ and minSdk is 26: the call must be guarded",
+            "setRecentsScreenshotEnabled is API 33+ and minSdk is 30: the call must be guarded",
             line!!.contains("SDK_INT") && line.contains("33")
         )
         assertTrue(
             "FLAG_SECURE is the backstop for the live card the screenshot switch misses",
             incallSrc.contains("FLAG_SECURE")
+        )
+    }
+
+    @Test
+    fun debugBuilds_skipBothCaptureBlocks_releaseKeepsThem() {
+        // Steve 2026-12-23: debug builds must allow screenshots, recording and
+        // casting of every screen, calls included; release keeps FLAG_SECURE
+        // and the Recents screenshot backstop.
+        val secureIdx = incallSrc.indexOf("window.addFlags")
+        assertTrue("FLAG_SECURE call must stay for release", secureIdx >= 0)
+        val guardIdx = incallSrc.lastIndexOf("!org.evensteven.phone.BuildConfig.DEBUG", secureIdx)
+        assertTrue(
+            "FLAG_SECURE must sit inside the !BuildConfig.DEBUG guard",
+            guardIdx >= 0 && secureIdx - guardIdx < 400
+        )
+        val recentsIdx = incallSrc.indexOf("setRecentsScreenshotEnabled(false)")
+        assertTrue("Recents backstop must stay for release", recentsIdx >= 0)
+        val recentsGuardIdx = incallSrc.lastIndexOf("!org.evensteven.phone.BuildConfig.DEBUG", recentsIdx)
+        assertTrue(
+            "setRecentsScreenshotEnabled must sit inside the same !BuildConfig.DEBUG guard",
+            recentsGuardIdx >= 0 && recentsIdx - recentsGuardIdx < 400
         )
     }
 

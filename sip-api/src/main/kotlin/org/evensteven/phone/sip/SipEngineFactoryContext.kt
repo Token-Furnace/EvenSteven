@@ -44,8 +44,6 @@ data class SipEngineFactoryContext(
     val debugBuild: Boolean,
     /** F-Droid source-only build mirror (BuildConfig.FDROID_WITHOUT_AMR). */
     val fdroidWithoutAmr: Boolean,
-    /** SMS role-proof flavor mirror (BuildConfig.SMS_ROLE_PROOF). */
-    val smsRoleProof: Boolean,
     /** Whether [host] is a Tailscale address; injected by the host app. */
     val isTailscaleAddress: (String) -> Boolean,
     /** Materialize the shared SIP TLS trust bundle roots PEM. */
@@ -56,4 +54,10 @@ data class SipEngineFactoryContext(
      * nothing and behave exactly as before.
      */
     val diagnostics: SipDiagnostics? = null,
+    /**
+     * #1241 case-split: true only when every enabled account is a tunnel line
+     * (watcher OFF at core creation). False keeps the SDK watcher exactly as
+     * main (case 1 / mixed fallback).
+     */
+    val monOff: Boolean = false,
 )

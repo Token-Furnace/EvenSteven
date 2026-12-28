@@ -1,0 +1,782 @@
+es-ship run: CT350 on laptop, $HOME/es-run/wt-851-minsdk33-495373c9; 1641 changed files sent (8.2 MB), 0 removed
+es-ship run: CT350 gradle cap: -Dorg.gradle.jvmargs=-Xmx1024m --max-workers=2 (roles ct_gradle_heap_mb/ct_gradle_workers; a value in the command wins)
+es-ship: waiting for a build slot (adhoc: ./gradlew -Dorg.gradle.jvmargs=-Xmx1024m --max-workers=2 --o); 3 in the queue; see: es-ship where
+
+Welcome to Gradle 8.14.9!
+
+Here are the highlights of this release:
+ - Java 24 support
+ - GraalVM Native Image toolchain selection
+ - Enhancements to test reporting
+ - Build Authoring improvements
+
+For more details see https://docs.gradle.org/8.14.9/release-notes.html
+
+Starting a Gradle Daemon (subsequent builds will be faster)
+Shared read-only dependency cache is an incubating feature.
+
+> Configure project :app
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':app' is no longer required for Kotlin support since AGP 9.0.
+Solution: Update your project to AGP 9.0 or newer (see https://kotl.in/agp9-blog) and migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Configure project :engine-linphone
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':engine-linphone' is no longer required for Kotlin support since AGP 9.0.
+Solution: Update your project to AGP 9.0 or newer (see https://kotl.in/agp9-blog) and migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Configure project :eventlog
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':eventlog' is no longer required for Kotlin support since AGP 9.0.
+Solution: Update your project to AGP 9.0 or newer (see https://kotl.in/agp9-blog) and migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Configure project :feature-push-android
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':feature-push-android' is no longer required for Kotlin support since AGP 9.0.
+Solution: Update your project to AGP 9.0 or newer (see https://kotl.in/agp9-blog) and migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Configure project :shell
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':shell' is no longer required for Kotlin support since AGP 9.0.
+Solution: Update your project to AGP 9.0 or newer (see https://kotl.in/agp9-blog) and migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Configure project :shell-settings
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':shell-settings' is no longer required for Kotlin support since AGP 9.0.
+Solution: Update your project to AGP 9.0 or newer (see https://kotl.in/agp9-blog) and migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Configure project :shell-ui
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':shell-ui' is no longer required for Kotlin support since AGP 9.0.
+Solution: Update your project to AGP 9.0 or newer (see https://kotl.in/agp9-blog) and migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Configure project :ui
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':ui' is no longer required for Kotlin support since AGP 9.0.
+Solution: Update your project to AGP 9.0 or newer (see https://kotl.in/agp9-blog) and migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Task :app:preBuild UP-TO-DATE
+> Task :core-model:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core-routing:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine-baresip:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :sip-api:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine-baresip:processResources NO-SOURCE
+> Task :core-routing:processResources NO-SOURCE
+> Task :core-messaging:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core-messaging:processResources NO-SOURCE
+> Task :data:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :feature-api:checkKotlinGradlePluginConfigurationErrors SKIPPED
+
+> Task :core-model:compileKotlin
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/core-model/src/main/kotlin/org/evensteven/phone/model/CallFailureDisplay.kt:53:51 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/core-model/src/main/kotlin/org/evensteven/phone/model/CallFailureDisplay.kt:64:30 Unnecessary safe call on a receiver of non-null type 'CallFailureFields'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/core-model/src/main/kotlin/org/evensteven/phone/model/CallFailureDisplay.kt:152:39 Unnecessary safe call on a receiver of non-null type 'CallFailureFields'.
+
+> Task :core-model:compileJava NO-SOURCE
+> Task :core-routing:compileKotlin
+> Task :core-routing:compileJava NO-SOURCE
+
+> Task :sip-api:compileKotlin
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/sip-api/src/main/kotlin/org/evensteven/phone/sip/TranscriptionEngine.kt:538:9 Unused return value of 'runCatching'.
+
+> Task :sip-api:compileJava NO-SOURCE
+
+> Task :feature-api:compileKotlin
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/feature-api/src/main/kotlin/org/evensteven/flightrecorder/FlightWriter.kt:383:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/feature-api/src/main/kotlin/org/evensteven/flightrecorder/SequenceStore.kt:70:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/feature-api/src/main/kotlin/org/evensteven/flightrecorder/SequenceStore.kt:77:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/feature-api/src/main/kotlin/org/evensteven/remotecontrol/EvenStevenEventRingBuffer.kt:59:18 This class is not recommended for use in Kotlin. Use 'kotlin.Any' instead.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/feature-api/src/main/kotlin/org/evensteven/remotecontrol/EvenStevenEventRingBuffer.kt:88:30 This class is not recommended for use in Kotlin. Use 'kotlin.Any' instead.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/feature-api/src/main/kotlin/org/evensteven/remotecontrol/RemoteControlEnvelopeGuard.kt:550:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/feature-api/src/main/kotlin/org/evensteven/remotecontrol/RemoteControlEnvelopeGuard.kt:612:72 Redundant call of conversion method.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/feature-api/src/main/kotlin/org/evensteven/remotecontrol/RemoteControlTransport.kt:10:8 This class is not recommended for use in Kotlin. Use 'kotlin.collections.List' instead.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/feature-api/src/main/kotlin/org/evensteven/smsprovider/MmsTransferController.kt:305:13 Unused return value of 'runCatching'.
+
+> Task :core-routing:classes UP-TO-DATE
+> Task :core-routing:jar
+
+> Task :engine-baresip:compileKotlin
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:897:17 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:2155:50 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Int'.
+
+> Task :engine-baresip:compileJava NO-SOURCE
+> Task :engine-baresip:classes UP-TO-DATE
+> Task :engine-baresip:jar
+> Task :core-messaging:compileKotlin
+> Task :feature-api:compileJava
+> Task :core-messaging:compileJava NO-SOURCE
+> Task :core-messaging:classes UP-TO-DATE
+> Task :core-messaging:jar
+> Task :feature-push:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :screening-core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+
+> Task :feature-push:compileKotlin
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/feature-push/src/main/kotlin/org/evensteven/phone/push/DirectNtfyClient.kt:43:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/feature-push/src/main/kotlin/org/evensteven/phone/push/DirectNtfyClient.kt:48:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/feature-push/src/main/kotlin/org/evensteven/phone/push/DirectNtfyClient.kt:50:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/feature-push/src/main/kotlin/org/evensteven/phone/push/DirectNtfyClient.kt:61:25 'constructor(p0: String!): URL' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/feature-push/src/main/kotlin/org/evensteven/phone/push/DirectNtfyClient.kt:96:17 Unused return value of 'runCatching'.
+
+> Task :feature-push:compileJava NO-SOURCE
+> Task :data:processResources NO-SOURCE
+> Task :telecom-sim:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :telecom-sim:processResources NO-SOURCE
+> Task :sip-api:processResources NO-SOURCE
+> Task :sip-api:classes UP-TO-DATE
+> Task :sip-api:jar
+> Task :core-model:processResources NO-SOURCE
+> Task :core-model:classes UP-TO-DATE
+> Task :core-model:jar
+> Task :feature-push:processResources NO-SOURCE
+> Task :feature-push:classes UP-TO-DATE
+> Task :feature-push:jar
+> Task :screening-core:processResources NO-SOURCE
+> Task :feature-api:processResources NO-SOURCE
+> Task :feature-api:classes
+> Task :feature-api:jar
+
+> Task :screening-core:compileKotlin
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningCallResponse.kt:101:9 'when' is exhaustive so 'else' is redundant here.
+
+> Task :app:patchLinphoneAar
+upstream-sha256: 7d47ce21839ba1438406a06d612f97e699ce6d1e5320134da2a7b203267dd57c
+inputs-fingerprint: 402ea04cc5812c8f19bc5733912ee323a7ce8a5418ff6a8a02b90477ab41c0f0
+patched-aar-sha256: 4421a2723488e703ae3f36d717aaf0c150e04f69f6208c9d8bdfe349c225b469
+patched-aar: /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar
+
+> Task :screening-core:compileJava NO-SOURCE
+
+> Task :telecom-sim:compileKotlin
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularDtmf.kt:41:9 Unused return value of 'runCatching'.
+
+> Task :telecom-sim:compileJava NO-SOURCE
+> Task :telecom-sim:classes UP-TO-DATE
+> Task :telecom-sim:jar
+> Task :screening-core:classes UP-TO-DATE
+> Task :screening-core:jar
+> Task :engine-linphone:preBuild UP-TO-DATE
+> Task :engine-linphone:preDebugBuild UP-TO-DATE
+> Task :engine-linphone:mergeDebugJniLibFolders
+> Task :engine-linphone:mergeDebugNativeLibs NO-SOURCE
+> Task :engine-linphone:copyDebugJniLibsProjectOnly
+> Task :eventlog:preBuild UP-TO-DATE
+> Task :eventlog:preDebugBuild UP-TO-DATE
+> Task :eventlog:mergeDebugJniLibFolders
+> Task :eventlog:mergeDebugNativeLibs NO-SOURCE
+> Task :eventlog:copyDebugJniLibsProjectOnly
+> Task :feature-push-android:preBuild UP-TO-DATE
+> Task :feature-push-android:preDebugBuild UP-TO-DATE
+> Task :feature-push-android:mergeDebugJniLibFolders
+> Task :feature-push-android:mergeDebugNativeLibs NO-SOURCE
+> Task :feature-push-android:copyDebugJniLibsProjectOnly
+> Task :shell-settings:preBuild UP-TO-DATE
+> Task :shell-settings:preDebugBuild UP-TO-DATE
+> Task :shell-settings:mergeDebugJniLibFolders
+> Task :shell-settings:mergeDebugNativeLibs NO-SOURCE
+> Task :shell-settings:copyDebugJniLibsProjectOnly
+> Task :shell-ui:preBuild UP-TO-DATE
+> Task :shell-ui:preDebugBuild UP-TO-DATE
+> Task :shell-ui:mergeDebugJniLibFolders
+> Task :shell-ui:mergeDebugNativeLibs NO-SOURCE
+> Task :shell-ui:copyDebugJniLibsProjectOnly
+> Task :ui:preBuild UP-TO-DATE
+> Task :ui:preDebugBuild UP-TO-DATE
+> Task :ui:mergeDebugJniLibFolders
+> Task :ui:mergeDebugNativeLibs NO-SOURCE
+> Task :ui:copyDebugJniLibsProjectOnly
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine-linphone:writeDebugAarMetadata
+> Task :eventlog:writeDebugAarMetadata
+> Task :feature-push-android:writeDebugAarMetadata
+> Task :shell-settings:writeDebugAarMetadata
+> Task :shell-ui:writeDebugAarMetadata
+> Task :ui:writeDebugAarMetadata
+> Task :engine-linphone:processDebugNavigationResources
+> Task :eventlog:processDebugNavigationResources
+> Task :feature-push-android:processDebugNavigationResources
+> Task :shell-settings:processDebugNavigationResources
+> Task :shell-ui:processDebugNavigationResources
+> Task :ui:processDebugNavigationResources
+> Task :engine-linphone:generateDebugResValues
+> Task :engine-linphone:generateDebugResources
+> Task :engine-linphone:packageDebugResources
+> Task :eventlog:generateDebugResValues
+> Task :eventlog:generateDebugResources
+> Task :eventlog:packageDebugResources
+> Task :feature-push-android:generateDebugResValues
+> Task :feature-push-android:generateDebugResources
+> Task :feature-push-android:packageDebugResources
+> Task :shell-settings:generateDebugResValues
+> Task :shell-settings:generateDebugResources
+> Task :shell-settings:packageDebugResources
+> Task :shell-ui:generateDebugResValues
+> Task :shell-ui:generateDebugResources
+> Task :shell-ui:packageDebugResources
+> Task :ui:generateDebugResValues
+> Task :ui:generateDebugResources
+> Task :ui:packageDebugResources
+> Task :engine-linphone:extractDeepLinksDebug
+> Task :data:compileKotlin
+> Task :data:compileJava NO-SOURCE
+> Task :data:classes UP-TO-DATE
+> Task :data:jar
+> Task :engine-linphone:processDebugManifest
+
+> Task :app:verifyDebug16kNativeInputs
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libZXing.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=7bb685e3c5cd5bf8 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libbctoolbox.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=4cbfcc68a90983f3 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libc++_shared.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=dd7913dfd5ae2e7f [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libjpeg.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=c9934f10d01367ee [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libjsoncpp.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=15feb0eb16145121 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/liblinphone.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=4cba7d9e7cd0725f [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libmediastreamer2.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=69da5257e88945c6 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libmsaaudio.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=f94b430ccd8a251a [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libmsandroidcamera2.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=160980ad129dc041 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libmswebrtc.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=4505fd0458240d36 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libortp.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=4993ff7f9f7a4925 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libsrtp2.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=9d8eb0a14911e933 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/arm64-v8a/libturbojpeg.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=f3f09af8eba05bb3 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libZXing.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=4254b939879152dc [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libbctoolbox.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=0189814135f6ea17 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libc++_shared.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=ea13720d1fb371ad [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libjpeg.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=a7f3fca833f6492f [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libjsoncpp.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=73c6ba35be76acad [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/liblinphone.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=cbd804ebe25b88ea [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libmediastreamer2.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=d725a79e7d1b5be9 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libmsaaudio.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=b0c9b4a1d7f958d9 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libmsandroidcamera2.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=a061e86a442763c0 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libmswebrtc.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=872a8ab8fdfe78af [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libortp.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=06d16e416923a39d [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libsrtp2.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=9864bb5ab9d77016 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/armeabi-v7a/libturbojpeg.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=94991d184f35e294 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libZXing.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=a61fa350ab091220 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libbctoolbox.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=ab4c493e43283e2a [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libc++_shared.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=9a4f8f9ee94cf8c4 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libjpeg.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=7ddd02e82f3b5733 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libjsoncpp.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=67a7ac8eedb92ed5 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/liblinphone.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=0928d2b10fe001b0 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libmediastreamer2.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=b452cbac21afb41b [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libmsaaudio.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=38d4113672da845b [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libmsandroidcamera2.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=9bd97519de868a45 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libmswebrtc.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=015d12ce507f6787 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libortp.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=82e38121c6ea0253 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libsrtp2.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=6839ceda4a73e7c9 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86/libturbojpeg.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=995ed8fafa6398b9 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libZXing.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=93a40e146aa04e2a [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libbctoolbox.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=37d1ae7a5803c7d7 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libc++_shared.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=6a9313108052555a [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libjpeg.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=fe6b4a975174901f [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libjsoncpp.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=12edc2d2508401d3 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/liblinphone.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=4d53ff3c9e2d7b98 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libmediastreamer2.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=5e6377b35b6c2831 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libmsaaudio.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=44aa13ee476ba1dd [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libmsandroidcamera2.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=4501c7d02ea08d38 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libmswebrtc.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=68b1ac1068571d6b [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libortp.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=2f2d58c6bbe08ef4 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libsrtp2.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=3518bfc57186dfe8 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/build/linphone-patch/linphone-sdk-android-5.4.129-volume-hack.aar!jni/x86_64/libturbojpeg.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=e01f649403368dd1 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/libs/tailscale-bridge.aar!jni/arm64-v8a/libgojni.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=ab7e8137c8cf1741 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/libs/tailscale-bridge.aar!jni/armeabi-v7a/libgojni.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=afe2b3b1dab6b475 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/libs/tailscale-bridge.aar!jni/x86_64/libgojni.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=e0f0b7a5e55e1045 [not-graded] OK
+  /opt/compiler/gradle-home/caches/modules-2/files-2.1/net.zetetic/sqlcipher-android/4.22.0/ba5e56e4e1237e8db351da527364c45ee2250dfc/sqlcipher-android-4.22.0.aar!jni/arm64-v8a/libsqlcipher.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=1d79ced3c3feeafb [graded] OK
+  /opt/compiler/gradle-home/caches/modules-2/files-2.1/net.zetetic/sqlcipher-android/4.22.0/ba5e56e4e1237e8db351da527364c45ee2250dfc/sqlcipher-android-4.22.0.aar!jni/armeabi-v7a/libsqlcipher.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=5d62ec033f2c3c92 [not-graded] OK
+  /opt/compiler/gradle-home/caches/modules-2/files-2.1/net.zetetic/sqlcipher-android/4.22.0/ba5e56e4e1237e8db351da527364c45ee2250dfc/sqlcipher-android-4.22.0.aar!jni/x86/libsqlcipher.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=e40cbd974ba2ea0e [not-graded] OK
+  /opt/compiler/gradle-home/caches/modules-2/files-2.1/net.zetetic/sqlcipher-android/4.22.0/ba5e56e4e1237e8db351da527364c45ee2250dfc/sqlcipher-android-4.22.0.aar!jni/x86_64/libsqlcipher.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=3c9fc231584f0992 [not-graded] OK
+  /opt/compiler/gradle-home/caches/modules-2/files-2.1/androidx.graphics/graphics-path/1.0.1/7e243033abd313c7202428422a01d48691378e33/graphics-path-1.0.1.aar!jni/x86_64/libandroidx.graphics.path.so abi=x86_64 elf16k=True relro16k=True max_pt_align=16384 sha=4e56c996f13670e7 [not-graded] OK
+  /opt/compiler/gradle-home/caches/modules-2/files-2.1/androidx.graphics/graphics-path/1.0.1/7e243033abd313c7202428422a01d48691378e33/graphics-path-1.0.1.aar!jni/arm64-v8a/libandroidx.graphics.path.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=41e9a793c43a0f4f [graded] OK
+  /opt/compiler/gradle-home/caches/modules-2/files-2.1/androidx.graphics/graphics-path/1.0.1/7e243033abd313c7202428422a01d48691378e33/graphics-path-1.0.1.aar!jni/armeabi-v7a/libandroidx.graphics.path.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=41399eba6fc2a60f [not-graded] OK
+  /opt/compiler/gradle-home/caches/modules-2/files-2.1/androidx.graphics/graphics-path/1.0.1/7e243033abd313c7202428422a01d48691378e33/graphics-path-1.0.1.aar!jni/x86/libandroidx.graphics.path.so abi=x86 elf16k=None relro16k=None max_pt_align=None sha=eb0570b41fd3bff2 [not-graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/jniLibs/arm64-v8a/libmsamr.so abi=arm64-v8a elf16k=True relro16k=True max_pt_align=16384 sha=759c1e61e3351ba2 [graded] OK
+  /home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/jniLibs/armeabi-v7a/libmsamr.so abi=armeabi-v7a elf16k=None relro16k=None max_pt_align=None sha=4c10b09a86cd5d62 [not-graded] OK
+VERDICT: PASS_16K_INPUTS failing=[]
+
+> Task :app:preDebugBuild
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:generateDebugBuildConfig
+> Task :app:checkDebugAarMetadata
+> Task :app:processDebugNavigationResources
+> Task :app:generateDebugResValues
+> Task :app:compileDebugNavigationResources
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :app:parseDebugLocalResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :eventlog:extractDeepLinksDebug
+> Task :eventlog:processDebugManifest
+> Task :feature-push-android:extractDeepLinksDebug
+> Task :feature-push-android:processDebugManifest
+> Task :shell-settings:extractDeepLinksDebug
+> Task :shell-settings:processDebugManifest
+> Task :shell-ui:extractDeepLinksDebug
+> Task :shell-ui:processDebugManifest
+> Task :ui:extractDeepLinksDebug
+> Task :ui:processDebugManifest
+> Task :app:mergeDebugResources
+
+> Task :app:processDebugMainManifest
+/home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/debug/AndroidManifest.xml Warning:
+	service#org.linphone.core.tools.firebase.FirebaseMessaging was tagged at AndroidManifest.xml:0 to remove other declarations but no other declaration present
+/home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/debug/AndroidManifest.xml Warning:
+	activity#ai.moonshine.voice.MicrophonePermissionActivity was tagged at AndroidManifest.xml:0 to remove other declarations but no other declaration present
+
+> Task :app:processDebugManifest
+> Task :app:processDebugManifestForPackage
+> Task :engine-linphone:compileDebugLibraryResources
+> Task :eventlog:compileDebugLibraryResources
+> Task :engine-linphone:parseDebugLocalResources
+> Task :eventlog:parseDebugLocalResources
+> Task :eventlog:generateDebugRFile
+> Task :engine-linphone:generateDebugRFile
+> Task :feature-push-android:compileDebugLibraryResources
+> Task :shell-settings:compileDebugLibraryResources
+> Task :feature-push-android:parseDebugLocalResources
+> Task :shell-settings:parseDebugLocalResources
+> Task :feature-push-android:generateDebugRFile
+> Task :shell-settings:generateDebugRFile
+> Task :shell-ui:compileDebugLibraryResources
+> Task :ui:compileDebugLibraryResources
+> Task :shell-ui:parseDebugLocalResources
+> Task :ui:parseDebugLocalResources
+> Task :shell-ui:generateDebugRFile
+> Task :engine-linphone:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine-linphone:generateDebugBuildConfig
+> Task :ui:generateDebugRFile
+> Task :app:processDebugResources
+> Task :engine-linphone:javaPreCompileDebug
+> Task :eventlog:checkKotlinGradlePluginConfigurationErrors SKIPPED
+
+> Task :engine-linphone:compileDebugKotlin
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/CaptureEnergyProbe.kt:119:17 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:305:13 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:310:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:321:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:412:17 'fun setDebugMode(p0: Boolean, p1: String!): Unit' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:415:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:427:35 Unnecessary safe call on a receiver of non-null type 'VideoActivationPolicy'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:462:24 Unnecessary safe call on a receiver of non-null type 'Transports'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:478:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:491:17 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:632:13 'var backend: ChatRoom.Backend!' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:633:13 'var isGroupEnabled: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:634:13 'var isEncryptionEnabled: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:636:25 'fun searchChatRoom(p0: ChatRoomParams?, p1: Address?, p2: Address?, p3: Array<(out) Address!>?): ChatRoom?' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:637:21 'fun createChatRoom(p0: ChatRoomParams, p1: Address, p2: Address): ChatRoom?' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:661:25 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:666:39 Unnecessary safe call on a receiver of non-null type 'ErrorInfo'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:667:41 Unnecessary safe call on a receiver of non-null type 'ErrorInfo'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:674:25 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:693:46 'val textContent: String?' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:696:40 Elvis operator (?:) always returns the left operand of non-nullable type 'Address'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:697:28 Unnecessary safe call on a receiver of non-null type 'Address'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:698:30 Unnecessary safe call on a receiver of non-null type 'Address'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:702:25 Unnecessary safe call on a receiver of non-null type 'Address'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:704:28 Unnecessary safe call on a receiver of non-null type 'Address'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:706:39 Elvis operator (?:) always returns the left operand of non-nullable type 'Address'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:707:30 Unnecessary safe call on a receiver of non-null type 'Address'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:708:32 Unnecessary safe call on a receiver of non-null type 'Address'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:803:17 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:808:17 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:813:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:821:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:824:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:837:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:840:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:865:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:867:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:890:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:893:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:997:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1007:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1008:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1009:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1010:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1011:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1015:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1016:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1017:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1018:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1025:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1027:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1028:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1029:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1202:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1209:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1244:21 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1303:38 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1304:43 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1311:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1315:44 Unnecessary safe call on a receiver of non-null type 'ErrorInfo'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1348:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1366:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1375:41 Elvis operator (?:) always returns the left operand of non-nullable type 'CallParams'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1454:27 Unnecessary safe call on a receiver of non-null type 'ErrorInfo'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1455:29 Unnecessary safe call on a receiver of non-null type 'ErrorInfo'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1591:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1723:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1753:35 Unnecessary safe call on a receiver of non-null type 'CallParams'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1842:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1860:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1903:60 Unnecessary safe call on a receiver of non-null type 'CallParams'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1960:80 Unnecessary safe call on a receiver of non-null type 'CallParams'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2014:44 Unnecessary safe call on a receiver of non-null type 'CallParams'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2015:44 Unnecessary safe call on a receiver of non-null type 'CallParams'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2016:38 Unnecessary safe call on a receiver of non-null type 'CallParams'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2062:41 Unnecessary safe call on a receiver of non-null type 'CallParams'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2063:32 Unnecessary safe call on a receiver of non-null type 'CallParams'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2120:21 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2175:38 Unnecessary safe call on a receiver of non-null type 'CallParams'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2176:33 Unnecessary safe call on a receiver of non-null type 'CallParams'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2196:52 Unnecessary safe call on a receiver of non-null type 'CallParams'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2210:62 Unnecessary safe call on a receiver of non-null type 'Address'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2211:55 Unnecessary safe call on a receiver of non-null type 'CallLog'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2234:76 Unnecessary safe call on a receiver of non-null type 'CallParams'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2305:22 'val isRecording: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2319:22 'val isRecording: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2320:19 'val isRecording: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2391:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2392:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2393:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2422:13 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2491:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2492:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2493:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2532:45 'fun addToConference(p0: Call): Int' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2540:21 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2540:40 'fun removeFromConference(p0: Call): Int' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2565:41 'fun removeFromConference(p0: Call): Int' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2657:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2802:17 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2802:36 'fun audioRouteChanged(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2893:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:2893:32 'fun audioRouteChanged(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:3156:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:3377:17 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:3482:36 Unnecessary safe call on a receiver of non-null type 'Address'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:3483:41 Unnecessary safe call on a receiver of non-null type 'Address'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:3485:61 Unnecessary safe call on a receiver of non-null type 'CallParams'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:3497:32 Unnecessary safe call on a receiver of non-null type 'Address'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:3498:34 Unnecessary safe call on a receiver of non-null type 'Address'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:3516:21 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:3534:21 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:3616:53 Unnecessary safe call on a receiver of non-null type 'CallParams'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:3634:55 Unnecessary safe call on a receiver of non-null type 'CallParams'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:3636:21 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:3641:21 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:3749:60 'val isRecording: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:3764:34 Unnecessary safe call on a receiver of non-null type 'CallLog'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:3766:36 'val remoteAddressAsString: String?' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:3767:78 'val remoteAddressAsString: String?' is deprecated. Deprecated in Java.
+
+> Task :engine-linphone:compileDebugJavaWithJavac
+> Task :engine-linphone:bundleLibCompileToJarDebug
+> Task :eventlog:javaPreCompileDebug
+> Task :feature-push-android:checkKotlinGradlePluginConfigurationErrors SKIPPED
+
+> Task :feature-push-android:compileDebugKotlin
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/feature-push-android/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt:97:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/feature-push-android/src/main/java/org/evensteven/phone/push/UnifiedPushProtocol.kt:65:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/feature-push-android/src/main/java/org/evensteven/phone/push/UnifiedPushProtocol.kt:74:9 Unused return value of 'runCatching'.
+
+> Task :feature-push-android:javaPreCompileDebug
+> Task :feature-push-android:compileDebugJavaWithJavac NO-SOURCE
+> Task :feature-push-android:bundleLibCompileToJarDebug
+> Task :shell-settings:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :shell-settings:compileDebugKotlin
+> Task :shell-settings:javaPreCompileDebug
+> Task :shell-settings:compileDebugJavaWithJavac NO-SOURCE
+> Task :shell-settings:bundleLibCompileToJarDebug
+> Task :shell-ui:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :eventlog:kspDebugKotlin
+> Task :shell-ui:compileDebugKotlin
+> Task :shell-ui:javaPreCompileDebug
+> Task :shell-ui:compileDebugJavaWithJavac NO-SOURCE
+> Task :shell-ui:bundleLibCompileToJarDebug
+> Task :ui:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :ui:compileDebugKotlin
+> Task :ui:javaPreCompileDebug
+> Task :ui:compileDebugJavaWithJavac NO-SOURCE
+> Task :ui:bundleLibCompileToJarDebug
+> Task :app:javaPreCompileDebug
+> Task :app:mergeDebugShaders
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :engine-linphone:mergeDebugShaders
+> Task :engine-linphone:compileDebugShaders NO-SOURCE
+> Task :engine-linphone:generateDebugAssets UP-TO-DATE
+> Task :engine-linphone:mergeDebugAssets
+> Task :eventlog:mergeDebugShaders
+> Task :eventlog:compileDebugShaders NO-SOURCE
+> Task :eventlog:generateDebugAssets UP-TO-DATE
+> Task :eventlog:mergeDebugAssets
+> Task :feature-push-android:mergeDebugShaders
+> Task :feature-push-android:compileDebugShaders NO-SOURCE
+> Task :feature-push-android:generateDebugAssets UP-TO-DATE
+> Task :feature-push-android:mergeDebugAssets
+> Task :shell-settings:mergeDebugShaders
+> Task :shell-settings:compileDebugShaders NO-SOURCE
+> Task :shell-settings:generateDebugAssets UP-TO-DATE
+> Task :shell-settings:mergeDebugAssets
+> Task :shell-ui:mergeDebugShaders
+> Task :shell-ui:compileDebugShaders NO-SOURCE
+> Task :shell-ui:generateDebugAssets UP-TO-DATE
+> Task :shell-ui:mergeDebugAssets
+> Task :ui:mergeDebugShaders
+> Task :ui:compileDebugShaders NO-SOURCE
+> Task :ui:generateDebugAssets UP-TO-DATE
+> Task :ui:mergeDebugAssets
+> Task :app:mergeDebugAssets
+> Task :app:compressDebugAssets
+> Task :engine-linphone:bundleLibRuntimeToJarDebug
+
+> Task :eventlog:compileDebugKotlin
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/eventlog/src/main/kotlin/org/evensteven/phone/eventlog/EventLog.kt:206:17 Unused return value of 'runCatching'.
+
+> Task :eventlog:compileDebugJavaWithJavac NO-SOURCE
+> Task :eventlog:bundleLibCompileToJarDebug
+> Task :eventlog:bundleLibRuntimeToJarDebug
+> Task :ui:bundleLibRuntimeToJarDebug
+> Task :shell-ui:bundleLibRuntimeToJarDebug
+> Task :shell-settings:bundleLibRuntimeToJarDebug
+> Task :feature-push-android:bundleLibRuntimeToJarDebug
+> Task :app:desugarDebugFileDependencies
+> Task :engine-linphone:processDebugJavaRes
+> Task :eventlog:processDebugJavaRes
+> Task :feature-push-android:processDebugJavaRes
+> Task :shell-settings:processDebugJavaRes
+> Task :shell-ui:processDebugJavaRes
+> Task :ui:processDebugJavaRes
+> Task :app:checkDebugDuplicateClasses
+> Task :app:compileDebugKotlin
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/debug/java/org/evensteven/phone/devfixture/DebugSipFixtureImporter.kt:93:17 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/debug/java/org/evensteven/phone/lab/HeadsetSwitchReceiver.kt:188:28 This class is not recommended for use in Kotlin. Use 'kotlin.Any' instead.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/debug/java/org/evensteven/phone/lab/HeadsetSwitchTelemetry.kt:71:61 'val audioDeviceInfo: AudioDeviceInfo?' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/debug/java/org/evensteven/phone/lab/HeadsetSwitchTelemetry.kt:80:92 'val callAudioState: CallAudioState!' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipTapPort.kt:311:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipTapPort.kt:379:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt:366:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt:411:17 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/EvenStevenApp.kt:366:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/EvenStevenApp.kt:370:50 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/EvenStevenApp.kt:419:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/data/AudioFileStore.kt:17:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/data/CallHistoryStore.kt:133:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/data/CallHistoryStore.kt:152:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/data/CallHistoryStore.kt:168:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/data/LegacySipAccountImport.kt:44:37 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/data/RingSettingsRepository.kt:77:37 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:155:32 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:282:34 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:401:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:523:25 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:773:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:1070:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:1162:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/data/backup/RestoreTransaction.kt:30:39 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/data/backup/SettingsBackupManager.kt:105:88 Unnecessary non-null assertion (!!) on a non-null receiver of type 'CharArray'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/FlightRecorderHooks.kt:376:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/FlightRecorderHooks.kt:377:21 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/FlightRecorderHooks.kt:470:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/FlightRecorderHooks.kt:471:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/FlightRecorderHooks.kt:472:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/FlightRecorderHooks.kt:473:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/FlightRecorderHooks.kt:474:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/FlightRecorderHooks.kt:479:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/FlightRecorderHooks.kt:480:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/FlightRecorderHooks.kt:481:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/FlightRecorderHooks.kt:482:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/FlightRecorderHooks.kt:483:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/FlightRecorderHooks.kt:492:25 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/FlightRecorderHooks.kt:497:34 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/FlightRecorderHooks.kt:812:22 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/RealFlightPlatform.kt:165:38 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/RealFlightPlatform.kt:171:21 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/RealFlightPlatform.kt:249:50 Elvis operator (?:) always returns the left operand of non-nullable type '(Mutable)List<Int!>'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/RealFlightPlatform.kt:426:24 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/RealFlightPlatform.kt:478:33 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/RealFlightPlatform.kt:551:40 Elvis operator (?:) always returns the left operand of non-nullable type 'List<ApplicationExitInfo!>'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/RealFlightPlatform.kt:584:13 Elvis operator (?:) always returns the left operand of non-nullable type 'List<ApplicationStartInfo!>'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/flightrecorder/RealFlightPlatform.kt:590:53 Elvis operator (?:) always returns the left operand of non-nullable type '(Mutable)Map<Int!, Long!>'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/messaging/NtfyMailboxPort.kt:66:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt:88:16 Unnecessary non-null assertion (!!) on a non-null receiver of type '() -> TailnetBridge'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt:296:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt:308:17 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt:329:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt:336:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt:498:13 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt:633:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt:766:13 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/network/NodeStateReplacement.kt:43:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/network/SocksTurnRelayController.kt:196:13 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/network/TailscaleMonitor.kt:64:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/network/TailscaleMonitor.kt:94:33 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/remote/RemoteControlAppServer.kt:142:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/remote/RemoteControlAppServer.kt:232:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/remote/RemoteControlAppServer.kt:239:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/remote/RemoteControlHandledLedgerStore.kt:42:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/remote/RemoteControlHandledLedgerStore.kt:73:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/remote/RemoteControlHandledLedgerStore.kt:82:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/remote/SeenSemanticsAdapter.kt:48:72 Redundant call of conversion method.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/report/CrashCapture.kt:90:21 Unused return value of 'invoke'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/report/ProcessExitHistory30.kt:33:88 Elvis operator (?:) always returns the left operand of non-nullable type '(Mutable)List<ApplicationExitInfo!>'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/ActualAudioRouteProvider.kt:125:23 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/ActualAudioRouteProvider.kt:196:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/BootReceiver.kt:14:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/CaptionHealthDetector.kt:142:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/CaptionPipeline.kt:504:21 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/CaptionPipeline.kt:504:41 Unnecessary safe call on a receiver of non-null type 'LegPcmWriter'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/CaptionPipeline.kt:557:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/CaptionPipeline.kt:564:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/CaptionPipeline.kt:573:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/CaptionPipeline.kt:574:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/CaptionPipeline.kt:583:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/CaptionPipeline.kt:706:5 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/CustomRingbackManager.kt:48:56 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/CustomRingbackManager.kt:81:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/CustomRingbackManager.kt:84:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/IncomingRingController.kt:376:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/IncomingRingController.kt:377:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/IncomingRingController.kt:379:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/IncomingRingController.kt:381:59 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/IncomingRingController.kt:440:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/IncomingRingController.kt:499:15 'fun vibrate(p0: VibrationEffect!, p1: AudioAttributes!): Unit' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/LabRingModeReceiver.kt:149:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/NothingGlyphManager.kt:60:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/NothingGlyphManager.kt:88:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/NothingGlyphManager.kt:103:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:112:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:185:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:225:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:238:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:245:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:261:25 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:279:26 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:469:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:571:25 'fun addAction(p0: Int, p1: CharSequence!, p2: PendingIntent!): Notification.Builder!' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:608:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:704:24 Condition is always 'true'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:735:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:767:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:803:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:838:17 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/TranscriptTap.kt:126:21 Expression is unused.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1049:67 Unnecessary non-null assertion (!!) on a non-null receiver of type 'UnifiedCallInfo'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1107:52 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1459:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2271:39 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2426:44 Unnecessary non-null assertion (!!) on a non-null receiver of type 'UnifiedCallInfo'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/moonshine/LegDecoderCore.kt:343:17 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/moonshine/LegDecoderCore.kt:347:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/moonshine/LegDecoderCore.kt:352:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/moonshine/LegDecoderCore.kt:435:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/moonshine/LegDecoderCore.kt:529:17 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/moonshine/LegDecoderCore.kt:601:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/service/moonshine/MoonshineModelStager.kt:66:17 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/sip/SipTrustStore.kt:73:29 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/sip/Socks5TlsDialer.kt:184:17 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/sip/Socks5TlsDialer.kt:291:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/sip/Socks5TlsDialer.kt:294:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/sip/Socks5TlsDialer.kt:297:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/spamlist/SpamListStore.kt:181:48 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/spamlist/SpamListStore.kt:183:17 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/spamlist/SpamListStore.kt:520:13 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:343:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:503:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:698:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:717:13 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:722:13 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:814:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1212:18 'val state: Int' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1326:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1490:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:105:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:105:42 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:118:5 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/telecom/SipTelecomHelper.kt:31:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/telecom/VoipConnectionService.kt:301:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:449:21 Condition is always 'false'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:780:17 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1864:25 Unused return value of 'invoke'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1877:25 Unused return value of 'invoke'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1951:21 Unused return value of 'invoke'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/PermissionOrAppInfo.kt:34:13 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:224:25 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:229:21 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:263:25 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:161:21 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:561:33 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:596:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:613:9 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:266:21 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:150:78 Elvis operator (?:) is redundant if the right operand is always null.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:292:47 'static fun from(p0: Context!): SubscriptionManager!' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:508:18 Cast is redundant.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:742:38 Cast is redundant.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/messages/NewMessageSends.kt:49:13 Unused return value of 'invoke'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:81:49 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:326:33 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:645:33 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:653:33 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:871:5 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:251:60 Condition is always 'true'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:374:40 Unnecessary non-null assertion (!!) on a non-null receiver of type 'AccountStatus'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:76:15 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:104:25 Unused return value of 'runCatching'.
+w: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:382:40 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+
+> Task :app:mergeExtDexDebug
+> Task :app:compileDebugJavaWithJavac
+> Task :app:dexBuilderDebug
+> Task :app:mergeDebugGlobalSynthetics
+> Task :app:processDebugJavaRes
+> Task :engine-linphone:bundleLibRuntimeToDirDebug
+> Task :eventlog:bundleLibRuntimeToDirDebug
+> Task :app:mergeDebugJavaResource
+> Task :ui:bundleLibRuntimeToDirDebug
+> Task :shell-ui:bundleLibRuntimeToDirDebug
+> Task :shell-settings:bundleLibRuntimeToDirDebug
+> Task :feature-push-android:bundleLibRuntimeToDirDebug
+> Task :app:mergeProjectDexDebug
+> Task :app:mergeDebugJniLibFolders
+> Task :app:mergeLibDexDebug
+> Task :app:validateSigningDebug
+> Task :app:writeDebugAppMetadata
+> Task :app:writeDebugSigningConfigVersions
+> Task :app:mergeDebugNativeLibs
+
+> Task :app:stripDebugDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libZXing.so, libandroidx.graphics.path.so, libbctoolbox.so, libc++_shared.so, libgojni.so, libjpeg.so, libjsoncpp.so, liblinphone.so, libmediastreamer2.so, libmsaaudio.so, libmsamr.so, libmsandroidcamera2.so, libmswebrtc.so, libortp.so, libsqlcipher.so, libsrtp2.so, libturbojpeg.so. Run with --info option to learn more.
+
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect
+> Task :app:assembleDebug
+
+[Incubating] Problems report is available at: file:///home/androidlab/es-run/wt-851-minsdk33-495373c9/src/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.9/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 2m 49s
+185 actionable tasks: 185 executed
+es-ship run: app/build/outputs/apk/debug is in /home/worf/.local/share/furnace-h/leads/sip-core/work/wt-851-minsdk33/from-builder
+es-ship run: exit 0 after 624 s

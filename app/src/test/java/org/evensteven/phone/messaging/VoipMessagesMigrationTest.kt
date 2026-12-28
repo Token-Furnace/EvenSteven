@@ -56,6 +56,29 @@ class VoipMessagesMigrationTest {
         migrates(2, "'m1','t1','a1','100','Peer','body','OUTGOING','SENT','SIP_MESSAGE',5,1,'',1",
             VoipMessagesDatabase.ADD_COPY_ID_SQL, "copy_id", null)
 
+    @Test
+    fun versionThreeBecomesVersionFourMarksOldTextsAnnouncedAndKeepsTheTexts() {
+        create(3).use { old ->
+            create(4).use { fresh ->
+                old.createStatement().use {
+                    it.execute("INSERT INTO voip_messages VALUES ('m1','t1','a1','100','Peer','body','INCOMING','RECEIVED','SIP_SIMPLE',5,0,'',1,NULL)")
+                    it.execute("INSERT INTO merged_conv_seq (source, source_id) VALUES ('sip', 't1')")
+                }
+                old.createStatement().use { it.execute(VoipMessagesDatabase.ADD_ANNOUNCED_SQL) }
+                old.createStatement().use { it.execute("UPDATE voip_messages SET announced = 1 WHERE announced = 0") }
+                val before = old.rows("SELECT id, is_read, announced FROM voip_messages").single()
+                assertEquals(listOf("m1", "0", "1"), before)
+                val columns = old.columns("voip_messages")
+                assertTrue("announced column", columns.any { it[0] == "announced" })
+                assertEquals(1, old.rows("SELECT * FROM merged_conv_seq").size)
+                for (table in listOf("voip_messages", "merged_conv_seq")) {
+                    assertEquals(fresh.columns(table), old.columns(table))
+                }
+                assertEquals(fresh.indices(), old.indices())
+            }
+        }
+    }
+
     private fun migrates(from: Int, row: String, step: String, newColumn: String, newValue: String?) {
         create(from).use { old ->
             create(from + 1).use { fresh ->

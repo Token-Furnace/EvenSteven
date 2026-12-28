@@ -168,10 +168,10 @@ class SipDiagnosticsTest {
     fun acceptedRegistrationOpensTransportAndRecordsIntervals() {
         val id = account().id
         now = 1_000L
-        diag.registrationChanged("baresip", id, RegistrationState.REGISTERED, "200 OK")
+        diag.registrationChanged("baresip", id, RegistrationState.REGISTERED, "200 OK", answered = true)
 
         now = 109_000L
-        diag.registrationChanged("baresip", id, RegistrationState.REGISTERED, "200 OK")
+        diag.registrationChanged("baresip", id, RegistrationState.REGISTERED, "200 OK", answered = true)
 
         val registrations = records.filter { it.kind == SipDiagKind.REGISTRATION }
         assertEquals(2, registrations.size)
@@ -195,14 +195,14 @@ class SipDiagnosticsTest {
     fun transportFailureIsSuspectedThenReopened() {
         val id = account().id
         now = 1_000L
-        diag.registrationChanged("baresip", id, RegistrationState.REGISTERED, "200 OK")
+        diag.registrationChanged("baresip", id, RegistrationState.REGISTERED, "200 OK", answered = true)
         now = 2_000L
         diag.registrationChanged("baresip", id, RegistrationState.ERROR, "110 Connection timed out")
         // Same verdict again: no duplicate transport record.
         now = 3_000L
         diag.registrationChanged("baresip", id, RegistrationState.ERROR, "110 Connection timed out")
         now = 4_000L
-        diag.registrationChanged("baresip", id, RegistrationState.REGISTERED, "200 OK")
+        diag.registrationChanged("baresip", id, RegistrationState.REGISTERED, "200 OK", answered = true)
 
         val transport = records.filter { it.kind == SipDiagKind.TRANSPORT }
         assertEquals(3, transport.size)
@@ -218,7 +218,7 @@ class SipDiagnosticsTest {
         diag.accountApplied("baresip", acc)
         diag.grantedExpiry(acc.id, 90)
         now = 2_000L
-        diag.registrationChanged("baresip", acc.id, RegistrationState.REGISTERED, "200 OK")
+        diag.registrationChanged("baresip", acc.id, RegistrationState.REGISTERED, "200 OK", answered = true)
 
         val applied = records.first()
         assertEquals("120", applied.fields.first { it.first == "req_exp_s" }.second)
@@ -247,8 +247,8 @@ class SipDiagnosticsTest {
         diag.accountApplied("baresip", a)
         diag.accountApplied("baresip", b)
         now = 2_000L
-        diag.registrationChanged("baresip", a.id, RegistrationState.REGISTERED, "200 OK")
-        diag.registrationChanged("baresip", b.id, RegistrationState.REGISTERED, "200 OK")
+        diag.registrationChanged("baresip", a.id, RegistrationState.REGISTERED, "200 OK", answered = true)
+        diag.registrationChanged("baresip", b.id, RegistrationState.REGISTERED, "200 OK", answered = true)
 
         now = 3_000L
         diag.accountRemoved(a.id)

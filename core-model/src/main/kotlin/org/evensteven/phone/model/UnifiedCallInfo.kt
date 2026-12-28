@@ -57,6 +57,11 @@ data class UnifiedCallInfo(
     val zrtpSasToken: String = "",
     val isVideoCall: Boolean = false,
     val localVideoEnabled: Boolean = false,
+    /** Whether the own picture PIP is visible in the UI. Hiding it only removes
+     *  the preview UI; video continues to be sent. Defaults to true for backward
+     *  compatibility.
+     */
+    val selfViewVisible: Boolean = true,
     val remoteVideoEnabled: Boolean = false,
     val incomingVideoOffer: Boolean = false,
     val canSwitchCamera: Boolean = false,
@@ -121,7 +126,23 @@ data class UnifiedCallInfo(
      */
     val videoFailureDetail: SipFailureText? = null,
     /** What call screening decided about this incoming call; null when it rings as usual. */
-    val screening: ScreeningNote? = null
+    val screening: ScreeningNote? = null,
+    /**
+     * Additive and defaulted, last for positional compatibility: far-end media
+     * flows before the answer (early media - ringback or an announcement while
+     * the call still rings). Once true, the negotiated early-media encryption
+     * replaces CHECKING: plain shows the red UNENCRYPTED banner, protected
+     * shows nothing; CHECKING stays only for the pre-media window.
+     */
+    val earlyMediaFlowing: Boolean = false,
+    /**
+     * Issue #750 Part B: account's video permission pinned from the
+     * INVITE-time snapshot (incoming) — gates answer-with-video/upgrade
+     * offers in UI. Fail-closed false when no snapshot supplied it.
+     */
+    val videoEnabled: Boolean = false,
+    /** The carrier's caller ID, when another name took [remoteName] (#1489). */
+    val sentName: String = ""
 ) {
     /**
      * Display only. The two sources stay independent: [localHold] is our
@@ -199,7 +220,9 @@ data class SecondaryCallInfo(
      * secondary leg. Defaults true; the cellular manager and
      * `cellularAsSecondary` set it from the presentation decision.
      */
-    val callerNameAllowsName: Boolean = true
+    val callerNameAllowsName: Boolean = true,
+    /** The carrier's caller ID, when another name took [remoteName] (#1489). */
+    val sentName: String = ""
 )
 
 data class UnifiedCallState(

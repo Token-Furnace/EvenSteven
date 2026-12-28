@@ -5,7 +5,6 @@ import org.evensteven.phone.data.TranscriptSanitizer
 import org.evensteven.phone.model.CaptionDirection
 import org.evensteven.phone.model.CaptionPlan
 import org.evensteven.phone.model.CaptionSpeed
-import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.LiveCaptions
@@ -31,8 +30,8 @@ import org.evensteven.phone.sip.TranscriptionBackendId
 import org.evensteven.phone.sip.TranscriptionEngine
 import org.evensteven.phone.sip.TranscriptionListener
 import org.evensteven.phone.sip.UnavailableReason
-import org.evensteven.remotecontrol.EvenStevenEvent
-import org.evensteven.remotecontrol.EvenStevenEventSanitizer
+import org.evensteven.events.EvenStevenEvent
+import org.evensteven.events.EvenStevenEventSanitizer
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -110,22 +109,14 @@ class CaptionPipeline(
      * in tests and for callers that do not want the stream.
      */
     private val onCaptionEvent: (EvenStevenEvent.Caption) -> Unit = {},
-    /** Which sides are captioned, and whether the own side is saved; see [setPlan]. */
+    /** Which sides are captioned; see [setPlan]. */
     initialPlan: CaptionPlan = CaptionPlan.of(CaptionSpeed.UNKNOWN, SlowPhoneCaptions.ASK),
-    /** Where the own side goes under SAVE_FOR_LATER. Its owner commits or discards it. */
-    private val nearAudio: NearAudioLeg? = null,
-    /** On a drain thread: whether the own side is really being saved now. */
-    private val onNearSaving: (Boolean) -> Unit = {},
     /** Both sides at once are too slow here. On a decoder thread, at most once. */
     private val onFallingBehind: () -> Unit = {},
 ) : PcmTapSink {
 
     @Volatile
     private var plan: CaptionPlan = initialPlan
-
-    /** Audio from before the user agreed can still be in the ring: it is not saved. */
-    @Volatile
-    private var saveFromMs: Long = nowMs()
 
     /**
      * When captions fell behind and the own side went off, until the NEAR drain
@@ -138,9 +129,6 @@ class CaptionPipeline(
 
     /** Own speech that no text will come from, until the transcript says so; see [NearSpeechSpans]. */
     private val nearLost = NearSpeechSpans()
-
-    /** Counts plan changes, so that the drain thread also notices a quick there and back. */
-    private val planVersion = AtomicInteger(0)
 
     private fun decodes(direction: PcmTapDirection): Boolean = when (direction) {
         PcmTapDirection.FAR -> plan.far
@@ -164,9 +152,11 @@ class CaptionPipeline(
     private val queue = PcmTapQueue(callKey, capacityMs = capacityMs, nowMs = nowMs)
 
     /**
-     * #834: bound backend id for event annotation, captured once at [start]
-     * (the backend never changes mid-call). Null before start or when no
-     * backend was available - the event stays honest with engine=null.
+     * #834: bound backend id for event annotation. [start] captures it when a
+     * backend is already bound; [noteBoundBackend] updates it when a deferred
+     * AUTO candidate binds later, so events no longer carry engine=null while
+     * a backend is in fact bound. Null before start or when no backend was
+     * available - the event stays honest with engine=null.
      */
     @Volatile
     private var activeEngineId: String? = null
@@ -286,8 +276,10 @@ class CaptionPipeline(
             engine.onBackendAvailabilityChanged(backend)
             val bound = engine.activeBackend()
             if (bound != null) {
+                // noteBoundBackend is the single choke point for the id and the
+                // category-only log line; LIVE is set here exactly as before.
+                noteBoundBackend(bound)
                 store.setState(CaptionsState.LIVE)
-                logLine("captions engine=${captionEngineLogName(bound)} bound")
             }
         }
 
@@ -326,24 +318,19 @@ class CaptionPipeline(
     }
 
     /**
-     * Changes how this call is captioned from now on. Any thread. The drain
-     * thread opens and deletes the saved audio, because both use the disk.
+     * Changes how this call is captioned from now on. Any thread.
      *
      * The own side leaves LIVE only because the phone fell behind. Its audio
      * from before now can still be in the ring: the engine gets that first and
-     * is switched off after it, so all undecoded words are under its one gap
-     * and saving starts where the gap ends.
+     * is switched off after it, so all undecoded words are under its one gap.
      */
     fun setPlan(value: CaptionPlan) {
         if (value == plan) return
         val atMs = nowMs()
         synchronized(nearOffLock) {
-            // Before the plan: the drain thread must not see the new plan with the old time.
-            if (value.near == NearCaptions.SAVE_FOR_LATER) saveFromMs = atMs
             if (value.near == NearCaptions.LIVE) nearOffAtMs = null
             else if (plan.near == NearCaptions.LIVE) nearOffAtMs = atMs
             plan = value
-            planVersion.incrementAndGet()
             for (direction in PcmTapDirection.entries) {
                 val on = decodes(direction)
                 if (direction == PcmTapDirection.FAR || nearOffAtMs == null) engine.setDecoding(direction, on)
@@ -385,40 +372,6 @@ class CaptionPipeline(
         }
     }
 
-    /**
-     * NEAR drain thread: follows the plan. One try per change of plan, so a
-     * phone without room is not asked again every few milliseconds.
-     */
-    private inner class NearSaver(private val audio: NearAudioLeg) {
-        private var seenVersion = -1
-        private var saving = false
-        private val saved = NearSpeechSpans()
-
-        fun followPlan() {
-            val version = planVersion.get()
-            if (version == seenVersion) return
-            val wanted = plan.near == NearCaptions.SAVE_FOR_LATER
-            // Captions off: nothing is opened, but what was saved before stays.
-            if (wanted && !captionsOn.get()) return
-            seenVersion = version
-            val before = saving
-            if (before) {
-                audio.stopSaving()
-                nearLost.addAll(saved.take())
-            }
-            saving = wanted && audio.startSaving()
-            if (wanted || before) onNearSaving(saving)
-        }
-
-        /** Whether [chunk] was saved. */
-        fun onChunk(chunk: PcmChunk): Boolean {
-            if (!saving || plan.near != NearCaptions.SAVE_FOR_LATER || chunk.capturedAtMs < saveFromMs) return false
-            audio.append(store.callMs(chunk.capturedAtMs), chunk.samples)
-            saved.add(chunk)
-            return true
-        }
-    }
-
     private val threads = ArrayList<Thread>(2)
     private val legsRunning = AtomicInteger(0)
     private val closed = CountDownLatch(1)
@@ -426,6 +379,9 @@ class CaptionPipeline(
 
     /** True while the drain threads are alive. */
     val isRunning: Boolean get() = running.get()
+
+    /** On hold too: the call then keeps the speech process. */
+    val isCaptioning: Boolean get() = running.get() && captionsOn.get()
 
     /**
      * Preloads the candidate backends without starting the drain threads
@@ -492,13 +448,16 @@ class CaptionPipeline(
         startedOnce.set(true)
         tapStarted(callKey)
         engine.start()
-        // #834: the bound backend never changes mid-call; capture it once for
-        // event annotation (null stays null - never a fabricated engine).
+        // #834: capture the bound backend for event annotation. When the
+        // backend is still pending this stays null; noteBoundBackend() fills
+        // it when the deferred candidate binds later (availability callback
+        // or the drain retry). Null stays null - never a fabricated engine.
         activeEngineId = engine.activeBackend()?.id?.name
-        // #834: ONE engine-identity line per call, at the single choke point
-        // every backend goes through (Moonshine, ML Kit, spike stubs, test
-        // fakes). Category-only: backend identity, never transcript text and
-        // never the call key.
+        // #834: engine-identity line at the single choke point every backend
+        // goes through (Moonshine, ML Kit, spike stubs, test fakes), plus one
+        // "bound" line when a deferred candidate binds after start.
+        // Category-only: backend identity, never transcript text and never
+        // the call key.
         logLine("captions engine=${captionEngineLogName(engine.activeBackend())} started")
         val hasConsumer = engine.activeBackend() != null || debugWavSink != null ||
             (captionsOn.get() && engine.canStillBind())
@@ -569,7 +528,6 @@ class CaptionPipeline(
      * new generation - callers bump it before re-enabling.
      */
     fun setCaptionsOn(on: Boolean) {
-        if (on && !captionsOn.get()) saveFromMs = nowMs()
         if (!on) markNearLost() // the store takes nothing after this
         captionsOn.set(on)
         if (on) captionsEverOn.set(true)
@@ -623,10 +581,8 @@ class CaptionPipeline(
 
     private fun drainLeg(direction: PcmTapDirection) {
         val stream = queue.leg(direction)
-        val saver = nearAudio?.takeIf { direction == PcmTapDirection.NEAR }?.let(::NearSaver)
         val sink = PcmChunkSink { chunk ->
             debugWavSink?.onChunk(chunk)
-            val saved = captionsOn.get() && saver?.onChunk(chunk) == true
             val offAtMs = if (direction == PcmTapDirection.NEAR) nearOffAtMs else null
             val beforeOff = offAtMs != null && chunk.capturedAtMs < offAtMs
             if (offAtMs != null && !beforeOff) finishNearOff()
@@ -636,17 +592,14 @@ class CaptionPipeline(
                 health.onAudio(chunk.direction, chunk.samples, chunk.capturedAtMs)
                 engine.pushPcm(chunk)
                 if (direction == PcmTapDirection.NEAR) markNearLost()
-            } else if (saved) {
-                markNearLost()
             } else if (captionsOn.get() && direction == PcmTapDirection.NEAR) {
                 nearLost.add(chunk)
             }
         }
         stream.setGapListener { gap ->
             onGap(gap)
-            // A side that is neither captioned nor saved loses no words.
-            val inTranscript = decodes(direction) ||
-                (saver != null && plan.near == NearCaptions.SAVE_FOR_LATER)
+            // A side that is not captioned loses no words.
+            val inTranscript = decodes(direction)
             if (captionsOn.get() && inTranscript) {
                 store.onGap(
                     CaptionKey(
@@ -667,8 +620,11 @@ class CaptionPipeline(
                 // Non-blocking, rate-limited: give a deferred AUTO candidate a
                 // chance with its cached verdict before draining this pass.
                 engine.retryPending()
+                // #834: a deferred candidate can bind here; surface the actual
+                // backend for event annotation instead of the null captured
+                // at start(). (An engine fallback is the same bind path.)
+                noteBoundBackend(engine.activeBackend())
                 val stopping = !running.get()
-                saver?.followPlan()
                 val captionsLive = captionsOn.get() && decodes(direction)
                 if (!captionsLive && writer != null) {
                     // Off mid-call: EOF the PULL session so no collector thread
@@ -779,7 +735,7 @@ class CaptionPipeline(
         }
         val meta = TranscriptMeta(
             // Settings value at call start (AUTO when no explicit engine).
-            requested = requested?.name ?: CaptionsEngine.AUTO.name,
+            requested = requested?.name ?: "AUTO",
             actual = actualId?.name,
             fallbackReason = fallbackReason,
             evidence = evidence,
@@ -796,6 +752,24 @@ class CaptionPipeline(
         return ClosedTranscript(segments = sanitized.segments, meta = meta)
     }
 
+
+    /**
+     * #834: record the backend the engine actually bound, so caption events
+     * carry a real engine id even when the bind happened after [start] (a
+     * deferred AUTO candidate whose async probe answered late). Does nothing
+     * when the backend is null or the id is already current, so the steady
+     * state and [start]'s "started" line stay quiet. Category-only log:
+     * backend identity, never transcript text and never the call key. The
+     * LIVE store transition stays in onBackendAvailabilityChanged (its
+     * captions-off behavior is untouched).
+     */
+    private fun noteBoundBackend(bound: Transcriber?) {
+        if (bound == null) return
+        val id = bound.id.name
+        if (id == activeEngineId) return
+        activeEngineId = id
+        logLine("captions engine=${captionEngineLogName(bound)} bound")
+    }
 
     /**
      * Spike-compatible key for legacy listener events that carry no utterance

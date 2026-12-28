@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -29,8 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.ui.ring.AccountRingSettings
@@ -142,10 +143,11 @@ internal fun RingSettingsDialog(
                 )
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxWidth().heightIn(min = 48.dp)
                         .selectable(
                             selected = tone == RingTone.SystemDefault,
                             enabled = toneEnabled,
+                            role = Role.RadioButton,
                             onClick = { tone = RingTone.SystemDefault }
                         )
                         .padding(vertical = 2.dp),
@@ -154,8 +156,8 @@ internal fun RingSettingsDialog(
                     RadioButton(
                         selected = tone == RingTone.SystemDefault,
                         enabled = toneEnabled,
-                        onClick = { tone = RingTone.SystemDefault },
-                        modifier = Modifier.testTag("ring_tone_system")
+                        onClick = null,
+                        modifier = Modifier.padding(12.dp).testTag("ring_tone_system")
                     )
                     Text(
                         stringResource(R.string.ring_tone_system_default),
@@ -165,11 +167,12 @@ internal fun RingSettingsDialog(
                 preinstalled.forEach { item ->
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .fillMaxWidth().heightIn(min = 48.dp)
                             .selectable(
                                 selected = tone is RingTone.Preinstalled &&
                                     (tone as RingTone.Preinstalled).uri == item.uri,
                                 enabled = toneEnabled,
+                                role = Role.RadioButton,
                                 onClick = { tone = RingTone.Preinstalled(item.uri) }
                             )
                             .padding(vertical = 2.dp),
@@ -179,24 +182,29 @@ internal fun RingSettingsDialog(
                             selected = tone is RingTone.Preinstalled &&
                                 (tone as RingTone.Preinstalled).uri == item.uri,
                             enabled = toneEnabled,
-                            onClick = { tone = RingTone.Preinstalled(item.uri) },
-                            modifier = Modifier.testTag("ring_tone_preinstalled")
+                            onClick = null,
+                            modifier = Modifier.padding(12.dp).testTag("ring_tone_preinstalled")
                         )
                         Text(item.title, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .selectable(
+                            selected = tone is RingTone.Custom,
+                            enabled = toneEnabled,
+                            role = Role.RadioButton,
+                            onClick = { if (tone !is RingTone.Custom) picker.launch(arrayOf("audio/*")) }
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     RadioButton(
                         selected = tone is RingTone.Custom,
                         enabled = toneEnabled,
-                        onClick = {
-                            if (tone !is RingTone.Custom) picker.launch(arrayOf("audio/*"))
-                        },
-                        modifier = Modifier
-                            .testTag("ring_tone_custom")
-                            .semantics {
-                                contentDescription = context.getString(R.string.ring_tone_custom)
-                            }
+                        onClick = null,
+                        modifier = Modifier.padding(12.dp).testTag("ring_tone_custom")
                     )
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.ring_tone_custom))
@@ -235,36 +243,27 @@ internal fun RingSettingsDialog(
 
                 if (!toneOnly) {
                     Spacer(Modifier.height(8.dp))
-                    RingSwitchRow(label = silentLabel) {
-                        Switch(
-                            checked = toggles.silent,
-                            onCheckedChange = { toggles = toggles.withToggle(RingToggle.SILENT, it) },
-                            modifier = Modifier
-                                .testTag("ring_silent")
-                                .semantics { contentDescription = silentLabel }
-                        )
-                    }
-                    RingSwitchRow(label = vibrateLabel) {
-                        Switch(
-                            // Vibrate-only forces vibration in the resolver; show it
-                            // on but don't let the two switches fight each other.
-                            checked = toggles.vibrate || toggles.vibrateOnly,
-                            enabled = !toggles.vibrateOnly,
-                            onCheckedChange = { toggles = toggles.withToggle(RingToggle.VIBRATE, it) },
-                            modifier = Modifier
-                                .testTag("ring_vibrate")
-                                .semantics { contentDescription = vibrateLabel }
-                        )
-                    }
-                    RingSwitchRow(label = vibrateOnlyLabel) {
-                        Switch(
-                            checked = toggles.vibrateOnly,
-                            onCheckedChange = { toggles = toggles.withToggle(RingToggle.VIBRATE_ONLY, it) },
-                            modifier = Modifier
-                                .testTag("ring_vibrate_only")
-                                .semantics { contentDescription = vibrateOnlyLabel }
-                        )
-                    }
+                    RingSwitchRow(
+                        label = silentLabel,
+                        checked = toggles.silent,
+                        onCheckedChange = { toggles = toggles.withToggle(RingToggle.SILENT, it) },
+                        testTag = "ring_silent"
+                    )
+                    RingSwitchRow(
+                        label = vibrateLabel,
+                        // Vibrate-only forces vibration in the resolver; show it
+                        // on but don't let the two switches fight each other.
+                        checked = toggles.vibrate || toggles.vibrateOnly,
+                        enabled = !toggles.vibrateOnly,
+                        onCheckedChange = { toggles = toggles.withToggle(RingToggle.VIBRATE, it) },
+                        testTag = "ring_vibrate"
+                    )
+                    RingSwitchRow(
+                        label = vibrateOnlyLabel,
+                        checked = toggles.vibrateOnly,
+                        onCheckedChange = { toggles = toggles.withToggle(RingToggle.VIBRATE_ONLY, it) },
+                        testTag = "ring_vibrate_only"
+                    )
                 }
             }
         },
@@ -289,17 +288,35 @@ internal fun RingSettingsDialog(
     )
 }
 
-/** #844: one labeled row; the control is tagged and described at its call site. */
+/** #844/#1192: one labeled switch row; the toggleable row itself is the single stop. */
 @Composable
 private fun RingSwitchRow(
     label: String,
-    control: @Composable () -> Unit
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String? = null
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            // #1192: the Switch below is visual only, so Material's 48dp touch box
+            // is gone; keep the row's own touch target at the touchable minimum.
+            .heightIn(min = 48.dp)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            )
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, modifier = Modifier.weight(1f))
-        control()
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled
+        )
     }
 }
