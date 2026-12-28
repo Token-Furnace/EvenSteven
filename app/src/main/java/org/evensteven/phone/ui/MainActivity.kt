@@ -187,6 +187,7 @@ import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.routing.TapSource
 import org.evensteven.phone.ui.CallPlacementResult
 import org.evensteven.phone.service.CustomRingbackManager
+import org.evensteven.phone.service.RINGBACK_TIMER_MILLIS_INT
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.telecom.DefaultDialerHelper
 import org.evensteven.phone.telecom.homeCountry
@@ -496,6 +497,11 @@ private fun EvenStevenMainScreen(
     var carrierConversations by remember { mutableStateOf<List<org.evensteven.phone.model.VoipConversation>>(emptyList()) }
     var blockedCarrierMessages by remember { mutableStateOf<List<org.evensteven.phone.model.VoipMessage>>(emptyList()) }
     var carrierVersion by remember { mutableIntStateOf(0) }
+    // SMS role (proof flavor only; UNAVAILABLE in release builds). Declared
+    // before the Messages load below: the role is one of its keys (#1573).
+    var smsRoleAction by remember {
+        mutableStateOf(SmsRoleSupportHolder.actionFor(context))
+    }
     var textsAgreed by remember { mutableStateOf(RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) }
     var callsAgreed by remember { mutableStateOf(RoleConsentStore.isAgreed(context, RoleConsent.CALLS)) }
     var roleWayOut by rememberSaveable { mutableStateOf<RoleConsent?>(null) }
@@ -514,7 +520,9 @@ private fun EvenStevenMainScreen(
     var carrierReadTimedOut by remember { mutableStateOf(false) }
     // A picture from the new-message dialog is read off-main, then leaves on the main scope (#1106).
     val newMessagePictureScope = androidx.compose.runtime.rememberCoroutineScope()
-    LaunchedEffect(selectedTab, carrierVersion, textsAgreed) {
+    // #1509 four states: carrier read lifecycle; #1573 texting role keyed so a
+    // grant or loss while open reloads without leaving the screen.
+    LaunchedEffect(selectedTab, carrierVersion, textsAgreed, smsRoleAction) {
         if (selectedTab == MainTab.MESSAGES.index) {
             val gen = carrierReadGen + 1
             carrierReadGen = gen
@@ -589,7 +597,9 @@ private fun EvenStevenMainScreen(
     }
     // New carrier texts appear without reopening Messages (overnight §1-B.1).
     // Restarted when the user agrees: texts held until then are shown now.
-    DisposableEffect(textsAgreed) {
+    // #1573: the role is a key too, so the observer re-arms (and registers the
+    // provider observers) as soon as EvenSteven becomes the texting app.
+    DisposableEffect(textsAgreed, smsRoleAction) {
         val handle = org.evensteven.phone.sms.CarrierSmsHistoryHolder
             .startObserving(app) { carrierVersion++ }
         onDispose { handle?.close() }
@@ -743,10 +753,6 @@ private fun EvenStevenMainScreen(
         mutableStateOf(
             decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
         )
-    }
-    // SMS role (proof flavor only; UNAVAILABLE in release builds).
-    var smsRoleAction by remember {
-        mutableStateOf(SmsRoleSupportHolder.actionFor(context))
     }
     var dismissDefaultBanner by remember { mutableStateOf(false) }
     // #1103 ongoing leg: the lost-SMS-role notice is dismissible, but a
@@ -2752,9 +2758,17 @@ private fun EvenStevenMainScreen(
         // interim verdict composition to the agreed Steve+Shri layout until the
         // engine slice lands its verdict (PENDING-SHRI-RULING wording/format marks).
         val context = LocalContext.current
-        val verdict = chainToFailureVerdict(chain, callFailureWords(LocalContext.current))
+        val composed = chainToFailureVerdict(
+                chain, callFailureWords(LocalContext.current), callFailureAppEndedRingingLine(LocalContext.current)
+            )
             .withRefusedVideo(context, chain, app.callCoordinator.placedWithVideo(chain))
-            .copy(details = callFailureDetails(context, app.callCoordinator.failedCallFactsOf(chain), chain.endedAtMs))
+        val verdict = composed.copy(
+            details = assembleMoreInfoDetails(
+                facts = callFailureDetails(context, app.callCoordinator.failedCallFactsOf(chain), chain.endedAtMs),
+                verdict = composed,
+                appEndedRingingLine = callFailureAppEndedRingingLine(context),
+            )
+        )
         // #851 interim emit via the existing category-only log seam (codes only,
         // never raw text/numbers per capture privacy rule); #851 in-app event log
         // hookup pending owner Shri-SMU - do not build #851 here.
@@ -2865,6 +2879,10 @@ internal fun callFailureWords(context: Context) = CallFailureDisplay.Words(
     numberNotFound = context.getString(R.string.call_number_not_found),
 )
 
+/** #833 90s no-answer: the approved More info line, formatted with the real time limit (Shri 27 Dec: "EvenSteven ended the call after 90 seconds of ringing." only when the app itself ended the unanswered internet call). */
+internal fun callFailureAppEndedRingingLine(context: Context): String =
+    context.getString(R.string.call_failure_app_ended_ringing, (RINGBACK_TIMER_MILLIS_INT / 1000).toInt())
+
 /**
  * A video call the other side refused with 488, RFC 3261 §21.4.26: "some aspects of
  * the session description ... were not acceptable". The message then says that the
@@ -2903,6 +2921,23 @@ internal fun callFailureDetails(context: Context, facts: FailedCallFacts, endedA
 }
 
 /**
+ * #833 repair (job 400 L1, board 179b7e9f): the failure dialog's "More info"
+ * assembles the app's own facts ([facts]: line, server, time and connection,
+ * each only when known) plus the approved app-ended line exactly once, only
+ * when the app itself ended the unanswered internet call at its ringing limit.
+ * [verdict.details] carries that approved line on exactly that watchdog case
+ * (chainToFailureVerdict), so network-ends-first - the code received, no
+ * app-ended line (Shri 8133079551) - a user tap End and own declines keep it
+ * out. The facts stay first, the approved line last (catalogue
+ * call_failure_more_info states column).
+ */
+internal fun assembleMoreInfoDetails(
+    facts: List<String>,
+    verdict: FailureVerdict,
+    appEndedRingingLine: String,
+): List<String> = facts + verdict.details.filter { it == appEndedRingingLine }
+
+/**
  * #833 verdict composition, two lines (Shri and Steve, 21 and 23 December).
  * Maps the verbatim capture chain to the dialog layout:
  *   main line = the network's reason EXACTLY as received - SIP reason
@@ -2920,7 +2955,12 @@ internal fun callFailureDetails(context: Context, facts: FailedCallFacts, endedA
  * is never treated as a phrase: label == description is the code-only
  * shape and falls through to the no-reason main line above.
  */
-internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.Words): FailureVerdict {
+internal fun chainToFailureVerdict(
+    chain: CauseChain,
+    words: CallFailureDisplay.Words,
+    /** #833 90s no-answer: the approved More info line, formatted; shown only when the app itself ended the unanswered internet call ([CauseChain.appEndedRingingLimit]). */
+    appEndedRingingLine: String? = null
+): FailureVerdict {
     val localIoError = chain.telecomDescription?.contains("io error", ignoreCase = true) == true ||
         chain.telecomDescription?.contains("i/o error", ignoreCase = true) == true ||
         chain.telecomReason?.contains("io error", ignoreCase = true) == true ||
@@ -2932,7 +2972,11 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
         (chain.sipStatus == 480 || chain.sipStatus == 408)
     val androidEndedNoAnswer = rangRinging && chain.neverConnected &&
         chain.waitDurationMs >= 120_000L && chain.sipStatus == null
-    val farSideRangNoAnswer = returnedNoAnswerCode || androidEndedNoAnswer
+    // #833 90s no-answer (Shri 27 Dec): the app itself ended the unanswered
+    // internet call at its ringing limit. Only this end carries the flag; a
+    // network end first, a user tap End or an own decline keep it false.
+    val appEndedNoAnswer = rangRinging && chain.neverConnected && chain.appEndedRingingLimit == true
+    val farSideRangNoAnswer = returnedNoAnswerCode || androidEndedNoAnswer || appEndedNoAnswer
     // Q.850 cause only for a Q.850-protocol Reason (or the legacy shape
     // where the protocol was not recorded); a SIP-protocol cause is a SIP
     // status code and is never relabelled Q.850.
@@ -3004,6 +3048,10 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
         chain.sipStatus?.let { append(" sip=$it") }
         q850Cause?.let { append(" q850=$it") }
     }
+    // #833 90s no-answer: the approved More info line rides only the app-ended
+    // unanswered internet call (Shri 27 Dec); network-ends-first, user tap End
+    // and own declines keep it out.
+    val appEndedLine = if (chain.appEndedRingingLimit == true && chain.neverConnected) appEndedRingingLine else null
     return FailureVerdict(
         plainMessage = main,
         exactCode = codeLine ?: if (farSideRangNoAnswer || localIoError) "" else reportedCodeLine,
@@ -3013,7 +3061,11 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
         networkSaid = networkText.takeIf { chain.sipStatus == null },
         serverSaid = phrase.takeIf { chain.sipStatus != null && !localIoError },
         androidSaid = androidText.takeIf { chain.sipStatus == null && !localIoError },
-        details = if (localIoError) listOf("Reported by the app: I/O error") else emptyList(),
+        details = if (localIoError) {
+            listOfNotNull("Reported by the app: I/O error", appEndedLine)
+        } else {
+            listOfNotNull(appEndedLine)
+        },
     )
 }
 

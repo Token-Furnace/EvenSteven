@@ -214,6 +214,39 @@ object CallerCountry {
     }
 
     /**
+     * GeneralDesc-only range witness for CL/CO/PY (#958): accepts when the
+     * national prefix itself, or the prefix completed with the suffix of an
+     * existing metadata example, matches the country's generalDesc. This is
+     * looser than [isValidRangePrefix] (no type-pattern requirement) so it
+     * admits possible-but-unassigned shapes while still rejecting impossible
+     * prefixes. CL/CO/PY only; others return false.
+     */
+    internal fun isValidGeneralDescRangePrefix(digits: String, iso: String): Boolean {
+        if (digits.isEmpty() || countryForPrefix(digits) != iso) return false
+        return when (iso) {
+            "CL" -> witnessedGeneralDescByExample(digits.drop(2), CL_GENERAL, CL_EXAMPLES)
+            "CO" -> witnessedGeneralDescByExample(digits.drop(2), CO_GENERAL, CO_EXAMPLES)
+            "PY" -> witnessedGeneralDescByExample(digits.drop(3), PY_GENERAL, PY_EXAMPLES)
+            else -> false
+        }
+    }
+
+    private fun witnessedGeneralDescByExample(
+        nationalPrefix: String,
+        general: Regex,
+        examples: List<String>,
+    ): Boolean {
+        if (nationalPrefix.isEmpty()) return false
+        val candidates = mutableListOf(nationalPrefix)
+        for (example in examples) {
+            if (example.length >= nationalPrefix.length) {
+                candidates += nationalPrefix + example.drop(nationalPrefix.length)
+            }
+        }
+        return candidates.any { general.matches(it) }
+    }
+
+    /**
      * NANP range witness: the fixed prefix (with its assigned area code)
      * must extend, via the metadata example's suffix, to a number matching
      * the territory's type pattern. Fail-closed when no witness is found.

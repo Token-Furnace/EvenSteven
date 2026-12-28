@@ -734,7 +734,8 @@ class EvenStevenApp : Application() {
             val notifications = getSystemService(android.app.NotificationManager::class.java)
             val failureNoticeText: (CauseChain) -> String = { chain ->
                 val verdict = org.evensteven.phone.ui.chainToFailureVerdict(
-                    chain, org.evensteven.phone.ui.callFailureWords(this@EvenStevenApp)
+                    chain, org.evensteven.phone.ui.callFailureWords(this@EvenStevenApp),
+                    org.evensteven.phone.ui.callFailureAppEndedRingingLine(this@EvenStevenApp)
                 ).withRefusedVideo(this@EvenStevenApp, chain, callCoordinator.placedWithVideo(chain), short = true)
                 org.evensteven.phone.ui.components.callFailureLine(verdict)
             }

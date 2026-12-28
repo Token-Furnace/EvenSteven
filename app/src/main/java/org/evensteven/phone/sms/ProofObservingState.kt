@@ -15,6 +15,8 @@ internal class ProofObservingState(
     var observerRegistered: Boolean = false,
 ) {
     var watcher: BroadcastReceiver? = null
+    /** #1573: role state at the last broadcast, so a repeated broadcast without a flip does not reload. */
+    var lastRoleSeen: Boolean? = null
 
     fun detachObserver(observer: android.database.ContentObserver) {
         if (!observerRegistered) return
@@ -45,8 +47,14 @@ internal class ProofObservingState(
                     }
                     register()
                 }
-                // #1509 role gain or loss while the list is open: reload either way.
-                onChange()
+                // #1573 role gain or loss while the list is open: reload either
+                // way, so the list loads as soon as the role is granted and
+                // drops at once when it is lost. The watcher stays armed on a
+                // loss so a later regain is seen too. A broadcast without a flip
+                // (another app swapping around us) reloads nothing.
+                val flipped = lastRoleSeen == null || lastRoleSeen != heldNow
+                lastRoleSeen = heldNow
+                if (flipped) onChange()
             }
         }
         watcher = receiver
@@ -54,6 +62,9 @@ internal class ProofObservingState(
             ContextCompat.registerReceiver(
                 context, receiver,
                 IntentFilter(Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED),
+                // #1573 exported: a dynamic receiver must be exported to see a
+                // system broadcast at all; NOT_EXPORTED could never receive the
+                // role change, so texts arriving after a regain were missed.
                 ContextCompat.RECEIVER_EXPORTED,
             )
         }.onFailure { watcher = null }

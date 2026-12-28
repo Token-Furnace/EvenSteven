@@ -177,8 +177,12 @@ object SpamListParser {
         val all = value.filter { it in '0'..'9' }
         if (!value.startsWith("+") && !all.startsWith("00")) return false
         val digits = if (value.startsWith("+")) all else all.removePrefix("00")
-        val iso = CallerCountry.countryForInternationalDigits(digits) ?: return false
-        return iso !in CallerCountry.VALIDATED_COUNTRIES
+        val isRange = value.endsWith("*")
+        val iso = (if (isRange) CallerCountry.countryForPrefix(digits) else CallerCountry.countryForInternationalDigits(digits))
+            ?: return false
+        if (!CountryPlans.hasPlan(iso)) return true
+        if (isRange && iso !in CallerCountry.VALIDATED_COUNTRIES) return true
+        return false
     }
 
     private fun validatedEntry(raw: String, declaredScopeIso: Set<String>, homeCountryCode: String?): String? {
@@ -193,8 +197,15 @@ object SpamListParser {
             // them because toll-free NPAs belong to no country in the tables.
             val iso = CallerCountry.countryForPrefix(digits) ?: return null
             if (declaredScopeIso.isNotEmpty() && iso !in declaredScopeIso) return null
-            // Provably valid range (#958 review): prefix alone never enough.
-            if (!CallerCountry.isValidRangePrefix(digits, iso)) return null
+            // Ranges: CL/CO/PY may be witnessed by generalDesc alone (possible-but-
+            // unassigned shapes accepted). Other validated countries use type-pattern
+            // witness. No ranges for countries outside VALIDATED_COUNTRIES.
+            val rangeOk = when (iso) {
+                "CL", "CO", "PY" -> CallerCountry.isValidGeneralDescRangePrefix(digits, iso)
+                in CallerCountry.VALIDATED_COUNTRIES -> CallerCountry.isValidRangePrefix(digits, iso)
+                else -> false
+            }
+            if (!rangeOk) return null
             return "$digits*"
         }
         val digits = validatedDigits(value, declaredScopeIso, homeCountryCode) ?: return null
@@ -206,7 +217,11 @@ object SpamListParser {
         }
         val iso = CallerCountry.countryForInternationalDigits(digits) ?: return null
         if (declaredScopeIso.isNotEmpty() && iso !in declaredScopeIso) return null
-        return digits.takeIf { CallerCountry.isValidForCountry(it, iso) }
+        val valid = when (iso) {
+            "US", "CA" -> CallerCountry.isValidForCountry(digits, iso)
+            else -> CountryPlans.isValidForCountry(digits, iso)
+        }
+        return digits.takeIf { valid }
     }
 
     private fun validatedDigits(value: String, declaredScopeIso: Set<String>, homeCountryCode: String?): String? {
