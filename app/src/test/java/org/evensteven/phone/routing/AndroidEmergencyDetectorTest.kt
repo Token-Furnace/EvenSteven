@@ -212,6 +212,7 @@ class AndroidEmergencyDetectorTest {
     @Test
     fun `added backup numbers are emergency in tier 5 when the platform cannot answer`() {
         // platform null (cannot answer) AND no list => conservative safety net WELL_KNOWN_EMERGENCY_NUMBERS.
+        val d = detector(platformAnswer = { null }, list = null)
         assertTrue("190 Brazil police is emergency in tier 5", d.isEmergencyNumber("190"))
         assertTrue("192 Brazil SAMU medical is emergency in tier 5", d.isEmergencyNumber("192"))
         assertTrue("193 Brazil fire is emergency in tier 5", d.isEmergencyNumber("193"))
