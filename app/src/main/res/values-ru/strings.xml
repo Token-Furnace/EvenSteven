@@ -193,6 +193,8 @@
     <string name="sim_none_detected">Нет активных SIM-линий</string>
     <string name="sim_permission_required">Разрешите доступ к телефону, чтобы найти SIM-линии</string>
     <string name="sim_discovery_unavailable">SIM-линии временно недоступны</string>
+    <string name="sim_not_default_phone_app">SIM-карты не отображаются. EvenSteven не является телефонным приложением по умолчанию</string>
+    <string name="sim_set_default">Установить по умолчанию</string>
     <string name="rename">Переименовать</string>
 
     <string name="routing_section_title">Строгая маршрутизация вызовов</string>

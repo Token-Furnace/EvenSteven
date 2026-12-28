@@ -182,6 +182,8 @@
     <string name="sim_none_detected">אין קווי SIM פעילים</string>
     <string name="sim_permission_required">אפשרו גישה לטלפון כדי למצוא קווי SIM</string>
     <string name="sim_discovery_unavailable">קווי SIM אינם זמינים באופן זמני</string>
+    <string name="sim_not_default_phone_app">כרטיסי SIM אינם מוצגים. EvenSteven אינה אפליקציית הטלפון המוגדרת כברירת מחדל</string>
+    <string name="sim_set_default">הגדרה כברירת מחדל</string>
     <string name="rename">שנה שם</string>
 
     <string name="routing_section_title">ניתוב שיחות קפדני</string>

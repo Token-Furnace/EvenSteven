@@ -182,6 +182,8 @@
     <string name="sim_none_detected">Няма актыўных SIM-ліній</string>
     <string name="sim_permission_required">Дазвольце доступ да тэлефона, каб знайсці SIM-лініі</string>
     <string name="sim_discovery_unavailable">SIM-лініі часова недаступныя</string>
+    <string name="sim_not_default_phone_app">SIM-карты не паказваюцца. EvenSteven не з’яўляецца праграмай тэлефона па змаўчанні</string>
+    <string name="sim_set_default">Зрабіць праграмай па змаўчанні</string>
     <string name="rename">Перайменаваць</string>
 
     <string name="routing_section_title">Строгая маршрутызацыя выклікаў</string>
