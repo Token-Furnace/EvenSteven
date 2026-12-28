@@ -6469,14 +6469,22 @@ class UnifiedCallCoordinator(
                     (SystemClock.elapsedRealtime() - ownNetworkLossGrace.lossInstantMs())
                         .coerceAtLeast(0L)
                 delay(waitMs.coerceAtLeast(1_000L))
-                val held = pendingGraceIncomingEnds.remove(callKey) ?: return@launch
+                // Peek, never remove-and-re-add: the entry must stay visible to
+                // [onCallEnded] for the whole wait so a duplicate loss-driven
+                // end is deduplicated against the pending grace instead of
+                // re-holding or bypassing it (review #1488).
+                val held = pendingGraceIncomingEnds[callKey] ?: return@launch
                 if (ownNetworkLossGrace.expired(SystemClock.elapsedRealtime())) {
                     // The window expired with the loss still known: the end is owed.
+                    // The entry must still be ours: an explicit hang-up that
+                    // cancelled the pending end meanwhile wins and no late post.
+                    if (pendingGraceIncomingEnds[callKey] !== held) return@launch
+                    pendingGraceIncomingEnds.remove(callKey)
                     Handler(Looper.getMainLooper()).post { onCallEnded(callKey, held) }
                     return@launch
                 }
                 if (!ownNetworkLossGrace.isArmed()) return@launch // recovery cancelled it
-                pendingGraceIncomingEnds[callKey] = held // a new loss re-arms; wait again
+                // Entry kept: wait again (a new loss re-arms the timer).
             }
         }
     }
@@ -6492,7 +6500,7 @@ class UnifiedCallCoordinator(
             ownNetworkLossGrace.holdsEnd(SystemClock.elapsedRealtime())
         ) {
             val info = sipCallById(callKey)
-            val pending = sipEnds.ended(callKey)
+            val pending = sipEnds.peek(callKey)
             val explicit = pending?.cause == DisconnectCause.LOCAL || pending?.cause == DisconnectCause.REJECTED
             val endReasonNow = SipEndReason.parse(reason)
             val lossDriven = !explicit &&
@@ -6503,6 +6511,27 @@ class UnifiedCallCoordinator(
                 holdIncomingEndUnderGrace(callKey, reason)
                 return
             }
+        } else if (pendingGraceIncomingEnds.containsKey(callKey)) {
+            // Review #1488: the grace already holds this call key. A duplicate
+            // loss-driven end must never bypass the pending grace and finalize
+            // before expiry (the containsKey guard above fell through to the
+            // finalize path); it is deduplicated here and the pending coroutine
+            // alone owns the owed end at expiry. Explicit endings are preserved:
+            // a user hang-up / decline (or a peer final response / busy, never
+            // deferred) processes at once and cancels the pending grace end so
+            // it cannot fire late.
+            val info = sipCallById(callKey)
+            val pending = sipEnds.peek(callKey)
+            val explicit = pending?.cause == DisconnectCause.LOCAL || pending?.cause == DisconnectCause.REJECTED
+            val endReasonNow = SipEndReason.parse(reason)
+            val lossDriven = !explicit &&
+                (endReasonNow.code == null || endReasonNow.code == 0 ||
+                    endReasonNow.code == 503 || endReasonNow.code == 408) &&
+                !endReasonNow.isBusy
+            if (lossDriven && info?.isIncoming == true && info.phase == CallPhase.INCOMING) {
+                return // deduplicate: the pending grace end owns the termination
+            }
+            pendingGraceIncomingEnds.remove(callKey) // explicit: pending grace end cancelled
         }
         // #833 G2c repair E4: capture whether this key was already ended BEFORE
         // the tombstone add below, so a late/duplicate onCallEnded for an
