@@ -37,10 +37,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.evensteven.phone.model.peer
 import org.evensteven.phone.service.SipCallTransitions
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.routing.AndroidEmergencyDetector
+import org.evensteven.phone.data.DialledSimNumbers
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.model.FailedCallTarget
@@ -318,6 +320,10 @@ class CellularCallManager(
         if (calls.contains(call)) return
         // Also covers emergency calls dialed outside our dial pad (lock screen, SOS).
         if (isOutgoingEmergencyCall(call)) settingsRepository.noteEmergencyCall()
+        // Never in the way of the call itself.
+        if (call.details?.callDirection == Call.Details.DIRECTION_OUTGOING) {
+            runCatching { DialledSimNumbers.note(context, call.details?.handle?.schemeSpecificPart) }
+        }
         if (calls.isEmpty()) userMuteToggledInSession = false
         val callId = "cell_${UUID.randomUUID()}"
         calls.add(call)
@@ -1504,6 +1510,7 @@ class CellularCallManager(
             remoteNumber = composed.remoteNumber,
             remoteName = composed.displayName,
             nameSource = composed.nameSource,
+            sentName = composed.sentName,
             // Photo is gated with the name (audit §8.3 assumption): the
             // composer keeps it only when the name may show and a lookup
             // was allowed to run; manager pre-gating above stays intact.
@@ -1596,6 +1603,7 @@ class CellularCallManager(
             transportType = CallTransportType.CELLULAR,
             remoteName = composed.displayName,
             nameSource = composed.nameSource,
+            sentName = composed.sentName,
             remoteNumber = composed.remoteNumber,
             phase = mapPhase(call.stateCompat()),
             lineLabel = simRepository.resolveLabelForHandle(call.details.accountHandle),
@@ -1871,8 +1879,9 @@ class CellularCallManager(
         // Issue #29/#30: one pure title/body seam for both builders, over
         // the already-gated snapshot values. No shown number -> no
         // bullet/number in the body; no identity at all -> Unknown title.
+        val peer = info.peer(null)
         val identity = cellularNotificationIdentity(
-            remoteName = info.remoteName,
+            remoteName = peer.title.orEmpty(),
             remoteNumber = info.remoteNumber,
             lineLabel = info.lineLabel,
             unknownLabel = context.getString(R.string.history_unknown),
@@ -1880,7 +1889,10 @@ class CellularCallManager(
         val spamWarning = info.spamListName?.let { context.getString(R.string.spam_warning, it) }
         val body = withScreeningNotice(
             context.screeningNotice(info),
-            withScreeningNotice(spamWarning, identity.body)
+            withScreeningNotice(
+                spamWarning,
+                withScreeningNotice(context.callerIdLine(peer), identity.body)
+            )
         )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

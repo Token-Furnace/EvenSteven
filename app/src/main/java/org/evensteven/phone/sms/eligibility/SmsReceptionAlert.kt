@@ -8,7 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import org.evensteven.phone.R
-import org.evensteven.phone.ui.MainActivity
+import org.evensteven.phone.ui.heldTextIntent
 
 /**
  * Rejected-text notices (Shri-approved wording): 2-4 always a notification,
@@ -24,10 +24,7 @@ internal object SmsReceptionAlert {
         PendingIntent.getActivity(
             context,
             NOTIFICATION_ID,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(MainActivity.EXTRA_OPEN_HELD_TEXT, true)
-            },
+            heldTextIntent(context),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 

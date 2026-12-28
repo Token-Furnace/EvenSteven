@@ -503,7 +503,8 @@
     "text": null,
     "stringResource": null,
     "contentDescriptionResource": null,
-    "contentDescriptionText": null
+    "contentDescriptionText": null,
+    "senderNameResource": "R.string.peer_sender_name"
    },
    "states": [
     "online",
@@ -3239,7 +3240,7 @@
    "kind": "state",
    "role": "Status",
    "label": {
-    "text": "Loading messages while the carrier read is in flight; no buttons, no More info; after the 120 s per-attempt limit state4 replaces it.",
+    "text": "Loading messages while the carrier read is in flight; no buttons, no More info; after the 30 s per-attempt limit state4 replaces it.",
     "stringResource": "R.string.messages_loading_title",
     "contentDescriptionResource": null,
     "contentDescriptionText": null
@@ -3251,7 +3252,7 @@
    "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
    "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateOneLoading`",
    "dataSource": "carrier read in flight",
-   "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateOneLoading`",
+   "dataRef": "Static string resource",
    "enginePaths": {
     "baresip": "No engine call.",
     "linphone": "No engine call.",
@@ -3278,7 +3279,7 @@
    "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
    "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`",
    "dataSource": "Static string resource",
-   "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`",
+   "dataRef": "Static string resource",
    "enginePaths": {
     "baresip": "No engine call.",
     "linphone": "No engine call.",
@@ -3305,7 +3306,7 @@
    "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
    "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`",
    "dataSource": "Static string resource",
-   "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`",
+   "dataRef": "Static string resource",
    "enginePaths": {
     "baresip": "No engine call.",
     "linphone": "No engine call.",
@@ -3334,7 +3335,7 @@
    "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
    "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty|call:TextButton|onClick={open=!open}`",
    "dataSource": "local toggle state",
-   "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`",
+   "dataRef": "Static string resource",
    "enginePaths": {
     "baresip": "No engine call.",
     "linphone": "No engine call.",
@@ -3361,7 +3362,7 @@
    "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
    "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
    "dataSource": "Static string resource",
-   "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
+   "dataRef": "Static string resource",
    "enginePaths": {
     "baresip": "No engine call.",
     "linphone": "No engine call.",
@@ -3388,7 +3389,7 @@
    "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
    "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
    "dataSource": "default texting app label",
-   "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
+   "dataRef": "Static string resource",
    "enginePaths": {
     "baresip": "No engine call.",
     "linphone": "No engine call.",
@@ -3417,7 +3418,7 @@
    "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
    "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard|call:TextButton|onClick={open=!open}`",
    "dataSource": "local toggle state",
-   "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
+   "dataRef": "Static string resource",
    "enginePaths": {
     "baresip": "No engine call.",
     "linphone": "No engine call.",
@@ -3444,7 +3445,7 @@
    "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
    "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
    "dataSource": "Static string resource",
-   "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
+   "dataRef": "Static string resource",
    "enginePaths": {
     "baresip": "No engine call.",
     "linphone": "No engine call.",
@@ -3476,7 +3477,7 @@
    "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
    "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
    "dataSource": "read failure cause",
-   "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
+   "dataRef": "Static string resources",
    "enginePaths": {
     "baresip": "No engine call.",
     "linphone": "No engine call.",
@@ -3505,7 +3506,7 @@
    "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
    "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard|call:TextButton|onClick=it`",
    "dataSource": "onTryAgain bumps carrierVersion",
-   "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
+   "dataRef": "Static string resource",
    "enginePaths": {
     "baresip": "No engine call.",
     "linphone": "No engine call.",
@@ -3534,7 +3535,7 @@
    "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
    "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateBanner|call:TextButton|onClick=onTryAgain`",
    "dataSource": "onTryAgain bumps carrierVersion",
-   "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateBanner`",
+   "dataRef": "Static string resource",
    "enginePaths": {
     "baresip": "No engine call.",
     "linphone": "No engine call.",

@@ -165,7 +165,19 @@ object SipTarget {
     private fun toNumericTarget(text: String): String? {
         var hasDialChar = false
         val out = StringBuilder(text.length)
-        for (ch in text) {
+        // Skip the domestic trunk zero written as "(0)" right after a leading country code:
+        // "+44 (0) 7400..." -> "+447400...". Only a complete "(0)" trunk immediately after
+        // "+<country-code digits>" is dropped. A significant zero such as Italian "+39 (02)"
+        // is preserved, and a "(0)" trunk without a country code (misplaced trunk) is rejected.
+        var skipTrunk = 0
+        for (i in text.indices) {
+            if (skipTrunk > 0) {
+                skipTrunk--
+                continue
+            }
+            val ch = text[i]
+            val s = out.toString()
+            val trunkContext = s.contains('+') && s.substringAfter('+').all { it in '0'..'9' }
             when {
                 ch in '0'..'9' -> {
                     out.append(ch)
@@ -175,7 +187,22 @@ object SipTarget {
                     out.append(ch)
                     if (ch == '*' || ch == '#') hasDialChar = true
                 }
-                ch == '-' || ch == '.' || ch == '(' || ch == ')' || ch.isWhitespace() -> Unit
+                ch == '-' || ch == '.' || ch.isWhitespace() -> Unit
+                ch == '(' -> {
+                    // Trunk zero: '+<cc> (0)' -> drop the whole "(0)".
+                    if (trunkContext && i + 2 <= text.lastIndex &&
+                        text[i + 1] == '0' && text[i + 2] == ')') {
+                        skipTrunk = 2 // skip the '0' and ')'
+                        continue // drop '('
+                    }
+                    // A "(0)" trunk without a country code is misplaced: reject it.
+                    if (!trunkContext && i + 2 <= text.lastIndex &&
+                        text[i + 1] == '0' && text[i + 2] == ')') {
+                        return null
+                    }
+                    continue // skip '(' as formatting
+                }
+                ch == ')' -> continue // skip ')' as formatting
                 else -> return null
             }
         }

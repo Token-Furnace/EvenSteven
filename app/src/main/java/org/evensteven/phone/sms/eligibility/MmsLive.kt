@@ -543,6 +543,15 @@ internal object MmsLive {
             }
             "org.evensteven.phone.MMS_FETCHED" -> {
                 fetching.remove(row)
+                // Another app may have become the texting app during the download:
+                // then nothing is parsed, read or acknowledged. The waiting row was stored
+                // before the download and stays in Android's shared store, so it can still
+                // be fetched; the notice names no sender and quotes nothing.
+                if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
+                    log("FETCH category=role_lost")
+                    if (row !in quiet) postNoticeWithoutContent(c, c.getString(R.string.messages_mms_picture_not_downloaded))
+                    return
+                }
                 if (!ok) { log("FETCH category=failed code=$code http=$http"); if (row >= 0) notifyDownloadFailed(c, row, sub); return }
                 val pdu = MmsWire.readBoundedFile(f, MmsWire.MAX_RECEIVED_BYTES)
                 val r = try { MmsWire.received(pdu ?: throw MmsWire.Bad(0, -5)) } catch (e: MmsWire.Bad) { log("FETCH category=unparsed bytes=${f.length()} ${e.message}"); if (row >= 0) notifyDownloadFailed(c, row, sub); return }
