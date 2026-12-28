@@ -5,7 +5,7 @@
     <string name="vvm_notice_text">Lasiet savu balss pastu kā sarakstu un atskaņojiet ziņojumus jebkurā secībā. Ieslēdzot šo opciju, uz %1$s tiek nosūtīta īsziņa un var tikt mainīts pastkastes darbības veids. %1$s var iekasēt maksu par vizuālo balss pastu vai īsziņu. Ziņojumi tiek lejupielādēti un saglabāti šajā tālrunī.</string>
     <string name="vvm_your_provider">Jūsu tālruņa pakalpojumu sniedzējs</string>
     <string name="vvm_not_encrypted_title">Balss pasts bez šifrēšanas</string>
-    <string name="vvm_not_encrypted_text">%1$s nepiedāvā vizuālā balss pasta šifrēšanu. Tas ir jūsu tālruņa pakalpojumu sniedzēja, nevis EvenSteven ierobežojums. Koplietotā Wi-Fi tīklā citi var klausīties jūsu ziņojumus. Varat izvēlēties izmantot tikai mobilos datus.</string>
+    <string name="vvm_not_encrypted_text">Jūsu pakalpojumu sniedzējs nešifrē vizuālo balss pastu. Tas ir pakalpojumu sniedzēja, nevis EvenSteven ierobežojums. Wi-Fi tīklā citi šī paša tīkla lietotāji var noklausīties jūsu ziņojumus.</string>
     <string name="vvm_continue">Turpināt</string>
     <string name="vvm_turn_on">Pieņemiet un ieslēdziet</string>
     <string name="vvm_turn_off">Izslēdziet</string>
@@ -48,7 +48,4 @@
     <string name="vvm_samsung">Samsung balss pasta lietotne EvenSteven vietā var saņemt brīdinājumus par jauniem ziņojumiem. Pieskarieties “Pārbaudīt ziņojumus”, lai pārbaudītu manuāli.</string>
     <string name="vvm_deleted">Atzīmēts dzēšanai</string>
     <string name="vvm_undo">Atsaukt</string>
-    <string name="vvm_machine_made">Atšifrējums veikts šajā tālrunī. Tajā var būt kļūdas.</string>
-    <string name="vvm_no_speech">Runa nav atrasta</string>
-    <string name="vvm_transcribing">Notiek atšifrējuma izveide…</string>
 </resources>

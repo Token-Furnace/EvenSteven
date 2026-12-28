@@ -5,7 +5,7 @@
     <string name="vvm_notice_text">以列表形式阅读您的语音邮件并以任意顺序播放消息。打开此功能会向 %1$s 发送短信，并且可能会改变您邮箱的工作方式。 %1$s 可能会对可视语音邮件或文本收费。消息被下载并保存在该手机上。</string>
     <string name="vvm_your_provider">您的电话提供商</string>
     <string name="vvm_not_encrypted_title">未加密的语音邮件</string>
-    <string name="vvm_not_encrypted_text">%1$s 不提供可视语音邮件加密。这是您的电话提供商的限制，而不是 EvenSteven 的限制。在共享 Wi-Fi 网络上，其他人可以收听您的消息。您可以选择仅使用移动数据。</string>
+    <string name="vvm_not_encrypted_text">您的服务提供商不会加密可视语音邮件。这是服务提供商的限制，并非 EvenSteven 的限制。在 Wi-Fi 网络上，同一网络中的其他人可能会听到您的留言。</string>
     <string name="vvm_continue">继续</string>
     <string name="vvm_turn_on">接受并开启</string>
     <string name="vvm_turn_off">关闭</string>
@@ -48,7 +48,4 @@
     <string name="vvm_samsung">三星的语音邮件应用程序可能会收到新消息提醒，而不是 EvenSteven。点击“检查消息”以手动检查。</string>
     <string name="vvm_deleted">标记为删除</string>
     <string name="vvm_undo">撤消</string>
-    <string name="vvm_machine_made">在此手机上制作的文字记录。它可能有错误。</string>
-    <string name="vvm_no_speech">没有找到演讲</string>
-    <string name="vvm_transcribing">制作成绩单...</string>
 </resources>

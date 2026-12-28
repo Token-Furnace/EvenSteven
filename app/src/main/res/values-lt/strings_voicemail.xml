@@ -5,7 +5,7 @@
     <string name="vvm_notice_text">Skaitykite savo balso paštą kaip sąrašą ir leiskite pranešimus bet kokia tvarka. Įjungus tai, tekstas siunčiamas į %1$s ir gali pasikeisti pašto dėžutės veikimas. %1$s gali apmokestinti vaizdinį balso paštą arba tekstinį pranešimą. Žinutės atsisiunčiamos ir laikomos šiame telefone.</string>
     <string name="vvm_your_provider">Jūsų telefono paslaugų teikėjas</string>
     <string name="vvm_not_encrypted_title">Balso paštas be šifravimo</string>
-    <string name="vvm_not_encrypted_text">%1$s nesiūlo vaizdinio balso pašto šifravimo. Tai jūsų telefono teikėjo, o ne EvenSteven, apribojimas. Bendrinamame „Wi-Fi“ tinkle kiti gali klausytis jūsų pranešimų. Galite pasirinkti naudoti tik mobiliuosius duomenis.</string>
+    <string name="vvm_not_encrypted_text">Jūsų paslaugų teikėjas nešifruoja vaizdinio balso pašto. Tai jūsų paslaugų teikėjo, o ne EvenSteven apribojimas. Naudojant Wi-Fi, kiti to paties tinklo naudotojai gali klausytis jūsų pranešimų.</string>
     <string name="vvm_continue">Tęsti</string>
     <string name="vvm_turn_on">Priimkite ir įjunkite</string>
     <string name="vvm_turn_off">Išjungti</string>
@@ -48,7 +48,4 @@
     <string name="vvm_samsung">„Samsung“ balso pašto programa gali gauti įspėjimus apie naujus pranešimus, o ne „EvenSteven“. Bakstelėkite „Tikrinti pranešimus“, kad patikrintumėte rankiniu būdu.</string>
     <string name="vvm_deleted">Pažymėta ištrinti</string>
     <string name="vvm_undo">Anuliuoti</string>
-    <string name="vvm_machine_made">Nuorašas padaryta šiuo telefonu. Tai gali turėti klaidų.</string>
-    <string name="vvm_no_speech">Kalbos nerasta</string>
-    <string name="vvm_transcribing">Kuriamas nuorašas…</string>
 </resources>

@@ -5,7 +5,7 @@
     <string name="vvm_notice_text">קרא את הדואר הקולי שלך כרשימה והשמע הודעות בכל סדר. הפעלה זו שולחת הודעת טקסט אל %1$s ועשויה לשנות את אופן הפעולה של תיבת הדואר שלך. %1$s עשוי לגבות תשלום עבור דואר קולי ויזואלי או עבור הטקסט. הודעות מורדות ונשמרות בטלפון זה.</string>
     <string name="vvm_your_provider">ספק הטלפון שלך</string>
     <string name="vvm_not_encrypted_title">דואר קולי ללא הצפנה</string>
-    <string name="vvm_not_encrypted_text">%1$s אינו מציע הצפנה עבור דואר קולי חזותי. זו מגבלה של ספק הטלפון שלך, לא של EvenSteven. ברשת Wi-Fi משותפת, אחרים יכולים להאזין להודעות שלך. אתה יכול לבחור להשתמש בנתונים ניידים בלבד.</string>
+    <string name="vvm_not_encrypted_text">ספק השירות שלך אינו מצפין תא קולי חזותי. זו מגבלה של ספק השירות שלך, ולא של EvenSteven. ברשת Wi-Fi, אנשים אחרים באותה רשת יכולים להאזין להודעות שלך.</string>
     <string name="vvm_continue">המשך</string>
     <string name="vvm_turn_on">קבל והפעל</string>
     <string name="vvm_turn_off">כבה</string>
@@ -48,7 +48,4 @@
     <string name="vvm_samsung">אפליקציית הדואר הקולי של סמסונג עשויה לקבל התראות על הודעות חדשות במקום EvenSteven. הקש על "חפש הודעות" כדי לבדוק באופן ידני.</string>
     <string name="vvm_deleted">סומן למחיקה</string>
     <string name="vvm_undo">בטל</string>
-    <string name="vvm_machine_made">תמלול נעשה בטלפון זה. יכול להיות שיש בו טעויות.</string>
-    <string name="vvm_no_speech">לא נמצא נאום</string>
-    <string name="vvm_transcribing">מבצע תמלול...</string>
 </resources>

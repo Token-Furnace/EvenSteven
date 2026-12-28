@@ -5,7 +5,7 @@
     <string name="vvm_notice_text">Lugege oma kõneposti loendina ja esitage sõnumeid mis tahes järjekorras. Selle sisselülitamisel saadetakse tekstisõnum aadressile %1$s ja see võib muuta teie postkasti tööd. %1$s võib visuaalse kõneposti või teksti eest tasu võtta. Sõnumid laaditakse alla ja hoitakse selles telefonis.</string>
     <string name="vvm_your_provider">Teie telefoni pakkuja</string>
     <string name="vvm_not_encrypted_title">Kõnepost ilma krüptimiseta</string>
-    <string name="vvm_not_encrypted_text">%1$s ei paku visuaalse kõneposti krüptimist. See on teie telefoniteenuse pakkuja limiit, mitte EvenSteven. Jagatud WiFi-võrgus saavad teised teie sõnumeid kuulata. Saate valida ainult mobiilse andmeside kasutamise.</string>
+    <string name="vvm_not_encrypted_text">Teie teenusepakkuja ei krüpteeri visuaalset kõneposti. See on teenusepakkuja piirang, mitte EvenSteveni oma. Wi-Fi-võrgus võivad teised samas võrgus olevad inimesed teie sõnumeid kuulata.</string>
     <string name="vvm_continue">Jätka</string>
     <string name="vvm_turn_on">Nõustuge ja lülitage sisse</string>
     <string name="vvm_turn_off">Lülita välja</string>
@@ -48,7 +48,4 @@
     <string name="vvm_samsung">Samsungi kõnepostirakendus võib EvenSteveni asemel saada uute sõnumite märguandeid. Käsitsi kontrollimiseks puudutage valikut „Kontrolli sõnumeid”.</string>
     <string name="vvm_deleted">Märgitud kustutamiseks</string>
     <string name="vvm_undo">Võta tagasi</string>
-    <string name="vvm_machine_made">Selle telefoniga tehtud ärakiri. Sellel võib olla vigu.</string>
-    <string name="vvm_no_speech">Kõnet ei leitud</string>
-    <string name="vvm_transcribing">Transkriptsiooni tegemine…</string>
 </resources>

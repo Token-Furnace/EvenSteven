@@ -5,7 +5,7 @@
     <string name="vvm_notice_text">Lue vastaajasi luettelona ja toista viestit missä tahansa järjestyksessä. Tämän ottaminen käyttöön lähettää tekstiviestin osoitteeseen %1$s ja saattaa muuttaa postilaatikkosi toimintaa. %1$s voi veloittaa visuaalisesta vastaajasta tai tekstiviestistä. Viestit ladataan ja säilytetään tässä puhelimessa.</string>
     <string name="vvm_your_provider">Puhelinpalveluntarjoajasi</string>
     <string name="vvm_not_encrypted_title">Vastaaja ilman salausta</string>
-    <string name="vvm_not_encrypted_text">%1$s ei tarjoa visuaalisen puhepostin salausta. Tämä on puhelinpalveluntarjoajasi raja, ei EvenSteven. Jaetussa Wi-Fi-verkossa muut voivat kuunnella viestejäsi. Voit valita vain mobiilidatan käytön.</string>
+    <string name="vvm_not_encrypted_text">Palveluntarjoajasi ei salaa visuaalisia vastaajaviestejä. Tämä on palveluntarjoajasi rajoitus, ei EvenStevenin. Wi-Fi-verkossa muut samassa verkossa olevat voivat kuunnella viestejäsi.</string>
     <string name="vvm_continue">Jatka</string>
     <string name="vvm_turn_on">Hyväksy ja käynnistä</string>
     <string name="vvm_turn_off">Sammuta</string>
@@ -48,7 +48,4 @@
     <string name="vvm_samsung">Samsungin puhepostisovellus saattaa vastaanottaa uusista viesteistä hälytyksiä EvenStevenin sijaan. Napauta "Tarkista viestit" tarkistaaksesi manuaalisesti.</string>
     <string name="vvm_deleted">Merkitty poistettavaksi</string>
     <string name="vvm_undo">Kumoa</string>
-    <string name="vvm_machine_made">Literaatti tehty tällä puhelimella. Siinä voi olla virheitä.</string>
-    <string name="vvm_no_speech">Puhetta ei löytynyt</string>
-    <string name="vvm_transcribing">Tehdään transkriptiota…</string>
 </resources>

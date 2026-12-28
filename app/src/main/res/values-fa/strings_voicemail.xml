@@ -5,7 +5,7 @@
     <string name="vvm_notice_text">پست صوتی خود را به صورت فهرست بخوانید و پیام ها را به هر ترتیبی پخش کنید. با روشن کردن این، یک متن به %1$s ارسال می‌شود و ممکن است نحوه کار صندوق پستی شما را تغییر دهد. %1$s ممکن است برای پست صوتی تصویری یا متن هزینه دریافت کند. پیام ها در این تلفن دانلود و نگهداری می شوند.</string>
     <string name="vvm_your_provider">ارائه دهنده تلفن شما</string>
     <string name="vvm_not_encrypted_title">پست صوتی بدون رمزگذاری</string>
-    <string name="vvm_not_encrypted_text">%1$s برای پست صوتی تصویری رمزگذاری ارائه نمی‌کند. این محدودیت ارائه دهنده تلفن شما است، نه حتی استیون. در یک شبکه Wi-Fi مشترک، دیگران می‌توانند به پیام‌های شما گوش دهند. می‌توانید انتخاب کنید که فقط از داده تلفن همراه استفاده کنید.</string>
+    <string name="vvm_not_encrypted_text">ارائه‌دهنده شما پست صوتی تصویری را رمزگذاری نمی‌کند. این محدودیت ارائه‌دهنده شماست، نه EvenSteven. در Wi-Fi، دیگران در همان شبکه می‌توانند به پیام‌های شما گوش دهند.</string>
     <string name="vvm_continue">ادامه دهید</string>
     <string name="vvm_turn_on">بپذیرید و روشن کنید</string>
     <string name="vvm_turn_off">خاموش کنید</string>
@@ -48,7 +48,4 @@
     <string name="vvm_samsung">برنامه پست صوتی سامسونگ ممکن است به جای EvenSteven هشدارهای پیام جدیدی دریافت کند. برای بررسی دستی روی «بررسی پیام‌ها» ضربه بزنید.</string>
     <string name="vvm_deleted">علامت گذاری شده برای حذف</string>
     <string name="vvm_undo">واگرد</string>
-    <string name="vvm_machine_made">رونوشت روی این تلفن انجام شده است. ممکن است اشتباهاتی داشته باشد.</string>
-    <string name="vvm_no_speech">گفتاری پیدا نشد</string>
-    <string name="vvm_transcribing">در حال ساخت رونوشت…</string>
 </resources>

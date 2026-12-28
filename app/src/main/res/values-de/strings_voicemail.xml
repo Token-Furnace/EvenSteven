@@ -5,7 +5,7 @@
     <string name="vvm_notice_text">Lesen Sie Ihre Voicemail als Liste und spielen Sie Nachrichten in beliebiger Reihenfolge ab. Wenn Sie dies aktivieren, wird eine SMS an %1$s gesendet und möglicherweise die Funktionsweise Ihres Postfachs geändert. %1$s kann für die visuelle Voicemail oder den Text eine Gebühr erheben. Nachrichten werden heruntergeladen und auf diesem Telefon gespeichert.</string>
     <string name="vvm_your_provider">Ihr Telefonanbieter</string>
     <string name="vvm_not_encrypted_title">Voicemail ohne Verschlüsselung</string>
-    <string name="vvm_not_encrypted_text">%1$s bietet keine Verschlüsselung für visuelle Voicemail. Dies ist ein Limit Ihres Telefonanbieters, nicht von EvenSteven. In einem gemeinsam genutzten WLAN-Netzwerk könnten andere Ihre Nachrichten abhören. Sie können sich dafür entscheiden, nur mobile Daten zu nutzen.</string>
+    <string name="vvm_not_encrypted_text">Ihr Anbieter verschlüsselt die visuelle Voicemail nicht. Das ist eine Einschränkung Ihres Anbieters, nicht von EvenSteven. Im WLAN könnten andere im selben Netzwerk Ihre Nachrichten abhören.</string>
     <string name="vvm_continue">Weiter</string>
     <string name="vvm_turn_on">Akzeptieren und einschalten</string>
     <string name="vvm_turn_off">Ausschalten</string>
@@ -48,7 +48,4 @@
     <string name="vvm_samsung">Die Voicemail-App von Samsung empfängt möglicherweise Benachrichtigungen über neue Nachrichten anstelle von EvenSteven. Tippen Sie auf „Nach Nachrichten suchen“, um manuell nach Nachrichten zu suchen.</string>
     <string name="vvm_deleted">Zum Löschen markiert</string>
     <string name="vvm_undo">Rückgängig machen</string>
-    <string name="vvm_machine_made">Mit diesem Telefon erstelltes Transkript. Es kann Fehler enthalten.</string>
-    <string name="vvm_no_speech">Keine Rede gefunden</string>
-    <string name="vvm_transcribing">Transkript erstellen…</string>
 </resources>

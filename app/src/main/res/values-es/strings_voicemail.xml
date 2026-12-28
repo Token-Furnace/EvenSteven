@@ -5,7 +5,7 @@
     <string name="vvm_notice_text">Lea su correo de voz como una lista y reproduzca mensajes en cualquier orden. Al activar esto, se envía un mensaje de texto a %1$s y puede cambiar el funcionamiento de su buzón. %1$s puede cobrar por el correo de voz visual o por el mensaje de texto. Los mensajes se descargan y guardan en este teléfono.</string>
     <string name="vvm_your_provider">Tu proveedor de telefonía</string>
     <string name="vvm_not_encrypted_title">Correo de voz sin cifrado</string>
-    <string name="vvm_not_encrypted_text">%1$s no ofrece cifrado para el correo de voz visual. Este es un límite de su proveedor de telefonía, no de EvenSteven. En una red Wi-Fi compartida, otras personas podrían escuchar tus mensajes. Puede optar por utilizar únicamente datos móviles.</string>
+    <string name="vvm_not_encrypted_text">Tu proveedor no cifra el buzón de voz visual. Esta es una limitación de tu proveedor, no de EvenSteven. En una red Wi-Fi, otras personas de esa misma red podrían escuchar tus mensajes.</string>
     <string name="vvm_continue">Continuar</string>
     <string name="vvm_turn_on">Aceptar y encender</string>
     <string name="vvm_turn_off">Apagar</string>
@@ -48,7 +48,4 @@
     <string name="vvm_samsung">La aplicación de correo de voz de Samsung puede recibir alertas de mensajes nuevos en lugar de EvenSteven. Toque "Buscar mensajes" para verificar manualmente.</string>
     <string name="vvm_deleted">Marcado para eliminación</string>
     <string name="vvm_undo">Deshacer</string>
-    <string name="vvm_machine_made">Transcripción realizada en este teléfono. Puede que tenga errores.</string>
-    <string name="vvm_no_speech">No se encontró ningún discurso</string>
-    <string name="vvm_transcribing">Haciendo transcripción…</string>
 </resources>

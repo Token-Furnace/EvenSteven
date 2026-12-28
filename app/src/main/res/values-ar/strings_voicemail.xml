@@ -5,7 +5,7 @@
     <string name="vvm_notice_text">اقرأ بريدك الصوتي كقائمة وقم بتشغيل الرسائل بأي ترتيب. يؤدي تشغيل هذا إلى إرسال رسالة نصية إلى %1$s وقد يغير طريقة عمل صندوق البريد الخاص بك. قد يتم فرض رسوم على %1$s مقابل البريد الصوتي المرئي أو مقابل الرسائل النصية. يتم تنزيل الرسائل والاحتفاظ بها على هذا الهاتف.</string>
     <string name="vvm_your_provider">مزود الهاتف الخاص بك</string>
     <string name="vvm_not_encrypted_title">البريد الصوتي بدون تشفير</string>
-    <string name="vvm_not_encrypted_text">%1$s لا يوفر تشفيرًا للبريد الصوتي المرئي. هذا هو الحد الأقصى لمزود الهاتف الخاص بك، وليس من EvenSteven. على شبكة Wi-Fi مشتركة، يمكن للآخرين الاستماع إلى رسائلك. يمكنك اختيار استخدام بيانات الجوال فقط.</string>
+    <string name="vvm_not_encrypted_text">لا يقوم مزودك بتشفير البريد الصوتي المرئي. هذا قيد لدى مزودك، وليس لدى EvenSteven. على شبكة Wi-Fi، يمكن للآخرين على الشبكة نفسها الاستماع إلى رسائلك.</string>
     <string name="vvm_continue">متابعة</string>
     <string name="vvm_turn_on">قبول وتشغيل</string>
     <string name="vvm_turn_off">إيقاف</string>
@@ -48,7 +48,4 @@
     <string name="vvm_samsung">قد يتلقى تطبيق البريد الصوتي الخاص بشركة Samsung تنبيهات بالرسائل الجديدة بدلاً من تطبيق EvenSteven. اضغط على "التحقق من وجود رسائل" للتحقق يدويًا.</string>
     <string name="vvm_deleted">تم وضع علامة للحذف</string>
     <string name="vvm_undo">تراجع</string>
-    <string name="vvm_machine_made">نسخة مكتوبة على هذا الهاتف. قد يكون بها أخطاء.</string>
-    <string name="vvm_no_speech">لم يتم العثور على الكلام</string>
-    <string name="vvm_transcribing">جارٍ إنشاء النص…</string>
 </resources>

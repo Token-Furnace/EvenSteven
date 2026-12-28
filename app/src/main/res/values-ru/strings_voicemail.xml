@@ -5,7 +5,7 @@
     <string name="vvm_notice_text">Прочитайте голосовую почту в виде списка и воспроизводите сообщения в любом порядке. Включение этого параметра отправляет текст на %1$s и может изменить работу вашего почтового ящика. %1$s может взимать плату за визуальную голосовую почту или текст. Сообщения загружаются и сохраняются на этом телефоне.</string>
     <string name="vvm_your_provider">Ваш телефонный провайдер</string>
     <string name="vvm_not_encrypted_title">Голосовая почта без шифрования</string>
-    <string name="vvm_not_encrypted_text">%1$s не поддерживает шифрование визуальной голосовой почты. Это ограничение вашего телефонного провайдера, а не EvenSteven. В общей сети Wi-Fi другие могут прослушивать ваши сообщения. Вы можете использовать только мобильные данные.</string>
+    <string name="vvm_not_encrypted_text">Ваш оператор не шифрует визуальную голосовую почту. Это ограничение вашего оператора, а не EvenSteven. В сети Wi-Fi другие пользователи той же сети могут прослушивать ваши сообщения.</string>
     <string name="vvm_continue">Продолжить</string>
     <string name="vvm_turn_on">Примите и включите</string>
     <string name="vvm_turn_off">Выключить</string>
@@ -48,7 +48,4 @@
     <string name="vvm_samsung">Приложение голосовой почты Samsung может получать оповещения о новых сообщениях вместо EvenSteven. Нажмите «Проверить сообщения», чтобы проверить вручную.</string>
     <string name="vvm_deleted">Отмечено для удаления</string>
     <string name="vvm_undo">Отменить</string>
-    <string name="vvm_machine_made">Расшифровка сделана на этом телефоне. Там могут быть ошибки.</string>
-    <string name="vvm_no_speech">Речь не найдена</string>
-    <string name="vvm_transcribing">Делаем транскрипт…</string>
 </resources>
