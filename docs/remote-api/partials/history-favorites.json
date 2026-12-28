@@ -1411,7 +1411,8 @@
         "resultResource": "R.string.recents_call_card_result",
         "timeResource": "R.string.recents_call_card_time",
         "durationResource": "R.string.recents_call_card_duration",
-        "contactNameResource": "R.string.recents_call_card_contact_name"
+        "contactNameResource": "R.string.recents_call_card_contact_name",
+        "callerIdNameResource": "R.string.peer_caller_id_name"
       },
       "states": [
         "result row hidden when the outcome adds nothing",

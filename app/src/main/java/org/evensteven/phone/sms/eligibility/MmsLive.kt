@@ -28,6 +28,7 @@ import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
 import org.evensteven.smsinbound.decideInboundAlert
 import org.evensteven.smsinbound.toSenderContactOutcome
 import org.evensteven.smsprovider.ContactResult
+import org.evensteven.phone.telecom.homeCountry
 
 /** Real picture messages over the SIM through SmsManager and the system MMS store. Logs categories only, never content. */
 internal object MmsLive {
@@ -131,12 +132,7 @@ internal object MmsLive {
      */
     private fun sendSmsOpAllowed(c: Context): Boolean {
         val ops = c.getSystemService(android.app.AppOpsManager::class.java) ?: return true
-        @Suppress("DEPRECATION")
-        val mode = if (android.os.Build.VERSION.SDK_INT >= 29) {
-            ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_SEND_SMS, android.os.Process.myUid(), c.packageName)
-        } else {
-            ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_SEND_SMS, android.os.Process.myUid(), c.packageName)
-        }
+        val mode = ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_SEND_SMS, android.os.Process.myUid(), c.packageName)
         return mode == android.app.AppOpsManager.MODE_ALLOWED
     }
 
@@ -239,7 +235,7 @@ internal object MmsLive {
         val peers = peers(who, from, own)
         if (peers.isEmpty()) return
         val address = peers.joinToString(";") { shown(c, it) }
-        postMmsSendFailure(c, CarrierSmsHistoryMapper.carrierThreadKey(sub, address), row, address, unconfirmed)
+        postMmsSendFailure(c, CarrierSmsHistoryMapper.carrierThreadKey(sub, address, homeCountry(c)), row, address, unconfirmed)
         log("NOTIFY category=${if (unconfirmed) "unconfirmed" else "failed"}")
     }
 
@@ -262,7 +258,7 @@ internal object MmsLive {
         // Anything else is decoded from the stream at reduced size: the source
         // may be of any size, memory stays bounded by the decoded picture.
         // ImageDecoder also turns the picture upright: the new JPEG has no EXIF
-        // orientation. ImageDecoder is API 28+, always present at the #851 floor.
+        // orientation.
         val bmp = ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.contentResolver, u)) { d, info, _ ->
             d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             d.setTargetSampleSize(MmsRules.sampleSize(info.size.width, info.size.height))
@@ -706,7 +702,7 @@ internal object MmsLive {
                     val own = if (who.to.size + who.cc.size > 1) MmsRules.ownAmong(who.to + who.cc, numbers.getOrPut(sub) { ownNumbers(c, sub) }) else null
                     val from = if (q.getInt(2) == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null
                     val address = peers(who, from, own).joinToString(";") { shown(c, it) }
-                    put(q.getLong(0), CarrierSmsHistoryMapper.carrierThreadKey(sub, address))
+                    put(q.getLong(0), CarrierSmsHistoryMapper.carrierThreadKey(sub, address, homeCountry(c)))
                 }
             }
         }

@@ -142,7 +142,7 @@ class RecentsCallCardWiringTest {
     fun blockActionReusesSettingsEditorEntryRule() {
         assertTrue(
             "block uses the same list edit as the settings editor",
-            hostSource.contains("withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block)")
+            hostSource.contains("withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block, homeCountry(context))")
         )
         assertTrue(
             "no Block button for a caller that cannot be blocked",

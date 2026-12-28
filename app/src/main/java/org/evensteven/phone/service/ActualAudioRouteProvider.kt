@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Build
 import org.evensteven.phone.model.AudioRoute
 
 /**
@@ -217,18 +218,24 @@ class ActualAudioRouteProvider(
 }
 
 /**
- * Reads the Android audio stack once. communicationDevice is API 31+ and
- * getAudioDevicesForAttributes is API 33+, so at the #851 floor both are
- * always available. Only the engine-confirmed values remain in charge when a
- * read throws.
+ * Reads the Android audio stack once. communicationDevice is API 31+; below
+ * it the applied device is not observable here, so both sides stay unknown
+ * and the engine-confirmed values remain in charge. Only API 33+ exposes the
+ * per-usage voice-stream devices.
  */
 private fun platformSnapshot(audioManager: AudioManager?): ActualAudioSnapshot {
     val manager = audioManager ?: return ActualAudioSnapshot()
     // Each read guarded separately: a throwing voice-stream read must not
     // discard a successfully read communication device (and vice versa).
-    val communication = runCatching { manager.communicationDevice }.getOrNull()
+    val communication = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) manager.communicationDevice else null
+    }.getOrNull()
     val voiceDevices = runCatching {
-        manager.getAudioDevicesForAttributes(voiceAttributes()).toList()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            manager.getAudioDevicesForAttributes(voiceAttributes()).toList()
+        } else {
+            emptyList()
+        }
     }.getOrDefault(emptyList())
     return ActualAudioSnapshot(
         communicationType = communication?.type,
