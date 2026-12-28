@@ -15,8 +15,8 @@ import org.junit.Test
  *
  * The real read() injection is exercised by the e2e refusal harness (the mockable
  * android.jar stub cannot supply a populated PhoneAccountHandle on the JVM); this
- * pins the production mapping the e2e observes, including the null-message
- * fallback to the exception class name.
+ * pins the production mapping the e2e observes; a null refusal message stays
+ * exactly null (blank, More info absent) with no class-name substitution.
  */
 class SimMoreInfoRefusalTest {
     private val refusal = "SecurityException: SIM read refused by TelecomManager"
@@ -29,7 +29,7 @@ class SimMoreInfoRefusalTest {
 
     @Test
     fun securityExceptionResult_mapsToExactRefusalError_notUnavailable() {
-        val inventory = inventoryFor(emptyList(), refusal, androidRefusedRead = true)
+        val inventory = inventoryFor(emptyList(), refusal, androidRefusedRead = true, refusalError = refusal)
         assertEquals(refusal, inventory.discoveryError)
         assertEquals(true, inventory.androidRefusedRead)
         assertEquals(
@@ -43,9 +43,21 @@ class SimMoreInfoRefusalTest {
     }
 
     @Test
-    fun securityExceptionNullMessage_usesExceptionClassNameExactly() {
-        val inventory = inventoryFor(emptyList(), "SecurityException", androidRefusedRead = true)
-        assertEquals("SecurityException", inventory.discoveryError)
+    fun mixedHandleUnrelatedAppTextNeverBecomesRefusalError() {
+        val inventory = inventoryFor(emptyList(), "Phone account metadata unavailable", androidRefusedRead = true, refusalError = refusal)
+        assertEquals(refusal, inventory.discoveryError)
+        assertEquals(false, "Phone account metadata unavailable" == inventory.discoveryError)
+        assertEquals(true, inventory.androidRefusedRead)
+        assertEquals(
+            SimRoleReadFailure.DEFAULT_DIALER_REQUIRED,
+            banner(inventory, isDefaultDialer = false),
+        )
+    }
+
+    @Test
+    fun securityExceptionNullMessage_exactNullAbsentWhenBlank() {
+        val inventory = inventoryFor(emptyList(), null, androidRefusedRead = true, refusalError = null)
+        assertEquals(null, inventory.discoveryError)
         assertEquals(true, inventory.androidRefusedRead)
         assertEquals(
             SimRoleReadFailure.DEFAULT_DIALER_REQUIRED,

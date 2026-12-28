@@ -35,10 +35,11 @@ internal fun inventoryFor(
     bindings: List<BoundSimLine<PhoneAccountHandle>>,
     metadataError: String?,
     androidRefusedRead: Boolean,
+    refusalError: String? = null,
 ): SimInventory = when {
     bindings.isEmpty() -> SimInventory(
         simDiscoveryStatus(bindings.size, metadataError),
-        discoveryError = metadataError,
+        discoveryError = if (androidRefusedRead) refusalError else metadataError,
         androidRefusedRead = androidRefusedRead,
     )
     bindings.distinctBy { it.descriptor.id }.size != bindings.size -> SimInventory(SimStatus.UNAVAILABLE)
@@ -87,9 +88,9 @@ class SimRepository internal constructor(
                 )
             }
             if (!canRead()) return SimInventory(SimStatus.RESTRICTED)
-            inventoryFor(bindings, result.metadataError, result.androidRefusedRead)
+            inventoryFor(bindings, result.metadataError, result.androidRefusedRead, result.refusalError)
         } catch (error: SecurityException) {
-            SimInventory(SimStatus.RESTRICTED, discoveryError = error.message ?: error.javaClass.name)
+            SimInventory(SimStatus.RESTRICTED, discoveryError = error.message)
         } catch (_: RuntimeException) {
             SimInventory(SimStatus.UNAVAILABLE)
         }

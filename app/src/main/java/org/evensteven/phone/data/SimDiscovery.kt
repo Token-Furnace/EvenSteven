@@ -27,6 +27,8 @@ internal data class SimDiscoveryResult(
     val metadataError: String?,
     /** True only when Android explicitly denied getPhoneAccount metadata access. */
     val androidRefusedRead: Boolean = false,
+    /** Exactly what Android returned for the refusal, null when it returned none. */
+    val refusalError: String? = null,
 )
 
 internal fun simDiscoveryStatus(lineCount: Int, metadataError: String?): SimStatus = when {
@@ -73,6 +75,7 @@ internal class SimDiscovery(
         check(active.isEmpty() || matches.isNotEmpty())
         var metadataError: String? = null
         var androidRefusedRead = false
+        var refusalMessage: String? = null
         val eligible = matches.mapNotNull { (handle, sim) ->
             val accountResult = runCatching { telecom?.getPhoneAccount(handle) }
             val account = accountResult.getOrNull()
@@ -80,7 +83,13 @@ internal class SimDiscovery(
                 metadataError = accountResult.exceptionOrNull()?.message
                     ?: accountResult.exceptionOrNull()?.javaClass?.name
             }
-            if (accountResult.exceptionOrNull() is SecurityException) androidRefusedRead = true
+            if (accountResult.exceptionOrNull() is SecurityException) {
+                androidRefusedRead = true
+                // The refusal reason stays bound to its own exception: exactly
+                // what Android returned, null when it returned none. No class
+                // name substitution and no unrelated handle's text.
+                if (refusalMessage == null) refusalMessage = accountResult.exceptionOrNull()?.message
+            }
             // Fail-closed on absent/unreadable metadata (#27 residual): the
             // subscription mapping above proves a voice subscription, but not
             // enabled / tel / not-self-managed, so an unverifiable handle is
@@ -125,7 +134,7 @@ internal class SimDiscovery(
             )
         }
         counts.logIfAny()
-        return SimDiscoveryResult(lines, metadataError, androidRefusedRead)
+        return SimDiscoveryResult(lines, metadataError, androidRefusedRead, refusalMessage)
     }
 
     private fun airplaneModeOn(): Boolean = runCatching {

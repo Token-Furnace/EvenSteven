@@ -61,6 +61,7 @@ class SimMoreInfoDialogTest {
 
         composeRule.onNodeWithText(banner).assertIsDisplayed()
         composeRule.onNodeWithText("Set default").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_sim_set_default").assertIsDisplayed()
         composeRule.onNodeWithTag("sim_more_info_button").assertIsDisplayed()
         composeRule.onNodeWithText(refusal).assertDoesNotExist()
 
