@@ -60,7 +60,7 @@ class VoipConnectionService : ConnectionService() {
                 isIncoming = false
             ).apply {
                 setAddress(SipTelecomHelper.sipAddressOf(pending.number), TelecomManager.PRESENTATION_ALLOWED)
-                setCallerDisplayName(pending.displayName, TelecomManager.PRESENTATION_ALLOWED)
+                setCallerDisplayName(CallPeers.telecomName(pending.number), TelecomManager.PRESENTATION_ALLOWED)
                 setDialing()
             }
         } ?: Connection.createFailedConnection(DisconnectCause(DisconnectCause.ERROR))
@@ -88,7 +88,7 @@ class VoipConnectionService : ConnectionService() {
                 request.address ?: Uri.fromParts("sip", number, null),
                 TelecomManager.PRESENTATION_ALLOWED
             )
-            setCallerDisplayName(displayName, TelecomManager.PRESENTATION_ALLOWED)
+            setCallerDisplayName(CallPeers.telecomName(number), TelecomManager.PRESENTATION_ALLOWED)
         }
 
         if (!EvenStevenApp.instance.callCoordinator.acceptIncomingConnection(callId, conn)) {

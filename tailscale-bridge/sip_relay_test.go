@@ -3337,11 +3337,14 @@ func TestRelayTokenGate(t *testing.T) {
 		}
 		defer func() { _ = ln.Close() }()
 		forwarded = make(chan string, 1)
+		accepted := make(chan net.Conn, 1)
 		go func() {
 			conn, err := ln.Accept()
 			if err != nil {
+				accepted <- nil
 				return
 			}
+			accepted <- conn
 			defer func() { _ = conn.Close() }()
 			f, err := readSipTcpFrame(bufio.NewReader(conn))
 			if err == nil {
@@ -3351,6 +3354,18 @@ func TestRelayTokenGate(t *testing.T) {
 		remoteConn, err := net.Dial("tcp", ln.Addr().String())
 		if err != nil {
 			t.Fatal(err)
+		}
+		// The listener is closed when run() returns (defer above), before the
+		// caller waits on forwarded: accept must have completed first, or the
+		// pending connection is reset and the frame can never reach the remote
+		// reader (CI flake: tokened frame never reached remote).
+		select {
+		case c := <-accepted:
+			if c == nil {
+				t.Fatal("remote listener accept failed")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("remote listener accept did not complete")
 		}
 
 		inst := &sipRelayInstance{

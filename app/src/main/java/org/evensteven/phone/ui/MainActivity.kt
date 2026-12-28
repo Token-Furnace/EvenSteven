@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import org.evensteven.feature.FeatureAction
 import android.provider.ContactsContract
@@ -186,6 +187,10 @@ import org.evensteven.phone.ui.CallPlacementResult
 import org.evensteven.phone.service.CustomRingbackManager
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.telecom.DefaultDialerHelper
+import org.evensteven.phone.telecom.homeCountry
+import org.evensteven.phone.ui.incall.SentNameLine
+import org.evensteven.phone.ui.incall.rememberPeer
+import org.evensteven.phone.ui.incall.titleOrUnknown
 import org.evensteven.phone.ui.sms.SmsRoleAction
 import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.phone.telecom.ScreeningRoleAction
@@ -729,6 +734,10 @@ private fun EvenStevenMainScreen(
     )
 
     fun refreshContactsPermission() {
+        // Names looked up without the permission, or kept past its loss, are stale (#1489).
+        if (hasContactsPermission != hasPermission(context, Manifest.permission.READ_CONTACTS)) {
+            org.evensteven.phone.telecom.ContactNames.invalidate()
+        }
         hasContactsPermission = hasPermission(context, Manifest.permission.READ_CONTACTS)
         if (!hasContactsPermission) {
             contactDirectoryState.onPermissionRevoked()
@@ -952,7 +961,7 @@ private fun EvenStevenMainScreen(
     var startupPermissionsAsked by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val perms = MainPermissionDecisions.startupPermissions()
+        val perms = MainPermissionDecisions.startupPermissions(Build.VERSION.SDK_INT)
         val granted = perms.filter { hasPermission(context, it) }.toSet()
         val missing = MainPermissionDecisions.missingPermissions(perms, granted)
         if (missing.isNotEmpty() && !startupPermissionsAsked) {
@@ -1167,6 +1176,7 @@ private fun EvenStevenMainScreen(
             matchesFilter && (query.raw.isBlank() ||
                 TelephoneSearch.matchesRecent(rec, query, recentDigits[i]) ||
                 TelephoneSearch.literalContains(rec.remoteName, query.raw) ||
+                TelephoneSearch.literalContains(rec.sentName.orEmpty(), query.raw) ||
                 TelephoneSearch.literalContains(rec.lineLabel, query.raw))
         }
     }
@@ -1190,10 +1200,19 @@ private fun EvenStevenMainScreen(
         }
     }
 
-    val filteredConversations = remember(conversations, searchQuery) {
+    val searchNames = org.evensteven.phone.ui.messages.rememberContactNames(
+        remember(conversations, searchQuery) {
+            if (searchQuery.isBlank()) emptyList()
+            else conversations.flatMap(org.evensteven.phone.messaging.TextPeer::addresses)
+        }
+    )
+    val filteredConversations = remember(conversations, searchQuery, searchNames) {
         if (searchQuery.isBlank()) conversations
         else conversations.filter { c ->
-            TelephoneSearch.literalContains(c.remoteDisplayName, searchQuery) ||
+            org.evensteven.phone.messaging.TextPeer.addresses(c).any {
+                TelephoneSearch.literalContains(searchNames[it].orEmpty(), searchQuery)
+            } ||
+                TelephoneSearch.literalContains(c.remoteDisplayName, searchQuery) ||
                 TelephoneSearch.literalContains(c.remoteAddress, searchQuery) ||
                 TelephoneSearch.literalContains(c.lastMessagePreview, searchQuery)
         }
@@ -1419,18 +1438,17 @@ private fun EvenStevenMainScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = stringResource(
-                                    R.string.active_call_banner,
-                                    call.remoteName.ifBlank { call.remoteNumber }
-                                        .ifBlank { stringResource(R.string.history_unknown) }
-                                ),
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            val peer = rememberPeer(call)
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.active_call_banner, peer.titleOrUnknown()),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                SentNameLine(peer, Color.White)
+                            }
                             Text(
                                 text = stringResource(R.string.return_to_call),
                                 color = Color.White.copy(alpha = 0.9f),
@@ -2131,10 +2149,10 @@ private fun EvenStevenMainScreen(
                     )
                 )
             },
-            blocked = phoneNumber?.let { isNumberBlocked(settings.screeningExplicitDeny, it) },
+            blocked = phoneNumber?.let { isNumberBlocked(settings.screeningExplicitDeny, it, homeCountry(context)) },
             onSetBlocked = { block ->
                 val config = app.settingsRepository.current.screeningConfig
-                withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block)
+                withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block, homeCountry(context))
                     ?.let { (deny, allow) ->
                         app.settingsRepository.setScreeningConfig(
                             config.copy(explicitDeny = deny, explicitAllow = allow)
@@ -2395,7 +2413,7 @@ private fun EvenStevenMainScreen(
                                 if (pictureResult is VoipMessageSendResult.Dispatched) {
                                     VoipMessageSendResult.Dispatched(
                                         "carrier-mms",
-                                        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target),
+                                        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target, homeCountry(app)),
                                     )
                                 } else {
                                     // #1153: the holder's category travels on (a lost
@@ -2440,7 +2458,7 @@ private fun EvenStevenMainScreen(
                 val key = threadKey.ifBlank {
                     accountId.removePrefix("carrier:").toIntOrNull()
                         ?.takeIf { accountId.startsWith("carrier:") }
-                        ?.let { org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(it, target) }
+                        ?.let { org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(it, target, homeCountry(app)) }
                         ?: VoipMessageRepository.threadKeyOf(accountId, target)
                 }
                 applyNav(snapshotNav().openMessageThread(key))
@@ -2509,7 +2527,8 @@ private fun EvenStevenMainScreen(
 
     heldRow?.let { held ->
         HeldTextDialog(
-            sender = held.sender,
+            sender = org.evensteven.phone.ui.messages.rememberContactNames(listOf(held.sender))[held.sender]
+                ?: held.sender,
             body = held.body,
             reason = held.reason,
             trace = held.trace,
