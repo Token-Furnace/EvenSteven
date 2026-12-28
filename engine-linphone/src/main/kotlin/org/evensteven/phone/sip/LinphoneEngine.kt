@@ -585,6 +585,14 @@ class LinphoneEngine(
             core.transports = transports
         }
 
+        // #1525: the SDK keeps its own copy of every text. Hold it in memory
+        // only, so nothing readable stays on the phone after a delete; the app's
+        // encrypted voip_messages.db is the one stored copy. ":memory:" keeps
+        // the SDK's message handling as it is, unlike running it without a
+        // database. Must be set before core.start().
+        core.config.setString("storage", "uri", ":memory:")
+        SdkMessageCopy.deleteLeftovers(context.applicationContext.filesDir)
+
         core.addListener(coreListener)
         registerBluetoothCommDeviceListener()
         core.start()
