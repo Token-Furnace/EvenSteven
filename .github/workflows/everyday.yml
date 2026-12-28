@@ -131,7 +131,17 @@ jobs:
           "$tools/apksigner" sign --ks "$RUNNER_TEMP/test.p12" --ks-pass env:PASS --ks-key-alias everyday --out everyday.apk app-release-unsigned.apk
           unset PASS
           "$tools/apksigner" verify --print-certs everyday.apk > signer
-          grep -Fx 'Signer #1 certificate SHA-256 digest: 41013095aba11ae364d98137c98e1dc0313eb729b3523d7642e76be8cb786039' signer
+          # Build-tools 37 prefixes signer lines with the signature scheme.
+          # Keep the signing job checkout-free and require exactly one pinned certificate.
+          expected=41013095aba11ae364d98137c98e1dc0313eb729b3523d7642e76be8cb786039
+          grep -F 'certificate SHA-256 digest:' signer || { echo 'No certificate digest in apksigner output'; exit 1; }
+          awk -v pin="$expected" '
+            /certificate SHA-256 digest:/ {
+              count++
+              if ($0 !~ /^(Signer #1|V[0-9]+([.][0-9]+)? Signer:) certificate SHA-256 digest: [0-9a-f]+$/ || $NF != pin) bad=1
+            }
+            END { exit (count != 1 || bad) }
+          ' signer || { echo 'Unexpected test signer (expected exactly one matching certificate)'; exit 1; }
           echo "digest=$(sha256sum everyday.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

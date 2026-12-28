@@ -287,6 +287,13 @@ def beta_gate(sha):
     require(not api("issues?state=open&labels=beta%3A%20blocker&per_page=1"), "open beta blocker")
 
 
+def verify_signer(output):
+    lines = [line for line in output.splitlines() if "certificate SHA-256 digest:" in line]
+    require(len(lines) == 1 and re.fullmatch(
+        r"(?:Signer #1|V[0-9]+(?:[.][0-9]+)? Signer:) certificate SHA-256 digest: " + CERT, lines[0]),
+        "unexpected signer: " + repr(lines))
+
+
 def promote(rows):
     # Dispatch is only a wake-up. Never accept evidence supplied by the caller.
     receipt = json.loads(os.environ["FURNACE_EVIDENCE"])
@@ -315,7 +322,7 @@ def promote(rows):
                     "--pattern", asset["name"], "--output", str(apk)], check=True)
     require(hashlib.sha256(apk.read_bytes()).hexdigest() == digest, "alpha digest mismatch")
     signer = subprocess.check_output([os.environ["APKSIGNER"], "verify", "--print-certs", str(apk)], text=True)
-    require(f"Signer #1 certificate SHA-256 digest: {CERT}" in signer.splitlines(), "unexpected signer")
+    verify_signer(signer)
     body = source["body"].replace("**ALPHA.", "**BETA.").replace(asset["name"], apk.name)
     body += f"\nPromoted unchanged from {source['tag_name']} after the emulator suite and upgrade check. The installed version still identifies that alpha.\n"
     stage(rows, tag, sha, apk, digest, body, beta_gate)

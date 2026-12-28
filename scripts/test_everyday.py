@@ -1,6 +1,9 @@
 """Exercise test-channel gates without writing to GitHub."""
 import copy
+import subprocess
 import sys
+import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -25,6 +28,29 @@ def pair(case):
 
 
 class Everyday(unittest.TestCase):
+    def test_workflow_and_promotion_pin_exactly_one_certificate(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/everyday.yml").read_text()
+        start = workflow.index("          expected=" + e.CERT)
+        end = workflow.index('          echo "digest=', start)
+        check = textwrap.dedent(workflow[start:end])
+        old = "Signer #1 certificate SHA-256 digest: " + e.CERT
+        new = "V3.0 Signer: certificate SHA-256 digest: " + e.CERT
+        with tempfile.TemporaryDirectory() as folder:
+            for output in (old, new, "", new.replace(e.CERT, APK), old + "\n" + new,
+                           new + "\n" + old.replace(e.CERT, APK), old.replace("#1", "#2"), new + "0"):
+                with self.subTest(output=output):
+                    Path(folder, "signer").write_text(output + "\n")
+                    result = subprocess.run(["bash", "-ec", check], cwd=folder, capture_output=True, text=True)
+                    if output in (old, new):
+                        self.assertEqual(0, result.returncode, result.stderr)
+                        e.verify_signer(output)
+                    else:
+                        self.assertNotEqual(0, result.returncode)
+                        if output:
+                            self.assertIn(output, result.stdout)
+                        with self.assertRaises(SystemExit):
+                            e.verify_signer(output)
+
     def test_exact_suite(self):
         # Independent acceptance list from the approved test inventory.
         expected = set("""
