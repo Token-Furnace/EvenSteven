@@ -17,6 +17,7 @@ import argparse
 import json
 import pathlib
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -26,7 +27,7 @@ import zipfile
 REMOTE = "/data/local/tmp/evensteven-caption-check"
 CLIP = "assets/captions/speed-test-clip.wav"
 MAIN = "org.evensteven.phone.lab.CaptionCheckMain"
-CODE_FILES = ("code.jar", "clip.wav")
+CODE_FILES = ("code.jar", "clip.wav", "pid")
 LIB_FILES = ("libsherpa-onnx-jni.so", "libQnnHtp.so", "libQnnSystem.so", "libQnnHtpV79Skel.so", "libQnnHtpV79Stub.so")
 MODEL_FILES = ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx",
                "encoder.bin", "decoder.bin", "joiner.bin", "tokens.txt")
@@ -34,6 +35,7 @@ MODEL_FILES = ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx",
 CLEAN_UP = (
     "rm -f -- /data/local/tmp/evensteven-caption-check/code.jar"
     " /data/local/tmp/evensteven-caption-check/clip.wav"
+    " /data/local/tmp/evensteven-caption-check/pid"
     " /data/local/tmp/evensteven-caption-check/libsherpa-onnx-jni.so"
     " /data/local/tmp/evensteven-caption-check/libQnnHtp.so"
     " /data/local/tmp/evensteven-caption-check/libQnnSystem.so"
@@ -124,13 +126,13 @@ class Phone:
                         break
                     except subprocess.TimeoutExpired:
                         self.guard()
-            finally:
+            except BaseException:
                 if job.poll() is None:
                     job.kill()
                     job.wait()
-                    # Killing adb leaves the program on the phone running. The
-                    # brackets keep pkill from matching its own shell.
-                    self.shell("pkill -f '[C]aptionCheckMain'", check=False)
+                # Ending adb leaves the program on the phone running; it left its number.
+                self.shell(f"[ ! -f {REMOTE}/pid ] || kill $(cat {REMOTE}/pid)", check=False)
+                raise
             log.seek(0)
             return job.returncode, log.read()
 
@@ -164,7 +166,7 @@ def check(args):
                 before = phone.guard()[0]
                 code, text = phone.watch([
                     "adb", "shell",
-                    f"cd {REMOTE} && LD_LIBRARY_PATH={REMOTE} CLASSPATH={REMOTE}/code.jar "
+                    f"cd {REMOTE} && echo $$ > pid && LD_LIBRARY_PATH={REMOTE} CLASSPATH={REMOTE}/code.jar "
                     f"exec app_process {REMOTE} {MAIN} {REMOTE} {REMOTE}/clip.wav {model} {args.route}",
                 ])
                 result = parse_result(text)
@@ -183,6 +185,10 @@ def check(args):
     return results
 
 
+def interrupted(number, _frame):
+    raise Stopped(f"signal {signal.Signals(number).name}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("apk")
@@ -195,6 +201,9 @@ def main():
     parser.add_argument("--min-battery", type=int, default=30)
     parser.add_argument("--max-minutes", type=float, default=14)
     args = parser.parse_args()
+    # Being ended from outside must not leave the model on the phone.
+    for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(number, interrupted)
     try:
         results = check(args)
     except Stopped as reason:

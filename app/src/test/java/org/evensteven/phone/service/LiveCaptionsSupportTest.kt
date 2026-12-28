@@ -113,6 +113,18 @@ class LiveCaptionsSupportTest {
     }
 
     @Test
+    fun benchmarkNotPassed_unseenSurvivesARestart_andEachChangeIsStored() {
+        val stored = mutableListOf<Boolean>()
+        val holder = LiveCaptionsSupport.Holder(LiveCaptionsSupport.State.UNKNOWN)
+        holder.keepNotice(pending = true) { stored += it }
+        assertEquals(true, holder.benchmarkNotPassed.value)
+        holder.benchmarkNoticeSeen()
+        holder.benchmarkNoticeSeen()
+        holder.reportBenchmarkNotPassed()
+        assertEquals(listOf(false, true), stored)
+    }
+
+    @Test
     fun benchmarkNotPassed_isDroppedWhenALaterCheckPasses() {
         val holder = LiveCaptionsSupport.Holder(LiveCaptionsSupport.State.UNKNOWN)
         holder.reportBenchmarkNotPassed()

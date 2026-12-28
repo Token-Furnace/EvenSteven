@@ -17,6 +17,7 @@ class CpuRouteCheckTest {
     private var version = 1
     private var model = "model-1"
     private var notices = 0
+    private var notMeasured = 0
     private var appStart = "start-1"
     private var selfTests = 0
     private var loads = 0
@@ -38,6 +39,7 @@ class CpuRouteCheckTest {
         tooHot = { hot },
         subject = { model },
         onNotPassed = { notices++ },
+        onNotMeasured = { notMeasured++ },
         nowMs = { 1234L },
     )
 
@@ -59,10 +61,8 @@ class CpuRouteCheckTest {
     }
 
     @Test
-    fun tooSlowAtTwoStartsIsUnsupportedAlsoForACallAndWithoutTheModel() {
+    fun tooSlowIsUnsupportedAtOnceAlsoForACallAndWithoutTheModel() {
         selfTest = BackendProbeOutcome.TOO_SLOW
-        assertEquals(tooSlow.copy(confirmed = false), check().hardwareResult())
-        appStart = "start-2"
         assertEquals(tooSlow, check().hardwareResult())
         assertEquals(tooSlow, check().result())
         filesPresent = false
@@ -76,8 +76,10 @@ class CpuRouteCheckTest {
         selfTest = BackendProbeOutcome.TOO_SLOW
         assertEquals(NpuCaptionsCheck.Result.Supported, check().hardwareResult())
         assertEquals(0, selfTests)
+        assertEquals(1, notMeasured)
         hot = false
-        assertEquals(tooSlow.copy(confirmed = false), check().hardwareResult())
+        assertEquals(tooSlow, check().hardwareResult())
+        assertEquals(1, notMeasured)
     }
 
     @Test
@@ -86,13 +88,18 @@ class CpuRouteCheckTest {
         assertEquals(NpuCaptionsCheck.Result.Supported, check().hardwareResult())
         assertEquals(NpuCaptionsCheck.Result.Supported, check().hardwareResult())
         assertEquals(2, selfTests)
+        assertEquals(2, notMeasured)
     }
 
     @Test
-    fun theCallsQuestionNeverRunsTheSelfTest() {
+    fun aCallGetsCaptionsOnlyAfterAPassedTestAndNeverRunsItItself() {
+        val notTested = NpuCaptionsCheck.Result.Unsupported(NpuCaptionsCheck.Reason.NOT_TESTED, confirmed = false)
+        assertEquals(notTested, check().result())
+        assertEquals(0, loads + selfTests)
+        check().hardwareResult()
         assertEquals(NpuCaptionsCheck.Result.Supported, check().result())
         assertEquals(1, loads)
-        assertEquals(0, selfTests)
+        assertEquals(1, selfTests)
     }
 
     @Test
@@ -127,8 +134,6 @@ class CpuRouteCheckTest {
     @Test
     fun aPhoneThatFailedMayPassAfterTheModelChanged() {
         selfTest = BackendProbeOutcome.TOO_SLOW
-        check().hardwareResult()
-        appStart = "start-2"
         assertEquals(tooSlow, check().hardwareResult())
         model = "model-2"
         selfTest = BackendProbeOutcome.OPENED
@@ -144,7 +149,7 @@ class CpuRouteCheckTest {
     }
 
     @Test
-    fun theUserIsToldEachTimeATestWasRunAndNotPassedButNotFromTheMemory() {
+    fun theUserIsToldOnceWhenTheTestWasRunAndNotPassed() {
         check().hardwareResult()
         model = "cut-off"
         selfTest = BackendProbeOutcome.TIMED_OUT
@@ -153,11 +158,9 @@ class CpuRouteCheckTest {
         model = "model-2"
         selfTest = BackendProbeOutcome.TOO_SLOW
         check().hardwareResult()
-        assertEquals(1, notices)
         appStart = "start-2"
         check().hardwareResult()
-        check().hardwareResult()
-        assertEquals(2, notices)
+        assertEquals(1, notices)
     }
 
     @Test

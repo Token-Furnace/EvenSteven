@@ -2,7 +2,10 @@ package org.evensteven.phone.service
 
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +55,16 @@ object LiveCaptionsSupport {
 
     fun benchmarkNoticeSeen() = holder.benchmarkNoticeSeen()
 
+    private val noticeKept = AtomicBoolean(false)
+    private val rechecks = AtomicInteger()
+
+    /** The speed test could not run now. A few tries per app start, so a busy phone is not kept busy. */
+    fun recheckLater(context: Context) {
+        if (rechecks.incrementAndGet() > MAX_RECHECKS) return
+        val appContext = context.applicationContext
+        Handler(Looper.getMainLooper()).postDelayed({ recheck(appContext) }, RECHECK_AFTER_MS)
+    }
+
     /**
      * Starts the hardware check at app start. Cheap gates first: a
      * build without the NPU engine, a non-arm64 device or a chip
@@ -61,6 +74,11 @@ object LiveCaptionsSupport {
      */
     fun startCheck(context: Context) {
         val appContext = context.applicationContext
+        // The message outlives an app restart until the user has closed it.
+        if (noticeKept.compareAndSet(false, true)) {
+            val store = appContext.getSharedPreferences(NOTICE_PREFS, Context.MODE_PRIVATE)
+            holder.keepNotice(store.getBoolean(NOTICE_KEY, false)) { store.edit().putBoolean(NOTICE_KEY, it).apply() }
+        }
         holder.startCheck(
             engineBundled = npuEngineBundled(),
             arm64 = "arm64-v8a" in Build.SUPPORTED_ABIS.orEmpty(),
@@ -76,6 +94,11 @@ object LiveCaptionsSupport {
         holder.allowRecheck()
         startCheck(context)
     }
+
+    private const val NOTICE_PREFS = "captions_notice"
+    private const val NOTICE_KEY = "benchmark_not_passed"
+    private const val MAX_RECHECKS = 3
+    private const val RECHECK_AFTER_MS = 5 * 60_000L
 
     private fun socModelInTable(): Boolean {
         val soc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else null
@@ -98,12 +121,23 @@ object LiveCaptionsSupport {
         private val _benchmarkNotPassed = MutableStateFlow(false)
         val benchmarkNotPassed: StateFlow<Boolean> = _benchmarkNotPassed.asStateFlow()
 
-        fun reportBenchmarkNotPassed() {
-            _benchmarkNotPassed.value = true
+        @Volatile
+        private var saveNotice: (Boolean) -> Unit = {}
+
+        /** [pending] is what an earlier run of the app left unseen; [save] stores each change. */
+        fun keepNotice(pending: Boolean, save: (Boolean) -> Unit) {
+            saveNotice = save
+            if (pending) _benchmarkNotPassed.value = true
         }
 
-        fun benchmarkNoticeSeen() {
-            _benchmarkNotPassed.value = false
+        fun reportBenchmarkNotPassed() = setNotice(true)
+
+        fun benchmarkNoticeSeen() = setNotice(false)
+
+        private fun setNotice(pending: Boolean) {
+            if (_benchmarkNotPassed.value == pending) return
+            _benchmarkNotPassed.value = pending
+            saveNotice(pending)
         }
 
         fun supported(): Boolean = _state.value == State.SUPPORTED

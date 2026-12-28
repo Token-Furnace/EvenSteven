@@ -18,8 +18,11 @@ import org.evensteven.phone.service.npucaption.NpuModelPack
 internal object SpeechSpeedTest {
 
     /**
-     * The minimum is a Galaxy S20 (owner decision, #1543). PROVISIONAL until
-     * the S20 has been measured with this test.
+     * The minimum is a Galaxy S20 (owner decision, #1543). A Galaxy S20 FE
+     * (SM8250) measured 0.33, 0.33, 0.55 and 0.48 in four tests in a row on
+     * 28 December 2026. The limit lies just above the slowest of them, because
+     * an S20 must never be refused; the table is in
+     * docs/TRANSCRIPTION-ENGINE-MATRIX.md.
      */
     const val MAX_LOAD = 0.6
 
@@ -28,8 +31,8 @@ internal object SpeechSpeedTest {
 
     const val ROUNDS = 3
 
-    /** A round this many times over the limit is not bad luck: stop there, on a slow phone it takes minutes. */
-    const val GIVE_UP_FACTOR = 2.0
+    /** A round this far over the limit is not bad luck: stop there, on a slow phone the rest takes minutes. */
+    const val GIVE_UP_FACTOR = 1.3
 
     /** What a call sends at a time: one step of the model. */
     const val CHUNK_MS = 1_120

@@ -55,6 +55,8 @@ class DeviceNpuCaptionsCheck(
     private val subject: () -> String = { "" },
     /** The speed test was run just now and gave a "no": the user is told, never left to guess. */
     private val onNotPassed: () -> Unit = {},
+    /** The speed test could not be run now (heat, a call): it is due again later. */
+    private val onNotMeasured: () -> Unit = {},
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) : NpuCaptionsCheck {
 
@@ -95,13 +97,18 @@ class DeviceNpuCaptionsCheck(
         tooHot = { PhoneHeat(context.applicationContext).hot() },
         subject = { SpeechSpeedTest.subject(NpuModelPacks.selected()) },
         onNotPassed = LiveCaptionsSupport::reportBenchmarkNotPassed,
+        onNotMeasured = { LiveCaptionsSupport.recheckLater(context.applicationContext) },
     )
 
     override fun result(): NpuCaptionsCheck.Result {
         cheapGateFailure()?.let { return it }
-        // CPU route: a phone that failed its self-test stays failed. The test
-        // itself is never run from here, which is on the way into a call.
-        if (onCpu()) remembered(SELF_TEST)?.let { if (it is NpuCaptionsCheck.Result.Unsupported) return it }
+        // CPU route: only a phone that passed its self-test. The test itself is
+        // never run from here, which is on the way into a call.
+        if (onCpu()) {
+            val tested = remembered(SELF_TEST)
+                ?: return unsupported(NpuCaptionsCheck.Reason.NOT_TESTED).copy(confirmed = false)
+            if (tested is NpuCaptionsCheck.Result.Unsupported) return tested
+        }
         val compiled = compiled()
             ?: return unsupported(NpuCaptionsCheck.Reason.NO_COMPILED_MODEL_FOR_CHIP)
         if (!runCatching { modelPresent(compiled) }.getOrElse { false }) {
@@ -116,7 +123,11 @@ class DeviceNpuCaptionsCheck(
         remembered(SELF_TEST)?.let { return it }
         // Without the model there is nothing to measure yet: offer the download.
         val present = runCatching { modelPresent(NpuChipModels.CPU) }.getOrElse { false }
-        if (!present || runCatching { tooHot() }.getOrDefault(true)) return NpuCaptionsCheck.Result.Supported
+        if (!present) return NpuCaptionsCheck.Result.Supported
+        if (runCatching { tooHot() }.getOrDefault(true)) {
+            onNotMeasured()
+            return NpuCaptionsCheck.Result.Supported
+        }
         val measured = probedVerdict(SELF_TEST) {
             val answer = selfTest()
             answer.load?.let { cache.putSpeed(keyOf(SELF_TEST), SpeedRecord(it, SpeechSpeedTest.MAX_LOAD, nowMs())) }
@@ -124,10 +135,12 @@ class DeviceNpuCaptionsCheck(
             answer.outcome
         }
         // Not measured (a call came first, or no answer in time) is no reason to
-        // withhold captions: nothing is remembered and it is asked again.
+        // take the switch away: nothing is remembered and it is asked again.
         val notMeasured = measured is NpuCaptionsCheck.Result.Unsupported &&
             measured.reason == NpuCaptionsCheck.Reason.PROBE_TIMEOUT
-        return if (notMeasured) NpuCaptionsCheck.Result.Supported else measured
+        if (!notMeasured) return measured
+        onNotMeasured()
+        return NpuCaptionsCheck.Result.Supported
     }
 
     private fun onCpu(): Boolean = NpuChipModels.forSocModel(socModel()) == null && cpuRoute()
@@ -180,7 +193,9 @@ class DeviceNpuCaptionsCheck(
         // Remembered per question, fingerprint and versionCode. No answer (a
         // busy phone) proves nothing and is asked again next time.
         val answered = outcome != BackendProbeOutcome.TIMED_OUT && outcome != BackendProbeOutcome.BIND_FAILED
-        if (answered && verdict is NpuCaptionsCheck.Result.Unsupported && !failedAtAnEarlierStart(key)) {
+        // A measured time is proof at once; the other failures may have been bad luck.
+        val proof = outcome == BackendProbeOutcome.TOO_SLOW
+        if (answered && !proof && verdict is NpuCaptionsCheck.Result.Unsupported && !failedAtAnEarlierStart(key)) {
             log("npu support probed=${cachedCategory(verdict)} unconfirmed")
             return verdict.copy(confirmed = false)
         }
@@ -209,7 +224,7 @@ class DeviceNpuCaptionsCheck(
         private const val TAG = "NpuCaptionsCheck"
 
         /** Loading the model plus [SpeechSpeedTest.ROUNDS] rounds of the clip; a slow phone gives up in the first. */
-        private const val SELF_TEST_TIMEOUT_MS = 60_000L
+        private const val SELF_TEST_TIMEOUT_MS = 100_000L
 
         /** The two questions and their separate memories: can the chip do it, does the model open. */
         const val HARDWARE = "hardware"

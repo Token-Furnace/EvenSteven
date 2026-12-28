@@ -48,6 +48,9 @@ interface NpuCaptionsCheck {
 
         /** CPU route: the self-test could not keep up with two people speaking. */
         TOO_SLOW("too_slow"),
+
+        /** CPU route: no passed self-test yet, so no captions in a call yet. */
+        NOT_TESTED("not_tested"),
     }
 
     /** Engine-ready: hardware plus the model's pinned files on disk. */

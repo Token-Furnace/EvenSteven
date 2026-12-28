@@ -15,6 +15,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import org.evensteven.phone.service.NpuProtocol
+import org.evensteven.phone.service.PhoneHeat
 import org.evensteven.phone.service.filetranscription.WavAudio
 import org.evensteven.phone.service.npucaption.NpuModelPacks
 
@@ -132,6 +133,7 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
 
     fun shutdown() {
         if (stopped.getAndSet(true)) return
+        callWaiting = true // a running test or file ends at its next chunk, so the model is freed below
         offerControl(Close(sessionId, final = true))
         runCatching { worker.join(3_000) }
         worker.interrupt()
@@ -264,8 +266,13 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
      * same measure as the live load. Gives way to a call between chunks.
      */
     private fun runSelfTest(task: SelfTest) {
-        val cpuset = runCatching { File("/proc/self/cpuset").readText() }.getOrNull()
-        if (sessionId >= 0 || callWaiting || SpeechSpeedTest.onSmallCoresOnly(cpuset)) {
+        val heat = PhoneHeat(appContext)
+        // A time taken by a hot phone or on the small cores says nothing about the phone.
+        val disturbed = {
+            callWaiting || heat.hot() ||
+                SpeechSpeedTest.onSmallCoresOnly(runCatching { File("/proc/self/cpuset").readText() }.getOrNull())
+        }
+        if (sessionId >= 0 || disturbed()) {
             sendSelfTest(task, NpuProtocol.SELF_TEST_NOT_RUN)
             return
         }
@@ -276,7 +283,7 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
             val measured = SpeechSpeedTest.measure(
                 clip,
                 newStream = { CaptionRecognizers.testStream(model, CAPTION_LANGUAGE) },
-                cancelled = { callWaiting },
+                cancelled = disturbed,
             )
             val result = when {
                 measured == null -> NpuProtocol.SELF_TEST_NOT_RUN
