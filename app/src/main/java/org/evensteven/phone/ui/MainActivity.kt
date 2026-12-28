@@ -533,6 +533,22 @@ private fun EvenStevenMainScreen(
                     carrierReadFailed = CarrierReadFailure.TimeLimit
                 }
             }
+            // #1509 thread-list-first: render latest SMS threads before the full read.
+            val quickOutcome = runCatching {
+                withContext(Dispatchers.IO) {
+                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.quickConversations(app)
+                }
+            }
+            if (!carrierReadTimedOut && gen == carrierReadGen) {
+                quickOutcome.fold(
+                    onSuccess = { quickConvs ->
+                        carrierConversations = quickConvs
+                    },
+                    onFailure = { e ->
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                    },
+                )
+            }
             val outcome = if (org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()) {
                 runCatching {
                     withContext(Dispatchers.IO) {

@@ -63,6 +63,19 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     /** #1509: Android returned a null cursor: no type, no message ("Android gave no reason"). */
     private class NullCursorException : Exception()
 
+    override fun quickConversations(context: Context): List<VoipConversation> {
+        val carrier = quickHistory(context).first
+        lastReadFailure.getAndSet(null)?.let { cause ->
+            throw IllegalStateException(
+                if (cause is NullCursorException) "carrier_sms_null_cursor"
+                else cause.message?.takeIf { it.isNotBlank() } ?: cause.javaClass.simpleName,
+                cause,
+            )
+        }
+        if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return carrier
+        return carrier + mmsStubConversations(ProofMmsRuntime.registry.threads())
+    }
+
     override fun conversations(context: Context): List<VoipConversation> {
         val carrier = loadHistory(context).first
         // #1509: a failed SMS query must not read as "no messages": say so.
@@ -587,6 +600,50 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     /** The role can be given in Android's settings, without our explanation. */
     private fun textsAgreed(context: Context): Boolean =
         RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)
+
+    private fun quickHistory(
+        context: Context,
+    ): Pair<List<VoipConversation>, Map<String, List<VoipMessage>>> {
+        val gate = AndroidSmsRoleGate(context)
+        if (!gate.isSmsRoleHeld()) return emptyList<VoipConversation>() to emptyMap()
+        val projection = arrayOf(
+            Telephony.Sms._ID,
+            Telephony.Sms.SUBSCRIPTION_ID,
+            Telephony.Sms.ADDRESS,
+            Telephony.Sms.BODY,
+            Telephony.Sms.DATE,
+            Telephony.Sms.TYPE,
+            Telephony.Sms.READ,
+            Telephony.Sms.STATUS,
+            Telephony.Sms.ERROR_CODE,
+        )
+        fun smsRow(cursor: android.database.Cursor) = CarrierSmsHistoryMapper.CarrierSmsRow(
+            providerId = cursor.getLong(0),
+            subscriptionId = cursor.getInt(1),
+            address = cursor.getString(2).orEmpty(),
+            body = cursor.getString(3).orEmpty(),
+            dateMs = cursor.getLong(4),
+            type = cursor.getInt(5),
+            read = cursor.getInt(6) != 0,
+            delivered = !cursor.isNull(7) && cursor.getInt(7) == Telephony.Sms.STATUS_COMPLETE,
+            unconfirmed = cursor.getInt(8) == ERROR_UNCONFIRMED,
+        )
+        val smsRows = runCatching {
+            val q = context.contentResolver.query(
+                Telephony.Sms.CONTENT_URI, projection, null, null, "${Telephony.Sms._ID} DESC",
+            )
+            if (q == null) throw NullCursorException()
+            q.use { cursor ->
+                val out = mutableListOf<CarrierSmsHistoryMapper.CarrierSmsRow>()
+                while (cursor.moveToNext()) out += smsRow(cursor)
+                out
+            }
+        }.getOrElse {
+            lastReadFailure.compareAndSet(null, it)
+            emptyList()
+        }
+        return CarrierSmsHistoryMapper.mapHistory(smsRows + emptyList(), homeCountry(context))
+    }
 
     private fun loadHistory(
         context: Context,
