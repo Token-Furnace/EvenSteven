@@ -70,8 +70,8 @@ class ContactGroupingTest {
         // then match on the group (matchesSearch lives on GroupedContact).
         val uk = contact("uk", null, "UK", "+44 7400 123456")
         val au = contact("au", null, "AU", "+61 400 000 000")
-        val in = contact("in", null, "IN", "+91 98765 43210")
-        val groups = groupContactsByPerson(listOf(uk, au, in))
+        val india = contact("in", null, "IN", "+91 98765 43210")
+        val groups = groupContactsByPerson(listOf(uk, au, india))
         assertTrue(groups.first { it.numbers.any { it.number == "+44 7400 123456" } }
             .matchesSearch("07400123456", ""))
         assertTrue(groups.first { it.numbers.any { it.number == "+61 400 000 000" } }

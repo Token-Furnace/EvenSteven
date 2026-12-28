@@ -1470,10 +1470,10 @@ class DialpadDecisionRegressionTest {
         // rejection control, not a match.
         val uk = DeviceContact(id = "contact_uk", name = "UK", number = "+44 7400 123456")
         val au = DeviceContact(id = "contact_au", name = "AU", number = "+61 400 000 000")
-        val in = DeviceContact(id = "contact_in", name = "IN", number = "+91 98765 43210")
+        val india = DeviceContact(id = "contact_in", name = "IN", number = "+91 98765 43210")
         assertEquals(listOf(uk), quickContactMatches("07400123456", listOf(uk, bob)))
         assertEquals(listOf(au), quickContactMatches("0400000000", listOf(au, bob)))
-        assertEquals(listOf(in), quickContactMatches("09876543210", listOf(in, bob)))
+        assertEquals(listOf(india), quickContactMatches("09876543210", listOf(india, bob)))
         // Without the trunk zero also matches.
         assertEquals(listOf(uk), quickContactMatches("7400123456", listOf(uk, bob)))
         // Spaced dialpad input is rejected by searchDigits(dialpadOnly=true).
