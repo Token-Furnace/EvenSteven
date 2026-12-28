@@ -1,0 +1,46 @@
+package org.evensteven.phone.data
+
+import android.content.Context
+import org.evensteven.phone.screening.RecentlyDialled
+import org.evensteven.phone.telecom.DefaultDialerHelper
+
+/**
+ * SIM numbers dialled while EvenSteven is the phone app but may not read
+ * Android's call history. Without them, strict screening would stop somebody the
+ * user just called from calling back. Only number and time, kept for
+ * [RecentlyDialled.WINDOW_MS], on this phone, not in the backup.
+ */
+object DialledSimNumbers {
+    private const val PREFS = "dialled_sim_numbers"
+    private const val MAX = 200
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun note(context: Context, number: String?, nowMs: Long = System.currentTimeMillis()) {
+        // With access, the call history itself answers the question.
+        if (number.isNullOrBlank() || DefaultDialerHelper.hasCallLogAccess(context)) return
+        save(context, keepDialled(read(context) + (number to nowMs), nowMs, MAX))
+    }
+
+    fun recent(context: Context, nowMs: Long = System.currentTimeMillis()): List<String> =
+        keepDialled(read(context), nowMs, MAX).keys.toList()
+
+    /** Deletes what is too old, and everything once the call history may be read. */
+    fun tidy(context: Context, nowMs: Long = System.currentTimeMillis()) {
+        val all = read(context)
+        val keep = if (DefaultDialerHelper.hasCallLogAccess(context)) emptyMap() else keepDialled(all, nowMs, MAX)
+        if (keep.size != all.size) save(context, keep)
+    }
+
+    private fun read(context: Context): Map<String, Long> =
+        prefs(context).all.mapNotNull { (number, at) -> (at as? Long)?.let { number to it } }.toMap()
+
+    private fun save(context: Context, numbers: Map<String, Long>) {
+        prefs(context).edit().clear().apply { numbers.forEach { (number, at) -> putLong(number, at) } }.apply()
+    }
+}
+
+/** The newest [max] numbers dialled within the window. */
+internal fun keepDialled(numbers: Map<String, Long>, nowMs: Long, max: Int): Map<String, Long> =
+    numbers.entries.filter { it.value >= nowMs - RecentlyDialled.WINDOW_MS }
+        .sortedByDescending { it.value }.take(max).associate { it.key to it.value }

@@ -182,6 +182,7 @@ class UnifiedCallLogRepository(
         observeSystemCallLog()
         val gen = refreshGeneration.incrementAndGet()
         ioScope.launch {
+            runCatching { DialledSimNumbers.tidy(appContext) }
             // The first open imports the old plaintext history.
             if (store.isReady) runCatching { store.readableDatabase }
             _legacyHistoryStranded.value = store.legacyHistoryStranded
@@ -1018,12 +1019,7 @@ class UnifiedCallLogRepository(
     }
 
     private fun readSystemCellularLogs(gen: Long): List<UnifiedCallRecord> {
-        if (!DefaultDialerHelper.isDefaultDialer(appContext) ||
-            ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_CALL_LOG)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            return emptyList()
-        }
+        if (!DefaultDialerHelper.hasCallLogAccess(appContext)) return emptyList()
 
         val list = mutableListOf<UnifiedCallRecord>()
         val projection = arrayOf(
@@ -1474,10 +1470,9 @@ class UnifiedCallLogRepository(
             number,
             sipNumbers = { sipNumbersDialledSince(since) },
             simNumbers = { simNumbersDialledSince(since) },
-            simHistoryAllowed = ContextCompat.checkSelfPermission(
-                appContext, Manifest.permission.READ_CALL_LOG
-            ) == PackageManager.PERMISSION_GRANTED,
+            simHistoryAllowed = DefaultDialerHelper.hasCallLogAccess(appContext),
             region = region,
+            appSimNumbers = { DialledSimNumbers.recent(appContext, nowMs) },
         )
     }
 

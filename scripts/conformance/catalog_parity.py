@@ -104,7 +104,6 @@ _SETTINGS = frozenset(
         "settings_custom_ringback_switch",
         "settings_auto_start_switch",
         "settings_glyph_switch",
-        "settings_recording_switch",
     }
 )
 

@@ -42,6 +42,7 @@ import org.evensteven.phone.service.SipCallTransitions
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.routing.AndroidEmergencyDetector
+import org.evensteven.phone.data.DialledSimNumbers
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.model.FailedCallTarget
@@ -319,6 +320,10 @@ class CellularCallManager(
         if (calls.contains(call)) return
         // Also covers emergency calls dialed outside our dial pad (lock screen, SOS).
         if (isOutgoingEmergencyCall(call)) settingsRepository.noteEmergencyCall()
+        // Never in the way of the call itself.
+        if (call.details?.callDirection == Call.Details.DIRECTION_OUTGOING) {
+            runCatching { DialledSimNumbers.note(context, call.details?.handle?.schemeSpecificPart) }
+        }
         if (calls.isEmpty()) userMuteToggledInSession = false
         val callId = "cell_${UUID.randomUUID()}"
         calls.add(call)
