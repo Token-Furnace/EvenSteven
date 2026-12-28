@@ -60,6 +60,17 @@ class SmsRoleLostReceiver : BroadcastReceiver() {
             SmsRoleLostLogic.Action.IGNORE -> return
             SmsRoleLostLogic.Action.CANCEL -> {
                 runCatching { manager.cancel(NOTIFICATION_TAG, NOTIFICATION_ID) }
+                // #1513: Android's message store takes our writes again, so finish what is waiting now.
+                val app = context.applicationContext
+                val pending = goAsync()
+                kotlin.concurrent.thread(name = "sms-role-back") {
+                    try {
+                        runCatching { retryFailedProviderInserts(app) }
+                        runCatching { MmsLive.finishKept(app) }
+                    } finally {
+                        pending?.finish()
+                    }
+                }
                 return
             }
             SmsRoleLostLogic.Action.POST -> post(context, manager)

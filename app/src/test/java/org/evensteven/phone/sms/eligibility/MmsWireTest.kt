@@ -166,7 +166,8 @@ class MmsWireTest {
     fun retrievedAck_bytesAreCarrierForm() {
         val expected = byteArrayOf(0x8C.toByte(), 0x83.toByte(), 0x98.toByte()) +
             "Tack".toByteArray() + byteArrayOf(0) +
-            byteArrayOf(0x8D.toByte(), 0x92.toByte(), 0x95.toByte(), 0x81.toByte())
+            byteArrayOf(0x8D.toByte(), 0x92.toByte(), 0x95.toByte(), 0x81.toByte(),
+                0x91.toByte(), 0x81.toByte()) // #1526: report-allowed = no
         assertArrayEquals(expected, MmsWire.retrieved("Tack"))
     }
 

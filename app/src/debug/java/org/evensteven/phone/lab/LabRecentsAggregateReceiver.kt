@@ -136,7 +136,7 @@ class LabRecentsAggregateReceiver : BroadcastReceiver() {
         val cellularRows = mutableListOf<RecentsAggregate.Row>()
         // Gate exactly like the publication's readSystemCellularLogs: default
         // dialer AND READ_CALL_LOG, else the merged view itself shows SIP only.
-        val cellularOk = DefaultDialerHelper.isDefaultDialer(context.applicationContext) &&
+        val cellularOk = DefaultDialerHelper.hasCallLogAccess(context.applicationContext) &&
             hasReadCallLog(context.applicationContext)
         if (cellularOk) {
             val projection = arrayOf(CallLog.Calls._ID, CallLog.Calls.DATE)

@@ -21,7 +21,11 @@ kotlin {
 
 dependencies {
     api(project(":feature-api"))
+    // Platform org.json at runtime (Android supplies it); compile-only
+    // here so :screening-core stays dependency-light, reference impl for tests.
+    compileOnly("org.json:json:20240303")
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
 }
 
 tasks.test {
