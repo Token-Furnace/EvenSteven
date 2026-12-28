@@ -1,0 +1,37 @@
+package org.evensteven.phone.sms.eligibility
+
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ShareReadAllowedTest {
+    private fun provider(authority: String = "example.files", exported: Boolean = true, guarded: Boolean = false) =
+        ShareProvider(authority, exported, guarded)
+
+    @Test
+    fun aHandedOverPictureIsReadWhateverTheProvider() {
+        assertTrue(shareReadAllowed(true, null))
+        assertTrue(shareReadAllowed(true, provider(exported = false, guarded = true)))
+        assertTrue(shareReadAllowed(true, provider("media")))
+    }
+
+    @Test
+    fun aProviderOpenToEveryAppNeedsNoHandover() = assertTrue(shareReadAllowed(false, provider()))
+
+    @Test
+    fun withoutHandoverNothingElseIsRead() {
+        assertFalse(shareReadAllowed(false, null))
+        assertFalse(shareReadAllowed(false, provider(guarded = true)))
+        assertFalse(shareReadAllowed(false, provider(exported = false)))
+        assertFalse(shareReadAllowed(false, provider("media")))
+    }
+
+    @Test
+    fun theCheckComesBeforeTheRead() {
+        val copy = File("src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt").readText()
+            .substringAfter("private fun shareCachePicture(")
+        val check = copy.indexOf("if (!shareReadAllowed(this, source)) return@runCatching null")
+        assertTrue(check in 0 until copy.indexOf("contentResolver.openInputStream(source)"))
+    }
+}

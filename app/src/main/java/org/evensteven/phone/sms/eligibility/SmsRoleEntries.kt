@@ -461,6 +461,30 @@ internal fun shareAuthorityAllowed(scheme: String?, authority: String?, ownPacka
     return true
 }
 
+/**
+ * A shared picture is read only when the sender handed this app access to it
+ * (every normal share does), or when any app may read that provider. This
+ * app's own permissions never count.
+ */
+internal fun shareReadAllowed(grantedToUs: Boolean, provider: ShareProvider?): Boolean =
+    grantedToUs || provider != null && provider.exported && !provider.guarded &&
+        // The media store has no permission in its manifest, but checks each reader itself.
+        provider.authority != android.provider.MediaStore.AUTHORITY
+
+/** What the package manager says about a provider; [guarded]: it asks for a permission for some or all paths. */
+internal data class ShareProvider(val authority: String, val exported: Boolean, val guarded: Boolean)
+
+private fun shareReadAllowed(context: Context, source: Uri): Boolean {
+    val granted = context.checkUriPermission(
+        source, android.os.Process.myPid(), android.os.Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION,
+    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    val host = source.authority.orEmpty().substringAfterLast('@')
+    val provider = runCatching { context.packageManager.resolveContentProvider(host, 0) }.getOrNull()?.let {
+        ShareProvider(host, it.exported, it.readPermission != null || !it.pathPermissions.isNullOrEmpty())
+    }
+    return shareReadAllowed(granted, provider)
+}
+
 internal fun shareOwnAuthority(context: android.content.Context): String =
     context.packageName.orEmpty()
 
@@ -600,6 +624,7 @@ class ComposeEligibilityActivity : Activity() {
         // never an authority that belongs to this package.
         val own = shareOwnAuthority(this)
         if (!shareAuthorityAllowed(source.scheme, source.authority, own)) return@runCatching null
+        if (!shareReadAllowed(this, source)) return@runCatching null
         val bytes = contentResolver.openInputStream(source)?.use { input ->
             MmsWire.readBounded(input, SHARE_COPY_MAX_BYTES)
         } ?: return@runCatching null
