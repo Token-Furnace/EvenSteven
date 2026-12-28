@@ -109,6 +109,8 @@ class SettingsBackupRestoreFlowTest {
     fun backupSaveIsDisabledUntilPassphrasesMatch() {
         show(FakePicker(Uri.fromFile(target)))
         composeRule.onNodeWithTag(BackupTags.BACKUP_ROW).performClick()
+        composeRule.waitUntil(5_000) { nodeExists(BackupTags.CONTENTS_NEXT) }
+        composeRule.onNodeWithTag(BackupTags.CONTENTS_NEXT).performClick()
         composeRule.onNodeWithTag(BackupTags.SAVE).assertIsNotEnabled()
         composeRule.onNodeWithTag(BackupTags.PASSPHRASE).performTextInput(phrase)
         composeRule.onNodeWithTag(BackupTags.PASSPHRASE_CONFIRM).performTextInput("something else entirely")
@@ -120,6 +122,8 @@ class SettingsBackupRestoreFlowTest {
     fun fullCycle() {
         show(FakePicker(Uri.fromFile(target)))
         composeRule.onNodeWithTag(BackupTags.BACKUP_ROW).performClick()
+        composeRule.waitUntil(5_000) { nodeExists(BackupTags.CONTENTS_NEXT) }
+        composeRule.onNodeWithTag(BackupTags.CONTENTS_NEXT).performClick()
         composeRule.onNodeWithTag(BackupTags.PASSPHRASE).performTextInput(phrase)
         composeRule.onNodeWithTag(BackupTags.PASSPHRASE_CONFIRM).performTextInput(phrase)
         composeRule.onNodeWithTag(BackupTags.SAVE).assertIsEnabled().performClick()

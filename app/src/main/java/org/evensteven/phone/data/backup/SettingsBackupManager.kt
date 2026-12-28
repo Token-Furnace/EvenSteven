@@ -23,10 +23,11 @@ import kotlin.concurrent.thread
 
 /** What a restore brought back, shown to the user afterwards. */
 data class RestoreSummary(
-    val lines: Int,
+    /** Restored phone lines; null when the backup carried no lines part at all (issue #1518). */
+    val lines: Int? = null,
     val tailscaleSettings: Boolean,
     val tailscaleSignIn: Boolean,
-    val preferences: Int,
+    val preferences: Int? = null,
     val credentialsIncluded: Boolean,
     /** The restored Tailscale node sign-in itself (same device), as opposed to only its auth key. */
     val tailscaleNodeStateIncluded: Boolean = false,
@@ -73,6 +74,8 @@ internal fun spamListsPart(payload: JSONObject, canRestore: (JSONArray) -> Boole
 data class RestoreInspection(
     val lines: Int,
     val tailscaleNodeState: Boolean,
+    /** The file carries a lines part at all (issue #1518 subsets). */
+    val linesInFile: Boolean = false,
 )
 
 /** A part field that must be well formed when present; null when the file predates it. */
@@ -87,6 +90,32 @@ private fun partOrDamaged(
     return part
 }
 
+/** What the user chose to go into one backup file (issue #1518: a popup asks WHAT goes in the backup). */
+data class BackupSelection(
+    /** Speed-dial favourites: includable, left out of backups today (issue #1520). */
+    val favourites: Boolean = false,
+    /** SIP call history: includable, left out of backups today (issue #1520). */
+    val callHistory: Boolean = false,
+    /** Settings and preferences. */
+    val settings: Boolean = true,
+    /** Phone lines: SIP accounts and their voip.ms DIDs. */
+    val accounts: Boolean = true,
+    /** Line passwords and account secrets, passphrase-protected files only. */
+    val secrets: Boolean = true,
+    /** Texts, passphrase-protected files only. */
+    val texts: Boolean = true,
+    /** Pictures, passphrase-protected files only. */
+    val pictures: Boolean = true,
+    /** Per-line ring settings. */
+    val ring: Boolean = true,
+    /** Spam lists. */
+    val spamLists: Boolean = true,
+    /** Custom SIM names, passphrase-protected files only. */
+    val simNames: Boolean = true,
+    /** The Built-in Tailscale sign-in, passphrase-protected files only. */
+    val tailscaleSignIn: Boolean = true,
+)
+
 /**
  * Settings backup and restore (issue #783). One file: all preferences, every SIP line and the
  * Built-in Tailscale settings and each line's ring settings; with a passphrase also every credential (line passwords,
@@ -96,6 +125,8 @@ private fun partOrDamaged(
  * With a passphrase the file also carries the texts and pictures (issue #987); without one they
  * are left out, because a plain file must not hold personal messages.
  * Credentials are re-encrypted under this install's Keystore key on restore.
+ * The popup (issue #1518) lets the user pick [BackupSelection]; unchecked parts are left out of
+ * the file, and restore applies only what the file carries.
  */
 class SettingsBackupManager internal constructor(
     private val settings: SettingsRepository,
@@ -110,32 +141,37 @@ class SettingsBackupManager internal constructor(
     /**
      * Builds the file bytes. A non-empty [passphrase] encrypts everything including credentials,
      * the texts, the pictures and (when signed in) the Tailscale node state; otherwise credentials,
-     * texts and pictures are left out.
+     * texts and pictures are left out. [selection] picks what goes in: unchecked parts are left out
+     * of the file, favourites and call history are includable but left out today (issue #1520).
      */
-    suspend fun createBackup(passphrase: CharArray?): ByteArray {
+    suspend fun createBackup(passphrase: CharArray?, selection: BackupSelection = BackupSelection()): ByteArray {
         // A file without the lines that this phone cannot read right now would look like a good backup.
         check(!sip.isStoreUnreadable) { "line store unreadable" }
         val withCredentials = passphrase != null && passphrase.isNotEmpty()
+        // Account secrets ride the lines part; without lines they are left out too.
+        val withSecrets = selection.secrets && selection.accounts && withCredentials
         val payload = JSONObject()
             .put("createdAt", System.currentTimeMillis())
-            .put("prefs", settings.exportPrefs(includeSimHandles = withCredentials))
-            .put("sip", sip.exportSnapshot(includeCredentials = withCredentials))
-            .put("ring", ring.exportBackup(includeSimHandles = withCredentials))
-            .put("spamLists", spamLists.exportBackup(includePrivate = withCredentials))
-        if (withCredentials) payload.put("simNames", sims.exportCustomNames())
+        if (selection.settings) payload.put("prefs", settings.exportPrefs(includeSimHandles = withCredentials))
+        if (selection.accounts) payload.put("sip", sip.exportSnapshot(includeCredentials = withSecrets))
+        if (selection.ring) payload.put("ring", ring.exportBackup(includeSimHandles = withCredentials))
+        if (selection.spamLists) payload.put("spamLists", spamLists.exportBackup(includePrivate = withCredentials))
+        if (withCredentials && selection.simNames) payload.put("simNames", sims.exportCustomNames())
         var nodeState: ByteArray? = null
         try {
-            if (withCredentials) {
+            if (withCredentials && selection.tailscaleSignIn) {
                 nodeState = tailscale.readNodeStateForBackup()
                 nodeState?.let {
                     payload.put(SettingsBackupCodec.NODE_STATE_FIELD, Base64.getEncoder().encodeToString(it))
                 }
-                // Issue #987: texts and pictures ride the passphrase-protected file only; a plain
+            }
+            if (withCredentials && selection.texts) {
+                // Issue #987: texts ride the passphrase-protected file only; a plain
                 // backup leaves them out (the codec refuses them in plain files).
                 val (rows, seqs) = messages.exportMessagesHistory()
                 payload.put(SettingsBackupCodec.MESSAGES_FIELD, MessagesHistoryBackup.encode(rows, seqs))
-                payload.put(SettingsBackupCodec.PICTURES_FIELD, media.exportPictures())
             }
+            if (withCredentials && selection.pictures) payload.put(SettingsBackupCodec.PICTURES_FIELD, media.exportPictures())
             return if (withCredentials) SettingsBackupCodec.encrypt(payload, passphrase!!) else SettingsBackupCodec.plain(payload)
         } finally {
             nodeState?.fill(0)
@@ -145,8 +181,8 @@ class SettingsBackupManager internal constructor(
     fun needsPassphrase(file: ByteArray): Boolean = SettingsBackupCodec.isEncrypted(file)
 
     private class ValidatedParts(
-        val prefs: JSONObject,
-        val sipPart: JSONObject,
+        val prefs: JSONObject?,
+        val sipPart: JSONObject?,
         val ringPart: JSONObject?,
         val simNames: JSONObject?,
         val spamPart: JSONArray?,
@@ -181,7 +217,9 @@ class SettingsBackupManager internal constructor(
         try {
             val prefs = payload.optJSONObject("prefs")
             val sipPart = payload.optJSONObject("sip")
-            if (prefs == null || sipPart == null || !settings.canRestorePrefs(prefs) || !sip.canRestoreSnapshot(sipPart)) {
+            // Issue #1518: a subset backup leaves whole parts out; only a part that is present
+            // must be well formed, an absent one simply restores nothing.
+            if ((prefs != null && !settings.canRestorePrefs(prefs)) || (sipPart != null && !sip.canRestoreSnapshot(sipPart))) {
                 throw BackupException(BackupFailure.DAMAGED)
             }
             // Optional parts: absent in older backups and (SIM names) in files without a passphrase.
@@ -213,8 +251,9 @@ class SettingsBackupManager internal constructor(
         val parts = decryptAndValidate(file, passphrase)
         return try {
             RestoreInspection(
-                lines = parts.sipPart.optJSONArray("sipAccounts")?.length() ?: 0,
+                lines = parts.sipPart?.optJSONArray("sipAccounts")?.length() ?: 0,
                 tailscaleNodeState = parts.nodeState != null,
+                linesInFile = parts.sipPart != null,
             )
         } finally {
             parts.nodeState?.fill(0)
@@ -234,12 +273,13 @@ class SettingsBackupManager internal constructor(
             var spamUrlsBefore = emptySet<String>()
             val applySettings = {
                 val fileTexts = extractTextsKeysFromBackupPrefs(parts.prefs)
-                val withPrivate = parts.sipPart.optJSONObject("credentials") != null
+                val withPrivate = parts.sipPart?.optJSONObject("credentials") != null
                 RestoreTransaction.run(listOfNotNull(
-                    RestoreTransaction.Step(sip::checkpoint) { sip.restoreSnapshot(parts.sipPart) },
-                    RestoreTransaction.Step(settings::checkpoint) { restorePrefs(parts) },
+                    // Issue #1518: a subset backup leaves parts out; an absent part restores nothing.
+                    parts.sipPart?.let { RestoreTransaction.Step(sip::checkpoint) { sip.restoreSnapshot(it) } },
+                    if (parts.prefs != null) RestoreTransaction.Step(settings::checkpoint) { restorePrefs(parts) } else null,
                     parts.ringPart?.let { RestoreTransaction.Step(ring::checkpoint) {
-                        ring.restoreBackup(it, keepSimEntries = parts.sipPart.optJSONObject("credentials") == null)
+                        ring.restoreBackup(it, keepSimEntries = parts.sipPart?.optJSONObject("credentials") == null)
                     } },
                     parts.simNames?.let { RestoreTransaction.Step(sims::checkpoint) { sims.restoreCustomNames(it) } },
                     parts.spamPart?.let { RestoreTransaction.Step(spamLists::checkpoint) {
@@ -266,15 +306,17 @@ class SettingsBackupManager internal constructor(
                     throw BackupException(BackupFailure.WRITE_FAILED)
                 }
             }
-            val cred = parts.sipPart.optJSONObject("credentials")
+            val cred = parts.sipPart?.optJSONObject("credentials")
             val s = settings.current
             val history = restoreHistory(parts)
             return RestoreSummary(
-                lines = parts.sipPart.optJSONArray("sipAccounts")?.length() ?: 0,
+                lines = parts.sipPart?.optJSONArray("sipAccounts")?.length(),
                 tailscaleSettings = s.embeddedTailscaleEnabled || s.embeddedTailscaleControlUrl.isNotBlank() ||
-                    parts.prefs.optJSONObject("settings")?.has("embedded_ts_hostname") == true,
+                    parts.prefs?.optJSONObject("settings")?.has("embedded_ts_hostname") == true,
                 tailscaleSignIn = cred?.optString("tailscaleAuthKey").orEmpty().isNotEmpty(),
-                preferences = (parts.prefs.optJSONObject("settings")?.length() ?: 0) + (parts.prefs.optJSONObject("smsScreening")?.length() ?: 0),
+                preferences = parts.prefs?.let { p ->
+                    (p.optJSONObject("settings")?.length() ?: 0) + (p.optJSONObject("smsScreening")?.length() ?: 0)
+                },
                 credentialsIncluded = cred != null,
                 tailscaleNodeStateIncluded = parts.nodeState != null,
                 spamLists = parts.spamPart?.let { spamRestoreResult(spamUrlsBefore, spamLists.lists.value, cred != null) },
@@ -324,8 +366,8 @@ class SettingsBackupManager internal constructor(
      * This reads only texts keys (all-lines default + per-list cells) so remap never touches
      * unrelated local keys. Values are kept as raw Any? for normalized validation in the store.
      */
-    private fun extractTextsKeysFromBackupPrefs(prefsObj: JSONObject): Map<String, Any?> {
-        val settingsObj = prefsObj.optJSONObject("settings") ?: return emptyMap()
+    private fun extractTextsKeysFromBackupPrefs(prefsObj: JSONObject?): Map<String, Any?> {
+        val settingsObj = prefsObj?.optJSONObject("settings") ?: return emptyMap()
         val out = linkedMapOf<String, Any?>()
         for (k in settingsObj.keys()) {
             if (!org.evensteven.phone.data.isTextsChoiceKey(k)) continue
@@ -347,7 +389,8 @@ class SettingsBackupManager internal constructor(
      */
     private fun restorePrefs(parts: ValidatedParts): Boolean {
         val before = settings.current
-        val withCredentials = parts.sipPart.optJSONObject("credentials") != null
+        val withCredentials = parts.sipPart?.optJSONObject("credentials") != null
+        if (parts.prefs == null) return true // Issue #1518: the backup carried no settings part.
         if (!settings.restorePrefs(parts.prefs, keepSimHandles = !withCredentials)) return false
         if (withCredentials) return true
         val after = settings.current

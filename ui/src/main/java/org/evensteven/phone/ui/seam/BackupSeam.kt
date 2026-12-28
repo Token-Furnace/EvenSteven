@@ -12,7 +12,7 @@ import android.content.Context
  * EvenStevenApp.instance inside the impl; :ui stays free of app couplings.
  */
 interface BackupSeam {
-    suspend fun createBackup(passphrase: CharArray?): ByteArray
+    suspend fun createBackup(passphrase: CharArray?, selection: SeamBackupSelection = SeamBackupSelection()): ByteArray
     fun needsPassphrase(file: ByteArray): Boolean
     fun inspectRestore(file: ByteArray, passphrase: CharArray?): Result<SeamBackupInspection>
     suspend fun restore(file: ByteArray, passphrase: CharArray?): Result<SeamRestoreSummary>

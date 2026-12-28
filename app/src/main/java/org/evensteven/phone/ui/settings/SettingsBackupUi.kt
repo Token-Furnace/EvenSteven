@@ -4,12 +4,15 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -39,6 +42,7 @@ import org.evensteven.phone.data.backup.BackupException
 import org.evensteven.phone.data.backup.BackupFailure
 import org.evensteven.phone.data.backup.SettingsBackupCodec
 import org.evensteven.phone.ui.seam.BackupSeam
+import org.evensteven.phone.ui.seam.SeamBackupSelection
 import org.evensteven.phone.ui.seam.SeamRestoreSummary
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -61,6 +65,19 @@ object BackupTags {
     const val ERROR = "backup_error"
     const val OFFER_YES = "restore_offer_yes"
     const val OFFER_NO = "restore_offer_no"
+    const val CONTENTS = "backup_contents"
+    const val CONTENTS_NEXT = "backup_contents_next"
+    const val CONTENTS_FAVOURITES = "backup_contents_favourites"
+    const val CONTENTS_CALL_HISTORY = "backup_contents_call_history"
+    const val CONTENTS_SETTINGS = "backup_contents_settings"
+    const val CONTENTS_ACCOUNTS = "backup_contents_accounts"
+    const val CONTENTS_SECRETS = "backup_contents_secrets"
+    const val CONTENTS_TEXTS = "backup_contents_texts"
+    const val CONTENTS_PICTURES = "backup_contents_pictures"
+    const val CONTENTS_RING = "backup_contents_ring"
+    const val CONTENTS_SPAM = "backup_contents_spam"
+    const val CONTENTS_SIM_NAMES = "backup_contents_sim_names"
+    const val CONTENTS_TAILSCALE = "backup_contents_tailscale"
 }
 
 enum class PassphraseStrength { TOO_SHORT, OK, STRONG }
@@ -78,6 +95,8 @@ fun passphraseStrength(p: CharSequence): PassphraseStrength {
 private sealed interface Stage {
     data object Idle : Stage
     data object AskBackup : Stage
+    /** Issue #1518: the popup asking WHAT goes in the backup, before the passphrase. */
+    data object AskContents : Stage
     /** Reading, checking or applying a file. No buttons, so nothing can be cancelled halfway or run twice. */
     data object Working : Stage
     data class Saved(val withPasswords: Boolean) : Stage
@@ -103,8 +122,12 @@ class BackupRestoreController internal constructor(
     /** Passphrase held between the clash warning and the confirmed restore; wiped on any exit. */
     private var pendingRestorePassphrase: CharArray? = null
     private var saveRequested = false
+    /** Issue #1518: what the user chose to go into the backup. */
+    private var contents by mutableStateOf(SeamBackupSelection())
+    /** The working copy while the popup is open; confirmed on Next. */
+    private var contentsDraft by mutableStateOf<SeamBackupSelection?>(null)
 
-    fun startBackup() { stage = Stage.AskBackup }
+    fun startBackup() { contentsDraft = SeamBackupSelection(); stage = Stage.AskContents }
     fun startRestore() { stage = Stage.Idle; launchOpen() }
 
     internal fun onSaveTarget(uri: Uri?) {
@@ -120,7 +143,7 @@ class BackupRestoreController internal constructor(
         workScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    val bytes = backup.createBackup(pass)
+                    val bytes = backup.createBackup(pass, contents)
                     context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
                 }.isSuccess
             }
@@ -176,7 +199,7 @@ class BackupRestoreController internal constructor(
                     pendingRestorePassphrase = pass
                     stage = Stage.ConfirmNodeState(file)
                 }
-                backup.sipAccountsPresent() -> {
+                backup.sipAccountsPresent() && inspection.getOrThrow().linesInFile -> {
                     pendingRestorePassphrase = pass
                     stage = Stage.ConfirmReplace(file)
                 }
@@ -222,6 +245,15 @@ class BackupRestoreController internal constructor(
         when (val s = stage) {
             Stage.Idle -> Unit
             Stage.Working -> WorkingDialog()
+            Stage.AskContents -> BackupContentsDialog(
+                selection = contentsDraft ?: SeamBackupSelection(),
+                onCancel = { stage = Stage.Idle; contentsDraft = null },
+                onNext = { draft ->
+                    contents = draft
+                    contentsDraft = null
+                    stage = Stage.AskBackup
+                },
+            )
             Stage.AskBackup -> BackupPassphraseDialog(
                 hasTypedSpamLists = backup.typedSpamListsPresent(),
                 onCancel = { stage = Stage.Idle },
@@ -289,11 +321,11 @@ class BackupRestoreController internal constructor(
 
     @Composable
     private fun restoredLines(s: SeamRestoreSummary): List<String> = buildList {
-        add(stringResource(R.string.restore_done_lines, s.lines))
+        s.lines?.let { add(stringResource(R.string.restore_done_lines, it)) }
         if (s.tailscaleNodeStateIncluded) add(stringResource(R.string.restore_done_tailscale_same_device))
         else if (s.tailscaleSignIn) add(stringResource(R.string.restore_done_tailscale_signin))
         else if (s.tailscaleSettings) add(stringResource(R.string.restore_done_tailscale_settings))
-        add(stringResource(R.string.restore_done_prefs, s.preferences))
+        s.preferences?.let { add(stringResource(R.string.restore_done_prefs, it)) }
         s.spamLists?.let {
             add(stringResource(R.string.restore_done_spam_lists, it.lists, it.blocking))
             if (it.addedWithoutBlocking) add(stringResource(R.string.restore_done_spam_unblocked))
@@ -476,6 +508,61 @@ private fun RestorePassphraseDialog(wrong: Boolean, onCancel: () -> Unit, onRest
         },
         dismissButton = { TextButton(onClick = onCancel, modifier = Modifier.testTag(BackupTags.CANCEL)) { Text(stringResource(R.string.backup_cancel)) } },
     )
+}
+
+@Composable
+private fun BackupContentsDialog(
+    selection: SeamBackupSelection,
+    onCancel: () -> Unit,
+    onNext: (SeamBackupSelection) -> Unit,
+) {
+    var draft by remember { mutableStateOf(selection) }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.backup_contents_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag(BackupTags.CONTENTS)) {
+                Text(stringResource(R.string.backup_contents_explain), style = MaterialTheme.typography.bodyMedium)
+                contentsRows(draft) { draft = it }
+                Text(stringResource(R.string.backup_contents_left_out), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onNext(draft) }, modifier = Modifier.testTag(BackupTags.CONTENTS_NEXT)) {
+                Text(stringResource(R.string.backup_contents_next))
+            }
+        },
+        dismissButton = { TextButton(onClick = onCancel, modifier = Modifier.testTag(BackupTags.CANCEL)) { Text(stringResource(R.string.backup_cancel)) } },
+    )
+}
+
+/** One checkbox row per backup part; favourites and call history are left out today (issue #1520). */
+@Composable
+private fun contentsRows(draft: SeamBackupSelection, toggle: (SeamBackupSelection) -> Unit) {
+    Column {
+        row(draft.favourites, true, R.string.backup_contents_favourites, BackupTags.CONTENTS_FAVOURITES) { toggle(draft.copy(favourites = !draft.favourites)) }
+        row(draft.callHistory, true, R.string.backup_contents_call_history, BackupTags.CONTENTS_CALL_HISTORY) { toggle(draft.copy(callHistory = !draft.callHistory)) }
+        row(draft.settings, true, R.string.backup_contents_settings, BackupTags.CONTENTS_SETTINGS) { toggle(draft.copy(settings = !draft.settings)) }
+        row(draft.accounts, true, R.string.backup_contents_accounts, BackupTags.CONTENTS_ACCOUNTS) { toggle(draft.copy(accounts = !draft.accounts)) }
+        row(draft.secrets, draft.accounts, R.string.backup_contents_secrets, BackupTags.CONTENTS_SECRETS) { toggle(draft.copy(secrets = !draft.secrets)) }
+        row(draft.texts, true, R.string.backup_contents_texts, BackupTags.CONTENTS_TEXTS) { toggle(draft.copy(texts = !draft.texts)) }
+        row(draft.pictures, true, R.string.backup_contents_pictures, BackupTags.CONTENTS_PICTURES) { toggle(draft.copy(pictures = !draft.pictures)) }
+        row(draft.ring, true, R.string.backup_contents_ring, BackupTags.CONTENTS_RING) { toggle(draft.copy(ring = !draft.ring)) }
+        row(draft.spamLists, true, R.string.backup_contents_spam, BackupTags.CONTENTS_SPAM) { toggle(draft.copy(spamLists = !draft.spamLists)) }
+        row(draft.simNames, true, R.string.backup_contents_sim_names, BackupTags.CONTENTS_SIM_NAMES) { toggle(draft.copy(simNames = !draft.simNames)) }
+        row(draft.tailscaleSignIn, true, R.string.backup_contents_tailscale, BackupTags.CONTENTS_TAILSCALE) { toggle(draft.copy(tailscaleSignIn = !draft.tailscaleSignIn)) }
+    }
+}
+
+@Composable
+private fun row(checked: Boolean, enabled: Boolean, label: Int, tag: String, onClick: () -> Unit = {}) {
+    Row(
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable(enabled) { onClick() }.testTag(tag),
+    ) {
+        Checkbox(checked = checked, onCheckedChange = if (enabled) { { onClick() } } else null, enabled = enabled)
+        Text(stringResource(label), style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 @Composable

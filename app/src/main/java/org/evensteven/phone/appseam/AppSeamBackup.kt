@@ -2,12 +2,14 @@ package org.evensteven.phone.appseam
 
 import android.content.Context
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.data.backup.BackupSelection
 import org.evensteven.phone.data.backup.RestoreSummary
 import org.evensteven.phone.data.backup.SettingsBackupManager
 import org.evensteven.phone.data.backup.SpamRestoreResult
 import org.evensteven.phone.spamlist.SpamListStore
 import org.evensteven.phone.ui.seam.BackupSeam
 import org.evensteven.phone.ui.seam.SeamBackupInspection
+import org.evensteven.phone.ui.seam.SeamBackupSelection
 import org.evensteven.phone.ui.seam.SeamRestoreSummary
 import org.evensteven.phone.ui.seam.SeamSpamRestoreResult
 
@@ -40,12 +42,16 @@ object AppSeamBackup : BackupSeam {
 
     private val manager get() = SettingsBackupManager.forApp(EvenStevenApp.instance)
 
-    override suspend fun createBackup(passphrase: CharArray?): ByteArray = manager.createBackup(passphrase)
+    override suspend fun createBackup(passphrase: CharArray?, selection: SeamBackupSelection): ByteArray =
+        manager.createBackup(passphrase, selection.toBackupSelection())
 
     override fun needsPassphrase(file: ByteArray): Boolean = manager.needsPassphrase(file)
 
     override fun inspectRestore(file: ByteArray, passphrase: CharArray?): Result<SeamBackupInspection> =
-        runCatching { SeamBackupInspection(manager.inspectRestore(file, passphrase).tailscaleNodeState) }
+        runCatching {
+            val i = manager.inspectRestore(file, passphrase)
+            SeamBackupInspection(i.tailscaleNodeState, i.linesInFile)
+        }
 
     override suspend fun restore(file: ByteArray, passphrase: CharArray?): Result<SeamRestoreSummary> =
         runCatching { mirrorRestoreSummary(manager.restore(file, passphrase)) }
@@ -60,3 +66,18 @@ object AppSeamBackup : BackupSeam {
     override fun typedSpamListsPresent(): Boolean =
         EvenStevenApp.instance.spamLists.lists.value.any { SpamListStore.isPrivate(it.offer.url) }
 }
+
+/** Field-by-field mirror onto the manager's selection (issue #1518). */
+fun SeamBackupSelection.toBackupSelection(): BackupSelection = BackupSelection(
+    favourites = favourites,
+    callHistory = callHistory,
+    settings = settings,
+    accounts = accounts,
+    secrets = secrets,
+    texts = texts,
+    pictures = pictures,
+    ring = ring,
+    spamLists = spamLists,
+    simNames = simNames,
+    tailscaleSignIn = tailscaleSignIn,
+)

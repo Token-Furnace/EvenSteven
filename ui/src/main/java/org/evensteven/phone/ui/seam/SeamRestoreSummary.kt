@@ -5,10 +5,11 @@ package org.evensteven.phone.ui.seam
  * with identical field names so the screen's rendering reads unchanged.
  */
 data class SeamRestoreSummary(
-    val lines: Int,
+    /** Restored phone lines; null when the backup carried no lines part at all (issue #1518). */
+    val lines: Int? = null,
     val tailscaleSettings: Boolean,
     val tailscaleSignIn: Boolean,
-    val preferences: Int,
+    val preferences: Int? = null,
     val credentialsIncluded: Boolean,
     val tailscaleNodeStateIncluded: Boolean = false,
     /** Null when there is nothing to say about spam lists. */
