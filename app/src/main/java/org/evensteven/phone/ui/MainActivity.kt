@@ -837,7 +837,7 @@ private fun EvenStevenMainScreen(
         app.callLogRepository.refreshAll()
     }
 
-// Independent CALL_SCREENING role (#35): on return ONLY re-read the
+    // Independent CALL_SCREENING role (#35): on return ONLY re-read the
     // screening role state. Never request call-log permissions and never
     // refresh dialer/SIM state here - those belong to the dialer launcher.
     var screeningRoleDenied by remember { mutableStateOf(false) }
