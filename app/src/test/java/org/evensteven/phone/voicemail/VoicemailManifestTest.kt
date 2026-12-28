@@ -54,4 +54,11 @@ class VoicemailManifestTest {
         }
         assertTrue("$queried", queried.containsAll(listOf("com.samsung.vvm", "com.samsung.vvm.se")))
     }
+
+    @Test
+    fun playManifestDoesNotRequestChangeNetworkState() {
+        val permissions = elements("uses-permission").map { it.getAttribute("android:name") }
+        assertTrue("CHANGE_NETWORK_STATE is not needed by the voicemail path",
+            "android.permission.CHANGE_NETWORK_STATE" !in permissions)
+    }
 }
