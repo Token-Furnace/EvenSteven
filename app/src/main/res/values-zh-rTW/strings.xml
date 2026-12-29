@@ -1162,7 +1162,6 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <string name="held_text_close">Close</string>
     <string name="notif_sms_storage_full">您有一則新簡訊無法接收。手機儲存已滿</string>
     <string name="sim_full_notice">SIM 卡已滿。新簡訊可能無法儲存</string>
     <string name="notif_android_code">Android 代碼 %1$d</string>

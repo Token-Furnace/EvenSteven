@@ -5,8 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.text.format.DateUtils
 import org.evensteven.phone.R
 import org.evensteven.phone.messaging.TextNoticeNames
+import org.evensteven.phone.sms.activeTextSubscriptions
 import org.evensteven.phone.ui.HeldTextLive
 import org.evensteven.phone.ui.HeldTextRow
 import org.evensteven.phone.ui.heldTextIntent
@@ -47,9 +49,18 @@ internal object HeldTextPopup {
         rowId: Long,
         receivedAt: Long,
         homeCountry: String? = null,
+        subscriptionId: Int = -1,
     ): Boolean = runCatching {
         val small = friendlyReason(reason).orEmpty()
-        val trace = reason + "\n" + java.text.SimpleDateFormat.getDateTimeInstance().format(java.util.Date(receivedAt))
+        val trace = heldTextDetails(
+            timeLabel = context.getString(R.string.recents_call_card_time),
+            time = DateUtils.formatDateTime(
+                context, receivedAt, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH,
+            ),
+            simLabel = context.getString(R.string.sim_badge),
+            sim = simName(context, subscriptionId),
+            reason = reason,
+        )
         HeldTextLive.add(HeldTextRow(sender, body, small, trace, rowId))
         ensureChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
@@ -91,6 +102,11 @@ internal object HeldTextPopup {
         }
         true
     }.getOrDefault(false)
+
+    /** The name Android gives the SIM, else its slot; null when Android does not tell. */
+    private fun simName(context: Context, subscriptionId: Int): String? =
+        activeTextSubscriptions(context)?.firstOrNull { it.subscriptionId == subscriptionId }
+            ?.let { it.label.ifBlank { "SIM " + (it.slotIndex + 1) } }
 
     /** Clears the held-text notification for one row once the popup has been acted on. */
     fun clear(context: Context, rowId: Long) {

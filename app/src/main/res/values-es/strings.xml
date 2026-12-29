@@ -1177,7 +1177,6 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <string name="held_text_close">Close</string>
     <string name="notif_sms_storage_full">Tiene un mensaje nuevo que no se ha podido recibir. El almacenamiento del teléfono está lleno.</string>
     <string name="sim_full_notice">La tarjeta SIM está llena. Es posible que los mensajes nuevos no se guarden.</string>
     <string name="notif_android_code">Código de Android %1$d</string>

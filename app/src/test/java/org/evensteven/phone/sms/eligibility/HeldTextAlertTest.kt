@@ -350,6 +350,25 @@ class HeldTextAlertTest {
     }
 
     @Test
+    fun theSmallLineIsAndroidsErrorNameOrNothing() {
+        assertEquals("SQLiteFullException", friendlyReason("SQLiteFullException: database or disk is full"))
+        assertEquals("OutOfMemoryError", friendlyReason("OutOfMemoryError"))
+        for (ours in listOf(
+            "", STORE_SAVE_FAILED, "held_at_start", "find_provider_failed", "no_provider_row",
+            "provider returned no row URI", "provider returned an invalid inbox row URI",
+        )) assertNull(friendlyReason(ours))
+    }
+
+    @Test
+    fun moreInfoListsTimeSimAndTheFullError() {
+        assertEquals(
+            "Time: 27 Dec, 2:05 PM\nSIM: SIM 1\nSQLiteFullException: disk is full",
+            heldTextDetails("Time", "27 Dec, 2:05 PM", "SIM", "SIM 1", "SQLiteFullException: disk is full"),
+        )
+        assertEquals("Time: now\nx", heldTextDetails("Time", "now", "SIM", null, "x"))
+    }
+
+    @Test
     fun theLiveAlertGoesThroughTheQueueAndTheApprovedNotice() {
         val live = File("src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt").readText()
             .substringAfter("internal fun postCarrierStorageFailureAlert(").substringBefore("private fun queueHeldText(")

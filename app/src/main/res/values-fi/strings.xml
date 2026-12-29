@@ -1174,7 +1174,6 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <string name="held_text_close">Close</string>
     <string name="notif_sms_storage_full">Teillä on uusi viesti, jota ei voitu vastaanottaa. Puhelimen tallennustila on täynnä.</string>
     <string name="sim_full_notice">SIM-kortti on täynnä. Uusia viestejä ei ehkä voida tallentaa.</string>
     <string name="notif_android_code">Android-koodi %1$d</string>

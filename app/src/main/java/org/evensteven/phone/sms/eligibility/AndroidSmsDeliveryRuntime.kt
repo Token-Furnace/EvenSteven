@@ -551,6 +551,7 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
                 context, complete.message.key.sender, complete.message.body, reason, rowId,
                 receivedAt = complete.message.completedAt,
                 homeCountry = homeCountry(context, complete.message.key.subscriptionId),
+                subscriptionId = complete.message.key.subscriptionId,
             )
         },
     )
@@ -572,15 +573,19 @@ private fun queueHeldText(context: Context, complete: IntakeOutcome.Complete, re
         )
     }
 
-/** Map internal reason to a fixed small line: exception reasons become the
- * exception class name only (message stripped); snake_case categories stay as
- * the category itself; anything else falls back to null (Android gave no
- * reason). Never raw exception text in the user notice. */
-internal fun friendlyReason(reason: String): String? {
-    if (reason.isBlank() || reason == STORE_SAVE_FAILED || reason == HELD_AT_START) return null
-    val head = reason.substringBefore(':').takeIf { it.isNotBlank() } ?: return null
-    return head.take(60)
-}
+/**
+ * The small line under a text that was not saved: the name of the error Android
+ * threw, or null for "Android gave no reason". Our own labels for the failed step
+ * are not Android's words: they stand under More info only.
+ */
+internal fun friendlyReason(reason: String): String? =
+    reason.substringBefore(':').takeIf { ANDROID_ERROR_NAME.matches(it) }?.take(60)
+
+private val ANDROID_ERROR_NAME = Regex("[A-Za-z0-9_$]*(Exception|Error)")
+
+/** What More info lists (Shri, 27 December 2026): time, the SIM when known, the full error. */
+internal fun heldTextDetails(timeLabel: String, time: String, simLabel: String, sim: String?, reason: String): String =
+    listOfNotNull("$timeLabel: $time", sim?.let { "$simLabel: $it" }, reason.takeIf { it.isNotBlank() }).joinToString("\n")
 
 /**
  * Surface the held-text queue at app start: every queued text gets its notice
@@ -599,6 +604,7 @@ internal fun surfaceHeldQueue(context: Context) {
                         context, row.sender, row.body, row.reason, row.id,
                         receivedAt = row.receivedAt,
                         homeCountry = homeCountry(context, row.subscriptionId),
+                        subscriptionId = row.subscriptionId,
                     )
                 }
             }

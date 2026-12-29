@@ -60,4 +60,23 @@ class HeldTextDialogScrollTest {
         composeRule.onNodeWithText("Android gave no reason").assertDoesNotExist()
         composeRule.onNodeWithTag("held_text_copy_text").assertDoesNotExist()
     }
+
+    @Test
+    fun moreInfoGivesWayToTheDetailsAndTheReport() {
+        composeRule.setContent {
+            MaterialTheme {
+                HeldTextDialog(
+                    sender = "Example sender", body = "hello", reason = "", trace = "Time: now",
+                    onReport = {}, onCopyText = {}, onDiscard = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Android gave no reason").assertIsDisplayed()
+        composeRule.onNodeWithText("Report a problem").assertDoesNotExist()
+        composeRule.onNodeWithTag("held_text_more_info").performClick()
+        composeRule.onNodeWithText("Time: now").assertIsDisplayed()
+        composeRule.onNodeWithText("Report a problem").assertIsDisplayed()
+        composeRule.onNodeWithTag("held_text_more_info").assertDoesNotExist()
+    }
 }

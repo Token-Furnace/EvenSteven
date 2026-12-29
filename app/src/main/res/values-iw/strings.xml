@@ -1195,7 +1195,6 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <string name="held_text_close">Close</string>
     <string name="notif_sms_storage_full">יש לך הודעה חדשה שלא ניתן היה לקבל. אחסון הטלפון מלא</string>
     <string name="sim_full_notice">כרטיס ה-SIM מלא. ייתכן שהודעות חדשות לא יישמרו</string>
     <string name="notif_android_code">קוד Android %1$d</string>

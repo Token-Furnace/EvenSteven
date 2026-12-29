@@ -1198,7 +1198,6 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <string name="held_text_close">Close</string>
     <string name="notif_sms_storage_full">Jūs turite naują žinutę, kurios nepavyko gauti. Telefono atmintis pilna.</string>
     <string name="sim_full_notice">SIM kortelė pilna. Naujos žinutės gali būti neišsaugotos.</string>
     <string name="notif_android_code">Android kodas %1$d</string>
