@@ -2931,6 +2931,7 @@ private fun EvenStevenMainScreen(
         roleRefusedResult = defaultDialerReturnedResult,
         onDismissRoleRefused = { dismissRoleRefusedCard = true },
         onRequestDefaultDialer = requestDefaultDialer,
+        onSetupCallsAnswer = roleConsentGate::answerSetupCalls,
         onPermissionResult = {
             refreshContactsPermission()
             hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)

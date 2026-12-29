@@ -173,6 +173,7 @@ fun SetupHost(
     roleRefusedResult: String,
     onDismissRoleRefused: () -> Unit,
     onRequestDefaultDialer: () -> Unit,
+    onSetupCallsAnswer: (Boolean) -> Unit,
     onPermissionResult: () -> Unit,
 ) {
     if (!controller.visible) return
@@ -251,8 +252,11 @@ fun SetupHost(
                     )
                     SetupStep.PHONE_APP -> PhoneAppStep(
                         refusedCard = refusedCard,
-                        onSetDefault = onRequestDefaultDialer,
-                        onSkip = { goTo(SetupDecisions.nextStep(shown, snapshot)) },
+                        onAgree = { onSetupCallsAnswer(true) },
+                        onNotNow = {
+                            onSetupCallsAnswer(false)
+                            goTo(SetupDecisions.nextStep(shown, snapshot))
+                        },
                     )
                     SetupStep.PERMISSIONS -> PermissionsStep(
                         rows = SetupDecisions.rows(snapshot.sdkInt),
@@ -264,6 +268,7 @@ fun SetupHost(
                         onContinue = { goTo(SetupDecisions.nextStep(shown, snapshot)) },
                     )
                     SetupStep.SETUP -> SetupPage(
+                        firstRun = wizard,
                         snapshot = snapshot,
                         refusedCard = refusedCard,
                         onSetDefault = onRequestDefaultDialer,
@@ -310,15 +315,15 @@ private fun WelcomeStep(onStart: () -> Unit) {
 }
 
 @Composable
-private fun PhoneAppStep(refusedCard: @Composable () -> Unit, onSetDefault: () -> Unit, onSkip: () -> Unit) {
-    SetupTitle(stringResource(R.string.setup_phone_title))
-    SetupBody(stringResource(R.string.setup_phone_body))
+private fun PhoneAppStep(refusedCard: @Composable () -> Unit, onAgree: () -> Unit, onNotNow: () -> Unit) {
+    SetupTitle(stringResource(R.string.role_consent_calls_title))
+    SetupBody(stringResource(R.string.role_consent_calls_body))
     refusedCard()
-    Button(onClick = onSetDefault, modifier = wideButton.testTag("setup_set_default_button")) {
-        Text(stringResource(R.string.setup_set_default))
+    Button(onClick = onAgree, modifier = wideButton.testTag("setup_set_default_button")) {
+        Text(stringResource(R.string.role_consent_agree))
     }
-    TextButton(onClick = onSkip, modifier = wideButton.testTag("setup_phone_skip_button")) {
-        Text(stringResource(R.string.setup_skip))
+    TextButton(onClick = onNotNow, modifier = wideButton.testTag("setup_phone_skip_button")) {
+        Text(stringResource(R.string.role_consent_not_now))
     }
 }
 
@@ -367,7 +372,13 @@ private fun TextsStep(textingApp: String, onContinue: () -> Unit) {
 
 /** [onSetUp] null means the row is information only. */
 @Composable
-private fun SetupRow(name: String, state: String, onSetUp: (() -> Unit)?, id: String) {
+private fun SetupRow(
+    name: String,
+    state: String,
+    onSetUp: (() -> Unit)?,
+    id: String,
+    actionRes: Int = R.string.setup_action,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -379,7 +390,7 @@ private fun SetupRow(name: String, state: String, onSetUp: (() -> Unit)?, id: St
         }
         if (onSetUp != null) {
             TextButton(onClick = onSetUp, modifier = Modifier.heightIn(min = 48.dp).testTag("setup_fix_${id}_button")) {
-                Text(stringResource(R.string.setup_action))
+                Text(stringResource(actionRes))
             }
         }
     }
@@ -387,6 +398,7 @@ private fun SetupRow(name: String, state: String, onSetUp: (() -> Unit)?, id: St
 
 @Composable
 private fun SetupPage(
+    firstRun: Boolean,
     snapshot: SetupSnapshot,
     refusedCard: @Composable () -> Unit,
     onSetDefault: () -> Unit,
@@ -396,12 +408,14 @@ private fun SetupPage(
     val on = stringResource(R.string.setup_on)
     val off = stringResource(R.string.setup_off)
     SetupTitle(stringResource(R.string.setup_title))
+    if (firstRun) SetupBody(stringResource(R.string.setup_change_later))
     if (snapshot.phoneRoleAvailable) {
         SetupRow(
             name = stringResource(R.string.setup_row_phone_app),
             state = if (snapshot.phoneRoleHeld) on else off,
             onSetUp = onSetDefault.takeIf { !snapshot.phoneRoleHeld },
             id = "phone_app",
+            actionRes = R.string.setup_set_default,
         )
         refusedCard()
     }

@@ -29,6 +29,13 @@ class RoleConsentGate(
         shown.value = consent
     }
 
+    /** First-run setup displays the full calls disclosure inline. */
+    fun answerSetupCalls(agreed: Boolean) {
+        if (shown.value != null) return
+        request(RoleConsent.CALLS)
+        if (agreed) agree() else notNow()
+    }
+
     fun agree() = answer(true)?.let(launch) ?: Unit
 
     fun notNow() {

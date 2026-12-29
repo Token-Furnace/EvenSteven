@@ -79,7 +79,7 @@
         "enabled when the setup wizard can open"
       ],
       "actions": [
-        "click -> onOpenSetup() opens the first-run setup wizard (SetupHost)"
+        "click -> onOpenSetup() opens Permissions and default apps without the first-run explanation (SetupHost)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|mod:clickable|onClick=onOpenSetup`",

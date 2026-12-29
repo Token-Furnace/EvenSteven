@@ -97,7 +97,7 @@
       "role": "phone app step",
       "label": {
         "text": null,
-        "stringResource": "R.string.setup_phone_title; R.string.setup_phone_body",
+        "stringResource": "R.string.role_consent_calls_title; R.string.role_consent_calls_body",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
@@ -105,8 +105,8 @@
         "shown when phoneRoleAvailable && !phoneRoleHeld"
       ],
       "actions": [
-        "Set default -> onSetDefault() default dialer role request through the consent gate",
-        "Skip -> goTo(nextStep)"
+        "Agree -> onAgree() default dialer role request through the consent gate",
+        "Not now -> goTo(nextStep)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`PhoneAppStep`",
@@ -125,19 +125,19 @@
       "id": "setup_set_default_button",
       "parent": "setup_phone_app_step",
       "kind": "button",
-      "role": "set default button",
+      "role": "agree to calls button",
       "label": {
         "text": null,
-        "stringResource": "R.string.setup_set_default",
+        "stringResource": "R.string.role_consent_agree",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [],
       "actions": [
-        "click -> onSetDefault() default dialer role request through the consent gate"
+        "click -> onAgree() default dialer role request through the consent gate"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`PhoneAppStep|call:Button|onClick=onSetDefault`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`PhoneAppStep|call:Button|onClick=onAgree`",
       "dataSource": "DefaultDialerHelper.createRequestDefaultDialerIntent",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupHost`",
       "enginePaths": {
@@ -153,19 +153,19 @@
       "id": "setup_phone_skip_button",
       "parent": "setup_phone_app_step",
       "kind": "text_button",
-      "role": "skip button",
+      "role": "not now button",
       "label": {
         "text": null,
-        "stringResource": "R.string.setup_skip",
+        "stringResource": "R.string.role_consent_not_now",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [],
       "actions": [
-        "click -> onSkip() goTo(nextStep)"
+        "click -> onNotNow() goTo(nextStep)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`PhoneAppStep|call:TextButton|onClick=onSkip`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`PhoneAppStep|call:TextButton|onClick=onNotNow`",
       "dataSource": "SetupDecisions.nextStep(shown, snapshot)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupHost`",
       "enginePaths": {
@@ -193,7 +193,7 @@
         "Contacts is not a wizard permission row; legacy resources R.string.setup_perm_contacts and R.string.setup_perm_contacts_reason are unreachable here; the permission is requested after an explicit Contacts-tab tap or an accepted role result"
       ],
       "actions": [
-        "Allow -> request(missingPermissions)",
+        "Continue -> request(missingPermissions)",
         "Skip -> goTo(nextStep)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
@@ -213,7 +213,7 @@
       "id": "setup_allow_button",
       "parent": "setup_permissions_step",
       "kind": "button",
-      "role": "allow button",
+      "role": "continue to permissions button",
       "label": {
         "text": null,
         "stringResource": "R.string.setup_allow",
@@ -330,17 +330,19 @@
       "role": "setup summary page",
       "label": {
         "text": null,
-        "stringResource": "R.string.setup_title; R.string.setup_on; R.string.setup_off; R.string.setup_in_app; R.string.setup_row_subtitle; R.string.setup_row_phone_app; R.string.setup_row_sim_texts; R.string.setup_internet_hint; R.string.setup_action; R.string.setup_done",
+        "stringResource": "R.string.setup_title; R.string.setup_change_later; R.string.setup_on; R.string.setup_off; R.string.setup_in_app; R.string.setup_row_subtitle; R.string.setup_row_phone_app; R.string.setup_row_sim_texts; R.string.setup_internet_hint; R.string.setup_action; R.string.setup_done",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [
+        "change-later explanation only at the end of first-run setup",
         "phone app row only when phoneRoleAvailable",
         "sim texts row only when smsRoleHeld || textingAppLabel != null",
         "internet hint when no SIP account"
       ],
       "actions": [
-        "SetupRow Set up -> onFixRow(row)",
+        "Set default -> onSetDefault()",
+        "Turn on -> onFixRow(row)",
         "Done -> onDone() close"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
@@ -363,7 +365,7 @@
       "role": "set-up row button",
       "label": {
         "text": null,
-        "stringResource": "R.string.setup_action",
+        "stringResource": "R.string.setup_set_default; R.string.setup_action",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },

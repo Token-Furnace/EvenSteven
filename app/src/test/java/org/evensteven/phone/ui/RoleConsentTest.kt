@@ -18,6 +18,28 @@ class RoleConsentTest {
     private val gate = RoleConsentGate(shown, save = { c, agreed -> saved[c] = agreed }) { launched += it }
 
     @Test
+    fun inlineSetupDisclosureUsesTheSameGateWithoutOpeningAnotherDialog() {
+        gate.answerSetupCalls(false)
+        assertEquals(false, saved[RoleConsent.CALLS])
+        assertTrue(launched.isEmpty())
+        assertNull(shown.value)
+
+        gate.answerSetupCalls(true)
+        assertEquals(true, saved[RoleConsent.CALLS])
+        assertEquals(listOf(RoleConsent.CALLS), launched)
+        assertNull(shown.value)
+    }
+
+    @Test
+    fun setupCannotAnswerAPendingTextsDialog() {
+        gate.request(RoleConsent.TEXTS)
+        gate.answerSetupCalls(true)
+        assertEquals(RoleConsent.TEXTS, shown.value)
+        assertTrue(saved.isEmpty())
+        assertTrue(launched.isEmpty())
+    }
+
+    @Test
     fun aRequestOnlyShowsTheExplanation() {
         RoleConsent.entries.forEach {
             gate.request(it)
