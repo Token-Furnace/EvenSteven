@@ -910,7 +910,9 @@ internal object MmsLive {
             while (q.moveToNext()) {
                 run?.let { it.mmsRows = q.position + 1 }
                 val id = q.getLong(0); val box = q.getInt(3); val sub = q.getInt(1); var text = ""; var pic = 0L; var videoPic = 0L
-                if ((routes[id]?.forRow(sub, q.getString(7))?.blocked == true) != blockedOnly) continue
+                val route = routes[id]?.forRow(sub, q.getString(7))
+                if ((route?.blocked == true) != blockedOnly) continue
+                val receivedAt = route?.receivedAtMs ?: (q.getLong(2) * 1000)
                 val who = people(c, id); val several = who.to.size + who.cc.size > 1
                 val own = if (several) MmsRules.ownAmong(who.to + who.cc, numbers.getOrPut(sub) { ownNumbers(c, sub) }) else null
                 val from = if (box == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null
@@ -929,7 +931,7 @@ internal object MmsLive {
                     },
                 )
                 val extId = if (q.getInt(4) == 130) "mms:$id:pending" else "mms:$id:${if (pic != 0L) pic else videoPic}"
-                if (peers.isNotEmpty()) add(CarrierSmsHistoryMapper.CarrierSmsRow(id, sub, peers.joinToString(";") { shown(c, it) }, text, q.getLong(2) * 1000, box, q.getInt(5) != 0, unconfirmed = box == Telephony.Mms.MESSAGE_BOX_FAILED && MmsWire.isUnconfirmedRespStatus(respSt), externalId = extId))
+                if (peers.isNotEmpty()) add(CarrierSmsHistoryMapper.CarrierSmsRow(id, sub, peers.joinToString(";") { shown(c, it) }, text, receivedAt, box, q.getInt(5) != 0, unconfirmed = box == Telephony.Mms.MESSAGE_BOX_FAILED && MmsWire.isUnconfirmedRespStatus(respSt), externalId = extId))
             }
         } } ?: emptyList<CarrierSmsHistoryMapper.CarrierSmsRow>().also { run?.nullCursor() }
     }.getOrElse { log("ROWS category=${it.javaClass.simpleName}"); run?.failed(it); emptyList() }

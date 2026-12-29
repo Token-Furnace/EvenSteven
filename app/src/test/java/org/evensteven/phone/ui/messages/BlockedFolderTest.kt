@@ -1,5 +1,7 @@
 package org.evensteven.phone.ui.messages
 
+import org.evensteven.phone.messaging.mergeBlockedMessages
+
 import org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage

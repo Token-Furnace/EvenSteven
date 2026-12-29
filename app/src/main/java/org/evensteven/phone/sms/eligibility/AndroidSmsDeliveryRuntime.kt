@@ -459,11 +459,12 @@ internal fun deletePrivateBlockedCopies(context: Context, id: Long?) {
 }
 
 internal class AndroidSmsProofDatabase(context: Context) :
-    SQLiteOpenHelper(context, "sms-delivery-proof-v1.db", null, 1) {
+    SQLiteOpenHelper(context, "sms-delivery-proof-v1.db", null, 2) {
     // Each donor schema runs in a transaction on the same private connection.
-    override fun onCreate(db: SQLiteDatabase) = Unit
+    override fun onCreate(db: SQLiteDatabase) = MmsScreeningStore.createTable(db)
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        error("unexpected SMS proof database version")
+        check(oldVersion == 1 && newVersion == 2) { "unexpected SMS proof database version" }
+        MmsScreeningStore.migrateFromV1(db)
     }
 }
 

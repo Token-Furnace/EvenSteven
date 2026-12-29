@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicReference
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
 import org.evensteven.phone.data.RoleConsent
 import org.evensteven.phone.data.RoleConsentStore
+import org.evensteven.phone.messaging.mergeBlockedMessages
 import org.evensteven.phone.messaging.CarrierSmsSendGateway
 import org.evensteven.phone.messaging.CarrierSmsSendOutcome
 import org.evensteven.phone.messaging.SubscriptionRef
@@ -140,7 +141,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             blockedCache = null
             return emptyList()
         }
-        return blockedCache ?: (keepLatestBlockedRows(rows) + pictures).also { blockedCache = it }
+        return blockedCache ?: blockedHistory(rows, pictures).also { blockedCache = it }
     }
 
     /**
@@ -154,6 +155,9 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         messages
             .sortedBy { it.id.removePrefix("blocked:").toLongOrNull() ?: Long.MIN_VALUE }
             .takeLast(MAX_BLOCKED_ROWS)
+
+    internal fun blockedHistory(texts: List<VoipMessage>, pictures: List<VoipMessage>): List<VoipMessage> =
+        mergeBlockedMessages(keepLatestBlockedRows(texts), pictures)
 
     override fun markRead(context: Context, threadKey: String): Boolean {
         val gate = AndroidSmsRoleGate(context)

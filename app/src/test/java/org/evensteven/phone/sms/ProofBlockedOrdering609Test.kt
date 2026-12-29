@@ -30,6 +30,24 @@ class ProofBlockedOrdering609Test {
     )
 
     @Test
+    fun laterTextSuppliesPreviewAfterAnOlderPicture() {
+        val picture = blocked("1", 1_001, "photo").copy(id = "mms:99:8")
+        val text = blocked("2", 1_002, "text")
+        val history = ProofCarrierSmsHistorySupport().blockedHistory(listOf(text), listOf(picture))
+        assertEquals(listOf(picture, text), history)
+        assertEquals(text.id, history.last().id)
+    }
+
+    @Test
+    fun laterPictureSuppliesPreviewAfterAnOlderTextInTheSameSecond() {
+        val picture = blocked("1", 1_002, "photo").copy(id = "mms:99:8")
+        val text = blocked("2", 1_001, "text")
+        val history = ProofCarrierSmsHistorySupport().blockedHistory(listOf(text), listOf(picture))
+        assertEquals(listOf(text, picture), history)
+        assertEquals("mms:99:8", history.last().id)
+    }
+
+    @Test
     fun backwardJumpBetweenTwoBlockedRowsKeepsInsertOrder() {
         // Row id 100 arrives stamped 1000; the clock jumps backward before row
         // id 101 arrives stamped 800. Insertion order keeps 100 first; the

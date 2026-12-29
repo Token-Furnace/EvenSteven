@@ -34,18 +34,3 @@ internal fun List<VoipConversation>.withSingleBlockedFolder(label: String): List
         }
     }
 }
-
-/** Each store supplies insertion order. Compare timestamps only between stores. */
-internal fun mergeBlockedMessages(carrier: List<VoipMessage>, internet: List<VoipMessage>): List<VoipMessage> = buildList {
-    var carrierIndex = 0
-    var internetIndex = 0
-    while (carrierIndex < carrier.size && internetIndex < internet.size) {
-        if (carrier[carrierIndex].timestampMs <= internet[internetIndex].timestampMs) {
-            add(carrier[carrierIndex++])
-        } else {
-            add(internet[internetIndex++])
-        }
-    }
-    addAll(carrier.subList(carrierIndex, carrier.size))
-    addAll(internet.subList(internetIndex, internet.size))
-}

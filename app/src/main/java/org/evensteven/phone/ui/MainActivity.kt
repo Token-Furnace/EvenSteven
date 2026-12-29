@@ -165,7 +165,7 @@ import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.smsScreeningConfig
 import org.evensteven.phone.data.sortMergedConversations
 import org.evensteven.phone.ui.messages.blockedCarrierRowsForDisplay
-import org.evensteven.phone.ui.messages.mergeBlockedMessages
+import org.evensteven.phone.messaging.mergeBlockedMessages
 import org.evensteven.phone.ui.messages.withSingleBlockedFolder
 import org.evensteven.phone.R
 import org.evensteven.phone.messaging.VoipMessageRepository
