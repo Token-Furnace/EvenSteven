@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.R
 import org.evensteven.phone.data.personalLabelFor
+import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.PeerIdentity
 import org.evensteven.phone.model.SecondaryCallInfo
@@ -52,9 +53,11 @@ internal object CallPeers {
         ContactNames.cached(number, context) ?: number
 
     /**
-     * Looks up the names of the SIP legs off the main thread, again after every
-     * contacts change, and calls [onNames] on [onScope] when one differs or
-     * the user's label for a leg does.
+     * Calls [onNames] on [onScope] when the saved name or the user's label of a
+     * SIP leg changes. Names are looked up off the main thread, again after
+     * every contacts change. Labels have their own job (#37): a lookup that
+     * hangs in the contacts provider can not be interrupted, and a label must
+     * not wait for it.
      */
     fun follow(
         context: Context,
@@ -62,42 +65,55 @@ internal object CallPeers {
         active: Flow<UnifiedCallInfo?>,
         secondary: Flow<UnifiedCallInfo?>,
         onNames: () -> Unit,
+    ): Job = follow(onScope, active, secondary, { ContactNames.nameFor(context, it) }, onNames)
+
+    internal fun follow(
+        onScope: CoroutineScope,
+        active: Flow<UnifiedCallInfo?>,
+        secondary: Flow<UnifiedCallInfo?>,
+        nameFor: (String) -> String?,
+        onNames: () -> Unit,
     ): Job = onScope.launch {
-        var numbers: Pair<String?, String?> = null to null
-        var shown: Pair<String?, String?> = null to null
-        var shownLabels: List<String?> = listOf(null, null)
-        combine(
-            active.map { it?.takeIf { leg -> leg.transportType == CallTransportType.SIP }?.remoteNumber },
-            secondary.map { it?.takeIf { leg -> leg.transportType == CallTransportType.SIP }?.remoteNumber },
-            ContactNames.changes,
-            PersonalLabels.all,
-        ) { first, second, version, labels ->
-            Triple(first to second, version, listOf(first, second).map { it?.let { number -> personalLabelFor(number, labels) } })
-        }
-            .distinctUntilChanged()
-            .collectLatest { (legs, _, labels) ->
-                val (first, second) = legs
-                if (numbers != first to second) {
-                    numbers = first to second
+        val first = sipNumber(active)
+        val second = sipNumber(secondary)
+        launch {
+            var numbers: Pair<String?, String?> = null to null
+            var shown: Pair<String?, String?> = null to null
+            combine(first, second, PersonalLabels.all) { a, b, labels ->
+                (a to b) to (a?.let { personalLabelFor(it, labels) } to b?.let { personalLabelFor(it, labels) })
+            }.collect { (legs, labels) ->
+                if (numbers != legs) {
+                    numbers = legs
                     shown = null to null
-                    shownLabels = listOf(null, null)
                 }
-                if (first == null && second == null) return@collectLatest
-                // A label needs no lookup, so it does not wait for the contacts provider.
-                if (labels != shownLabels) {
-                    shownLabels = labels
+                if (labels != shown) {
+                    shown = labels
                     onNames()
                 }
-                val names = withContext(Dispatchers.IO) {
-                    first?.let { ContactNames.nameFor(context, it) } to
-                        second?.let { ContactNames.nameFor(context, it) }
+            }
+        }
+        var numbers: Pair<String?, String?> = null to null
+        var shown: Pair<String?, String?> = null to null
+        combine(first, second, ContactNames.changes) { a, b, version -> Triple(a, b, version) }
+            .distinctUntilChanged()
+            .collectLatest { (a, b, _) ->
+                if (numbers != a to b) {
+                    numbers = a to b
+                    shown = null to null
                 }
+                if (a == null && b == null) return@collectLatest
+                val names = withContext(Dispatchers.IO) { a?.let(nameFor) to b?.let(nameFor) }
                 if (names != shown) {
                     shown = names
                     onNames()
                 }
             }
     }
+
+    /** Null without a SIP leg and once it has ended, so nothing refreshes a call that is over. */
+    private fun sipNumber(leg: Flow<UnifiedCallInfo?>): Flow<String?> = leg.map {
+        it?.takeIf { call -> call.transportType == CallTransportType.SIP && call.phase != CallPhase.ENDED }?.remoteNumber
+    }.distinctUntilChanged()
 
     /**
      * Posts a notice at once with the name known now, then again (as an update)
