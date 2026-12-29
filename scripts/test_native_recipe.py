@@ -96,7 +96,7 @@ class LinphoneRepository(unittest.TestCase):
             self.assertEqual(rewrite().returncode, 0)
             self.assertEqual(settings.read_text(), original.replace(
                 'maven {\n            url = uri("https://download.linphone.org/maven_repository/")',
-                'mavenLocal() {'))
+                'mavenLocal {'))
             self.assertNotIn("file://", settings.read_text())
             self.assertNotEqual(rewrite().returncode, 0)
 
