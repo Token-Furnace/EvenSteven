@@ -17,14 +17,12 @@
     <string name="vvm_refresh">メッセージを確認する</string>
     <string name="vvm_checking">確認中…</string>
     <string name="vvm_mobile_only">モバイルデータのみを使用する</string>
-    <string name="vvm_loudspeaker">スピーカーで再生する</string>
     <string name="vvm_empty">メッセージはありません</string>
     <string name="vvm_unknown_caller">不明な発信者</string>
     <string name="vvm_new">新しい</string>
     <string name="vvm_heard">聞いた</string>
     <string name="vvm_no_audio">このメッセージはここでは再生できません。ボイスメールに電話して聞いてください。</string>
     <string name="vvm_play">遊ぶ</string>
-    <string name="vvm_stop">停止</string>
     <string name="vvm_play_failed">メッセージを再生できませんでした。</string>
     <string name="vvm_delete">削除</string>
     <string name="vvm_delete_question">このメッセージを削除しますか?元に戻すまでの時間は 5 秒です。その後、EvenSteven は接続時にキャリアで削除します。</string>

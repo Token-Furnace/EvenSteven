@@ -17,14 +17,12 @@
     <string name="vvm_refresh">Pārbaudiet ziņojumus</string>
     <string name="vvm_checking">Notiek pārbaude…</string>
     <string name="vvm_mobile_only">Izmantojiet tikai mobilos datus</string>
-    <string name="vvm_loudspeaker">Atskaņot skaļrunī</string>
     <string name="vvm_empty">Nav ziņojumu</string>
     <string name="vvm_unknown_caller">Nezināms zvanītājs</string>
     <string name="vvm_new">Jauns</string>
     <string name="vvm_heard">Dzirdēts</string>
     <string name="vvm_no_audio">Šo ziņojumu šeit nevar atskaņot. Zvaniet uz savu balss pastu, lai to dzirdētu.</string>
     <string name="vvm_play">Spēlēt</string>
-    <string name="vvm_stop">Apturēt</string>
     <string name="vvm_play_failed">Ziņojumu nevarēja atskaņot.</string>
     <string name="vvm_delete">Dzēst</string>
     <string name="vvm_delete_question">Vai dzēst šo ziņojumu? Jums ir 5 sekundes, lai atsauktu. Pēc tam EvenSteven to izdzēsīs jūsu mobilo sakaru operatorā, kad būs izveidots savienojums.</string>

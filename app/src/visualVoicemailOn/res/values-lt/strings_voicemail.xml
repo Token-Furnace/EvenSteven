@@ -17,14 +17,12 @@
     <string name="vvm_refresh">Patikrinkite, ar nėra pranešimų</string>
     <string name="vvm_checking">Tikrinama…</string>
     <string name="vvm_mobile_only">Naudokite tik mobiliuosius duomenis</string>
-    <string name="vvm_loudspeaker">Groti per garsiakalbį</string>
     <string name="vvm_empty">Jokių pranešimų</string>
     <string name="vvm_unknown_caller">Nežinomas skambintojas</string>
     <string name="vvm_new">Nauja</string>
     <string name="vvm_heard">Išgirdo</string>
     <string name="vvm_no_audio">Šio pranešimo čia paleisti negalima. Paskambinkite savo balso paštu, kad išgirstumėte.</string>
     <string name="vvm_play">Žaisti</string>
-    <string name="vvm_stop">Sustok</string>
     <string name="vvm_play_failed">Pranešimo nepavyko paleisti.</string>
     <string name="vvm_delete">Ištrinti</string>
     <string name="vvm_delete_question">Ištrinti šį pranešimą? Turite 5 sekundes anuliuoti. Po to „EvenSteven“ ištrins jį iš jūsų operatoriaus, kai prisijungs.</string>

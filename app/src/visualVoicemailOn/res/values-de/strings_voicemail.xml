@@ -17,14 +17,12 @@
     <string name="vvm_refresh">Suchen Sie nach Nachrichten</string>
     <string name="vvm_checking">Überprüfen…</string>
     <string name="vvm_mobile_only">Verwenden Sie nur mobile Daten</string>
-    <string name="vvm_loudspeaker">Über Lautsprecher abspielen</string>
     <string name="vvm_empty">Keine Nachrichten</string>
     <string name="vvm_unknown_caller">Unbekannter Anrufer</string>
     <string name="vvm_new">Neu</string>
     <string name="vvm_heard">Gehört</string>
     <string name="vvm_no_audio">Diese Nachricht kann hier nicht abgespielt werden. Rufen Sie Ihre Voicemail an, um es zu hören.</string>
     <string name="vvm_play">Spielen</string>
-    <string name="vvm_stop">Stopp</string>
     <string name="vvm_play_failed">Die Nachricht konnte nicht abgespielt werden.</string>
     <string name="vvm_delete">Löschen</string>
     <string name="vvm_delete_question">Diese Nachricht löschen? Sie haben 5 Sekunden Zeit, den Vorgang rückgängig zu machen. Danach löscht EvenSteven es bei Ihrem Mobilfunkanbieter, sobald die Verbindung hergestellt ist.</string>

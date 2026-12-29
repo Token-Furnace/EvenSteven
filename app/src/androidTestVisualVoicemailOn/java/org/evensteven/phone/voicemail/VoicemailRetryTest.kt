@@ -1,5 +1,6 @@
 package org.evensteven.phone.voicemail
 
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -31,13 +32,14 @@ class VoicemailRetryTest {
             )
         }
         compose.setContent {
-            VoicemailScreen(rig.voicemail, Modifier) { reviewed ->
+            val player = remember { VoicemailPlayer(rig.context) }
+            VoicemailScreen(rig.voicemail, Modifier, player = player, retrySetup = { reviewed ->
                 requests.add(reviewed.subscriptionId)
                 rig.voicemail.store.update {
                     it.copy(phase = VoicemailPhase.WAITING_FOR_CARRIER, problem = null, requestedAtMs = 1L)
                 }
                 null
-            }
+            })
         }
         compose.waitForIdle()
     }

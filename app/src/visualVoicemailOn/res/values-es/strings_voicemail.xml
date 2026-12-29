@@ -17,14 +17,12 @@
     <string name="vvm_refresh">comprobar si hay mensajes</string>
     <string name="vvm_checking">Comprobando…</string>
     <string name="vvm_mobile_only">Usar solo datos móviles</string>
-    <string name="vvm_loudspeaker">Reproducir en altavoz</string>
     <string name="vvm_empty">Sin mensajes</string>
     <string name="vvm_unknown_caller">Llamada desconocida</string>
     <string name="vvm_new">Nuevo</string>
     <string name="vvm_heard">escuchado</string>
     <string name="vvm_no_audio">Este mensaje no se puede reproducir aquí. Llame a su correo de voz para escucharlo.</string>
     <string name="vvm_play">Jugar</string>
-    <string name="vvm_stop">Detener</string>
     <string name="vvm_play_failed">No se pudo reproducir el mensaje.</string>
     <string name="vvm_delete">Eliminar</string>
     <string name="vvm_delete_question">¿Eliminar este mensaje? Tienes 5 segundos para deshacer. Después de eso, EvenSteven lo eliminará de su operador cuando esté conectado.</string>

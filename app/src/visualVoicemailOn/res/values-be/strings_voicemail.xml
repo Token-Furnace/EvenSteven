@@ -17,14 +17,12 @@
     <string name="vvm_refresh">Праверце паведамленні</string>
     <string name="vvm_checking">Ідзе праверка…</string>
     <string name="vvm_mobile_only">Выкарыстоўвайце толькі мабільную перадачу даных</string>
-    <string name="vvm_loudspeaker">Прайграць на гучнагаварыцель</string>
     <string name="vvm_empty">Няма паведамленняў</string>
     <string name="vvm_unknown_caller">Невядомы абанент</string>
     <string name="vvm_new">Новы</string>
     <string name="vvm_heard">Чуў</string>
     <string name="vvm_no_audio">Гэта паведамленне нельга прайграць тут. Патэлефануйце на галасавую пошту, каб пачуць.</string>
     <string name="vvm_play">гуляць</string>
-    <string name="vvm_stop">Стоп</string>
     <string name="vvm_play_failed">Не ўдалося прайграць паведамленне.</string>
     <string name="vvm_delete">Выдаліць</string>
     <string name="vvm_delete_question">Выдаліць гэта паведамленне? У вас ёсць 5 секунд, каб адмяніць. Пасля гэтага EvenSteven выдаліць яго ў вашага аператара пры падключэнні.</string>

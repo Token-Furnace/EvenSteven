@@ -17,14 +17,12 @@
     <string name="vvm_refresh">בדוק אם יש הודעות</string>
     <string name="vvm_checking">בודק...</string>
     <string name="vvm_mobile_only">השתמש בנתונים ניידים בלבד</string>
-    <string name="vvm_loudspeaker">נגן ברמקול</string>
     <string name="vvm_empty">אין הודעות</string>
     <string name="vvm_unknown_caller">מתקשר לא ידוע</string>
     <string name="vvm_new">חדש</string>
     <string name="vvm_heard">שמעו</string>
     <string name="vvm_no_audio">לא ניתן להשמיע הודעה זו כאן. התקשר לתא הקולי שלך כדי לשמוע אותו.</string>
     <string name="vvm_play">שחק</string>
-    <string name="vvm_stop">עצור</string>
     <string name="vvm_play_failed">לא ניתן היה להפעיל את ההודעה.</string>
     <string name="vvm_delete">מחק</string>
     <string name="vvm_delete_question">למחוק את ההודעה הזו? יש לך 5 שניות לבטל. לאחר מכן, EvenSteven ימחק אותו אצל הספק שלך כאשר הוא מחובר.</string>

@@ -38,6 +38,7 @@ class VoicemailScreenTest {
 
     private fun string(id: Int, vararg args: Any) = rig.context.getString(id, *args)
     private fun shown(id: Int) = compose.onNodeWithText(string(id)).assertIsDisplayed()
+    private fun openMessage() = compose.onNodeWithTag("vvm_message").performClick()
     private fun count(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().size
 
     private fun show(vararg messages: SavedVoicemail, problem: VoicemailProblem? = null) {
@@ -98,7 +99,8 @@ class VoicemailScreenTest {
     @Test
     fun aMessageShowsCallerAndCanBePlayedAndDeleted() {
         show(message(1))
-        compose.onNodeWithText("5555550123").assertIsDisplayed()
+        compose.onNodeWithText("555-555-0123", substring = true).assertIsDisplayed()
+        openMessage()
         compose.onNodeWithTag("vvm_play").assertIsDisplayed()
         compose.onNodeWithTag("vvm_delete").assertIsDisplayed()
     }
@@ -106,6 +108,7 @@ class VoicemailScreenTest {
     @Test
     fun aHiddenCallerAndMissingAudioAreNamed() {
         show(message(1, caller = null, file = null))
+        openMessage()
         shown(R.string.vvm_unknown_caller)
         shown(R.string.vvm_no_audio)
         assertEquals(0, count("vvm_play"))
@@ -114,6 +117,7 @@ class VoicemailScreenTest {
     @Test
     fun playingAMissingFileSaysItFailedAndDoesNotMarkItHeard() {
         show(message(1))
+        openMessage()
         compose.onNodeWithTag("vvm_play").performClick()
         shown(R.string.vvm_play_failed)
         assertEquals(false, rig.state.messages.single().heard)
@@ -122,6 +126,7 @@ class VoicemailScreenTest {
     @Test
     fun deletingNeedsASecondTap() {
         show(message(1))
+        openMessage()
         compose.onNodeWithTag("vvm_delete").performClick()
         compose.onNodeWithText(string(R.string.vvm_delete_question)).assertIsDisplayed()
         assertEquals(1, rig.state.messages.size)
@@ -133,14 +138,14 @@ class VoicemailScreenTest {
     @Test
     fun confirmedDeleteHidesTheMessageAndUndoRestoresItWithoutConnecting() {
         show(message(1))
+        openMessage()
         compose.onNodeWithTag("vvm_delete").performClick()
         compose.onNodeWithTag("vvm_confirm").performClick()
         compose.onNodeWithTag("vvm_message").assertDoesNotExist()
-        compose.onNodeWithTag("vvm_play").assertDoesNotExist()
         assertEquals(setOf(1L), rig.state.pendingDelete)
         compose.onNodeWithTag("vvm_undo").performClick()
         compose.onNodeWithTag("vvm_undo").assertDoesNotExist()
-        compose.onNodeWithTag("vvm_play").assertIsDisplayed()
+        compose.onNodeWithTag("vvm_message").assertIsDisplayed()
         assertTrue(rig.state.pendingDelete.isEmpty())
         assertEquals(0, rig.server.connections.get())
     }
@@ -207,5 +212,21 @@ class VoicemailScreenTest {
     fun turningOffSaysThatATextIsSent() {
         val question = string(R.string.vvm_turn_off_question).lowercase()
         assertTrue(question, "text" in question || "sms" in question)
+    }
+
+    @Test
+    fun openMessagesTurnWithTheArrowsAndStayWhenANewOneArrives() {
+        show(message(1), message(2, caller = "5555550124"))
+        compose.onAllNodesWithTag("vvm_message")[0].performClick()
+        compose.onNodeWithTag("vvm_position").assertTextEquals(string(R.string.vvm_position, 1, 2))
+        compose.onNodeWithTag("vvm_older").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("vvm_position").assertTextEquals(string(R.string.vvm_position, 2, 2))
+        rig.voicemail.store.update { it.copy(messages = listOf(message(3, caller = "5555550125")) + it.messages) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("vvm_position").assertTextEquals(string(R.string.vvm_position, 3, 3))
+        assertTrue("reading is not hearing", rig.state.messages.none { it.heard })
+        compose.onNodeWithTag("vvm_back").performClick()
+        compose.onAllNodesWithTag("vvm_message")[0].assertIsDisplayed()
     }
 }

@@ -17,14 +17,12 @@
     <string name="vvm_refresh">ئۇچۇرلارنى تەكشۈرۈڭ</string>
     <string name="vvm_checking">تەكشۈرۈش…</string>
     <string name="vvm_mobile_only">پەقەت كۆچمە سانلىق مەلۇماتلارنى ئىشلىتىڭ</string>
-    <string name="vvm_loudspeaker">ياڭراتقۇدا ئويناڭ</string>
     <string name="vvm_empty">ھېچقانداق ئۇچۇر يوق</string>
     <string name="vvm_unknown_caller">نامەلۇم چاقىرغۇچى</string>
     <string name="vvm_new">يېڭى</string>
     <string name="vvm_heard">ئاڭلىدى</string>
     <string name="vvm_no_audio">بۇ ئۇچۇرنى بۇ يەردە قويغىلى بولمايدۇ. ئۇنى ئاڭلاش ئۈچۈن ئاۋازىڭىزغا تېلېفون قىلىڭ.</string>
     <string name="vvm_play">ئويناش</string>
-    <string name="vvm_stop">توختاڭ</string>
     <string name="vvm_play_failed">بۇ ئۇچۇرنى قويغىلى بولمىدى.</string>
     <string name="vvm_delete">ئۆچۈرۈش</string>
     <string name="vvm_delete_question">بۇ ئۇچۇرنى ئۆچۈرەمسىز؟ ئەمەلدىن قالدۇرۇشقا 5 سېكۇنت بار. ئۇنىڭدىن كېيىن ، EvenSteven ئۇلانغاندا ئۇنى توشۇغۇچىڭىزدا ئۆچۈرۈۋېتىدۇ.</string>

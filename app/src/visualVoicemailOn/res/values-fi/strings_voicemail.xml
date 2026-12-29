@@ -17,14 +17,12 @@
     <string name="vvm_refresh">Tarkista viestit</string>
     <string name="vvm_checking">Tarkistetaan…</string>
     <string name="vvm_mobile_only">Käytä vain mobiilidataa</string>
-    <string name="vvm_loudspeaker">Toista kaiuttimesta</string>
     <string name="vvm_empty">Ei viestejä</string>
     <string name="vvm_unknown_caller">Tuntematon soittaja</string>
     <string name="vvm_new">Uusi</string>
     <string name="vvm_heard">Kuultu</string>
     <string name="vvm_no_audio">Tätä viestiä ei voi toistaa täällä. Soita vastaajaan kuullaksesi sen.</string>
     <string name="vvm_play">Pelaa</string>
-    <string name="vvm_stop">Pysähdy</string>
     <string name="vvm_play_failed">Viestiä ei voitu toistaa.</string>
     <string name="vvm_delete">Poista</string>
     <string name="vvm_delete_question">Poistetaanko tämä viesti? Sinulla on 5 sekuntia aikaa kumota. Sen jälkeen EvenSteven poistaa sen operaattoriltasi, kun yhteys on muodostettu.</string>

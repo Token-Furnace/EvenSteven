@@ -17,14 +17,12 @@
     <string name="vvm_refresh">检查消息</string>
     <string name="vvm_checking">正在检查...</string>
     <string name="vvm_mobile_only">仅使用移动数据</string>
-    <string name="vvm_loudspeaker">用扬声器播放</string>
     <string name="vvm_empty">没有消息</string>
     <string name="vvm_unknown_caller">未知来电者</string>
     <string name="vvm_new">新</string>
     <string name="vvm_heard">赫德</string>
     <string name="vvm_no_audio">此处无法播放此消息。拨打您的语音信箱以收听。</string>
     <string name="vvm_play">玩</string>
-    <string name="vvm_stop">停止</string>
     <string name="vvm_play_failed">该消息无法播放。</string>
     <string name="vvm_delete">删除</string>
     <string name="vvm_delete_question">删除这条消息吗？您有 5 秒的时间来撤消。之后，EvenSteven 会在连接时在您的运营商处将其删除。</string>

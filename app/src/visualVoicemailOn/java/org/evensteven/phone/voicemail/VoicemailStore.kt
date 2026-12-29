@@ -23,7 +23,10 @@ data class SavedVoicemail(
     val audioFile: String?,
     /** The message's own Message-ID, the same on every server of the carrier; null when it has none. */
     val messageId: String? = null,
-)
+) {
+    /** Names the message for as long as it exists; [uid] changes when the mailbox moves to another server. */
+    val key: String get() = messageId ?: "uid $uid"
+}
 
 enum class VoicemailPhase { OFF, WAITING_FOR_CARRIER, READY }
 
@@ -62,6 +65,7 @@ data class VoicemailState(
 class VoicemailStore(context: Context) {
     private val prefs = context.getSharedPreferences("visual_voicemail", Context.MODE_PRIVATE)
     private val audioDir = File(context.noBackupFilesDir, "voicemail")
+    private val sharedDir = VoicemailShare.folder(context)
 
     // Same Android Keystore encryption as the other secrets, with its own key.
     private val loginBlob = LoginBlob(prefs)
@@ -227,6 +231,7 @@ class VoicemailStore(context: Context) {
     fun clear() {
         login.clear()
         audioDir.deleteRecursively()
+        sharedDir.deleteRecursively()
         uidValidity = 0
         prefs.edit().remove("mailbox_ref").commit()
         update { VoicemailState() }

@@ -1,14 +1,21 @@
 package org.evensteven.phone.voicemail
 
 import android.annotation.SuppressLint
+import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
 import android.os.Bundle
+import android.provider.ContactsContract
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.text.format.DateUtils
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,7 +24,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -28,22 +37,29 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.AndroidViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
@@ -51,6 +67,8 @@ import org.evensteven.phone.ui.theme.EvenStevenTheme
 
 /** Visual voicemail: the notice before turning it on, then the message list. */
 class VoicemailActivity : ComponentActivity() {
+    private val screen by viewModels<VoicemailScreenModel>()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -59,11 +77,23 @@ class VoicemailActivity : ComponentActivity() {
             val settings by EvenStevenApp.instance.settingsRepository.settings.collectAsState()
             EvenStevenTheme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor) {
                 Surface(Modifier.fillMaxSize()) {
-                    VoicemailScreen(voicemail, Modifier.safeDrawingPadding(), voicemail::retrySetup)
+                    VoicemailScreen(voicemail, Modifier.safeDrawingPadding(), voicemail::retrySetup, screen.player)
                 }
             }
         }
     }
+
+    override fun onStop() {
+        super.onStop()
+        // Nobody listens to a message behind another app; turning the phone is no reason to stop.
+        if (!isChangingConfigurations) screen.player.pause()
+    }
+}
+
+/** Keeps the message playing while the screen is built again, as after turning the phone. */
+class VoicemailScreenModel(app: Application) : AndroidViewModel(app) {
+    val player = VoicemailPlayer(app)
+    override fun onCleared() = player.close()
 }
 
 /** Report only the framework's selection. It does not prove delivery of a carrier SMS. */
@@ -89,6 +119,7 @@ internal fun VoicemailScreen(
     voicemail: VisualVoicemail,
     modifier: Modifier,
     retrySetup: (VoicemailState) -> RetryIssue?,
+    player: VoicemailPlayer,
 ) {
     // Capture the exact snapshot reviewed by the user, including the subscription.
     val state = voicemail.store.state.collectAsState().value
@@ -105,119 +136,41 @@ internal fun VoicemailScreen(
     }
     val transcripts by voicemail.transcripts.state.collectAsState()
     LaunchedEffect(Unit) { voicemail.transcripts.check() }
-    val player = remember { VoicemailPlayer(voicemail.appContext) }
-    var playing by remember { mutableStateOf<Long?>(null) }
-    var playFailed by remember { mutableStateOf(false) }
-    var loudspeaker by remember { mutableStateOf(false) }
+    val playback by player.state.collectAsState()
     var deleting by remember { mutableStateOf<SavedVoicemail?>(null) }
     var reviewing by remember(state) { mutableStateOf(false) }
     var retryIssue by remember(state) { mutableStateOf<RetryIssue?>(null) }
     var turningOff by remember { mutableStateOf(false) }
-    DisposableEffect(Unit) { onDispose { player.stop() } }
+    var openKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val rows = state.messages.filter { it.uid !in state.pendingDelete || it.uid in state.undoWindows }
+    val listed = rows.filter { it.uid !in state.undoWindows }
+    val callers by rememberCallers(remember(rows) { rows.mapNotNullTo(mutableSetOf()) { it.caller } }, state.subscriptionId)
+    val actions = rememberActions(voicemail, player) { deleting = it }
+    val place = rememberLazyListState()
+    // A new message appears above the others; whoever looks at the top of the list sees it.
+    var newest by rememberSaveable { mutableStateOf(rows.firstOrNull()?.key) }
+    LaunchedEffect(rows.firstOrNull()?.key) {
+        val arrived = rows.firstOrNull()?.key != newest
+        newest = rows.firstOrNull()?.key
+        if (arrived && place.firstVisibleItemIndex <= HEADER_ROWS) place.animateScrollToItem(0)
+    }
 
-    LazyColumn(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text(stringResource(R.string.vvm_title), style = MaterialTheme.typography.headlineSmall) }
-        state.problem?.takeIf { it != VoicemailProblem.NOT_ENCRYPTED }?.let { problem ->
-            item {
-                Text(
-                    stringResource(problemText(problem)),
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.testTag("vvm_problem"),
-                )
-            }
+    val open = openKey?.takeIf { key -> listed.any { it.key == key } }
+    if (openKey != null && open == null) LaunchedEffect(Unit) { player.stop(); openKey = null }
+    if (open != null) {
+        fun close() {
+            player.stop()
+            openKey = null
         }
-        retryIssue?.let { issue ->
-            item {
-                val message = when (issue) {
-                    RetryIssue.STALE -> R.string.vvm_retry_changed
-                    RetryIssue.NOT_DEFAULT -> R.string.vvm_problem_not_default
-                    RetryIssue.SIM_UNAVAILABLE -> R.string.vvm_retry_sim
-                    RetryIssue.AMBIGUOUS -> R.string.vvm_retry_multiple
-                }
-                Text(stringResource(message), Modifier.testTag("vvm_retry_issue"), color = MaterialTheme.colorScheme.error)
-            }
-        }
-        when (state.phase) {
-            VoicemailPhase.OFF -> item { TurnOnNotice(voicemail, state.mobileDataOnly) }
-            VoicemailPhase.WAITING_FOR_CARRIER -> item {
-                Waiting(
-                    state, voicemail.samsungVoicemailAppPresent(),
-                    onRetry = { reviewing = true },
-                    onCancel = { turningOff = true },
-                )
-            }
-            VoicemailPhase.READY -> {
-                if (state.problem == VoicemailProblem.LOGIN_REFUSED) {
-                    item {
-                        Button(
-                            onClick = { reviewing = true },
-                            enabled = !state.syncing,
-                            modifier = Modifier.testTag("vvm_set_up_again"),
-                        ) { Text(stringResource(R.string.vvm_set_up_again)) }
-                    }
-                }
-                if (state.mailboxFull) {
-                    item {
-                        Text(
-                            stringResource(R.string.vvm_mailbox_full, state.mailboxUsed, state.mailboxLimit),
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.testTag("vvm_mailbox_full"),
-                        )
-                    }
-                }
-                if (state.problem == VoicemailProblem.NOT_ENCRYPTED) {
-                    item { NotEncryptedWarning(voicemail, state.mobileDataOnly) }
-                }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { voicemail.refresh() }, enabled = !state.syncing, modifier = Modifier.testTag("vvm_refresh")) {
-                            Text(stringResource(if (state.syncing) R.string.vvm_checking else R.string.vvm_refresh))
-                        }
-                        OutlinedButton(onClick = { turningOff = true }, modifier = Modifier.testTag("vvm_turn_off")) { Text(stringResource(R.string.vvm_turn_off)) }
-                    }
-                }
-                if (voicemail.samsungVoicemailAppPresent()) {
-                    item { Text(stringResource(R.string.vvm_samsung), Modifier.testTag("vvm_samsung")) }
-                }
-                if (state.problem != VoicemailProblem.NOT_ENCRYPTED) {
-                    item { SwitchLine(R.string.vvm_mobile_only, state.mobileDataOnly, voicemail::useMobileDataOnly) }
-                }
-            }
-        }
-        if (state.phase == VoicemailPhase.READY ||
-            (state.phase == VoicemailPhase.WAITING_FOR_CARRIER && state.messages.isNotEmpty())
-        ) {
-            item { SwitchLine(R.string.vvm_loudspeaker, loudspeaker) { loudspeaker = it } }
-            if (playFailed) item { Text(stringResource(R.string.vvm_play_failed), color = MaterialTheme.colorScheme.error) }
-            val rows = state.messages.filter { it.uid !in state.pendingDelete || it.uid in state.undoWindows }
-            if (rows.isEmpty() && state.lastSyncAtMs > 0) item { Text(stringResource(R.string.vvm_empty)) }
-            items(rows, key = { it.uid }) { message ->
-                val window = state.undoWindows[message.uid]
-                if (window != null) {
-                    UndoRow(message) { voicemail.undoDelete(message.uid, window) }
-                    return@items
-                }
-                MessageCard(
-                    message = message,
-                    transcript = message.audioFile?.let(transcripts::get),
-                    playing = playing == message.uid,
-                    onPlay = {
-                        val file = voicemail.store.audio(message)
-                        playFailed = file == null
-                        if (file != null) {
-                            playing = message.uid
-                            player.play(file, loudspeaker) { ok ->
-                                playing = null
-                                playFailed = !ok
-                                if (ok) voicemail.markHeard(message.uid)
-                            }
-                        }
-                    },
-                    onStop = { player.stop(); playing = null },
-                    onDelete = { deleting = message },
-                )
-            }
-        }
+        BackHandler(onBack = ::close)
+        VoicemailDetailScreen(
+            listed, open, { player.stop(); openKey = it }, ::close, callers, transcripts, playback, actions, modifier,
+        )
+    } else {
+        VoicemailList(
+            voicemail, state, rows, callers, transcripts, retryIssue, place, modifier,
+            onOpen = { openKey = it }, onReview = { reviewing = true }, onTurnOff = { turningOff = true },
+        )
     }
 
     if (reviewing) {
@@ -250,15 +203,169 @@ internal fun VoicemailScreen(
 
     deleting?.let { message ->
         ConfirmDialog(R.string.vvm_delete_question, R.string.vvm_delete, onDismiss = { deleting = null }) {
-            if (playing == message.uid) { player.stop(); playing = null }
-            voicemail.requestDelete(message.uid)
+            if (playback.key == message.key) player.stop()
+            // By its present number: the mailbox may have moved while the question was open.
+            voicemail.store.state.value.messages.firstOrNull { it.key == message.key }?.let { voicemail.requestDelete(it.uid) }
         }
     }
     if (turningOff) {
         ConfirmDialog(R.string.vvm_turn_off_question, R.string.vvm_turn_off, onDismiss = { turningOff = false }) {
             player.stop()
-            playing = null
             voicemail.turnOff()
+        }
+    }
+}
+
+@Composable
+private fun rememberActions(voicemail: VisualVoicemail, player: VoicemailPlayer, onDelete: (SavedVoicemail) -> Unit): VoicemailActions {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    return remember(voicemail, player, context) {
+        VoicemailActions(
+            play = { message, from ->
+                val now = player.state.value
+                when {
+                    now.key != message.key -> player.play(message.key, voicemail.store.audio(message), from ?: 0) { ok ->
+                        val heard = voicemail.store.state.value.messages.firstOrNull { it.key == message.key }
+                        if (ok && heard != null) voicemail.markHeard(heard.uid)
+                    }
+                    else -> {
+                        from?.let(player::seekTo)
+                        player.resume()
+                    }
+                }
+            },
+            pause = player::pause,
+            seek = player::seekTo,
+            output = player::useOutput,
+            dial = { VoicemailShare.dialpad(context, it) },
+            message = { VoicemailShare.message(context, it) },
+            addContact = { number ->
+                VoicemailShare.open(
+                    context,
+                    Intent(Intent.ACTION_INSERT_OR_EDIT).setType(ContactsContract.Contacts.CONTENT_ITEM_TYPE)
+                        .putExtra(ContactsContract.Intents.Insert.PHONE, number),
+                )
+            },
+            copy = { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", it)) },
+            shareText = { VoicemailShare.text(context, it) },
+            shareRecording = { message ->
+                scope.launch {
+                    val source = voicemail.store.audio(message) ?: return@launch
+                    withContext(Dispatchers.IO) { VoicemailShare.recording(context, source) }?.let { VoicemailShare.open(context, it) }
+                }
+            },
+            delete = onDelete,
+        )
+    }
+}
+
+/** Everything about the service on top, then one card per message. */
+@Composable
+private fun VoicemailList(
+    voicemail: VisualVoicemail,
+    state: VoicemailState,
+    rows: List<SavedVoicemail>,
+    callers: Map<String, VoicemailCaller>,
+    transcripts: Map<String, VoicemailTranscript>,
+    retryIssue: RetryIssue?,
+    place: LazyListState,
+    modifier: Modifier,
+    onOpen: (String) -> Unit,
+    onReview: () -> Unit,
+    onTurnOff: () -> Unit,
+) {
+    LazyColumn(modifier.padding(16.dp), place, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.vvm_title), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                val unheard = rows.count { !it.heard && it.uid !in state.undoWindows }
+                if (unheard > 0) Text(stringResource(R.string.vvm_new_count, unheard), Modifier.testTag("vvm_new_count"), color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        state.problem?.takeIf { it != VoicemailProblem.NOT_ENCRYPTED }?.let { problem ->
+            item {
+                Text(
+                    stringResource(problemText(problem)),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("vvm_problem"),
+                )
+            }
+        }
+        retryIssue?.let { issue ->
+            item {
+                val message = when (issue) {
+                    RetryIssue.STALE -> R.string.vvm_retry_changed
+                    RetryIssue.NOT_DEFAULT -> R.string.vvm_problem_not_default
+                    RetryIssue.SIM_UNAVAILABLE -> R.string.vvm_retry_sim
+                    RetryIssue.AMBIGUOUS -> R.string.vvm_retry_multiple
+                }
+                Text(stringResource(message), Modifier.testTag("vvm_retry_issue"), color = MaterialTheme.colorScheme.error)
+            }
+        }
+        when (state.phase) {
+            VoicemailPhase.OFF -> item { TurnOnNotice(voicemail, state.mobileDataOnly) }
+            VoicemailPhase.WAITING_FOR_CARRIER -> item {
+                Waiting(
+                    state, voicemail.samsungVoicemailAppPresent(),
+                    onRetry = onReview,
+                    onCancel = onTurnOff,
+                )
+            }
+            VoicemailPhase.READY -> {
+                if (state.problem == VoicemailProblem.LOGIN_REFUSED) {
+                    item {
+                        Button(
+                            onClick = onReview,
+                            enabled = !state.syncing,
+                            modifier = Modifier.testTag("vvm_set_up_again"),
+                        ) { Text(stringResource(R.string.vvm_set_up_again)) }
+                    }
+                }
+                if (state.mailboxFull) {
+                    item {
+                        Text(
+                            stringResource(R.string.vvm_mailbox_full, state.mailboxUsed, state.mailboxLimit),
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("vvm_mailbox_full"),
+                        )
+                    }
+                }
+                if (state.problem == VoicemailProblem.NOT_ENCRYPTED) {
+                    item { NotEncryptedWarning(voicemail, state.mobileDataOnly) }
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { voicemail.refresh() }, enabled = !state.syncing, modifier = Modifier.testTag("vvm_refresh")) {
+                            Text(stringResource(if (state.syncing) R.string.vvm_checking else R.string.vvm_refresh))
+                        }
+                        OutlinedButton(onClick = onTurnOff, modifier = Modifier.testTag("vvm_turn_off")) { Text(stringResource(R.string.vvm_turn_off)) }
+                    }
+                }
+                if (voicemail.samsungVoicemailAppPresent()) {
+                    item { Text(stringResource(R.string.vvm_samsung), Modifier.testTag("vvm_samsung")) }
+                }
+                if (state.problem != VoicemailProblem.NOT_ENCRYPTED) {
+                    item { SwitchLine(R.string.vvm_mobile_only, state.mobileDataOnly, voicemail::useMobileDataOnly) }
+                }
+            }
+        }
+        if (state.phase == VoicemailPhase.READY ||
+            (state.phase == VoicemailPhase.WAITING_FOR_CARRIER && state.messages.isNotEmpty())
+        ) {
+            // Not while the first list is still to come, or waits for an answer to the question above.
+            if (rows.isEmpty() && state.lastSyncAtMs > 0 && !state.syncing && state.problem == null) {
+                item { Text(stringResource(R.string.vvm_empty)) }
+            }
+            items(rows, key = { it.uid }) { message ->
+                val window = state.undoWindows[message.uid]
+                val caller = message.caller?.let { callers[it] ?: VoicemailCaller(number = it) } ?: VoicemailCaller()
+                if (window != null) {
+                    UndoRow(caller) { voicemail.undoDelete(message.uid, window) }
+                } else {
+                    MessageCard(message, caller, message.audioFile?.let(transcripts::get)) { onOpen(message.key) }
+                }
+            }
         }
     }
 }
@@ -330,11 +437,11 @@ private fun Waiting(state: VoicemailState, samsungApp: Boolean, onRetry: () -> U
 }
 
 @Composable
-private fun UndoRow(message: SavedVoicemail, onUndo: () -> Unit) {
+private fun UndoRow(caller: VoicemailCaller, onUndo: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.vvm_deleted))
-            Text(message.caller ?: stringResource(R.string.vvm_unknown_caller), style = MaterialTheme.typography.bodySmall)
+            Text(caller.name ?: caller.number ?: stringResource(R.string.vvm_unknown_caller), style = MaterialTheme.typography.bodySmall)
         }
         TextButton(onClick = onUndo, modifier = Modifier.testTag("vvm_undo")) {
             Text(stringResource(R.string.vvm_undo))
@@ -342,41 +449,31 @@ private fun UndoRow(message: SavedVoicemail, onUndo: () -> Unit) {
     }
 }
 
+/** When, how long and whether it was heard, as in "9:42 AM, 0:31, New". */
 @Composable
-private fun MessageCard(
-    message: SavedVoicemail,
-    transcript: VoicemailTranscript?,
-    playing: Boolean,
-    onPlay: () -> Unit,
-    onStop: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Card(Modifier.fillMaxWidth().testTag("vvm_message")) {
+internal fun messageFacts(message: SavedVoicemail): String {
+    val time = DateUtils.getRelativeTimeSpanString(message.receivedAtMs)
+    val length = DateUtils.formatElapsedTime(message.durationSeconds.toLong())
+    return "$time · $length · " + stringResource(if (message.heard) R.string.vvm_heard else R.string.vvm_new)
+}
+
+/** The whole card opens the message. Of its text it shows one line. */
+@Composable
+private fun MessageCard(message: SavedVoicemail, caller: VoicemailCaller, transcript: VoicemailTranscript?, onOpen: () -> Unit) {
+    Card(onOpen, Modifier.fillMaxWidth().testTag("vvm_message")) {
         Column(Modifier.padding(12.dp)) {
             Text(
-                message.caller ?: stringResource(R.string.vvm_unknown_caller),
+                caller.name ?: caller.number ?: stringResource(R.string.vvm_unknown_caller),
                 fontWeight = if (message.heard) FontWeight.Normal else FontWeight.Bold,
             )
-            val time = DateUtils.getRelativeTimeSpanString(message.receivedAtMs)
-            val length = DateUtils.formatElapsedTime(message.durationSeconds.toLong())
-            val heard = stringResource(if (message.heard) R.string.vvm_heard else R.string.vvm_new)
-            Text("$time · $length · $heard", style = MaterialTheme.typography.bodySmall)
+            if (caller.name != null && caller.number != null) Text(caller.number, style = MaterialTheme.typography.bodySmall)
+            Text(messageFacts(message), style = MaterialTheme.typography.bodySmall)
             when (transcript?.status) {
                 TranscriptStatus.MAKING -> Text(stringResource(R.string.vvm_transcript_making))
-                TranscriptStatus.TEXT -> Text(transcript.text, Modifier.testTag("vvm_transcript"))
+                TranscriptStatus.TEXT ->
+                    Text(transcript.text, Modifier.testTag("vvm_preview"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 TranscriptStatus.NO_SPEECH -> Text(stringResource(R.string.vvm_transcript_none))
                 TranscriptStatus.FAILED, null -> Unit
-            }
-            if (message.audioFile == null) Text(stringResource(R.string.vvm_no_audio))
-            Row {
-                if (message.audioFile != null) {
-                    TextButton(onClick = if (playing) onStop else onPlay, modifier = Modifier.testTag("vvm_play")) {
-                        Text(stringResource(if (playing) R.string.vvm_stop else R.string.vvm_play))
-                    }
-                }
-                TextButton(onClick = onDelete, modifier = Modifier.testTag("vvm_delete")) {
-                    Text(stringResource(R.string.vvm_delete))
-                }
             }
         }
     }
@@ -389,11 +486,7 @@ private fun SwitchLine(label: Int, checked: Boolean, onChange: (Boolean) -> Unit
         Switch(
             checked = checked,
             onCheckedChange = onChange,
-            modifier = if (label == R.string.vvm_mobile_only) {
-                Modifier.testTag("vvm_mobile_only")
-            } else {
-                Modifier.testTag("vvm_loudspeaker")
-            },
+            modifier = Modifier.testTag("vvm_mobile_only"),
         )
     }
 }
@@ -429,3 +522,6 @@ private fun problemText(problem: VoicemailProblem): Int = when (problem) {
 }
 
 private const val REPLY_WAIT_MS = 60_000L
+
+/** At most this many rows stand above the first message. */
+private const val HEADER_ROWS = 6

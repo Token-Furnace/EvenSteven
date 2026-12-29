@@ -38,5 +38,12 @@
             android:name=".voicemail.VoicemailActivity"
             android:exported="false"
             android:label="@string/vvm_title" />
+        <provider
+            android:name=".voicemail.VoicemailShareProvider"
+            android:authorities="${applicationId}.voicemail"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/voicemail_share_paths" />
+        </provider>
     </application>
 </manifest>

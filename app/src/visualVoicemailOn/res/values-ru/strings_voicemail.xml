@@ -17,14 +17,12 @@
     <string name="vvm_refresh">Проверьте сообщения</string>
     <string name="vvm_checking">Проверка…</string>
     <string name="vvm_mobile_only">Используйте только мобильные данные</string>
-    <string name="vvm_loudspeaker">Играть на громкоговорителе</string>
     <string name="vvm_empty">Нет сообщений</string>
     <string name="vvm_unknown_caller">Неизвестный абонент</string>
     <string name="vvm_new">Новый</string>
     <string name="vvm_heard">Слышал</string>
     <string name="vvm_no_audio">Это сообщение невозможно воспроизвести здесь. Позвоните на свою голосовую почту, чтобы услышать это.</string>
     <string name="vvm_play">Играть</string>
-    <string name="vvm_stop">Стоп</string>
     <string name="vvm_play_failed">Сообщение не удалось воспроизвести.</string>
     <string name="vvm_delete">Удалить</string>
     <string name="vvm_delete_question">Удалить это сообщение? У вас есть 5 секунд, чтобы отменить действие. После этого EvenSteven удалит его у вашего оператора связи при подключении.</string>

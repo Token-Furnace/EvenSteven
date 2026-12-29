@@ -48,7 +48,7 @@ class VoicemailPlayerTest {
         val result = AtomicReference<Boolean>()
         val player = VoicemailPlayer(rig.context)
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            player.play(file, loudspeaker = false) { ok ->
+            player.play("a", file) { ok ->
                 result.set(ok)
                 done.countDown()
             }
@@ -83,6 +83,7 @@ class VoicemailPlayerTest {
             it.copy(messages = listOf(SavedVoicemail(1, "5555550123", 1, 1, heard = false, heardNotSent = false, audioFile = name)))
         }
         ActivityScenario.launch(VoicemailActivity::class.java).use {
+            compose.onNodeWithTag("vvm_message").performClick()
             compose.onNodeWithTag("vvm_play").performClick()
             compose.waitUntil(20_000) { rig.state.messages.singleOrNull()?.heard != false }
             assertTrue(rig.state.messages.all { it.heard })

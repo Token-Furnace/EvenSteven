@@ -17,14 +17,12 @@
     <string name="vvm_refresh">Kontrollige sõnumeid</string>
     <string name="vvm_checking">Kontrollimine…</string>
     <string name="vvm_mobile_only">Kasutage ainult mobiilset andmesidet</string>
-    <string name="vvm_loudspeaker">Mängi valjuhääldist</string>
     <string name="vvm_empty">Sõnumeid pole</string>
     <string name="vvm_unknown_caller">Tundmatu helistaja</string>
     <string name="vvm_new">Uus</string>
     <string name="vvm_heard">Kuulnud</string>
     <string name="vvm_no_audio">Seda sõnumit ei saa siin esitada. Kuulamiseks helistage oma kõneposti.</string>
     <string name="vvm_play">Mängi</string>
-    <string name="vvm_stop">Peatus</string>
     <string name="vvm_play_failed">Sõnumit ei saanud esitada.</string>
     <string name="vvm_delete">Kustuta</string>
     <string name="vvm_delete_question">Kas kustutada see sõnum? Teil on tagasivõtmiseks aega 5 sekundit. Pärast seda kustutab EvenSteven selle teie operaatori juures pärast ühenduse loomist.</string>

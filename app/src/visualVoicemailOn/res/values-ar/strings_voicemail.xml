@@ -17,14 +17,12 @@
     <string name="vvm_refresh">التحقق من وجود رسائل</string>
     <string name="vvm_checking">جارٍ التحقق…</string>
     <string name="vvm_mobile_only">استخدم بيانات الجوال فقط</string>
-    <string name="vvm_loudspeaker">العب على مكبر الصوت</string>
     <string name="vvm_empty">لا توجد رسائل</string>
     <string name="vvm_unknown_caller">المتصل غير معروف</string>
     <string name="vvm_new">جديد</string>
     <string name="vvm_heard">سمعت</string>
     <string name="vvm_no_audio">لا يمكن تشغيل هذه الرسالة هنا. اتصل ببريدك الصوتي لسماعه.</string>
     <string name="vvm_play">العب</string>
-    <string name="vvm_stop">توقف</string>
     <string name="vvm_play_failed">لا يمكن تشغيل الرسالة.</string>
     <string name="vvm_delete">حذف</string>
     <string name="vvm_delete_question">هل تريد حذف هذه الرسالة؟ لديك 5 ثوان للتراجع. بعد ذلك، سيقوم EvenSteven بحذفه من مشغل شبكة الجوال الخاص بك عند الاتصال.</string>

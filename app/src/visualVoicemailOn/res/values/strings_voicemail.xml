@@ -17,14 +17,12 @@
     <string name="vvm_refresh">Check for messages</string>
     <string name="vvm_checking">Checking…</string>
     <string name="vvm_mobile_only">Use mobile data only</string>
-    <string name="vvm_loudspeaker">Play on loudspeaker</string>
     <string name="vvm_empty">No messages</string>
     <string name="vvm_unknown_caller">Unknown caller</string>
     <string name="vvm_new">New</string>
     <string name="vvm_heard">Heard</string>
     <string name="vvm_no_audio">This message cannot be played here. Call your voicemail to hear it.</string>
     <string name="vvm_play">Play</string>
-    <string name="vvm_stop">Stop</string>
     <string name="vvm_play_failed">The message could not be played.</string>
     <string name="vvm_delete">Delete</string>
     <string name="vvm_delete_question">Delete this message? You have 5 seconds to undo. After that, EvenSteven will delete it at your carrier when connected.</string>
@@ -50,4 +48,14 @@
     <string name="vvm_undo">Undo</string>
     <string name="vvm_transcript_making">Making transcript…</string>
     <string name="vvm_transcript_none">No speech found</string>
+    <string name="vvm_transcript_note">Transcript made on this phone. It may have mistakes.</string>
+    <string name="vvm_new_count">%1$d new</string>
+    <string name="vvm_position">%1$d of %2$d</string>
+    <string name="vvm_newer">Newer message</string>
+    <string name="vvm_older">Older message</string>
+    <string name="vvm_pause">Pause</string>
+    <string name="vvm_sound">Sound: %1$s</string>
+    <string name="vvm_share_text">Share text</string>
+    <string name="vvm_share_recording">Share recording</string>
+    <string name="vvm_progress">Playing position</string>
 </resources>

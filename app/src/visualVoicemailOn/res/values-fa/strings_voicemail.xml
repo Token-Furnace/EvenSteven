@@ -17,14 +17,12 @@
     <string name="vvm_refresh">پیام ها را بررسی کنید</string>
     <string name="vvm_checking">در حال بررسی…</string>
     <string name="vvm_mobile_only">فقط از داده تلفن همراه استفاده کنید</string>
-    <string name="vvm_loudspeaker">پخش روی بلندگو</string>
     <string name="vvm_empty">پیامی وجود ندارد</string>
     <string name="vvm_unknown_caller">تماس گیرنده ناشناس</string>
     <string name="vvm_new">جدید</string>
     <string name="vvm_heard">شنیده شد</string>
     <string name="vvm_no_audio">این پیام در اینجا پخش نمی شود. برای شنیدن آن با پست صوتی خود تماس بگیرید.</string>
     <string name="vvm_play">بازی کنید</string>
-    <string name="vvm_stop">توقف کنید</string>
     <string name="vvm_play_failed">پیام پخش نشد.</string>
     <string name="vvm_delete">حذف کنید</string>
     <string name="vvm_delete_question">این پیام حذف شود؟ شما 5 ثانیه برای لغو فرصت دارید. پس از آن، EvenSteven هنگام اتصال آن را در اپراتور شما حذف می کند.</string>
