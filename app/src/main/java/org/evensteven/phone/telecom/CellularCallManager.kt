@@ -1,5 +1,6 @@
 package org.evensteven.phone.telecom
 
+import org.evensteven.phone.data.personalLabelFor
 import org.evensteven.phone.data.RoleConsentStore
 import android.app.KeyguardManager
 import android.app.Notification
@@ -35,7 +36,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import org.evensteven.phone.model.peer
 import org.evensteven.phone.service.SipCallTransitions
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
@@ -161,6 +161,17 @@ class CellularCallManager(
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
             IncomingCallUiVisibility.visible.collect(::onCallScreenVisibility)
+        }
+        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            var before = PersonalLabels.all.value
+            PersonalLabels.all.collect { labels ->
+                val old = before
+                before = labels
+                // #37: the call's notice was posted without waiting for the labels.
+                val info = _snapshot.value.primary ?: return@collect
+                val number = info.remoteNumber
+                if (personalLabelFor(number, old) != personalLabelFor(number, labels)) postCellularNotification(info)
+            }
         }
     }
 
@@ -1938,7 +1949,7 @@ class CellularCallManager(
         // Issue #29/#30: one pure title/body seam for both builders, over
         // the already-gated snapshot values. No shown number -> no
         // bullet/number in the body; no identity at all -> Unknown title.
-        val peer = info.peer(null)
+        val peer = CallPeers.cached(info, context)
         val identity = cellularNotificationIdentity(
             remoteName = peer.title.orEmpty(),
             remoteNumber = info.remoteNumber,
@@ -1950,7 +1961,7 @@ class CellularCallManager(
             context.screeningNotice(info),
             withScreeningNotice(
                 spamWarning,
-                withScreeningNotice(context.callerIdLine(peer), identity.body)
+                withScreeningNotice(context.callerDetails(peer), identity.body)
             )
         )
 

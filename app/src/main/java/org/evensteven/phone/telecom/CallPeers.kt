@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.R
+import org.evensteven.phone.data.personalLabelFor
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.PeerIdentity
 import org.evensteven.phone.model.SecondaryCallInfo
@@ -25,6 +26,12 @@ import org.evensteven.phone.model.peer
 /** "Caller ID name: ..." for a sent name that differs from the title, else null (#1489). */
 internal fun Context.callerIdLine(peer: PeerIdentity): String? =
     peer.sentName?.let { getString(R.string.peer_caller_id_name, it) }
+
+/** What a call notice says about the caller besides title and number: the sent name, then the user's own label (#37). */
+internal fun Context.callerDetails(peer: PeerIdentity): String? = listOfNotNull(
+    callerIdLine(peer),
+    peer.personalLabel?.let { getString(R.string.label_value_format, getString(R.string.caller_label_hint), it) },
+).joinToString(getString(R.string.display_separator_bullet)).ifEmpty { null }
 
 /**
  * Who is on a call, for notices and Telecom (#1489): never waits for the
@@ -38,6 +45,7 @@ internal object CallPeers {
 
     fun cached(call: UnifiedCallInfo, context: Context): PeerIdentity =
         call.peer(if (call.transportType == CallTransportType.SIP) ContactNames.cached(call.remoteNumber, context) else null)
+            .withPersonalLabel(call.remoteNumber, call.nameSource, PersonalLabels.all.value)
 
     /** The only name Telecom gets: the saved one, else the number. */
     fun telecomName(number: String, context: Context): String =
@@ -45,7 +53,8 @@ internal object CallPeers {
 
     /**
      * Looks up the names of the SIP legs off the main thread, again after every
-     * contacts change, and calls [onNames] on [onScope] when one differs.
+     * contacts change, and calls [onNames] on [onScope] when one differs or
+     * the user's label for a leg does.
      */
     fun follow(
         context: Context,
@@ -55,23 +64,26 @@ internal object CallPeers {
         onNames: () -> Unit,
     ): Job = onScope.launch {
         var numbers: Pair<String?, String?> = null to null
-        var shown: Pair<String?, String?> = null to null
+        var shown: List<String?> = List(4) { null }
         combine(
             active.map { it?.takeIf { leg -> leg.transportType == CallTransportType.SIP }?.remoteNumber },
             secondary.map { it?.takeIf { leg -> leg.transportType == CallTransportType.SIP }?.remoteNumber },
             ContactNames.changes,
-        ) { first, second, version -> Triple(first, second, version) }
+            PersonalLabels.all,
+        ) { first, second, version, labels ->
+            Triple(first to second, version, listOf(first, second).map { it?.let { number -> personalLabelFor(number, labels) } })
+        }
             .distinctUntilChanged()
-            .collectLatest { (first, second, _) ->
+            .collectLatest { (legs, _, labels) ->
+                val (first, second) = legs
                 if (numbers != first to second) {
                     numbers = first to second
-                    shown = null to null
+                    shown = List(4) { null }
                 }
                 if (first == null && second == null) return@collectLatest
                 val names = withContext(Dispatchers.IO) {
-                    first?.let { ContactNames.nameFor(context, it) } to
-                        second?.let { ContactNames.nameFor(context, it) }
-                }
+                    listOf(first, second).map { it?.let { number -> ContactNames.nameFor(context, number) } }
+                } + labels
                 if (names != shown) {
                     shown = names
                     onNames()

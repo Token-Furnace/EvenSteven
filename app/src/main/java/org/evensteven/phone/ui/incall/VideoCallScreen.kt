@@ -333,6 +333,7 @@ internal fun VideoCallOverlay(
                                 overflow = TextOverflow.Ellipsis
                             )
                             SentNameLine(peer, Color.White)
+                            PersonalLabelLine(peer, Color.White)
                         }
                         status()
                         if (call.transportType == CallTransportType.SIP && call.mediaEncryption != SipMediaEncryption.NONE) {
@@ -792,6 +793,7 @@ private fun RemoteVideoOff(
             overflow = TextOverflow.Ellipsis
         )
         SentNameLine(peer, MaterialTheme.colorScheme.onSurfaceVariant)
+        PersonalLabelLine(peer, MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             text = stringResource(
                 when {

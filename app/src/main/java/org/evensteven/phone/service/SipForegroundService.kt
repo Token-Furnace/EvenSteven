@@ -42,6 +42,7 @@ import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.PeerIdentity
 import org.evensteven.phone.telecom.CallPeers
+import org.evensteven.phone.telecom.callerDetails
 import org.evensteven.phone.telecom.callerIdLine
 import org.evensteven.phone.ui.ring.NoticeAlert
 import org.evensteven.phone.ui.ring.NoticeChannelPolicy
@@ -675,7 +676,7 @@ class SipForegroundService : Service() {
             noticeCallId = call.callId
             val peer = CallPeers.cached(call, context)
             val callerTitle = peer.title ?: context.getString(R.string.history_unknown)
-            val callerId = context.callerIdLine(peer)
+            val callerId = context.callerDetails(peer)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val canFsi = canUseFullScreenIntentCompat(context)
             val isKeyguardLocked =
@@ -922,8 +923,8 @@ class SipForegroundService : Service() {
                 context.getString(R.string.display_separator_bullet)
             )
             val displayName = callerTitle
-            // Under a saved name, its number and the caller ID name the far end sent (#1489).
-            val identityText = listOfNotNull(context.callerIdLine(peer), peer.number)
+            // Under a saved name, its number, the caller ID name the far end sent (#1489) and the personal label (#37).
+            val identityText = listOfNotNull(context.callerDetails(peer), peer.number)
                 .joinToString(context.getString(R.string.display_separator_bullet))
             val detailText = listOf(identityText, markerSuffix).filter { it.isNotEmpty() }
                 .joinToString(context.getString(R.string.display_separator_bullet))

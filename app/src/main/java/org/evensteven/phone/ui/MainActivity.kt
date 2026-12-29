@@ -192,6 +192,7 @@ import org.evensteven.phone.service.RINGBACK_TIMER_MILLIS_INT
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.telecom.DefaultDialerHelper
 import org.evensteven.phone.telecom.homeCountry
+import org.evensteven.phone.ui.incall.PersonalLabelLine
 import org.evensteven.phone.ui.incall.SentNameLine
 import org.evensteven.phone.ui.incall.rememberPeer
 import org.evensteven.phone.ui.incall.titleOrUnknown
@@ -1649,6 +1650,7 @@ private fun EvenStevenMainScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 SentNameLine(peer, Color.White)
+                                PersonalLabelLine(peer, Color.White)
                             }
                             Text(
                                 text = stringResource(R.string.return_to_call),

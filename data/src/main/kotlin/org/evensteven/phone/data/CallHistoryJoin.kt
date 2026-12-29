@@ -61,11 +61,14 @@ fun applyPersonalLabel(
     record: UnifiedCallRecord,
     callerLabels: Map<String, String>
 ): UnifiedCallRecord {
-    if (callerLabels.isEmpty() ||
-        !SystemCallLogMapper.isEligibleLabelNumber(record.remoteNumber)
-    ) return record
-    val label = callerLabels[callerLabelKey(record.remoteNumber)]
-    return if (!label.isNullOrBlank()) record.copy(personalLabel = label) else record
+    val label = personalLabelFor(record.remoteNumber, callerLabels)
+    return if (label != null) record.copy(personalLabel = label) else record
+}
+
+/** The user's own label for [number], or null; a hidden number never has one. */
+fun personalLabelFor(number: String, callerLabels: Map<String, String>): String? {
+    if (callerLabels.isEmpty() || !SystemCallLogMapper.isEligibleLabelNumber(number)) return null
+    return callerLabels[callerLabelKey(number)]?.takeIf { it.isNotBlank() }
 }
 
 // Favorites and personal labels have persisted keys. Contact lookup instead

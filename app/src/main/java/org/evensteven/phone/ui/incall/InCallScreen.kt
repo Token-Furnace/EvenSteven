@@ -1030,6 +1030,7 @@ internal fun PixelInCallScreen(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 SentNameLine(waitingInfoPeer)
+                                PersonalLabelLine(waitingInfoPeer)
                                 Text(
                                     text = stringResource(R.string.call_waiting),
                                     style = MaterialTheme.typography.bodySmall,
@@ -1099,6 +1100,7 @@ internal fun PixelInCallScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 SentNameLine(secondaryInfoPeer)
+                                PersonalLabelLine(secondaryInfoPeer)
                                 Text(
                                     text = stringResource(
                                         R.string.line_status_format,
@@ -1312,6 +1314,11 @@ internal fun PixelInCallScreen(
                         SentNameLine(peer, if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                if (peer.personalLabel != null) {
+                    IdentityScrim(onVideo = onVideoScrim) {
+                        PersonalLabelLine(peer, if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
 
                 val conferenceSummary = conferenceParticipantSummary(call)
                 if (conferenceSummary != null) {
@@ -1408,7 +1415,9 @@ internal fun PixelInCallScreen(
                 }
 
                 val savedNumber = peer.number
-                if (!keypadVisible && !compactIncoming && !transcript && savedNumber != null) {
+                // A labelled caller's number shows on the low landscape screen too (#37).
+                val roomForNumber = !compactIncoming || peer.personalLabel != null
+                if (!keypadVisible && roomForNumber && !transcript && savedNumber != null) {
                     Spacer(Modifier.height(4.dp))
                     IdentityScrim(onVideo = onVideoScrim) {
                         Text(
@@ -2369,6 +2378,7 @@ private fun SecondaryCallBanner(secondary: SecondaryCallInfo?, onSwap: () -> Uni
                         overflow = TextOverflow.Ellipsis
                     )
                     SentNameLine(secondaryInfoPeer)
+                    PersonalLabelLine(secondaryInfoPeer)
                     Text(
                         text = stringResource(
                             R.string.line_status_format,
