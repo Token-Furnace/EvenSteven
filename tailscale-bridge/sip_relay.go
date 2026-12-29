@@ -4560,6 +4560,12 @@ func (s *sipRelayInstance) serveAdoptedOutbound(ctx context.Context, adoptedBy a
 			continue
 		}
 		if err := sess.writeRemote(rewritten); err != nil {
+			// #1618 hangup loss: the adopted leg's own remote is dead, but a
+			// call-ending frame (BYE/CANCEL hang-up) must still reach the peer
+			// through a live leg before the session ends; without this reroute
+			// the hang-up is dropped here and the far end never learns the call
+			// ended.
+			s.rerouteCallEndViaLiveLeg(sess, rewritten)
 			// #1241 round 6: a failed write still ends the session per the
 			// function comment, but never reset the just-adopted answering
 			// conn within milliseconds of the adoption log: give the orphan
@@ -4574,6 +4580,68 @@ func (s *sipRelayInstance) serveAdoptedOutbound(ctx context.Context, adoptedBy a
 			return
 		}
 	}
+}
+
+// rerouteCallEndViaLiveLeg delivers one call-ending frame (BYE/CANCEL hang-up)
+// whose own session's remote write already failed (#1618 servedAnswer hangup
+// loss): the dead adopted leg must not swallow the hang-up, the peer still gets
+// it through a live leg. Prefers the line's confirmed registration flow, then
+// any other live inbound session. Returns true when a live leg took it.
+func (s *sipRelayInstance) rerouteCallEndViaLiveLeg(sess *inboundFramedSession, frame []byte) bool {
+	headers, _, sep := splitSipMessage(frame)
+	if sep == "" {
+		return false
+	}
+	meta := parseSipMeta(headers)
+	if meta.isResponse {
+		return false
+	}
+	if meta.method != "BYE" && meta.method != "CANCEL" {
+		return false
+	}
+	aor := registerAor(headers)
+	try := func(target *inboundFramedSession) bool {
+		if target == nil || target == sess {
+			return false
+		}
+		target.mu.Lock()
+		remote := target.remoteConn
+		closed := target.closed
+		target.mu.Unlock()
+		if closed || remote == nil {
+			return false
+		}
+		target.remoteWriteMu.Lock()
+		_, err := remote.Write(frame)
+		target.remoteWriteMu.Unlock()
+		if err != nil {
+			return false
+		}
+		emitLog("SIP relay hangup rerouted via live leg remote=" + remoteAddrString(remote) + " method=" + meta.method)
+		return true
+	}
+	if aor != "" {
+		s.mu.Lock()
+		rs := s.regFlows[aor]
+		s.mu.Unlock()
+		if rs != nil && s.regFlowAlive(rs) && try(rs.sess) {
+			return true
+		}
+	}
+	s.mu.Lock()
+	var targets []*inboundFramedSession
+	for _, cur := range s.inboundSessions {
+		if cur != sess {
+			targets = append(targets, cur)
+		}
+	}
+	s.mu.Unlock()
+	for _, cur := range targets {
+		if try(cur) {
+			return true
+		}
+	}
+	return false
 }
 
 // writeSocksTurnRemote sends one message on the session's remote leg and
