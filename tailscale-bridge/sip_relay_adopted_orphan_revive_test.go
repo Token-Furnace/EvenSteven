@@ -89,6 +89,7 @@ func TestAdoptedAnswerRevivesOrphanedDialogDelivery(t *testing.T) {
 	var r1 net.Conn
 	select {
 	case r1 = <-regConns:
+		t.Cleanup(func() { _ = r1.Close() })
 	case <-time.After(5 * time.Second):
 		t.Fatal("no remote dial")
 	}
@@ -121,7 +122,9 @@ func TestAdoptedAnswerRevivesOrphanedDialogDelivery(t *testing.T) {
 	regFrame2 = strings.Replace(regFrame2, "rev-reg-1", "rev-reg-2", 1)
 	go func() { _, _ = engine2.Write([]byte(regFrame2)) }()
 	select {
-	case <-regConns:
+	case r2 := <-regConns:
+		// Keep the otherwise unreferenced PBX peer alive throughout adoption.
+		t.Cleanup(func() { _ = r2.Close() })
 	case <-time.After(5 * time.Second):
 		t.Fatal("no second dial")
 	}

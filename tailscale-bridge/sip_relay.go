@@ -1091,11 +1091,9 @@ type sipRelayInstance struct {
 	// currentAuthed is the engine loopback conn that passed the token gate most
 	// recently; orphan deliveries go to it (single-current-conn rule).
 	currentAuthed net.Conn
-	// currentAuthedUser is the SIP user (line) of currentAuthed's session,
-	// "" when unknown; orphan deliveries scope to the same line so one line's
-	// held frames never flush onto another line's conn (cross-line phones share
-	// one relay instance per PBX host:port:transport).
-	currentAuthedUser string
+	// All lines registered on the current authenticated stream. Snapshots
+	// are immutable so a flush can use one without holding s.mu over I/O.
+	currentLines map[string]bool
 	// #1241 second cause stale-contact guard state. regFlows maps each
 	// registered AOR to its newest confirmed registration flow (set on a
 	// REGISTER 2xx, cleared on failure/close); sessRegs maps every session
@@ -1103,15 +1101,15 @@ type sipRelayInstance struct {
 	// dial order per remote leg so older flows can never supersede newer
 	// ones. All guarded by mu; maps lazily
 	// created.
-	regFlows      map[string]*regFlowState
-	sessRegs      map[*inboundFramedSession]map[string]bool
-	flowAlloc     uint64
+	regFlows  map[string]*regFlowState
+	sessRegs  map[*inboundFramedSession]map[string]bool
+	flowAlloc uint64
 	// lastRegRaw remembers the most recent REGISTER request this relay passed
 	// upstream per AOR (#1618 newhead): when the heal refuses a late old-flow
 	// success, the owed registration is re-sent at once on the newer flow
 	// instead of waiting for the engine's next ordinary refresh.
-	lastRegRaw map[string][]byte
-	owedSeq    uint64
+	lastRegRaw    map[string][]byte
+	owedSeq       uint64
 	orphanWriteMu sync.Mutex
 	// rerouteHits counts inbound-pump write-before-mark reroutes into the
 	// orphan window (test observability only; carries no behavior).
@@ -1161,7 +1159,7 @@ const maxAdoptEntries = 1024
 // phones with several lines to one PBX share this relay instance (keyed by
 // host:port:transport), so the cap must cover every line's old leg or the
 // later lines' healthy old legs close at client EOF and lose old-connection
-// delivery; delivery itself stays line-scoped (currentAuthedUser).
+// delivery; delivery itself stays line-scoped (currentLines).
 const (
 	orphanHoldMaxFrames  = 128
 	orphanHoldMaxBytes   = 512 << 10
@@ -2199,7 +2197,8 @@ func (s *sipRelayInstance) supersedeOldFlows(aor string, keep *inboundFramedSess
 			continue
 		}
 		old.mu.Lock()
-		callish := old.orphaned && (old.orphanCall || old.byeSeen || len(old.orphanHold) > 0)
+		orphaned := old.orphaned
+		callish := orphaned && (old.orphanCall || old.byeSeen || len(old.orphanHold) > 0)
 		busy := len(old.adopted) > 0 // adopted answering conns keep dialogs on this leg
 		remote := old.remoteConn
 		old.mu.Unlock()
@@ -2210,19 +2209,22 @@ func (s *sipRelayInstance) supersedeOldFlows(aor string, keep *inboundFramedSess
 		// Live non-INVITE dialogs (MWI/SUBSCRIBE) on the old flow must keep
 		// their leg: resetting it would kill subscription delivery mid-switch.
 		s.adoptMu.Lock()
-		liveSub := false
+		liveDialog := false
 		for _, e := range s.adoptOrder {
-			if e.sess != adoptableSession(old) || e.invite {
+			// After a held INVITE is delivered, a new REGISTER 200 may
+			// arrive before the first answer. Keep its original response
+			// path even without SDP, bounded by the orphan lifetime.
+			if e.sess != adoptableSession(old) || (e.invite && !orphaned) {
 				continue
 			}
 			if (e.branch != "" && s.adoptByBranch[e.branch] == adoptableSession(old)) ||
 				(e.callID != "" && s.adoptByCallID[e.callID] == adoptableSession(old)) {
-				liveSub = true
+				liveDialog = true
 				break
 			}
 		}
 		s.adoptMu.Unlock()
-		if liveSub {
+		if liveDialog {
 			s.quarantineCarryCallOldFlow(aor, old)
 			continue
 		}
@@ -2502,24 +2504,24 @@ func (sess *inboundFramedSession) learnLineUser(frame []byte) {
 	sess.mu.Unlock()
 }
 
-// learnLineUserInbound records the line an inbound INVITE serves (To user),
-// for call-only sessions that never REGISTERed on this flow.
-func (sess *inboundFramedSession) learnLineUserInbound(frame []byte) {
+// INVITE and its matching CANCEL (RFC 3261 §9.1) share the target.
+// One old TCP flow can contain requests for more than one registered line.
+func inboundRequestLine(frame []byte) string {
 	headers, _, sep := splitSipMessage(frame)
 	if sep == "" {
-		return
+		return ""
 	}
 	lines := strings.Split(headers, "\n")
 	if len(lines) == 0 {
-		return
+		return ""
 	}
 	first := strings.TrimSpace(lines[0])
 	fields := strings.Fields(first)
 	if len(fields) < 2 || strings.HasPrefix(fields[0], "SIP/2.0") {
-		return
+		return ""
 	}
-	if !strings.EqualFold(fields[0], "INVITE") {
-		return
+	if !strings.EqualFold(fields[0], "INVITE") && !strings.EqualFold(fields[0], "CANCEL") {
+		return ""
 	}
 	u := ""
 	for _, ln := range lines {
@@ -2534,6 +2536,11 @@ func (sess *inboundFramedSession) learnLineUserInbound(frame []byte) {
 	if u == "" && strings.Contains(fields[1], "@") {
 		u = uriUserOf(fields[1])
 	}
+	return u
+}
+
+func (sess *inboundFramedSession) learnLineUserInbound(frame []byte) {
+	u := inboundRequestLine(frame)
 	if u == "" {
 		return
 	}
@@ -2568,24 +2575,50 @@ func (s *sipRelayInstance) setCurrentAuthedScoped(conn net.Conn, frame []byte) {
 	if frame != nil {
 		connUser = sipUserOfFrame(frame)
 	}
+	s.registerCurrentLine(conn, connUser, true)
+}
+
+// A later REGISTER on the same stream adds a line. A refresh on a
+// superseded stream must not take ownership back from the new connection.
+func (s *sipRelayInstance) registerCurrentLine(conn net.Conn, user string, first bool) {
 	s.mu.Lock()
+	if !first && (conn != s.currentAuthed || user == "" || s.currentLines[user]) {
+		s.mu.Unlock()
+		return
+	}
+	lines := make(map[string]bool)
+	if !first {
+		for line := range s.currentLines {
+			lines[line] = true
+		}
+	}
+	if user != "" {
+		lines[user] = true
+	}
 	s.currentAuthed = conn
-	s.currentAuthedUser = connUser
+	s.currentLines = lines
 	orphans := append([]*inboundFramedSession(nil), s.orphanSessions...)
 	s.mu.Unlock()
 	for _, sess := range orphans {
-		if connUser != "" && sess.lineUserOf() != "" && sess.lineUserOf() != connUser {
-			continue // another line's orphan: hold until its own line authed
-		}
-		s.flushOrphanHolds(sess, conn)
+		s.flushOrphanHolds(sess, conn, lines)
 	}
+}
+
+func orphanLineMatches(lines map[string]bool, fallback string, frame []byte) bool {
+	if len(lines) == 0 {
+		return true
+	}
+	if target := inboundRequestLine(frame); target != "" {
+		return lines[target]
+	}
+	return fallback == "" || lines[fallback]
 }
 
 func (s *sipRelayInstance) clearCurrentAuthed(conn net.Conn) {
 	s.mu.Lock()
 	if s.currentAuthed == conn {
 		s.currentAuthed = nil
-		s.currentAuthedUser = ""
+		s.currentLines = nil
 	}
 	s.mu.Unlock()
 }
@@ -2595,17 +2628,27 @@ func (s *sipRelayInstance) clearCurrentAuthed(conn net.Conn) {
 // honesty): the failing frame onward is re-held at the queue front (order
 // preserved, nothing delivered twice — dupNoteRequest runs only after a
 // successful write) and retried on the next flush; the failure is logged once.
-func (s *sipRelayInstance) flushOrphanHolds(sess *inboundFramedSession, conn net.Conn) {
+func (s *sipRelayInstance) flushOrphanHolds(sess *inboundFramedSession, conn net.Conn, lines map[string]bool) {
 	for {
 		sess.mu.Lock()
 		if len(sess.orphanHold) == 0 {
 			sess.mu.Unlock()
 			return
 		}
-		batch := sess.orphanHold
-		sess.orphanHold = nil
-		sess.orphanHoldBytes = 0
+		var batch, waiting [][]byte
+		for _, f := range sess.orphanHold {
+			if orphanLineMatches(lines, sess.lineUser, f) {
+				batch = append(batch, f)
+				sess.orphanHoldBytes -= len(f)
+			} else {
+				waiting = append(waiting, f)
+			}
+		}
+		sess.orphanHold = waiting
 		sess.mu.Unlock()
+		if len(batch) == 0 {
+			return
+		}
 		s.orphanWriteMu.Lock()
 		failed := -1
 		for i, f := range batch {
@@ -2668,10 +2711,10 @@ func (s *sipRelayInstance) orphanDeliverable(sess *inboundFramedSession, frame [
 func (s *sipRelayInstance) orphanDeliverOrHold(sess *inboundFramedSession, frame []byte, raw []byte) bool {
 	s.mu.Lock()
 	cur := s.currentAuthed
-	curUser := s.currentAuthedUser
+	lines := s.currentLines
 	s.mu.Unlock()
 	sessUser := sess.lineUserOf()
-	if cur != nil && curUser != "" && sessUser != "" && curUser != sessUser {
+	if cur != nil && !orphanLineMatches(lines, sessUser, raw) {
 		cur = nil // another line's conn: never deliver this line's held frame onto it
 	}
 	if cur != nil {
@@ -4744,6 +4787,9 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 					connAuthed = true
 					sess.learnLineUser(frame)
 					s.setCurrentAuthedScoped(initialClient, frame)
+				} else if user := sipUserOfFrame(frame); user != "" {
+					sess.learnLineUser(frame)
+					s.registerCurrentLine(initialClient, user, false)
 				}
 				frame = stripRelayToken(frame, tok)
 			}
