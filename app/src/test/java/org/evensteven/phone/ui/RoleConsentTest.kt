@@ -18,6 +18,38 @@ class RoleConsentTest {
     private val gate = RoleConsentGate(shown, save = { c, agreed -> saved[c] = agreed }) { launched += it }
 
     @Test
+    fun inlineSetupDisclosureUsesTheSameGateWithoutOpeningAnotherDialog() {
+        gate.answerSetupCalls(false)
+        assertEquals(false, saved[RoleConsent.CALLS])
+        assertTrue(launched.isEmpty())
+        assertNull(shown.value)
+
+        gate.answerSetupCalls(true)
+        assertEquals(true, saved[RoleConsent.CALLS])
+        assertEquals(listOf(RoleConsent.CALLS), launched)
+        assertNull(shown.value)
+    }
+
+    @Test
+    fun setupCannotAnswerAPendingTextsDialog() {
+        gate.request(RoleConsent.TEXTS)
+        gate.answerSetupCalls(true)
+        assertEquals(RoleConsent.TEXTS, shown.value)
+        assertTrue(saved.isEmpty())
+        assertTrue(launched.isEmpty())
+    }
+
+    @Test
+    fun aHeldRoleIsNotExplainedOverTheSetupWizard() {
+        assertTrue(mayExplainHeldRole(false, false, false, false, setupOpen = false))
+        assertFalse(mayExplainHeldRole(false, false, false, false, setupOpen = true))
+        assertFalse(mayExplainHeldRole(true, false, false, false, setupOpen = false))
+        assertFalse(mayExplainHeldRole(false, true, false, false, setupOpen = false))
+        assertFalse(mayExplainHeldRole(false, false, true, false, setupOpen = false))
+        assertFalse(mayExplainHeldRole(false, false, false, true, setupOpen = false))
+    }
+
+    @Test
     fun aRequestOnlyShowsTheExplanation() {
         RoleConsent.entries.forEach {
             gate.request(it)
@@ -100,8 +132,13 @@ class RoleConsentTest {
         val gateBody = main.substringAfter("RoleConsentGate(\n").substringBefore("val requestDefaultDialer")
         assertTrue(gateBody.contains("RoleConsent.CALLS -> launchDefaultDialerRequest()"))
         assertTrue(gateBody.contains("RoleConsent.TEXTS -> launchSmsRoleRequest()"))
-        // Nothing else creates or launches a request.
-        assertEquals(1, uses("DefaultDialerHelper.createRequestDefaultDialerIntent("))
+        // Nothing else creates or launches a request: the setup wizard only
+        // probes whether the dialer-role request can be created at all
+        // (SetupWizard.kt readSnapshot) and never launches one.
+        assertEquals(2, uses("DefaultDialerHelper.createRequestDefaultDialerIntent("))
+        val wizard = callers.entries.single { it.key.name == "SetupWizard.kt" }.value
+        assertTrue(wizard.contains("createRequestDefaultDialerIntent(context) != null"))
+        assertFalse(wizard.contains("defaultDialerLauncher.launch("))
         assertEquals(1, uses("SmsRoleSupportHolder.requestIntent("))
         assertEquals(1, uses("defaultDialerLauncher.launch("))
         assertEquals(2, uses("smsRoleLauncher.launch("))
@@ -185,7 +222,15 @@ class RoleConsentTest {
     @Test
     fun theExplanationNeverCoversACallOrANumberToDial() {
         val main = source("src/main/java/org/evensteven/phone/ui/MainActivity.kt").readText()
-        assertTrue(main.contains("val mayExplain = callState.primaryCall == null && !showDialpad && incomingEvent == null &&"))
+        // What the answer is for each of these: aHeldRoleIsNotExplainedOverTheSetupWizard.
+        val wiring = main.substringAfter("val mayExplain = mayExplainHeldRole(").substringBefore("\n    )\n")
+        listOf(
+            "callUp = callState.primaryCall != null,",
+            "dialpadOpen = showDialpad,",
+            "eventWaiting = incomingEvent != null,",
+            "wayOutOpen = roleWayOut != null,",
+            "setupOpen = setup.visible,",
+        ).forEach { assertTrue(it, wiring.contains(it)) }
         assertTrue(main.contains("if (!mayExplain || shownRoleConsent.value != null) return@LaunchedEffect"))
     }
 

@@ -1,0 +1,420 @@
+{
+  "area": "setup-wizard",
+  "base": "fb3000b7 (origin/main at catalog start)",
+  "entries": [
+    {
+      "id": "setup_wizard",
+      "parent": "main_shell",
+      "kind": "screen",
+      "role": "full-screen surface over the main screen",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "hidden: draws nothing unless the setup controller is visible",
+        "first-run wizard steps WELCOME PHONE_APP PERMISSIONS TEXTS then SETUP page",
+        "settings-opened SETUP page alone"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupHost`",
+      "dataSource": "SetupController pending/wizard from rememberSetupController",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "SetupHost(controller = setup, ...) in MainActivity EvenStevenMainScreen; testTag setup_surface",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupHost`"
+    },
+    {
+      "id": "setup_welcome",
+      "parent": "setup_wizard",
+      "kind": "step",
+      "role": "welcome step",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.setup_welcome_title; R.string.setup_welcome_body; R.string.setup_welcome_next",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "first wizard step"
+      ],
+      "actions": [
+        "Start -> goTo(nextStep)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`WelcomeStep`",
+      "dataSource": "SetupDecisions.nextStep(shown, snapshot)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupHost`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "SetupStep.WELCOME branch of SetupHost when(shown)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`WelcomeStep`"
+    },
+    {
+      "id": "setup_start_button",
+      "parent": "setup_welcome",
+      "kind": "button",
+      "role": "start button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.setup_start",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> onStart() next wizard step"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`WelcomeStep|call:Button|onClick=onStart`",
+      "dataSource": "SetupDecisions.nextStep(shown, snapshot)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupHost`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "full-width button; testTag setup_start_button",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`WelcomeStep`"
+    },
+    {
+      "id": "setup_phone_app_step",
+      "parent": "setup_wizard",
+      "kind": "step",
+      "role": "phone app step",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.role_consent_calls_title; R.string.role_consent_calls_body",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown when phoneRoleAvailable && !phoneRoleHeld"
+      ],
+      "actions": [
+        "Agree -> onAgree() default dialer role request through the consent gate",
+        "Not now -> goTo(nextStep)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`PhoneAppStep`",
+      "dataSource": "SetupSnapshot.phoneRoleAvailable phoneRoleHeld",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupHost`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "SetupStep.PHONE_APP branch; shows the role-refused card with moreInfoInitiallyOpen=true when refused",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`PhoneAppStep`"
+    },
+    {
+      "id": "setup_set_default_button",
+      "parent": "setup_phone_app_step",
+      "kind": "button",
+      "role": "agree to calls button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.role_consent_agree; R.string.setup_set_default",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> onAgree() default dialer role request through the consent gate"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`PhoneAppStep|call:Button|onClick=onAgree`",
+      "dataSource": "DefaultDialerHelper.createRequestDefaultDialerIntent",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupHost`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "full-width button; testTag setup_set_default_button",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`PhoneAppStep`"
+    },
+    {
+      "id": "setup_phone_skip_button",
+      "parent": "setup_phone_app_step",
+      "kind": "text_button",
+      "role": "not now button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.role_consent_not_now",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> onNotNow() goTo(nextStep)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`PhoneAppStep|call:TextButton|onClick=onNotNow`",
+      "dataSource": "SetupDecisions.nextStep(shown, snapshot)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupHost`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "full-width text button; testTag setup_phone_skip_button",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`PhoneAppStep`"
+    },
+    {
+      "id": "setup_permissions_step",
+      "parent": "setup_wizard",
+      "kind": "step",
+      "role": "permissions step",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.setup_allow_title; R.string.setup_allow_body; R.string.setup_perm_contacts; R.string.setup_perm_contacts_reason; R.string.setup_perm_phone; R.string.setup_perm_phone_reason; R.string.setup_perm_notifications; R.string.setup_perm_notifications_reason; R.string.setup_perm_microphone; R.string.setup_perm_microphone_reason; R.string.setup_perm_nearby; R.string.setup_perm_nearby_reason",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown when missingPermissions(snapshot) is not empty; rows per SetupDecisions.rows(snapshot)",
+        "Contacts is listed only after the calls or texts explanation was agreed to (contactsAgreed)"
+      ],
+      "actions": [
+        "Continue -> request(missingPermissions)",
+        "Skip -> goTo(nextStep)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`PermissionsStep`",
+      "dataSource": "SetupSnapshot.granted sdkInt",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupHost`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "SetupStep.PERMISSIONS branch; rows merged descendants",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`PermissionsStep`"
+    },
+    {
+      "id": "setup_allow_button",
+      "parent": "setup_permissions_step",
+      "kind": "button",
+      "role": "continue to permissions button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.setup_allow",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> onAllow() request(SetupDecisions.missingPermissions(snapshot))"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`PermissionsStep|call:Button|onClick=onAllow`",
+      "dataSource": "SetupDecisions.missingPermissions(snapshot)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupHost`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "full-width button; testTag setup_allow_button",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`PermissionsStep`"
+    },
+    {
+      "id": "setup_permissions_skip_button",
+      "parent": "setup_permissions_step",
+      "kind": "text_button",
+      "role": "skip button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.setup_skip",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> onSkip() goTo(nextStep)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`PermissionsStep|call:TextButton|onClick=onSkip`",
+      "dataSource": "SetupDecisions.nextStep(shown, snapshot)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupHost`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "full-width text button; testTag setup_permissions_skip_button",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`PermissionsStep`"
+    },
+    {
+      "id": "setup_texts_step",
+      "parent": "setup_wizard",
+      "kind": "step",
+      "role": "texts step",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.setup_texts_title; R.string.setup_texts_body; R.string.setup_texts_instructions; R.string.setup_continue",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown when !smsRoleHeld && textingAppLabel != null && !noSim"
+      ],
+      "actions": [
+        "Continue -> goTo(nextStep)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`TextsStep`",
+      "dataSource": "snapshot.textingAppLabel",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupHost`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "Another texting app is the default and SIM absence is not confirmed",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`TextsStep`"
+    },
+    {
+      "id": "setup_texts_continue_button",
+      "parent": "setup_texts_step",
+      "kind": "button",
+      "role": "continue button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.setup_continue",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> onContinue() goTo(nextStep)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`TextsStep|call:Button|onClick=onContinue`",
+      "dataSource": "SetupDecisions.nextStep(shown, snapshot)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupHost`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "full-width button; testTag setup_texts_continue_button",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`TextsStep`"
+    },
+    {
+      "id": "setup_page",
+      "parent": "setup_wizard",
+      "kind": "page",
+      "role": "setup summary page",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.setup_title; R.string.setup_change_later; R.string.setup_on; R.string.setup_off; R.string.setup_in_app; R.string.setup_row_subtitle; R.string.setup_row_phone_app; R.string.setup_row_sim_texts; R.string.setup_internet_hint; R.string.setup_action; R.string.setup_done",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "change-later explanation only at the end of first-run setup",
+        "phone app row only when phoneRoleAvailable",
+        "sim texts row only when smsRoleHeld || textingAppLabel != null",
+        "internet hint when no SIP account"
+      ],
+      "actions": [
+        "Set default -> onSetDefault()",
+        "Turn on -> onFixRow(row)",
+        "Done -> onDone() close"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupPage`",
+      "dataSource": "SetupSnapshot",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupHost`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "SetupStep.SETUP branch and settings-opened page; testTag setup_done_button on Done",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupPage`"
+    },
+    {
+      "id": "setup_fix_row_button",
+      "parent": "setup_page",
+      "kind": "text_button",
+      "role": "set-up row button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.setup_set_default; R.string.setup_action",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "information-only rows hide the button"
+      ],
+      "actions": [
+        "click -> onSetUp() (phone app row: default dialer request; permission rows: missing permissions request or notification settings)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupRow|call:TextButton|onClick=onSetUp`",
+      "dataSource": "SetupRow onSetUp null means information only",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupHost`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "inside SetupRow when onSetUp != null; template testTag setup_fix_<id>_button ids phone_app phone notifications microphone nearby sim_texts information only",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupRow`"
+    },
+    {
+      "id": "setup_done_button",
+      "parent": "setup_page",
+      "kind": "button",
+      "role": "done button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.setup_done",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> onDone() controller.onClose() close the wizard"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupPage|call:Button|onClick=onDone`",
+      "dataSource": "SetupController.onClose",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupHost`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "full-width button; testTag setup_done_button",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`SetupPage`"
+    }
+  ]
+}

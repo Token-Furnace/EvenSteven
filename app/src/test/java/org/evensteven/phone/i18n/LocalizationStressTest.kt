@@ -45,8 +45,11 @@ class LocalizationStressTest {
         val resDir = locateResDir()
         assertTrue("Could not find app/src/main/res at ${resDir.absolutePath}", resDir.isDirectory)
 
-        // #1654: these ship English only (Shri's decision).
-        val englishOnly = setOf("channel_network_change", "notif_network_change_title", "notif_network_change_text")
+        // #1654 and #1507: these ship English only (Shri's decision).
+        val englishOnly = setOf(
+            "channel_network_change", "notif_network_change_title", "notif_network_change_text",
+            "setup_texts_title", "setup_texts_body", "setup_texts_instructions",
+        )
         val baseStrings = parseStringsXml(File(resDir, "values/strings.xml")) - englishOnly
         assertTrue("Base strings.xml must have keys", baseStrings.size >= 100)
 
