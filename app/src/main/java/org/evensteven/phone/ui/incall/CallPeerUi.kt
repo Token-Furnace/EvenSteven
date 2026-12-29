@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -62,10 +63,26 @@ internal fun SentNameLine(peer: PeerIdentity, color: Color = Color.Unspecified) 
     )
 }
 
-/** The user's own label for this number (#37), named as such so nobody takes it for a name the caller sent. */
+/**
+ * The user's own label for this number (#37), named as such so nobody takes it
+ * for a name the caller sent. A label belongs to a number, so when a contact
+ * name is the title the number is drawn above the label; [numberDrawn] says
+ * that the screen already draws it itself.
+ */
 @Composable
-internal fun PersonalLabelLine(peer: PeerIdentity, color: Color = Color.Unspecified) {
+internal fun PersonalLabelLine(peer: PeerIdentity, color: Color = Color.Unspecified, numberDrawn: Boolean = false) {
     val label = peer.personalLabel ?: return
+    val number = peer.number
+    if (number != null && !numberDrawn) {
+        Text(
+            text = number,
+            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("call_labelled_number")
+        )
+    }
     Text(
         text = stringResource(R.string.label_value_format, stringResource(R.string.caller_label_hint), label),
         style = MaterialTheme.typography.bodySmall,

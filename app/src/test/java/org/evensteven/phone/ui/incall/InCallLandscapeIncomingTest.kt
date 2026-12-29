@@ -99,9 +99,7 @@ class InCallLandscapeIncomingTest {
     fun compactSitesAreWired() {
         assertTrue(screen.contains("if (keypadVisible || compactIncoming || transcript) 8.dp else 28.dp"))
         assertTrue(screen.contains("maxLines = if (keypadVisible || compactIncoming || transcript || compactHeader) 1 else 2,"))
-        // #37: only a labelled caller keeps the number line in the compact layout.
-        assertTrue(screen.contains("val roomForNumber = !compactIncoming || peer.personalLabel != null"))
-        assertTrue(screen.contains("roomForNumber && !transcript && savedNumber != null"))
+        assertTrue(screen.contains("!compactIncoming && !transcript && savedNumber != null"))
         assertTrue(screen.contains("!compactIncoming && call.detailBadge.isNotBlank()"))
         assertTrue(screen.contains("height(if (compactIncoming) 52.dp else 64.dp)"))
         assertTrue(screen.contains("height(if (compactIncoming) 48.dp else 58.dp)"))

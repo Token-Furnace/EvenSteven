@@ -155,8 +155,8 @@ class CellularCallManager(
     private var quietIncoming = false
 
     /** The call in the separate notification of a quiet call beside another SIM call. */
-    var quietNotifiedCallId: String? = null
-        private set
+    val quietNotifiedCallId: String? get() = quietNotified?.callId
+    private var quietNotified: UnifiedCallInfo? = null
 
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
@@ -167,10 +167,13 @@ class CellularCallManager(
             PersonalLabels.all.collect { labels ->
                 val old = before
                 before = labels
-                // #37: the call's notice was posted without waiting for the labels.
-                val info = _snapshot.value.primary ?: return@collect
-                val number = info.remoteNumber
-                if (personalLabelFor(number, old) != personalLabelFor(number, labels)) postCellularNotification(info)
+                // #37: a call's notice was posted without waiting for the labels.
+                fun changed(info: UnifiedCallInfo) =
+                    personalLabelFor(info.remoteNumber, old) != personalLabelFor(info.remoteNumber, labels)
+                _snapshot.value.primary?.takeIf(::changed)?.let { postCellularNotification(it, update = true) }
+                quietNotified?.takeIf(::changed)?.let {
+                    postCellularNotification(it, QUIET_NOTIFICATION_ID, update = true)
+                }
             }
         }
     }
@@ -1877,16 +1880,17 @@ class CellularCallManager(
         val info = call?.let { buildUnifiedInfo(it) }
         if (info != null) {
             postCellularNotification(info, QUIET_NOTIFICATION_ID)
-        } else if (quietNotifiedCallId != null) {
+        } else if (quietNotified != null) {
             (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
                 .cancel(QUIET_NOTIFICATION_ID)
         }
-        quietNotifiedCallId = info?.callId
+        quietNotified = info
     }
 
     private fun postCellularNotification(
         info: UnifiedCallInfo,
         notificationId: Int = CELLULAR_NOTIFICATION_ID,
+        update: Boolean = false,
     ) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val canFsi = canUseFullScreenIntentCompat(context)
@@ -1978,6 +1982,7 @@ class CellularCallManager(
                 .setContentIntent(openIntent)
                 .setCategory(Notification.CATEGORY_CALL)
                 .setOngoing(true)
+                .setOnlyAlertOnce(update)
 
             if (isIncoming) {
                 builder.setStyle(
@@ -2011,6 +2016,7 @@ class CellularCallManager(
             .setContentIntent(openIntent)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setOngoing(true)
+            .setOnlyAlertOnce(update)
         if (isIncoming) {
             fallbackBuilder.setPriority(NotificationCompat.PRIORITY_MAX)
             if (fullScreen) fallbackBuilder.setFullScreenIntent(openIntent, true)

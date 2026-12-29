@@ -1316,7 +1316,13 @@ internal fun PixelInCallScreen(
                 }
                 if (peer.personalLabel != null) {
                     IdentityScrim(onVideo = onVideoScrim) {
-                        PersonalLabelLine(peer, if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            PersonalLabelLine(
+                                peer,
+                                if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                numberDrawn = !keypadVisible && !compactIncoming && !transcript
+                            )
+                        }
                     }
                 }
 
@@ -1415,9 +1421,7 @@ internal fun PixelInCallScreen(
                 }
 
                 val savedNumber = peer.number
-                // A labelled caller's number shows on the low landscape screen too (#37).
-                val roomForNumber = !compactIncoming || peer.personalLabel != null
-                if (!keypadVisible && roomForNumber && !transcript && savedNumber != null) {
+                if (!keypadVisible && !compactIncoming && !transcript && savedNumber != null) {
                     Spacer(Modifier.height(4.dp))
                     IdentityScrim(onVideo = onVideoScrim) {
                         Text(

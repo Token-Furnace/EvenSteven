@@ -64,7 +64,8 @@ internal object CallPeers {
         onNames: () -> Unit,
     ): Job = onScope.launch {
         var numbers: Pair<String?, String?> = null to null
-        var shown: List<String?> = List(4) { null }
+        var shown: Pair<String?, String?> = null to null
+        var shownLabels: List<String?> = listOf(null, null)
         combine(
             active.map { it?.takeIf { leg -> leg.transportType == CallTransportType.SIP }?.remoteNumber },
             secondary.map { it?.takeIf { leg -> leg.transportType == CallTransportType.SIP }?.remoteNumber },
@@ -78,12 +79,19 @@ internal object CallPeers {
                 val (first, second) = legs
                 if (numbers != first to second) {
                     numbers = first to second
-                    shown = List(4) { null }
+                    shown = null to null
+                    shownLabels = listOf(null, null)
                 }
                 if (first == null && second == null) return@collectLatest
+                // A label needs no lookup, so it does not wait for the contacts provider.
+                if (labels != shownLabels) {
+                    shownLabels = labels
+                    onNames()
+                }
                 val names = withContext(Dispatchers.IO) {
-                    listOf(first, second).map { it?.let { number -> ContactNames.nameFor(context, number) } }
-                } + labels
+                    first?.let { ContactNames.nameFor(context, it) } to
+                        second?.let { ContactNames.nameFor(context, it) }
+                }
                 if (names != shown) {
                     shown = names
                     onNames()
