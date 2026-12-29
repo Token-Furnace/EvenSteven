@@ -1,6 +1,8 @@
 package org.evensteven.phone.messaging
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.database.SQLException
 import android.os.Handler
 import android.os.Looper
@@ -75,8 +77,8 @@ enum class SipTextKept { STORED, HELD, MEMORY_ONLY }
 class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     private val appContext = context.applicationContext
-    /** #864 offline guard: the app context for the connectivity read. */
-    fun appContext(): android.content.Context = appContext
+    /** #864 offline guard: provider send workers use the application context for connectivity. */
+    fun appContext(): Context = appContext
     private val providerPrefs = appContext.getSharedPreferences("provider_messages", Context.MODE_PRIVATE)
     // Lazy: KeyStore access can throw and must not escape Application.onCreate (#946).
     private val keyManager by lazy { VoipMessagesKeyManager(appContext) }
@@ -999,9 +1001,21 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 SipMessageOutcomePolicy.Outcome.NotConfirmed
             else -> return null
         }
-        val update = SipMessageOutcomePolicy.decide(row.status, outcome) ?: return null
+        val update = SipMessageOutcomePolicy.decideOffline(
+            row.status,
+            outcome,
+            offlineConfirmed = isOfflineConfirmed(),
+        ) ?: return null
         return update.status to update.errorDetail
     }
+
+    /** Fail open on an unreadable connectivity state; only a missing active internet network is offline. */
+    private fun isOfflineConfirmed(): Boolean = runCatching {
+        val connectivity = appContext.getSystemService(ConnectivityManager::class.java) ?: return@runCatching false
+        val network = connectivity.activeNetwork ?: return@runCatching true
+        val capabilities = connectivity.getNetworkCapabilities(network) ?: return@runCatching false
+        !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(false)
 
     /** Row write; the caller holds [statusLock]. */
     private fun writeStatusLocked(messageId: String, status: VoipMessageStatus, errorDetail: String) {

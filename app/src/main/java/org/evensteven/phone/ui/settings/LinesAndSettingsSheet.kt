@@ -645,6 +645,8 @@ fun LinesAndSettingsSheet(
                 )
             }
 
+            optionalMailboxSettings(context)
+
             item(key = "contacts_recents", contentType = "settings_block") {
                 SettingsContactsRecentsSection(
                     style = settings.contactListStyle,

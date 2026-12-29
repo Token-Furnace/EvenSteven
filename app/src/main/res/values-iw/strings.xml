@@ -22,7 +22,7 @@
     <string name="return_to_call">חזרה לשיחה</string>
 
     <string name="default_dialer_title">הגדר את EvenSteven כחייגן ברירת המחדל</string>
-    <string name="default_dialer_subtitle">נדרש לשיחות GSM/SIM ולמסך השיחה בסגנון Pixel</string>
+    <string name="default_dialer_subtitle">נדרש לשיחות באמצעות כרטיס ה-SIM שלך</string>
     <string name="set_default">הגדר</string>
     <string name="default_dialer_active">מוגדר כחייגן ברירת המחדל</string>
     <string name="role_refused_title">EvenSteven לא הוגדרה כאפליקציית הטלפון המוגדרת כברירת מחדל</string>
@@ -39,6 +39,10 @@
     <string name="remove">הסר</string>
     <string name="favorites_empty">הוסף מספרים תכופים או שלוחות PBX\nלחיוג בנגיעה אחת</string>
     <string name="recents_empty">היסטוריית השיחות ריקה</string>
+    <string name="recents_no_phone_app">השיחות של הטלפון הזה מוצגות כאן כאשר EvenSteven היא אפליקציית הטלפון המוגדרת כברירת מחדל</string>
+    <string name="recents_loading_title">טוען היסטוריית שיחות</string>
+    <string name="recents_read_error">לא ניתן היה לקרוא את היסטוריית השיחות</string>
+    <string name="recents_read_error_more">עוד מידע</string>
     <string name="recents_truncated_footer">מוצגות רק %1$s השיחות החדשות ביותר — שיחות ישנות יותר עדיין שמורות</string>
     <string name="clear_sip_logs">נקה SIP</string>
     <string name="add_to_favorites">הוסף למועדפים</string>
@@ -177,6 +181,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">מושבת</string>
 
     <string name="provider_local_name">מרכזיה מקומית / LAN</string>
@@ -332,9 +341,17 @@
     <string name="channel_sip_messages">הודעות SIP</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">אין עדיין הודעות SIP</string>
-    <string name="messages_empty_subtitle">שלח SIP MESSAGE לכל כתובת SIP URI או שלוחה במרכזייה</string>
     <string name="messages_no_sip_hint">הפעל ורשום חשבון SIP בהגדרות כדי לשלוח ולקבל הודעות</string>
+    <string name="messages_loading_title">טוען הודעות</string>
+    <string name="messages_empty_evensteven">אין הודעות ב-EvenSteven עדיין</string>
+    <string name="messages_state2_zero_texts">Android החזיר 0 טקסטים. ייתכן שצ\'אטים של אפליקציות אחרות לא יוצגו כאן.</string>
+    <string name="messages_state3_title">הודעות SIM לא מוצגות. EvenSteven אינו אפליקציית ההודעות המוגדרת כברירת מחדל</string>
+    <string name="messages_state3_default_app">אפליקציית ההודעות המוגדרת כברירת מחדל: %s</string>
+    <string name="messages_state4_title">לא ניתן היה לטעון הודעות SIM</string>
+    <string name="messages_state4_access_off">הגישה לטקסטים כבויה</string>
+    <string name="messages_state4_too_long">הטעינה ארכה זמן רב מדי</string>
+    <string name="messages_state4_no_reason">Android לא סיפק סיבה</string>
+    <string name="messages_try_again">נסה שוב</string>
     <string name="messages_new">הודעת SIP חדשה</string>
     <string name="messages_all_caught_up">הכול נקרא</string>
     <string name="messages_state_new">חדש</string>

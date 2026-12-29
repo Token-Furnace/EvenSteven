@@ -228,7 +228,7 @@ fun providerDetailKind(detail: String?): ProviderDetailKind = when (detail) {
     ProviderSendAttempts.RELAY_REFUSED -> ProviderDetailKind.RELAY_REFUSED
     ProviderSendAttempts.RELAY_AUTH_REFUSED -> ProviderDetailKind.RELAY_AUTH_REFUSED
     ProviderSendAttempts.PICTURE_NOT_READY -> ProviderDetailKind.PICTURE_NOT_READY
-    ProviderSendAttempts.OFFLINE -> ProviderDetailKind.OFFLINE
+    ProviderSendAttempts.OFFLINE, ProviderSendAttempts.OFFLINE_408 -> ProviderDetailKind.OFFLINE
     else -> ProviderDetailKind.RAW
 }
 

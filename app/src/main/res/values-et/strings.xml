@@ -22,7 +22,7 @@
     <string name="return_to_call">Tagasi</string>
 
     <string name="default_dialer_title">Määra EvenSteven vaikimisi telefonirakenduseks</string>
-    <string name="default_dialer_subtitle">Vajalik GSM/SIM kõnede ja Pixeli kõneekraani jaoks</string>
+    <string name="default_dialer_subtitle">Vajalik kõnedeks sinu SIM-kaardiga</string>
     <string name="set_default">Määra</string>
     <string name="default_dialer_active">Vaikimisi telefonirakendus on aktiivne</string>
     <string name="role_refused_title">EvenSteveni ei määratud telefoni vaikerakenduseks</string>
@@ -39,6 +39,10 @@
     <string name="remove">Eemalda</string>
     <string name="favorites_empty">Lisa sageli valitavad numbrid või PBX sisenumbrid\nühe puudutusega helistamiseks</string>
     <string name="recents_empty">Kõneajalugu on tühi</string>
+    <string name="recents_no_phone_app">Selle telefoni kõned ilmuvad siin, kui EvenSteven on sinu vaikimisi telefonirakendus.</string>
+    <string name="recents_loading_title">Kõneajaloo laadimine</string>
+    <string name="recents_read_error">Kõneajalugu ei õnnestunud lugeda</string>
+    <string name="recents_read_error_more">Veel teavet</string>
     <string name="recents_truncated_footer">Kuvatakse ainult %1$s uusimat kõnet — vanemad kõned on endiselt salvestatud</string>
     <string name="clear_sip_logs">Tühjenda SIP</string>
     <string name="add_to_favorites">Lisa lemmikutesse</string>
@@ -175,6 +179,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">Keelatud</string>
 
     <string name="provider_local_name">Kohalik PBX / LAN</string>
@@ -324,9 +333,17 @@
     <string name="channel_sip_messages">SIP-sõnumid</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">SIP-sõnumeid veel pole</string>
-    <string name="messages_empty_subtitle">Saada SIP MESSAGE mis tahes SIP URI-le või PBX numbrile</string>
     <string name="messages_no_sip_hint">Luba ja registreeri Seadetes SIP-konto sõnumite saatmiseks</string>
+    <string name="messages_loading_title">Sõnumite laadimine</string>
+    <string name="messages_empty_evensteven">EvenStevenis pole veel sõnumeid</string>
+    <string name="messages_state2_zero_texts">Android tagastas 0 teksti. Teiste rakenduste vestlused ei pruugi siin kuvada.</string>
+    <string name="messages_state3_title">SIM-tekste ei kuvata. EvenSteven ei ole vaikimisi sõnumirakendus</string>
+    <string name="messages_state3_default_app">Vaikimisi sõnumirakendus: %s</string>
+    <string name="messages_state4_title">SIM-tekste ei õnnestunud laadida</string>
+    <string name="messages_state4_access_off">Juurdepääs tekstidele on välja lülitatud</string>
+    <string name="messages_state4_too_long">Laadimine võttis liiga kaua</string>
+    <string name="messages_state4_no_reason">Android ei andnud põhjust</string>
+    <string name="messages_try_again">Proovi uuesti</string>
     <string name="messages_new">Uus SIP-sõnum</string>
     <string name="messages_all_caught_up">Kõik loetud</string>
     <string name="messages_state_new">Uus</string>

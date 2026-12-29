@@ -41,6 +41,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.delay
@@ -54,10 +55,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.data.RecentsReadState
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallTransportType
@@ -77,6 +80,7 @@ import java.util.Locale
 internal fun RecentsTab(
     logs: List<UnifiedCallRecord>,
     hasVisibleSipLogs: Boolean,
+    readState: RecentsReadState = RecentsReadState.LOADED,
     listState: LazyListState,
     previousNewestKey: MutableState<String?>,
     filter: RecentsFilter,
@@ -96,10 +100,15 @@ internal fun RecentsTab(
     waitingVoicemail: List<WaitingVoicemailLine> = emptyList(),
     onTapVoicemail: (WaitingVoicemailLine) -> Unit = {},
     /** Set while SIM calls are hidden because the user has not agreed; opens the explanation. */
-    onExplainSimCalls: (() -> Unit)? = null
+    onExplainSimCalls: (() -> Unit)? = null,
+    /** #1521 permission case: no call-log access (not the phone app) and no rows to show. */
+    noCallAccessNote: Int? = null,
+    /** #1521: filtered technical reason behind a FAILED read; null = no See more info. */
+    readErrorReason: String? = null
 ) {
     val inSelectionMode = selectedKeys.isNotEmpty()
     val explainSimCalls = onExplainSimCalls?.takeIf { filter != RecentsFilter.SIP }
+    val callAccessNote = noCallAccessNote?.takeIf { filter != RecentsFilter.SIP }
 
     // #1383: repeated calls collapse into one row while the setting is on; the
     // groups are newest-first exactly like the logs they come from.
@@ -245,19 +254,70 @@ internal fun RecentsTab(
         }
 
         if (logs.isEmpty()) {
+            var showReadErrorDetail by rememberSaveable(readErrorReason) { mutableStateOf(false) }
             Column(Modifier.fillMaxSize()) {
                 Box(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (explainSimCalls != null) {
-                        SimCallsHiddenNote(explainSimCalls)
-                    } else {
-                        Text(
-                            text = stringResource(R.string.recents_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        when {
+                            explainSimCalls != null -> SimCallsHiddenNote(explainSimCalls)
+                            readState == RecentsReadState.LOADING -> RecentsStateLoading()
+                            readState == RecentsReadState.FAILED -> Text(
+                                text = stringResource(R.string.recents_read_error),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            callAccessNote != null -> Text(
+                                text = stringResource(callAccessNote),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            else -> Text(
+                                text = stringResource(R.string.recents_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        // #1521: the failed read actually displayed above offers
+                        // More info. Under another branch — the SIM consent note,
+                        // loading, the role note or the empty wording — neither
+                        // the See more info button nor More info may appear,
+                        // even when a reason was captured.
+                        if (readState == RecentsReadState.FAILED && readErrorReason != null &&
+                            explainSimCalls == null
+                        ) {
+                            TextButton(
+                                onClick = { showReadErrorDetail = true },
+                                modifier = Modifier.testTag("recents_read_error_more")
+                            ) {
+                                Text(stringResource(R.string.recents_read_error_more))
+                            }
+                            if (showReadErrorDetail) {
+                                Column(
+                                    Modifier
+                                        .testTag("recents_read_error_detail")
+                                        .padding(top = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.call_failure_more_info),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
+                                    Text(
+                                        text = readErrorReason,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 // #1296: the hint survives a filter that hides every row.
@@ -297,6 +357,26 @@ internal fun RecentsTab(
                 }
             }
         }
+    }
+}
+
+/** #1521 state1: the call history is still being read. No buttons, no More info. */
+@Composable
+private fun RecentsStateLoading() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxSize()
+    ) {
+        androidx.compose.material3.CircularProgressIndicator(
+            modifier = Modifier.testTag("recents_loading")
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.recents_loading_title),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center
+        )
     }
 }
 

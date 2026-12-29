@@ -22,7 +22,7 @@
     <string name="return_to_call">Вярнуцца</string>
 
     <string name="default_dialer_title">Зрабіць EvenSteven тэлефонам па змаўчанні</string>
-    <string name="default_dialer_subtitle">Патрэбна для званкоў праз SIM і адзінага экрана Pixel</string>
+    <string name="default_dialer_subtitle">Патрэбна для званкоў праз вашу SIM-карту</string>
     <string name="set_default">Выбраць</string>
     <string name="default_dialer_active">Усталявана тэлефонам па змаўчанні</string>
     <string name="role_refused_title">EvenSteven не стаў праграмай тэлефона па змаўчанні</string>
@@ -39,6 +39,10 @@
     <string name="remove">Выдаліць</string>
     <string name="favorites_empty">Дадайце частыя нумары ці ўнутраныя нумары АТС\nдля выкліку ў адзін дотык</string>
     <string name="recents_empty">Гісторыя званкоў пустая</string>
+    <string name="recents_no_phone_app">This phone\'s calls show here when EvenSteven is your default phone app</string>
+    <string name="recents_loading_title">Загрузка гісторыі званкоў…</string>
+    <string name="recents_read_error">Гісторыю званкоў не атрымалася прачытаць</string>
+    <string name="recents_read_error_more">Падрабязней</string>
     <string name="recents_truncated_footer">Паказаны толькі найноўшыя %1$s выклікаў — старыя выклікі ўсё яшчэ захаваны</string>
     <string name="clear_sip_logs">Ачысціць SIP</string>
     <string name="add_to_favorites">У абранае</string>
@@ -177,6 +181,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">Выключана</string>
 
     <string name="provider_local_name">Лакальная АТС / LAN</string>
@@ -332,9 +341,17 @@
     <string name="channel_sip_messages">SIP-паведамленні</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">Пакуль няма SIP-паведамленняў</string>
-    <string name="messages_empty_subtitle">Адпраўце SIP MESSAGE на любы SIP URI або нумар АТС</string>
     <string name="messages_no_sip_hint">Уключыце і зарэгіструйце SIP-акаўнт у Наладах для абмену паведамленнямі</string>
+    <string name="messages_loading_title">Загрузка паведамленняў</string>
+    <string name="messages_empty_evensteven">Пакуль няма паведамленняў у EvenSteven</string>
+    <string name="messages_state2_zero_texts">Android вярнуў 0 тэкстаў. Чат-гутаркі іншых праграм могуць не паказвацца тут.</string>
+    <string name="messages_state3_title">SIM-паведамленні не паказаны. EvenSteven не з\'яўляецца праграмай тэкставых паведамленняў па змаўчанні</string>
+    <string name="messages_state3_default_app">Праграма тэкставых паведамленняў па змаўчанні: %s</string>
+    <string name="messages_state4_title">Не ўдалося загрузіць SIM-паведамленні</string>
+    <string name="messages_state4_access_off">Доступ да тэкстаў адключаны</string>
+    <string name="messages_state4_too_long">Загрузка заняла занадта шмат часу</string>
+    <string name="messages_state4_no_reason">Android не паведаміў прычыну</string>
+    <string name="messages_try_again">Паспрабаваць зноў</string>
     <string name="messages_new">Новае SIP-паведамленне</string>
     <string name="messages_all_caught_up">Усё прачытана</string>
     <string name="messages_state_new">Новае</string>

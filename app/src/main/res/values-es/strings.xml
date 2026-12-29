@@ -22,7 +22,7 @@
     <string name="return_to_call">Volver</string>
 
     <string name="default_dialer_title">Usar EvenSteven como teléfono predeterminado</string>
-    <string name="default_dialer_subtitle">Necesario para llamadas GSM/SIM y la pantalla de llamada Pixel</string>
+    <string name="default_dialer_subtitle">Necesario para llamadas con tu SIM</string>
     <string name="set_default">Establecer</string>
     <string name="default_dialer_active">Teléfono predeterminado activo</string>
     <string name="role_refused_title">EvenSteven no se configuró como aplicación de teléfono predeterminada</string>
@@ -39,6 +39,10 @@
     <string name="remove">Quitar</string>
     <string name="favorites_empty">Añade números frecuentes o extensiones PBX\npara llamar con un toque</string>
     <string name="recents_empty">El historial está vacío</string>
+    <string name="recents_no_phone_app">Las llamadas de este teléfono aparecen aquí cuando EvenSteven sea tu aplicación de teléfono predeterminada.</string>
+    <string name="recents_loading_title">Cargando historial de llamadas</string>
+    <string name="recents_read_error">No se pudo leer el historial de llamadas</string>
+    <string name="recents_read_error_more">Más información</string>
     <string name="recents_truncated_footer">Solo se muestran las %1$s llamadas más recientes — las llamadas antiguas siguen guardadas</string>
     <string name="clear_sip_logs">Limpiar SIP</string>
     <string name="add_to_favorites">Añadir a favoritos</string>
@@ -175,6 +179,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">Desactivado</string>
 
     <string name="provider_local_name">PBX Local / LAN</string>
@@ -324,9 +333,17 @@
     <string name="channel_sip_messages">Mensajes SIP</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">Aún no hay mensajes SIP</string>
-    <string name="messages_empty_subtitle">Envía un SIP MESSAGE a cualquier URI SIP o extensión de tu PBX</string>
     <string name="messages_no_sip_hint">Activa y registra una cuenta SIP en Ajustes para enviar o recibir mensajes SIP</string>
+    <string name="messages_loading_title">Cargando mensajes</string>
+    <string name="messages_empty_evensteven">No hay mensajes en EvenSteven todavía</string>
+    <string name="messages_state2_zero_texts">Android devolvió 0 textos. Es posible que los chats de otras apps no se muestren aquí.</string>
+    <string name="messages_state3_title">Los textos SIM no se muestran. EvenSteven no es la app de mensajería predeterminada</string>
+    <string name="messages_state3_default_app">App de mensajería predeterminada: %s</string>
+    <string name="messages_state4_title">No se han podido cargar los textos SIM</string>
+    <string name="messages_state4_access_off">El acceso a los textos está desactivado</string>
+    <string name="messages_state4_too_long">La carga tardó demasiado</string>
+    <string name="messages_state4_no_reason">Android no dio ninguna razón</string>
+    <string name="messages_try_again">Intentar de nuevo</string>
     <string name="messages_new">Nuevo mensaje SIP</string>
     <string name="messages_all_caught_up">Todo leído</string>
     <string name="messages_state_new">Nuevo</string>

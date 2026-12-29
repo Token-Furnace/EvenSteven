@@ -22,7 +22,7 @@
     <string name="return_to_call">Zurück</string>
 
     <string name="default_dialer_title">EvenSteven als Standard-Telefon-App festlegen</string>
-    <string name="default_dialer_subtitle">Erforderlich für GSM/SIM-Anrufe und den Pixel-Anrufbildschirm</string>
+    <string name="default_dialer_subtitle">Erforderlich für Anrufe mit deiner SIM-Karte</string>
     <string name="set_default">Festlegen</string>
     <string name="default_dialer_active">Als Standard-Telefon-App aktiv</string>
     <string name="role_refused_title">EvenSteven wurde nicht als Standard-Telefon-App festgelegt</string>
@@ -39,6 +39,10 @@
     <string name="remove">Entfernen</string>
     <string name="favorites_empty">Häufige Nummern oder Nebenstellen\nfür Schnellwahl hinzufügen</string>
     <string name="recents_empty">Anrufliste ist leer</string>
+    <string name="recents_no_phone_app">Anrufe dieses Telefons werden hier angezeigt, wenn EvenSteven Ihre Standard-Telefon-App ist.</string>
+    <string name="recents_loading_title">Anrufliste wird geladen</string>
+    <string name="recents_read_error">Anrufliste konnte nicht gelesen werden</string>
+    <string name="recents_read_error_more">Weitere Informationen</string>
     <string name="recents_truncated_footer">Nur die neuesten %1$s Anrufe werden angezeigt — ältere Anrufe bleiben gespeichert</string>
     <string name="clear_sip_logs">SIP leeren</string>
     <string name="add_to_favorites">Zu Favoriten</string>
@@ -175,6 +179,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">Deaktiviert</string>
 
     <string name="provider_local_name">Lokale TK-Anlage / LAN</string>
@@ -324,9 +333,17 @@
     <string name="channel_sip_messages">SIP-Nachrichten</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">Noch keine SIP-Nachrichten</string>
-    <string name="messages_empty_subtitle">Sende eine SIP MESSAGE an eine SIP-URI oder Nebenstelle</string>
     <string name="messages_no_sip_hint">Aktiviere und registriere ein SIP-Konto in den Einstellungen für SIP-Nachrichten</string>
+    <string name="messages_loading_title">Nachrichten werden geladen</string>
+    <string name="messages_empty_evensteven">Noch keine Nachrichten in EvenSteven</string>
+    <string name="messages_state2_zero_texts">Android gab 0 Texte zurück. Chats anderer Apps werden hier möglicherweise nicht angezeigt.</string>
+    <string name="messages_state3_title">SIM-Texte werden nicht angezeigt. EvenSteven ist nicht die Standard-Texting-App</string>
+    <string name="messages_state3_default_app">Standard-Texting-App: %s</string>
+    <string name="messages_state4_title">SIM-Texte konnten nicht geladen werden</string>
+    <string name="messages_state4_access_off">Zugriff auf Texte ist ausgeschaltet</string>
+    <string name="messages_state4_too_long">Laden hat zu lange gedauert</string>
+    <string name="messages_state4_no_reason">Android gab keinen Grund an</string>
+    <string name="messages_try_again">Erneut versuchen</string>
     <string name="messages_new">Neue SIP-Nachricht</string>
     <string name="messages_all_caught_up">Alles gelesen</string>
     <string name="messages_state_new">Neu</string>

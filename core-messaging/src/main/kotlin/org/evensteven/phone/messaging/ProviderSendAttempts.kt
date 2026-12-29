@@ -56,6 +56,9 @@ class ProviderSendAttempts(
         /** Send refused: the phone itself had no network at send time (#864 offline case). */
         const val OFFLINE = "offline"
 
+        /** Offline send timeout retains the code for the existing localized 408 explanation. */
+        const val OFFLINE_408 = "offline_408"
+
         /** The relay looked at the text and did not take it (or its config is unusable). */
         const val RELAY_REFUSED = "relay_refused"
 

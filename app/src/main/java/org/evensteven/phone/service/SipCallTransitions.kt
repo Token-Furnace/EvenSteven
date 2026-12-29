@@ -414,6 +414,22 @@ object SipCallTransitions {
     }
 
     /**
+     * Whether a SIM answer may re-assert the mute of one live SIP leg (#1230).
+     *
+     * #1581: Telecom reports mute=false when any call is answered, also when
+     * nothing was muted. That report ([flipBlessed]) alone therefore does not
+     * say that this leg was muted. It counts only for a leg that was muted at
+     * some point ([everUnmuted]: an unmute was applied to it), because a leg
+     * whose mute was never lifted still reads [isMuted].
+     */
+    fun muteReassertArmed(
+        isMuted: Boolean,
+        flipBlessed: Boolean,
+        everUnmuted: Boolean,
+        mutedDuringSimRing: Boolean
+    ): Boolean = isMuted || mutedDuringSimRing || (flipBlessed && everUnmuted)
+
+    /**
      * #599: window (ms) after an artefact-causing event (hold/resume, dial,
      * second-call accept, answer, route change) during which a Telecom
      * false re-delivery is dropped as an artefact. Matches the answer

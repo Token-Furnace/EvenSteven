@@ -48,9 +48,26 @@ object SipMessageOutcomePolicy {
 
     /** #864 offline case: [offlineConfirmed] true stops the send with the exact offline verdict. */
     fun decideOffline(current: VoipMessageStatus, outcome: Outcome, offlineConfirmed: Boolean): Update? {
-        if (offlineConfirmed) return Update(VoipMessageStatus.FAILED, ProviderSendAttempts.OFFLINE)
+        if (offlineConfirmed &&
+            current in setOf(VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING, VoipMessageStatus.UNKNOWN) &&
+            (outcome is Outcome.Failed || outcome is Outcome.Refused)
+        ) {
+            val detail = when (outcome) {
+                is Outcome.Failed -> outcome.detail
+                is Outcome.Refused -> outcome.detail
+                else -> ""
+            }
+            val offlineDetail = if (SIP_408_PREFIX.containsMatchIn(detail)) {
+                ProviderSendAttempts.OFFLINE_408
+            } else {
+                ProviderSendAttempts.OFFLINE
+            }
+            return Update(VoipMessageStatus.FAILED, offlineDetail)
+        }
         return decideCore(current, outcome)
     }
+
+    private val SIP_408_PREFIX = Regex("""^(?:SIP(?:/2\.0)?\s+)?408(?:\s|$)""", RegexOption.IGNORE_CASE)
 
     private fun decideCore(current: VoipMessageStatus, outcome: Outcome): Update? =
         when (outcome) {

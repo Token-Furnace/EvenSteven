@@ -220,6 +220,8 @@ and the sip-api callback ordering/ownership contract
 
 **Development status** · [Android CI](https://github.com/WikiSteve/EvenSteven/actions/workflows/android-ci.yml) · [Google Play readiness](PLAY-READINESS.md) · [Report an issue](https://github.com/WikiSteve/EvenSteven/issues)
 
+**Known security gaps** · short list: [open security issues](https://github.com/WikiSteve/EvenSteven/issues?q=is%3Aissue+is%3Aopen+label%3Asecurity)
+
 Please remove account details, phone numbers and private logs before filing issues.
 
 ## Current Linphone build

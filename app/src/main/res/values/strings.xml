@@ -25,9 +25,9 @@
 
     <!-- Default dialer banner -->
     <string name="default_dialer_title">Set EvenSteven as default phone app</string>
-    <string name="default_dialer_subtitle">Required for native GSM/SIM calls and the Pixel call screen</string>
+    <string name="default_dialer_subtitle">Needed for calls on your SIM</string>
     <string name="set_default">Set default</string>
-    <string name="default_dialer_active">Default phone app is active</string>
+    <string name="default_dialer_active">EvenSteven is your default phone app</string>
     <!-- #1503 Shri approved 27 Dec evening (comment 8132493966) -->
     <string name="role_refused_title">EvenSteven was not set as the default phone app</string>
     <string name="role_refused_more_info">If Android blocked it: in App info, tap the three-dot menu, then Allow restricted settings. Then tap Set default again.</string>
@@ -44,6 +44,10 @@
     <string name="remove">Remove</string>
     <string name="favorites_empty">Add frequent numbers or PBX extensions\nfor one-tap calling</string>
     <string name="recents_empty">Call history is empty</string>
+    <string name="recents_no_phone_app">This phone\'s calls show here when EvenSteven is your default phone app</string>
+    <string name="recents_loading_title">Loading call history</string>
+    <string name="recents_read_error">Call history could not be read</string>
+    <string name="recents_read_error_more">See more info</string>
     <string name="recents_truncated_footer">Only the newest %1$s calls are shown — older calls are still saved</string>
     <string name="recents_time_just_now">Just now</string>
     <string name="recents_time_minutes">%dm</string>
@@ -195,6 +199,11 @@
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Disabled</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
 
     <!-- Providers -->
     <string name="provider_local_name">Local PBX / LAN</string>
@@ -357,9 +366,18 @@
     <string name="channel_sip_messages">SIP Messages</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">No SIP messages yet</string>
-    <string name="messages_empty_subtitle">Send a SIP MESSAGE to any SIP URI or extension on your PBX</string>
     <string name="messages_no_sip_hint">Enable and register a SIP account in Settings to send or receive SIP messages</string>
+    <!-- #1509 four approved states (Shri, 27 Dec evening) replace "No SIP messages yet". -->
+    <string name="messages_loading_title">Loading messages</string>
+    <string name="messages_empty_evensteven">No messages in EvenSteven yet</string>
+    <string name="messages_state2_zero_texts">Android returned 0 texts. Chats from other apps may not show here.</string>
+    <string name="messages_state3_title">SIM texts not shown. EvenSteven is not the default texting app</string>
+    <string name="messages_state3_default_app">Default texting app: %s</string>
+    <string name="messages_state4_title">SIM texts could not be loaded</string>
+    <string name="messages_state4_access_off">Access to texts is off</string>
+    <string name="messages_state4_too_long">Loading took too long</string>
+    <string name="messages_state4_no_reason">Android gave no reason</string>
+    <string name="messages_try_again">Try again</string>
     <string name="messages_new">New SIP Message</string>
     <string name="messages_all_caught_up">All caught up</string>
     <string name="messages_state_new">New</string>

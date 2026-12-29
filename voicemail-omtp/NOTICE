@@ -1,0 +1,12 @@
+EvenSteven visual voicemail protocol module: third-party notices
+
+These files are adapted from the Android Open Source Project, Dialer app, tag
+android-13.0.0_r1 (java/com/android/voicemail/impl), licensed under the Apache License,
+Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+The original copyright headers are kept in each file.
+
+- OmtpConstants.java: android.os.Build removed, TS.46 v2.0 constants added.
+- StatusMessage.java (sms/): Bundle replaced by Map, secrets hidden in toString().
+- OmtpRequestBuilder.java (sms/OmtpStandardMessageSender.java): only formats text, validates input.
+- DigestMd5Utils.java (mail/store/imap/): Android classes replaced by JDK classes, parser bounds
+  checks, UTF-8 credentials, constant-time check of the server's answer.

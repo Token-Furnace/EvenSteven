@@ -150,6 +150,42 @@ class SipMessageOutcomePolicyTest {
     }
 
     @Test
+    fun offline408FromEngineIsFailedAndKeepsLocalizedCodeSignal() {
+        assertEquals(
+            Update(VoipMessageStatus.FAILED, ProviderSendAttempts.OFFLINE_408),
+            SipMessageOutcomePolicy.decideOffline(
+                VoipMessageStatus.SENDING,
+                Outcome.Refused("SIP 408 Request Timeout"),
+                offlineConfirmed = true,
+            ),
+        )
+    }
+
+    @Test
+    fun online408RemainsProviderRejectionAsNegativeControl() {
+        val detail = "SIP 408 Request Timeout"
+        assertEquals(
+            Update(VoipMessageStatus.REJECTED, detail),
+            SipMessageOutcomePolicy.decideOffline(
+                VoipMessageStatus.SENDING,
+                Outcome.Refused(detail),
+                offlineConfirmed = false,
+            ),
+        )
+    }
+
+    @Test
+    fun offlineDoesNotRewriteAlreadySettledRows() {
+        assertNull(
+            SipMessageOutcomePolicy.decideOffline(
+                VoipMessageStatus.DELIVERED,
+                Outcome.Refused("SIP 408 Request Timeout"),
+                offlineConfirmed = true,
+            )
+        )
+    }
+
+    @Test
     fun `restart fails a text with unsent pieces and keeps its count`() {
         val id = SipMessageOutcomePolicy.PIECES_ROW_PREFIX + "x"
         fun after(rowId: String, s: VoipMessageStatus) = SipMessageOutcomePolicy.afterRestart(rowId, s, "2 of 5 sent")

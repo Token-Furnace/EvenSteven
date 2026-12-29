@@ -169,7 +169,11 @@ class ScreeningUiWiring(unittest.TestCase):
 
     def test_block_reason_reaches_history_without_call_log_access(self):
         repo = (SRC / "data/UnifiedCallLogRepository.kt").read_text()
-        rows = repo[repo.index("val sipLogs = readLocalSipLogs()"):repo.index("val merged = if (sipLogs == null)")]
+        startDelim = "val (rawSipLogs, readError) = readLocalSipLogs()"
+        endDelim = "val merged = if (sipLogs == null)"
+        self.assertLess(repo.index(startDelim), repo.index(endDelim))
+        rows = repo[repo.index(startDelim):repo.index(endDelim)]
+        self.assertIn("val sipLogs = rawSipLogs", rows)
         self.assertIn("withBlockReasons(it, readScreenedCalls())", rows)
 
     def test_disclaimer_verbatim_in_base_values(self):

@@ -36,7 +36,7 @@ object ProviderWords {
     private const val MAX_REASON_TEXT = 120
 
     private val UNSAFE_DISPLAY_CHARS =
-        Regex("""[\p{Cntrl}\u2028\u2029\u202A-\u202E\u2066-\u2069]""")
+        Regex("""[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069]""")
 
     private val SECRET_ASSIGNMENT = Regex("password\\s*[:=]", RegexOption.IGNORE_CASE)
 }

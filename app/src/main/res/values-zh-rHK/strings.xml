@@ -22,7 +22,7 @@
     <string name="return_to_call">返回</string>
 
     <string name="default_dialer_title">將 EvenSteven 設為預設電話程式</string>
-    <string name="default_dialer_subtitle">原生 GSM/SIM 通話及 Pixel 通話畫面所需</string>
+    <string name="default_dialer_subtitle">透過你的 SIM 卡通話所需</string>
     <string name="set_default">設為預設</string>
     <string name="default_dialer_active">已設為預設電話程式</string>
     <string name="role_refused_title">EvenSteven 未有設為預設電話應用程式</string>
@@ -39,6 +39,10 @@
     <string name="remove">移除</string>
     <string name="favorites_empty">加入常用號碼或內線分機\n一按即打</string>
     <string name="recents_empty">沒有通話紀錄</string>
+    <string name="recents_no_phone_app">當 EvenSteven 成為您的預設電話應用時，這部手機的通話會顯示在這裡。</string>
+    <string name="recents_loading_title">正在載入通話紀錄</string>
+    <string name="recents_read_error">無法讀取通話紀錄</string>
+    <string name="recents_read_error_more">更多資訊</string>
     <string name="recents_truncated_footer">僅顯示最新的 %1$s 個通話 — 更早的通話仍會保存</string>
     <string name="clear_sip_logs">清除 SIP</string>
     <string name="add_to_favorites">加入常用</string>
@@ -174,6 +178,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">已停用</string>
 
     <string name="provider_local_name">本地 PBX / 內聯網</string>
@@ -320,9 +329,17 @@
     <string name="channel_sip_messages">SIP 訊息</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">暫無 SIP 訊息</string>
-    <string name="messages_empty_subtitle">向任何 SIP URI 或 PBX 分機號碼傳送 SIP MESSAGE</string>
     <string name="messages_no_sip_hint">請在設定中啟用並註冊 SIP 帳戶以收發 SIP 訊息</string>
+    <string name="messages_loading_title">正在載入訊息</string>
+    <string name="messages_empty_evensteven">EvenSteven中還沒有訊息</string>
+    <string name="messages_state2_zero_texts">Android回傳了0則文字。 其他應用程式的聊天可能不會顯示在這裡。</string>
+    <string name="messages_state3_title">SIM簡訊未顯示。EvenSteven不是預設簡訊應用</string>
+    <string name="messages_state3_default_app">預設簡訊應用: %s</string>
+    <string name="messages_state4_title">SIM簡訊載入失敗</string>
+    <string name="messages_state4_access_off">文字存取已關閉</string>
+    <string name="messages_state4_too_long">載入耗時過長</string>
+    <string name="messages_state4_no_reason">Android未提供原因</string>
+    <string name="messages_try_again">重試</string>
     <string name="messages_new">新增 SIP 訊息</string>
     <string name="messages_all_caught_up">全部已讀</string>
     <string name="messages_state_new">新</string>
