@@ -1,8 +1,10 @@
 package org.evensteven.phone.voicemail
 
+import android.app.ActivityManager
 import android.content.Context
 import android.media.AudioManager
 import android.util.Log
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -22,6 +24,7 @@ import org.evensteven.phone.service.filetranscription.FileTranscript
 import org.evensteven.phone.service.filetranscription.TimedWord
 import org.evensteven.phone.service.npucaption.NpuCpuAbility
 import org.evensteven.phone.service.npucaption.NpuModelProvisioner
+import org.evensteven.phone.service.holdSpeechEngine
 import org.evensteven.phone.service.transcribeFile
 import org.json.JSONArray
 import org.json.JSONObject
@@ -51,6 +54,9 @@ class VoicemailTranscripts internal constructor(
     private val toWav: (File, File) -> Unit,
     private val transcribe: (File) -> FileTranscript,
     private val log: (String) -> Unit = { Log.i(TAG, it) },
+    /** Keeps the speech model loaded until closed. */
+    private val holdEngine: () -> Closeable = { Closeable {} },
+    private val memoryLow: () -> Boolean = { false },
 ) {
     constructor(app: Context, store: VoicemailStore) : this(
         store.texts,
@@ -58,6 +64,8 @@ class VoicemailTranscripts internal constructor(
         engine = { NpuCpuAbility.chosenEnginePackId(app)?.let { it + RECIPE } },
         toWav = VoicemailAudio::toWav,
         transcribe = { wav -> transcribeFile(app, wav) { callActive(app) } },
+        holdEngine = { holdSpeechEngine(app) },
+        memoryLow = { memoryLow(app) },
     )
 
     private val worker = Executors.newSingleThreadScheduledExecutor { Thread(it, "voicemail-text") }
@@ -84,6 +92,35 @@ class VoicemailTranscripts internal constructor(
     fun check() = worker.execute { run() }
 
     internal fun run() {
+        // Loaded once for all waiting messages; given back when none is left, a call starts, voicemail
+        // is turned off (its recordings are gone) or the phone runs low on memory.
+        val held = HeldEngine()
+        try {
+            run(held)
+        } finally {
+            held.release()
+        }
+    }
+
+    private inner class HeldEngine {
+        private var hold: Closeable? = null
+        private var model: String? = null
+
+        fun keep(engine: String) {
+            if (model != engine || memoryLow()) release()
+            if (hold == null && !memoryLow()) {
+                hold = holdEngine()
+                model = engine
+            }
+        }
+
+        fun release() {
+            hold?.close()
+            hold = null
+        }
+    }
+
+    private fun run(held: HeldEngine) {
         while (true) {
             // Every time: while a text is made, a mailbox move can give the recordings new names.
             load()
@@ -93,6 +130,7 @@ class VoicemailTranscripts internal constructor(
             // A better speech model may replace a text; until then the old one stays readable.
             val readable = before?.takeIf { it.status == TranscriptStatus.TEXT }
             if (readable == null) show(file, VoicemailTranscript(TranscriptStatus.MAKING, attempts = before?.attempts ?: 0))
+            held.keep(engine)
             val started = System.nanoTime()
             val answer = make(file)
             val ms = (System.nanoTime() - started) / 1_000_000
@@ -180,6 +218,9 @@ class VoicemailTranscripts internal constructor(
 
         private fun callActive(app: Context): Boolean =
             app.getSystemService(AudioManager::class.java).mode != AudioManager.MODE_NORMAL
+
+        private fun memoryLow(app: Context): Boolean =
+            ActivityManager.MemoryInfo().also { app.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.lowMemory
 
         private fun describe(answer: FileTranscript) = when (answer) {
             is FileTranscript.Text -> "text, ${answer.words.size} timed words"

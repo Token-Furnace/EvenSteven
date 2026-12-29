@@ -1,8 +1,13 @@
 package org.evensteven.phone.service
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import org.evensteven.phone.service.filetranscription.FileTranscript
@@ -54,6 +59,24 @@ fun transcribeFile(context: Context, wav: File, callActive: () -> Boolean): File
         hot = PhoneHeat(app).hot(),
     )?.let { return it }
     return cpuTranscribe(app, wav, callActive, cpuPack, ability)
+}
+
+/**
+ * Keeps the speech service that [transcribeFile] uses bound until closed, and with it the loaded
+ * model. Without it the service ends after each file, and every message loads the model again.
+ */
+fun holdSpeechEngine(context: Context): Closeable {
+    val app = context.applicationContext
+    val npu = LiveCaptionsSupport.supported() && NpuCaptionModel.mayLoad(app, NpuModelPacks.selected())
+    val service = if (npu) NpuProtocol.SERVICE_CLASS else NpuProtocol.SPEECH_SERVICE_CLASS
+    val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) = Unit
+        override fun onServiceDisconnected(name: ComponentName?) = Unit
+    }
+    runCatching {
+        app.bindService(Intent().setComponent(ComponentName(app.packageName, service)), connection, Context.BIND_AUTO_CREATE)
+    }
+    return Closeable { runCatching { app.unbindService(connection) } }
 }
 
 /** NPU engine, unchanged (#834). */

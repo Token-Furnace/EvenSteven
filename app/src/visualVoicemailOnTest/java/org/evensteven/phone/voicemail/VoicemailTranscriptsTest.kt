@@ -1,5 +1,6 @@
 package org.evensteven.phone.voicemail
 
+import java.io.Closeable
 import java.io.File
 import org.evensteven.phone.service.filetranscription.FileTranscript
 import org.evensteven.phone.service.filetranscription.TimedWord
@@ -21,7 +22,53 @@ class VoicemailTranscriptsTest {
 
     private fun app() = VoicemailTranscripts(
         TranscriptCache(dir), { listed }, { engine }, { from, to -> from.copyTo(to, overwrite = true) }, { asked++; answer() }, {},
+        holdEngine = { steps += "load"; Closeable { steps += "release" } }, memoryLow = { memoryLow },
     )
+    private val steps = mutableListOf<String>()
+    private var memoryLow = false
+
+    @Test
+    fun theModelIsLoadedOnceForAllMessagesAndThenReleased() {
+        repeat(4) { message("1-$it.amr", "a$it") }
+        val made = answer
+        answer = { steps += "text"; made() }
+        val app = app()
+        app.run()
+        assertEquals(listOf("load", "text", "text", "text", "text", "release"), steps)
+        steps.clear()
+        app.run()
+        assertEquals("nothing to do, nothing loaded", emptyList<String>(), steps)
+    }
+
+    @Test
+    fun aCallReleasesTheModel() {
+        repeat(3) { message("1-$it.amr", "a$it") }
+        val made = answer
+        answer = { if (asked == 2) FileTranscript.Failed(FileTranscript.Reason.BUSY) else made() }
+        app().run()
+        assertEquals(2, asked)
+        assertEquals(listOf("load", "release"), steps)
+    }
+
+    @Test
+    fun turningVoicemailOffReleasesTheModel() {
+        repeat(3) { message("1-$it.amr", "a$it") }
+        val made = answer
+        answer = { listed = emptyList(); made() }
+        app().run()
+        assertEquals(1, asked)
+        assertEquals(listOf("load", "release"), steps)
+    }
+
+    @Test
+    fun lowMemoryReleasesTheModelAndTheTextsStillCome() {
+        repeat(3) { message("1-$it.amr", "a$it") }
+        val made = answer
+        answer = { memoryLow = true; made() }
+        app().run()
+        assertEquals(3, asked)
+        assertEquals(listOf("load", "release"), steps)
+    }
 
     private fun message(name: String, audio: String) {
         File(dir, name).writeText(audio)
