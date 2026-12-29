@@ -46,8 +46,24 @@ class RecentsThreeStatesShriTest {
         assertTrue(tab.contains("Modifier.testTag(\"recents_loading\")"))
         assertTrue(tab.contains("R.string.recents_loading_title"))
 
-        val composable = tab.substringAfter("private fun RecentsStateLoading()")
-            .substringBefore("/**\n * #1296")
+        val startDelim = "private fun RecentsStateLoading()"
+        val startIdx = tab.indexOf(startDelim)
+        assertTrue("loading state declaration missing", startIdx >= 0)
+        val after = tab.substring(startIdx + startDelim.length)
+        var depth = 0
+        var endIdx = -1
+        for (i in after.indices) {
+            when (after[i]) {
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) { endIdx = i; break }
+                }
+            }
+        }
+        assertTrue("loading state closing brace missing", endIdx >= 0)
+        assertTrue("delimiters out of order", startIdx < startIdx + startDelim.length + endIdx)
+        val composable = after.substring(0, endIdx + 1)
         assertFalse("the loading state itself has no action", Regex("onClick\\s*=").containsMatchIn(composable))
         assertFalse("the loading state itself has no More info", composable.contains("recents_read_error_more"))
     }
