@@ -5075,6 +5075,14 @@ class LinphoneEngine(
         if (BluetoothAudioRoutePolicy.shouldNotifyAudioRouteChanged(release)) {
             runCatching { core.audioRouteChanged() }
         }
+        if (calls[key] === call && key !in endedKeys) {
+            val restored = SipAudioDevicePolicy.afterBluetoothRefusal(
+                call.outputAudioDevice?.type?.let(::toAudioDeviceKind),
+                call.inputAudioDevice?.type?.let(::toAudioDeviceKind),
+                bluetoothCommDeviceActive()
+            )
+            listener.onAudioRouteReported(key, restored.requested, restored.playback, restored.capture)
+        }
         // #1564/#1221: neither a device change nor audioRouteChanged() builds a
         // new recorder; only the hold does. Reopen the microphone so the sound
         // stream restarts on the phone devices. An emergency call never holds:
