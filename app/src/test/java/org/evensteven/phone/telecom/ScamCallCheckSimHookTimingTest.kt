@@ -290,7 +290,7 @@ class ScamCallCheckSimHookTimingTest {
             captureGenerations = ConcurrentHashMap(),
             nextCaptureToken = { ++token },
             memoKey = memoKey,
-            resolveIdentity = resolveIdentity,
+            resolveIdentity = { _ -> resolveIdentity() },
             spamLists = lists,
             isStillRingingNow = { true },
             currentBinding = { binding() },
