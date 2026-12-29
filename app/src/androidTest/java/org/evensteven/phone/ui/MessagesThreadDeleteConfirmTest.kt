@@ -103,7 +103,6 @@ class MessagesThreadDeleteConfirmTest {
                     items = listOf(threadItem()),
                     listState = rememberLazyListState(),
                     previousNewestKey = remember { mutableStateOf<String?>(null) },
-                    hasEnabledSip = true,
                     onOpen = { _, _ -> },
                     onDeleteConversation = { deleted += it },
                     onComposeNew = {},

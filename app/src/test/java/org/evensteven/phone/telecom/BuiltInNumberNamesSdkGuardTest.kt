@@ -146,4 +146,3 @@ class BuiltInNumberNamesSdkGuardTest {
 
 private class NullResolver : ContentResolver(null)
 private class NullResources : Resources(null, null, null)
-

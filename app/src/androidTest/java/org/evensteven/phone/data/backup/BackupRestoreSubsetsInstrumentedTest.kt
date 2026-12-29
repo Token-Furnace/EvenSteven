@@ -6,6 +6,7 @@ import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.data.TextsChoice
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.ThemeMode
+import org.evensteven.phone.spamlist.SpamListCatalog
 import org.evensteven.phone.ui.ring.AccountRingSettings
 import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.evensteven.phone.ui.ring.RingTone
@@ -31,6 +32,7 @@ class BackupRestoreSubsetsInstrumentedTest {
     private val phrase = "subset-round-trip-1518-staple"
     private val lineId = "subset-1518-line"
     private val fakePass = "FAKE-subset-password-1518"
+    private val privateListUrl = "https://private.example.invalid/lists/fake-1518.txt"
     private val ringKey = RingAccountKeys.sip(lineId)
     private val ring = AccountRingSettings(tone = RingTone.Preinstalled("content://media/internal/audio/media/7"), vibrate = true)
 
@@ -56,7 +58,15 @@ class BackupRestoreSubsetsInstrumentedTest {
     private fun wipe() {
         runCatching { app.sipAccountRepository.deleteAccount(lineId) }
         app.settingsRepository.setThemeMode(ThemeMode.LIGHT)
+        app.settingsRepository.setEmbeddedTailscaleEnabled(false)
+        app.settingsRepository.setEmbeddedTailscaleConfig("evensteven", "")
         app.ringSettingsRepository.reset(ringKey)
+        app.spamLists.load()
+        app.spamLists.lists.value.filter { it.offer.url == privateListUrl }.forEach { list ->
+            app.settingsRepository.removeTextsChoice(list.id)
+            app.spamLists.remove(list.id)
+        }
+        app.settingsRepository.setAllLineDefaultTextsChoice(TextsChoice.OFF)
     }
 
     private fun payloadOf(file: ByteArray): JSONObject =
@@ -98,6 +108,53 @@ class BackupRestoreSubsetsInstrumentedTest {
         assertEquals(ThemeMode.DARK, app.settingsRepository.current.themeMode)
         assertNull(summary.lines)
         assertTrue(app.sipAccountRepository.getAccounts().none { it.id == lineId })
+    }
+
+    @Test
+    fun encryptedSubsetWithoutLinesRestoresPrivateSpamListAndTextsChoiceOnEmptyApp() {
+        val privateList = app.spamLists.add(SpamListCatalog.fromAddress(privateListUrl, "1")!!)
+            ?: error("synthetic private list could not be added")
+        app.settingsRepository.setTextsChoice(privateList.id, TextsChoice.WARN)
+        app.settingsRepository.setAllLineDefaultTextsChoice(TextsChoice.MOVE_TO_BLOCKED)
+
+        val manager = SettingsBackupManager.forApp(app)
+        val file = runBlocking {
+            manager.createBackup(phrase.toCharArray(), subset(settings = true, spamLists = true))
+        }
+        val payload = payloadOf(file)
+        assertFalse("this protected subset intentionally has no phone lines/passwords", payload.has("sip"))
+        assertFalse(payload.optJSONObject("sip")?.has("credentials") == true)
+        wipe()
+        assertTrue(app.spamLists.lists.value.none { it.offer.url == privateListUrl })
+
+        val summary = runBlocking { manager.restore(file, phrase.toCharArray()) }
+        val restored = app.spamLists.lists.value.single { it.offer.url == privateListUrl }
+        assertEquals(TextsChoice.WARN, app.settingsRepository.textsChoice(restored.id))
+        assertEquals(TextsChoice.MOVE_TO_BLOCKED, app.settingsRepository.allLineDefaultTextsChoice())
+        assertEquals(1, summary.spamLists?.lists)
+        assertNull(summary.lines)
+    }
+
+    @Test
+    fun plainPrivateListAndTextsChoiceStayUntrusted() {
+        app.settingsRepository.setAllLineDefaultTextsChoice(TextsChoice.MOVE_TO_BLOCKED)
+        val payload = JSONObject()
+            .put("prefs", app.settingsRepository.exportPrefs(includeSimHandles = false))
+            .put("spamLists", org.json.JSONArray().put(
+                JSONObject()
+                    .put("id", "synthetic-foreign-list")
+                    .put("url", privateListUrl)
+                    .put("termsAcceptedMs", 1234L)
+                    .put("block", true),
+            ))
+        val plain = SettingsBackupCodec.plain(payload)
+        app.settingsRepository.setAllLineDefaultTextsChoice(TextsChoice.OFF)
+
+        runBlocking {
+            SettingsBackupManager.forApp(app).restore(plain, null, subset(settings = true, spamLists = true))
+        }
+        assertTrue(app.spamLists.lists.value.none { it.offer.url == privateListUrl })
+        assertEquals("plain input cannot turn on file Texts choices", TextsChoice.OFF, app.settingsRepository.allLineDefaultTextsChoice())
     }
 
     @Test
@@ -184,6 +241,21 @@ class BackupRestoreSubsetsInstrumentedTest {
         assertEquals(ThemeMode.LIGHT, app.settingsRepository.current.themeMode) // untouched, not restored-over
         assertNull(summary.lines)
         assertNull(summary.preferences)
+    }
+
+    @Test
+    fun skippedSettingsDoNotClaimTailscaleSettingsWereRestoredWhenAlreadyEnabled() {
+        app.settingsRepository.setEmbeddedTailscaleEnabled(true)
+        app.settingsRepository.setEmbeddedTailscaleConfig("synthetic-host", "https://control.example.invalid")
+        val file = runBlocking {
+            SettingsBackupManager.forApp(app).createBackup(phrase.toCharArray(), subset(settings = true))
+        }
+        val summary = runBlocking {
+            SettingsBackupManager.forApp(app).restore(file, phrase.toCharArray(), subset())
+        }
+        assertTrue(app.settingsRepository.current.embeddedTailscaleEnabled)
+        assertEquals("https://control.example.invalid", app.settingsRepository.current.embeddedTailscaleControlUrl)
+        assertFalse("existing enabled Tailscale is not a restored part", summary.tailscaleSettings)
     }
 
     @Test

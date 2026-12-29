@@ -119,6 +119,25 @@ class SettingsBackupRestoreFlowTest {
     }
 
     @Test
+    fun unsupportedFavouritesAndCallHistoryCannotBeSelected() {
+        show(FakePicker(Uri.fromFile(target)))
+        composeRule.onNodeWithTag(BackupTags.BACKUP_ROW).performClick()
+        composeRule.waitUntil(5_000) { nodeExists(BackupTags.CONTENTS_FAVOURITES) }
+        composeRule.onNodeWithTag(BackupTags.CONTENTS_FAVOURITES).assertIsNotEnabled()
+        composeRule.onNodeWithTag(BackupTags.CONTENTS_CALL_HISTORY).assertIsNotEnabled()
+        composeRule.onNodeWithTag(BackupTags.CANCEL).performClick()
+
+        target.writeBytes(SettingsBackupCodec.plain(
+            JSONObject().put("favourites", org.json.JSONArray()).put("callHistory", org.json.JSONArray()),
+        ))
+        composeRule.onNodeWithTag(BackupTags.RESTORE_ROW).performClick()
+        composeRule.waitUntil(10_000) { nodeExists(BackupTags.RESTORE_CONTENTS_FAVOURITES) }
+        composeRule.onNodeWithTag(BackupTags.RESTORE_CONTENTS_FAVOURITES).assertIsNotEnabled()
+        composeRule.onNodeWithTag(BackupTags.RESTORE_CONTENTS_CALL_HISTORY).assertIsNotEnabled()
+        composeRule.onNodeWithTag(BackupTags.CANCEL).performClick()
+    }
+
+    @Test
     fun fullCycle() {
         show(FakePicker(Uri.fromFile(target)))
         composeRule.onNodeWithTag(BackupTags.BACKUP_ROW).performClick()

@@ -22,7 +22,7 @@
     <string name="return_to_call">بازگشت</string>
 
     <string name="default_dialer_title">تنظیم EvenSteven به‌عنوان تلفن پیش‌فرض</string>
-    <string name="default_dialer_subtitle">برای تماس‌های SIM/GSM و صفحه تماس Pixel لازم است</string>
+    <string name="default_dialer_subtitle">برای تماس‌ها با سیم‌کارت شما لازم است</string>
     <string name="set_default">تنظیم</string>
     <string name="default_dialer_active">تلفن پیش‌فرض فعال است</string>
     <string name="role_refused_title">EvenSteven به‌عنوان برنامهٔ پیش‌فرض تلفن تنظیم نشد</string>
@@ -39,6 +39,10 @@
     <string name="remove">حذف</string>
     <string name="favorites_empty">شماره‌های پرتکرار یا داخلی‌های PBX را\nبرای تماس سریع اضافه کنید</string>
     <string name="recents_empty">تاریخچه تماس خالی است</string>
+    <string name="recents_no_phone_app">تماس‌های این گوشی اینجا نمایش داده می‌شود وقتی EvenSteven اپلیکیشن پیش‌فرض تلفن شما باشد.</string>
+    <string name="recents_loading_title">در حال بارگیری تاریخچه تماس</string>
+    <string name="recents_read_error">خواندن تاریخچه تماس ممکن نشد</string>
+    <string name="recents_read_error_more">معلومات بیشتر</string>
     <string name="recents_truncated_footer">فقط %1$s تماس جدیدتر نشان داده می‌شود — تماس‌های قدیمی‌تر همچنان ذخیره شده‌اند</string>
     <string name="clear_sip_logs">پاک کردن SIP</string>
     <string name="add_to_favorites">افزودن به موردعلاقه‌ها</string>
@@ -175,6 +179,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">غیرفعال</string>
 
     <string name="provider_local_name">سانترال محلی / LAN</string>
@@ -324,9 +333,17 @@
     <string name="channel_sip_messages">پیام‌های SIP</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">هنوز پیام SIP وجود ندارد</string>
-    <string name="messages_empty_subtitle">پیام SIP MESSAGE را به هر نشانی SIP URI یا داخلی ارسال کنید</string>
     <string name="messages_no_sip_hint">برای ارسال یا دریافت پیام، یک حساب SIP را در تنظیمات فعال و ثبت کنید</string>
+    <string name="messages_loading_title">در حال بارگذاری پیام‌ها</string>
+    <string name="messages_empty_evensteven">هنوز پیامی در EvenSteven نیست</string>
+    <string name="messages_state2_zero_texts">Android 0 متن برگرداند. ممکن است چت‌های برنامه‌های دیگر اینجا نمایش داده نشوند.</string>
+    <string name="messages_state3_title">پیام‌های SIM نمایش داده نمی‌شوند. EvenSteven برنامه پیامک پیش‌فرض نیست</string>
+    <string name="messages_state3_default_app">برنامه پیامک پیش‌فرض: %s</string>
+    <string name="messages_state4_title">پیام‌های SIM بارگذاری نشدند</string>
+    <string name="messages_state4_access_off">دسترسی به متن‌ها خاموش است</string>
+    <string name="messages_state4_too_long">بارگذاری بیش از حد طول کشید</string>
+    <string name="messages_state4_no_reason">Android دلیلی ارائه نکرد</string>
+    <string name="messages_try_again">دوباره امتحان کنید</string>
     <string name="messages_new">پیام SIP جدید</string>
     <string name="messages_all_caught_up">همه خوانده شده‌اند</string>
     <string name="messages_state_new">جدید</string>
@@ -405,7 +422,7 @@
     <string name="notif_sms_not_saved">شما پیام جدیدی دارید که ذخیره نشد. فقط می‌توانید آن را اینجا بخوانید.</string>
     <string name="notif_sms_receive_failed">شما پیام جدیدی دارید که دریافت نشد. دلیلی اعلام نشده است.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -577,6 +594,7 @@
     <string name="messages_delete_failed">همه‌چیز حذف نشد. ممکن است برخی پیام‌ها هنوز در این تلفن باشند.</string>
     <string name="history_elsewhere">پاسخ در دستگاه دیگر</string>
     <string name="history_voicemail">پست صوتی</string>
+    <string name="recents_waiting_voicemail">پست صوتی جدید · %1$s</string>
     <string name="history_emergency">اضطراری</string>
     <string name="history_unknown">نامشخص</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->

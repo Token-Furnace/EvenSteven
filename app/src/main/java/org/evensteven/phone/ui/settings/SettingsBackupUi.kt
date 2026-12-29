@@ -98,6 +98,16 @@ object BackupTags {
 
 enum class PassphraseStrength { TOO_SHORT, OK, STRONG }
 
+internal fun shouldWarnMissingLinePasswords(lines: Int?, linePasswordsInFile: Boolean): Boolean =
+    lines != null && lines > 0 && !linePasswordsInFile
+
+internal fun tailscaleRestoreMessage(summary: SeamRestoreSummary): Int? = when {
+    !summary.tailscaleSettings -> null
+    summary.tailscaleNodeStateIncluded -> R.string.restore_done_tailscale_same_device
+    summary.tailscaleSignIn -> R.string.restore_done_tailscale_signin
+    else -> R.string.restore_done_tailscale_settings
+}
+
 /** Plain strength hint: length first, then character variety. Not a security gate beyond the 8-character minimum. */
 fun passphraseStrength(p: CharSequence): PassphraseStrength {
     if (p.length < SettingsBackupCodec.MIN_PASSPHRASE_CHARS) return PassphraseStrength.TOO_SHORT
@@ -115,7 +125,7 @@ private sealed interface Stage {
     data object AskContents : Stage
     /** Reading, checking or applying a file. No buttons, so nothing can be cancelled halfway or run twice. */
     data object Working : Stage
-    data class Saved(val withPasswords: Boolean) : Stage
+    data class Saved(val selection: SeamBackupSelection, val protected: Boolean, val withPasswords: Boolean) : Stage
     class AskRestorePassphrase(val file: ByteArray, val wrong: Boolean) : Stage
     /** The file carries a Tailscale sign-in: warn about the identity clash before applying. */
     class ConfirmNodeState(val file: ByteArray) : Stage
@@ -176,7 +186,11 @@ class BackupRestoreController internal constructor(
             val outcome = withContext(Dispatchers.IO) { runSave(uri, pass, contents) }
             pass?.fill('\u0000')
             if (outcome == null) {
-                stage = Stage.Saved(withPasswords = pass != null && pass.isNotEmpty())
+                stage = Stage.Saved(
+                    selection = contents,
+                    protected = pass != null && pass.isNotEmpty(),
+                    withPasswords = pass != null && pass.isNotEmpty() && contents.accounts && contents.secrets,
+                )
             } else {
                 deleteFailedSave(uri, overwriteTarget)
                 stage = Stage.SaveFailed(outcome.largeFile, outcome.errorText, outcome.writtenBytes)
@@ -308,7 +322,7 @@ class BackupRestoreController internal constructor(
     }
 
     /** Step 2: apply the inspected file, picking only [selection] parts (issue #1518). */
-    private fun applyRestore(file: ByteArray, pass: CharArray?, selection: SeamBackupSelection = SeamBackupSelection(favourites = true, callHistory = true)) {
+    private fun applyRestore(file: ByteArray, pass: CharArray?, selection: SeamBackupSelection = SeamBackupSelection()) {
         stage = Stage.Working
         workScope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -354,6 +368,7 @@ class BackupRestoreController internal constructor(
                 },
             )
             Stage.AskBackup -> BackupPassphraseDialog(
+                selection = contents,
                 hasTypedSpamLists = backup.typedSpamListsPresent(),
                 onCancel = { stage = Stage.Idle },
                 onSave = { pass ->
@@ -368,10 +383,12 @@ class BackupRestoreController internal constructor(
             is Stage.Saved -> MessageDialog(
                 title = stringResource(R.string.backup_saved_title),
                 lines = buildList {
-                    add(stringResource(if (s.withPasswords) R.string.backup_saved_with_passwords else R.string.backup_saved_without_passwords))
-                    if (!s.withPasswords) add(stringResource(R.string.backup_plain_no_tailscale))
-                    if (!s.withPasswords) add(stringResource(R.string.backup_plain_no_messages))
-                    if (!s.withPasswords && backup.typedSpamListsPresent()) add(stringResource(R.string.backup_plain_no_typed_lists))
+                    if (s.selection.settings) {
+                        add(stringResource(if (s.withPasswords) R.string.backup_saved_with_passwords else R.string.backup_saved_without_passwords))
+                    }
+                    if (!s.protected && s.selection.tailscaleSignIn) add(stringResource(R.string.backup_plain_no_tailscale))
+                    if (!s.protected && s.selection.texts && s.selection.pictures) add(stringResource(R.string.backup_plain_no_messages))
+                    if (!s.protected && s.selection.spamLists && backup.typedSpamListsPresent()) add(stringResource(R.string.backup_plain_no_typed_lists))
                 },
                 onDone = { stage = Stage.Idle },
             )
@@ -445,9 +462,7 @@ class BackupRestoreController internal constructor(
     @Composable
     private fun restoredLines(s: SeamRestoreSummary): List<String> = buildList {
         s.lines?.let { add(stringResource(R.string.restore_done_lines, it)) }
-        if (s.tailscaleNodeStateIncluded) add(stringResource(R.string.restore_done_tailscale_same_device))
-        else if (s.tailscaleSignIn) add(stringResource(R.string.restore_done_tailscale_signin))
-        else if (s.tailscaleSettings) add(stringResource(R.string.restore_done_tailscale_settings))
+        tailscaleRestoreMessage(s)?.let { add(stringResource(it)) }
         s.preferences?.let { add(stringResource(R.string.restore_done_prefs, it)) }
         s.spamLists?.let {
             add(stringResource(R.string.restore_done_spam_lists, it.lists, it.blocking))
@@ -456,7 +471,7 @@ class BackupRestoreController internal constructor(
         s.textsShown?.let { add(stringResource(R.string.restore_done_texts, it)) }
         s.picturesShown?.let { add(stringResource(R.string.restore_done_pictures, it)) }
         if (s.historyFailed) add(stringResource(R.string.restore_history_failed))
-        if (!s.credentialsIncluded) add(stringResource(R.string.restore_done_no_passwords))
+        if (shouldWarnMissingLinePasswords(s.lines, s.linePasswordsInFile)) add(stringResource(R.string.restore_done_no_passwords))
     }
 
     private fun suggestedName(): String =
@@ -536,6 +551,7 @@ object RestoreOffer {
 
 @Composable
 private fun BackupPassphraseDialog(
+    selection: SeamBackupSelection,
     onCancel: () -> Unit,
     onSave: (CharArray) -> Unit,
     onSaveWithoutPasswords: () -> Unit,
@@ -552,8 +568,8 @@ private fun BackupPassphraseDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.backup_dialog_explain), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.backup_tailscale_note), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.backup_passphrase_messages_note), style = MaterialTheme.typography.bodyMedium)
+                if (selection.tailscaleSignIn) Text(stringResource(R.string.backup_tailscale_note), style = MaterialTheme.typography.bodyMedium)
+                if (selection.texts && selection.pictures) Text(stringResource(R.string.backup_passphrase_messages_note), style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
                     value = pass, onValueChange = { pass = it }, singleLine = true,
                     label = { Text(stringResource(R.string.backup_passphrase_label)) },
@@ -640,7 +656,7 @@ private fun RestoreContentsDialog(
     onCancel: () -> Unit,
     onRestore: (SeamBackupSelection) -> Unit,
 ) {
-    var draft by remember { mutableStateOf(SeamBackupSelection(favourites = true, callHistory = true)) }
+    var draft by remember { mutableStateOf(SeamBackupSelection()) }
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.restore_contents_title)) },
@@ -651,7 +667,8 @@ private fun RestoreContentsDialog(
                     // Line passwords ride the lines part: the secrets row is disabled while lines
                     // are off, mirroring the backup popup (issue #1518 repair).
                     val secretsLocked = part == SeamBackupPart.SECRETS && !draft.accounts
-                    restoreRow(part, part.partChecked(draft), enabled = !secretsLocked) { draft = draft.togglePart(part) }
+                    val unsupported = part == SeamBackupPart.FAVOURITES || part == SeamBackupPart.CALL_HISTORY
+                    restoreRow(part, part.partChecked(draft), enabled = !secretsLocked && !unsupported) { draft = draft.togglePart(part) }
                 }
             }
         },
@@ -762,8 +779,8 @@ private fun BackupContentsDialog(
 @Composable
 private fun contentsRows(draft: SeamBackupSelection, toggle: (SeamBackupSelection) -> Unit) {
     Column {
-        row(draft.favourites, true, R.string.backup_contents_favourites, BackupTags.CONTENTS_FAVOURITES) { toggle(draft.copy(favourites = !draft.favourites)) }
-        row(draft.callHistory, true, R.string.backup_contents_call_history, BackupTags.CONTENTS_CALL_HISTORY) { toggle(draft.copy(callHistory = !draft.callHistory)) }
+        row(draft.favourites, false, R.string.backup_contents_favourites, BackupTags.CONTENTS_FAVOURITES)
+        row(draft.callHistory, false, R.string.backup_contents_call_history, BackupTags.CONTENTS_CALL_HISTORY)
         row(draft.settings, true, R.string.backup_contents_settings, BackupTags.CONTENTS_SETTINGS) { toggle(draft.copy(settings = !draft.settings)) }
         row(draft.accounts, true, R.string.backup_contents_accounts, BackupTags.CONTENTS_ACCOUNTS) { toggle(draft.copy(accounts = !draft.accounts)) }
         row(draft.secrets, draft.accounts, R.string.backup_contents_secrets, BackupTags.CONTENTS_SECRETS) { toggle(draft.copy(secrets = !draft.secrets)) }

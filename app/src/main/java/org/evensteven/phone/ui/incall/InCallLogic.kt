@@ -4,6 +4,7 @@ import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
+import org.evensteven.phone.model.PeerIdentity
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.UnifiedCallInfo
@@ -353,6 +354,46 @@ fun callerSourceBadge(call: UnifiedCallInfo?, presentationAllowsName: Boolean): 
         // deliberately classified here.
         else -> null
     }
+}
+
+/**
+ * Saved-contact badge for an internet (SIP) leg whose title already comes
+ * from the user's own contacts (#37).
+ *
+ * A SIP leg carries no carrier presentation tier, so its call model never
+ * resolves a saved contact into [CallerNameSource.CONTACT]; the saved name
+ * is overlaid at draw time ([CallPeerUi.contactNameOf]) and
+ * [PeerIdentity.number] is non-null exactly when that overlay hit: the
+ * title is the saved contact and its number rides beside it. This badge
+ * says so with the same CONTACT provenance as a cellular saved contact,
+ * gated by the same label policy ([callerSourceLabelVisible]) so a name the
+ * presentation disallows never gets a badge, and it never fires when no
+ * saved contact resolved (a caller-supplied SIP From name stays fail-closed
+ * unbadged, never presented as verified).
+ */
+fun sipSavedContactBadge(
+    call: UnifiedCallInfo?,
+    peer: PeerIdentity?,
+    presentationAllowsName: Boolean
+): CallerSourceBadge? {
+    if (call == null || peer == null) return null
+    if (call.transportType != CallTransportType.SIP) return null
+    // A merged internet conference is named by its conference label like a
+    // cellular one (cellular always resolves CONFERENCE, which badges
+    // nothing); the saved-contact badge must not ride beside it.
+    if (call.isConference) return null
+    // Fail closed: no saved-contact overlay, no badge.
+    if (peer.number == null) return null
+    // The badge says the title came from the user's own contacts. On a live
+    // SIP leg only SIP_FROM/NUMBER/UNKNOWN can reach this fallback (CONTACT
+    // is already badged upstream, and any other source must stay fail
+    // closed rather than badge a name whose provenance is not the overlay).
+    if (call.nameSource != CallerNameSource.SIP_FROM &&
+        call.nameSource != CallerNameSource.NUMBER &&
+        call.nameSource != CallerNameSource.UNKNOWN
+    ) return null
+    if (!callerSourceLabelVisible(CallerNameSource.CONTACT, presentationAllowsName)) return null
+    return CallerSourceBadge.CONTACT
 }
 
 /**
@@ -1333,6 +1374,14 @@ object InCallLogic {
         presentationAllowsName: Boolean
     ): CallerSourceBadge? =
         org.evensteven.phone.ui.incall.callerSourceBadge(call, presentationAllowsName)
+
+    /** Delegates to the top-level [sipSavedContactBadge] (#37 internet saved contact). */
+    fun sipSavedContactBadge(
+        call: UnifiedCallInfo?,
+        peer: PeerIdentity?,
+        presentationAllowsName: Boolean
+    ): CallerSourceBadge? =
+        org.evensteven.phone.ui.incall.sipSavedContactBadge(call, peer, presentationAllowsName)
 
     /** Delegates to the top-level [callerNameAllowsNameFor] (issue #29/#30). */
     fun callerNameAllowsNameFor(info: UnifiedCallInfo?): Boolean =

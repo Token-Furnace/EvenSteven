@@ -25,9 +25,9 @@
 
     <!-- Default dialer banner -->
     <string name="default_dialer_title">Set EvenSteven as default phone app</string>
-    <string name="default_dialer_subtitle">Required for native GSM/SIM calls and the Pixel call screen</string>
+    <string name="default_dialer_subtitle">Needed for calls on your SIM</string>
     <string name="set_default">Set default</string>
-    <string name="default_dialer_active">Default phone app is active</string>
+    <string name="default_dialer_active">EvenSteven is your default phone app</string>
     <!-- #1503 Shri approved 27 Dec evening (comment 8132493966) -->
     <string name="role_refused_title">EvenSteven was not set as the default phone app</string>
     <string name="role_refused_more_info">If Android blocked it: in App info, tap the three-dot menu, then Allow restricted settings. Then tap Set default again.</string>
@@ -44,6 +44,10 @@
     <string name="remove">Remove</string>
     <string name="favorites_empty">Add frequent numbers or PBX extensions\nfor one-tap calling</string>
     <string name="recents_empty">Call history is empty</string>
+    <string name="recents_no_phone_app">This phone\'s calls show here when EvenSteven is your default phone app</string>
+    <string name="recents_loading_title">Loading call history</string>
+    <string name="recents_read_error">Call history could not be read</string>
+    <string name="recents_read_error_more">See more info</string>
     <string name="recents_truncated_footer">Only the newest %1$s calls are shown — older calls are still saved</string>
     <string name="recents_time_just_now">Just now</string>
     <string name="recents_time_minutes">%dm</string>
@@ -180,6 +184,11 @@
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Disabled</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
 
     <!-- Providers -->
     <string name="provider_local_name">Local PBX / LAN</string>
@@ -342,9 +351,18 @@
     <string name="channel_sip_messages">SIP Messages</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">No SIP messages yet</string>
-    <string name="messages_empty_subtitle">Send a SIP MESSAGE to any SIP URI or extension on your PBX</string>
     <string name="messages_no_sip_hint">Enable and register a SIP account in Settings to send or receive SIP messages</string>
+    <!-- #1509 four approved states (Shri, 27 Dec evening) replace "No SIP messages yet". -->
+    <string name="messages_loading_title">Loading messages</string>
+    <string name="messages_empty_evensteven">No messages in EvenSteven yet</string>
+    <string name="messages_state2_zero_texts">Android returned 0 texts. Chats from other apps may not show here.</string>
+    <string name="messages_state3_title">SIM texts not shown. EvenSteven is not the default texting app</string>
+    <string name="messages_state3_default_app">Default texting app: %s</string>
+    <string name="messages_state4_title">SIM texts could not be loaded</string>
+    <string name="messages_state4_access_off">Access to texts is off</string>
+    <string name="messages_state4_too_long">Loading took too long</string>
+    <string name="messages_state4_no_reason">Android gave no reason</string>
+    <string name="messages_try_again">Try again</string>
     <string name="messages_new">New SIP Message</string>
     <string name="messages_all_caught_up">All caught up</string>
     <string name="messages_state_new">New</string>
@@ -380,11 +398,11 @@
     <string name="msg_store_start_fresh">Start fresh, keep the old file</string>
     <string name="msg_store_restart_hint">If Retry does not help, restart your phone and try again.</string>
     <string name="msg_store_fresh_warning">The app starts with an empty message list. Your old texts are kept on this phone in a separate file, but nobody can read them if their key is really gone.</string>
-    <string name="msg_err_account_missing">Text not sent. The SIP account no longer exists.\n%1$s</string>
-    <string name="msg_err_account_disabled">Text not sent. SIP account “%1$s” is disabled.\n%2$s</string>
-    <string name="msg_err_account_offline">Text not sent. SIP account “%1$s” is not online.\n%2$s</string>
-    <string name="msg_err_engine_unavailable">Text not sent. The SIP engine could not start.\n%1$s</string>
-    <string name="msg_err_engine_refused">Text not sent. The SIP engine refused it and gave no reason.\n%1$s</string>
+    <string name="msg_err_account_missing">Message not sent. The SIP account no longer exists.\n%1$s</string>
+    <string name="msg_err_account_disabled">Message not sent. SIP account “%1$s” is disabled.\n%2$s</string>
+    <string name="msg_err_account_offline">Message not sent. SIP account “%1$s” is not online.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Message not sent. The SIP engine could not start.\n%1$s</string>
+    <string name="msg_err_engine_refused">Message not sent. The SIP engine refused it and gave no reason.\n%1$s</string>
     <string name="msg_account_offline">SIP account “%1$s” is not online. Texts cannot be sent.\n%2$s</string>
     <string name="msgserver_title">Pictures and long texts</string>
     <string name="msgserver_off">Off: this line only gets short texts</string>
@@ -417,7 +435,7 @@
     <string name="msg_status_rejected">Rejected</string>
     <string name="msg_status_not_confirmed">Not confirmed</string>
     <string name="notif_carrier_reply">Reply</string>
-    <string name="notif_carrier_not_sent">Not sent: %1$s</string>
+    <string name="notif_carrier_not_sent">Message not sent: %1$s</string>
     <string name="notif_sms_role_lost_title">EvenSteven is not your default texting app</string>
     <string name="notif_sms_role_lost">New SIM texts will not show here. To get them here again, make EvenSteven the default texting app.</string>
     <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
@@ -426,7 +444,7 @@
     <string name="notif_sms_not_saved">This text could not be saved. It is only in this notice. Free some storage. The text:</string>
     <string name="notif_sms_receive_failed">The phone could not receive a text. Its storage or SIM card may be full. Free some space and ask the sender to send it again.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -603,6 +621,8 @@
     <string name="messages_delete_failed">Not everything could be deleted. Some messages may still be on this phone.</string>
     <string name="history_elsewhere">Answered elsewhere</string>
     <string name="history_voicemail">Voicemail</string>
+    <!-- #1464: Recents badge for a SIM line whose subscription reports waiting voicemail; %1$s is the SIM label. -->
+    <string name="recents_waiting_voicemail">New voicemail · %1$s</string>
     <string name="history_emergency">Emergency</string>
     <string name="history_unknown">Unknown</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
@@ -688,10 +708,10 @@
     <string name="screening_role_action">Set up screening</string>
     <string name="sms_role_title">Text messages with EvenSteven</string>
     <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
-    <string name="role_consent_texts_title">Use EvenSteven for your texts</string>
+    <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
     <string name="role_consent_texts_body">Needed for texts on your SIM.\n\nEvenSteven will\n• Receive and send texts and pictures\n• Read the texts on this phone to show your conversations\n• Read contacts to show names\n\nTexts go through your carrier, not through us. They are deleted only if you delete them.</string>
     <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
-    <string name="role_consent_calls_title">Use EvenSteven for your calls</string>
+    <string name="role_consent_calls_title">Use EvenSteven for your calls?</string>
     <string name="role_consent_calls_body">Needed for calls on your SIM.\n\nEvenSteven will read\n• Contacts to show names\n• Call history to show recent calls and let return-calls through\n\nBoth stay on this phone. Calls are deleted only if you delete them.</string>
     <string name="role_consent_agree">Agree</string>
     <string name="role_consent_not_now">Not now</string>

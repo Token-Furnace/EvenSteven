@@ -20,6 +20,8 @@ data class SeamRestoreSummary(
     val pictures: Int? = null,
     /** True when the file carries texts or pictures but they could not be written back. */
     val historyFailed: Boolean = false,
+    /** True only when the file actually carried a non-empty SIP line password. */
+    val linePasswordsInFile: Boolean = false,
 ) {
     /** Counts are shown only when they really came back; a failure hides them (repair D3). */
     val textsShown: Int? get() = if (historyFailed) null else texts

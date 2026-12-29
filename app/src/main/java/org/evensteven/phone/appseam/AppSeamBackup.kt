@@ -27,6 +27,7 @@ fun mirrorRestoreSummary(s: RestoreSummary): SeamRestoreSummary = SeamRestoreSum
     texts = s.texts,
     pictures = s.pictures,
     historyFailed = s.historyFailed,
+    linePasswordsInFile = s.linePasswordsInFile,
 )
 
 /** Pure field-by-field mirror of the spam-list restore part. */

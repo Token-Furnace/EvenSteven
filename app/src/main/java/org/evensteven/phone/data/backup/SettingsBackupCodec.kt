@@ -85,10 +85,19 @@ object SettingsBackupCodec {
     }
 
     /** Parts that only a passphrase-protected file may carry. */
-    private fun hasProtectedParts(payload: JSONObject): Boolean =
-        payload.has(NODE_STATE_FIELD) || payload.has("simNames") ||
+    private fun hasProtectedParts(payload: JSONObject): Boolean {
+        val sip = payload.optJSONObject("sip")
+        val rows = sip?.optJSONArray("sipAccounts")
+        val rowSecrets = rows?.let { accounts ->
+            (0 until accounts.length()).any { index ->
+                val row = accounts.optJSONObject(index) ?: return@any false
+                listOf("password", "signalingProxyPassword", "turnRelayPassword").any { row.optString(it).isNotEmpty() }
+            }
+        } == true
+        return payload.has(NODE_STATE_FIELD) || payload.has("simNames") ||
             payload.has(MESSAGES_FIELD) || payload.has(PICTURES_FIELD) ||
-            payload.optJSONObject("sip")?.has("credentials") == true
+            sip?.has("credentials") == true || rowSecrets
+    }
 
     private fun plainEnvelope(payload: JSONObject): ByteArray = capped(JSONObject()
         .put("format", FORMAT)

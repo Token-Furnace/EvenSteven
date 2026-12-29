@@ -1732,7 +1732,9 @@ class CellularCallManager(
                 // Null completes the request as authoritative not-found; the
                 // display merge then falls back to CNAP/number, and the
                 // contacts observer invalidates the cache for recovery.
-                val resolved = lookupContact(number)
+                val region = simRepository.inventory.value.bindings
+                    .singleOrNull { it.handle == call.details.accountHandle }?.descriptor?.homeCountry
+                val resolved = lookupContact(number, region)
                 mainHandler.post {
                     // Single grep-auditable apply gate: only apply when the
                     // token is still current, permission still granted, the
@@ -1778,9 +1780,9 @@ class CellularCallManager(
             }
         }
 
-    private fun lookupContact(phoneNumber: String): ResolvedContact? {
+    private fun lookupContact(phoneNumber: String, homeCountry: String?): ResolvedContact? {
         if (!canReadContacts()) return null
-        return findContact(context, phoneNumber).getOrNull()
+        return findContact(context, phoneNumber, homeCountry).getOrNull()
             ?.takeIf { it.name.isNotBlank() || it.photoUri != null }
     }
 
