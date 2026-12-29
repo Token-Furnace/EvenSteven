@@ -22,7 +22,7 @@
     <string name="return_to_call">Palaa</string>
 
     <string name="default_dialer_title">Aseta EvenSteven oletuspuhelinsovellukseksi</string>
-    <string name="default_dialer_subtitle">Tarvitaan GSM/SIM-puheluihin ja Pixel-puhelunäkymään</string>
+    <string name="default_dialer_subtitle">Tarvitaan puheluihin SIM-kortillasi</string>
     <string name="set_default">Aseta</string>
     <string name="default_dialer_active">Oletuspuhelinsovellus käytössä</string>
     <string name="role_refused_title">EvenStevenia ei asetettu puhelimen oletussovellukseksi</string>
