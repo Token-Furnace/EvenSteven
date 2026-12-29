@@ -690,10 +690,10 @@
     <string name="screening_role_action">Set up screening</string>
     <string name="sms_role_title">Text messages with EvenSteven</string>
     <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
-    <string name="role_consent_texts_title">Use EvenSteven for your texts</string>
+    <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
     <string name="role_consent_texts_body">Needed for texts on your SIM.\n\nEvenSteven will\n• Receive and send texts and pictures\n• Read the texts on this phone to show your conversations\n• Read contacts to show names\n\nTexts go through your carrier, not through us. They are deleted only if you delete them.</string>
     <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
-    <string name="role_consent_calls_title">Use EvenSteven for your calls</string>
+    <string name="role_consent_calls_title">Use EvenSteven for your calls?</string>
     <string name="role_consent_calls_body">Needed for calls on your SIM.\n\nEvenSteven will read\n• Contacts to show names\n• Call history to show recent calls and let return-calls through\n\nBoth stay on this phone. Calls are deleted only if you delete them.</string>
     <string name="role_consent_agree">Agree</string>
     <string name="role_consent_not_now">Not now</string>
