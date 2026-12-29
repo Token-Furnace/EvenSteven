@@ -1239,7 +1239,7 @@
 
 
     <string name="held_text_warning_top">لم تُحفظ هذه الرسالة</string>
-    <string name="held_text_warning_second">ستختفي عند التخلص منها.</string>
+    <string name="held_text_warning_second">ستختفي عند التخلص منها</string>
     <string name="held_text_from_label">من:</string>
     <string name="held_text_android_no_reason">لم يعطِ Android سبباً</string>
     <string name="held_text_discard">تجاهل</string>

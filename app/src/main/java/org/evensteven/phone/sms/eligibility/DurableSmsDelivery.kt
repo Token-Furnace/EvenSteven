@@ -62,6 +62,8 @@ internal class SqliteDeliveryJournal(
                 """.trimIndent()
             )
             database.execute("CREATE TABLE IF NOT EXISTS sms_discarded_v1 (wire_identity TEXT PRIMARY KEY)")
+            // Texts that are in Android's store, noted together with their cleanup.
+            database.execute("CREATE TABLE IF NOT EXISTS sms_stored_v1 (wire_identity TEXT PRIMARY KEY)")
             HeldTextQueue.schema(database)
         }
     }
@@ -155,9 +157,13 @@ internal class SqliteDeliveryJournal(
         "SELECT wire_identity FROM sms_discarded_v1 WHERE wire_identity = ?", listOf(wireIdentity),
     ).isNotEmpty()
 
-    /** Discarded, or acknowledged as being in Android's store: "not saved" is no longer to be shown. */
+    /** Discarded, or in Android's store: "not saved" is no longer to be shown. */
     fun isSettled(wireIdentity: String): Boolean = isDiscarded(wireIdentity) || database.query(
-        "SELECT provider_id FROM sms_delivery_v1 WHERE wire_identity = ? AND provider_id IS NOT NULL", listOf(wireIdentity),
+        "SELECT wire_identity FROM sms_stored_v1 WHERE wire_identity = ?", listOf(wireIdentity),
+    ).isNotEmpty()
+
+    fun hasRetry(wireIdentity: String): Boolean = database.query(
+        "SELECT wire_identity FROM sms_provider_retry_v1 WHERE wire_identity = ?", listOf(wireIdentity),
     ).isNotEmpty()
 
     /** Held deliveries never yet announced: attempted, no provider row, no alert decided. */
@@ -232,13 +238,14 @@ internal class SqliteDeliveryJournal(
     }
 
     /**
-     * Forget one retry: the text is in Android's store. Its held row goes in the
-     * same transaction. If that fails the retry stays too, and the next pass finds
+     * Forget one retry: the text is in Android's store. That is noted, and its held
+     * row goes, in the same transaction. If that fails the retry stays too, and the next pass finds
      * the text in the store, adds no copy and cleans up again.
      */
     fun clearRetry(wireIdentity: String) {
         val heldId = database.transaction {
             database.execute("DELETE FROM sms_provider_retry_v1 WHERE wire_identity = ?", listOf(wireIdentity))
+            database.execute("INSERT OR REPLACE INTO sms_stored_v1 (wire_identity) VALUES (?)", listOf(wireIdentity))
             HeldTextQueue.idFor(database, wireIdentity)?.also { HeldTextQueue.remove(database, it) }
         }
         for (id in listOfNotNull(heldId, unqueuedHeldId(wireIdentity))) runCatching { onHeldTextStored(id) }

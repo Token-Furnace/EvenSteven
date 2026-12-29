@@ -652,20 +652,23 @@ internal fun surfaceHeldQueue(context: Context) {
  * Discard. Off the caller's thread: a delivery or a retry pass may hold the lock.
  * [onGone] runs on that thread, and only once the text is deleted.
  */
-internal fun removeHeldText(context: Context, id: Long, key: String, onGone: () -> Unit) {
+internal fun removeHeldText(context: Context, id: Long, key: String, onGone: (rowId: Long?) -> Unit) {
     val app = context.applicationContext
     Thread {
-        val gone = discardOrGiveUp(
+        fun <T> database(use: (SmsProofSqlDatabase) -> T): T = AndroidSmsProofDatabase(app).use { helper ->
+            synchronized(providerInsertLock) { use(SmsProofSqlDatabase(helper.writableDatabase)) }
+        }
+        discardOrKeep(
             id,
             discard = {
-                AndroidSmsProofDatabase(app).use { helper ->
-                    val sql = SmsProofSqlDatabase(helper.writableDatabase)
-                    synchronized(providerInsertLock) { discardHeldText(sql, id, key) }
-                }
+                runCatching { database { discardHeldText(it, id, key) } }
+                    .onFailure { smsRoleLogger.logSafely("HELD_DISCARD category=failed error=${it.javaClass.simpleName}") }
+                    .getOrThrow()
             },
+            retryPending = { database { SqliteDeliveryJournal(it).hasRetry(key) } },
             waitBeforeRetry = { Thread.sleep(250) },
+            onGone = onGone,
         )
-        if (gone) onGone() else smsRoleLogger.logSafely("HELD_DISCARD category=kept")
     }.start()
 }
 

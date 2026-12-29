@@ -1215,7 +1215,7 @@
 
 
     <string name="held_text_warning_top">Гэта паведамленне не захавана</string>
-    <string name="held_text_warning_second">Яно знікне, калі вы адмовіцеся ад яго.</string>
+    <string name="held_text_warning_second">Яно знікне, калі вы адмовіцеся ад яго</string>
     <string name="held_text_from_label">Ад:</string>
     <string name="held_text_android_no_reason">Android не паведаміў прычыну</string>
     <string name="held_text_discard">Адмовіцца</string>

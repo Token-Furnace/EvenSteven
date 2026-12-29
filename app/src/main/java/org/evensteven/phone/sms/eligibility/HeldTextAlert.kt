@@ -40,45 +40,56 @@ internal fun unqueuedHeldId(deliveryKey: String): Long {
 /**
  * Discard: the row goes, and neither a later start, a retry nor a redelivery
  * brings the text back. All of it or nothing; throws when it did not happen.
- * A negative [id] has no row, yet the delivery [key] may still have a retry.
+ * A negative [id] had no row when it was shown, yet the delivery [key] may have a
+ * retry, or a row by now. Returns the row that was removed.
  */
-internal fun discardHeldText(sql: org.evensteven.smspersistence.SqlDatabase, id: Long, key: String = "") {
+internal fun discardHeldText(sql: org.evensteven.smspersistence.SqlDatabase, id: Long, key: String = ""): Long? {
     val journal = SqliteDeliveryJournal(sql)
-    sql.transaction {
+    return sql.transaction {
         val delivery = if (id < 0) key.takeIf { it.isNotEmpty() } else HeldTextQueue.keyFor(sql, id)
         delivery?.let(journal::markDiscarded)
         val row = if (id < 0) delivery?.let { HeldTextQueue.idFor(sql, it) } else id
-        row?.let { HeldTextQueue.remove(sql, it) }
+        row?.also { HeldTextQueue.remove(sql, it) }
     }
 }
 
 /**
- * Runs [discard] until it succeeds; true when the text may leave the screen. A kept
- * text stays there when every try failed. A text without a row leaves all the same:
- * without a working database Discard would never end, and a retry that is still
- * noted then can only save the text, not lose it.
+ * Runs [discard] until it succeeds, then [onGone] with the row it removed. When every
+ * try failed the text stays on the screen, for it would come back: it has a row, or
+ * [retryPending]. Only a text that is nowhere but in its notice leaves all the same,
+ * else Discard would never end without a working database.
  */
-internal fun discardOrGiveUp(id: Long, discard: () -> Unit, waitBeforeRetry: () -> Unit): Boolean {
+internal fun discardOrKeep(
+    id: Long,
+    discard: () -> Long?,
+    retryPending: () -> Boolean,
+    waitBeforeRetry: () -> Unit,
+    onGone: (rowId: Long?) -> Unit,
+) {
     repeat(HELD_TEXT_TRIES) { attempt ->
         if (attempt > 0) waitBeforeRetry()
-        if (runCatching(discard).isSuccess) return true
+        runCatching(discard).onSuccess { return onGone(it) }
     }
-    return id < 0
+    if (id < 0 && !runCatching(retryPending).getOrDefault(false)) onGone(null)
 }
 
 /**
  * Discard (or Close) tapped on the popup that shows row [id]. Only that text is
  * touched, also when a retry has put another one on top since. A text leaves the
- * screen when [deleteKept] reports it gone; if that fails it stays.
+ * screen when [deleteKept] reports it gone; if that fails it stays. One delivery can
+ * have been shown under two ids, before and after it got its row: both go.
  */
 internal fun onHeldTextDiscarded(
     id: Long,
     key: String,
-    deleteKept: (id: Long, key: String, onGone: () -> Unit) -> Unit,
+    deleteKept: (id: Long, key: String, onGone: (rowId: Long?) -> Unit) -> Unit,
     hide: (id: Long) -> Unit,
 ) {
     // Neither row nor delivery: Android refused the text, and the notice is all there is.
-    if (id < 0 && key.isEmpty()) hide(id) else deleteKept(id, key) { hide(id) }
+    if (id < 0 && key.isEmpty()) return hide(id)
+    deleteKept(id, key) { rowId ->
+        setOfNotNull(id, rowId, key.takeIf { it.isNotEmpty() }?.let(::unqueuedHeldId)).forEach(hide)
+    }
 }
 
 /**

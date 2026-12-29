@@ -1191,7 +1191,7 @@
 
 
     <string name="held_text_warning_top">بۇ ئۇچۇر ساقلانمىدى</string>
-    <string name="held_text_warning_second">ئۇنى تاشلىۋەتسىڭىز ئۇ يوقالىدۇ.</string>
+    <string name="held_text_warning_second">ئۇنى تاشلىۋەتسىڭىز ئۇ يوقالىدۇ</string>
     <string name="held_text_from_label">دىن:</string>
     <string name="held_text_android_no_reason">Android سەۋەب كۆرسەتمىدى</string>
     <string name="held_text_discard">تاشلىۋەت</string>

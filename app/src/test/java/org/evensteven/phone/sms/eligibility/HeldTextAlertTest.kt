@@ -87,9 +87,11 @@ class HeldTextAlertTest {
     private fun retry() = journal.retryProviderInserts(gateway)
 
     /** The database, with every deletion of a held row failing. */
-    private fun heldRowsStay() = object : SqlDatabase by sql {
+    private fun heldRowsStay() = failing("DELETE FROM held_text ")
+
+    private fun failing(statement: String) = object : SqlDatabase by sql {
         override fun execute(sql: String, args: List<Any?>): Int {
-            check(!sql.startsWith("DELETE FROM held_text ")) { "disk full" }
+            check(!sql.trim().startsWith(statement)) { "disk full" }
             return this@HeldTextAlertTest.sql.execute(sql, args)
         }
     }
@@ -103,7 +105,9 @@ class HeldTextAlertTest {
         renderedId,
         key,
         deleteKept = { id, delivery, onGone ->
-            if (discardOrGiveUp(id, { discardHeldText(database, id, delivery) }, {})) onGone()
+            discardOrKeep(
+                id, { discardHeldText(database, id, delivery) }, { SqliteDeliveryJournal(database).hasRetry(delivery) }, {}, onGone,
+            )
         },
         hide = HeldTextLive::remove,
     )
@@ -207,6 +211,66 @@ class HeldTextAlertTest {
     }
 
     @Test
+    fun aDiscardThatCannotBeNotedKeepsATextWithARetryOnTheScreen() {
+        freshPopup()
+        noRowFor = "A"
+        receive("wA", "A")
+        receive("wB", "B")
+        val a = notices[0]
+
+        tapDiscard(a, failing("INSERT OR IGNORE INTO sms_discarded_v1"), key = "wA")
+        assertTrue(a !in HeldTextLive.state.value.gone)
+
+        tapDiscard(a, key = "wA")
+        assertTrue(a in HeldTextLive.state.value.gone)
+        refuses = false
+        retry()
+        assertEquals(listOf("B"), inbox)
+    }
+
+    @Test
+    fun aStoredTextStaysSettledWhenOnlyItsAcknowledgmentFailed() {
+        freshPopup()
+        noRowFor = "A"
+        receive("wA", "A")
+        refuses = false
+        inserts = 0
+        SqliteDeliveryJournal(failing("UPDATE sms_delivery_v1 SET provider_id")).retryProviderInserts(gateway)
+
+        // The next start, and A's old notice.
+        assertEquals(0, retry())
+        assertEquals(1, inserts)
+        assertTrue(!isStillHeld(sql, notices.single(), "wA"))
+    }
+
+    @Test
+    fun oneDeliveryShownBeforeAndAfterItGotARowIsOnePopup() {
+        freshPopup()
+        noRowFor = "A"
+        receive("wA", "A")
+        receive("wB", "B")
+        val before = notices[0]
+        fun live(id: Long, body: String, key: String) = HeldTextLive.add(HeldTextRow("s", body, "", "", id, key))
+        assertEquals(before, live(before, "A", "wA"))
+        live(notices[1], "B", "wB")
+        noRowFor = null
+        raise(complete("wA", "A"), "held_at_start")
+        val row = notices.last()
+        assertTrue(row > 0)
+        assertEquals(row, live(row, "A", "wA"))
+        assertEquals(row, live(before, "A", "wA")) // the row's id wins from now on
+        assertEquals(listOf("A", "B"), HeldTextLive.state.value.waiting.map { it.body })
+
+        // Discard on the popup opened from the first notice.
+        tapDiscard(before, key = "wA")
+
+        assertTrue(HeldTextLive.state.value.gone.containsAll(listOf(before, row)))
+        assertEquals("B", shown())
+        assertEquals(listOf("B"), rows().map { it.body })
+        assertEquals(listOf("wB"), journal.pendingRetries().map { it.wireIdentity })
+    }
+
+    @Test
     fun aTextWithoutAHeldRowIsNoLongerNotSavedOnceARetryStoredIt() {
         freshPopup()
         noRowFor = "A"
@@ -225,8 +289,11 @@ class HeldTextAlertTest {
         assertEquals(listOf("shown"), seen)
         open(7L)
         assertEquals(listOf("shown"), seen)
-        assertTrue(discardOrGiveUp(-7L, { error("no database") }, {}))
-        assertTrue(!discardOrGiveUp(7L, { error("no database") }, {}))
+        val gone = mutableListOf<Long>()
+        fun discard(id: Long) = discardOrKeep(id, { error("no database") }, { error("no database") }, {}) { gone += id }
+        discard(-7L)
+        discard(7L)
+        assertEquals(listOf(-7L), gone)
         // Close on a text Android refused asks no database.
         val hidden = mutableListOf<Long>()
         onHeldTextDiscarded(-8L, "", { _, _, _ -> error("not asked") }, hidden::add)

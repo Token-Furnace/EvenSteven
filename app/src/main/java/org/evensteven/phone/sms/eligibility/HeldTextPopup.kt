@@ -46,7 +46,7 @@ internal object HeldTextPopup {
         sender: String,
         body: String,
         reason: String,
-        rowId: Long,
+        heldId: Long,
         receivedAt: Long,
         homeCountry: String? = null,
         subscriptionId: Int = -1,
@@ -62,7 +62,9 @@ internal object HeldTextPopup {
             sim = simName(context, subscriptionId),
             reason = safeErrorDetail(reason),
         )
-        HeldTextLive.add(HeldTextRow(sender, body, small, trace, rowId, deliveryKey))
+        // One delivery, one popup and one notice: under its row once it has one.
+        val rowId = HeldTextLive.add(HeldTextRow(sender, body, small, trace, heldId, deliveryKey))
+        if (rowId > 0 && deliveryKey.isNotEmpty()) clear(context, unqueuedHeldId(deliveryKey))
         ensureChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         if (!manager.areNotificationsEnabled()) return false

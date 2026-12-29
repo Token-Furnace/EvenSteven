@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 
 data class HeldTextRequest(val texts: List<HeldTextRow>)
 
@@ -37,9 +38,22 @@ internal object HeldTextLive {
 
     val state = MutableStateFlow(State())
 
-    fun add(row: HeldTextRow) = state.update { now ->
-        if (row.id in now.gone || now.waiting.any { it.id == row.id }) now
-        else now.copy(waiting = now.waiting + row)
+    /**
+     * Adds [row] once per delivery and returns the id it is shown under. A delivery
+     * first shown without a held row (negative id) takes over the id of its row later.
+     */
+    fun add(row: HeldTextRow): Long {
+        fun State.same() = waiting.indexOfFirst { it.id == row.id || (row.key.isNotEmpty() && it.key == row.key) }
+        val after = state.updateAndGet { now ->
+            val at = now.same()
+            when {
+                row.id in now.gone -> now
+                at < 0 -> now.copy(waiting = now.waiting + row)
+                now.waiting[at].id < 0 && row.id > 0 -> now.copy(waiting = now.waiting.toMutableList().also { it[at] = row })
+                else -> now
+            }
+        }
+        return after.waiting.getOrNull(after.same())?.id ?: row.id
     }
 
     /** Discarded or stored after all. -1 names no row, so it is never marked gone. */
@@ -60,7 +74,9 @@ internal class HeldTextTaps(private val select: (HeldTextRow) -> Unit) {
 
     /** The text of [tap] may be shown: at once for the newest tap, else after the texts before it. */
     @Synchronized
-    fun ready(tap: Int, row: HeldTextRow) = if (tap == latest) select(row) else HeldTextLive.add(row)
+    fun ready(tap: Int, row: HeldTextRow) {
+        if (tap == latest) select(row) else HeldTextLive.add(row)
+    }
 }
 
 /** Manifest alias of [MainActivity] that is not exported: only this app's own notices can start it. */
