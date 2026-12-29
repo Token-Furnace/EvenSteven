@@ -424,7 +424,10 @@ class VisualVoicemail private constructor(private val app: Context) {
                 },
             )
         }
-        val known = store.state.value.messages.mapTo(mutableSetOf()) { it.uid }
+        // A new message may be listed before its recording is there: ask again for a day.
+        val now = System.currentTimeMillis()
+        val silent = store.state.value.messages.filter { it.audioFile == null && now - it.receivedAtMs < DAY_MS }
+        val known = store.state.value.messages.mapTo(mutableSetOf()) { it.uid } - silent.mapTo(mutableSetOf()) { it.uid }
         var broken: Exception? = null
         for ((uid, flags) in onServer) {
             if (uid in known) continue
@@ -439,7 +442,11 @@ class VisualVoicemail private constructor(private val app: Context) {
                 broken = broken ?: e
                 continue
             }
-            store.update { s -> s.copy(messages = (s.messages + message).sortedByDescending { it.receivedAtMs }) }
+            store.update { s ->
+                val before = s.messages.firstOrNull { it.uid == uid }
+                val merged = if (before == null) message else before.copy(audioFile = message.audioFile)
+                s.copy(messages = (s.messages.filterNot { it.uid == uid } + merged).sortedByDescending { it.receivedAtMs })
+            }
         }
         // One unreadable or unfetchable message must not hide the others, but the screen still says
         // so: the listing stops here with CARRIER_ERROR and the next sync retries it.
@@ -591,8 +598,11 @@ class VisualVoicemail private constructor(private val app: Context) {
         val fetched = mailbox.fetchMessage(uid)
         val mail = fetched.voicemail
         Log.i(TAG, "message: type=${mail.audioMimeType} bytes=${mail.audioBytes.size} secs=${mail.durationSeconds}")
-        val file = if (mail.codecSupported && mail.audioBytes.isNotEmpty()) {
+        // What the recording is counts more than what the carrier calls it (RFC 4867 section 5).
+        val isAmr = mail.audioBytes.take(AMR_MAGIC.size) == AMR_MAGIC
+        val file = if ((mail.codecSupported || isAmr) && mail.audioBytes.isNotEmpty()) {
             val extension = when {
+                isAmr -> "amr"
                 mail.audioMimeType.startsWith("audio/amr-wb") -> "awb"
                 mail.audioMimeType.startsWith("audio/amr") -> "amr"
                 else -> "wav"
@@ -777,6 +787,8 @@ class VisualVoicemail private constructor(private val app: Context) {
         private const val ACTION_SENT = "org.evensteven.phone.voicemail.TEXT_SENT"
         private val PASSING_PROBLEMS =
             setOf(VoicemailProblem.CONNECTION, VoicemailProblem.NO_MOBILE_NETWORK, VoicemailProblem.CARRIER_ERROR)
+        private val AMR_MAGIC = "#!AMR\n".toByteArray().toList()
+        private const val DAY_MS = 24 * 60 * 60 * 1000L
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 20_000
         private const val NOTICE_PAUSE_MS = 30_000L
