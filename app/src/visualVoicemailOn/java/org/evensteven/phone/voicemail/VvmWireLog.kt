@@ -18,6 +18,8 @@ internal object VvmWireLog {
         "^S: \\* (CAPABILITY|QUOTA|QUOTAROOT|FLAGS|LIST|NAMESPACE|NO|BAD|BYE|\\d+ (EXISTS|RECENT|EXPUNGE)|" +
             "OK \\[(PERMANENTFLAGS|UIDVALIDITY|CAPABILITY|MYRIGHTS|UIDNEXT|UNSEEN)).*",
     )
+    private val UID = Regex("UID (\\d+)")
+    private val FLAGS = Regex("FLAGS \\(([^)]*)\\)")
     private var last = 0L
 
     fun wire(line: String) {
@@ -30,8 +32,8 @@ internal object VvmWireLog {
     fun clean(line: String): String = when {
         COMMAND.matches(line) -> line
         line.startsWith("S: +") -> "S: + [hidden]"
-        line.contains(" FETCH (") -> "S: FETCH uid=${Regex("UID (\\d+)").find(line)?.groupValues?.get(1)} " +
-            "flags=${Regex("FLAGS \\(([^)]*)\\)").find(line)?.groupValues?.get(1)} chars=${line.length}"
+        line.contains(" FETCH (") -> "S: FETCH uid=${UID.find(line)?.groupValues?.get(1)} " +
+            "flags=${FLAGS.find(line)?.groupValues?.get(1)} chars=${line.length}"
         line.startsWith("S: * SEARCH") -> "S: * SEARCH count=${line.trim().split(' ').size - 3}"
         PLAIN.matches(line) || line.matches(Regex("^S: A\\d+ (OK|NO|BAD).*")) -> mask(line)
         else -> "[${line.take(3)} ${line.length} chars hidden]"

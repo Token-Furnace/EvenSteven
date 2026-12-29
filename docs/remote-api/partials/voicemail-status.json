@@ -112,7 +112,7 @@
         "Review activation on the saved SIM."
       ],
       "codePath": "app/src/visualVoicemailOn/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
-      "codeRef": "app/src/visualVoicemailOn/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen|call:Button|onClick={reviewing=true}`",
+      "codeRef": "app/src/visualVoicemailOn/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailList|call:Button|onClick=onReview`",
       "dataSource": "Mailbox state and subscription at review",
       "dataRef": "app/src/visualVoicemailOn/java/org/evensteven/phone/voicemail/VvmLifecycle.kt#`retryActivation`",
       "enginePaths": {
@@ -121,7 +121,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Login refused on a ready mailbox.",
-      "sourceRef": "app/src/visualVoicemailOn/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailScreen`"
+      "sourceRef": "app/src/visualVoicemailOn/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`VoicemailList|call:Button|onClick=onReview`"
     },
     {
       "id": "vvm_retry_notice",

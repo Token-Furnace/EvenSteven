@@ -422,12 +422,12 @@ private fun TurnOnNotice(voicemail: VisualVoicemail, mobileDataOnly: Boolean, on
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (sims.size > 1) {
             Text(stringResource(R.string.vvm_choose_line), style = MaterialTheme.typography.labelSmall)
-            sims.forEach { (subId, _) ->
+            sims.forEachIndexed { index, (subId, _) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(
                         selected = selected == subId,
                         onClick = { chosen = subId },
-                        modifier = Modifier.testTag("vvm_sim_$subId"),
+                        modifier = Modifier.testTag("vvm_sim_$index"),
                     )
                     Column {
                         Text(providerName(voicemail, subId))
@@ -453,9 +453,7 @@ private fun TurnOnNotice(voicemail: VisualVoicemail, mobileDataOnly: Boolean, on
             Text(stringResource(R.string.vvm_turn_on))
         }
         if (remember { voicemail.samsungVoicemail() } != SamsungVoicemailState.ABSENT) {
-            TextButton(onClick = { onShowGuide(selected) }, modifier = Modifier.testTag("vvm_setup_guide")) {
-                Text(stringResource(R.string.vvm_setup_guide))
-            }
+            GuideLink { onShowGuide(selected) }
         }
     }
 }
@@ -511,11 +509,14 @@ private fun Waiting(
             }
         }
         if (samsungApp) {
-            TextButton(onClick = { onShowGuide(state.subscriptionId) }, modifier = Modifier.testTag("vvm_setup_guide")) {
-                Text(stringResource(R.string.vvm_setup_guide))
-            }
+            GuideLink { onShowGuide(state.subscriptionId) }
         }
     }
+}
+
+@Composable
+private fun GuideLink(onClick: () -> Unit) {
+    TextButton(onClick, Modifier.testTag("vvm_setup_guide")) { Text(stringResource(R.string.vvm_setup_guide)) }
 }
 
 @Composable
