@@ -62,7 +62,7 @@ object BluetoothHeadsetNoticePolicy {
      * @param route the call's requested route
      * @param callActive answered and not held
      * @param headsetConnected a call headset that is not a watch is connected; only
-     *   asked for a call that was sent to Bluetooth and does not count as wanted yet
+     *   asked while the call does not count as wanted yet
      */
     fun tick(
         nowMs: Long,
@@ -73,8 +73,10 @@ object BluetoothHeadsetNoticePolicy {
         headsetConnected: Boolean = false
     ): Pair<Result, State> {
         val elsewhere = route == AudioRoute.SPEAKER || route == AudioRoute.WIRED_HEADSET
-        val wanted = !elsewhere && (state.wanted || (state.bluetoothSent && headsetConnected) ||
-            (route == AudioRoute.BLUETOOTH && !state.userLeft))
+        // Being sent to Bluetooth is not enough: with only a watch connected
+        // there is no headset to wait for. Only the user's own pick needs no check.
+        val sent = state.bluetoothSent || (route == AudioRoute.BLUETOOTH && !state.userLeft)
+        val wanted = !elsewhere && (state.wanted || (sent && headsetConnected))
         val quiet = Result(Notice.NONE)
         if (!callActive) {
             return quiet to state.copy(wanted = wanted, everUp = false, downSinceMs = null)

@@ -5691,7 +5691,8 @@ class UnifiedCallCoordinator(
                         callActive = info.phase == CallPhase.ACTIVE && !info.isOnHold,
                         // Asked again at every check until it counts: the first
                         // answer after the app starts comes before the list is loaded.
-                        headsetConnected = noticeState.bluetoothSent && !noticeState.wanted &&
+                        headsetConnected = !noticeState.wanted &&
+                            (noticeState.bluetoothSent || info.requestedAudioRoute == AudioRoute.BLUETOOTH) &&
                             engine?.connectedCallHeadsetNotWatch() == true
                     )
                     bluetoothHeadsetNoticeState = next
