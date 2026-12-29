@@ -120,6 +120,24 @@ class ScamCallCheckHttpTransportTest {
         }
     }
 
+    @Test fun `a listener that throws does not end the lookup thread`() {
+        val srv = fakeServer("{}")
+        val uncaught = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught.set(e) }
+        try {
+            val transport = ScamCallCheckHttpTransport("http://127.0.0.1:${srv.port}")
+            transport.get("12025550143", { _, _ -> throw IllegalStateException("test") }) { true }
+            val second = java.util.concurrent.CountDownLatch(1)
+            transport.get("12025550143", { _, _ -> second.countDown() }) { true }
+            assertTrue(second.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(null, uncaught.get())
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(before)
+            srv.stop()
+        }
+    }
+
     @Test fun `http error codes unavailable without body parse`() {
         for (code in listOf(400, 404, 500)) {
             val srv = fakeServer("""{"error":"x"}""", code = code)

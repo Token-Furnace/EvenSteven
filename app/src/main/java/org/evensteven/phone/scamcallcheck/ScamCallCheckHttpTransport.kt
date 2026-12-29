@@ -30,7 +30,9 @@ class ScamCallCheckHttpTransport(
             } catch (e: Exception) {
                 -1 to null
             }
-            onResponse(response.first, response.second)
+            // An uncaught exception on this thread would end the app while a call rings.
+            runCatching { onResponse(response.first, response.second) }
+                .onFailure { runCatching { android.util.Log.w("ScamCallCheck", "answer_not_used ${it.javaClass.simpleName}") } }
         }
     }
 

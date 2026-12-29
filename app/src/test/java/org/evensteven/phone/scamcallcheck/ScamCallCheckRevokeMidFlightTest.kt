@@ -100,6 +100,33 @@ class ScamCallCheckRevokeMidFlightTest {
     }
 
     @Test
+    fun `number allowed while the lookup is queued is not sent`() {
+        val t = Gated()
+        val cap = Capture()
+        ScamCallCheckLookups.testTransport = t
+        ScamCallCheckLookups.resetGatesForTest()
+        ScamCallCheckLookups.ownerStore = { warnAll() }
+        ScamCallCheckLookups.listener = cap
+        try {
+            ScamCallCheckLookups.start("allow-1", caller(), warnAll(), lineKey = "sim:1", token = 53L)
+            assertTrue(t.started.await(5, TimeUnit.SECONDS))
+            ScamCallCheckLookups.ownerStore = { warnAll().copy(explicitAllow = setOf("+12025550143")) }
+            t.gate.countDown()
+            assertTrue(t.released.await(2, TimeUnit.SECONDS) || t.cancelled.get() > 0)
+            assertEquals(0, t.gets.get())
+            assertTrue(cap.results.isEmpty())
+        } finally {
+            ScamCallCheckLookups.resetGatesForTest()
+            ScamCallCheckLookups.testTransport = null
+            ScamCallCheckLookups.ownerStore = null
+            ScamCallCheckLookups.listener = object : ScamCallCheckListener {
+                override fun onLookupResult(callId: String, lookup: ScamCallCheckLookup) = Unit
+                override fun onLookupUnavailable(callId: String) = Unit
+            }
+        }
+    }
+
+    @Test
     fun `verdict already fetched before revoke discarded stale zero display after revoke`() {
         val t = Gated()
         val cap = Capture()

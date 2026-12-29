@@ -1427,7 +1427,8 @@ class CellularCallManager(
         // ES-PEI23 SIM-FOLD: arm the ringing SIM ScamCallCheck lookup only after
         // the snapshot publish above (and ring/notification ordering), so the
         // publish timestamp never waits on budget/identity work.
-        armSimScamCheckLookup(primary)
+        // The optional lookup must never disturb the call.
+        runCatching { armSimScamCheckLookup(primary) }
         if (retired.isNotEmpty()) onCallLogDirty()
     }
 

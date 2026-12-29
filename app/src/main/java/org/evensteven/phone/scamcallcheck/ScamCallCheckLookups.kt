@@ -431,9 +431,9 @@ object ScamCallCheckLookups {
     }
 
     /**
-     * Deny-list recheck immediately before the GET: the CURRENT local deny
-     * state decides, not the start snapshot - a number blocked while the
-     * lookup was queued cancels with zero transmission. In-memory read only,
+     * Local rules recheck immediately before the GET: the CURRENT allow and
+     * deny lists decide, not the start snapshot - a number allowed or blocked
+     * while the lookup was queued is not sent. In-memory read only,
      * never awaited at ring/publish time; unreadable store fails closed with
      * zero GET.
      */
@@ -442,7 +442,7 @@ object ScamCallCheckLookups {
             val read = ownerStore ?: { EvenStevenApp.instance.settingsRepository.current.screeningConfig }
             read()
         }.getOrNull() ?: return false
-        return !ScamCallCheckNumbers.locallyBlocked(caller, live)
+        return ScamCallCheckNumbers.skip(caller, live) == null
     }
 
     /** The gate's resolved lineKey consent binding (refinement upgrades it in place). */
