@@ -1892,6 +1892,22 @@ func (s *sipRelayInstance) quarantineCarryCallOldFlow(aor string, old *inboundFr
 	emitLog("SIP relay stale-contact guard quarantined call-carrying old flow remote=" + remoteAddrString(remote) + " aor=" + aor + " late REGISTER in flight protect=true")
 }
 
+// quarantineSafeFilterOldFlow is quarantineCarryCallOldFlow for candidates
+// skipped by the safe filter after s.mu is released: a closable old flow that
+// carries call/setup state never still owns another AOR's live registration
+// (stillOwns skipped it earlier), so retiring it for registration cannot
+// block another line.
+func (s *sipRelayInstance) quarantineSafeFilterOldFlow(aor string, old *inboundFramedSession) {
+	if !old.regInFlight(aor) {
+		return
+	}
+	old.mu.Lock()
+	old.regDead = true
+	remote := old.remoteConn
+	old.mu.Unlock()
+	emitLog("SIP relay stale-contact guard quarantined call-carrying old flow remote=" + remoteAddrString(remote) + " aor=" + aor + " late REGISTER in flight protect=false")
+}
+
 // supersedeOldFlows closes every older flow that still carries a confirmed
 // registration of the same AOR once a newer flow confirmed it (#1241 second
 // cause): nothing more may be sent for the line on the old connection,
@@ -1967,6 +1983,11 @@ func (s *sipRelayInstance) supersedeOldFlows(aor string, keep *inboundFramedSess
 	var safe []cand
 	for _, c := range closable {
 		if s.sessIsCallLeg(c.sess) || s.sessHasSetupCallDialog(c.sess) {
+			// #1241 twoconfirmed fault 2: the preserved ringing/call leg may
+			// still hold an unanswered REGISTER in its connection buffer;
+			// quarantine it exactly like the callish/busy skips above so the
+			// late flush cannot replace the newer registration unnoticed.
+			s.quarantineSafeFilterOldFlow(aor, c.sess)
 			continue
 		}
 		safe = append(safe, c)
