@@ -37,6 +37,7 @@ internal class LinphoneTapNative : PcmTapNative {
     }
 
     private external fun nativeRegister(corePtr: Long): Boolean
+    private external fun nativeInstallRouteAec(corePtr: Long): Boolean
     private external fun nativeSetEchoCancellerFilterName(name: String?)
     private external fun nativeGetEchoCancellerFilterName(): String?
     private external fun nativeBind(callPtr: Long, callKey: String): Int
@@ -56,6 +57,10 @@ internal class LinphoneTapNative : PcmTapNative {
     private external fun nativeArmKeyFrameRequests(callPtr: Long): Int
     private external fun nativeUnarmKeyFrameRequests(callPtr: Long): Int
     private external fun nativeSendKeyFrame(callPtr: Long): Int
+
+    // The route filter lives in codecs. It neither installs nor binds the PCM tap.
+    override fun installRouteAec(corePtr: Long): Boolean =
+        videoAvailable && nativeInstallRouteAec(corePtr)
 
     // Tap-specific: fail closed when tap library is not available.
     override fun register(corePtr: Long): Boolean =

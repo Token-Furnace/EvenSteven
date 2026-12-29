@@ -30,14 +30,13 @@ typedef struct {
 
 static Api api;
 static MSFilterDesc *stock;
-static MSFilterDesc descriptor;
 
 typedef struct {
     MSFilter *inner;
     MSQueue reference, discarded;
-    size_t frame, partial, used;
-    // Two 10 ms frames of 48 kHz mono 16-bit audio, private to this stream.
-    uint8_t recent[2 * 480 * sizeof(int16_t)];
+    size_t frame, partial, used, waiting;
+    // Allow a full 60 ms decoder burst at 48 kHz mono, 16-bit.
+    uint8_t recent[6 * 480 * sizeof(int16_t)];
 } RouteAec;
 
 static void init(MSFilter *f) {
@@ -73,7 +72,7 @@ static void stop(MSFilter *f) {
     stock->postprocess(s->inner);
     s->inner->ticker = NULL;
     s->inner->inputs[1] = s->inner->outputs[1] = NULL;
-    s->partial = s->used = 0;
+    s->partial = s->used = s->waiting = 0;
 }
 
 static void finish(MSFilter *f) {
@@ -83,7 +82,7 @@ static void finish(MSFilter *f) {
 }
 
 static void remember(RouteAec *s, const uint8_t *p, size_t bytes) {
-    const size_t capacity = 2 * s->frame;
+    const size_t capacity = 6 * s->frame;
     if (bytes >= capacity) {
         p += bytes - capacity;
         bytes = capacity;
@@ -106,7 +105,7 @@ static void process(MSFilter *f) {
     bool_t bypass = 0;
     api.method(inner, MS_ECHO_CANCELLER_GET_BYPASS_MODE, &bypass);
     if (s->frame == 0 || bypass) {
-        s->used = s->partial = 0;
+        s->used = s->partial = s->waiting = 0;
         inner->inputs[0] = f->inputs[0];
         inner->outputs[0] = f->outputs[0];
         stock->process(inner);
@@ -115,8 +114,13 @@ static void process(MSFilter *f) {
         return;
     }
 
+    // Allow a normal pair of 10 ms capture callbacks to straddle a 20 ms
+    // render packet. On a longer stall restart from the newest render burst,
+    // otherwise the old reference can remain out of phase indefinitely.
+    if (s->waiting >= 2 * s->frame && !ms_queue_empty(f->inputs[0])) s->used = 0;
     mblk_t *packet;
     while ((packet = api.take(&f->inputs[0]->q))) {
+        if (s->waiting < 2 * s->frame) s->waiting += api.size(packet);
         for (mblk_t *part = packet; part; part = part->b_cont)
             remember(s, part->b_rptr, (size_t)(part->b_wptr - part->b_rptr));
         api.put(&f->outputs[0]->q, packet);
@@ -127,6 +131,7 @@ static void process(MSFilter *f) {
     queue_t *mic = &f->inputs[1]->q;
     for (packet = mic->_q_stopper.b_next; packet != &mic->_q_stopper; packet = packet->b_next)
         s->partial += api.size(packet);
+    if (s->partial >= s->frame) s->waiting = 0;
     size_t bytes = (s->partial < s->used ? s->partial : s->used) / s->frame * s->frame;
     s->partial %= s->frame;
     if (bytes) {
@@ -191,4 +196,41 @@ MSFilterDesc *route_aec_descriptor(void *sdk, MSFilterDesc *original) {
     bool ready = configure(sdk, original);
     pthread_mutex_unlock(&install_lock);
     return ready ? &descriptor : NULL;
+}
+
+// Only replace the default software filter. The SDK still decides whether to
+// remove that filter on devices with hardware cancellation. Never force it.
+bool route_aec_install(void *sdk, MSFactory *factory) {
+    if (!sdk || !factory) return false;
+    const char *(*get_name)(MSFactory *) = dlsym(sdk, "ms_factory_get_echo_canceller_filter_name");
+    void (*set_name)(MSFactory *, const char *) = dlsym(sdk, "ms_factory_set_echo_canceller_filter_name");
+    void (*add)(MSFactory *, MSFilterDesc *) = dlsym(sdk, "ms_factory_register_filter");
+    MSFilterDesc *(*lookup)(MSFactory *, const char *) = dlsym(sdk, "ms_factory_lookup_filter_by_name");
+    if (!get_name || !set_name || !lookup || !add) return false;
+    const char *selected = get_name(factory);
+    if (!selected) return false;
+    MSFilterDesc *found = lookup(factory, NAME);
+    if (!strcmp(selected, NAME)) return found == &descriptor;
+    if (strcmp(selected, STOCK) || (found && found != &descriptor)) return false;
+    MSFilterDesc *desc = route_aec_descriptor(sdk, lookup(factory, STOCK));
+    if (!desc) return false;
+    if (!found) add(factory, desc);
+    if (lookup(factory, NAME) != desc) return false;
+    set_name(factory, NAME);
+    selected = get_name(factory);
+    return selected && !strcmp(selected, NAME);
+}
+
+JNIEXPORT jboolean JNICALL Java_org_evensteven_phone_sip_LinphoneTapNative_nativeInstallRouteAec(
+    JNIEnv *env, jobject self, jlong native_core) {
+    (void)env;
+    (void)self;
+    if (!native_core) return JNI_FALSE;
+    void *sdk = dlopen("liblinphone.so", RTLD_NOW | RTLD_LOCAL);
+    if (!sdk) return JNI_FALSE;
+    MSFactory *(*factory)(void *) = dlsym(sdk, "linphone_core_get_ms_factory");
+    // The running core owns liblinphone and its dependencies for its lifetime.
+    bool ok = factory && route_aec_install(sdk, factory((void *)(intptr_t)native_core));
+    dlclose(sdk);
+    return ok ? JNI_TRUE : JNI_FALSE;
 }

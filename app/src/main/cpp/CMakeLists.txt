@@ -90,7 +90,7 @@ if(CMAKE_LIBRARY_OUTPUT_DIRECTORY)
         VERBATIM)
 endif()
 
-add_library(evensteven_codecs SHARED codec_guard.c video_feedback.c)
+add_library(evensteven_codecs SHARED codec_guard.c video_feedback.c route_aec.c)
 add_dependencies(evensteven_codecs ms2_standin)
 target_compile_options(evensteven_codecs PRIVATE -Wall -Wextra -Werror -fvisibility=hidden)
 if(ANDROID_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "x86_64")
