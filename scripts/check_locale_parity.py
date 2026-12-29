@@ -153,6 +153,14 @@ def add(findings, path, line, rule, severity, message):
 
 # ---------------------------------------------------------------- allowlist
 
+# Shri's decision (#1654): these texts ship English only. Keep this list minimal.
+ENGLISH_ONLY_KEYS = {
+    "channel_network_change",
+    "notif_network_change_title",
+    "notif_network_change_text",
+}
+
+
 class AllowlistEntry:
     def __init__(self, path, literal, reason, raw, line):
         self.path = path
@@ -586,7 +594,7 @@ def check_parity(root, res_dirs, strict, findings, stats):
             vdir = res_dir / qual
             xmls = sorted(vdir.glob("*.xml")) if vdir.is_dir() else []
             anchor = rel_posix(root, xmls[0]) if xmls else rel_posix(root, vdir)
-            for key in sorted(base_keys - keys):
+            for key in sorted(base_keys - keys - ENGLISH_ONLY_KEYS):
                 add(
                     findings, anchor, 1, "parity-missing", "fail",
                     f"missing string key '{key}' present in base values "
