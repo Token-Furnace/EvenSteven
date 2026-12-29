@@ -202,6 +202,24 @@ func TestLateRegisterSuccessRefusedToEngineOnCarryCallOldFlow(t *testing.T) {
 	}
 	_, _ = r2conn.Write([]byte(staleRegOk("3", "lineA@pbx.example")))
 
+	// wait until the newer flow's confirmation has been processed before the
+	// late old-flow success arrives, so the supersede has happened
+	deadlineWait := time.Now().Add(5 * time.Second)
+	readerWait := bufio.NewReader(newClient)
+	for time.Now().Before(deadlineWait) {
+		_ = newClient.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+		frame, rerr := readSipTcpFrame(readerWait)
+		if rerr == nil && strings.Contains(string(frame), "CSeq: 3 REGISTER") && strings.Contains(string(frame), "200 OK") {
+			break
+		}
+	}
+	inst.mu.Lock()
+	rsWait := inst.regFlows["lineA@pbx.example"]
+	inst.mu.Unlock()
+	if rsWait == nil || rsWait.sess == nil || rsWait.sess == oldSess {
+		t.Fatalf("new flow confirmation not processed before late success")
+	}
+
 	// the PBX answers the late refresh on the old flow with success
 	_, _ = r1conn.Write([]byte(staleRegOk("2", "lineA@pbx.example")))
 
