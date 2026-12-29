@@ -1144,11 +1144,13 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     override fun deleteMessage(messageId: String) = withoutFreezing {
         statusLock.withLock { writableDao("delete_message")?.deleteById(messageId) }
         refreshConversations()
+        unsentNotices?.deleted(messageId)
     }
 
     override fun deleteThread(threadKey: String) = withoutFreezing {
         statusLock.withLock { writableDao("delete_thread")?.deleteThread(threadKey) }
         refreshConversations()
+        unsentNotices?.threadDeleted(threadKey)
     }
 
     /**

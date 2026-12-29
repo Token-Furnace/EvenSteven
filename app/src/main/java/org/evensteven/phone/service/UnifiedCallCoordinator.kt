@@ -7643,7 +7643,7 @@ class UnifiedCallCoordinator(
     }
 
     /** #1624: notice for an internet text that was not sent, in the words of the SIM notice. */
-    fun announceUnsentMessage(message: VoipMessage, unconfirmed: Boolean) {
+    fun announceUnsentMessage(message: VoipMessage, unconfirmed: Boolean, ifCurrent: (() -> Unit) -> Unit) {
         val account = sipAccountRepository.getAccount(message.accountId)
         SipForegroundService.showUnsentMessageNotification(
             context = appContext,
@@ -7657,6 +7657,7 @@ class UnifiedCallCoordinator(
             threadKey = message.threadKey,
             messageId = message.id,
             accountKey = account?.let { RingAccountKeys.sip(it.id) },
+            ifCurrent = ifCurrent,
         )
     }
 

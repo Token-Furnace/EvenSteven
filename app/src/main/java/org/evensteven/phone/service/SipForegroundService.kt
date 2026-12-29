@@ -1205,7 +1205,9 @@ class SipForegroundService : Service() {
             val identity = SipMessageNotificationIdentity.of(threadKey)
             runCatching { nm.cancel(identity.tag, identity.id) }
             runCatching { nm.cancel(null, SipMessageNotificationIdentity.legacyId(threadKey)) }
-            // #1624: the conversation shows its unsent texts itself.
+            // #1624: the conversation shows its unsent texts itself. The list of active notices
+            // adds those of an earlier run of the app; it can lack one that was posted just now.
+            runCatching { EvenStevenApp.instance.voipMessageRepository.unsentNotices?.seen(threadKey) }
             runCatching {
                 nm.activeNotifications.filter { it.tag == identity.tag }.forEach { nm.cancel(it.tag, it.id) }
             }
@@ -1223,7 +1225,8 @@ class SipForegroundService : Service() {
             problem: String,
             threadKey: String,
             messageId: String,
-            accountKey: String?
+            accountKey: String?,
+            ifCurrent: (() -> Unit) -> Unit
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val identity = SipMessageNotificationIdentity.of(threadKey)
@@ -1249,7 +1252,7 @@ class SipForegroundService : Service() {
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
             nm.notify(identity.tag, id, builder.build())
-            TextNoticeNames.update(context, identity.tag, id, listOf(address)) { contactOf ->
+            TextNoticeNames.update(context, identity.tag, id, listOf(address), guarded = ifCurrent) { contactOf ->
                 builder.setContentTitle(titled(contactOf)).build()
             }
         }

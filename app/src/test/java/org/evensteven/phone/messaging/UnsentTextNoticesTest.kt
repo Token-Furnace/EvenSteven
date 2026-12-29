@@ -18,12 +18,17 @@ class UnsentTextNoticesTest {
     private val events = mutableListOf<String>()
     private val waiting = mutableListOf<() -> Unit>()
     private val rows = HashMap<String, VoipMessage>()
+    /** The contact name of the last notice is found; its change waits like other work. */
+    private var nameFound: () -> Unit = {}
     private var notices = newRun()
 
     private fun newRun() = UnsentTextNotices(
         openThread = { open },
         later = { waiting += it },
-        show = { m, unconfirmed -> events += (if (unconfirmed) "not confirmed " else "not sent ") + m.id },
+        show = { m, unconfirmed, ifCurrent ->
+            events += (if (unconfirmed) "not confirmed " else "not sent ") + m.id
+            nameFound = { ifCurrent { events += "name ${m.id}" } }
+        },
         clear = { m -> events += "clear ${m.id}" },
     )
 
@@ -154,36 +159,183 @@ class UnsentTextNoticesTest {
         assertEquals(listOf("not sent a"), shown())
     }
 
-    @Test
-    fun aTextOfTheLastRunGivesNoneUntilItIsRetried() {
-        send("old", VoipMessageTransport.VOIP_SMS_GATEWAY)
+    /** A text that the last run of the app left behind with [status]. */
+    private fun fromLastRun(id: String, status: VoipMessageStatus) {
+        send(id, VoipMessageTransport.VOIP_SMS_GATEWAY)
+        rows[id] = rows.getValue(id).copy(status = status)
         notices = newRun()
-        write("old", VoipMessageStatus.UNKNOWN)
-        write("old", VoipMessageStatus.FAILED)
+    }
+
+    @Test
+    fun aRefusalThatArrivesAfterARestartGivesExactlyOneNotice() {
+        val before = listOf(VoipMessageStatus.SENDING, VoipMessageStatus.SENT, VoipMessageStatus.UNKNOWN)
+        for (status in before) {
+            events.clear()
+            fromLastRun("old", status)
+            write("old", VoipMessageStatus.REJECTED)
+            write("old", VoipMessageStatus.REJECTED) // the same report again, with words
+            write("old", VoipMessageStatus.FAILED)
+            assertEquals("$status", listOf("not sent old"), shown())
+        }
+        events.clear()
+        open = "thread"
+        fromLastRun("old", VoipMessageStatus.SENT)
+        write("old", VoipMessageStatus.REJECTED)
+        assertEquals(emptyList<String>(), shown())
+    }
+
+    @Test
+    fun aTextAlreadyUnsentAtTheStartGivesNone() {
+        for (status in listOf(VoipMessageStatus.FAILED, VoipMessageStatus.REJECTED, VoipMessageStatus.UNKNOWN)) {
+            fromLastRun("old", status)
+            write("old", status) // the server repeats its report
+        }
+        assertEquals(emptyList<String>(), shown())
+    }
+
+    @Test
+    fun aTextThatTheAppItselfMarksNotConfirmedAtTheStartGivesNoneUntilItIsRetried() {
+        fromLastRun("old", VoipMessageStatus.SENDING)
+        ProviderSendAttempts({ rows[it]?.status }, { id, status, _ -> write(id, status) })
+            .breakOff("old", mayHaveLeft = true, ProviderSendAttempts.NO_SOURCE)
+        assertEquals(VoipMessageStatus.UNKNOWN, rows.getValue("old").status)
         assertEquals(emptyList<String>(), shown())
         write("old", VoipMessageStatus.SENDING)
-        write("old", VoipMessageStatus.FAILED)
-        assertEquals(listOf("clear old", "not sent old"), shown())
+        write("old", VoipMessageStatus.UNKNOWN)
+        assertEquals(listOf("not confirmed old"), shown())
+    }
+
+    /**
+     * The app died before it handed the text over. After the restart it sends the text itself,
+     * and its own check refuses it before any request: it did not leave, and nobody was told.
+     */
+    @Test
+    fun anOldTextThatTheAppCannotSendAfterARestartGivesOneNotice() {
+        fromLastRun("old", VoipMessageStatus.SENDING)
+        val notSetUp = VoipMsDirectPort(VoipMsDirectConfig(token = ""))
+        val port = object : ProviderMessagePort by notSetUp {
+            override fun fetch(cursor: String): ProviderFetch = ProviderFetch.Unavailable("test")
+        }
+        val store = object : ProviderMessageStore {
+            override fun cursor() = ""
+            override fun saveCursor(cursor: String) = Unit
+            override fun historyDone() = true
+            override fun markHistoryDone() = Unit
+            override fun addIncoming(message: ProviderIncoming, firstSync: Boolean) = false
+            override fun announce(message: ProviderIncoming) = Unit
+            override fun status(clientRef: String) = rows[clientRef]?.status
+            override fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String) = write(clientRef, status)
+            override fun unanswered() = rows.values.filter { it.status == VoipMessageStatus.SENDING }
+                .map { ProviderOutgoing(it.id, "9025550100", it.body, emptyList()) }
+            override fun missingMedia() = emptyList<ProviderMediaRef>()
+            override fun saveMedia(ref: String, bytes: ByteArray) = Unit
+        }
+        repeat(2) { ProviderMessageSync(port, store).run() }
+        assertEquals(VoipMessageStatus.REJECTED, rows.getValue("old").status)
+        assertEquals(listOf("not sent old"), shown())
     }
 
     @Test
     fun aRetryThatFailsAgainGivesANewNotice() {
         send("a", VoipMessageTransport.VOIP_SMS_GATEWAY)
         write("a", VoipMessageStatus.REJECTED)
+        shown()
         write("a", VoipMessageStatus.SENDING)
+        shown()
         write("a", VoipMessageStatus.REJECTED)
         assertEquals(listOf("not sent a", "clear a", "not sent a"), shown())
     }
 
     @Test
-    fun aLateAcceptanceTakesTheNoticeAwayAndALateFailureCorrectsIt() {
+    fun acceptedBeforeTheNoticeIsDueGivesNoneAtAll() {
         send("a")
         verdict("a", SipMessageOutcomePolicy.Outcome.NotConfirmed)
         verdict("a", SipMessageOutcomePolicy.Outcome.Accepted)
-        send("b")
-        verdict("b", SipMessageOutcomePolicy.Outcome.NotConfirmed)
+        assertEquals(emptyList<String>(), shown().filterNot { it == "clear a" })
+    }
+
+    @Test
+    fun acceptedAfterTheNoticeTakesItAwayAndALateNameDoesNotBringItBack() {
+        send("a")
+        verdict("a", SipMessageOutcomePolicy.Outcome.NotConfirmed)
+        assertEquals(listOf("not confirmed a"), shown())
+        nameFound() // the change waits, then the text is accepted
+        verdict("a", SipMessageOutcomePolicy.Outcome.Accepted)
+        assertEquals(listOf("not confirmed a", "clear a"), shown())
+        nameFound()
+        assertEquals(listOf("not confirmed a", "clear a"), shown())
+    }
+
+    @Test
+    fun aNoticeThatStillHoldsGetsItsName() {
+        send("a")
+        verdict("a", SipMessageOutcomePolicy.Outcome.Failed("404"))
+        shown()
+        nameFound()
+        assertEquals(listOf("not sent a", "name a"), shown())
+    }
+
+    @Test
+    fun aRefusalBeforeTheNoticeIsDueShowsOnlyNotSent() {
+        send("a")
+        verdict("a", SipMessageOutcomePolicy.Outcome.NotConfirmed)
+        verdict("a", SipMessageOutcomePolicy.Outcome.Refused("Blocked"))
+        assertEquals(listOf("not sent a"), shown())
+    }
+
+    @Test
+    fun aRefusalAfterTheNoticeCorrectsItAndTheOldNameChangeIsDropped() {
+        send("a")
+        verdict("a", SipMessageOutcomePolicy.Outcome.NotConfirmed)
+        shown()
+        val oldName = nameFound
+        verdict("a", SipMessageOutcomePolicy.Outcome.Refused("Blocked"))
+        shown()
+        oldName()
+        assertEquals(listOf("not confirmed a", "not sent a"), shown())
+    }
+
+    @Test
+    fun aConversationOpenedAndLeftAgainBeforeTheNoticeIsDueGivesNone() {
+        send("a")
+        verdict("a", SipMessageOutcomePolicy.Outcome.Failed("404"))
+        notices.seen("thread")
+        assertEquals(emptyList<String>(), shown().filterNot { it == "clear a" })
+    }
+
+    @Test
+    fun openingTheConversationTakesItsNoticesAwayForGood() {
+        send("a")
+        verdict("a", SipMessageOutcomePolicy.Outcome.Failed("404"))
+        send("b", thread = "other")
         verdict("b", SipMessageOutcomePolicy.Outcome.Failed("404"))
-        assertEquals(listOf("not confirmed a", "clear a", "not confirmed b", "not sent b"), shown())
+        shown()
+        events.clear()
+        notices.seen("other")
+        nameFound()
+        assertEquals(listOf("clear b"), shown())
+    }
+
+    @Test
+    fun aDeletedConversationOrTextGivesNone() {
+        send("a")
+        verdict("a", SipMessageOutcomePolicy.Outcome.Failed("404"))
+        notices.threadDeleted("thread")
+        send("b")
+        verdict("b", SipMessageOutcomePolicy.Outcome.Failed("404"))
+        notices.deleted("b")
+        assertEquals(listOf("clear a", "clear b"), shown())
+    }
+
+    @Test
+    fun aTextStillUnderWayIsNotForgottenHoweverManyFollow() {
+        send("a")
+        repeat(1_500) {
+            send("n$it")
+            verdict("n$it", SipMessageOutcomePolicy.Outcome.Accepted)
+        }
+        verdict("a", SipMessageOutcomePolicy.Outcome.NotConfirmed)
+        assertEquals(listOf("not confirmed a"), shown())
     }
 
     @Test
@@ -222,6 +374,8 @@ class UnsentTextNoticesTest {
         // A verdict that came before its row must find the text known as sent now.
         assertTrue(insert.indexOf("unsentNotices?.stored(msg)") in 0 until insert.indexOf("updateStatus(msg.id, held.first"))
         val restart = repository.substringAfter("private fun reconcileInterruptedSipSends(").substringBefore("\n    }\n")
+        assertTrue(repository.contains("unsentNotices?.threadDeleted(threadKey)"))
+        assertTrue(repository.contains("unsentNotices?.deleted(messageId)"))
         assertFalse(restart.contains("unsentNotices") || restart.contains("applyStatus("))
     }
 
@@ -234,6 +388,8 @@ class UnsentTextNoticesTest {
         assertTrue(show.contains("putExtra(MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)"))
         assertTrue(show.contains("VISIBILITY_PRIVATE"))
         val opened = service.substringAfter("fun cancelIncomingMessageNotification(").substringBefore("fun showUnsentMessageNotification(")
+        assertTrue(opened.contains("unsentNotices?.seen(threadKey)"))
+        assertTrue(show.contains("guarded = ifCurrent"))
         assertTrue(opened.contains("nm.activeNotifications.filter { it.tag == identity.tag }"))
         val announce = source("service/UnifiedCallCoordinator.kt")
             .substringAfter("fun announceUnsentMessage(").substringBefore("private fun notificationBodyFor(")
