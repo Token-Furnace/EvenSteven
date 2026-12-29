@@ -140,6 +140,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1379,9 +1380,7 @@ private fun EvenStevenMainScreen(
         callUp = callState.primaryCall != null,
         dialpadOpen = showDialpad,
         // A text that was not saved opens its own pop-up at the start; that one comes first.
-        // [heldRow] can arrive a frame after the search ended, so the source is asked too.
-        eventWaiting = incomingEvent != null || heldRow != null || showReportHeld ||
-            HeldTextLive.state.value.waiting.isNotEmpty(),
+        eventWaiting = incomingEvent != null || heldRow != null || showReportHeld,
         consentOpen = shownRoleConsent.value != null,
         setupVisible = setup.visible,
         setupOwed = setup.owed,
@@ -1393,6 +1392,8 @@ private fun EvenStevenMainScreen(
             if (heldRoles.isEmpty()) heldRoleNoticeOpenedIn = null
             return@LaunchedEffect
         }
+        // [heldRow] can arrive a frame after the search ended; then this waits for the source.
+        HeldTextLive.state.first { it.waiting.isEmpty() }
         val roles = heldRoleNotice(mayExplain, heldRoleNoticeShown, heldRoles) {
             RoleConsentStore.agreedOnScreen(context, it)
         }

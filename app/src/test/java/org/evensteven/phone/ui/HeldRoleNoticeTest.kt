@@ -260,13 +260,17 @@ class HeldRoleNoticeTest {
         listOf(
             "callUp = callState.primaryCall != null,",
             "dialpadOpen = showDialpad,",
-            "eventWaiting = incomingEvent != null || heldRow != null || showReportHeld ||",
-            "HeldTextLive.state.value.waiting.isNotEmpty(),",
+            "eventWaiting = incomingEvent != null || heldRow != null || showReportHeld,",
             "heldTextsChecked = heldTextCheck.isDone(textsAgreed to smsRoleAction),",
             "consentOpen = shownRoleConsent.value != null,",
             "setupVisible = setup.visible,",
             "setupOwed = setup.owed,",
         ).forEach { assertTrue(it, wiring.contains(it)) }
+        val opening = main.substringAfter("LaunchedEffect(mayExplain, heldRoles, heldRoleNoticeShown, heldRoleNoticeOpen) {")
+        assertTrue(
+            "the source of the texts is asked before it opens",
+            opening.indexOf("HeldTextLive.state.first { it.waiting.isEmpty() }") in 0 until opening.indexOf("heldRoleNotice("),
+        )
         val dialog = main.substringAfter("if (heldRoleNoticeOpen && mayExplain && heldRoles.isNotEmpty()) {")
             .substringBefore("\n    }\n")
         assertTrue(dialog.contains("HeldRoleNoticeStore.markShown(context)"))
