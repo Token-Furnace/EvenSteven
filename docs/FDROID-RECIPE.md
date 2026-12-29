@@ -90,7 +90,9 @@ both assumptions on the target buildserver image size.
    F-Droid buildserver image from the pinned commit: Linphone SDK
    cmake build for `arm64,armv7`, the `mavenLocal { ... }` redirect, the
    Firebase strips in the external srclib, Go bootstrap build, both
-   gomobile installs, `scripts/build-tailscale-bridge.sh`. CI smoke
+   gomobile installs, `scripts/build-tailscale-bridge.sh`. The Linphone
+   compile writes `build-android/compile.log`; the recipe prints only
+   its last 100 lines on failure and stays quiet on success. CI smoke
    does **not** cover this (it reuses the prebuilt Maven SDK on a
    GitHub runner); record the buildserver image, full log and duration.
 4. **AMR policy** — F-Droid variant omits AMR (`rm` in prebuild +

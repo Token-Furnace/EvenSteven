@@ -59,7 +59,7 @@ Builds:
     build:
       - pushd $$linphone-sdk$$
       - cmake --preset=android-sdk -B build-android -DLINPHONESDK_ANDROID_ARCHS=arm64,armv7 -DENABLE_GPL_THIRD_PARTIES=ON -DENABLE_G729=ON
-      - cmake --build build-android --parallel 6
+      - cmake --build build-android --parallel 6 > build-android/compile.log 2>&1 || { status=$?; tail -n 100 build-android/compile.log; exit "$status"; }
       - mkdir -p $HOME/.m2/repository
       - cp -r build-android/maven_repository/* $HOME/.m2/repository/
       - popd

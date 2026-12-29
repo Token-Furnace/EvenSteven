@@ -340,6 +340,12 @@ def validate(root, tailscale=None):
         "40a0da77344ad3a25e2d71dd72154239ba4cb4fe" in recipe
         and "git rev-parse HEAD" in recipe,
     )
+    ok(
+        "linphone_build_logs_bounded_on_failure",
+        "cmake --build build-android --parallel 6 > build-android/compile.log 2>&1 "
+        '|| { status=$?; tail -n 100 build-android/compile.log; exit "$status"; }'
+        in recipe,
+    )
     # gomobile and gobind pins identical across recipe, CI, bridge script;
     # the two tools must stay on the same pseudo-version or the bridge
     # bind is built from mismatched halves.

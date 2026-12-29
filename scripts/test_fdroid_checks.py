@@ -141,6 +141,39 @@ class PositiveTests(Case):
         self.assertIsNotNone(re.fullmatch(pattern, "v1.2.0"))
         self.assertIsNone(re.fullmatch(pattern, "v1.2.0-alpha.1"))
 
+    def test_linphone_build_logs_only_failure_tail_and_preserves_status(self):
+        recipe = (REAL / "fdroid/org.evensteven.phone.yml").read_text()
+        command = next(
+            line.strip()[2:]
+            for line in recipe.splitlines()
+            if line.startswith("      - cmake --build build-android --parallel 6 ")
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            build_dir = Path(tmp) / "build-android"
+            build_dir.mkdir()
+            success = command.replace(
+                "cmake --build build-android --parallel 6", "printf 'success\\n'"
+            )
+            ok = subprocess.run(
+                ["bash", "-c", success], cwd=build_dir.parent, capture_output=True, text=True
+            )
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            self.assertEqual(ok.stdout, "")
+            self.assertEqual((build_dir / "compile.log").read_text(), "success\n")
+
+            failing = command.replace(
+                "cmake --build build-android --parallel 6",
+                "python3 -c 'import sys; [print(f\"line {i}\") for i in range(1, 121)]; sys.exit(23)'",
+            )
+            failed = subprocess.run(
+                ["bash", "-c", failing], cwd=build_dir.parent, capture_output=True, text=True
+            )
+            self.assertEqual(failed.returncode, 23, failed.stderr)
+            self.assertEqual(len(failed.stdout.splitlines()), 100)
+            self.assertNotIn("line 20", failed.stdout)
+            self.assertIn("line 21", failed.stdout)
+            self.assertIn("line 120", failed.stdout)
+
 
 class MutationTests(Case):
     def test_updatecheck_tags_without_stable_filter_fails(self):
