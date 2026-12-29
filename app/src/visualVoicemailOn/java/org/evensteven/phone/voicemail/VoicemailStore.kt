@@ -21,6 +21,8 @@ data class SavedVoicemail(
     /** Heard here, but the carrier has not confirmed it yet. */
     val heardNotSent: Boolean,
     val audioFile: String?,
+    /** The message's own Message-ID, the same on every server of the carrier; null when it has none. */
+    val messageId: String? = null,
 )
 
 enum class VoicemailPhase { OFF, WAITING_FOR_CARRIER, READY }
@@ -41,8 +43,6 @@ data class VoicemailState(
     val mobileDataOnly: Boolean = false,
     /** The user read the warning and agreed to a connection without encryption. */
     val unencryptedAccepted: Boolean = false,
-    /** A STATUS text moved the mailbox to another server: saved messages come from the old one. */
-    val serverMoved: Boolean = false,
     val syncing: Boolean = false,
     val lastSyncAtMs: Long = 0,
     val problem: VoicemailProblem? = null,
@@ -100,7 +100,8 @@ class VoicemailStore(context: Context) {
             messages.put(
                 JSONObject().put("uid", m.uid).put("caller", m.caller).put("at", m.receivedAtMs)
                     .put("secs", m.durationSeconds).put("heard", m.heard)
-                    .put("heardNotSent", m.heardNotSent).put("file", m.audioFile),
+                    .put("heardNotSent", m.heardNotSent).put("file", m.audioFile)
+                    .put("messageId", m.messageId),
             )
         }
         val editor = prefs.edit()
@@ -109,7 +110,6 @@ class VoicemailStore(context: Context) {
             .putLong("requested_at", next.requestedAtMs)
             .putBoolean("mobile_data_only", next.mobileDataOnly)
             .putBoolean("unencrypted_ok", next.unencryptedAccepted)
-            .putBoolean("server_moved", next.serverMoved)
             .putLong("last_sync", next.lastSyncAtMs)
             .putString("problem", next.problem?.name)
             .putString("messages", messages.toString())
@@ -244,6 +244,7 @@ class VoicemailStore(context: Context) {
                     heard = getBoolean("heard"),
                     heardNotSent = optBoolean("heardNotSent"),
                     audioFile = optString("file").ifEmpty { null },
+                    messageId = optString("messageId").ifEmpty { null },
                 )
             }
         }
@@ -253,7 +254,6 @@ class VoicemailStore(context: Context) {
             requestedAtMs = prefs.getLong("requested_at", 0),
             mobileDataOnly = prefs.getBoolean("mobile_data_only", false),
             unencryptedAccepted = prefs.getBoolean("unencrypted_ok", false),
-            serverMoved = prefs.getBoolean("server_moved", false),
             lastSyncAtMs = prefs.getLong("last_sync", 0),
             problem = enumOrNull<VoicemailProblem>(prefs.getString("problem", null)),
             messages = messages,

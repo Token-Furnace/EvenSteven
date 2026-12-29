@@ -125,9 +125,13 @@ class ScriptedMailbox(
                     }
                     out.say(ok)
                 }
-                command == "UID FETCH 1:* (UID INTERNALDATE)" -> {
+                command == "UID FETCH 1:* (UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])" -> {
                     messages.entries.toList().forEachIndexed { i, (uid, mail) ->
-                        out.say("* ${i + 1} FETCH (UID $uid INTERNALDATE \"${mail.date}\")")
+                        val id = mail.body?.toString(Charsets.ISO_8859_1)?.lineSequence()?.firstOrNull { it.startsWith("Message-ID:") }
+                        val header = if (id == null) "\r\n" else "$id\r\n\r\n"
+                        out.say("* ${i + 1} FETCH (UID $uid INTERNALDATE \"${mail.date}\" BODY[HEADER.FIELDS (\"MESSAGE-ID\")] {${header.length}}")
+                        out.write(header.toByteArray(Charsets.ISO_8859_1))
+                        out.say(")")
                     }
                     out.say(ok)
                 }
@@ -192,8 +196,10 @@ class ScriptedMailbox(
             seconds: String = "7",
             type: String = "audio/amr",
             audio: ByteArray = AMR,
+            messageId: String? = null,
         ): ByteArray = (
-            "From: <$from>\r\nContent-Duration: $seconds\r\n" +
+            (if (messageId == null) "" else "Message-ID: $messageId\r\n") +
+                "From: <$from>\r\nContent-Duration: $seconds\r\n" +
                 "Content-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nhello\r\n" +
                 "--b\r\nContent-Type: $type\r\nContent-Transfer-Encoding: base64\r\n\r\n" +
                 Base64.getEncoder().encodeToString(audio) + "\r\n--b--\r\n"

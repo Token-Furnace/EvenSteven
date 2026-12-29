@@ -81,8 +81,9 @@ class VoicemailTranscripts internal constructor(
     fun check() = worker.execute { run() }
 
     internal fun run() {
-        load()
         while (true) {
+            // Every time: while a text is made, a mailbox move can give the recordings new names.
+            load()
             val engine = engine() ?: break
             val file = recordings().firstOrNull { needsText(it, engine) && texts.audio(it) != null } ?: return
             val before = mutable.value[file]

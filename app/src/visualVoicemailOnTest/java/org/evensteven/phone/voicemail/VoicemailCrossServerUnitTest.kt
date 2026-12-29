@@ -116,4 +116,38 @@ class VoicemailCrossServerUnitTest {
             VvmImapClient.TlsPolicy.STARTTLS_IF_OFFERED, null, 5_000, 5_000, null, null,
         ),
     )
+
+    private fun saved(uid: Long, id: String?, at: Long = 1_766_066_400_000L) =
+        SavedVoicemail(uid, "5550001111", at, 7, heard = true, heardNotSent = false, audioFile = "$uid.amr", messageId = id)
+
+    private fun arrival(id: String, date: String = "18-Dec-2025 14:00:00 +0000") = VvmImapClient.Arrival(date, id)
+
+    @Test
+    fun messagesAreFoundAgainByMessageIdThoughNumberAndSecondDiffer() {
+        val one = saved(4, "<a@x>")
+        val two = saved(5, "<b@x>")
+        // Number 5 is another message there, and the arrival second moved, as TELUS does.
+        val moved = matchMoved(
+            listOf(one, two),
+            mapOf(5L to arrival("<a@x>", "18-Dec-2025 13:59:59 +0000"), 12L to arrival("<b@x>"), 13L to arrival("<c@x>")),
+        )
+        assertEquals(mapOf(5L to one, 12L to two), moved)
+    }
+
+    @Test
+    fun whatIsInDoubtIsFetchedAgain() {
+        // The same Message-ID twice, on either side.
+        assertTrue(matchMoved(listOf(saved(1, "<a@x>")), mapOf(5L to arrival("<a@x>"), 6L to arrival("<a@x>"))).isEmpty())
+        assertTrue(matchMoved(listOf(saved(1, "<a@x>"), saved(2, "<a@x>")), mapOf(5L to arrival("<a@x>"))).isEmpty())
+        // Another Message-ID is another message, even in the same second.
+        assertTrue(matchMoved(listOf(saved(1, "<a@x>")), mapOf(5L to arrival("<b@x>"))).isEmpty())
+        // Two callers in the same second and no Message-ID to tell them apart.
+        assertTrue(matchMoved(listOf(saved(1, null), saved(2, null)), mapOf(5L to arrival(""), 6L to arrival(""))).isEmpty())
+    }
+
+    @Test
+    fun aMessageSavedBeforeMessageIdsWereKeptIsFoundByItsSecond() {
+        val old = saved(1, null)
+        assertEquals(mapOf(5L to old), matchMoved(listOf(old), mapOf(5L to arrival("<a@x>"), 6L to arrival("<b@x>", "18-Dec-2025 15:00:00 +0000"))))
+    }
 }

@@ -59,6 +59,24 @@ class VoicemailTranscriptsTest {
     }
 
     @Test
+    fun recordingsRenamedWhileANewTextIsMadeAreNotDoneAgain() {
+        message("west-3.amr", "old recording")
+        val app = app()
+        app.run()
+        message("east-45.amr", "new recording")
+        val made = answer
+        answer = {
+            // The mailbox move finishes while the new message is being turned into text (seen on TELUS).
+            File(dir, "west-3.amr").renameTo(File(dir, "east-10.amr"))
+            listed = listOf("east-45.amr", "east-10.amr")
+            made()
+        }
+        app.run()
+        assertEquals(2, asked)
+        assertEquals(setOf("east-45.amr", "east-10.amr"), app.state.value.keys)
+    }
+
+    @Test
     fun deletingAMessageDeletesItsText() {
         message("1-2.amr", "a")
         message("1-3.amr", "b")
