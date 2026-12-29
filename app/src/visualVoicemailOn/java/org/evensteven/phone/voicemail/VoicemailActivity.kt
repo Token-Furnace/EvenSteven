@@ -419,8 +419,10 @@ private fun VoicemailList(
 
 /** What this phone needs to show voicemail as text: null when nothing is missing or it cannot be done here. */
 private fun missingSpeechPack(context: Context): NpuModelPack? {
-    if (LiveCaptionsSupport.supported()) {
-        return NpuModelPacks.selected().takeIf { !NpuCaptionModel.mayLoad(context, it) }
+    when (LiveCaptionsSupport.state.value) {
+        LiveCaptionsSupport.State.UNKNOWN -> return null
+        LiveCaptionsSupport.State.SUPPORTED -> return NpuModelPacks.selected().takeIf { !NpuCaptionModel.mayLoad(context, it) }
+        LiveCaptionsSupport.State.UNSUPPORTED -> Unit
     }
     val pack = NpuModelPacks.PARAKEET_CPU
     return pack.takeIf {
@@ -437,7 +439,8 @@ private fun TranscriptDownloadRow(voicemail: VisualVoicemail) {
     var declined by remember { mutableStateOf(prefs.getBoolean(KEY_DOWNLOAD_DECLINED, false)) }
     var showTerms by rememberSaveable { mutableStateOf(false) }
     val ended = download.takeIf { it !is NpuModelProvisioner.State.Running }
-    val missing by produceState<NpuModelPack?>(null, ended) {
+    val chip by LiveCaptionsSupport.state.collectAsState()
+    val missing by produceState<NpuModelPack?>(null, ended, chip) {
         value = withContext(Dispatchers.IO) { missingSpeechPack(context.applicationContext) }
         if (value == null) voicemail.transcripts.check()
     }
@@ -447,7 +450,17 @@ private fun TranscriptDownloadRow(voicemail: VisualVoicemail) {
         is NpuModelProvisioner.State.Failed -> now.takeIf { it.packId == pack.id }
         else -> null
     }
-    if (declined && active == null) return
+    if (declined && active == null) {
+        // "Not now" makes the offer small; it stays within reach.
+        TextButton(
+            onClick = {
+                declined = false
+                prefs.edit().putBoolean(KEY_DOWNLOAD_DECLINED, false).apply()
+            },
+            modifier = Modifier.testTag("vvm_download_again"),
+        ) { Text(stringResource(R.string.vvm_download_title)) }
+        return
+    }
     Card(Modifier.fillMaxWidth().testTag("vvm_download")) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.vvm_download_title), style = MaterialTheme.typography.titleMedium)

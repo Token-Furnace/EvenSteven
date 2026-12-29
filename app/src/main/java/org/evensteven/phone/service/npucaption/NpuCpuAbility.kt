@@ -6,6 +6,7 @@ import android.os.Build
 import java.io.File
 import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.service.LiveCaptionsSupport
+import org.evensteven.phone.service.npuEngineBundled
 import org.json.JSONObject
 
 /**
@@ -77,6 +78,8 @@ object NpuCpuAbility {
     /** Cheap facts asked before any download: arm64 (x86_64 too in debug), not low RAM,
      * at least about 4 GB total. No model, no download, no native load. */
     fun cheapFacts(context: Context): Boolean {
+        // Engine-free and F-Droid builds have nothing that could run the model.
+        if (!npuEngineBundled()) return false
         val abis = Build.SUPPORTED_ABIS.orEmpty()
         val arm64 = "arm64-v8a" in abis || (BuildConfig.DEBUG && "x86_64" in abis)
         if (!arm64) return false
@@ -104,8 +107,11 @@ object NpuCpuAbility {
      * is transcribed once per engine. */
     fun chosenEnginePackId(context: Context): String? {
         val app = context.applicationContext
-        if (LiveCaptionsSupport.supported() && NpuCaptionModel.mayLoad(app)) {
-            return NpuCaptionModel.selected().id
+        when (LiveCaptionsSupport.state.value) {
+            // The speech chip is still being checked: every message would be read twice.
+            LiveCaptionsSupport.State.UNKNOWN -> return null
+            LiveCaptionsSupport.State.SUPPORTED -> if (NpuCaptionModel.mayLoad(app)) return NpuCaptionModel.selected().id
+            LiveCaptionsSupport.State.UNSUPPORTED -> Unit
         }
         val cpuPack = NpuModelPacks.parakeetCpu() ?: return null
         if (!cheapFacts(app)) return null
