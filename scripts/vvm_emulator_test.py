@@ -3,6 +3,7 @@
 
 Run on the machine the emulator runs on, with a build that has visual voicemail already installed:
 
+    # Set VVM_TEST_HOST, VVM_TEST_USER and VVM_TEST_PASSWORD for a disposable mailbox.
     python3 scripts/vvm_emulator_test.py --serial emulator-5554
 
 It gives the emulator a TELUS SIM, makes EvenSteven the phone app, turns visual voicemail on in the
@@ -16,6 +17,7 @@ the SMS-DELIVER itself and keeps PID, DCS and the user data. Given an SMS-DELIVE
 emulator.
 """
 import argparse
+import os
 import re
 import socket
 import subprocess
@@ -26,7 +28,6 @@ APP = "org.evensteven.phone"
 CARRIER = "7723"
 # 3GPP TS 23.040 section 9.2.3.9: PID 0x40 is "short message type 0": acknowledged, never stored.
 TYPE_ZERO, NORMAL = 0x40, 0x00
-STATUS = "//VVM:STATUS:st=R;rc=0;srv=10.0.2.2;ipt=9;u=testuser;pw=testpass"
 
 
 def pdus(body, pid=TYPE_ZERO, sender=CARRIER, port=5499):
@@ -120,21 +121,37 @@ class Emulator:
         return self.shell("logcat -d -b all -v brief | grep -aE 'EsVoicemail|VVM SMS received|Delivering SMS to|short message type 0|FATAL EXCEPTION'")
 
 
-# name, PDUs, what logcat must contain, what it must not contain
-CASES = [
-    ("control: plain text reaches InboundSmsHandler", pdus("control", pid=NORMAL, port=None), ["Delivering SMS to"], []),
-    ("type zero STATUS reaches the app", pdus(STATUS), ["VVM SMS received", "carrier text STATUS", "login saved"], []),
-    ("type zero SYNC reaches the app", pdus("//VVM:SYNC:ev=NM;id=1;c=1;t=v;s=5550100;l=6"), ["carrier text SYNC"], []),
-    ("ordinary data text STATUS reaches the app once", pdus(STATUS, pid=NORMAL), ["carrier text STATUS"], ["data text:"]),
-    ("another sender cannot set the login", pdus(STATUS, sender="5551234"), [], ["carrier text", "login saved"]),
-    ("type zero without the prefix is dropped by Android", pdus("STATUS:st=R;rc=0"), ["short message type 0"], ["EsVoicemail"]),
-    ("data text without the prefix reaches the second receiver", pdus("MBOXUPDATE?m=1", pid=NORMAL), ["data text:"], []),
-    ("broken STATUS is dropped without a crash", pdus("//VVM:STATUS:;;=;st"), ["short message type 0"], ["FATAL EXCEPTION", "login saved"]),
-    # Android hands each part of a type zero text to the filter alone, so a long reply arrives cut.
-    ("long type zero STATUS cut before the password saves no login",
-     pdus("//VVM:STATUS:st=R;rc=0;srv=10.0.2.2;ipt=9;u=testuser;pad=" + "x" * 90 + ";pw=testpass"), ["problem INCOMPLETE_REPLY"], ["login saved"]),
-    ("type zero STATUS starts the app when it is not running", pdus(STATUS), ["carrier text STATUS"], []),
-]
+def test_cases():
+    def field(name):
+        value = os.environ.get(name, "")
+        if not value or any(c in value for c in ";\r\n"):
+            raise ValueError(f"Set {name} to a nonempty test value without semicolons or line breaks")
+        return value
+
+    host = field("VVM_TEST_HOST")
+    user = field("VVM_TEST_USER")
+    password = field("VVM_TEST_PASSWORD")
+    prefix = f"//VVM:STATUS:st=R;rc=0;srv={host};ipt=9;u={user};"
+    status = prefix + f"pw={password}"
+    if len(pdus(status)) != 1:
+        raise ValueError("Use a shorter test host and login so the control fits one SMS")
+    long_status = prefix + "pad=" + "x" * 134 + f";pw={password}"
+
+    # name, PDUs, what logcat must contain, what it must not contain
+    return [
+        ("control: plain text reaches InboundSmsHandler", pdus("control", pid=NORMAL, port=None), ["Delivering SMS to"], []),
+        ("type zero STATUS reaches the app", pdus(status), ["VVM SMS received", "carrier text STATUS", "login saved"], []),
+        ("type zero SYNC reaches the app", pdus("//VVM:SYNC:ev=NM;id=1;c=1;t=v;s=5550100;l=6"), ["carrier text SYNC"], []),
+        ("ordinary data text STATUS reaches the app once", pdus(status, pid=NORMAL), ["carrier text STATUS"], ["data text:"]),
+        ("another sender cannot set the login", pdus(status, sender="5551234"), [], ["carrier text", "login saved"]),
+        ("type zero without the prefix is dropped by Android", pdus("STATUS:st=R;rc=0"), ["short message type 0"], ["EsVoicemail"]),
+        ("data text without the prefix reaches the second receiver", pdus("MBOXUPDATE?m=1", pid=NORMAL), ["data text:"], []),
+        ("broken STATUS is dropped without a crash", pdus("//VVM:STATUS:;;=;st"), ["short message type 0"], ["FATAL EXCEPTION", "login saved"]),
+        # Android hands each part of a type zero text to the filter alone, so a long reply arrives cut.
+        ("long type zero STATUS cut before the password saves no login",
+         pdus(long_status), ["problem INCOMPLETE_REPLY"], ["login saved"]),
+        ("type zero STATUS starts the app when it is not running", pdus(status), ["carrier text STATUS"], []),
+    ]
 
 
 def main():
@@ -142,20 +159,21 @@ def main():
     parser.add_argument("--serial", default="emulator-5554")
     parser.add_argument("--adb", default="adb")
     args = parser.parse_args()
+    try:
+        cases = test_cases()
+    except ValueError as error:
+        parser.error(str(error))
     emulator = Emulator(args.serial, args.adb)
     emulator.prepare()
     failed = 0
-    for name, items, wanted, unwanted in CASES:
+    for name, items, wanted, unwanted in cases:
         if "not running" in name:
             emulator.shell(f"input keyevent HOME; am stop-app {APP}")
         log = emulator.run(items)
         bad = [f"missing '{w}'" for w in wanted if w not in log] + [f"unexpected '{u}'" for u in unwanted if u in log]
         failed += bool(bad)
         print("FAIL" if bad else "PASS", name, "; ".join(bad))
-        for line in log.splitlines():
-            if "EsVoicemail" in line:
-                print("     ", line.split("): ", 1)[-1])
-    print(f"{len(CASES) - failed} of {len(CASES)} passed")
+    print(f"{len(cases) - failed} of {len(cases)} passed")
     sys.exit(1 if failed else 0)
 
 
