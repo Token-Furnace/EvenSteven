@@ -136,6 +136,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -262,6 +263,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         parseIntent(intent)
+        // #895: once the SIM question is gone, stop keeping the screen on for it.
+        lifecycleScope.launch {
+            EvenStevenApp.instance.callCoordinator.selectPhoneAccountRequest
+                .collect { lockedLinePickerUnlock.onRequestChanged() }
+        }
 
         setContent {
             val app = EvenStevenApp.instance
@@ -301,6 +307,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         parseIntent(intent)
+        // Already open under the lock screen: there may be no new onResume.
+        lockedLinePickerUnlock.askIfNeeded()
+    }
+
+    // #895: a SIM question from a call another app placed, while the phone is locked.
+    private val lockedLinePickerUnlock by lazy {
+        lockedLinePickerUnlock(this, EvenStevenApp.instance.callCoordinator)
     }
 
     // Issue #755 REDIRECT: the 7.6 idle dimensions owned by the activity.
@@ -312,6 +325,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         SipForegroundService.onAppVisible(this)
+        lockedLinePickerUnlock.askIfNeeded()
     }
 
     // #833: while this screen is up it shows a failed call itself.
@@ -2510,19 +2524,21 @@ private fun EvenStevenMainScreen(
             sips = emptyList()
         )
         LinePickerDialog(
-            targetDisplay = stringResource(R.string.choose_line_title),
+            targetDisplay = req.number.ifBlank { stringResource(R.string.history_unknown) },
             lines = reqLines,
             filterKind = LineTransportKind.SIM,
+            // Closing this question ends a waiting call: only Back or Cancel may do that.
+            dismissOnClickOutside = false,
             onSelectLine = { chosenLine ->
                 val handleId = app.simRepository.inventory.value.bindings
                     .firstOrNull { it.descriptor.id == chosenLine }?.handle?.id
                 if (handleId != null) {
                     app.callCoordinator.resolveSelectPhoneAccountRequest(handleId)
                 } else {
-                    app.callCoordinator.dismissSelectPhoneAccountRequest()
+                    app.callCoordinator.dismissSelectPhoneAccountRequest("error, chosen SIM not found")
                 }
             },
-            onDismiss = { app.callCoordinator.dismissSelectPhoneAccountRequest() }
+            onDismiss = { app.callCoordinator.dismissSelectPhoneAccountRequest("person closed the question") }
         )
     }
 

@@ -792,32 +792,50 @@ class UnifiedCallCoordinator(
     // answers the Telecom call, dismiss disconnects it (fail closed).
     data class SelectPhoneAccountRequest(
         val callId: String,
+        /** The number the waiting call is going to; blank when Telecom gives none. */
+        val number: String,
         val candidateHandleIds: List<String>,
         val onSelected: (String) -> Unit,
         val onDismiss: () -> Unit,
-    )
+    ) {
+        /** True while the person was asked to unlock for this request (main thread only). */
+        var unlockAsked = false
+        /** True once that ended without an answer; then only a lit screen is asked again. */
+        var leftWaiting = false
+    }
     private val _selectPhoneAccountRequest = MutableStateFlow<SelectPhoneAccountRequest?>(null)
     val selectPhoneAccountRequest: StateFlow<SelectPhoneAccountRequest?> = _selectPhoneAccountRequest.asStateFlow()
 
     fun requestSelectPhoneAccount(
         callId: String,
+        number: String,
         candidateHandleIds: List<String>,
         onSelected: (String) -> Unit,
         onDismiss: () -> Unit,
     ) {
-        _selectPhoneAccountRequest.value = SelectPhoneAccountRequest(callId, candidateHandleIds, onSelected, onDismiss)
+        _selectPhoneAccountRequest.value = SelectPhoneAccountRequest(callId, number, candidateHandleIds, onSelected, onDismiss)
     }
 
     fun resolveSelectPhoneAccountRequest(handleId: String) {
         val req = _selectPhoneAccountRequest.value ?: return
         _selectPhoneAccountRequest.value = null
+        Log.i("SimQuestion", "ended: SIM chosen")
         req.onSelected(handleId)
     }
 
-    fun dismissSelectPhoneAccountRequest() {
+    /** Ends the waiting call. [reason] goes to the log: no number, no name. */
+    fun dismissSelectPhoneAccountRequest(reason: String) {
         val req = _selectPhoneAccountRequest.value ?: return
         _selectPhoneAccountRequest.value = null
+        Log.i("SimQuestion", "ended: $reason")
         req.onDismiss()
+    }
+
+    /** The waiting call ended by itself: take its question away, nothing to answer. */
+    fun clearSelectPhoneAccountRequest(callId: String) {
+        if (_selectPhoneAccountRequest.value?.callId != callId) return
+        _selectPhoneAccountRequest.value = null
+        Log.i("SimQuestion", "ended: call ended by itself")
     }
 
 

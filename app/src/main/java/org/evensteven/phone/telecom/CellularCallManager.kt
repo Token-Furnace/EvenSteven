@@ -618,6 +618,7 @@ class CellularCallManager(
                 )
                 EvenStevenApp.instance.callCoordinator.requestSelectPhoneAccount(
                     callId = callIds[call].orEmpty(),
+                    number = extractNumber(call),
                     candidateHandleIds = candidateIds,
                     onSelected = { handleId ->
                         val h = candidates.firstOrNull { it.id == handleId }
@@ -716,6 +717,8 @@ class CellularCallManager(
         runCatching { call.unregisterCallback(callback) }
         calls.remove(call)
         selectPhoneAccountPromptedCalls.remove(call)
+        // #895: a call that ended while its SIM question waited takes the question along.
+        if (callKey != null) EvenStevenApp.instance.callCoordinator.clearSelectPhoneAccountRequest(callKey)
         if (calls.isEmpty()) userMuteToggledInSession = false
         callIds.remove(call)
         screened.remove(call)
@@ -1153,6 +1156,7 @@ class CellularCallManager(
         }
         builtInNames.clear()
         calls.clear()
+        callIds.values.forEach(EvenStevenApp.instance.callCoordinator::clearSelectPhoneAccountRequest) // #895
         callIds.clear()
         screened.clear()
         spamWarnings.clear()
