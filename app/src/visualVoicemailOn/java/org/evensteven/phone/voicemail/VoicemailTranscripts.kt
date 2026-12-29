@@ -21,6 +21,7 @@ import org.evensteven.phone.service.LiveCaptionsSupport
 import org.evensteven.phone.service.filetranscription.FileTranscript
 import org.evensteven.phone.service.filetranscription.TimedWord
 import org.evensteven.phone.service.npucaption.NpuCpuAbility
+import org.evensteven.phone.service.npucaption.NpuModelProvisioner
 import org.evensteven.phone.service.transcribeFile
 import org.json.JSONArray
 import org.json.JSONObject
@@ -73,7 +74,9 @@ class VoicemailTranscripts internal constructor(
             combine(
                 store.state.map { s -> s.messages.mapNotNull { it.audioFile } }.distinctUntilChanged(),
                 LiveCaptionsSupport.state,
-            ) { files, engine -> files to engine }.collect { check() }
+                // A download often ends with the screen off or closed.
+                NpuModelProvisioner.state.map { it is NpuModelProvisioner.State.Ready }.distinctUntilChanged(),
+            ) { files, engine, downloaded -> Triple(files, engine, downloaded) }.collect { check() }
         }
     }
 

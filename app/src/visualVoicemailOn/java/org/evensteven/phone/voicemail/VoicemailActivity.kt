@@ -388,7 +388,8 @@ private fun VoicemailList(
                         OutlinedButton(onClick = onTurnOff, modifier = Modifier.testTag("vvm_turn_off")) { Text(stringResource(R.string.vvm_turn_off)) }
                     }
                 }
-                item { TranscriptDownloadRow(voicemail) }
+                // One question at a time.
+                if (state.problem != VoicemailProblem.NOT_ENCRYPTED) item { TranscriptDownloadRow(voicemail) }
                 if (voicemail.samsungVoicemailAppPresent()) {
                     item { Text(stringResource(R.string.vvm_samsung), Modifier.testTag("vvm_samsung")) }
                 }
