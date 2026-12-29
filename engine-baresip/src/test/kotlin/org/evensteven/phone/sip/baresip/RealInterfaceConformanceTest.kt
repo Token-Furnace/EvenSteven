@@ -30,7 +30,7 @@ class RealInterfaceConformanceTest {
         "setHangUpOnSilence", // off during an emergency call; Baresip never ends a silent call itself
         "canUseVideo", // #834 whether video can run on hardware here
         "makeEmergencyCall", // emergency call with the user's unencrypted/path-skip choices
-        "reopenMicCapture", // #1564 microphone refused at the answer; Baresip keeps the default (unsupported)
+        "reopenMicCapture", // #1221/#1564 mid-call grant capture reopen (Baresip keeps the default refusal)
         "onDnsServers", // #1241 DNS-servers push; Baresip decision below
     )
 
@@ -76,8 +76,8 @@ class RealInterfaceConformanceTest {
         // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53)
         // + canNativeRelay (#53) + setPcmTapSink/setPcmTapEnabled (#834 captions G1+G2)
         // + movePlayerOffBluetooth (#831) + setHangUpOnSilence + canUseVideo (#834)
-        // + makeEmergencyCall = 47, plus onDnsServers (#1241) = 48,
-        // plus reopenMicCapture (#1564) = 49.
+        // + makeEmergencyCall = 47, + onDnsServers (#1241) = 48,
+        // + reopenMicCapture (#1221/#1564) = 49.
         //
         // onDnsServers is the one operation #1241 added to SipEngine (base..head
         // interface diff: exactly `fun onDnsServers(dns: List<String>) {}`, nothing

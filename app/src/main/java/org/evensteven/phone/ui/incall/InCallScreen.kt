@@ -292,15 +292,31 @@ internal fun PixelInCallScreen(
      * (the caller passes true while local video is on).
      */
     videoTileAllowed: Boolean = true,
+    /**
+     * #1221 reopen: true when the grant mid-call could not reopen capture
+     * (Option B): the notice persists honestly until the call ends instead of
+     * claiming sound; card without the Allow button (permission is granted).
+     */
+    showMicAllowedDead: Boolean = false,
+    /** #1249mic words: exact returned reason line under the Option-B card. */
+    micDeadReasonLine: String = "",
+    /** #1249mic words change: More info dialog text - returned reason or No sound was sent only if none. */
+    micDeadMoreReason: String = "",
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    // #1249mic words blocker 2: the mic cards and the quality line
+    // "Your microphone gives no sound..." never show together — only one at
+    // a time; a mic card owns the explanation while it is up.
+    val micShownProblems =
+        callProblems.filterNot { it == CallProblem.MICROPHONE_SILENT && (showMicNotice || showMicAllowedDead) }
     // #845 debug lab: engine-confirmed file-audio state for the in-call badge.
     // The registry can only be populated through the debug-only adb receiver.
     val labAudio by LabAudioRegistry.active.collectAsState()
     var showAudioDialog by remember { mutableStateOf(false) }
     var showZrtpDialog by remember { mutableStateOf(false) }
     var showStatsDialog by remember { mutableStateOf(false) }
+    var showMicDeadReasonDialog by remember { mutableStateOf(false) }
     var showStatsDetails by remember { mutableStateOf(false) }
     var qualityToShare by remember { mutableStateOf<CallQualitySummary?>(null) }
     // Issue #489: shown-text dedupe per surface (never floods on recomposition).
@@ -688,7 +704,7 @@ internal fun PixelInCallScreen(
             UnencryptedCallBanner(call.protection)
             // Not while the video question is open: the line would move its buttons under the finger.
             if (call.transportType == CallTransportType.SIP && !call.incomingVideoOffer) {
-                CallProblemLine(callProblems.firstOrNull()) { showStatsDialog = true }
+                CallProblemLine(micShownProblems.firstOrNull()) { showStatsDialog = true }
             }
             // A call must always be answerable and endable (#1083): the bottom
             // controls are measured first and keep their place; everything
@@ -1127,8 +1143,10 @@ internal fun PixelInCallScreen(
                 // the header banner family (screening-notice slot precedent);
                 // inside the scroll header it is counted by the spare-height
                 // accounting automatically. State-derived: no dismiss, clears by
-                // itself when the permission comes back. Wording PROPOSED for
-                // #1221, awaiting Shri's final text decision.
+                // itself when the permission comes back and the reopen's sound
+                // proof lands (#1249mic: Invoked alone never clears it).
+                // Shri-approved wording (#1249mic words); denied wording shows
+                // ONLY while really denied, never while the mic restarts.
                 if (showMicNotice) {
                     Spacer(Modifier.height(10.dp))
                     Surface(
@@ -1151,6 +1169,12 @@ internal fun PixelInCallScreen(
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 textAlign = TextAlign.Center
                             )
+                            Text(
+                                text = stringResource(R.string.mic_missing_notice_reason),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                textAlign = TextAlign.Center
+                            )
                             TextButton(
                                 onClick = {
                                     onAllowMic()
@@ -1162,6 +1186,75 @@ internal fun PixelInCallScreen(
                             }
                         }
                     }
+                }
+
+                // #1221 reopen Option B: granted mid-call but the capture reopen
+                // was refused, or the reopen lever ran without counted sound
+                // (#1249mic dead flow) — the notice does NOT clear on grant; it
+                // persists honestly until the call ends. Shri-approved wording
+                // (#1249mic words): ONLY while no sound really goes out, never
+                // when the only reason is a call ended; trigger/buttons not yet
+                // Shri-approved.
+                if (showMicAllowedDead) {
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.testTag(InCallTags.MIC_NOTICE)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = stringResource(R.string.mic_allowed_dead_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = stringResource(R.string.mic_allowed_dead_body),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                textAlign = TextAlign.Center
+                            )
+                            if (micDeadReasonLine.isNotEmpty()) {
+                                Text(
+                                    text = micDeadReasonLine,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    showMicDeadReasonDialog = true
+                                    eventsSink.press(InCallTags.MIC_NOTICE_MORE)
+                                },
+                                modifier = Modifier.testTag(InCallTags.MIC_NOTICE_MORE)
+                            ) {
+                                Text(stringResource(R.string.mic_allowed_dead_more))
+                            }
+                        }
+                    }
+                }
+                if (showMicDeadReasonDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showMicDeadReasonDialog = false },
+                        title = { Text(stringResource(R.string.mic_allowed_dead_title)) },
+                        text = {
+                            Text(
+                                text = micDeadMoreReason,
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = { showMicDeadReasonDialog = false },
+                                modifier = Modifier.testTag("incall_mic_more_reason_close")
+                            ) { Text(stringResource(R.string.close)) }
+                        }
+                    )
                 }
 
                 Spacer(
@@ -1956,7 +2049,7 @@ internal fun PixelInCallScreen(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        liveQuality?.let { CallQualityVerdict(it, callProblems) }
+                        liveQuality?.let { CallQualityVerdict(it, micShownProblems) }
                         TextButton(
                             onClick = { showStatsDetails = !showStatsDetails },
                             modifier = Modifier.testTag("incall_quality_details")
