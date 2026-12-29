@@ -1,25 +1,61 @@
 package org.evensteven.phone.telecom
 
-import android.Manifest
+import org.evensteven.phone.data.RoleConsentStore
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
-import android.telephony.TelephonyManager
-import androidx.core.content.ContextCompat
-import java.util.Locale
+import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.screening.CallerIdentity
+import org.evensteven.phone.screening.PhoneNumberMatch
 
-/** Contact saved under [phoneNumber], null when there is none, or the lookup failure. */
-internal fun findContact(context: Context, phoneNumber: String): Result<ResolvedContact?> = runCatching {
+/** One answer row of Android's PhoneLookup, including the number it belongs to. */
+internal data class ContactAnswer(
+    val name: String,
+    val photoUri: String?,
+    val number: String?,
+)
+
+/**
+ * Contact saved under [phoneNumber], null when there is none, or the lookup
+ * failure. Every PhoneLookup answer is walked and only an answer that is the
+ * same complete number is kept (#1458); a failed query stays a failure, never
+ * "not saved". [homeCountry] is the line's home country for SIM calls/texts;
+ * SIP lines pass null.
+ */
+internal fun findContact(
+    context: Context,
+    phoneNumber: String,
+    homeCountry: String? = null,
+    answers: () -> List<ContactAnswer> = { queryPhoneLookup(context, phoneNumber) },
+): Result<ResolvedContact?> = runCatching {
+    check(RoleConsentStore.canReadContacts(context)) { "contacts unavailable" }
+    val rows = answers()
+    val chosen = PhoneNumberMatch.chooseAnswer(phoneNumber, homeCountry, rows.map { it.number })
+    chosen?.let { ResolvedContact(name = rows[it].name, photoUri = rows[it].photoUri) }
+}
+
+private fun queryPhoneLookup(context: Context, phoneNumber: String): List<ContactAnswer> {
     val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(phoneNumber))
-    val columns = arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME, ContactsContract.PhoneLookup.PHOTO_URI)
+    val columns = arrayOf(
+        ContactsContract.PhoneLookup.DISPLAY_NAME,
+        ContactsContract.PhoneLookup.PHOTO_URI,
+        ContactsContract.PhoneLookup.NUMBER,
+    )
     val cursor = checkNotNull(context.contentResolver.query(uri, columns, null, null, null)) {
         "contacts provider gave no answer"
     }
-    cursor.use {
-        if (!it.moveToFirst()) return@use null
-        ResolvedContact(name = it.getString(0).orEmpty(), photoUri = it.getString(1))
+    return cursor.use { rows ->
+        buildList {
+            while (rows.moveToNext()) {
+                add(
+                    ContactAnswer(
+                        name = rows.getString(0).orEmpty(),
+                        photoUri = rows.getString(1),
+                        number = rows.getString(2),
+                    )
+                )
+            }
+        }
     }
 }
 
@@ -27,26 +63,28 @@ internal fun findContact(context: Context, phoneNumber: String): Result<Resolved
  * Whether screening may treat [phoneNumber] as a contact. "Not saved" is only
  * said after a successful lookup, so a failure never blocks a contact.
  */
-internal fun screeningIdentity(context: Context, phoneNumber: String): CallerIdentity {
-    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
-        PackageManager.PERMISSION_GRANTED
-    if (!granted) return CallerIdentity.ContactsUnavailable
-    return findContact(context, phoneNumber).fold(
+internal fun screeningIdentity(
+    context: Context,
+    phoneNumber: String,
+    homeCountry: String? = null,
+    answers: () -> List<ContactAnswer> = { queryPhoneLookup(context, phoneNumber) },
+): CallerIdentity {
+    if (!RoleConsentStore.canReadContacts(context)) return CallerIdentity.ContactsUnavailable
+    return findContact(context, phoneNumber, homeCountry, answers).fold(
         onSuccess = { if (it == null) CallerIdentity.Unsaved else CallerIdentity.Saved(it.name) },
         onFailure = { CallerIdentity.LookupError },
     )
 }
 
-/** This phone's own country: its SIM, else the network, else the language setting. */
+/** Snapshot for a whole history scan, including its read-back and grouping keys. */
+internal fun carrierCountries(context: Context): Map<Int, String> =
+    (context.applicationContext as? EvenStevenApp)?.simRepository?.inventory?.value?.countries.orEmpty()
+
+internal fun homeCountry(context: Context, subscriptionId: Int): String? =
+    carrierCountries(context)[subscriptionId]
+
+/** Global settings have no selected line. Never guess from roaming or language. */
 internal fun homeCountry(context: Context): String? {
-    val telephony = context.getSystemService(TelephonyManager::class.java)
-    // The telephony getters may throw on a device without telephony.
-    return sequenceOf(
-        { telephony?.simCountryIso },
-        { telephony?.networkCountryIso },
-        { Locale.getDefault().country },
-    )
-        .map { runCatching(it).getOrNull() }
-        .firstOrNull { !it.isNullOrBlank() }
-        ?.uppercase(Locale.ROOT)
+    val lines = (context.applicationContext as? EvenStevenApp)?.simRepository?.inventory?.value?.lines.orEmpty()
+    return lines.map { it.homeCountry }.distinct().singleOrNull()
 }

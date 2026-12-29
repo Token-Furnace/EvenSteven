@@ -10,6 +10,7 @@ import android.telephony.SubscriptionManager
 import org.evensteven.flightrecorder.SmsRxCode
 import org.evensteven.phone.sms.AndroidContactLookup
 import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
+import org.evensteven.phone.telecom.homeCountry
 import org.evensteven.phone.sms.AndroidInboundSmsAdapter
 import org.evensteven.smsinbound.AssembledMessage
 import org.evensteven.smsinbound.InboundAssembly
@@ -426,7 +427,12 @@ class SmsDeliveryEligibilityReceiver internal constructor(
                 val waitMs = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - queuedMono
                 FlightSmsRxRecorder.emit(SmsRxCode.WORKER_START, f = mapOf("wait_in_queue_ms" to waitMs), id = rxId)
                 try {
-                    val outcome = receive(context, intent, durable = true)
+                    // A throwing decoder counts as a refusal: Android's decoder is tried next (#1513).
+                    val outcome = try { receive(context, intent, durable = true) } catch (e: Throwable) {
+                        log.logSafely("RECEIVER_EXCEPTION category=intake error=${e.javaClass.simpleName}")
+                        FlightSmsRxRecorder.emit(SmsRxCode.EXIT_EXCEPTION, f = FlightSmsRxRecorder.exceptionFields(e), id = rxId)
+                        IntakeOutcome.Refused
+                    }
                     val complete = outcome as? IntakeOutcome.Complete
                     if (complete != null) {
                         if (flashIntent) flashDelivery(context, complete, true) else delivery(context, complete)
@@ -435,8 +441,15 @@ class SmsDeliveryEligibilityReceiver internal constructor(
                         // vanish: the shade notice falls back to Android's
                         // own decoder for sender and text. Duplicates and
                         // still-assembling parts stay quiet.
-                        runCatching { postRefusedSmsAlert(context, intent) }
-                            .onFailure { log.logSafely("REFUSED_NOTICE category=receiver error=${it.javaClass.simpleName}") }
+                        // #1513: what Android can decode is delivered like any
+                        // other text; the notice stays for what it cannot.
+                        val decoded = runCatching { decodeRefusedText(context, intent) }.getOrNull()
+                        if (decoded != null) {
+                            delivery(context, decoded)
+                        } else {
+                            runCatching { postRefusedSmsAlert(context, intent) }
+                                .onFailure { log.logSafely("REFUSED_NOTICE category=receiver error=${it.javaClass.simpleName}") }
+                        }
                     }
                 } catch (e: Throwable) {
                     // The failure category is recorded (docs/SMS-ROLE-DUTIES.md), never the payload.
@@ -516,12 +529,24 @@ class SmsDeliveryEligibilityReceiver internal constructor(
 
     internal fun receive(context: Context, intent: Intent, durable: Boolean = false): IntakeOutcome {
         liveContext = context.applicationContext
+        val region = FlightSmsRxRecorder.subscriptionOfIntent(intent)?.let { homeCountry(context, it) }
         val contacts = ContactLookup { sender ->
-            if (!context.canReadContacts()) {
+            // Play submission: consent-gated reads nothing; the distinct outcome
+            // keeps saved-senders-only alerts working (InboundAlertPolicy).
+            if (!org.evensteven.phone.data.RoleConsentStore.contactsAccess(context)) {
+                ContactResult.ConsentGated
+            } else if (!context.canReadContacts()) {
                 ContactResult.AccessRevoked
             } else {
-                val result = AndroidContactLookup(context.contentResolver, contactWorker).lookup(sender)
-                if (context.canReadContacts()) result else ContactResult.AccessRevoked
+                val result = AndroidContactLookup(
+                    context.contentResolver,
+                    contactWorker,
+                    consent = { org.evensteven.phone.data.RoleConsentStore.contactsAccess(context) },
+                    homeCountry = region,
+                ).lookup(sender)
+                if (context.canReadContacts() &&
+                    org.evensteven.phone.data.RoleConsentStore.contactsAccess(context)
+                ) result else if (!context.canReadContacts()) ContactResult.AccessRevoked else ContactResult.ConsentGated
             }
         }
         return intake.accept(intent, gateFor(context), contacts, durable)

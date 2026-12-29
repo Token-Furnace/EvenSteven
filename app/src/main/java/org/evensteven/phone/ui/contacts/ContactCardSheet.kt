@@ -72,6 +72,10 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.R
+import org.evensteven.phone.data.SystemCallLogMapper
+import org.evensteven.phone.data.ambiguousContact
+import org.evensteven.phone.data.homeCountryOn
+import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.ui.CallHistoryIndicator
@@ -80,6 +84,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.UnifiedCallRecord
+import org.evensteven.phone.screening.CountryPhoneReader
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
@@ -88,6 +93,26 @@ import androidx.compose.ui.platform.testTag
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/** A card opened from history knows its line. A saved national contact may not. */
+internal fun contactCardState(
+    contact: DeviceContact,
+    lines: AvailableLinesSnapshot,
+    recentHistory: List<UnifiedCallRecord>,
+): ContactCardUiState {
+    val source = contact.sourceCall
+    val origin = source?.homeCountryOn(lines.sims)
+    val ambiguous = origin == null && ambiguousContact(contact.number, lines.sims.map { it.homeCountry }.toSet())
+    return ContactCardPresentation.from(contact, lines, recentHistory) { number, row ->
+        if (SystemCallLogMapper.isHiddenNumber(row.remoteNumber)) return@from false
+        if (ambiguous) return@from row.uniqueKey == source?.uniqueKey
+        val region = row.homeCountryOn(lines.sims)
+        val target = CountryPhoneReader.internationalDigits(number, if (source == null) region else origin)
+        val incoming = CountryPhoneReader.internationalDigits(row.remoteNumber, region)
+        if (target != null && incoming != null) target == incoming
+        else CallIdentityMatcher.match(number, row.remoteNumber)
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -137,7 +162,7 @@ fun ContactCardSheet(
     // derived without Android/Compose (see ContactCardPresentation). Platform
     // effects (intents, clipboard, photo IO, toasts) stay below at this boundary.
     val uiState = remember(primary, lines, recentHistory) {
-        ContactCardPresentation.from(primary, lines, recentHistory)
+        contactCardState(primary, lines, recentHistory)
     }
     val editAction = remember(primary) { ContactActionMapping.editAction(primary) }
 

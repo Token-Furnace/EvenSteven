@@ -250,6 +250,25 @@ class RecentRowPresentationTest {
     }
 
     @Test
+    fun recentNumberBeneathNameNullWhenNameEqualsNumberIgnoringCase() {
+        // #1376: a withheld caller whose carrier name "Anonymous" and number
+        // "anonymous" differ only in capitals must not repeat the caller in
+        // the row: the number line beneath the name stays hidden.
+        assertNull(recentNumberBeneathName(record("Anonymous", number = "anonymous", source = CallerNameSource.UNKNOWN)))
+        assertNull(recentNumberBeneathName(record("anonymous", number = "Anonymous", source = CallerNameSource.NUMBER)))
+        assertNull(recentNumberBeneathName(record("AnOnYmOuS", number = "aNoNyMoUs", source = CallerNameSource.CONTACT)))
+        // A real name still shows its number beneath it, capitals or not.
+        assertEquals(
+            "+15550100",
+            recentNumberBeneathName(record("ALICE", number = "+15550100", source = CallerNameSource.CONTACT))
+        )
+        assertEquals(
+            "+15550100",
+            recentNumberBeneathName(record("Alice", number = "+15550100", source = CallerNameSource.CONTACT))
+        )
+    }
+
+    @Test
     fun recentNumberBeneathNameNullForBlankNameOrBlankNumber() {
         assertNull(recentNumberBeneathName(record("", number = "+15550100", source = CallerNameSource.UNKNOWN)))
         assertNull(recentNumberBeneathName(record("   ", number = "+15550100", source = CallerNameSource.UNKNOWN)))

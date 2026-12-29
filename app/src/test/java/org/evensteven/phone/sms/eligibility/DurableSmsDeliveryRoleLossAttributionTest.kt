@@ -288,6 +288,8 @@ class DurableSmsDeliveryRoleLossAttributionTest {
                     val row = rows.find { it.wireIdentity == wire && it.attempted == 1 && it.providerId == null } ?: return 0
                     row.providerId = providerId; row.alertDecided = 1; 1
                 }
+                s.startsWith("INSERT OR REPLACE INTO sms_provider_retry_v1") -> 1
+                s.startsWith("DELETE FROM sms_provider_retry_v1") -> 1
                 else -> error("unsupported SQL: $sql")
             }
         }

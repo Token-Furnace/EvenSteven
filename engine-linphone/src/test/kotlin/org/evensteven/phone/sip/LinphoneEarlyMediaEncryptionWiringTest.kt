@@ -54,6 +54,17 @@ class LinphoneEarlyMediaEncryptionWiringTest {
         assertTrue("the helper must forward enc/verified/sas", forward > helper)
     }
 
+    /** #1566: one plain reading at the state change is not enough for the red banner. */
+    @Test
+    fun reportGoesThroughTheRepeatedReadAndStopsAtTheAnswer() {
+        val helper = index("private fun reportEarlyMediaEncryption(")
+        val answered = index("key in q850AnsweredKeys", helper)
+        val check = index("earlyMediaEncryption.start(key, read)", answered)
+        val forward = index("listener.onCallEncryptionChanged(key, enc, verified, sas)", helper)
+        assertTrue("the report must come from the repeated read", check < forward)
+        index("earlyMediaEncryption.forget(key)", index("private fun finishCall("))
+    }
+
     @Test
     fun reportNeverRunsTheMandatoryEncryptionSettlePolicy() {
         val helper = index("private fun reportEarlyMediaEncryption(")

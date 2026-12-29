@@ -38,6 +38,11 @@ internal data class SimDiscoveryResult(
 internal fun firstRefusalMessage(selected: Boolean, current: String?, exception: SecurityException?): Pair<Boolean, String?> =
     if (exception == null || selected) selected to current else true to exception.message
 
+internal fun <T> voiceSubscriptions(
+    active: List<T>?,
+    supportsVoice: (T) -> Boolean,
+): List<T> = checkNotNull(active).filter(supportsVoice)
+
 internal fun simDiscoveryStatus(lineCount: Int, metadataError: String?): SimStatus = when {
     lineCount > 0 -> SimStatus.READY
     metadataError != null -> SimStatus.UNAVAILABLE
@@ -66,8 +71,8 @@ internal class SimDiscovery(
         // Account metadata may require phone-number access. The handle mapping does not.
         val phone = checkNotNull(phone)
         val subscriptions = checkNotNull(subscriptions)
-        val active = checkNotNull(subscriptions.activeSubscriptionInfoList)
-            .filter { it.supportsVoice() }
+        val voice = voiceSubscriptions(subscriptions.activeSubscriptionInfoList) { it.supportsVoice() }
+        val active = voice
             .map { VoiceSubscription(it.subscriptionId, it.simSlotIndex, it.displayName?.toString().orEmpty(), it.iconTint) }
         val airplaneOn = airplaneModeOn()
         val mapped = handles.mapNotNull { handle ->
@@ -140,7 +145,9 @@ internal class SimDiscovery(
                     sim.slot,
                     sim.label,
                     highlightColor = sim.color,
-                    serviceState = readServiceState(phone, sim.id, airplaneOn)
+                    serviceState = readServiceState(phone, sim.id, airplaneOn),
+                    homeCountry = voice.singleOrNull { it.subscriptionId == sim.id }?.countryIso
+                        ?.uppercase()?.takeIf { it.length == 2 },
                 ),
                 handle,
                 sim.id

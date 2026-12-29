@@ -316,6 +316,11 @@ object MmsPduCodec {
             out.writeByte(MMS_VERSION_1_2)
             out.writeByte(0x95) // X-Mms-Status
             out.writeByte(if (retrieved) STATUS_RETRIEVED else STATUS_DEFERRED)
+            // #1526: X-Mms-Report-Allowed = No (OMA-TS-MMS_ENC: field 0x11, No = 0x81).
+            // Left out it counts as Yes, and the carrier may tell the sender that
+            // the message was delivered.
+            out.writeByte(0x91)
+            out.writeByte(0x81)
             MmsEncodeResult.Ok(out.toByteArray())
         } catch (_: IllegalArgumentException) {
             MmsEncodeResult.Err(MmsPduEncodeError.InvalidHeader)
