@@ -13,8 +13,11 @@ release build.
 ## Build
 
 ```sh
-gradle :app:bundleRelease :app:testReleaseUnitTest
+bash scripts/gradle-release.sh :app:bundleRelease :app:testReleaseUnitTest
 ```
+
+Use the script, not `gradle` itself: R8 can damage the Kotlin metadata and
+still report success (#1606). The script turns that into a failed build.
 
 CI runs the release unit tests in the same gradle call as the bundle build.
 
