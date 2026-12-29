@@ -16,7 +16,6 @@ import java.nio.file.Files;
 import java.security.KeyStore;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLServerSocket;
@@ -338,27 +337,6 @@ public class VvmImapClientTest {
                 fail("expected AuthenticationException when DIGEST-MD5 absent");
             } catch (AuthenticationException expected) {
                 assertTrue(expected.getMessage().contains("LOGIN disabled"));
-            }
-        }
-    }
-
-    @Test
-    public void arrivalsCarryDateAndMessageIdEvenFoldedOrMissing() throws Exception {
-        try (FakeVvmImapServer server = new FakeVvmImapServer(testSslContext, "vvm.test", USER, PASS)) {
-            String date = "27-Dec-2026 16:33:30 +0000";
-            server.addMessage(new StoredMessage(7L, date, "From: a@b\r\nMessage-ID: <7@vvm.test>\r\n\r\nx".getBytes()));
-            server.addMessage(new StoredMessage(8L, date, "Message-Id:\r\n <8@vvm.test>\r\nFrom: a@b\r\n\r\nx".getBytes()));
-            server.addMessage(new StoredMessage(9L, date, "From: a@b\r\n\r\nMessage-ID: <body@x>".getBytes()));
-            try (VvmImapClient client =
-                    new VvmImapClient(makeConfig(server, PASS, TlsPolicy.REQUIRE_TLS, new ArrayList<>()))) {
-                client.connectAndAuthenticate();
-                client.selectInbox();
-                assertEquals(
-                        Map.of(
-                                7L, new VvmImapClient.Arrival(date, "<7@vvm.test>"),
-                                8L, new VvmImapClient.Arrival(date, "<8@vvm.test>"),
-                                9L, new VvmImapClient.Arrival(date, "")),
-                        client.listArrivals());
             }
         }
     }

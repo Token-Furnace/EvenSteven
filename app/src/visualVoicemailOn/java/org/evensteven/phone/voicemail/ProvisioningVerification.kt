@@ -78,7 +78,7 @@ class ProvisioningVerification(private val persist: VerificationPersist) {
         onFlushed: (Long) -> Unit,
     ) {
         if (listing() == ListingMode.READ_ONLY) return
-        messages.filter { it.heardNotSent }.forEach { m ->
+        messages.filter { it.heardNotSent && !it.onlyHere }.forEach { m ->
             session.markSeen(m.uid)
             onFlushed(m.uid)
         }

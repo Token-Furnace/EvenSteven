@@ -258,26 +258,6 @@ public final class FakeVvmImapServer implements Closeable {
                         writeLine(out, "* SEARCH" + (ids.length() > 0 ? " " + ids : ""));
                         writeLine(out, tag + " OK UID SEARCH completed");
                     }
-                } else if (upper.equals("UID FETCH 1:* (UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")) {
-                    if (!selected) {
-                        writeLine(out, tag + " NO Select mailbox first");
-                    } else {
-                        synchronized (inbox) {
-                            for (StoredMessage msg : inbox.values()) {
-                                writeLine(
-                                        out,
-                                        "* 1 FETCH (UID "
-                                                + msg.uid
-                                                + " INTERNALDATE \""
-                                                + msg.internalDate
-                                                + "\" BODY[HEADER.FIELDS (\"MESSAGE-ID\")] {"
-                                                + (headerOf(msg).length() + "}"));
-                                out.write(headerOf(msg).getBytes(StandardCharsets.US_ASCII));
-                                writeLine(out, ")");
-                            }
-                        }
-                        writeLine(out, tag + " OK UID FETCH completed");
-                    }
                 } else if (upper.startsWith("UID FETCH ")) {
                     if (!selected) {
                         writeLine(out, tag + " NO Select mailbox first");
@@ -467,14 +447,6 @@ public final class FakeVvmImapServer implements Closeable {
             msg.flags.add(f);
         }
         writeLine(out, tag + " OK UID STORE completed");
-    }
-
-    /** The Message-ID header of a message and the empty line after it, as BODY[HEADER.FIELDS] returns them. */
-    private static String headerOf(StoredMessage msg) {
-        for (String line : new String(msg.rfc822, StandardCharsets.ISO_8859_1).split("\r\n\r\n")[0].split("\r\n(?![ \t])")) {
-            if (line.toLowerCase(java.util.Locale.ROOT).startsWith("message-id:")) return line + "\r\n\r\n";
-        }
-        return "\r\n";
     }
 
     private static void writeLine(OutputStream out, String line) throws IOException {

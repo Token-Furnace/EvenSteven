@@ -113,7 +113,7 @@ internal fun VoicemailDetailScreen(
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.vvm_older))
             }
         }
-        HorizontalPager(pager, Modifier.weight(1f), key = { messages.getOrNull(it)?.uid ?: -1L - it }) { page ->
+        HorizontalPager(pager, Modifier.weight(1f), key = { messages.getOrNull(it)?.uid ?: "gone $it" }) { page ->
             messages.getOrNull(page)?.let { message ->
                 OpenMessage(
                     message,

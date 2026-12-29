@@ -66,7 +66,7 @@ class VoicemailCrossServerUnitTest {
             val second = saved.first { it.caller == "5550002222" }
             val pending = setOf(second.uid)
 
-            val matched = reattachByRecording(saved, fresh, pending) { l, r -> sameRecording(l, r) }
+            val matched = pairRecordings(saved, fresh) { l, r -> sameRecording(l, r) }.filterKeys { it in pending }
             assertEquals("the deleted message re-attaches to its own recording, not its old number", setOf(7L), matched.values.toSet())
             assertEquals(setOf(second.uid), matched.keys)
             assertTrue("the wrong messages stay untouched", matched.values.none { it == 5L || it == 9L })
@@ -83,7 +83,7 @@ class VoicemailCrossServerUnitTest {
         assertFalse("another server is a different namespace even with the same UIDVALIDITY", refA == refB)
         val saved = listOf(SavedVoicemail(2, "5550002222", 1000L, 5, false, true, null))
         val fresh = listOf(SavedVoicemail(9, "5550009999", 9999L, 5, false, false, null))
-        val matched = reattachByRecording(saved, fresh, setOf(2L)) { _, _ -> false }
+        val matched = pairRecordings(saved, fresh) { _, _ -> false }
         assertTrue("nothing matches: the old number is dropped, never sent", matched.isEmpty())
     }
 
@@ -97,8 +97,8 @@ class VoicemailCrossServerUnitTest {
             SavedVoicemail(5, "5550001111", 1000L, 7, false, false, null),
             SavedVoicemail(7, "5550002222", 2000L, 5, false, false, null),
         )
-        val matched = reattachByRecording(saved, fresh, emptySet()) { l, r -> sameRecording(l, r) }
-        assertEquals(mapOf(1L to 5L), matched)
+        val matched = pairRecordings(saved, fresh) { l, r -> sameRecording(l, r) }
+        assertEquals(mapOf(1L to 5L, 2L to 7L), matched)
     }
 
     @Test
@@ -117,37 +117,53 @@ class VoicemailCrossServerUnitTest {
         ),
     )
 
-    private fun saved(uid: Long, id: String?, at: Long = 1_766_066_400_000L) =
-        SavedVoicemail(uid, "5550001111", at, 7, heard = true, heardNotSent = false, audioFile = "$uid.amr", messageId = id)
+    private fun row(uid: Long, id: String?, at: Long = 1_766_066_400_000L) =
+        SavedVoicemail(uid, "5550001111", at, 7, heard = false, heardNotSent = false, audioFile = "$uid", messageId = id)
 
-    private fun arrival(id: String, date: String = "18-Dec-2025 14:00:00 +0000") = VvmImapClient.Arrival(date, id)
+    /** [audio] gives each number's recording as text. */
+    private fun pairs(saved: List<SavedVoicemail>, fresh: List<SavedVoicemail>, audio: Map<Long, String>): Map<Long, Long> {
+        val dir = java.nio.file.Files.createTempDirectory("recordings").toFile()
+        try {
+            audio.forEach { (uid, text) -> java.io.File(dir, "$uid").writeText(text) }
+            return pairRecordings(saved, fresh) { a, b ->
+                sameRecording(a, b) { java.io.File(dir, it.audioFile!!).takeIf(java.io.File::isFile) }
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 
     @Test
-    fun messagesAreFoundAgainByMessageIdThoughNumberAndSecondDiffer() {
-        val one = saved(4, "<a@x>")
-        val two = saved(5, "<b@x>")
-        // Number 5 is another message there, and the arrival second moved, as TELUS does.
-        val moved = matchMoved(
-            listOf(one, two),
-            mapOf(5L to arrival("<a@x>", "18-Dec-2025 13:59:59 +0000"), 12L to arrival("<b@x>"), 13L to arrival("<c@x>")),
+    fun onlyTheRecordingSaysWhichMessageItIs() {
+        // The same second, or the same Message-ID, with another recording is another message.
+        assertTrue(pairs(listOf(row(1, null)), listOf(row(5, "<a@x>")), mapOf(1L to "abc", 5L to "xyz")).isEmpty())
+        assertTrue(pairs(listOf(row(1, "<a@x>")), listOf(row(5, "<a@x>")), mapOf(1L to "abc", 5L to "xyz")).isEmpty())
+        assertEquals(mapOf(1L to 5L), pairs(listOf(row(1, null)), listOf(row(5, "<a@x>")), mapOf(1L to "abc", 5L to "abc")))
+        // TELUS: the arrival second moves by one between its servers.
+        assertEquals(
+            mapOf(1L to 5L),
+            pairs(listOf(row(1, null)), listOf(row(5, null, 1_766_066_399_000L)), mapOf(1L to "abc", 5L to "abc")),
         )
-        assertEquals(mapOf(5L to one, 12L to two), moved)
+        // The same words at another time, or under another Message-ID, are another message.
+        assertTrue(pairs(listOf(row(1, null)), listOf(row(5, null, 1_766_066_460_000L)), mapOf(1L to "abc", 5L to "abc")).isEmpty())
+        assertTrue(pairs(listOf(row(1, "<a@x>")), listOf(row(5, "<b@x>")), mapOf(1L to "abc", 5L to "abc")).isEmpty())
+        // A recording that is not there proves nothing.
+        assertTrue(pairs(listOf(row(1, "<a@x>")), listOf(row(5, "<a@x>")), mapOf(5L to "abc")).isEmpty())
     }
 
     @Test
-    fun whatIsInDoubtIsFetchedAgain() {
-        // The same Message-ID twice, on either side.
-        assertTrue(matchMoved(listOf(saved(1, "<a@x>")), mapOf(5L to arrival("<a@x>"), 6L to arrival("<a@x>"))).isEmpty())
-        assertTrue(matchMoved(listOf(saved(1, "<a@x>"), saved(2, "<a@x>")), mapOf(5L to arrival("<a@x>"))).isEmpty())
-        // Another Message-ID is another message, even in the same second.
-        assertTrue(matchMoved(listOf(saved(1, "<a@x>")), mapOf(5L to arrival("<b@x>"))).isEmpty())
-        // Two callers in the same second and no Message-ID to tell them apart.
-        assertTrue(matchMoved(listOf(saved(1, null), saved(2, null)), mapOf(5L to arrival(""), 6L to arrival(""))).isEmpty())
+    fun aMessageIdSharedByTwoRecordingsPairsEachWithItsOwn() {
+        val saved = listOf(row(1, "<a@x>"), row(2, "<a@x>"))
+        for (fresh in listOf(listOf(row(5, "<a@x>"), row(6, "<a@x>")), listOf(row(6, "<a@x>"), row(5, "<a@x>")))) {
+            assertEquals(mapOf(1L to 6L, 2L to 5L), pairs(saved, fresh, mapOf(1L to "abc", 2L to "xyz", 5L to "xyz", 6L to "abc")))
+        }
+        assertEquals(mapOf(1L to 5L), pairs(saved, listOf(row(5, "<a@x>")), mapOf(1L to "abc", 2L to "xyz", 5L to "abc")))
     }
 
     @Test
-    fun aMessageSavedBeforeMessageIdsWereKeptIsFoundByItsSecond() {
-        val old = saved(1, null)
-        assertEquals(mapOf(5L to old), matchMoved(listOf(old), mapOf(5L to arrival("<a@x>"), 6L to arrival("<b@x>", "18-Dec-2025 15:00:00 +0000"))))
+    fun whatCannotBeToldApartIsNeverPaired() {
+        val same = mapOf(1L to "abc", 2L to "abc", 5L to "abc", 6L to "abc")
+        assertTrue(pairs(listOf(row(1, "<a@x>")), listOf(row(5, "<a@x>"), row(6, "<a@x>")), same).isEmpty())
+        assertTrue(pairs(listOf(row(1, "<a@x>"), row(2, "<a@x>")), listOf(row(5, "<a@x>")), same).isEmpty())
     }
 }

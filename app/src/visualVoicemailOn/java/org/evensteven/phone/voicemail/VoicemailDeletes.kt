@@ -9,13 +9,17 @@ internal class VoicemailDeletes(
     private val schedule: (Long, () -> Unit) -> Unit,
     private val flush: () -> Unit,
 ) {
-    fun request(uid: Long) {
+    fun request(uid: Long) = request { it.uid == uid }
+
+    /** Looks the message up inside the update: a sync may change every number at any moment. */
+    fun request(which: (SavedVoicemail) -> Boolean) {
         val window = DeleteWindow()
         var accepted = false
+        var uid = 0L
         update { state ->
-            if (state.phase != VoicemailPhase.READY || uid in state.pendingDelete ||
-                state.messages.none { it.uid == uid }
-            ) return@update state
+            val message = state.messages.firstOrNull(which)
+            if (state.phase != VoicemailPhase.READY || message == null || message.uid in state.pendingDelete) return@update state
+            uid = message.uid
             accepted = true
             state.copy(
                 pendingDelete = state.pendingDelete + uid,

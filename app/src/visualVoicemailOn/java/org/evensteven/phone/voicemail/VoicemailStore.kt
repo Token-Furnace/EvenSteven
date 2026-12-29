@@ -3,6 +3,7 @@ package org.evensteven.phone.voicemail
 import android.content.Context
 import android.content.SharedPreferences
 import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,9 +24,20 @@ data class SavedVoicemail(
     val audioFile: String?,
     /** The message's own Message-ID, the same on every server of the carrier; null when it has none. */
     val messageId: String? = null,
+    /** Given by the store; see [key]. */
+    val ownKey: String? = null,
 ) {
-    /** Names the message for as long as it exists; [uid] changes when the mailbox moves to another server. */
-    val key: String get() = messageId ?: "uid $uid"
+    /**
+     * Names this message on this phone for as long as it is saved, and no other: [uid] changes when the
+     * mailbox moves to another server, and two messages can carry the same Message-ID.
+     */
+    val key: String get() = ownKey ?: messageId ?: "uid $uid"
+
+    /**
+     * Only on this phone: the mailbox moved and the new server has no verified copy (yet). The number is
+     * made up and negative (RFC 3501 section 2.3.1.1: a server's UIDs are never), so it is never sent.
+     */
+    val onlyHere: Boolean get() = uid < 0
 }
 
 enum class VoicemailPhase { OFF, WAITING_FOR_CARRIER, READY }
@@ -97,7 +109,7 @@ class VoicemailStore(context: Context) {
         rebuiltRef: MailboxRef? = null,
         change: (VoicemailState) -> VoicemailState,
     ) {
-        val next = change(mutable.value)
+        val next = change(mutable.value).let { it.copyWithKeys() ?: it }
         if (next === mutable.value && rebuiltValidity == null && rebuiltRef == null) return
         val messages = JSONArray()
         next.messages.forEach { m ->
@@ -105,7 +117,7 @@ class VoicemailStore(context: Context) {
                 JSONObject().put("uid", m.uid).put("caller", m.caller).put("at", m.receivedAtMs)
                     .put("secs", m.durationSeconds).put("heard", m.heard)
                     .put("heardNotSent", m.heardNotSent).put("file", m.audioFile)
-                    .put("messageId", m.messageId),
+                    .put("messageId", m.messageId).put("key", m.ownKey),
             )
         }
         val editor = prefs.edit()
@@ -190,6 +202,24 @@ class VoicemailStore(context: Context) {
         }.getOrNull()
     }
 
+    /** Every message that has no key yet, or one that another message has, gets a new one; null when none did. */
+    private fun VoicemailState.copyWithKeys(): VoicemailState? {
+        val used = mutableSetOf<String>()
+        if (messages.all { it.ownKey != null && used.add(it.ownKey) }) return null
+        used.clear()
+        return copy(
+            messages = messages.map { m ->
+                if (m.ownKey != null && used.add(m.ownKey)) m else m.copy(ownKey = UUID.randomUUID().toString())
+            },
+        )
+    }
+
+    /** A second file of a recording that only this phone has, under a name no server's message can get. */
+    fun keepHere(message: SavedVoicemail): String {
+        val from = checkNotNull(audio(message))
+        return from.copyTo(File(audioDir, "here-${UUID.randomUUID()}.${from.extension}")).name
+    }
+
     fun audio(message: SavedVoicemail): File? =
         message.audioFile?.let { File(audioDir, it) }?.takeIf { it.isFile }
 
@@ -265,7 +295,14 @@ class VoicemailStore(context: Context) {
                     heardNotSent = optBoolean("heardNotSent"),
                     audioFile = optString("file").ifEmpty { null },
                     messageId = optString("messageId").ifEmpty { null },
+                    ownKey = optString("key").ifEmpty { null },
                 )
+            }
+        }.let { list ->
+            // Saved before messages had a key: the first keeps the name its notice knows.
+            val used = list.mapNotNullTo(mutableSetOf()) { it.ownKey }
+            list.map { m ->
+                if (m.ownKey != null) m else m.copy(ownKey = m.key.takeIf(used::add) ?: "${m.key} ${m.audioFile} ${m.uid}")
             }
         }
         return VoicemailState(

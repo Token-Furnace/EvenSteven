@@ -144,8 +144,6 @@ public final class VvmImapClient implements Closeable {
     private static final Pattern FETCH_UID =
             Pattern.compile("^\\* \\d+ FETCH \\(.*?\\bUID (\\d{1,10})\\b", Pattern.CASE_INSENSITIVE);
 
-    private static final Pattern MESSAGE_ID =
-            Pattern.compile("^Message-ID:\\s*(\\S.*?)\\s*$", Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
 
     private static final int LOGOUT_TIMEOUT_MS = 2_000;
 
@@ -441,32 +439,6 @@ public final class VvmImapClient implements Closeable {
             if (!hasFlag(flags, OmtpConstants.FLAG_DELETED)) {
                 result.put(Long.parseLong(m.group(1)), flags);
             }
-        }
-        return result;
-    }
-
-    /** What tells one message from another without fetching its recording. Either may be empty. */
-    public record Arrival(String internalDate, String messageId) {}
-
-    /**
-     * Lists every message's INTERNALDATE and Message-ID, for finding saved messages again after the
-     * mailbox moved to another server or was renumbered. RFC 5322 section 3.6.4: the Message-ID
-     * "provides a unique message identifier that refers to a particular version of a particular
-     * message". TELUS keeps it on both of its servers, while INTERNALDATE can differ by a second.
-     */
-    public Map<Long, Arrival> listArrivals() throws IOException, ImapException {
-        String tag = nextTag();
-        sendLine(tag + " UID FETCH 1:* (UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])", false);
-        List<ImapLine> lines = readUntilTagged(tag);
-        ensureOk(lines.get(lines.size() - 1).line, "UID FETCH MESSAGE-ID");
-        Map<Long, Arrival> result = new LinkedHashMap<>();
-        for (ImapLine l : lines) {
-            Matcher uid = FETCH_UID.matcher(l.line);
-            if (!uid.find()) continue;
-            String header = l.literal == null ? "" : new String(l.literal, StandardCharsets.US_ASCII);
-            // RFC 5322 section 2.2.3: a long header line may be folded before white space.
-            Matcher id = MESSAGE_ID.matcher(header.replaceAll("\\r?\\n(?=[ \\t])", ""));
-            result.put(Long.parseLong(uid.group(1)), new Arrival(parseInternalDate(l.line), id.find() ? id.group(1) : ""));
         }
         return result;
     }

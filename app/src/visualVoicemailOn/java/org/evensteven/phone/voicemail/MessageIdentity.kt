@@ -1,6 +1,7 @@
 package org.evensteven.phone.voicemail
 
-import org.evensteven.voicemail.omtp.VvmImapClient
+import java.io.File
+import kotlin.math.abs
 
 /** One mailbox namespace: which server, which mailbox, which UIDVALIDITY (RFC 3501 section 2.3.1.1). */
 data class MailboxRef(val host: String, val port: Int, val mailbox: String, val uidValidity: Long) {
@@ -27,53 +28,36 @@ data class MailboxRef(val host: String, val port: Int, val mailbox: String, val 
 data class MessageId(val mailbox: MailboxRef, val uid: Long)
 
 /**
- * Finds the saved messages again in a mailbox that numbers them differently: the server's new number to
- * the saved message, so that nothing is fetched twice. The Message-ID decides where both sides know it.
- * A message saved without one is matched by its arrival second, when only one on each side has it.
- * Whatever is in doubt is left out and fetched again.
+ * The saved message (first) and the server's message (second) that hold the same recording, by number,
+ * after the mailbox moved to another server or was renumbered. Only a pair that is the one possibility
+ * on both sides counts: in any doubt nothing is paired, so nothing is deleted or marked for it.
  */
-internal fun matchMoved(
+internal fun pairRecordings(
     saved: List<SavedVoicemail>,
-    arrivals: Map<Long, VvmImapClient.Arrival>,
-): Map<Long, SavedVoicemail> {
-    fun <K> only(keys: Map<Long, K?>): Map<K, Long> =
-        keys.entries.filter { it.value != null }.groupBy({ it.value!! }, { it.key }).filterValues { it.size == 1 }.mapValues { it.value[0] }
-    val byId = only(arrivals.mapValues { it.value.messageId.ifEmpty { null } })
-    val bySecond = only(arrivals.mapValues { parseInternalDate(it.value.internalDate) })
-    val savedIds = saved.groupingBy { it.messageId }.eachCount()
-    val savedSeconds = saved.groupingBy { it.receivedAtMs }.eachCount()
-    val result = mutableMapOf<Long, SavedVoicemail>()
-    for (message in saved) {
-        val id = message.messageId
-        val uid = if (id != null) {
-            byId[id]?.takeIf { savedIds[id] == 1 }
-        } else {
-            bySecond[message.receivedAtMs]?.takeIf { savedSeconds[message.receivedAtMs] == 1 }
-        }
-        if (uid != null && uid !in result) result[uid] = message
-    }
-    return result
+    fresh: List<SavedVoicemail>,
+    same: (SavedVoicemail, SavedVoicemail) -> Boolean,
+): Map<Long, Long> {
+    val candidates = saved.map { old -> old.uid to fresh.filter { same(old, it) }.map { it.uid } }
+    val claims = candidates.flatMap { it.second }.groupingBy { it }.eachCount()
+    return candidates.filter { (_, uids) -> uids.size == 1 && claims[uids[0]] == 1 }.associate { (old, uids) -> old to uids[0] }
 }
 
 /**
- * Re-attaches saved operations (pending deletes, unconfirmed heard marks) to the right messages after
- * the mailbox moved to another server that numbers the same messages differently. Matching is by
- * recording, never by number: old numbers are dropped when nothing matches, and the returned map
- * pairs old uid with the fresh uid of the same logical message.
+ * The same message only when the recording itself is the same, byte for byte. Neither the number, the
+ * arrival second nor the Message-ID is enough: two servers number differently, two callers can leave a
+ * message in the same second, and a carrier can give two messages one Message-ID. TELUS keeps a
+ * recording's exact bytes on both of its servers, while the arrival can differ by a second.
  */
-fun reattachByRecording(
-    saved: List<SavedVoicemail>,
-    fresh: List<SavedVoicemail>,
-    pending: Set<Long>,
-    sameRecording: (SavedVoicemail, SavedVoicemail) -> Boolean,
-): Map<Long, Long> {
-    val result = mutableMapOf<Long, Long>()
-    for (old in saved) {
-        if (old.uid !in pending && !old.heardNotSent) continue
-        val target =
-            fresh.firstOrNull { freshOne -> sameRecording(old, freshOne) && freshOne.uid !in result.values }
-                ?: continue
-        result[old.uid] = target.uid
+internal fun sameRecording(old: SavedVoicemail, fresh: SavedVoicemail, audio: (SavedVoicemail) -> File?): Boolean {
+    if (old.caller != fresh.caller || old.durationSeconds != fresh.durationSeconds) return false
+    if (old.messageId != null && fresh.messageId != null) {
+        if (old.messageId != fresh.messageId) return false
+    } else if (abs(old.receivedAtMs - fresh.receivedAtMs) > ARRIVAL_SLACK_MS) {
+        return false
     }
-    return result
+    val previous = audio(old) ?: return false
+    val current = audio(fresh) ?: return false
+    return previous.length() == current.length() && previous.readBytes().contentEquals(current.readBytes())
 }
+
+private const val ARRIVAL_SLACK_MS = 2_000L

@@ -252,8 +252,7 @@ internal fun VoicemailScreen(
     deleting?.let { message ->
         ConfirmDialog(R.string.vvm_delete_question, R.string.vvm_delete, onDismiss = { deleting = null }) {
             if (playback.key == message.key) player.stop()
-            // By its present number: the mailbox may have moved while the question was open.
-            voicemail.store.state.value.messages.firstOrNull { it.key == message.key }?.let { voicemail.requestDelete(it.uid) }
+            voicemail.requestDelete(message.key)
         }
     }
     if (turningOff) {
@@ -274,8 +273,7 @@ private fun rememberActions(voicemail: VisualVoicemail, player: VoicemailPlayer,
                 val now = player.state.value
                 when {
                     now.key != message.key -> player.play(message.key, voicemail.store.audio(message), from ?: 0) { ok ->
-                        val heard = voicemail.store.state.value.messages.firstOrNull { it.key == message.key }
-                        if (ok && heard != null) voicemail.markHeard(heard.uid)
+                        if (ok) voicemail.markHeard(message.key)
                     }
                     else -> {
                         from?.let(player::seekTo)

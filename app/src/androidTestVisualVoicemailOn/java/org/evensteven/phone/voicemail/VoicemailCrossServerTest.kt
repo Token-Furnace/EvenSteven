@@ -96,7 +96,7 @@ class VoicemailCrossServerTest {
         mail(serverA, 3, "5550003333", 3, "9")
         rig.ready()
         rig.sync()
-        rig.voicemail.requestDelete(2)
+        rig.requestDelete(2)
         assertTrue(state.pendingDelete.contains(2L))
 
         val serverB = ScriptedMailbox()
@@ -123,7 +123,7 @@ class VoicemailCrossServerTest {
         mail(serverA, 2, "5550002222", 2, "5")
         rig.ready()
         rig.sync()
-        rig.voicemail.markHeard(1)
+        rig.markHeard(1)
         rig.drain()
         assertTrue("marked at server A", serverA.sent("UID STORE 1").isNotEmpty())
         val oldAudio = rig.voicemail.store.audio(state.messages.first { it.uid == 1L })!!
@@ -144,7 +144,7 @@ class VoicemailCrossServerTest {
             assertFalse("old server audio retired", oldAudio.exists())
             assertTrue("no old number sent", serverB.sent("UID STORE 1").isEmpty())
 
-            rig.voicemail.requestDelete(7)
+            rig.requestDelete(7)
             val window = state.undoWindows[7]
             assertTrue("undo window on the right message", window != null)
             rig.voicemail.undoDelete(7, window)
@@ -153,6 +153,213 @@ class VoicemailCrossServerTest {
             assertTrue("the message stayed local", state.messages.any { it.uid == 7L })
         } finally {
             serverB.close()
+        }
+    }
+
+    @Test fun differentMailAtSameSecondSurvivesMove() = collision(false)
+    @Test fun matchingMessageIdStillDeletesOnMove() = collision(true)
+
+    private fun collision(same: Boolean) {
+        val original = voiceMail(messageId = if (same) id else null)
+        serverA.messages[2] = Mail(original, emptyList(), date)
+        rig.ready()
+        rig.sync()
+        rig.requestDelete(2)
+        assertTrue(2L in state.pendingDelete)
+        val b = ScriptedMailbox()
+        try {
+            b.uidValidity = 987654322L
+            b.messages[7] = Mail(if (same) original else voiceMail(
+                from = "5550002222@vvm.example.net", seconds = "12",
+                audio = "#!AMR\nDIFFERENT".toByteArray(), messageId = id), emptyList(), date)
+            moveTo(b)
+            rig.sync()
+            val fetched = b.sent("UID FETCH 7 ").size
+            val pending = state.pendingDelete.toSet()
+            val caller = state.messages.single().caller
+            Thread.sleep(5500)
+            rig.drain()
+            rig.sync()
+            val stores = b.sent("UID STORE 7").size
+            val details = "fetched=$fetched pending=$pending caller=$caller stores=$stores left=" + b.messages.keys
+            assertEquals(details, !same, 7L in b.messages)
+            if (!same) {
+                assertTrue(details, fetched > 0 && stores == 0 && pending.isEmpty())
+                assertEquals(details, "5550002222", caller)
+            }
+        } finally {
+            b.close()
+        }
+    }
+
+    /** The same Message-ID with another recording: a waiting delete must not reach it. */
+    @Test
+    fun aWaitingDeleteComparesTheRecordingEvenWhenTheMessageIdAgrees() {
+        serverA.messages[2] = Mail(voiceMail(messageId = id), emptyList(), date)
+        rig.ready()
+        rig.sync()
+        rig.requestDelete(2)
+        val b = ScriptedMailbox()
+        try {
+            b.uidValidity = 987654324L
+            b.messages[7] = Mail(voiceMail(audio = "#!AMR\nDIFFERENT".toByteArray(), messageId = id), emptyList(), date)
+            moveTo(b)
+            rig.sync()
+            Thread.sleep(5_500)
+            rig.drain()
+            assertEquals("not deleted", setOf(7L), b.messages.keys)
+            assertEquals(emptyList<String>(), b.sent("UID STORE 7"))
+        } finally {
+            b.close()
+        }
+    }
+
+    /** The new server does not have the message yet: the only recording stays, and later gives way to the copy. */
+    @Test
+    fun aRecordingWithoutAVerifiedCopyStaysOnThePhone() {
+        mail(serverA, 1, "5550001111", 1, "7")
+        mail(serverA, 2, "5550002222", 2, "5")
+        rig.ready()
+        rig.sync()
+        rig.markHeard(1)
+        rig.drain()
+        val b = ScriptedMailbox()
+        try {
+            b.uidValidity = 987654325L
+            mail(b, 7, "5550002222", 2, "5")
+            moveTo(b)
+            rig.sync()
+            val here = state.messages.single { it.caller == "5550001111" }
+            assertTrue("kept with a number of its own", here.onlyHere)
+            assertTrue("its recording is still there", rig.voicemail.store.audio(here) != null)
+            assertEquals(2, state.messages.size)
+            rig.sync()
+            assertEquals("kept by an ordinary refresh too", 2, state.messages.size)
+            assertTrue("no made-up number was sent", b.commands.none { "-1" in it.substringAfter("UID ", "") })
+
+            mail(b, 9, "5550001111", 1, "7")
+            rig.sync()
+            assertEquals("the copy took its place", listOf(7L, 9L), uids().sorted())
+            assertTrue("still heard", state.messages.single { it.uid == 9L }.heard)
+        } finally {
+            b.close()
+        }
+    }
+
+    /** A message that is only on the phone can still be deleted, without a word to the server. */
+    @Test
+    fun aRecordingOnlyOnThePhoneCanBeDeleted() {
+        mail(serverA, 1, "5550001111", 1, "7")
+        rig.ready()
+        rig.sync()
+        val b = ScriptedMailbox()
+        try {
+            b.uidValidity = 987654326L
+            moveTo(b)
+            rig.sync()
+            val here = state.messages.single()
+            val file = rig.voicemail.store.audio(here)!!
+            rig.delete(here.uid)
+            assertTrue(state.messages.isEmpty())
+            assertFalse(file.exists())
+            assertEquals(emptyList<String>(), b.sent("UID STORE"))
+        } finally {
+            b.close()
+        }
+    }
+
+    private val id = "<x@example.invalid>"
+    private val date = "2-Dec-2026 10:00:00 +0000"
+    private val other = "#!AMR\nDIFFERENT".toByteArray()
+
+    /** Two messages with one Message-ID: the one the user chose is deleted and marked, not the first. */
+    @Test
+    fun twoMessagesWithOneMessageIdStayApart() {
+        serverA.messages[10] = Mail(voiceMail(messageId = id), emptyList(), date)
+        serverA.messages[11] = Mail(voiceMail(messageId = id, audio = other), emptyList(), date)
+        rig.ready()
+        rig.sync()
+        assertEquals("a name for each", 2, state.messages.map { it.key }.toSet().size)
+        rig.markHeard(11)
+        rig.drain()
+        assertEquals(listOf(11L), state.messages.filter { it.heard }.map { it.uid })
+        assertEquals(emptyList<String>(), serverA.sent("UID STORE 10"))
+        rig.delete(11)
+        assertEquals("the chosen one is gone", setOf(10L), serverA.messages.keys)
+        assertEquals(listOf(10L), uids())
+    }
+
+    /** One of two messages with the same Message-ID waits for its delete, and the new server has only that one. */
+    @Test
+    fun aSharedMessageIdNeverLendsItsRecordingAcrossTheMove() {
+        serverA.messages[10] = Mail(voiceMail(messageId = id), emptyList(), date)
+        serverA.messages[11] = Mail(voiceMail(messageId = id, audio = other), emptyList(), date)
+        rig.ready()
+        rig.sync()
+        rig.requestDelete(10)
+        val b = ScriptedMailbox()
+        try {
+            b.uidValidity = 987654327L
+            b.messages[7] = Mail(voiceMail(messageId = id), emptyList(), date)
+            moveTo(b)
+            rig.sync()
+            assertEquals("fetched, not taken from the other", 1, b.sent("UID FETCH 7 ").size)
+            assertEquals("the delete went on for its own recording", setOf(7L), state.pendingDelete)
+            val kept = state.messages.single { it.onlyHere }
+            assertTrue("the other recording stays", other.contentEquals(rig.voicemail.store.audio(kept)!!.readBytes()))
+        } finally {
+            b.close()
+        }
+    }
+
+    /** The question "Delete?" is open while the mailbox moves: the answer is about the message on the screen. */
+    @Test
+    fun anAnswerFromBeforeTheMoveNeverReachesAnotherMessage() {
+        mail(serverA, 1, "5550001111", 1, "7")
+        mail(serverA, 2, "5550002222", 2, "5")
+        rig.ready()
+        rig.sync()
+        val asked = state.messages.single { it.uid == 1L }.key
+        val b = ScriptedMailbox()
+        try {
+            b.uidValidity = 987654328L
+            mail(b, 1, "5550003333", 3, "9")
+            mail(b, 2, "5550001111", 1, "7")
+            mail(b, 3, "5550002222", 2, "5")
+            moveTo(b)
+            rig.sync()
+            rig.voicemail.requestDelete(asked)
+            Thread.sleep(5_500)
+            rig.drain()
+            assertEquals("the message with that recording, under its new number", setOf(1L, 3L), b.messages.keys)
+        } finally {
+            b.close()
+        }
+    }
+
+    /** Back on the first server: recordings that had stayed on the phone find their messages again. */
+    @Test
+    fun movingThereAndBackLosesNoRecording() {
+        mail(serverA, 1, "5550001111", 1, "7")
+        mail(serverA, 2, "5550002222", 2, "5")
+        rig.ready()
+        rig.sync()
+        rig.markHeard(1)
+        rig.drain()
+        val b = ScriptedMailbox()
+        try {
+            b.uidValidity = 987654329L
+            mail(b, 7, "5550002222", 2, "5")
+            moveTo(b)
+            rig.sync()
+            assertEquals(1, state.messages.count { it.onlyHere })
+            moveTo(serverA)
+            rig.sync()
+            assertEquals(listOf(2L, 1L), uids())
+            assertTrue("every recording is there", state.messages.all { rig.voicemail.store.audio(it) != null })
+            assertTrue("still heard", state.messages.single { it.uid == 1L }.heard)
+        } finally {
+            b.close()
         }
     }
 }

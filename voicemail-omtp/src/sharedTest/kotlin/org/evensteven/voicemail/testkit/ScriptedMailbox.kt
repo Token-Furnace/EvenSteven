@@ -125,16 +125,6 @@ class ScriptedMailbox(
                     }
                     out.say(ok)
                 }
-                command == "UID FETCH 1:* (UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])" -> {
-                    messages.entries.toList().forEachIndexed { i, (uid, mail) ->
-                        val id = mail.body?.toString(Charsets.ISO_8859_1)?.lineSequence()?.firstOrNull { it.startsWith("Message-ID:") }
-                        val header = if (id == null) "\r\n" else "$id\r\n\r\n"
-                        out.say("* ${i + 1} FETCH (UID $uid INTERNALDATE \"${mail.date}\" BODY[HEADER.FIELDS (\"MESSAGE-ID\")] {${header.length}}")
-                        out.write(header.toByteArray(Charsets.ISO_8859_1))
-                        out.say(")")
-                    }
-                    out.say(ok)
-                }
                 command == "UID SEARCH ALL" -> {
                     out.say("* SEARCH ${messages.keys.toList().joinToString(" ")}")
                     out.say(ok)

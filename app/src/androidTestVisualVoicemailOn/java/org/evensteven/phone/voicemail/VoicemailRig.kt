@@ -96,9 +96,16 @@ class VoicemailRig : ExternalResource() {
         drain()
     }
 
+    /** The app names a message by its key; the tests by its number at the server. */
+    private fun keyOf(uid: Long) = state.messages.firstOrNull { it.uid == uid }?.key ?: "no such message"
+
+    fun requestDelete(uid: Long) = voicemail.requestDelete(keyOf(uid))
+
+    fun markHeard(uid: Long) = voicemail.markHeard(keyOf(uid))
+
     /** Deletes and waits past the undo time. */
     fun delete(uid: Long) {
-        voicemail.requestDelete(uid)
+        requestDelete(uid)
         Thread.sleep(5_500)
         drain()
     }
