@@ -173,7 +173,8 @@ class VisualVoicemail private constructor(private val app: Context) {
         cleanup.cleanUp {
             store.clear()
             // Only voicemail uses this speech model; the one for live captions has its own setting.
-            NpuModelProvisioner.delete(app, NpuModelPacks.PARAKEET_CPU.id)
+            // Removed now if possible, otherwise as soon as its download ends or its last lease goes.
+            NpuModelProvisioner.discard(app, NpuModelPacks.PARAKEET_CPU.id)
         }
     }
 
@@ -806,6 +807,13 @@ class VisualVoicemail private constructor(private val app: Context) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         transcripts.start(store, scope)
         notice.start(transcripts, scope)
+        // A leftover voicemail speech model is removed once voicemail is off, on the worker,
+        // never on the main thread. Without a leftover this does nothing.
+        if (store.state.value.phase == VoicemailPhase.OFF) {
+            worker.execute {
+                NpuModelProvisioner.sweepLeftovers(app, NpuModelPacks.PARAKEET_CPU.id)
+            }
+        }
     }
 
     companion object {

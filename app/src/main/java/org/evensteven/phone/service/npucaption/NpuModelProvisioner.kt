@@ -53,6 +53,13 @@ object NpuModelProvisioner {
     @Volatile
     private var connection: HttpURLConnection? = null
 
+    /**
+     * Packs whose removal [discard] remembered because it could not happen right away: a download
+     * runs or the model is in use. Guarded by [pendingLock], never held while files are deleted.
+     */
+    private val pendingRemovals = mutableSetOf<String>()
+    private val pendingLock = Any()
+
     fun start(context: Context, packId: String = NpuCaptionModel.selected().id) {
         val pack = NpuModelPacks.ALL.firstOrNull { it.id == packId } ?: return
         val cpuPack = NpuModelPacks.parakeetCpu()
@@ -61,6 +68,8 @@ object NpuModelProvisioner {
         if (!LiveCaptionsSupport.supported() && !cpuDownload) return
         if (cpuDownload && !NpuCpuAbility.cheapFacts(context)) return
         if (!running.compareAndSet(false, true)) return
+        // A fresh start of this pack voids a removal remembered by discard() (voicemail turned on again).
+        started(pack.id)
         if (pack.licence.needsAcceptance && !NpuCaptionModel.acceptanceRecorded(context, pack)) {
             running.set(false)
             _state.value = State.Failed(pack.id, NpuModelDownloader.Reason.ACCEPTANCE)
@@ -99,7 +108,7 @@ object NpuModelProvisioner {
                 is NpuModelDownloader.Outcome.Failed -> State.Failed(pack.id, outcome.reason)
             }
             connection = null
-            running.set(false)
+            downloadEnded(appContext)
         }, "npu-caption-download").apply { isDaemon = true }.start()
     }
 
@@ -113,14 +122,12 @@ object NpuModelProvisioner {
     fun canDelete(packId: String): Boolean = !running.get() && !NpuCaptionInUse.isInUse(packId)
 
     /**
-     * Deletes the pack's files. Refused while a download runs or a call leases
+     * Removes the pack's files now. Refused while a download runs or a call leases
      * the model ([NpuCaptionInUse.guardedDelete]). The acceptance record stays,
-     * stamped with the removal date.
+     * stamped with the removal date. Used by [delete] (settings) and [discard] (voicemail off).
      */
-    fun delete(context: Context, packId: String = NpuCaptionModel.selected().id): Boolean {
+    private fun removeNow(appContext: Context, pack: NpuModelPack): Boolean {
         if (running.get()) return false
-        val pack = NpuModelPacks.ALL.firstOrNull { it.id == packId } ?: return false
-        val appContext = context.applicationContext
         val deleted = NpuCaptionInUse.guardedDelete(pack.id) {
             deleteFiles(
                 NpuCaptionModel.modelDir(appContext, pack),
@@ -133,6 +140,105 @@ object NpuModelProvisioner {
         _state.update { afterRemoval(it, pack.id) }
         _removals.update { it + 1 }
         return true
+    }
+
+    /**
+     * Deletes the pack's files. Refused while a download runs or a call leases
+     * the model ([NpuCaptionInUse.guardedDelete]). The acceptance record stays,
+     * stamped with the removal date. Behaviour for the settings screen is unchanged.
+     */
+    fun delete(context: Context, packId: String = NpuCaptionModel.selected().id): Boolean {
+        val pack = NpuModelPacks.ALL.firstOrNull { it.id == packId } ?: return false
+        return removeNow(context.applicationContext, pack)
+    }
+
+    /**
+     * Forget the pack: remove it now if possible, otherwise remember the removal and remove it as
+     * soon as the download of this pack ends or the last lease on it is released. Only this pack's
+     * download is cancelled, never another pack's. If [start] of the same pack succeeds meanwhile,
+     * the remembered removal is void.
+     */
+    fun discard(context: Context, packId: String = NpuCaptionModel.selected().id): Boolean {
+        val appContext = context.applicationContext
+        val pack = NpuModelPacks.ALL.firstOrNull { it.id == packId } ?: return false
+        if (removeNow(appContext, pack)) return true
+        // Remember the removal; it happens when this pack's download ends or its last lease goes.
+        synchronized(pendingLock) { pendingRemovals += pack.id }
+        NpuCaptionInUse.watchLastRelease(pack.id) { completePendingRemoval(appContext, pack.id) }
+        // It may have become removable while we were remembering it.
+        if (removeNow(appContext, pack)) {
+            synchronized(pendingLock) { pendingRemovals.remove(pack.id) }
+            return true
+        }
+        if (downloading(pack.id)) cancel()
+        return true
+    }
+
+    /** True while a download of [packId] is the one running. */
+    private fun downloading(packId: String): Boolean =
+        running.get() && ((_state.value as? State.Running)?.packId == packId)
+
+    /**
+     * Removes [packId] if [discard] remembered it. Called when its download thread has ended or
+     * when its last lease was released - both run outside the [NpuCaptionInUse] lock, so no
+     * deadlock with [guardedDelete]. If removal still fails (a call leased the model in between),
+     * it stays remembered for the next release or download end.
+     */
+    internal fun completePendingRemoval(context: Context, packId: String) {
+        val appContext = context.applicationContext
+        val pack = NpuModelPacks.ALL.firstOrNull { it.id == packId } ?: return
+        synchronized(pendingLock) {
+            if (!pendingRemovals.contains(packId)) return
+        }
+        if (removeNow(appContext, pack)) {
+            synchronized(pendingLock) { pendingRemovals.remove(packId) }
+        }
+    }
+
+    /** No download runs any more. Any download holds up every removal, so all remembered ones are due. */
+    internal fun downloadEnded(appContext: Context) {
+        running.set(false)
+        synchronized(pendingLock) { pendingRemovals.toList() }.forEach { completePendingRemoval(appContext, it) }
+    }
+
+    /** [start] calls this so a fresh start of [packId] voids a removal remembered by [discard]. */
+    internal fun started(packId: String) {
+        synchronized(pendingLock) { pendingRemovals.remove(packId) }
+    }
+
+    /** Test seam: make the provisioner look as if a download of [packId] is running. */
+    internal fun setRunning(packId: String) {
+        val pack = NpuModelPacks.ALL.firstOrNull { it.id == packId } ?: return
+        running.set(true)
+        _state.value = State.Running(packId, 0L, pack.archiveBytes)
+    }
+
+    /** True while [packId]'s removal is remembered by [discard]. */
+    internal fun removalPending(packId: String): Boolean =
+        synchronized(pendingLock) { packId in pendingRemovals }
+
+    /** Test seam: drop every remembered download and removal so tests are hermetic. */
+    internal fun resetForTest() {
+        _state.value = State.Idle
+        running.set(false)
+        cancelled = false
+        connection = null
+        synchronized(pendingLock) { pendingRemovals.clear() }
+        _removals.update { 0 }
+    }
+
+    /** Removes a leftover of [packId] (model folder, archive, .part or stage folder) if any of it
+     * is still on disk. Without a leftover does nothing: no licence record change, no `removals`
+     * change. The caller runs it on the voicemail worker, not the main thread. */
+    fun sweepLeftovers(context: Context, packId: String = NpuCaptionModel.selected().id): Boolean {
+        val appContext = context.applicationContext
+        val pack = NpuModelPacks.ALL.firstOrNull { it.id == packId } ?: return false
+        val dir = NpuCaptionModel.modelDir(appContext, pack)
+        val archive = NpuCaptionModel.archiveFile(appContext, pack)
+        val leftover = dir.exists() || archive.exists() ||
+            NpuModelDownloader.partFile(archive).exists() ||
+            NpuModelDownloader.stageDir(dir, pack).exists()
+        return leftover && discard(appContext, pack.id)
     }
 
     /** The model, the archive (whole or partly downloaded) and a half-unpacked copy. */

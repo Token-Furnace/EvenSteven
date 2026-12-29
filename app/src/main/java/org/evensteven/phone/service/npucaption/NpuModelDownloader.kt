@@ -71,7 +71,7 @@ class NpuModelDownloader(
         val parent = archive.parentFile ?: archive
         // A folder that does not exist yet reports no free space at all.
         if (!parent.mkdirs() && !parent.isDirectory) return Outcome.Failed(Reason.STORAGE)
-        if (freeBytes(parent) < FREE_SPACE_BYTES) return Outcome.Failed(Reason.NO_SPACE)
+        if (freeBytes(parent) < neededSpace(pack)) return Outcome.Failed(Reason.NO_SPACE)
         val fetch = fetchArchive(archive, isCancelled, onProgress, onReadying)
         if (fetch != null) return fetch
         if (isCancelled()) return Outcome.Cancelled
@@ -228,7 +228,16 @@ class NpuModelDownloader(
             return pack.files.all { f -> File(dir, f.name).length() == f.bytes }
         }
 
-        const val FREE_SPACE_BYTES = 1_100_000_000L
+        /**
+         * Space needed before the download starts: the archive plus the unpacked model plus a
+         * small reserve, so it depends on the pack. The 443 MB caption packs still need about
+         * 1.1 GB; the 104 MB voicemail model about 0.3 GB, so small phones can take it.
+         */
+        internal fun neededSpace(pack: NpuModelPack): Long =
+            pack.archiveBytes + pack.storedBytes + RESERVE_BYTES
+
+        /** Slack for temporary files and the file system; small relative to any model. */
+        private const val RESERVE_BYTES = 32 * 1024 * 1024
 
         /** Less than this left after a failed write: the phone is full. */
         private const val FULL_BYTES = 10_000_000L

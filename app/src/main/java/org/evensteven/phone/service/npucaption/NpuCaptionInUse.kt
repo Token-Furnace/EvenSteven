@@ -14,19 +14,38 @@ object NpuCaptionInUse {
 
     private val lock = Any()
     private val counts = HashMap<String, Int>()
+    /**
+     * One action per pack, run (outside [lock]) when that pack's lease count drops to zero.
+     * Kept across releases so a removal that could not happen yet is retried on the next release.
+     */
+    private val onLastRelease = HashMap<String, () -> Unit>()
 
     fun acquire(packId: String) {
         synchronized(lock) { counts[packId] = (counts[packId] ?: 0) + 1 }
     }
 
     fun release(packId: String) {
+        var run: (() -> Unit)? = null
         synchronized(lock) {
             val current = counts[packId] ?: return
-            if (current > 0) counts[packId] = current - 1
+            if (current > 0) {
+                counts[packId] = current - 1
+                if (counts[packId] == 0) run = onLastRelease[packId]
+            }
         }
+        // Never delete while holding this lock: the removal may call back into guardedDelete.
+        run?.invoke()
     }
 
     fun isInUse(packId: String): Boolean = synchronized(lock) { (counts[packId] ?: 0) > 0 }
+
+    /**
+     * Registers [action] to run when [packId]'s lease count drops to zero, outside this lock.
+     * Use [NpuModelProvisioner.completePendingRemoval] for a removal remembered by [discard].
+     */
+    fun watchLastRelease(packId: String, action: () -> Unit) {
+        synchronized(lock) { onLastRelease[packId] = action }
+    }
 
     /**
      * Runs [delete] only while no lease on [packId] is held, atomically
