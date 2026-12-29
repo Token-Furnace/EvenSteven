@@ -1213,8 +1213,6 @@
     <string name="setup_perm_nearby">Nearby devices</string>
     <string name="setup_perm_nearby_reason">Connects a Bluetooth headset or car</string>
     <string name="setup_allow">繼續</string>
-    <string name="setup_texts_title">Your texts</string>
-    <string name="setup_texts_body">Your texts stay in %1$s. You can use EvenSteven for calls only.</string>
     <string name="setup_continue">Continue</string>
     <string name="setup_title">權限和預設應用程式</string>
     <string name="setup_change_later">你可以稍後在「線路與設定」中更改這些選項。</string>

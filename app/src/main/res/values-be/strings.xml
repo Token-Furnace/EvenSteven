@@ -1249,8 +1249,6 @@
     <string name="setup_perm_nearby">Nearby devices</string>
     <string name="setup_perm_nearby_reason">Connects a Bluetooth headset or car</string>
     <string name="setup_allow">Працягнуць</string>
-    <string name="setup_texts_title">Your texts</string>
-    <string name="setup_texts_body">Your texts stay in %1$s. You can use EvenSteven for calls only.</string>
     <string name="setup_continue">Continue</string>
     <string name="setup_title">Дазволы і праграмы па змаўчанні</string>
     <string name="setup_change_later">Вы зможаце змяніць іх пазней у раздзеле «Лініі і налады».</string>

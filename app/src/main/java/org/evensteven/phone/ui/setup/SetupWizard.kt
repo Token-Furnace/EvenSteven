@@ -2,6 +2,9 @@ package org.evensteven.phone.ui.setup
 
 import android.content.Context
 import android.os.Build
+import android.provider.Settings
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
@@ -77,6 +80,21 @@ object SetupStore {
     }
 }
 
+private fun confirmedNoSim(context: Context): Boolean {
+    if (context.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) !=
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+    ) return false
+    return runCatching {
+        val phone = context.getSystemService(TelephonyManager::class.java) ?: return false
+        val subscriptions = context.getSystemService(SubscriptionManager::class.java) ?: return false
+        SetupDecisions.confirmedNoSim(
+            airplaneMode = Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON) != 0,
+            activeCount = subscriptions.activeSubscriptionInfoList?.size,
+            slotStates = List(phone.activeModemCount) { phone.getSimState(it) },
+        )
+    }.getOrDefault(false)
+}
+
 private fun readSnapshot(context: Context, hasSipAccount: Boolean = false): SetupSnapshot {
     val sdk = Build.VERSION.SDK_INT
     val smsPackage = defaultSmsPackage(context)
@@ -95,7 +113,9 @@ private fun readSnapshot(context: Context, hasSipAccount: Boolean = false): Setu
             .filter { context.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
             .toSet(),
         notificationsOn = sdk < 33 || MainPermissionDecisions.areNotificationsEnabled(context),
-        smsRoleHeld = smsPackage == context.packageName,
+        smsRoleHeld = org.evensteven.phone.sms.AndroidSmsRoleGate(context).isSmsRoleHeld() ||
+            smsPackage == context.packageName,
+        noSim = smsPackage != null && smsPackage != context.packageName && confirmedNoSim(context),
         textingAppLabel = label,
         hasSipAccount = hasSipAccount,
         contactsAgreed = contactsAgreed,
@@ -273,7 +293,6 @@ fun SetupHost(
                         onSkip = { SetupDecisions.answerPermissions(false, snapshot, request, goTo) },
                     )
                     SetupStep.TEXTS -> TextsStep(
-                        textingApp = snapshot.textingAppLabel.orEmpty(),
                         onContinue = { goTo(SetupDecisions.nextStep(shown, snapshot)) },
                     )
                     SetupStep.SETUP -> SetupPage(
@@ -376,9 +395,10 @@ private fun PermissionsStep(rows: List<SetupPermissionRow>, onAllow: () -> Unit,
 }
 
 @Composable
-private fun TextsStep(textingApp: String, onContinue: () -> Unit) {
+private fun TextsStep(onContinue: () -> Unit) {
     SetupTitle(stringResource(R.string.setup_texts_title))
-    SetupBody(stringResource(R.string.setup_texts_body, isolateLtr(textingApp)))
+    SetupBody(stringResource(R.string.setup_texts_body))
+    SetupBody(stringResource(R.string.setup_texts_instructions))
     Button(onClick = onContinue, modifier = wideButton.testTag("setup_texts_continue_button")) {
         Text(stringResource(R.string.setup_continue))
     }
@@ -443,7 +463,7 @@ private fun SetupPage(
         )
     }
     val textingApp = snapshot.textingAppLabel
-    if (snapshot.smsRoleHeld || textingApp != null) {
+    if (snapshot.showSmsRow) {
         SetupRow(
             name = stringResource(R.string.setup_row_sim_texts),
             state = if (snapshot.smsRoleHeld) on

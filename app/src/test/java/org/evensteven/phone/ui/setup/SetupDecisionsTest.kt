@@ -11,6 +11,35 @@ import org.junit.Test
 /** #1507: the decisions of the first-run setup wizard. */
 class SetupDecisionsTest {
 
+    @Test
+    fun textsStepNeedsAnotherAppAndSkipsOnlyConfirmedAbsence() {
+        fun shows(state: SetupSnapshot) = SetupDecisions.needsStep(SetupStep.TEXTS, state)
+        assertTrue(shows(snapshot()))
+        assertFalse(shows(snapshot(textingApp = null)))
+        assertFalse(shows(snapshot().copy(noSim = true)))
+        val heldWithoutLabel = snapshot(smsHeld = true, textingApp = null)
+        assertFalse(shows(heldWithoutLabel))
+        assertTrue(heldWithoutLabel.showSmsRow)
+        assertFalse(snapshot(textingApp = null).showSmsRow)
+        assertFalse(shows(snapshot(smsHeld = true)))
+    }
+
+    @Test
+    fun unknownLockedAirplaneAndActiveEsimAreNotAbsence() {
+        val absent = android.telephony.TelephonyManager.SIM_STATE_ABSENT
+        fun absentOnly(states: List<Int>, count: Int? = 0, airplane: Boolean = false) =
+            SetupDecisions.confirmedNoSim(airplane, count, states)
+        assertTrue(absentOnly(listOf(absent, absent)))
+        assertFalse(absentOnly(emptyList()))
+        assertFalse(absentOnly(listOf(absent), count = null))
+        assertFalse(absentOnly(listOf(absent), count = 1))
+        assertFalse(absentOnly(listOf(absent), airplane = true))
+        assertFalse(absentOnly(listOf(absent, android.telephony.TelephonyManager.SIM_STATE_PIN_REQUIRED)))
+        val unknown = absentOnly(listOf(android.telephony.TelephonyManager.SIM_STATE_UNKNOWN))
+        assertFalse(unknown)
+        assertTrue(SetupDecisions.needsStep(SetupStep.TEXTS, snapshot().copy(noSim = unknown)))
+    }
+
     private fun snapshot(
         sdk: Int = 34,
         roleAvailable: Boolean = true,

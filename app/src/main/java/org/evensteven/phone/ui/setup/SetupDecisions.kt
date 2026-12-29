@@ -44,7 +44,10 @@ data class SetupSnapshot(
     val hasSipAccount: Boolean = false,
     /** The person agreed to the use of contacts; before that the app may not ask for or read them. */
     val contactsAgreed: Boolean = false,
-)
+    val noSim: Boolean = false,
+) {
+    val showSmsRow: Boolean get() = smsRoleHeld || textingAppLabel != null
+}
 
 /** #1507: pure decisions of the setup wizard and the Setup page. */
 object SetupDecisions {
@@ -81,7 +84,7 @@ object SetupDecisions {
         SetupStep.WELCOME -> true
         SetupStep.PHONE_APP -> snapshot.phoneRoleAvailable && !snapshot.phoneRoleHeld
         SetupStep.PERMISSIONS -> missingPermissions(snapshot).isNotEmpty()
-        SetupStep.TEXTS -> !snapshot.smsRoleHeld && snapshot.textingAppLabel != null
+        SetupStep.TEXTS -> !snapshot.smsRoleHeld && snapshot.textingAppLabel != null && !snapshot.noSim
         SetupStep.SETUP -> true
     }
 
@@ -166,6 +169,11 @@ object SetupDecisions {
         if (allow) request(missingPermissions(snapshot))
         else goTo(nextStep(SetupStep.PERMISSIONS, snapshot))
     }
+
+    // A missing active subscription alone also describes a locked SIM or disabled radio.
+    fun confirmedNoSim(airplaneMode: Boolean, activeCount: Int?, slotStates: List<Int>): Boolean =
+        !airplaneMode && activeCount == 0 && slotStates.isNotEmpty() &&
+            slotStates.all { it == android.telephony.TelephonyManager.SIM_STATE_ABSENT }
 
     fun isFreshInstall(firstInstallTime: Long, lastUpdateTime: Long): Boolean =
         firstInstallTime == lastUpdateTime

@@ -1256,8 +1256,9 @@
     <string name="setup_perm_nearby">Nearby devices</string>
     <string name="setup_perm_nearby_reason">Connects a Bluetooth headset or car</string>
     <string name="setup_allow">Continue</string>
-    <string name="setup_texts_title">Your texts</string>
-    <string name="setup_texts_body">Your texts stay in %1$s. You can use EvenSteven for calls only.</string>
+    <string name="setup_texts_title" translatable="false">Texts on your SIM</string>
+    <string name="setup_texts_body" translatable="false">EvenSteven is not your default texting app, so texts on your SIM will not show here. They will appear in your current default app.</string>
+    <string name="setup_texts_instructions" translatable="false">To get them in EvenSteven instead, open the Messages tab in EvenSteven and tap \"Set default\".</string>
     <string name="setup_continue">Continue</string>
     <string name="setup_title">Permissions and default apps</string>
     <string name="setup_change_later">You can change these later in Lines &amp; Settings.</string>
