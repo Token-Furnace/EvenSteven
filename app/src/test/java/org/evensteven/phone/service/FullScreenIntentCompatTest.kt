@@ -171,6 +171,27 @@ class FullScreenIntentCompatTest {
     }
 
     @Test
+    fun shouldLaunchDirectActivity_notificationsDenied_fallbackRegardlessOfFsi() {
+        for (canFsi in listOf(false, true)) {
+            assertTrue(
+                "notificationsDenied=true canFsi=$canFsi",
+                shouldLaunchDirectActivity(
+                    isIncoming = true,
+                    canFsi = canFsi,
+                    isLocked = true,
+                    isScreenOff = true,
+                    notificationsDenied = true
+                )
+            )
+        }
+
+        // With notifications available, the existing FSI/visibility decision is unchanged.
+        assertTrue(shouldLaunchDirectActivity(true, true, isLocked = true, isScreenOff = true))
+        assertFalse(shouldLaunchDirectActivity(true, false, isLocked = true, isScreenOff = true))
+        assertTrue(shouldLaunchDirectActivity(true, false, isLocked = false, isScreenOff = false))
+    }
+
+    @Test
     fun fsiLaunchSuppressionReason_categories() {
         assertEquals("locked", fsiLaunchSuppressionReason(isLocked = true, isScreenOff = false))
         assertEquals("screen_off", fsiLaunchSuppressionReason(isLocked = false, isScreenOff = true))
@@ -231,34 +252,33 @@ class FullScreenIntentCompatTest {
     }
 
     @Test
-    fun sipNotificationAnswerDeclineHangup_areBroadcastsWithPerCallUri() {
+    fun sipNotificationAnswerDeclineHangup_actOnExactlyThisCall() {
         val source = mainSource("service/SipForegroundService.kt")
         val answer = source.substringAfter("val answerIntent").substringBefore("val declineIntent")
-        assertTrue("SIP answer must be a broadcast PendingIntent", answer.contains("PendingIntent.getBroadcast("))
+        // #1569: how the button gets there (screen or broadcast) is pinned in AnswerOpensCallScreenTest.
         assertTrue("SIP answer must carry ACTION_ANSWER", answer.contains("ACTION_ANSWER"))
-        assertTrue("SIP answer must carry the per-call SIP data URI", answer.contains("sipActionUri(call.callId)"))
-        assertFalse("SIP answer must not open the activity directly", answer.contains("InCallActivity"))
-        val decline = source.substringAfter("val declineIntent").substringBefore("// Video answer PendingIntent")
+        assertTrue("SIP answer must name this call", answer.contains("call.callId"))
+        val decline = source.substringAfter("val declineIntent").substringBefore("if (Build.VERSION.SDK_INT")
+        assertTrue("SIP decline stays a broadcast", decline.contains("PendingIntent.getBroadcast("))
         assertTrue("SIP decline must carry the per-call SIP data URI", decline.contains("sipActionUri(call.callId)"))
         val hangup = source.substringAfter("val hangupIntent").substringBefore("val service = activeInstance")
         assertTrue("SIP hangup must carry the per-call SIP data URI", hangup.contains("sipActionUri(call.callId)"))
     }
 
     @Test
-    fun sipNotificationAnswerWithVideo_areBroadcastsWithPerCallUriWhenOfferPresent() {
+    fun sipNotificationAnswerWithVideo_actsOnExactlyThisCallWhenOfferPresent() {
         val source = mainSource("service/SipForegroundService.kt")
         // Verify answerVideoIntent is conditionally created based on incomingVideoOffer.
         // Slice from the declaration, not after the condition: substringAfter the
         // full "val answerVideoIntent = if (call.incomingVideoOffer)" marker would
         // drop the condition text itself, making the assert below unsatisfiable.
-        val answerVideoSection = source.substringAfter("val answerVideoIntent").substringBefore("val caller = Person.Builder()")
+        val answerVideoSection = source.substringAfter("val answerVideoIntent").substringBefore("if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)")
         assertTrue("Video answer must be conditionally built on incomingVideoOffer", answerVideoSection.contains("if (call.incomingVideoOffer)"))
-        assertTrue("Video answer must be a broadcast PendingIntent", answerVideoSection.contains("PendingIntent.getBroadcast("))
         // Verify it uses request code 4 (avoids collision with answer=1, decline=2)
         assertTrue("Video answer must use request code 4", answerVideoSection.contains("4,"))
-        // Verify it uses ACTION_ANSWER_WITH_VIDEO and per-call URI
+        // Verify it uses ACTION_ANSWER_WITH_VIDEO and names this call
         assertTrue("Video answer must use ACTION_ANSWER_WITH_VIDEO", answerVideoSection.contains("ACTION_ANSWER_WITH_VIDEO"))
-        assertTrue("Video answer must carry the per-call SIP data URI", answerVideoSection.contains("sipActionUri(call.callId)"))
+        assertTrue("Video answer must name this call", answerVideoSection.contains("call.callId"))
     }
 
     @Test

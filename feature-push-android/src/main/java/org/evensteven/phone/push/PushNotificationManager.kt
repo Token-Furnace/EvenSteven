@@ -67,7 +67,7 @@ class PushNotificationManager(
     fun onUnifiedPushUnregistered(token: String) =
         session.onUnifiedPushUnregistered(token)
 
-    fun handleUnifiedPushMessage(bytes: ByteArray) = session.handleUnifiedPushMessage(bytes)
+    fun handleUnifiedPushMessage(bytes: ByteArray, token: String? = null) = session.handleUnifiedPushMessage(bytes, token)
 
     fun handleIncomingPushWake() = session.handleIncomingPushWake()
 

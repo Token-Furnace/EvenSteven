@@ -2797,6 +2797,60 @@ func TestSocks5ConnectDomainAtyp03(t *testing.T) {
 	}
 }
 
+func TestSocks5ConnectRejectsEmptyDomainBoundAddress(t *testing.T) {
+	_, err := socksProxyRun(t, "sip.example.com", 5061, "", "", []int{3, 25}, [][]byte{
+		{0x05, 0x00},
+		{0x05, 0x00, 0x00, 0x03, 0x00, 0x13, 0xC5},
+	})
+	if err == nil {
+		t.Fatal("empty domain bound address succeeded, want error")
+	}
+}
+
+func TestSocks5ConnectContextDeadline(t *testing.T) {
+	client, proxy := net.Pipe()
+	defer client.Close()
+	defer proxy.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	err := socks5Connect(ctx, client, "sip.example.com", 5061, "", "")
+	if err == nil {
+		t.Fatal("handshake without a greeting response succeeded")
+	}
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("handshake did not honor context deadline: returned after %v", elapsed)
+	}
+}
+
+func TestSocks5ConnectContextCancelled(t *testing.T) {
+	client, proxy := net.Pipe()
+	defer client.Close()
+	defer proxy.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	start := time.Now()
+	err := socks5Connect(ctx, client, "sip.example.com", 5061, "", "")
+	if err == nil {
+		t.Fatal("cancelled handshake succeeded")
+	}
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("handshake did not honor context cancellation: returned after %v", elapsed)
+	}
+}
+
+func TestSocks5ConnectRejectsInvalidPort(t *testing.T) {
+	for _, port := range []int{0, -1, 65536} {
+		client, server := net.Pipe()
+		err := socks5Connect(context.Background(), client, "sip.example.com", port, "", "")
+		_ = client.Close()
+		_ = server.Close()
+		if err == nil {
+			t.Errorf("socks5Connect port %d succeeded, want error", port)
+		}
+	}
+}
+
 func TestServeFramedOverSocksForwardsSipFrames(t *testing.T) {
 	cert, pool := testCAAndLeaf(t)
 	tlsAddr, accept, closeFn := startTestTlsServer(t, cert)
@@ -3418,11 +3472,14 @@ func TestRelayTokenGate(t *testing.T) {
 		}
 		defer func() { _ = ln.Close() }()
 		forwarded = make(chan string, 1)
+		accepted := make(chan net.Conn, 1)
 		go func() {
 			conn, err := ln.Accept()
 			if err != nil {
+				accepted <- nil
 				return
 			}
+			accepted <- conn
 			defer func() { _ = conn.Close() }()
 			f, err := readSipTcpFrame(bufio.NewReader(conn))
 			if err == nil {
@@ -3432,6 +3489,18 @@ func TestRelayTokenGate(t *testing.T) {
 		remoteConn, err := net.Dial("tcp", ln.Addr().String())
 		if err != nil {
 			t.Fatal(err)
+		}
+		// The listener is closed when run() returns (defer above), before the
+		// caller waits on forwarded: accept must have completed first, or the
+		// pending connection is reset and the frame can never reach the remote
+		// reader (CI flake: tokened frame never reached remote).
+		select {
+		case c := <-accepted:
+			if c == nil {
+				t.Fatal("remote listener accept failed")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("remote listener accept did not complete")
 		}
 
 		inst := &sipRelayInstance{

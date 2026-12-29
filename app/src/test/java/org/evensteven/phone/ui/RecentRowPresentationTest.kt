@@ -16,10 +16,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Pure mapper tests for issue #37 step 1: Recents rows must distinguish a
- * contact-verified name and a system-cached name from a bare number, the
- * source label wins subtitle space over the appended number, and the
- * TalkBack description always carries the source word when labeled.
+ * Pure mapper tests for issue #37 step 1 / #1293 cleanup: Recents rows must
+ * distinguish a contact-verified name and a system-cached name from a bare
+ * number; the personal label is annotation-only, spoken once by TalkBack,
+ * and the removed subtitle-builder matrix is gone (#1293).
  */
 class RecentRowPresentationTest {
 
@@ -42,80 +42,9 @@ class RecentRowPresentationTest {
         durationSec = 32L
     )
 
-    @Test
-    fun sourceLabelMatrixContactAndCachedOnly() {
-        assertEquals(
-            RecentNameSourceLabel.CONTACT,
-            recentNameSourceLabel(CallerNameSource.CONTACT)
-        )
-        assertEquals(
-            RecentNameSourceLabel.SYSTEM_CACHED,
-            recentNameSourceLabel(CallerNameSource.SYSTEM_CACHED)
-        )
-        // NUMBER/UNKNOWN get no badge: the number-as-title is self-evident
-        // and UNKNOWN must not invent provenance. Every other source also
-        // stays unlabeled until deliberately classified.
-        for (source in listOf(
-            CallerNameSource.NUMBER,
-            CallerNameSource.UNKNOWN,
-            CallerNameSource.NETWORK,
-            CallerNameSource.SIP_FROM,
-            CallerNameSource.CONFERENCE
-        )) {
-            assertNull("$source must have no Recents source label", recentNameSourceLabel(source))
-        }
-    }
 
-    @Test
-    fun sourceLabelResourcesAreDistinctAndStable() {
-        assertEquals(
-            R.string.history_name_source_contact,
-            RecentNameSourceLabel.CONTACT.stringId
-        )
-        assertEquals(
-            R.string.history_name_source_cached,
-            RecentNameSourceLabel.SYSTEM_CACHED.stringId
-        )
-        assertTrue(RecentNameSourceLabel.CONTACT.stringId != RecentNameSourceLabel.SYSTEM_CACHED.stringId)
-    }
 
-    @Test
-    fun numberAppendOnlyWhenUnlabeledNamedAndNumberDiffers() {
-        // Unlabeled (UNKNOWN) named row: number is appended.
-        assertEquals(
-            "+15550100",
-            recentNumberToAppend(record("Desk", source = CallerNameSource.UNKNOWN))
-        )
-        // Labeled rows: source label wins, no number append.
-        assertNull(recentNumberToAppend(record("Alice", source = CallerNameSource.CONTACT)))
-        assertNull(recentNumberToAppend(record("Alice", source = CallerNameSource.SYSTEM_CACHED)))
-        // Name already is the number, blank name, or blank number: nothing to add.
-        assertNull(recentNumberToAppend(record("+15550100", source = CallerNameSource.NUMBER)))
-        assertNull(recentNumberToAppend(record("", source = CallerNameSource.UNKNOWN)))
-        assertNull(recentNumberToAppend(record("Desk", number = "", source = CallerNameSource.UNKNOWN)))
-    }
 
-    @Test
-    fun subtitlePutsSourceSecondAndDropsNumberWhenSourceShown() {
-        assertEquals(
-            "SIM 1 • Contact • 10:00 • 32s",
-            buildRecentSubtitle("SIM 1", "10:00", 32L, "Contact", "+15550100")
-        )
-        assertEquals(
-            "SIM 1 • Cached name • 10:00 • 32s",
-            buildRecentSubtitle("SIM 1", "10:00", 32L, "Cached name", "+15550100")
-        )
-        // No source label: the appended number takes the second segment.
-        assertEquals(
-            "SIM 1 • +15550100 • 10:00 • 32s",
-            buildRecentSubtitle("SIM 1", "10:00", 32L, null, "+15550100")
-        )
-        // Zero duration stays segment-free, exactly as before this change.
-        assertEquals(
-            "SIM 1 • 10:00",
-            buildRecentSubtitle("SIM 1", "10:00", 0L, null, null)
-        )
-    }
 
     // ------------------------------------------------- personal label (#37)
 
@@ -144,44 +73,6 @@ class RecentRowPresentationTest {
         assertNull(recentPersonalLabel(record("Alice", number = "", personalLabel = "Spam?")))
     }
 
-    @Test
-    fun subtitlePutsPersonalLabelBeforeSourceAndSourceStillWinsOverNumber() {
-        assertEquals(
-            "SIM 1 • Spam? • Contact • 10:00 • 32s",
-            buildRecentSubtitle(
-                lineLabel = "SIM 1",
-                timeText = "10:00",
-                durationSec = 32L,
-                sourceLabelWord = "Contact",
-                numberAppend = "+15550100",
-                personalLabelWord = "Spam?"
-            )
-        )
-        // Label without source: label leads, appended number still shows.
-        assertEquals(
-            "SIM 1 • Spam? • +15550100 • 10:00 • 32s",
-            buildRecentSubtitle(
-                lineLabel = "SIM 1",
-                timeText = "10:00",
-                durationSec = 32L,
-                sourceLabelWord = null,
-                numberAppend = "+15550100",
-                personalLabelWord = "Spam?"
-            )
-        )
-        // No label: previous segment order unchanged.
-        assertEquals(
-            "SIM 1 • Contact • 10:00 • 32s",
-            buildRecentSubtitle(
-                lineLabel = "SIM 1",
-                timeText = "10:00",
-                durationSec = 32L,
-                sourceLabelWord = "Contact",
-                numberAppend = "+15550100",
-                personalLabelWord = null
-            )
-        )
-    }
 
     @Test
     fun personalLabelStaysAnnotationNeverTitle() {
@@ -209,6 +100,25 @@ class RecentRowPresentationTest {
         // Declined rows: direction and result are the same word — say it once.
         val declined = recentRowContentDescription("Alice", "Declined", "Declined", "5m")
         assertEquals("Alice, Declined, 5m", declined)
+    }
+
+    @Test
+    fun talkBackDescriptionIncludesPersonalLabelOnce() {
+        // #1293: screen readers read the label once, as its own segment.
+        val labeled = recentRowContentDescription(
+            title = "Alice",
+            directionWord = "Incoming call",
+            resultWord = "Answered",
+            timeWord = "5m",
+            personalLabel = "Workshop van",
+        )
+        assertEquals("Alice, Incoming call, Answered, 5m, Workshop van", labeled)
+        // Label equal to the title is not repeated.
+        val same = recentRowContentDescription("Workshop van", "Incoming call", null, "5m", "Workshop van")
+        assertEquals("Workshop van, Incoming call, 5m", same)
+        // Blank label adds nothing.
+        val blank = recentRowContentDescription("Alice", "Incoming call", null, "5m", "  ")
+        assertEquals("Alice, Incoming call, 5m", blank)
     }
 
     @Test
@@ -312,32 +222,111 @@ class RecentRowPresentationTest {
         assertEquals(2, recentsTimeValue(now - 120_000L, now))
     }
 
-    // ------------------------------------------------- #833 reason segments
+
+    // --------------------------------------------- #1383 number beneath name
 
     @Test
-    fun subtitleIncludesReasonMainAndReasonCodeBetweenNumberAndTime() {
+    fun recentNumberBeneathNameShowsNumberWhenNamedContact() {
+        // Named CONTACT with a real number: show the number beneath the name.
         assertEquals(
-            "SIM 1 • +15550100 • Service Unavailable • SIP 503 • 10:00 • 32s",
-            buildRecentSubtitle(
-                lineLabel = "SIM 1",
-                timeText = "10:00",
-                durationSec = 32L,
-                sourceLabelWord = null,
-                numberAppend = "+15550100",
-                reasonMain = "Service Unavailable",
-                reasonCode = "SIP 503"
-            )
+            "+15550100",
+            recentNumberBeneathName(record("Alice", number = "+15550100", source = CallerNameSource.CONTACT))
         )
-        // Null reason segments are dropped: order unchanged for non-failed rows.
+        // Independent of nameSource: cached/unknown named rows also show the number.
         assertEquals(
-            "SIM 1 • +15550100 • 10:00 • 32s",
-            buildRecentSubtitle(
-                lineLabel = "SIM 1",
-                timeText = "10:00",
-                durationSec = 32L,
-                sourceLabelWord = null,
-                numberAppend = "+15550100"
-            )
+            "+15550100",
+            recentNumberBeneathName(record("Alice", number = "+15550100", source = CallerNameSource.SYSTEM_CACHED))
         )
+        assertEquals(
+            "+15550100",
+            recentNumberBeneathName(record("Desk", number = "+15550100", source = CallerNameSource.UNKNOWN))
+        )
+    }
+
+    @Test
+    fun recentNumberBeneathNameNullWhenNameEqualsNumber() {
+        assertNull(recentNumberBeneathName(record("+15550100", number = "+15550100", source = CallerNameSource.NUMBER)))
+        assertNull(recentNumberBeneathName(record("+15550100", number = "+15550100", source = CallerNameSource.UNKNOWN)))
+    }
+
+    @Test
+    fun recentNumberBeneathNameNullWhenNameEqualsNumberIgnoringCase() {
+        // #1376: a withheld caller whose carrier name "Anonymous" and number
+        // "anonymous" differ only in capitals must not repeat the caller in
+        // the row: the number line beneath the name stays hidden.
+        assertNull(recentNumberBeneathName(record("Anonymous", number = "anonymous", source = CallerNameSource.UNKNOWN)))
+        assertNull(recentNumberBeneathName(record("anonymous", number = "Anonymous", source = CallerNameSource.NUMBER)))
+        assertNull(recentNumberBeneathName(record("AnOnYmOuS", number = "aNoNyMoUs", source = CallerNameSource.CONTACT)))
+        // A real name still shows its number beneath it, capitals or not.
+        assertEquals(
+            "+15550100",
+            recentNumberBeneathName(record("ALICE", number = "+15550100", source = CallerNameSource.CONTACT))
+        )
+        assertEquals(
+            "+15550100",
+            recentNumberBeneathName(record("Alice", number = "+15550100", source = CallerNameSource.CONTACT))
+        )
+    }
+
+    @Test
+    fun recentNumberBeneathNameNullForBlankNameOrBlankNumber() {
+        assertNull(recentNumberBeneathName(record("", number = "+15550100", source = CallerNameSource.UNKNOWN)))
+        assertNull(recentNumberBeneathName(record("   ", number = "+15550100", source = CallerNameSource.UNKNOWN)))
+        assertNull(recentNumberBeneathName(record("Alice", number = "", source = CallerNameSource.CONTACT)))
+        assertNull(recentNumberBeneathName(record("Alice", number = "   ", source = CallerNameSource.CONTACT)))
+        assertNull(recentNumberBeneathName(record("", number = "", source = CallerNameSource.UNKNOWN)))
+    }
+
+    // --------------------------------------------- #1399 open call card record
+
+    @Test
+    fun openCallCardRecordFollowsCurrentListAfterLabelSave() {
+        // Add: the card was opened with the pre-label snapshot; the current
+        // list carries the republished record with the saved label.
+        val opened = record("Alice", personalLabel = null)
+        val current = listOf(opened.copy(personalLabel = "Workshop van"))
+        val resolved = openCallCardRecord(opened, current)
+        assertEquals("Workshop van", resolved.personalLabel)
+        assertEquals("cell_1", resolved.uniqueKey)
+    }
+
+    @Test
+    fun openCallCardRecordFollowsCurrentListAfterLabelEdit() {
+        // Edit: the opened snapshot still shows the old label.
+        val opened = record("Alice", personalLabel = "Workshop van")
+        val current = listOf(opened.copy(personalLabel = "Depot gate"))
+        val resolved = openCallCardRecord(opened, current)
+        assertEquals("Depot gate", resolved.personalLabel)
+    }
+
+    @Test
+    fun openCallCardRecordFollowsCurrentListAfterLabelRemove() {
+        // Remove: the label row is deleted and the republished record
+        // carries no label; the open card must not keep the removed one.
+        val opened = record("Alice", personalLabel = "Workshop van")
+        val current = listOf(opened.copy(personalLabel = null))
+        val resolved = openCallCardRecord(opened, current)
+        assertNull(resolved.personalLabel)
+    }
+
+    @Test
+    fun openCallCardRecordSelectsByKeyAmongOtherRecords() {
+        // Other records in the list never leak into the open card's record.
+        val opened = record("Alice", personalLabel = null)
+        val other = record("Bob").copy(uniqueKey = "cell_2", personalLabel = "Other label")
+        val current = listOf(other, opened.copy(personalLabel = "Workshop van"))
+        val resolved = openCallCardRecord(opened, current)
+        assertEquals("cell_1", resolved.uniqueKey)
+        assertEquals("Workshop van", resolved.personalLabel)
+    }
+
+    @Test
+    fun openCallCardRecordKeepsSnapshotWhenKeyAbsentFromList() {
+        // The call left the list (deleted elsewhere, access gate): the open
+        // card is not lost and keeps the record it was opened with.
+        val opened = record("Alice", personalLabel = "Workshop van").copy(uniqueKey = "call_gone")
+        val resolved = openCallCardRecord(opened, emptyList())
+        assertEquals("call_gone", resolved.uniqueKey)
+        assertEquals("Workshop van", resolved.personalLabel)
     }
 }

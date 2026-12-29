@@ -28,6 +28,5 @@ touch-target app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:t
 
 # Clickable surfaces with no label visible to the lexical checker.
 
-clickable-unlabeled app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:onSwitchCamera # tracked debt: camera-switch preview needs TalkBack label follow-up
 clickable-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:providerMenuExpanded # invisible overlay over labeled underlying field; TalkBack label follow-up pending
 clickable-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:encryptionMenuExpanded # invisible overlay over labeled underlying field; TalkBack label follow-up pending

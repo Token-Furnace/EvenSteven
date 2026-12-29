@@ -114,6 +114,22 @@ data class SipCallStatsSnapshot(
      */
     val engineRating: Float? = null,
 
+    /**
+     * Sound that arrived too late to be played, in percent; null when the
+     * engine cannot report it — never a fabricated measured zero.
+     */
+    val lateRatePercent: Float? = null,
+
+    /**
+     * True when Android gives this call only silence instead of the microphone:
+     * microphone access is switched off, or another app has it. Null when
+     * Android shows no recording for the call.
+     */
+    val micSilenced: Boolean? = null,
+
+    /** Like [packetsSent], but null while the engine has no sound figures, instead of 0 (#1564). */
+    val soundPacketsSent: Long? = null,
+
     /** Figures of the video stream; null without video. */
     val videoStream: VideoStreamStats? = null,
 

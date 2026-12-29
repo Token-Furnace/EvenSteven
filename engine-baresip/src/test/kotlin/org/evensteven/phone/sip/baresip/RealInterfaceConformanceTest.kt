@@ -30,6 +30,8 @@ class RealInterfaceConformanceTest {
         "setHangUpOnSilence", // off during an emergency call; Baresip never ends a silent call itself
         "canUseVideo", // #834 whether video can run on hardware here
         "makeEmergencyCall", // emergency call with the user's unencrypted/path-skip choices
+        "reopenMicCapture", // #1564 microphone refused at the answer; Baresip keeps the default (unsupported)
+        "onDnsServers", // #1241 DNS-servers push; Baresip decision below
     )
 
     private val callbacks = setOf(
@@ -41,6 +43,9 @@ class RealInterfaceConformanceTest {
         "onSipVideoUpgradeRejected", // #532 upgrade-rejection surfacing
         "onSipCameraNotWorking", "onSipVideoDisplayError", // media item (b)
         "onSipVideoUnavailable", // #834 audio only, with the reason
+        "onIncomingCallRefusedBeforeNotify", // #1371 refused-before-notify report
+        "onSipHoldNotEnded", // #1564 the engine's own short hold could not be ended
+        "onIncomingCallSuppressed", // #1371 suppressed second call kept as missed
     )
 
     private fun names(type: Class<*>): Set<String> {
@@ -66,23 +71,43 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realEngineSurfaceIsExactlyThe47Operations() {
+    fun realEngineSurfaceIsExactlyThe49Operations() {
         // 34 original operations + isLiveIncomingCall (#55) + canHold (#57) + canConference (#59)
         // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53)
         // + canNativeRelay (#53) + setPcmTapSink/setPcmTapEnabled (#834 captions G1+G2)
         // + movePlayerOffBluetooth (#831) + setHangUpOnSilence + canUseVideo (#834)
-        // + makeEmergencyCall = 47.
-        assertEquals(47, operations.size)
+        // + makeEmergencyCall = 47, plus onDnsServers (#1241) = 48,
+        // plus reopenMicCapture (#1564) = 49.
+        //
+        // onDnsServers is the one operation #1241 added to SipEngine (base..head
+        // interface diff: exactly `fun onDnsServers(dns: List<String>) {}`, nothing
+        // else added or removed). Linphone implements it for real via
+        // Core.setDnsServersApp (gated monOff, empty list keeps the previous set).
+        //
+        // Baresip decision: explicit unsupported no-op in BaresipSipEngine, on
+        // purpose — no DNS-servers API exists on its adapter surface (no
+        // BaresipNativePort operation, no JNI-bridge external symbol, no pinned
+        // shim JNI export) to pass servers through natively, and baresip DNS
+        // already rides the Android system resolver (shim forces
+        // net.use_getaddrinfo=true, libre A/AAAA -> query_getaddrinfo) which link
+        // changes update themselves; libre's empty nameserver list on Android is
+        // only consulted by SRV/NAPTR for port-less accounts, which always carry
+        // explicit ports here. The override documents "not supported" instead of
+        // silently inheriting the interface default.
+        assertEquals(49, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 
     @Test
-    fun realListenerSurfaceIsExactlyThe19Callbacks() {
+    fun realListenerSurfaceIsExactlyThe22Callbacks() {
         // 14 original callbacks + onIncomingRejected (#49)
         // + onSipVideoUpgradeRejected (#532)
         // + onSipCameraNotWorking/onSipVideoDisplayError (media item b)
-        // + onSipVideoUnavailable (#834) = 19.
-        assertEquals(19, callbacks.size)
+        // + onSipVideoUnavailable (#834) + onIncomingCallRefusedBeforeNotify (#1371)
+        // + onIncomingCallSuppressed (#1371) = 21, + onSipHoldNotEnded (#1564) = 22.
+        // Both new callbacks default no-op: DefaultImpls coverage keeps the
+        // forwarding/default behavior exercised (names() derives defaults).
+        assertEquals(22, callbacks.size)
         assertEquals(callbacks, names(VoipEngineListener::class.java))
     }
 }

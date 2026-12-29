@@ -29,6 +29,32 @@ import org.evensteven.phone.model.AudioRoute
  */
 object BluetoothAudioRoutePolicy {
 
+    /** Result of a bounded wait for Android to confirm a Bluetooth link. */
+    enum class LinkWaitOutcome {
+        /** The link is confirmed, or another call needs the route now. */
+        APPLY_NOW,
+        /** First timeout without confirmation: wait once more before applying. */
+        RECHECK_ONCE,
+        /** The recheck also expired: end the wait and apply regardless. */
+        APPLY_AFTER_RECHECK
+    }
+
+    /**
+     * Pure decision for link-wait completion. The initial wait plus one recheck
+     * is bounded to [BLUETOOTH_LINK_TIMEOUT_MS] + [BLUETOOTH_LINK_RECHECK_MS].
+     */
+    fun linkWaitOutcome(
+        end: BluetoothLinkWait.End,
+        linkConfirmed: Boolean,
+        rechecksUsed: Int
+    ): LinkWaitOutcome = when {
+        end == BluetoothLinkWait.End.LINK_UP || end == BluetoothLinkWait.End.OTHER_CALL ->
+            LinkWaitOutcome.APPLY_NOW
+        linkConfirmed -> LinkWaitOutcome.APPLY_NOW
+        rechecksUsed < 1 -> LinkWaitOutcome.RECHECK_ONCE
+        else -> LinkWaitOutcome.APPLY_AFTER_RECHECK
+    }
+
     /**
      * Where a call sits in the Bluetooth leave/return cycle. Tracked per call
      * key by the engine; the cycle only advances on an applied route.
@@ -242,6 +268,9 @@ object BluetoothAudioRoutePolicy {
 
     /** #831: longest wait for Android to confirm the headset link before the player opens anyway. */
     const val BLUETOOTH_LINK_TIMEOUT_MS = 1_000L
+
+    /** #831: the single recheck re-arms the same link-timeout timer, so its window is [BLUETOOTH_LINK_TIMEOUT_MS]. */
+    const val BLUETOOTH_LINK_RECHECK_MS = BLUETOOTH_LINK_TIMEOUT_MS
 
     /**
      * #831: whether a switch to Bluetooth must wait for the link: the headset

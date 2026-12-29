@@ -111,12 +111,24 @@ class BluetoothRouteReacquireWiringTest {
             "call.outputAudioDevice = output",
             "SCO must be re-asserted before the SDK output device restarts the stream"
         )
-        // Floor 33 (#851): the legacy pre-31 SCO path is gone; only the
-        // communication-device path may remain in the engine.
-        assertFalse(
-            "legacy SCO calls must be gone at the 33 floor",
-            engine.contains("am.startBluetoothSco()") || engine.contains("am.stopBluetoothSco()")
+        // The legacy-only path must remain for pre-31.
+        assertTrue(
+            "pre-31 legacy SCO start must remain",
+            engine.contains("startBluetoothSco()")
         )
+    }
+
+    // #1357: on Android 11 isBluetoothScoOn follows the app's own flag, so every way
+    // out of Bluetooth must reset it, or the call looks stuck on the headset.
+    @Test
+    fun android11_leavingBluetoothResetsTheScoFlag() {
+        val release = body(engine, "private fun releaseLegacySco(", "\n    }")
+        assertTrue(release.contains("am.stopBluetoothSco()"))
+        assertTrue(release.contains("am.setBluetoothScoOn(false)"))
+        val routeRelease = body(engine, "private fun releaseBluetoothCommDeviceIfNeeded(", "val stillBluetooth")
+        assertTrue(routeRelease.contains("releaseLegacySco(am)"))
+        val clear = body(engine, "private fun clearSelectedCommDevice()", "\n    }")
+        assertTrue(clear.contains("releaseLegacySco(am)"))
     }
 
     @Test

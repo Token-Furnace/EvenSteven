@@ -58,7 +58,13 @@ data class UnifiedCallRecord(
      * code line shown under the main reason ([CallFailureDisplay.codeLine]).
      * Null when the call did not fail or no code is known.
      */
-    val failureCodeLine: String? = null
+    val failureCodeLine: String? = null,
+    /**
+     * The name the far end sent for itself (#1489), kept apart from
+     * [remoteName] so a saved contact name never hides it. Draw it only with a
+     * label. Null when none is known. Last for positional compatibility.
+     */
+    val sentName: String? = null
 ) {
     val initialChar: String = remoteName.ifBlank { remoteNumber }
         .firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"
@@ -72,7 +78,9 @@ data class DeviceContact(
     val contactId: Long? = null,
     val digitsOnly: String = numberIndex(number),
     val t9Name: String = toT9Key(name),
-    val sourceCall: UnifiedCallRecord? = null
+    val sourceCall: UnifiedCallRecord? = null,
+    val numberTypeLabel: String? = null,
+    val isDefaultNumber: Boolean = false
 ) {
     val initialChar: String = name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "?"
 
@@ -91,6 +99,21 @@ data class DeviceContact(
                 else if (dialpadOnly && cp !in listOf('+'.code, '*'.code, '#'.code)) return ""
             }
         }
+
+        /**
+         * Digits suitable for contact matching: the digit index with a single leading domestic
+         * trunk zero removed. An international form "+CC NATIONAL" digit-indexes to
+         * `cc + NATIONAL`, which already ends with the national digits, so stripping one leading
+         * trunk "0" from a national form "0 NATIONAL..." makes both forms compare equal by
+         * containment — no country table needed. Search index only; never rewrites the stored or
+         * dialled address.
+         */
+        fun nationalDigits(digits: String): String =
+            // Strip one leading domestic trunk zero only when a meaningful
+            // multi-digit remainder stays (length >= 2). Otherwise "07" -> "7"
+            // would match any number containing "7", and "0" -> "" matches
+            // everything.
+            if (digits.startsWith("0") && digits.length > 2) digits.drop(1) else digits
 
         fun toT9Key(text: String): String = buildString(text.length) {
             val normalized = java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)

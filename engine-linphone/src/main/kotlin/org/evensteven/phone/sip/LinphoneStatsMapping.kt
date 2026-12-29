@@ -18,6 +18,10 @@ import java.util.Locale
  */
 internal object LinphoneStatsMapping {
 
+    /** Null while the call has no sound figures: that is no proof of a silent microphone (#1564). */
+    inline fun soundPacketsSent(read: () -> Long?): Long? =
+        runCatching { read() }.getOrNull()
+
     /**
      * `MediaDirection` enum name -> stable upper-snake token understood by the
      * event stream. `Invalid` and unknown names are withheld (null) rather

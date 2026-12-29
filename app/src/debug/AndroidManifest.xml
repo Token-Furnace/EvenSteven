@@ -80,6 +80,20 @@
             android:name=".lab.HeadsetSwitchReceiver"
             android:exported="true"
             android:permission="android.permission.DUMP" />
+        <!--
+          #1321 lab tool: blinded-counts aggregate over the Recents merged
+          ordering (merged_call_seq read-only). Exported so adb shell can
+          reach it; the sender must hold DUMP, which an ordinary installed
+          app does not. Debug manifest only, release builds never merge it.
+        -->
+        <receiver
+            android:name=".lab.LabRecentsAggregateReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="org.evensteven.phone.LAB_RECENTS_AGGREGATE" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>
