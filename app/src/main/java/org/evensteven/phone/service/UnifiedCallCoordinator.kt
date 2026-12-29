@@ -5490,7 +5490,17 @@ class UnifiedCallCoordinator(
             addAction(AudioManager.ACTION_SCO_AUDIO_STATE_CHANGED)
             addAction(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
         }
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        // #1477 Astra DISAGREE a707f170 answer: RECEIVER_NOT_EXPORTED excludes the
+        // Bluetooth system app's privileged broadcasts, so the profile events never
+        // reached HeadsetStatusRecorder; a working SCO event proved nothing about
+        // them. Exported with the BLUETOOTH sender permission: trusted platform
+        // senders only, separate delivery requirements accounted (same receiver,
+        // same thread, all four actions recorded last-wins).
+        ContextCompat.registerReceiver(
+            context, receiver, filter,
+            Manifest.permission.BLUETOOTH, null,
+            ContextCompat.RECEIVER_EXPORTED
+        )
         bluetoothHeadsetStatusReceiver = receiver
     }
 
@@ -5799,6 +5809,11 @@ class UnifiedCallCoordinator(
         // #599: a route dispatch is an artefact-causing event for the
         // mute re-delivery that follows it; stamp before dispatching.
         markTelecomMuteArtefactEvent()
+        // #1477 WikiSteve check 1: a later Telecom echo of the still-wanted
+        // Bluetooth route re-applies the dead link without a tap, so it arms the
+        // failed-link microphone recovery again; the recovery keeps the capture
+        // on the phone until the link really comes up.
+        if (current == AudioRoute.BLUETOOTH) bluetoothMicRecoveryArmed = true
         engine?.setAudioRoute(info.callId, current)
         val engRoutes = engine?.availableRoutes().orEmpty()
         val after = _sipActiveCall.value
