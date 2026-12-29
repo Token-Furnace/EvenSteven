@@ -165,7 +165,8 @@ def validate(root, tailscale=None):
     ok(
         "autoupdate_version_tags",
         top_scalar(recipe, "AutoUpdateMode") == "Version"
-        and top_scalar(recipe, "UpdateCheckMode") == "Tags",
+        and top_scalar(recipe, "UpdateCheckMode")
+        == r"Tags ^v[0-9]+\.[0-9]+\.[0-9]+$",
     )
     # UpdateCheckData actually extracts the current values from gradle
     ucd = top_scalar(recipe, "UpdateCheckData") or ""

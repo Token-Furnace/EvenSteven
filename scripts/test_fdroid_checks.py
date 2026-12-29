@@ -1,6 +1,7 @@
 """F-Droid recipe/CI validator tests. Synthetic mutated trees in tmp only."""
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -132,8 +133,24 @@ class PositiveTests(Case):
         self.assertNotEqual(malformed, actual)
         self.assertNotIn("        mavenLocal {\n            content {", malformed)
 
+    def test_tag_filter_accepts_stable_and_rejects_alpha(self):
+        recipe = (REAL / "fdroid/org.evensteven.phone.yml").read_text()
+        mode = re.search(r"(?m)^UpdateCheckMode:\s+Tags\s+(.+)$", recipe)
+        self.assertIsNotNone(mode)
+        pattern = mode.group(1)
+        self.assertIsNotNone(re.fullmatch(pattern, "v1.2.0"))
+        self.assertIsNone(re.fullmatch(pattern, "v1.2.0-alpha.1"))
+
 
 class MutationTests(Case):
+    def test_updatecheck_tags_without_stable_filter_fails(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            r"UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$",
+            "UpdateCheckMode: Tags",
+        )
+        self.fails("autoupdate_version_tags")
+
     def test_gradle_version_bump_breaks_recipe_match(self):
         self.mutate(
             "app/build.gradle.kts",
