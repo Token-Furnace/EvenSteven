@@ -87,7 +87,12 @@ object HeadsetNoticeAlert {
         runCatching {
             val effect = VibrationEffect.createOneShot(VIBRATE_MS, VibrationEffect.DEFAULT_AMPLITUDE)
             val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                // #1477 silent-phone vibration candidate (WikiSteve 14:19Z): Android 11
+                // drops USAGE_NOTIFICATION_RINGTONE vibrations while the ringer is
+                // silent, so the failed/lost notice never vibrated there.
+                // USAGE_VOICE_COMMUNICATION_SIGNALLING is the candidate; device proof
+                // (dumpsys vibrator) decides, PM keeps the blocker decision.
+                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
             vibrator.vibrate(effect, attrs)
