@@ -3544,6 +3544,35 @@
    },
    "conditions": "Compact banner Try again over thread rows so internet lines stay visible.",
    "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateBanner|call:TextButton|onClick=onTryAgain`"
+  },
+  {
+   "id": "messages_set_default",
+   "parent": "messages_thread_list",
+   "kind": "text_button",
+   "role": "Button",
+   "label": {
+    "text": null,
+    "stringResource": "R.string.sms_role_action",
+    "contentDescriptionResource": null,
+    "contentDescriptionText": null
+   },
+   "states": [
+    "another_app_is_default"
+   ],
+   "actions": [
+    "tap: request texting role"
+   ],
+   "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
+   "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesSetDefaultButton|call:TextButton|onClick=onRequestSmsRole`",
+   "dataSource": "MainActivity requestSmsRole consent flow",
+   "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesSetDefaultButton`",
+   "enginePaths": {
+    "baresip": "No engine call.",
+    "linphone": "No engine call.",
+    "parity": "engine-neutral"
+   },
+   "conditions": "Shown on the not-default card or banner.",
+   "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesSetDefaultButton|call:TextButton|onClick=onRequestSmsRole`"
   }
  ]
 }
