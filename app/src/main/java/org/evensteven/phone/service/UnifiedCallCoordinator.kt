@@ -5367,6 +5367,11 @@ class UnifiedCallCoordinator(
     /** Elapsed realtime when this call's notice window started (fresh per call). */
     private var bluetoothHeadsetNoticeSinceMs: Long? = null
     private var bluetoothHeadsetStatusReceiver: BroadcastReceiver? = null
+    /**
+     * #1477 repair: a Bluetooth attempt is waiting for its failed-link
+     * microphone recovery; armed by the attempt, disarmed by the recovery.
+     */
+    private var bluetoothMicRecoveryArmed = false
 
     /** The policy state of [callId]; a different call starts fresh. */
     private fun headsetNoticeStateFor(callId: String): BluetoothHeadsetNoticePolicy.State {
@@ -5377,6 +5382,7 @@ class UnifiedCallCoordinator(
             HeadsetStatusRecorder.reset()
             bluetoothHeadsetNoticeSinceMs = SystemClock.elapsedRealtime()
             _bluetoothHeadsetStatus.value = null
+            bluetoothMicRecoveryArmed = false
         }
         return bluetoothHeadsetNoticeState
     }
@@ -5414,6 +5420,19 @@ class UnifiedCallCoordinator(
                     }
                     bluetoothHeadsetNoticeShown = notice
                     _bluetoothHeadsetNotice.value = notice
+                    // #1477 repair: the headset refused the voice link (never
+                    // connected, or refused again after the retry/Try), so the
+                    // microphone stayed on the refused SCO link and the other
+                    // side hears nothing. Give it back to the phone once per
+                    // failed attempt, never on an emergency call (never held).
+                    // Armed by every Bluetooth attempt below; the run disarms.
+                    if (notice == BluetoothHeadsetNoticePolicy.Notice.NOT_CONNECTED &&
+                        bluetoothMicRecoveryArmed && mayAppEndCall(info) &&
+                        HeadsetStatusRecorder.refusedVoiceLink()
+                    ) {
+                        bluetoothMicRecoveryArmed = false
+                        engine?.restorePhoneMicrophone(info.callId)
+                    }
                     // #1477 Shri GO: More-info status line on failed/lost only, never
                     // while connecting; only fields Android delivered for this call.
                     _bluetoothHeadsetStatus.value = when (notice) {
@@ -5423,7 +5442,10 @@ class UnifiedCallCoordinator(
                                 ?.takeIf { it.isNotEmpty() } ?: null
                         else -> null
                     }
-                    if (result.retry) engine?.retryHeadsetAudio(info.callId)
+                    if (result.retry) {
+                        bluetoothMicRecoveryArmed = true
+                        engine?.retryHeadsetAudio(info.callId)
+                    }
                 }
             } finally {
                 _bluetoothHeadsetNotice.value = null
@@ -5481,6 +5503,7 @@ class UnifiedCallCoordinator(
     /** #1460: "Try headset" on the notice. */
     fun tryBluetoothHeadset() {
         selectAudioRoute(AudioRoute.BLUETOOTH)
+        bluetoothMicRecoveryArmed = true
         _sipActiveCall.value?.let { engine?.retryHeadsetAudio(it.callId) }
     }
 
@@ -5594,6 +5617,11 @@ class UnifiedCallCoordinator(
         // actually dispatched: no Telecom connection and no engine means
         // nothing was asked for, and sample() is an inactive-safe no-op that
         // can neither register nor resurrect routes after stop().
+        // #1477 repair: a Bluetooth attempt arms its failed-link microphone
+        // recovery. A non-Bluetooth dispatch never disarms it: Telecom echoes
+        // the fallback route while the headset is still wanted, and the wanted
+        // latch in the notice policy already keeps the recovery off otherwise.
+        if (route == AudioRoute.BLUETOOTH) bluetoothMicRecoveryArmed = true
         if (sipConnections.containsKey(info.callId) || eng != null) actualRouteProvider.sample()
     }
 

@@ -47,6 +47,22 @@ object HeadsetStatusRecorder {
         snapshot = snapshot.copy(scoState = state, scoAtMs = nowMs)
     }
 
+    /**
+     * #1477 repair gate: Android delivered a refused voice link for this call —
+     * SCO disconnected or error, profile audio disconnected, or the headset
+     * profile disconnected — or delivered nothing at all. Still CONNECTING
+     * without any refusal is not a refusal: the link may still land, so the
+     * microphone recovery waits for the policy's failed notice to settle it.
+     */
+    fun refusedVoiceLink(): Boolean {
+        val s = snapshot
+        val scoRefused = s.scoState != null && (s.scoState == 0 || s.scoState == -1)
+        val audioDisconnected = s.audioState != null && s.audioState == 10
+        val connectionDisconnected = s.connectionState != null && s.connectionState == 0
+        val stillConnecting = s.scoState == 2 || s.audioState == 11
+        return !stillConnecting && (scoRefused || audioDisconnected || connectionDisconnected || !s.any)
+    }
+
     fun snapshot(): Snapshot = snapshot
 
     fun audioName(value: Int?): String? = when (value) {

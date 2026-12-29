@@ -4928,6 +4928,47 @@ class LinphoneEngine(
         setAudioRoute(key, AudioRoute.BLUETOOTH)
     }
 
+    /**
+     * #1477 repair: the headset refused the voice link, so Android keeps the
+     * microphone on the refused SCO link and the other side hears nothing.
+     * Release the Bluetooth communication device, reselect the phone's own
+     * capture (and a dead Bluetooth playback) in the SDK, then rebuild the
+     * sound stream on the phone devices with the mic-reopen hold, so the
+     * microphone really opens on the phone again.
+     */
+    override fun restorePhoneMicrophone(key: String) {
+        if (closedFlag || shutdownInProgress || labAudioKey != null || key in endedKeys) return
+        val call = calls[key] ?: return
+        if (bluetoothAudioConnectedNow() || commDeviceIsBleHeadset()) return // never touch a working link
+        log("microphone restore: headset refused the voice link")
+        // Release Android's Bluetooth communication device first: while it
+        // stays Bluetooth, capture keeps targeting the refused SCO link.
+        val release = releaseBluetoothCommDeviceIfNeeded(AudioRoute.EARPIECE, key, clearFailedBefore = true)
+        // Reselect the phone's own devices in the SDK: the refused link left
+        // the capture (and possibly the playback) on the dead Bluetooth device.
+        val selection = selectAudioDevices(AudioRoute.EARPIECE, call.outputAudioDevice?.id)
+        val outputIsDeadBluetooth = outputIsBluetooth(call) && !bluetoothAudioConnectedNow() &&
+            !commDeviceIsBleHeadset()
+        if (outputIsDeadBluetooth) {
+            val phoneOutput = selection.output ?: listOfNotNull(
+                core.defaultOutputAudioDevice, core.outputAudioDevice
+            ).firstOrNull { toAudioDeviceKind(it.type) != AudioDeviceKind.BLUETOOTH }
+            phoneOutput?.let { call.outputAudioDevice = it }
+        }
+        val inputIsBluetooth = !commDeviceIsBleHeadset() &&
+            call.inputAudioDevice?.type?.let(::toAudioDeviceKind) == AudioDeviceKind.BLUETOOTH
+        if (inputIsBluetooth) {
+            selection.input?.let { call.inputAudioDevice = it }
+        }
+        if (BluetoothAudioRoutePolicy.shouldNotifyAudioRouteChanged(release)) {
+            runCatching { core.audioRouteChanged() }
+        }
+        // #1564/#1221: neither a device change nor audioRouteChanged() builds a
+        // new recorder; only the hold does. Reopen the microphone so the sound
+        // stream restarts on the phone devices.
+        reopenMicCapture(key)
+    }
+
     private fun handleCallState(call: Call, state: Call.State, message: String) {
         val detail = runCatching {
             if (call.dir == Call.Dir.Incoming) "in" else "out"

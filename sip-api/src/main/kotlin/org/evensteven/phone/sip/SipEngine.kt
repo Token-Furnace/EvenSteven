@@ -399,6 +399,17 @@ interface SipEngine {
     /** #1460: ask Android for the headset link again; the plain route apply skips a device already chosen. */
     fun retryHeadsetAudio(key: String) = Unit
 
+    /**
+     * #1477: the headset refused the voice link (never connected, or refused
+     * again after the retry), so Android keeps the microphone on the dead SCO
+     * link and the other side hears nothing. Give the microphone back to the
+     * phone: release the Bluetooth communication device, reselect the phone's
+     * capture (and a dead Bluetooth playback) in the SDK, and rebuild the sound
+     * stream on the phone devices. Engines without Bluetooth keep the default
+     * no-op.
+     */
+    fun restorePhoneMicrophone(key: String) = Unit
+
     /** #834: false = this phone never does video (no hardware codec); grey the video buttons. */
     fun canUseVideo(): Boolean = false
 

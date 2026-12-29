@@ -66,4 +66,34 @@ class HeadsetStatusRecorderTest {
         assertTrue(line.contains("STATE_CONNECTED (2)"))
         assertFalse(line.contains("SCO_AUDIO_STATE"))
     }
+
+    @Test fun refusedVoiceLinkTable() {
+        HeadsetStatusRecorder.reset()
+        // nothing delivered: cannot wait forever, the policy's failed notice settles it
+        assertTrue(HeadsetStatusRecorder.refusedVoiceLink())
+        HeadsetStatusRecorder.reset()
+        HeadsetStatusRecorder.recordSco(0, 1_000) // SCO disconnected = refused
+        assertTrue(HeadsetStatusRecorder.refusedVoiceLink())
+        HeadsetStatusRecorder.reset()
+        HeadsetStatusRecorder.recordSco(-1, 1_000) // SCO error = refused
+        assertTrue(HeadsetStatusRecorder.refusedVoiceLink())
+        HeadsetStatusRecorder.reset()
+        HeadsetStatusRecorder.recordAudio(10, 12, 1_000) // profile audio disconnected = refused
+        assertTrue(HeadsetStatusRecorder.refusedVoiceLink())
+        HeadsetStatusRecorder.reset()
+        HeadsetStatusRecorder.recordConnection(0, 1_000) // profile disconnected = refused
+        assertTrue(HeadsetStatusRecorder.refusedVoiceLink())
+        HeadsetStatusRecorder.reset()
+        HeadsetStatusRecorder.recordSco(2, 1_000) // still connecting: not a refusal yet
+        assertFalse(HeadsetStatusRecorder.refusedVoiceLink())
+        HeadsetStatusRecorder.reset()
+        HeadsetStatusRecorder.recordAudio(11, 10, 1_000) // audio connecting: not a refusal yet
+        assertFalse(HeadsetStatusRecorder.refusedVoiceLink())
+        HeadsetStatusRecorder.reset()
+        HeadsetStatusRecorder.recordSco(1, 1_000) // SCO connected: never a refusal
+        assertFalse(HeadsetStatusRecorder.refusedVoiceLink())
+        HeadsetStatusRecorder.reset()
+        HeadsetStatusRecorder.recordAudio(12, 11, 1_000)
+        assertFalse(HeadsetStatusRecorder.refusedVoiceLink())
+    }
 }
