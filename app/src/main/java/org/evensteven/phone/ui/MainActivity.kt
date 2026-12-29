@@ -2271,6 +2271,7 @@ private fun EvenStevenMainScreen(
             record = rec,
             quality = quality,
             contacts = deviceContacts,
+            homeCountry = region,
             onCallBack = {
                 selectedCallForCard = null
                 selectedGroupCalls = emptyList()

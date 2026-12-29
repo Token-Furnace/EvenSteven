@@ -415,16 +415,16 @@ internal object MmsLive {
 
     private val contactWorker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
 
-    internal fun contactOf(c: Context, from: String): ContactResult =
+    internal fun contactOf(c: Context, from: String, region: String? = null): ContactResult =
         // Play submission: consent-gated reads nothing; the distinct outcome
         // keeps saved-senders-only alerts working (InboundAlertPolicy).
         if (!org.evensteven.phone.data.RoleConsentStore.contactsAccess(c)) ContactResult.ConsentGated
         else if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) ContactResult.AccessRevoked
-        else AndroidContactLookup(c.contentResolver, contactWorker, consent = { org.evensteven.phone.data.RoleConsentStore.contactsAccess(c) }).lookup(from)
+        else AndroidContactLookup(c.contentResolver, contactWorker, consent = { org.evensteven.phone.data.RoleConsentStore.contactsAccess(c) }, homeCountry = region).lookup(from)
 
     /** Same saved-senders-only rule as texts (#39); the stored row stays unread either way. */
     private fun alert(c: Context, sub: Int, from: String, people: List<String>, body: String, failureNotice: Boolean = false) {
-        if (!decideInboundAlert(smsAlertModeFor(c), contactOf(c, from).toSenderContactOutcome())) return log("ALERT category=suppressed")
+        if (!decideInboundAlert(smsAlertModeFor(c), contactOf(c, from, homeCountry(c, sub)).toSenderContactOutcome())) return log("ALERT category=suppressed")
         postCarrierAlert(c, sub, people.joinToString(";") { shown(c, it) }, shown(c, from), body, failureNotice)
     }
 

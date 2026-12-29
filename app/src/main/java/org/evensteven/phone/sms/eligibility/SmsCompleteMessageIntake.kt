@@ -10,6 +10,7 @@ import android.telephony.SubscriptionManager
 import org.evensteven.flightrecorder.SmsRxCode
 import org.evensteven.phone.sms.AndroidContactLookup
 import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
+import org.evensteven.phone.telecom.homeCountry
 import org.evensteven.phone.sms.AndroidInboundSmsAdapter
 import org.evensteven.smsinbound.AssembledMessage
 import org.evensteven.smsinbound.InboundAssembly
@@ -528,6 +529,7 @@ class SmsDeliveryEligibilityReceiver internal constructor(
 
     internal fun receive(context: Context, intent: Intent, durable: Boolean = false): IntakeOutcome {
         liveContext = context.applicationContext
+        val region = FlightSmsRxRecorder.subscriptionOfIntent(intent)?.let { homeCountry(context, it) }
         val contacts = ContactLookup { sender ->
             // Play submission: consent-gated reads nothing; the distinct outcome
             // keeps saved-senders-only alerts working (InboundAlertPolicy).
@@ -539,7 +541,8 @@ class SmsDeliveryEligibilityReceiver internal constructor(
                 val result = AndroidContactLookup(
                     context.contentResolver,
                     contactWorker,
-                    consent = { org.evensteven.phone.data.RoleConsentStore.contactsAccess(context) }
+                    consent = { org.evensteven.phone.data.RoleConsentStore.contactsAccess(context) },
+                    homeCountry = region,
                 ).lookup(sender)
                 if (context.canReadContacts() &&
                     org.evensteven.phone.data.RoleConsentStore.contactsAccess(context)

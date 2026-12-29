@@ -55,7 +55,7 @@ internal fun spamWarning(context: Context, number: String?, lines: Collection<St
         isStranger(
             LookupBudget(),
             recentlyDialled = { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(number, region = region) },
-            identity = { screeningIdentity(context, number) },
+            identity = { screeningIdentity(context, number, region) },
         )
     }
 }
