@@ -1,0 +1,252 @@
+name: F-Droid fork rehearsal
+
+# Rehearse a release candidate before creating its immutable v* tag. The
+# writable fork branch is separate from the branch used for the fdroiddata MR.
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Same-repository branch ref, e.g. refs/heads/release/1.2.0
+        required: true
+        type: string
+  schedule:
+    - cron: '17 6 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fdroid-rehearsal
+  cancel-in-progress: false
+
+jobs:
+  update-fork:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Accept only same-repository branch refs
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$SOURCE_REF" =~ ^refs/heads/[A-Za-z0-9._/-]+$ ]] ||
+             [[ "$SOURCE_REF" == *..* || "$SOURCE_REF" == *'@{'* || "$SOURCE_REF" == */. || "$SOURCE_REF" == */.git ]]; then
+            echo "::error::F-Droid rehearsal accepts only a branch ref from this repository."
+            exit 1
+          fi
+
+      - name: Check out the candidate source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+          repository: ${{ github.repository }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Verify normal app version fields before tagging
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_sha=$(git rev-parse --verify HEAD)
+          version_name=$(sed -n 's/^ *versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
+          version_code=$(sed -n 's/^ *versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)
+          if [[ -z "$version_name" || -z "$version_code" ]]; then
+            echo "::error::Could not read normal defaultConfig versionName/versionCode from app/build.gradle.kts."
+            exit 1
+          fi
+          if ! [[ "$version_code" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Candidate source has invalid normal defaultConfig versionCode '$version_code'."
+            exit 1
+          fi
+          python3 scripts/fdroid_checks.py . --release-check --base-ref origin/main > "$RUNNER_TEMP/fdroid-checks.json"
+          {
+            echo "sha=$source_sha"
+            echo "version_name=$version_name"
+            echo "version_code=$version_code"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Prepare the complete recipe before loading the deploy key
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          VERSION_NAME: ${{ steps.source.outputs.version_name }}
+          VERSION_CODE: ${{ steps.source.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          python3 scripts/update_fdroid_rehearsal.py \
+            fdroid/org.evensteven.phone.yml "$RUNNER_TEMP/rehearsal.yml" \
+            "$SOURCE_SHA" "$VERSION_NAME" "$VERSION_CODE"
+          sha256sum "$RUNNER_TEMP/rehearsal.yml"
+
+      - name: Configure pinned GitLab SSH access
+        shell: bash
+        env:
+          FDROID_FORK_DEPLOY_KEY: ${{ secrets.FDROID_FORK_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$FDROID_FORK_DEPLOY_KEY" ]]; then
+            echo "::error::FDROID_FORK_DEPLOY_KEY is not configured."
+            exit 1
+          fi
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          keyscan=$(ssh-keyscan -t ed25519 gitlab.com 2>/dev/null)
+          key_count=$(printf '%s\n' "$keyscan" | awk 'NF { count++ } END { print count+0 }')
+          if [[ "$key_count" -ne 1 ]]; then
+            echo "::error::Expected exactly one GitLab ed25519 host key; received $key_count."
+            exit 1
+          fi
+          fingerprint=$(printf '%s\n' "$keyscan" | ssh-keygen -lf - -E sha256 | awk 'NR == 1 { print $2 }')
+          if [[ "$fingerprint" != 'SHA256:eUXGGm1YGsMAS7vkcx6JOJdOGHPem5gQp4taiCfCLB8' ]]; then
+            echo "::error::GitLab SSH host key fingerprint did not match the pinned ed25519 key."
+            exit 1
+          fi
+          printf '%s\n' "$keyscan" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+          printf '%s\n' "$FDROID_FORK_DEPLOY_KEY" > "$RUNNER_TEMP/fdroid-deploy-key"
+          chmod 600 "$RUNNER_TEMP/fdroid-deploy-key"
+
+      - name: Copy the complete recipe to the isolated fork branch
+        id: update-fork
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          VERSION_NAME: ${{ steps.source.outputs.version_name }}
+          VERSION_CODE: ${{ steps.source.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/fdroid-deploy-key"' EXIT
+          export GIT_SSH_COMMAND="ssh -i \"$RUNNER_TEMP/fdroid-deploy-key\" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=\"$HOME/.ssh/known_hosts\""
+          fork_dir="$RUNNER_TEMP/fdroiddata"
+          fork_url=git@gitlab.com:WikiSteve/fdroiddata.git
+          if git ls-remote --exit-code --heads "$fork_url" rehearsal >/dev/null; then
+            base_branch=rehearsal
+          else
+            result=$?
+            if [[ "$result" -ne 2 ]]; then exit "$result"; fi
+            base_branch=org.evensteven.phone
+          fi
+          git clone --quiet --depth 1 --filter=blob:none --single-branch --branch "$base_branch" \
+            "$fork_url" "$fork_dir"
+          if [[ "$base_branch" != rehearsal ]]; then
+            git -C "$fork_dir" switch -c rehearsal
+          fi
+          metadata="$fork_dir/metadata/org.evensteven.phone.yml"
+          cp "$RUNNER_TEMP/rehearsal.yml" "$metadata"
+          cd "$fork_dir"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- metadata/org.evensteven.phone.yml
+          if git diff --cached --quiet; then
+            echo "Recipe and source commit already match the rehearsal branch; no new build was started."
+            echo "no_change=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit -m "Rehearse EvenSteven F-Droid $VERSION_NAME ($VERSION_CODE)"
+          fork_sha=$(git rev-parse HEAD)
+          echo "fork_sha=$fork_sha" >> "$GITHUB_OUTPUT"
+          git push origin HEAD:refs/heads/rehearsal
+
+      - name: Wait for the fork branch pipeline
+        if: steps.update-fork.outputs.no_change != 'true'
+        shell: bash
+        env:
+          FORK_SHA: ${{ steps.update-fork.outputs.fork_sha }}
+          GITLAB_API_BASE: https://gitlab.com/api/v4
+        run: |
+          set -euo pipefail
+          python3 - "$FORK_SHA" <<'PY'
+          import json
+          import sys
+          import time
+          from datetime import datetime, timezone
+          from email.utils import parsedate_to_datetime
+          import urllib.parse
+          from urllib.error import HTTPError
+          import urllib.request
+
+          commit = sys.argv[1]
+          project = urllib.parse.quote("WikiSteve/fdroiddata", safe="")
+          base_url = __import__("os").environ.get("GITLAB_API_BASE", "https://gitlab.com/api/v4").rstrip("/")
+          base = f"{base_url}/projects/{project}/pipelines"
+          deadline = time.monotonic() + 345 * 60
+
+          def retry_after_seconds(value):
+              if value is not None:
+                  try:
+                      return max(0.0, float(value))
+                  except ValueError:
+                      try:
+                          when = parsedate_to_datetime(value)
+                          if when.tzinfo is None:
+                              when = when.replace(tzinfo=timezone.utc)
+                          return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+                      except (TypeError, ValueError, OverflowError):
+                          pass
+              return None
+
+          def get_data(url):
+              attempt = 0
+              while True:
+                  remaining = deadline - time.monotonic()
+                  if remaining <= 0:
+                      raise SystemExit("Timed out retrying GitLab pipeline API request")
+                  try:
+                      with urllib.request.urlopen(url, timeout=min(20.0, remaining)) as response:
+                          return response.read()
+                  except HTTPError as error:
+                      if error.code != 429 and not 500 <= error.code <= 599:
+                          raise
+                      retry_after = retry_after_seconds(error.headers.get("Retry-After"))
+                      delay = retry_after if retry_after is not None else min(60.0, 2.0 ** attempt)
+                      attempt += 1
+                      remaining = deadline - time.monotonic()
+                      if remaining <= 0:
+                          raise SystemExit("Timed out retrying GitLab pipeline API request")
+                      delay = min(delay, remaining)
+                      print(f"GitLab API returned HTTP {error.code}; retrying in {delay:.1f}s")
+                      time.sleep(delay)
+
+          def get_json(url):
+              return json.loads(get_data(url))
+
+          pipeline = None
+          while time.monotonic() < deadline:
+              query = urllib.parse.urlencode({"ref": "rehearsal", "sha": commit, "per_page": 20})
+              rows = get_json(f"{base}?{query}")
+              matches = [row for row in rows if row.get("sha") == commit and row.get("ref") == "rehearsal"]
+              if matches:
+                  pipeline = matches[0]
+                  break
+              time.sleep(15)
+          if pipeline is None:
+              raise SystemExit("Timed out waiting for GitLab to create the fork branch pipeline")
+
+          pipeline_id = pipeline["id"]
+          while time.monotonic() < deadline:
+              pipeline = get_json(f"{base}/{pipeline_id}")
+              status = pipeline.get("status")
+              print(f"GitLab pipeline {pipeline_id}: {status}")
+              if status == "success":
+                  jobs = get_json(f"{base}/{pipeline_id}/jobs?per_page=100")
+                  by_name = {job["name"]: job for job in jobs}
+                  for name in ("fdroid rewritemeta", "fdroid build", "check apk created"):
+                      job = by_name.get(name)
+                      if job is None or job.get("status") != "success":
+                          raise SystemExit(f"GitLab pipeline {pipeline_id} did not pass {name}")
+                  build_job = by_name["fdroid build"]
+                  trace = get_data(
+                      f"{base_url}/projects/{project}/jobs/{build_job['id']}/trace"
+                  ).decode(errors="replace")
+                  if "no packages need processing, exiting" in trace:
+                      raise SystemExit("Fork CI skipped the F-Droid build; no rehearsal artifact was produced")
+                  print(f"Verified fdroid build job {build_job['id']} processed the recipe")
+                  raise SystemExit(0)
+              if status in {"failed", "canceled", "skipped", "manual", "scheduled"}:
+                  raise SystemExit(f"GitLab pipeline {pipeline_id} ended with status {status}")
+              time.sleep(15)
+          raise SystemExit(f"Timed out waiting for GitLab pipeline {pipeline_id}")
+          PY

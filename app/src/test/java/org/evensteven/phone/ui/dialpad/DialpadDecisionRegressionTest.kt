@@ -923,21 +923,50 @@ class DialpadDecisionRegressionTest {
     }
 
     @Test
-    fun keyboardGo_selectedSipEmergencyForced_stillPlacesOnSip_preservedQuirk() {
-        // Preserved: the IME-Go handler deliberately ignores the emergency
-        // override as well as ALWAYS_ASK/sessionPickedLine.
-        val input = inputFor(
-            rawNumber = "112",
-            lines = twoSimTwoSipLines,
-            selectedLineId = sip1Id,
-            listTapBehavior = ListTapBehavior.ALWAYS_ASK,
-            sessionPickedLine = false,
-            forceEmergencyViaSim = true
-        )
-        assertEquals(
-            DialAction.PlaceCall(number = "112", lineId = sip1Id, displayName = "112", withVideo = false),
-            decideKeyboardGoCall(input)
-        )
+    fun keyboardGo_emergencyForcedWithNoLine_usesSameRouterHandoffAsCallButton() {
+        for (lines in listOf(twoSimTwoSipLines, AvailableLinesSnapshot(emptyList(), emptyList()))) {
+            val input = inputFor(
+                "112", lines, selectedLineId = null, forceEmergencyViaSim = true,
+                listTapBehavior = ListTapBehavior.ALWAYS_ASK
+            )
+            val expected = DialAction.PlaceCall("112", null, "112", withVideo = false)
+            assertEquals(expected, decideSingleCall(input))
+            assertEquals(expected, decideDualSimCall(input))
+            assertEquals(expected, decideKeyboardGoCall(input))
+        }
+    }
+
+    @Test
+    fun keyboardGo_emergencyForced_preservesOnlyAValidSimPreference() {
+        for (selection in listOf(sip1Id, deletedSimId, sim2Id)) {
+            val input = inputFor(
+                "112", twoSimTwoSipLines, selection, forceEmergencyViaSim = true,
+                listTapBehavior = ListTapBehavior.ALWAYS_ASK
+            )
+            val expected = DialAction.PlaceCall("112", selection.takeIf { it == sim2Id }, "112", false)
+            assertEquals(expected, decideSingleCall(input))
+            assertEquals(expected, decideKeyboardGoCall(input))
+        }
+    }
+
+    @Test
+    fun keyboardGo_emergencyNotForced_askEachTimeRespectsSessionPick() {
+        for (selection in listOf(null, sip1Id, sim1Id)) {
+            val input = inputFor(
+                "112", twoSimTwoSipLines, selection, forceEmergencyViaSim = false,
+                listTapBehavior = ListTapBehavior.ALWAYS_ASK
+            )
+            val ask = DialAction.AskLine("112", "112", filterKind = null, withVideo = false)
+            assertEquals(ask, decideSingleCall(input))
+            assertEquals(ask.copy(filterKind = LineTransportKind.SIM), decideDualSimCall(input))
+            assertEquals(ask, decideKeyboardGoCall(input))
+            if (selection != null) {
+                val picked = input.copy(sessionPickedLine = true)
+                val expected = DialAction.PlaceCall("112", selection, "112", false)
+                assertEquals(expected, decideSingleCall(picked))
+                assertEquals(expected, decideKeyboardGoCall(picked))
+            }
+        }
     }
 
     @Test
