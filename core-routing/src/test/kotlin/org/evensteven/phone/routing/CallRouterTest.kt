@@ -775,22 +775,61 @@ class CallRouterTest {
     }
 
     @Test
-    fun emergencyNoSimLine_pickedSimUnusable_outOfService_rejectedSimUnavailable() {
-        // Picked SIM unusable (OUT_OF_SERVICE, only SIM) -> SimUnavailable
-        val lines = AvailableLinesSnapshot(
-            sims = listOf(
-                SimLineDescriptor(sim1Id, 0, "Carrier A", serviceState = SimServiceState.OUT_OF_SERVICE)
-            ),
-            sips = emptyList()
+    fun emergencyNoSimLine_pickedSimOutOfService_keepsExactEmergencyPreference() {
+        val chosen = sim2.copy(serviceState = SimServiceState.OUT_OF_SERVICE)
+        val lines = fullLines.copy(sims = listOf(sim1.copy(serviceState = SimServiceState.OUT_OF_SERVICE), chosen))
+        val policy = RoutingPolicy(forceEmergencyViaSim = false, emergencyNoSimLine = sim2Id)
+        assertEquals(
+            RouteResult.Proceed(RouteDecision.PlaceCellularCall(chosen, "112", true)),
+            CallRouter.route("1-1-2", sim1Id, lines, policy, emergencyDetector)
         )
-        val result = CallRouter.route(
-            rawNumber = "911",
-            requestedLine = null,
-            lines = lines,
-            policy = RoutingPolicy(forceEmergencyViaSim = false, emergencyNoSimLine = sim1Id),
-            emergencyDetector = emergencyDetector
+    }
+
+    @Test
+    fun emergencyRetry_pickedSimAfterSipFailure_doesNotSelectSipAgain() {
+        val chosen = sim2.copy(serviceState = SimServiceState.OUT_OF_SERVICE)
+        val lines = fullLines.copy(sims = listOf(chosen))
+        val policy = RoutingPolicy(forceEmergencyViaSim = true, emergencyNoSimLine = sip2Id)
+        val first = CallRouter.route("112", sim1Id, lines, policy, emergencyDetector)
+        assertTrue((first as RouteResult.Rejected).error is RouteError.SipAccountNotOnline)
+        assertEquals(
+            RouteResult.Proceed(RouteDecision.PlaceCellularCall(chosen, "112", true)),
+            CallRouter.route("112", sim2Id, lines, policy, emergencyDetector, isEmergencyRetry = true)
         )
-        assertTrue(result is RouteResult.Rejected)
-        assertTrue((result as RouteResult.Rejected).error is RouteError.SimUnavailable)
+    }
+
+    @Test
+    fun emergencyRetry_respectsChosenLineWhenNormalServiceReturns() {
+        val policy = RoutingPolicy(forceEmergencyViaSim = true, emergencyNoSimLine = sip2Id)
+        val retry = CallRouter.route("112", sip1Id, fullLines, policy, emergencyDetector, isEmergencyRetry = true)
+        val sip = (retry as RouteResult.Proceed).decision as RouteDecision.PlaceSipCall
+        assertEquals(sip1Id.accountId, sip.accountId)
+        assertTrue(sip.bypassTelecomForEmergency)
+        assertEquals(
+            RouteResult.Rejected(RouteError.SimUnavailable(sim2Id.handleId)),
+            CallRouter.route("112", sim2Id, fullLines.copy(sims = listOf(sim1)), policy, emergencyDetector, isEmergencyRetry = true)
+        )
+    }
+
+    @Test
+    fun emergencyPickedSim_missingAmbiguousAbsentOrOffNeverSwitchesLines() {
+        val other = sim1.copy(serviceState = SimServiceState.OUT_OF_SERVICE)
+        val chosen = sim2.copy(serviceState = SimServiceState.OUT_OF_SERVICE)
+        for (sims in listOf(
+            listOf(other),
+            listOf(other, chosen, chosen),
+            listOf(other, chosen.copy(serviceState = SimServiceState.SIM_ABSENT)),
+            listOf(other, chosen.copy(serviceState = SimServiceState.AIRPLANE_MODE))
+        )) {
+            val lines = fullLines.copy(sims = sims)
+            val policy = RoutingPolicy(emergencyNoSimLine = sim2Id)
+            val expected = RouteResult.Rejected(RouteError.SimUnavailable(sim2Id.handleId))
+            assertEquals(expected, CallRouter.route("112", sip1Id, lines, policy, emergencyDetector))
+            assertEquals(
+                expected,
+                CallRouter.route("112", sim2Id, lines, policy.copy(emergencyNoSimLine = sip1Id),
+                    emergencyDetector, isEmergencyRetry = true)
+            )
+        }
     }
 }

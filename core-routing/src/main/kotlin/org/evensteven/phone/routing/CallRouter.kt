@@ -129,13 +129,14 @@ object CallRouter {
         requestedLine: CallLineId?,
         lines: AvailableLinesSnapshot,
         policy: RoutingPolicy,
-        emergencyDetector: EmergencyNumberDetector
+        emergencyDetector: EmergencyNumberDetector,
+        isEmergencyRetry: Boolean = false
     ): RouteResult {
         val outcome = RoutingPolicyEngine.route(
             rawNumber = rawNumber,
             requestedLine = requestedLine.toRef(),
             lines = lines.toSnapshot(),
-            policy = policy.toInput(),
+            policy = policy.toInput(isEmergencyRetry),
             isEmergencyNumber = { emergencyDetector.isEmergencyNumber(it) }
         )
         return outcome.toRouteResult(lines)
@@ -261,9 +262,10 @@ object CallRouter {
         RoutingSimServiceState.SIM_ABSENT -> SimServiceState.SIM_ABSENT
     }
 
-    private fun RoutingPolicy.toInput(): RoutingPolicyInput = RoutingPolicyInput(
+    private fun RoutingPolicy.toInput(isEmergencyRetry: Boolean = false): RoutingPolicyInput = RoutingPolicyInput(
         forceEmergencyViaSim = forceEmergencyViaSim,
         emergencyNoSimLine = emergencyNoSimLine.toRef(),
+        isEmergencyRetry = isEmergencyRetry,
         listTapBehavior = listTapBehavior.toRouting()
     )
 
