@@ -58,6 +58,10 @@ Related documents: [CHANGELOG.md](../CHANGELOG.md),
 
 `defaultConfig.versionCode` in `app/build.gradle.kts` is the base code `B`.
 It only ever goes up, and a code is never reused for different bits.
+The F-Droid `1.1.9-dev` recipe uses `B = 15`. Reserve that code for this
+build: every later F-Droid version of `org.evensteven.phone`, including
+`v1.2.0`, needs a new base code of at least 16. Each published pre-release
+and stable release raises it again.
 Android refuses to install an APK over one with a higher code
 (`INSTALL_FAILED_VERSION_DOWNGRADE`) or a different signer
 (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`), and a downgrade needs an uninstall,
@@ -68,15 +72,17 @@ which loses the user's data.
   and stay test builds; they are never published.
 - Published APKs are built with `-PabiSplits=true`. Each output then gets
   `B * 10 + offset` (`app/build.gradle.kts`).
-- Never publish an APK built without `-PabiSplits=true`. Its code is `B`
-  (15 today), lower than every earlier split code (122 and so on), so Android
-  refuses it as an upgrade.
+- Do not publish an upstream-signed APK built without `-PabiSplits=true`
+  under the current version scheme. Its code is `B` (15 today), lower than
+  earlier split codes (122 and so on), so Android refuses it as an upgrade.
+  Before reproducible F-Droid signing, make the F-Droid recipe and upstream
+  release produce the same APK and versionCode.
 - If one asset ever needs a respin without a new version, raise `B`
   anyway. The offsets leave no room for a second build of the same version.
 - History: lab builds used 9 to 12 and the split codes 102, 112 and 122
   (fastlane `changelogs/`). The base sits at 15 or higher for everything
-  (carrier SIM texting joined the normal app, #1299); the first published
-  version keeps one base of 15 or higher.
+  (carrier SIM texting joined the normal app, #1299); the F-Droid
+  `1.1.9-dev` build uses 15 and the next version takes at least 16.
 
 | Build | Package | versionName | versionCode | Status |
 |---|---|---|---|---|
@@ -85,19 +91,21 @@ which loses the user's data.
 | Standard `arm64-v8a` APK | `org.evensteven.phone` | `X.Y.Z` | `B*10+2` | published |
 | Alpha, beta or rc | as above | `X.Y.Z-alpha.N`, `X.Y.Z-beta.N`, `X.Y.Z-rc.N` | own `B`, same offsets | published as pre-release |
 | Build without `-PabiSplits=true` (CI, lab, F-Droid recipe) | `org.evensteven.phone` | `X.Y.Z` | `B` | never published by us |
-| F-Droid build (F-Droid's key) | `org.evensteven.phone` | `X.Y.Z` | `B` | F-Droid only (section 10) |
+| F-Droid source build (initial recipe) | `org.evensteven.phone` | `1.1.9-dev` | 15 | verification build; signing decision pending |
+| F-Droid reproducible release | `org.evensteven.phone` | `X.Y.Z` | matches the signed upstream APK exactly | planned (section 10) |
 | Play AAB (on hold) | `org.evensteven.phone` | `X.Y.Z` | `B*10` with `-PabiSplits=true` | Play only, Play App Signing |
 
-Worked example: `v1.2.0-beta.1` is `B = 13` (130, 131, 132),
-`v1.2.0-rc.1` is `B = 14` (140 to 142), `v1.2.0` is `B = 15` (150 to 152).
-Every step upgrades in place. A hotfix `v1.2.1` cut while `main` already
-holds `v1.3.0-beta.1` at `B = 16` takes `B = 17`, and `main` then moves to
-`B = 18` or higher for its next published build.
+Worked example, if all three stages are published after the F-Droid
+`1.1.9-dev` build: `v1.2.0-beta.1` uses `B = 16` (160 to 162),
+`v1.2.0-rc.1` uses `B = 17` (170 to 172), and `v1.2.0` uses `B = 18`
+(180 to 182). Every step upgrades in place. If a stage is skipped, use
+the next unused base code instead; never reserve or reuse a code by name.
 
 Carrier SIM texting is part of the normal app (one main, #1299 merge), so
 there is exactly one artifact family: the standard offsets above, no
-reserved SMS codes and no `+5/+6/+7` ship scheme. The base `B` is 15 or
-higher for everything (phones carry split codes 122/127; Play needs 150+).
+reserved SMS codes and no `+5/+6/+7` ship scheme. The current base `B` is
+15; the next published standard-package version takes at least 16 (phones
+carry split codes 122/127; Play needs 150+).
 
 ## 2. Branches
 
@@ -431,10 +439,9 @@ outside the source tree:
 - F-Droid shows `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`
   for the code it builds (`B`), so that file must exist in the tagged
   commit; the release PR adds it (section 4).
-- The recipe builds without ABI splits, so F-Droid's code is `B`. That is
-  fine while F-Droid signs with its own key (a separate install). Before
-  asking F-Droid to ship our signature (reproducible builds), make the
-  recipe match the published build: `-PabiSplits=true` and the
+- The initial F-Droid trial recipe builds without ABI splits at code 15.
+  Before F-Droid can ship our release signature through reproducible builds,
+  make the recipe match a published upstream APK: `-PabiSplits=true` and the
   `B * 10 + offset` codes (`VercodeOperation`).
 
 ### Everyday GitHub test builds for 1.2.0

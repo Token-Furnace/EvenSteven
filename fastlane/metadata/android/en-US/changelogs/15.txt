@@ -1,0 +1,3 @@
+Initial F-Droid source build of EvenSteven 1.1.9-dev.
+Use mobile and SIP lines from one dialer, with contacts and recent calls.
+Built without Google Play services or bundled AMR libraries.
