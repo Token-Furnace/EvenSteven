@@ -63,6 +63,28 @@ class RoleConsentTest {
         assertNull(ask(phone = true, texts = false, asked = setOf(RoleConsent.CALLS)))
     }
 
+    @Test
+    fun anOldRoleAgreementWithoutContactsIsExplainedAgain() {
+        val main = source("src/main/java/org/evensteven/phone/ui/MainActivity.kt").readText()
+        val call = main.substringAfter("heldRoleToExplain(\n").substringBefore("?.let {")
+        // #1605: an agreement from before contacts were disclosed counts only
+        // with contacts access too, so the held role is explained once after
+        // the update instead of never being asked again.
+        assertTrue(
+            call.contains("RoleConsentStore.isAgreed(context, it) && RoleConsentStore.contactsAccess(context)")
+        )
+    }
+
+    @Test
+    fun consentBodiesHaveOneBulletPerUse() {
+        val strings = source("src/main/res/values/strings.xml").readLines()
+        for ((role, count) in listOf("calls" to 2, "texts" to 3)) {
+            val body = strings.single { it.contains("name=\"role_consent_${role}_body\"") }
+            assertEquals(count, body.split("\\n").count { it.startsWith("• ") })
+            assertFalse(body.contains("REAL bullets"))
+        }
+    }
+
     private fun source(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }
 
     @Test
@@ -145,6 +167,9 @@ class RoleConsentTest {
         val flash = runtime.indexOf("if (flashText && RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) {")
         assertTrue(flash in 0 until runtime.indexOf("FlashSms.showText("))
         assertTrue(runtime.indexOf("DurableSmsDelivery(") > flash)
+        // #1513: the same while the app's own database is down.
+        val databaseDown = runtime.substringAfter("private fun deliverWithoutPrivateDatabase(").substringBefore("\n}\n")
+        assertTrue(databaseDown.contains("if (flashText && !blocked && RoleConsentStore.isAgreed(context, RoleConsent.TEXTS) && FlashSms.showText("))
     }
 
     @Test

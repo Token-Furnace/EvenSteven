@@ -60,7 +60,7 @@ class VoipConnectionService : ConnectionService() {
                 isIncoming = false
             ).apply {
                 setAddress(SipTelecomHelper.sipAddressOf(pending.number), TelecomManager.PRESENTATION_ALLOWED)
-                setCallerDisplayName(CallPeers.telecomName(pending.number), TelecomManager.PRESENTATION_ALLOWED)
+                setCallerDisplayName(CallPeers.telecomName(pending.number, this@VoipConnectionService), TelecomManager.PRESENTATION_ALLOWED)
                 setDialing()
             }
         } ?: Connection.createFailedConnection(DisconnectCause(DisconnectCause.ERROR))
@@ -88,7 +88,7 @@ class VoipConnectionService : ConnectionService() {
                 request.address ?: Uri.fromParts("sip", number, null),
                 TelecomManager.PRESENTATION_ALLOWED
             )
-            setCallerDisplayName(CallPeers.telecomName(number), TelecomManager.PRESENTATION_ALLOWED)
+            setCallerDisplayName(CallPeers.telecomName(number, this@VoipConnectionService), TelecomManager.PRESENTATION_ALLOWED)
         }
 
         if (!EvenStevenApp.instance.callCoordinator.acceptIncomingConnection(callId, conn)) {
@@ -192,6 +192,9 @@ class VoipConnection(
 
     /** #833 capture: true when 180 Ringing or 183 early media was observed app-side for this call. */
     var appFarSideRang: Boolean = false
+
+    /** #833 90s no-answer capture: true when the app itself ended this unanswered internet call at its ringing limit (coordinator sets it right before the ringing-limit hangup). Stays false for user tap End, own decline and every network/platform end. */
+    var appRangLimitEnded: Boolean = false
 
     /** #1178 Telecom reported muted=true for this connection (ack writer). */
     fun recordTelecomMutedAck() {
@@ -407,6 +410,10 @@ class VoipConnection(
                 neverConnected = state != Connection.STATE_ACTIVE && state != Connection.STATE_HOLDING,
                 lastProvisionalCodes = appRingingCodes.takeIf { outgoingNeverConnected },
                 farSideRang = appFarSideRang && outgoingNeverConnected,
+                // #833 90s no-answer: the app's own ringing-limit end carries the
+                // flag only for this unanswered internet call; answered, user-cancelled
+                // and network ends keep false so the More info line stays scoped.
+                appEndedRingingLimit = appRangLimitEnded && outgoingNeverConnected,
             )
             // Ownership gate: filtered connections (blank sipCallId) stay
             // silent, mirroring withOwner. The publish is isolated so a seam

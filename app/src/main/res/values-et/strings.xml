@@ -22,9 +22,14 @@
     <string name="return_to_call">Tagasi</string>
 
     <string name="default_dialer_title">Määra EvenSteven vaikimisi telefonirakenduseks</string>
-    <string name="default_dialer_subtitle">Vajalik GSM/SIM kõnede ja Pixeli kõneekraani jaoks</string>
+    <string name="default_dialer_subtitle">Vajalik kõnedeks sinu SIM-kaardiga</string>
     <string name="set_default">Määra</string>
     <string name="default_dialer_active">Vaikimisi telefonirakendus on aktiivne</string>
+    <string name="role_refused_title">EvenSteveni ei määratud telefoni vaikerakenduseks</string>
+    <string name="role_refused_more_info">Kui Android selle blokeeris: ava rakenduse teave, puuduta kolme punktiga menüüd ja seejärel valikut Luba piiratud seaded. Seejärel puuduta uuesti valikut Määra vaikerakenduseks.</string>
+    <string name="role_refused_more_info_result">Android tagastas: %1$s</string>
+    <string name="role_refused_action_app_info">Ava rakenduse teave</string>
+    <string name="role_refused_action_more_info">Lisateave</string>
 
     <string name="filter_all">Kõik</string>
     <string name="filter_sim">SIM</string>
@@ -34,6 +39,10 @@
     <string name="remove">Eemalda</string>
     <string name="favorites_empty">Lisa sageli valitavad numbrid või PBX sisenumbrid\nühe puudutusega helistamiseks</string>
     <string name="recents_empty">Kõneajalugu on tühi</string>
+    <string name="recents_no_phone_app">Selle telefoni kõned ilmuvad siin, kui EvenSteven on sinu vaikimisi telefonirakendus.</string>
+    <string name="recents_loading_title">Kõneajaloo laadimine</string>
+    <string name="recents_read_error">Kõneajalugu ei õnnestunud lugeda</string>
+    <string name="recents_read_error_more">Veel teavet</string>
     <string name="recents_truncated_footer">Kuvatakse ainult %1$s uusimat kõnet — vanemad kõned on endiselt salvestatud</string>
     <string name="clear_sip_logs">Tühjenda SIP</string>
     <string name="add_to_favorites">Lisa lemmikutesse</string>
@@ -115,6 +124,8 @@
     <string name="call_failure_more_info">Lisateave</string>
     <string name="call_failure_network_said">Võrk teatas: %1$s</string>
     <string name="call_failure_android_said">Android teatas: %1$s</string>
+    <!-- #833 90s no-answer: approved English wording; translation owned by locales later -->
+    <string name="call_failure_app_ended_ringing">EvenSteven ended the call after %1$d seconds of ringing.</string>
     <string name="call_failure_server_said">Server teatas: %1$s</string>
     <string name="video_call_not_connected">Videokõnet ei ühendatud</string>
     <string name="video_call_not_connected_server_said">Videokõnet ei ühendatud. Server teatas: \"%1$s\"</string>
@@ -168,6 +179,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">Keelatud</string>
 
     <string name="provider_local_name">Kohalik PBX / LAN</string>
@@ -317,9 +333,17 @@
     <string name="channel_sip_messages">SIP-sõnumid</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">SIP-sõnumeid veel pole</string>
-    <string name="messages_empty_subtitle">Saada SIP MESSAGE mis tahes SIP URI-le või PBX numbrile</string>
     <string name="messages_no_sip_hint">Luba ja registreeri Seadetes SIP-konto sõnumite saatmiseks</string>
+    <string name="messages_loading_title">Sõnumite laadimine</string>
+    <string name="messages_empty_evensteven">EvenStevenis pole veel sõnumeid</string>
+    <string name="messages_state2_zero_texts">Android tagastas 0 teksti. Teiste rakenduste vestlused ei pruugi siin kuvada.</string>
+    <string name="messages_state3_title">SIM-tekste ei kuvata. EvenSteven ei ole vaikimisi sõnumirakendus</string>
+    <string name="messages_state3_default_app">Vaikimisi sõnumirakendus: %s</string>
+    <string name="messages_state4_title">SIM-tekste ei õnnestunud laadida</string>
+    <string name="messages_state4_access_off">Juurdepääs tekstidele on välja lülitatud</string>
+    <string name="messages_state4_too_long">Laadimine võttis liiga kaua</string>
+    <string name="messages_state4_no_reason">Android ei andnud põhjust</string>
+    <string name="messages_try_again">Proovi uuesti</string>
     <string name="messages_new">Uus SIP-sõnum</string>
     <string name="messages_all_caught_up">Kõik loetud</string>
     <string name="messages_state_new">Uus</string>
@@ -398,7 +422,7 @@
     <string name="notif_sms_not_saved">Teil on uus sõnum, mida ei saanud salvestada. Seda saate lugeda ainult siin.</string>
     <string name="notif_sms_receive_failed">Teil on uus sõnum, mida ei saanud vastu võtta. Põhjust ei esitatud.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -573,6 +597,7 @@
     <string name="messages_delete_failed">Kõike ei õnnestunud kustutada. Mõned sõnumid võivad veel selles telefonis olla.</string>
     <string name="history_elsewhere">Vastatud mujal</string>
     <string name="history_voicemail">Kõnepost</string>
+    <string name="recents_waiting_voicemail">Uus kõnepost · %1$s</string>
     <string name="history_emergency">Hädaabikõne</string>
     <string name="history_unknown">Teadmata</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
@@ -900,6 +925,10 @@
     <string name="backup_saved_without_passwords">Sinu seaded on salvestatud. Paroolid jäeti välja.</string>
     <string name="backup_failed">Varukoopiat ei saanud salvestada. Proovi teist asukohta.</string>
     <string name="backup_problem_title">See ei õnnestunud</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">Taasta seaded</string>
     <string name="restore_passphrase_explain">Sisesta paroolfraas, mille valisid selle varukoopia tegemisel.</string>
     <string name="restore_button">Taasta</string>

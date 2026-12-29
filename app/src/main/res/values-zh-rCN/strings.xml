@@ -22,9 +22,14 @@
     <string name="return_to_call">返回通话</string>
 
     <string name="default_dialer_title">将 EvenSteven 设为默认电话应用</string>
-    <string name="default_dialer_subtitle">用于原生 GSM/SIM 通话和 Pixel 风格通话界面</string>
+    <string name="default_dialer_subtitle">通过你的 SIM 卡通话所需</string>
     <string name="set_default">设为默认</string>
     <string name="default_dialer_active">已设为默认电话应用</string>
+    <string name="role_refused_title">EvenSteven 未设为默认电话应用</string>
+    <string name="role_refused_more_info">如果 Android 阻止了此操作：在应用信息中点按三点菜单，然后点按允许受限设置。之后再次点按设为默认应用。</string>
+    <string name="role_refused_more_info_result">Android 返回：%1$s</string>
+    <string name="role_refused_action_app_info">打开应用信息</string>
+    <string name="role_refused_action_more_info">更多信息</string>
 
     <string name="filter_all">全部</string>
     <string name="filter_sim">SIM</string>
@@ -34,6 +39,10 @@
     <string name="remove">移除</string>
     <string name="favorites_empty">添加常用号码或内线分机\n一键快速拨号</string>
     <string name="recents_empty">通话记录为空</string>
+    <string name="recents_no_phone_app">当 EvenSteven 成为您的默认电话应用时，这部手机的通话会显示在这里。</string>
+    <string name="recents_loading_title">正在加载通话记录</string>
+    <string name="recents_read_error">无法读取通话记录</string>
+    <string name="recents_read_error_more">更多信息</string>
     <string name="recents_truncated_footer">仅显示最新的 %1$s 个通话 — 更早的通话仍会保存</string>
     <string name="clear_sip_logs">清除 SIP</string>
     <string name="add_to_favorites">添加到收藏</string>
@@ -115,6 +124,8 @@
     <string name="call_failure_more_info">更多信息</string>
     <string name="call_failure_network_said">网络回应：%1$s</string>
     <string name="call_failure_android_said">Android 回应：%1$s</string>
+    <!-- #833 90s no-answer: approved English wording; translation owned by locales later -->
+    <string name="call_failure_app_ended_ringing">EvenSteven ended the call after %1$d seconds of ringing.</string>
     <string name="call_failure_server_said">服务器回应：%1$s</string>
     <string name="video_call_not_connected">视频通话未接通</string>
     <string name="video_call_not_connected_server_said">视频通话未接通。服务器回应：“%1$s”</string>
@@ -167,6 +178,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">已禁用</string>
 
     <string name="provider_local_name">本地 PBX / 局域网</string>
@@ -313,9 +329,17 @@
     <string name="channel_sip_messages">SIP 消息</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">暂无 SIP 消息</string>
-    <string name="messages_empty_subtitle">向任意 SIP URI 或 PBX 分机号发送 SIP MESSAGE</string>
     <string name="messages_no_sip_hint">请在设置中启用并注册 SIP 账号以收发 SIP 消息</string>
+    <string name="messages_loading_title">正在加载消息</string>
+    <string name="messages_empty_evensteven">EvenSteven中还没有消息</string>
+    <string name="messages_state2_zero_texts">Android返回了0条文本。 其他应用的聊天可能不会显示在这里。</string>
+    <string name="messages_state3_title">SIM短信未显示。EvenSteven不是默认短信应用</string>
+    <string name="messages_state3_default_app">默认短信应用: %s</string>
+    <string name="messages_state4_title">SIM短信加载失败</string>
+    <string name="messages_state4_access_off">文本访问已关闭</string>
+    <string name="messages_state4_too_long">加载耗时过长</string>
+    <string name="messages_state4_no_reason">Android未给出原因</string>
+    <string name="messages_try_again">重试</string>
     <string name="messages_new">新建 SIP 消息</string>
     <string name="messages_all_caught_up">全部已读</string>
     <string name="messages_state_new">新</string>
@@ -393,7 +417,7 @@
     <string name="notif_sms_not_saved">您有一条新短信无法保存。只能在这里阅读</string>
     <string name="notif_sms_receive_failed">您有一条新短信无法接收。未给出原因</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -561,6 +585,7 @@
     <string name="messages_delete_failed">未能全部删除。部分信息可能仍保留在此手机上。</string>
     <string name="history_elsewhere">已在其他设备接听</string>
     <string name="history_voicemail">语音信箱</string>
+    <string name="recents_waiting_voicemail">新语音邮件 · %1$s</string>
     <string name="history_emergency">紧急呼叫</string>
     <string name="history_unknown">未知</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
@@ -877,6 +902,10 @@
     <string name="backup_saved_without_passwords">你的设置已保存。密码未包含在内。</string>
     <string name="backup_failed">无法保存备份。请尝试其他位置。</string>
     <string name="backup_problem_title">操作未成功</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">恢复设置</string>
     <string name="restore_passphrase_explain">请输入创建此备份时选择的密码短语。</string>
     <string name="restore_button">恢复</string>

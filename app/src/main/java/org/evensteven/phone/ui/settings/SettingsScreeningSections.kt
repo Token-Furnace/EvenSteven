@@ -36,7 +36,7 @@ import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.screening.ScreeningActions
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.ScreeningRules
-import org.evensteven.phone.screening.SipCaller
+import org.evensteven.phone.screening.CountryPhoneReader
 
 /**
  * Immutable inputs for the call-screening settings block (#36). Mirrors the
@@ -92,13 +92,13 @@ internal fun ScreeningConfig.withCountries(choice: CountryChoice): ScreeningConf
  * NANP fold is preserved and ambiguous national numbers stay separate.
  */
 internal fun screeningNumberKey(entry: String, regionIso: String? = null): String =
-    ScreeningRules.canonicalNumber(ScreeningRules.normalize(entry), regionIso)
+    CountryPhoneReader.phoneText(entry)?.let { ScreeningRules.canonicalNumber(it, regionIso) }.orEmpty()
 
 /** Only phone numbers can be screened. Names and SIP addresses are refused, even
  * with digits in them: `alice2` read as a number would block extension 2.
  */
 internal fun canScreenNumber(entry: String): Boolean =
-    !entry.contains('@') && SipCaller.phoneNumber(entry.replace(",", "")) != null
+    CountryPhoneReader.phoneText(entry.replace(",", "")) != null
 
 internal fun isNumberBlocked(deny: Set<String>, number: String, regionIso: String? = null): Boolean =
     canScreenNumber(number) && deny.any { screeningNumberKey(it, regionIso) == screeningNumberKey(number, regionIso) }

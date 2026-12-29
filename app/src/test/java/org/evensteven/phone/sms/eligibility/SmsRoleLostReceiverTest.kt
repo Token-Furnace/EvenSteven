@@ -56,4 +56,20 @@ class SmsRoleLostReceiverTest {
         assertTrue("regaining the role cancels the notice", receiver.contains("manager.cancel(NOTIFICATION_TAG"))
         assertTrue("quiet notice stays off the sms_carrier channel", receiver.contains("const val CHANNEL_ID = \"sms_role\""))
     }
+
+    /** #1513: texts and pictures that waited for the role are stored when it returns, not at the next app start. */
+    @Test
+    fun regainingTheRoleStoresWhatWaited() {
+        val regained = readSource("SmsRoleLostReceiver.kt").substringAfter("Action.CANCEL -> {").substringBefore("Action.POST ->")
+        assertTrue(regained.contains("retryFailedProviderInserts(app)"))
+        assertTrue(regained.contains("MmsLive.finishKept(app)"))
+        assertTrue("the process must live until it is done", regained.contains("goAsync()") && regained.contains("finish()"))
+    }
+
+    /** #1513: an unreadable announcement has no address; the automatic retry must not ask for it. */
+    @Test
+    fun automaticRetrySkipsUnreadableAnnouncements() {
+        val retry = readSource("MmsLive.kt").substringAfter("fun retryPending(").substringBefore("MmsRetryPolicy.selectAutoRetry(")
+        assertTrue(retry.contains("startsWith(MmsRules.UNREADABLE)) continue"))
+    }
 }

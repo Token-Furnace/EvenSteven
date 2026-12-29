@@ -22,9 +22,14 @@
     <string name="return_to_call">Вярнуцца</string>
 
     <string name="default_dialer_title">Зрабіць EvenSteven тэлефонам па змаўчанні</string>
-    <string name="default_dialer_subtitle">Патрэбна для званкоў праз SIM і адзінага экрана Pixel</string>
+    <string name="default_dialer_subtitle">Патрэбна для званкоў праз вашу SIM-карту</string>
     <string name="set_default">Выбраць</string>
     <string name="default_dialer_active">Усталявана тэлефонам па змаўчанні</string>
+    <string name="role_refused_title">EvenSteven не стаў праграмай тэлефона па змаўчанні</string>
+    <string name="role_refused_more_info">Калі Android заблакаваў гэта: у звестках пра праграму націсніце меню з трыма кропкамі, а затым Дазволіць абмежаваныя налады. Пасля гэтага зноў націсніце Зрабіць стандартнай.</string>
+    <string name="role_refused_more_info_result">Вынік Android: %1$s</string>
+    <string name="role_refused_action_app_info">Адкрыць звесткі пра праграму</string>
+    <string name="role_refused_action_more_info">Больш падрабязна</string>
 
     <string name="filter_all">Усе</string>
     <string name="filter_sim">SIM</string>
@@ -34,6 +39,10 @@
     <string name="remove">Выдаліць</string>
     <string name="favorites_empty">Дадайце частыя нумары ці ўнутраныя нумары АТС\nдля выкліку ў адзін дотык</string>
     <string name="recents_empty">Гісторыя званкоў пустая</string>
+    <string name="recents_no_phone_app">This phone\'s calls show here when EvenSteven is your default phone app</string>
+    <string name="recents_loading_title">Загрузка гісторыі званкоў…</string>
+    <string name="recents_read_error">Гісторыю званкоў не атрымалася прачытаць</string>
+    <string name="recents_read_error_more">Падрабязней</string>
     <string name="recents_truncated_footer">Паказаны толькі найноўшыя %1$s выклікаў — старыя выклікі ўсё яшчэ захаваны</string>
     <string name="clear_sip_logs">Ачысціць SIP</string>
     <string name="add_to_favorites">У абранае</string>
@@ -115,6 +124,8 @@
     <string name="call_failure_more_info">Падрабязней</string>
     <string name="call_failure_network_said">Адказ сеткі: %1$s</string>
     <string name="call_failure_android_said">Адказ Android: %1$s</string>
+    <!-- #833 90s no-answer: approved English wording; translation owned by locales later -->
+    <string name="call_failure_app_ended_ringing">EvenSteven ended the call after %1$d seconds of ringing.</string>
     <string name="call_failure_server_said">Адказ сервера: %1$s</string>
     <string name="video_call_not_connected">Відэавыклік не злучаны</string>
     <string name="video_call_not_connected_server_said">Відэавыклік не злучаны. Адказ сервера: \"%1$s\"</string>
@@ -170,6 +181,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">Выключана</string>
 
     <string name="provider_local_name">Лакальная АТС / LAN</string>
@@ -325,9 +341,17 @@
     <string name="channel_sip_messages">SIP-паведамленні</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">Пакуль няма SIP-паведамленняў</string>
-    <string name="messages_empty_subtitle">Адпраўце SIP MESSAGE на любы SIP URI або нумар АТС</string>
     <string name="messages_no_sip_hint">Уключыце і зарэгіструйце SIP-акаўнт у Наладах для абмену паведамленнямі</string>
+    <string name="messages_loading_title">Загрузка паведамленняў</string>
+    <string name="messages_empty_evensteven">Пакуль няма паведамленняў у EvenSteven</string>
+    <string name="messages_state2_zero_texts">Android вярнуў 0 тэкстаў. Чат-гутаркі іншых праграм могуць не паказвацца тут.</string>
+    <string name="messages_state3_title">SIM-паведамленні не паказаны. EvenSteven не з\'яўляецца праграмай тэкставых паведамленняў па змаўчанні</string>
+    <string name="messages_state3_default_app">Праграма тэкставых паведамленняў па змаўчанні: %s</string>
+    <string name="messages_state4_title">Не ўдалося загрузіць SIM-паведамленні</string>
+    <string name="messages_state4_access_off">Доступ да тэкстаў адключаны</string>
+    <string name="messages_state4_too_long">Загрузка заняла занадта шмат часу</string>
+    <string name="messages_state4_no_reason">Android не паведаміў прычыну</string>
+    <string name="messages_try_again">Паспрабаваць зноў</string>
     <string name="messages_new">Новае SIP-паведамленне</string>
     <string name="messages_all_caught_up">Усё прачытана</string>
     <string name="messages_state_new">Новае</string>
@@ -408,7 +432,7 @@
     <string name="notif_sms_not_saved">У вас новае паведамленне, якое не ўдалося захаваць. Вы можаце прачытаць яго толькі тут.</string>
     <string name="notif_sms_receive_failed">У вас новае паведамленне, якое не ўдалося атрымаць. Прычына не пазначана.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -588,6 +612,7 @@
     <string name="messages_delete_failed">Не ўсё ўдалося выдаліць. Некаторыя паведамленні могуць заставацца на гэтым тэлефоне.</string>
     <string name="history_elsewhere">Адказ на іншай прыладзе</string>
     <string name="history_voicemail">Галасавая пошта</string>
+    <string name="recents_waiting_voicemail">Новая галасавая пошта · %1$s</string>
     <string name="history_emergency">Экстраны выклік</string>
     <string name="history_unknown">Невядома</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
@@ -921,6 +946,10 @@
     <string name="backup_saved_without_passwords">Вашы наладкі захаваны. Паролі не ўключаны.</string>
     <string name="backup_failed">Не ўдалося захаваць копію. Паспрабуйце іншае месца.</string>
     <string name="backup_problem_title">Гэта не спрацавала</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">Аднавіць наладкі</string>
     <string name="restore_passphrase_explain">Увядзіце парольную фразу, якую вы выбралі пры стварэнні гэтай копіі.</string>
     <string name="restore_button">Аднавіць</string>

@@ -468,8 +468,9 @@ internal fun AppearanceSettingsSection(
         )
     }
 
-    // v1.2.0 has no call recording, so its switch is hidden here. The setting
-    // and the recording code stay; engines report canRecordCall() = false.
+    // 1.2.0 no-record-capability (REC-OFF27-BLOCKER4): the recording opt-in
+    // switch is hidden; recording cannot be enabled even when the persisted
+    // consent is saved ON (fail-closed coordinator/engine gates).
 
     // #834 live captions: persisted toggle, default off like recording consent.
     if (captionsSupportedNow) {

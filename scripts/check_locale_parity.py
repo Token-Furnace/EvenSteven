@@ -230,7 +230,7 @@ def discover(root):
         d = Path(dirpath)
         if (
             d.name == "res"
-            and d.parent.name == "main"
+            and d.parent.name in ("main", "visualVoicemailOn")
             and d.parent.parent.name == "src"
         ):
             res_dirs.append(d)
@@ -239,7 +239,7 @@ def discover(root):
             parts = f.parts
             # under .../src/main/... ?
             in_main = any(
-                parts[i] == "src" and i + 1 < len(parts) and parts[i + 1] == "main"
+                parts[i] == "src" and i + 1 < len(parts) and parts[i + 1] in ("main", "visualVoicemailOn")
                 for i in range(len(parts) - 1)
             )
             if not in_main:

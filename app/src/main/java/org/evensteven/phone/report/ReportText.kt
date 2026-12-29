@@ -5,7 +5,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import org.evensteven.phone.sip.CallQualitySummary
-import org.evensteven.phone.eventlog.Masking
 
 /** What the user typed. */
 data class ReportInput(val description: String, val steps: String, val expected: String)
@@ -26,6 +25,7 @@ data class ReportText(val text: String, val removedPrivateDetails: Boolean) {
             environment: ReportEnvironment,
             crash: CrashRecord?,
             stoppedCalls: List<StoppedCall>? = null,
+            messages: String? = null,
         ): ReportText {
             var removed = false
             val text = buildString {
@@ -39,6 +39,7 @@ data class ReportText(val text: String, val removedPrivateDetails: Boolean) {
                     if (clean.text.isNotBlank()) append("### $heading\n${clean.text}\n\n")
                 }
                 appendEnvironment(environment)
+                if (!messages.isNullOrBlank()) append("\n### Messages\n$messages\n")
                 if (crash != null) appendCrash(crash)
                 if (!stoppedCalls.isNullOrEmpty()) {
                     removed = appendStoppedCalls(stoppedCalls) || removed
@@ -66,8 +67,9 @@ data class ReportText(val text: String, val removedPrivateDetails: Boolean) {
             var removed = false
             stoppedCalls.forEach { call ->
                 val reason = ReportSanitizer.sanitizeFreeText(call.reason)
-                removed = removed || reason.warned
-                append("Call ${Masking.maskNumber(call.number)} stopped during call (${reason.text})\n")
+                val number = ReportSanitizer.sanitizeNumber(call.number)
+                removed = removed || reason.warned || number.removed
+                append("Call ${number.text} stopped during call (${reason.text})\n")
             }
             append("\n")
             return removed

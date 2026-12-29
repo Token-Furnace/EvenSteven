@@ -1011,7 +1011,7 @@
       "kind": "role_prompt",
       "role": "default_dialer_role",
       "label": {
-        "text": "Set EvenSteven as default phone app / Required for native GSM/SIM calls and the Pixel call screen",
+        "text": "Set EvenSteven as default phone app / Needed for calls on your SIM",
         "stringResource": "R.string.default_dialer_title; R.string.default_dialer_subtitle",
         "contentDescriptionResource": null,
         "contentDescriptionText": "Close icon uses R.string.close"
@@ -1046,7 +1046,7 @@
       "kind": "role_prompt",
       "role": "default_dialer_role",
       "label": {
-        "text": "Set EvenSteven as default phone app / Required for native GSM/SIM calls and the Pixel call screen",
+        "text": "Set EvenSteven as default phone app / Needed for calls on your SIM",
         "stringResource": "R.string.default_dialer_title; R.string.default_dialer_subtitle; R.string.default_dialer_active",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
@@ -4579,6 +4579,132 @@
       },
       "conditions": "The registration foreground service could not start or timed out.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/service/IncomingUnavailableNotice.kt#`show`"
+    },
+    {
+      "id": "role_refused_card",
+      "parent": "MainActivity",
+      "kind": "card",
+      "role": "alert card",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.role_refused_title; R.string.role_refused_more_info; R.string.role_refused_more_info_result",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "collapsed: title R.string.role_refused_title only, more-info texts hidden",
+        "expanded (role_refused_more_info_button toggled): R.string.role_refused_more_info then R.string.role_refused_more_info_result 'Android returned: <returnedResult>'",
+        "main screen: defaultDialerRoleRefused && !isDefaultDialer && !dismissRoleRefusedCard",
+        "settings sheet default_dialer item: roleRefused && !isDefaultDialer && !dismissRoleRefused"
+      ],
+      "actions": [
+        "More info -> toggle moreInfoOpen (local remember)",
+        "Open App info -> Settings.ACTION_APPLICATION_DETAILS_SETTINGS with package data intent",
+        "Close -> onDismiss (dismissRoleRefusedCard / dismissRoleRefused)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard`",
+      "dataSource": "defaultDialerReturnedResult roleResultLabel(code) / roleRefusedResult after the Set-default activity result, DefaultDialerHelper.isDefaultDialer",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "#1503 Shri approved wording. Shows after Set default returns without the role: main screen below the banner when defaultDialerRoleRefused && !isDefaultDialer && !dismissRoleRefusedCard (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`), settings sheet item key 'default_dialer' when roleRefused && !isDefaultDialer && !dismissRoleRefused (app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard|call:TextButton|onClick={moreInfoOpen.value=!moreInfoOpen}`",
+        "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard|call:TextButton|onClick={valintent=Intent(Settings.ACTION}`",
+        "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard|call:IconButton|onClick=onDismiss`"
+      ]
+    },
+    {
+      "id": "role_refused_more_info_button",
+      "parent": "role_refused_card",
+      "kind": "text_button",
+      "role": "toggle button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.role_refused_action_more_info",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "label text unchanged collapsed and expanded"
+      ],
+      "actions": [
+        "click -> moreInfoOpen.value = !moreInfoOpen.value (reveals role_refused_more_info and role_refused_more_info_result)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard|call:TextButton|onClick={moreInfoOpen.value=!moreInfoOpen}`",
+      "dataSource": "local remember moreInfoOpen seeded from moreInfoInitiallyOpen (default false)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "inside RoleRefusedCard button row, first; testTag role_refused_more_info_button",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard`"
+    },
+    {
+      "id": "role_refused_app_info_button",
+      "parent": "role_refused_card",
+      "kind": "text_button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.role_refused_action_app_info",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply { data = Uri.fromParts(\"package\", context.packageName, null) } then context.startActivity(intent)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard|call:TextButton|onClick={valintent=Intent(Settings.ACTION}`",
+      "dataSource": "context.packageName package URI",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "inside RoleRefusedCard button row, second; testTag role_refused_app_info_button",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard`"
+    },
+    {
+      "id": "role_refused_dismiss_button",
+      "parent": "role_refused_card",
+      "kind": "icon_button",
+      "role": "close button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": "R.string.close",
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> onDismiss (dismissRoleRefusedCard = true on main, dismissRoleRefused = true in the settings sheet)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard|call:IconButton|onClick=onDismiss`",
+      "dataSource": "onDismiss lambda from the caller",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "inside RoleRefusedCard button row, last after the 8.dp spacer; testTag role_refused_dismiss_button",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard`"
     }
   ]
 }

@@ -16,6 +16,8 @@ enum class SenderContactOutcome {
     SAVED,
     UNSAVED,
     LOOKUP_FAILED,
+    /** Contacts use not agreed to yet: the lookup was skipped on purpose. */
+    CONSENT_GATED,
 }
 
 /**
@@ -23,32 +25,39 @@ enum class SenderContactOutcome {
  * Rows are explicit so lookup failure is never conflated with a saved
  * contact:
  *
- * | mode | SAVED | UNSAVED | LOOKUP_FAILED |
- * |---|---|---|---|
- * | [InboundAlertMode.ALL] | alert | alert | alert |
- * | [InboundAlertMode.SAVED_SENDERS_ONLY] | alert | suppress | suppress |
+ * | mode | SAVED | UNSAVED | LOOKUP_FAILED | CONSENT_GATED |
+ * |---|---|---|---|---|
+ * | [InboundAlertMode.ALL] | alert | alert | alert | alert |
+ * | [InboundAlertMode.SAVED_SENDERS_ONLY] | alert | suppress | suppress | alert |
  *
  * Under [InboundAlertMode.ALL] the contact outcome is irrelevant: a
  * lookup failure alerts because the mode is ALL, not because failure
  * counts as saved. Under [InboundAlertMode.SAVED_SENDERS_ONLY] only a
  * resolved saved contact alerts; [SenderContactOutcome.LOOKUP_FAILED]
  * (missing contacts permission, timeout, lookup exception) never does.
+ * A consent-gated sender may still be saved, so it alerts in both modes:
+ * the notice is given without sender or content before the texts
+ * agreement (postNoticeWithoutContent).
  */
 fun decideInboundAlert(mode: InboundAlertMode, contact: SenderContactOutcome): Boolean =
     when (mode) {
         InboundAlertMode.ALL -> true
-        InboundAlertMode.SAVED_SENDERS_ONLY -> contact == SenderContactOutcome.SAVED
+        InboundAlertMode.SAVED_SENDERS_ONLY ->
+            contact == SenderContactOutcome.SAVED || contact == SenderContactOutcome.CONSENT_GATED
     }
 
 /**
  * Maps a contacts lookup result to the alert-policy outcome. Timeout and
- * revoked access are lookup failures, never a resolved saved contact.
+ * revoked access are lookup failures, never a resolved saved contact; a
+ * consent-gated lookup is its own outcome so saved-senders-only still
+ * alerts for it.
  */
 fun ContactResult.toSenderContactOutcome(): SenderContactOutcome = when (this) {
     is ContactResult.Found -> SenderContactOutcome.SAVED
     is ContactResult.Missing -> SenderContactOutcome.UNSAVED
     is ContactResult.TimedOut, is ContactResult.AccessRevoked ->
         SenderContactOutcome.LOOKUP_FAILED
+    ContactResult.ConsentGated -> SenderContactOutcome.CONSENT_GATED
 }
 
 /**
