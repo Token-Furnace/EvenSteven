@@ -994,6 +994,35 @@
       ]
     },
     {
+      "id": "messages_message_offline_408_more_info",
+      "parent": "messages_message_bubble_outgoing",
+      "kind": "text_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.call_failure_more_info",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "toggle_shows_offline_408_meaning"
+      ],
+      "actions": [
+        "tap: toggle More info"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|call:TextButton|onClick={showOffline408Meaning=!showOffli}`",
+      "dataSource": "local toggle state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Failed outgoing message whose visible error detail is the offline kind with 408; shows R.string.msg_err_offline_408_meaning.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|call:TextButton|onClick={showOffline408Meaning=!showOffli}`"
+    },
+    {
       "id": "messages_message_retry_button",
       "parent": "messages_message_bubble_outgoing",
       "kind": "icon_button",

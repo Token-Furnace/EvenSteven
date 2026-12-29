@@ -2876,13 +2876,23 @@ private fun EvenStevenMainScreen(
                 chain, callFailureWords(LocalContext.current), callFailureAppEndedRingingLine(LocalContext.current)
             )
             .withRefusedVideo(context, chain, app.callCoordinator.placedWithVideo(chain))
-        val verdict = composed.copy(
-            details = assembleMoreInfoDetails(
+        val baseDetails = assembleMoreInfoDetails(
                 facts = callFailureDetails(context, app.callCoordinator.failedCallFactsOf(chain), chain.endedAtMs),
                 verdict = composed,
                 appEndedRingingLine = callFailureAppEndedRingingLine(context),
             )
-        )
+        // #815 SIP 486: "The line is busy" main + "SIP 486" small line; More info
+        // carries the received phrase once, when it is a plain observed reason
+        // phrase, then the facts.
+        val observedPhrase = chain.sipStatus?.takeIf { it == 486 }?.let {
+            val label = chain.telecomLabel?.takeIf { it.isNotBlank() }
+            val desc = chain.telecomDescription?.takeIf { it.isNotBlank() }
+            val codeLine = chain.sipStatus?.let { status -> "SIP $status" }
+            desc?.takeIf { d -> (label == null || d != label) && d != codeLine }
+        }
+        val safePhraseLines = observedPhrase?.let { listOf(context.getString(R.string.call_failure_network_said, it)) }
+        val fullDetails = (safePhraseLines ?: emptyList()) + baseDetails
+        val verdict = composed.copy(details = fullDetails)
         // #851 interim emit via the existing category-only log seam (codes only,
         // never raw text/numbers per capture privacy rule); #851 in-app event log
         // hookup pending owner Shri-SMU - do not build #851 here.
@@ -3016,6 +3026,7 @@ internal fun callFailureWords(context: Context) = CallFailureDisplay.Words(
     notConnected = context.getString(R.string.call_not_connected),
     declined = context.getString(R.string.call_declined),
     numberNotFound = context.getString(R.string.call_number_not_found),
+    busy = context.getString(R.string.call_line_is_busy),
 )
 
 /** #833 90s no-answer: the approved More info line, formatted with the real time limit (Shri 27 Dec: "EvenSteven ended the call after 90 seconds of ringing." only when the app itself ended the unanswered internet call). */
@@ -3198,7 +3209,7 @@ internal fun chainToFailureVerdict(
         blame = blame,
         rawChainEcho = rawEcho,
         networkSaid = networkText.takeIf { chain.sipStatus == null },
-        serverSaid = phrase.takeIf { chain.sipStatus != null && !localIoError },
+        serverSaid = if (chain.sipStatus == 486) null else phrase.takeIf { chain.sipStatus != null && !localIoError },
         androidSaid = androidText.takeIf { chain.sipStatus == null && !localIoError },
         details = if (localIoError) {
             listOfNotNull("Reported by the app: I/O error", appEndedLine)

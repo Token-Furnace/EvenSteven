@@ -140,6 +140,7 @@ object InCallTags {
     // #1221: mic-missing notice on the in-call screen (card + Allow button).
     const val MIC_NOTICE = "incall_mic_notice"
     const val MIC_NOTICE_ALLOW = "incall_mic_notice_allow"
+    const val MIC_NOTICE_MORE = "incall_mic_notice_more"
 
     const val DTMF_KEY = "incall_dtmf_key"
 
@@ -157,6 +158,7 @@ object InCallTags {
         AUDIO_ROUTE_ROW, AUDIO_DIALOG_CLOSE,
         RECORDING_CONSENT_START, RECORDING_CONSENT_CANCEL,
         MIC_NOTICE_ALLOW,
+        MIC_NOTICE_MORE,
         DTMF_KEY,
     )
 }

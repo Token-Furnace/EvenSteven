@@ -338,4 +338,19 @@ class MainPermissionDecisionsTest {
             )
         )
     }
+
+    // ---------- POST_NOTIFICATIONS exists only from API 33 ----------
+
+    @Test
+    fun notificationPermission_isNeverMissingBelowApi33() {
+        for (sdk in 30..32) {
+            assertFalse("sdk=$sdk", MainPermissionDecisions.notificationPermissionMissing(sdk, granted = false))
+        }
+    }
+
+    @Test
+    fun notificationPermission_countsFromApi33() {
+        assertTrue(MainPermissionDecisions.notificationPermissionMissing(33, granted = false))
+        assertFalse(MainPermissionDecisions.notificationPermissionMissing(33, granted = true))
+    }
 }

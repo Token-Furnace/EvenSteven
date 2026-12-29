@@ -1166,7 +1166,7 @@ fun NewSipMessageDialog(
     val senderId = composerSenderId(
         lastUsedId = lastUsedSenderId,
         options = senderOptions,
-        defaultId = defaultAccountId(sipAccounts, sipStatuses)
+        defaultId = composerDefaultSenderId(sipAccounts, sipStatuses, senderOptions)
     )
 
     // A send on its way survives too: this screen may be recreated before its outcome.

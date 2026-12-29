@@ -3383,6 +3383,7 @@ class LinphoneEngine(
         if (key !in calls || key in endedKeys) return
         log("Microphone reopen: call stays on hold")
         listener.onSipHoldNotEnded(key)
+
     }
 
     override fun canHold(): Boolean = !closedFlag // #57 capability pre-gate.
