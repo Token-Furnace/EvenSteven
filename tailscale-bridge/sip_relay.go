@@ -1655,6 +1655,48 @@ func registerAor(headers string) string {
 	return uri
 }
 
+// fromAor extracts the Address-of-Record identity of a dialog owner from its
+// From header URI (user@host, no params), mirroring registerAor on To. Empty
+// when unparsable. For a call-ending frame the From URI is the original line's
+// AOR (line@server); the To URI is the remote party and must never drive a
+// delivery (#1618 reviewer finding).
+func fromAor(headers string) string {
+	from := ""
+	for _, line := range strings.Split(headers, "\r\n") {
+		trimmed := strings.TrimSpace(line)
+		lower := strings.ToLower(trimmed)
+		if strings.HasPrefix(lower, "from:") || strings.HasPrefix(lower, "f:") {
+			from = trimmed
+			break
+		}
+	}
+	if from == "" {
+		return ""
+	}
+	uri := from
+	if i := strings.Index(uri, "<"); i >= 0 {
+		rest := uri[i+1:]
+		if j := strings.Index(rest, ">"); j >= 0 {
+			uri = rest[:j]
+		} else {
+			uri = rest
+		}
+	} else {
+		if i := strings.Index(uri, ":"); i >= 0 {
+			uri = uri[i+1:]
+		}
+	}
+	if i := strings.Index(uri, ";"); i >= 0 {
+		uri = uri[:i]
+	}
+	uri = strings.TrimSpace(uri)
+	if i := strings.Index(uri, ":"); i >= 0 {
+		uri = uri[i+1:] // scheme sip:/sips:
+	}
+	uri = strings.TrimSuffix(strings.TrimSpace(uri), ".")
+	return uri
+}
+
 // regFlowAlive reports whether the confirmed flow is still the live
 // registration path: remote leg up, session open, and not retired by the
 // kept-leg failure branch or the orphan window (#1241 second cause).
@@ -4662,8 +4704,17 @@ func (s *sipRelayInstance) serveAdoptedOutbound(ctx context.Context, adoptedBy a
 // rerouteCallEndViaLiveLeg delivers one call-ending frame (BYE/CANCEL hang-up)
 // whose own session's remote write already failed (#1618 servedAnswer hangup
 // loss): the dead adopted leg must not swallow the hang-up, the peer still gets
-// it through a live leg. Prefers the line's confirmed registration flow, then
-// any other live inbound session. Returns true when a live leg took it.
+// it through a live leg.
+//
+// The delivery is BOUND to the original line AND server (#1618 reviewer
+// finding): only the confirmed registration flow of the frame's own line — the
+// From-URI AOR user@host, line@server — may take the frame. The map key is the
+// full AOR, so another account on the same server or another server's line can
+// never match; the arbitrary live-session fallback (any inbound session of the
+// instance) is gone, which removes every cross-account/cross-server send and
+// the false success it reported. Unknown line, unregistered AOR, dead flow or
+// a failed write FAILS CLOSED: nothing is sent anywhere and the call returns
+// false instead of claiming delivery.
 func (s *sipRelayInstance) rerouteCallEndViaLiveLeg(sess *inboundFramedSession, frame []byte) bool {
 	headers, _, sep := splitSipMessage(frame)
 	if sep == "" {
@@ -4676,49 +4727,49 @@ func (s *sipRelayInstance) rerouteCallEndViaLiveLeg(sess *inboundFramedSession, 
 	if meta.method != "BYE" && meta.method != "CANCEL" {
 		return false
 	}
-	aor := registerAor(headers)
-	try := func(target *inboundFramedSession) bool {
-		if target == nil || target == sess {
-			return false
+	// Same-call guard: a dialog recorded against another session never borrows
+	// this session's hang-up delivery (reused Call-ID must not splice an
+	// unrelated frame onto another session's remote leg, #574 checker find).
+	if meta.callID != "" {
+		s.adoptMu.Lock()
+		owner := s.adoptByCallID[meta.callID]
+		s.adoptMu.Unlock()
+		if owner != nil {
+			if ifs, ok := owner.(*inboundFramedSession); !ok || ifs != sess {
+				return false
+			}
 		}
-		target.mu.Lock()
-		remote := target.remoteConn
-		closed := target.closed
-		target.mu.Unlock()
-		if closed || remote == nil {
-			return false
-		}
-		target.remoteWriteMu.Lock()
-		_, err := remote.Write(frame)
-		target.remoteWriteMu.Unlock()
-		if err != nil {
-			return false
-		}
-		emitLog("SIP relay hangup rerouted via live leg remote=" + remoteAddrString(remote) + " method=" + meta.method)
-		return true
 	}
-	if aor != "" {
-		s.mu.Lock()
-		rs := s.regFlows[aor]
-		s.mu.Unlock()
-		if rs != nil && s.regFlowAlive(rs) && try(rs.sess) {
-			return true
-		}
+	// Original line AND server: the dialog owner's AOR user@host (line@server).
+	aor := fromAor(headers)
+	if aor == "" {
+		return false
 	}
 	s.mu.Lock()
-	var targets []*inboundFramedSession
-	for _, cur := range s.inboundSessions {
-		if cur != sess {
-			targets = append(targets, cur)
-		}
-	}
+	rs := s.regFlows[aor]
 	s.mu.Unlock()
-	for _, cur := range targets {
-		if try(cur) {
-			return true
-		}
+	if rs == nil || rs.sess == nil || rs.sess == sess {
+		return false
 	}
-	return false
+	if !s.regFlowAlive(rs) {
+		return false
+	}
+	target := rs.sess
+	target.mu.Lock()
+	remote := target.remoteConn
+	closed := target.closed
+	target.mu.Unlock()
+	if closed || remote == nil {
+		return false
+	}
+	target.remoteWriteMu.Lock()
+	_, err := remote.Write(frame)
+	target.remoteWriteMu.Unlock()
+	if err != nil {
+		return false
+	}
+	emitLog("SIP relay hangup rerouted via live leg remote=" + remoteAddrString(remote) + " method=" + meta.method + " aor=" + aor)
+	return true
 }
 
 // writeSocksTurnRemote sends one message on the session's remote leg and
