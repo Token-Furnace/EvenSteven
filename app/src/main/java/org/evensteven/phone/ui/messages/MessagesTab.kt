@@ -399,6 +399,7 @@ fun MessagesTab(
     // #1509: carrier-history read lifecycle drives the four states.
     carrierLoading: Boolean = false,
     carrierState: CarrierListState? = null,
+    carrierReadCompleted: Boolean = false,
     emptyOkMoreInfo: String? = null,
     onTryAgain: (() -> Unit)? = null
 ) {
@@ -432,6 +433,7 @@ fun MessagesTab(
         onComposeNew = onComposeNew,
         carrierLoading = carrierLoading,
         carrierState = carrierState,
+        carrierReadCompleted = carrierReadCompleted,
         emptyOkMoreInfo = emptyOkMoreInfo,
         onTryAgain = onTryAgain
     )

@@ -209,6 +209,28 @@ private fun MessagesStateBanner(
     }
 }
 
+internal enum class EmptyThreadListPresentation {
+    STATE_CARD,
+    LOADING,
+    EMPTY,
+}
+
+internal fun initialCarrierReadIsPending(
+    messagesSelected: Boolean,
+    readGeneration: Int,
+    providerAvailable: Boolean,
+): Boolean = messagesSelected && readGeneration == 0 && providerAvailable
+
+internal fun emptyThreadListPresentation(
+    carrierState: CarrierListState?,
+    carrierLoading: Boolean,
+    carrierReadCompleted: Boolean,
+): EmptyThreadListPresentation = when {
+    carrierState != null -> EmptyThreadListPresentation.STATE_CARD
+    carrierLoading || !carrierReadCompleted -> EmptyThreadListPresentation.LOADING
+    else -> EmptyThreadListPresentation.EMPTY
+}
+
 /**
  * Thread list. Order is exactly [items] order — never sorted.
  * [onOpen] receives the item index so the wiring layer can resolve the exact
@@ -225,19 +247,21 @@ fun ThreadList(
     // #1509: carrier-history read lifecycle drives the four states. Defaults keep every existing caller.
     carrierLoading: Boolean = false,
     carrierState: CarrierListState? = null,
+    carrierReadCompleted: Boolean = false,
     emptyOkMoreInfo: String? = null,
     onTryAgain: (() -> Unit)? = null
 ) {
     if (items.isEmpty()) {
-        when {
+        when (emptyThreadListPresentation(carrierState, carrierLoading, carrierReadCompleted)) {
             // #1509 state3/state4 are known states: they outrank the loading sign.
-            carrierState != null -> MessagesStateCard(
-                state = carrierState,
+            EmptyThreadListPresentation.STATE_CARD -> MessagesStateCard(
+                state = checkNotNull(carrierState),
                 onTryAgain = onTryAgain,
             )
             // #1509 state1: texts are still being read; never render "empty" meanwhile.
-            carrierLoading -> MessagesStateOneLoading()
-            else -> MessagesStateTwoEmpty(moreInfo = emptyOkMoreInfo)
+            EmptyThreadListPresentation.LOADING -> MessagesStateOneLoading()
+            // #1509 state2 is shown only after a completed read.
+            EmptyThreadListPresentation.EMPTY -> MessagesStateTwoEmpty(moreInfo = emptyOkMoreInfo)
         }
         return
     }

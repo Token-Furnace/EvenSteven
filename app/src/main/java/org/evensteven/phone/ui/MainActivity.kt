@@ -224,6 +224,7 @@ import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.ui.messages.WithMessageStoreNotice
 import org.evensteven.phone.ui.messages.SmsRoleLostNotice
 import org.evensteven.phone.ui.messages.simOrPhoneAccountsExist
+import org.evensteven.phone.ui.messages.initialCarrierReadIsPending
 import org.evensteven.phone.ui.messages.plain
 import org.evensteven.phone.ui.messages.simLossFailure
 import org.evensteven.phone.labcontrol.LabBanner
@@ -2004,8 +2005,13 @@ private fun EvenStevenMainScreen(
                     previousNewestKey = messagesPreviousNewestKey,
                     sipAccounts = sipAccounts,
                     sipStatuses = sipStatuses,
-                    carrierLoading = carrierReadLoading,
+                    carrierLoading = carrierReadLoading || initialCarrierReadIsPending(
+                        messagesSelected = selectedTab == MainTab.MESSAGES.index,
+                        readGeneration = carrierReadGen,
+                        providerAvailable = org.evensteven.phone.sms.CarrierSmsHistoryHolder.available(),
+                    ),
                     carrierState = carrierListState,
+                    carrierReadCompleted = carrierReadGen > 0 && !carrierReadLoading,
                     emptyOkMoreInfo = emptyOkInfo,
                     onTryAgain = { carrierVersion++ },
                     onOpenConversation = { conv ->
