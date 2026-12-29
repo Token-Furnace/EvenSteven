@@ -405,7 +405,7 @@
     <string name="notif_sms_not_saved">保存できなかった新しいメッセージがあります。ここでしかお読みいただけません。</string>
     <string name="notif_sms_receive_failed">受信できなかった新しいメッセージがあります。理由は示されていません。</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -573,6 +573,7 @@
     <string name="messages_delete_failed">すべては削除できませんでした。一部のメッセージがこの端末に残っている可能性があります。</string>
     <string name="history_elsewhere">別の端末で応答</string>
     <string name="history_voicemail">留守番電話</string>
+    <string name="recents_waiting_voicemail">新しいボイスメール · %1$s</string>
     <string name="history_emergency">緊急通報</string>
     <string name="history_unknown">不明</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->

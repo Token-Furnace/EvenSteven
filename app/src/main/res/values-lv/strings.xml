@@ -415,7 +415,7 @@
     <string name="notif_sms_not_saved">Jums ir jauns ziņojums, kuru nevarēja saglabāt. To varat lasīt tikai šeit.</string>
     <string name="notif_sms_receive_failed">Jums ir jauns ziņojums, kuru nevarēja saņemt. Iemesls nav norādīts.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -594,6 +594,7 @@
     <string name="messages_delete_failed">Ne visu izdevās izdzēst. Dažas ziņas, iespējams, joprojām ir šajā tālrunī.</string>
     <string name="history_elsewhere">Atbildēts citur</string>
     <string name="history_voicemail">Balss pasts</string>
+    <string name="recents_waiting_voicemail">Jauns balss pasts · %1$s</string>
     <string name="history_emergency">Ārkārtas zvans</string>
     <string name="history_unknown">Nezināms</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->

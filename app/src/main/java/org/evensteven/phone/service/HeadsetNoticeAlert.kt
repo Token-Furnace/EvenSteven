@@ -6,10 +6,13 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.annotation.ChecksSdkIntAtLeast
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal fun usesVibratorManager(sdkInt: Int): Boolean = sdkInt >= Build.VERSION_CODES.S
 
@@ -54,12 +57,21 @@ object HeadsetNoticeAlert {
     }
 
     private fun playTone(context: Context) {
+        val handler = runCatching { Handler(Looper.getMainLooper()) }.getOrNull() ?: return
         val gen = runCatching { ToneGenerator(AudioManager.STREAM_VOICE_CALL, TONE_VOLUME) }.getOrNull()
             ?: return
-        runCatching {
-            gen.startTone(ToneGenerator.TONE_PROP_BEEP, TONE_MS)
-        }
-        gen.release()
+        retainHeadsetAlertTone(
+            tone = object : HeadsetAlertTone {
+                override fun start(durationMs: Int): Boolean =
+                    gen.startTone(ToneGenerator.TONE_PROP_BEEP, durationMs)
+
+                override fun release() = gen.release()
+            },
+            scheduler = HeadsetAlertToneScheduler { delayMs, task ->
+                handler.postDelayed({ task() }, delayMs)
+            },
+            durationMs = TONE_MS,
+        )
     }
 
     private fun vibrateOnce(context: Context) {
@@ -81,4 +93,32 @@ object HeadsetNoticeAlert {
             vibrator.vibrate(effect, attrs)
         }
     }
+}
+
+internal interface HeadsetAlertTone {
+    fun start(durationMs: Int): Boolean
+    fun release()
+}
+
+internal fun interface HeadsetAlertToneScheduler {
+    fun schedule(delayMs: Long, task: () -> Unit): Boolean
+}
+
+/** Keeps ToneGenerator alive through its requested asynchronous playback duration. */
+internal fun retainHeadsetAlertTone(
+    tone: HeadsetAlertTone,
+    scheduler: HeadsetAlertToneScheduler,
+    durationMs: Int,
+) {
+    val released = AtomicBoolean(false)
+    val releaseOnce = {
+        if (released.compareAndSet(false, true)) runCatching { tone.release() }
+    }
+    val started = runCatching { tone.start(durationMs) }.getOrDefault(false)
+    if (!started) {
+        releaseOnce()
+        return
+    }
+    val scheduled = runCatching { scheduler.schedule(durationMs.toLong(), releaseOnce) }.getOrDefault(false)
+    if (!scheduled) releaseOnce()
 }

@@ -410,7 +410,7 @@
     <string name="notif_sms_not_saved">سىزگە ساقلىغىلى بولمايدىغان يېڭى ئۇچۇر كەلدى. ئۇنى پەقەت بۇ يەردە ئوقۇيالايسىز</string>
     <string name="notif_sms_receive_failed">سىزگە قوبۇل قىلغىلى بولمايدىغان يېڭى ئۇچۇر كەلدى. سەۋەب كۆرسىتىلمىدى</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -582,6 +582,7 @@
     <string name="messages_delete_failed">ھەممىنى ئۆچۈرگىلى بولمىدى. بەزى ئۇچۇرلار بۇ تېلېفوندا قالغان بولۇشى مۇمكىن.</string>
     <string name="history_elsewhere">باشقا ئۈسكۈنىدە جاۋاب بېرىلدى</string>
     <string name="history_voicemail">ئاۋازلىق خەت</string>
+    <string name="recents_waiting_voicemail">يېڭى ئاۋازلىق почتا · %1$s</string>
     <string name="history_emergency">جىددىي تېلېفون</string>
     <string name="history_unknown">نامەلۇم</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
