@@ -1063,6 +1063,7 @@ internal fun PixelInCallScreen(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 SentNameLine(waitingInfoPeer)
+                                PersonalLabelLine(waitingInfoPeer)
                                 Text(
                                     text = stringResource(R.string.call_waiting),
                                     style = MaterialTheme.typography.bodySmall,
@@ -1132,6 +1133,7 @@ internal fun PixelInCallScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 SentNameLine(secondaryInfoPeer)
+                                PersonalLabelLine(secondaryInfoPeer)
                                 Text(
                                     text = stringResource(
                                         R.string.line_status_format,
@@ -1367,6 +1369,17 @@ internal fun PixelInCallScreen(
                 if (peer.sentName != null) {
                     IdentityScrim(onVideo = onVideoScrim) {
                         SentNameLine(peer, if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (peer.personalLabel != null) {
+                    IdentityScrim(onVideo = onVideoScrim) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            PersonalLabelLine(
+                                peer,
+                                if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                numberDrawn = !keypadVisible && !compactIncoming && !transcript
+                            )
+                        }
                     }
                 }
 
@@ -2426,6 +2439,7 @@ private fun SecondaryCallBanner(secondary: SecondaryCallInfo?, onSwap: () -> Uni
                         overflow = TextOverflow.Ellipsis
                     )
                     SentNameLine(secondaryInfoPeer)
+                    PersonalLabelLine(secondaryInfoPeer)
                     Text(
                         text = stringResource(
                             R.string.line_status_format,
