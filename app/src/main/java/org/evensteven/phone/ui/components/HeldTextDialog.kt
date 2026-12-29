@@ -3,6 +3,9 @@ package org.evensteven.phone.ui.components
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 
 /**
@@ -41,6 +45,7 @@ fun HeldTextDialog(
     onDiscard: () -> Unit,
 ) {
     var showMoreInfo by remember { mutableStateOf(false) }
+    val bodyLines = remember(body) { body.split('\n') }
 
     AlertDialog(
         onDismissRequest = { /* tapping outside does not dismiss */ },
@@ -67,11 +72,21 @@ fun HeldTextDialog(
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 )
-                // Full message text
-                Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+                // Keep the warning, sender, reason, and actions fixed while long text scrolls.
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 240.dp)
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = androidx.compose.ui.Alignment.Start,
+                ) {
+                    bodyLines.forEach { line ->
+                        Text(
+                            text = line.ifEmpty { " " },
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                }
                 // Small line: error name or "Android gave no reason"
                 Text(
                     text = reason.takeIf { it.isNotEmpty() } ?: stringResource(R.string.held_text_android_no_reason),

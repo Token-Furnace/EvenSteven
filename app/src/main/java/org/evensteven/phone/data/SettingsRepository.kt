@@ -716,7 +716,7 @@ class SettingsRepository(
      * passphrase-protected file ([includeSimHandles]), as in [RingSettingsRepository.exportBackup].
      */
     fun exportPrefs(includeSimHandles: Boolean): JSONObject = JSONObject()
-        .put("settings", typedPrefs(screeningForBackup(prefs.all, includeSimHandles)))
+        .put("settings", typedPrefs(screeningForBackup(lineKeysForBackup(prefs.all, includeSimHandles), includeSimHandles)))
         .put("smsScreening", typedPrefs(smsPrefs.all))
 
     /** True when [backup] parses completely; used to validate before any write. */
@@ -749,7 +749,10 @@ class SettingsRepository(
         val main = backup.optJSONObject("settings") ?: return false
         val sms = backup.optJSONObject("smsScreening") ?: JSONObject()
         val parsed = try { parseTyped(main) } catch (_: Exception) { return false }
-        val mainOps = screeningAfterRestore(parsed, current.screeningActions, keepSimHandles)
+        // #1588 plain import: a readable file never carries a SIM handle in a line key, so a
+        // legacy one that embeds it has the key dropped before the merge instead of landing here.
+        val imported = if (keepSimHandles) plainImportLineKeys(parsed) else parsed
+        val mainOps = screeningAfterRestore(imported, current.screeningActions, keepSimHandles)
         val smsOps = try { parseTyped(sms) } catch (_: Exception) { return false }
         val keep = prefs.all.filterKeys(::isDeviceOnlyKey)
         val localTexts = prefs.all.filterKeys(::isTextsChoiceKey)
@@ -770,6 +773,13 @@ class SettingsRepository(
         }
         val merged = mainOps.filterKeys { !isTextsChoiceKey(it) }.toMutableMap<String, Any?>().apply {
             putAll(textsOps)
+        }
+        if (keepSimHandles) {
+            // #1588: a plain file never decides a SIM line, and a scrubbed one leaves the key out
+            // entirely, so this phone's own line keys stay where the file has nothing to say.
+            for (key in listOf(KEY_SELECTED_LINE, KEY_EMERGENCY_NO_SIM_LINE, KEY_EMERGENCY_LINE_FAIL_LINE)) {
+                if (!merged.containsKey(key)) prefs.all[key]?.let { merged[key] = it }
+            }
         }
         if (!prefs.edit().clear().putAll(merged + keep).commit()) return false
         if (!smsPrefs.edit().clear().putAll(smsOps).commit()) return false

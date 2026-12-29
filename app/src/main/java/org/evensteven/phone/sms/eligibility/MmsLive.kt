@@ -415,16 +415,16 @@ internal object MmsLive {
 
     private val contactWorker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
 
-    internal fun contactOf(c: Context, from: String): ContactResult =
+    internal fun contactOf(c: Context, from: String, region: String? = null): ContactResult =
         // Play submission: consent-gated reads nothing; the distinct outcome
         // keeps saved-senders-only alerts working (InboundAlertPolicy).
         if (!org.evensteven.phone.data.RoleConsentStore.contactsAccess(c)) ContactResult.ConsentGated
         else if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) ContactResult.AccessRevoked
-        else AndroidContactLookup(c.contentResolver, contactWorker, consent = { org.evensteven.phone.data.RoleConsentStore.contactsAccess(c) }).lookup(from)
+        else AndroidContactLookup(c.contentResolver, contactWorker, consent = { org.evensteven.phone.data.RoleConsentStore.contactsAccess(c) }, homeCountry = region).lookup(from)
 
     /** Same saved-senders-only rule as texts (#39); the stored row stays unread either way. */
     private fun alert(c: Context, sub: Int, from: String, people: List<String>, body: String, failureNotice: Boolean = false) {
-        if (!decideInboundAlert(smsAlertModeFor(c), contactOf(c, from).toSenderContactOutcome())) return log("ALERT category=suppressed")
+        if (!decideInboundAlert(smsAlertModeFor(c), contactOf(c, from, homeCountry(c, sub)).toSenderContactOutcome())) return log("ALERT category=suppressed")
         postCarrierAlert(c, sub, people.joinToString(";") { shown(c, it) }, shown(c, from), body, failureNotice)
     }
 
@@ -847,13 +847,14 @@ internal object MmsLive {
      * accepted deliberately so no conversation or history vanishes; no
      * silent cap raise.
      */
-    fun rows(c: Context): List<CarrierSmsHistoryMapper.CarrierSmsRow> = runCatching {
+    fun rows(c: Context, run: org.evensteven.phone.sms.MessageLoadDiagnostics.Run? = null): List<CarrierSmsHistoryMapper.CarrierSmsRow> = runCatching {
         // #609 follow-up: _id insert-order PRIMARY DESC keeps rows
         // arrival-newest under clock jumps; wall date stays display-only
         // (rows carry dateMs for display). #1110: uncapped, every row loads.
         val base = "m_type IN (128,130,132) AND (ct_l IS NULL OR ct_l NOT LIKE '${MmsRules.INCOMPLETE}%')"
-        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS), base, null, "_id DESC")?.use { q -> val numbers = mutableMapOf<Int, List<String>>(); buildList {
+        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS), base, null, "_id DESC")?.use { q -> val numbers = mutableMapOf<Int, List<String>>(); run?.mmsTotal = q.count; buildList {
             while (q.moveToNext()) {
+                run?.let { it.mmsRows = q.position + 1 }
                 val id = q.getLong(0); val box = q.getInt(3); val sub = q.getInt(1); var text = ""; var pic = 0L; var videoPic = 0L
                 val who = people(c, id); val several = who.to.size + who.cc.size > 1
                 val own = if (several) MmsRules.ownAmong(who.to + who.cc, numbers.getOrPut(sub) { ownNumbers(c, sub) }) else null
@@ -875,8 +876,8 @@ internal object MmsLive {
                 val extId = if (q.getInt(4) == 130) "mms:$id:pending" else "mms:$id:${if (pic != 0L) pic else videoPic}"
                 if (peers.isNotEmpty()) add(CarrierSmsHistoryMapper.CarrierSmsRow(id, sub, peers.joinToString(";") { shown(c, it) }, text, q.getLong(2) * 1000, box, q.getInt(5) != 0, unconfirmed = box == Telephony.Mms.MESSAGE_BOX_FAILED && MmsWire.isUnconfirmedRespStatus(respSt), externalId = extId))
             }
-        } }.orEmpty()
-    }.getOrElse { log("ROWS category=${it.javaClass.simpleName}"); emptyList() }
+        } } ?: emptyList<CarrierSmsHistoryMapper.CarrierSmsRow>().also { run?.nullCursor() }
+    }.getOrElse { log("ROWS category=${it.javaClass.simpleName}"); run?.failed(it); emptyList() }
 }
 
 class MmsResultReceiver : BroadcastReceiver() {

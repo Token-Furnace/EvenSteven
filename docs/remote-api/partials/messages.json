@@ -80,7 +80,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`",
       "dataSource": "hasEnabledSip = sipAccounts.any { it.enabled }",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesMapping.kt#`hasEnabledSipAccount`",
       "enginePaths": {
@@ -89,7 +89,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown only when there are no conversations. The chat icon has contentDescription null (decorative).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`"
     },
     {
       "id": "messages_empty_title",
@@ -107,16 +107,16 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`",
       "dataSource": "Static string resource",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`",
       "enginePaths": {
         "baresip": "Static text.",
         "linphone": "Static text.",
         "parity": "engine-neutral"
       },
       "conditions": "Always rendered inside the empty state.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`"
     },
     {
       "id": "messages_empty_subtitle",
@@ -135,7 +135,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`",
       "dataSource": "hasEnabledSip boolean",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesMapping.kt#`hasEnabledSipAccount`",
       "enginePaths": {
@@ -143,41 +143,8 @@
         "linphone": "No engine call; flavour/account independent text choice.",
         "parity": "engine-neutral"
       },
-      "conditions": "Shows messages_empty_subtitle when hasEnabledSip, otherwise messages_no_sip_hint (same line).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`"
-    },
-    {
-      "id": "messages_empty_compose_button",
-      "parent": "messages_empty_state",
-      "kind": "button",
-      "role": "Button",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.messages_new",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "visible_with_enabled_sip",
-        "absent_without_enabled_sip"
-      ],
-      "actions": [
-        "tap: open new SIP message dialog"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`",
-      "dataSource": "hasEnabledSip boolean",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesMapping.kt#`hasEnabledSipAccount`",
-      "enginePaths": {
-        "baresip": "Opens the dialog only; sending is later gated by the engine's SIP MESSAGE capability.",
-        "linphone": "Opens the dialog; sending uses the Linphone chat-room path.",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Rendered only when hasEnabledSip; onClick = onComposeNew (sets showNewMessageDialog in MainActivity).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`",
-      "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState|call:Button|onClick=onComposeNew`"
-      ]
+      "conditions": "Superseded by #1509 four states: SIM users never see SIP empty text; state2 shows messages_empty_evensteven only.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`"
     },
     {
       "id": "messages_loading_state",
@@ -225,16 +192,16 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`",
-      "dataSource": "MessagesEmptyState takes only hasEnabledSip and onComposeNew",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`",
+      "dataSource": "Four-state empty area takes carrierLoading/carrierState/emptyOkMoreInfo/onTryAgain",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`",
       "enginePaths": {
         "baresip": "No engine call.",
         "linphone": "No engine call.",
         "parity": "engine-neutral"
       },
       "conditions": "Absence recorded deliberately: this SIP MESSAGE UI has no Android permission APIs; offline/denied rendering is purely account == null / disabled / not REGISTERED. smsRoleProof permissions live in the SMS proof flavour, not here.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`"
     },
     {
       "id": "messages_thread_row",
@@ -589,7 +556,7 @@
       "kind": "text",
       "role": "Text",
       "label": {
-        "text": "<account label> \u2022 <remoteAddress>",
+        "text": "<account label> • <remoteAddress>",
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null
@@ -761,7 +728,7 @@
         "baresip": "Displays messages persisted from baresip inbound events and outgoing sends.",
         "linphone": "Displays messages persisted from Linphone inbound events and outgoing sends.",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Height clamped between 200dp and 380dp; keys are stableKey; ordering is repository order (never re-sorted). LaunchedEffect scrolls to the last item when the count changes.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`MessageThreadSheet`"
@@ -830,7 +797,7 @@
         "baresip": "Outgoing SIP MESSAGE through UnifiedCallCoordinator.sendSipMessage -> BaresipSipEngine.sendSipMessage; shipped NativeBaresipPort returns Unsupported(SIP_MESSAGE) (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort`), so sends are recorded FAILED.",
         "linphone": "Outgoing SIP MESSAGE through LinphoneEngine.sendSipMessage (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`) with SENDING/DELIVERED/FAILED callbacks.",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Status icon branch: QUEUED/SENDING -> schedule, SENT/DELIVERED -> done, FAILED -> error + optional detail + retry, UNKNOWN -> nothing (never retryable).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`"
@@ -887,7 +854,7 @@
         "baresip": "Status comes from baresip MessageState events when the native port emits them.",
         "linphone": "Status comes from Linphone ChatMessage.State InProgress/PendingDelivery (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`).",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Outgoing only; schedule icon, decorative (contentDescription null).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`"
@@ -919,7 +886,7 @@
         "baresip": "Status comes from baresip MessageState events when the native port emits them.",
         "linphone": "Delivered/DeliveredToUser/Displayed states map to DELIVERED (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`).",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Outgoing only; green done icon, decorative.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`"
@@ -948,7 +915,7 @@
         "baresip": "Shown for every outgoing send while the shipped port reports SIP_MESSAGE unsupported.",
         "linphone": "Shown when chat message state is NotDelivered or send is refused (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`).",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Outgoing + definitive FAILED only; UNKNOWN and other statuses never show it.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
@@ -980,7 +947,7 @@
         "baresip": "Shown for every outgoing send while the shipped port reports SIP_MESSAGE unsupported.",
         "linphone": "Shown when the provider refused the message (Rejected status, #757).",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Outgoing + definitive FAILED only; UNKNOWN and other statuses never show it.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
@@ -1013,7 +980,7 @@
         "baresip": "Detail is the msg_err_* wording recorded by the coordinator (own sentence, raw reason on the next line), e.g. msg_err_account_offline or msg_err_engine_refused.",
         "linphone": "Detail is the SIP code/phrase from ChatMessage errorInfo (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`).",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Rendered only inside the failed branch and only when errorDetail is non-blank; wraps over several lines so the raw reason stays readable.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
@@ -1082,7 +1049,7 @@
         "baresip": "Composes SIP MESSAGE; dispatch capability is engine-dependent.",
         "linphone": "Composes SIP MESSAGE; dispatch via Linphone chat room.",
         "parity": "identical",
-        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) \u2014 h-check note."
+        "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Text composer with an optional attached-picture preview (#974); words and any attached picture leave only on Send.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt#`MessageComposer`"
@@ -2886,35 +2853,6 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`"
     },
     {
-      "id": "sms_role_lost_notice_set_default",
-      "parent": "messages_tab",
-      "kind": "text_button",
-      "role": "Button",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.set_default",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "sms_role_lost_notice_visible"
-      ],
-      "actions": [
-        "tap: request default SMS role"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:TextButton|onClick=onRequestSmsRole`",
-      "dataSource": "Static string resource",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
-      "enginePaths": {
-        "baresip": "No engine call; static notice text.",
-        "linphone": "No engine call; static notice text.",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Button of the lost-SMS-role notice (#1103); testTag sms_role_lost_notice_set_default.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:TextButton|onClick=onRequestSmsRole`"
-    },
-    {
       "id": "sms_role_lost_notice_dismiss",
       "parent": "messages_tab",
       "kind": "icon_button",
@@ -2995,7 +2933,8 @@
         "warning second: R.string.held_text_warning_second",
         "From sender line: R.string.held_text_from_label",
         "small line: reason or R.string.held_text_android_no_reason",
-        "message text",
+        "message text scrolls independently when long",
+        "warning, sender, reason, and dialog action buttons stay outside the text scroller",
         "More info: trace + Report a problem",
         "Discard removes message and notification"
       ],
@@ -3357,6 +3296,316 @@
       },
       "conditions": "rejected notice is shown",
       "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`"
+    },
+    {
+      "id": "messages_state1_loading",
+      "parent": "messages_thread_list",
+      "kind": "state",
+      "role": "Status",
+      "label": {
+        "text": "Loading messages while the carrier read is in flight; no buttons, no More info; after the 30 s per-attempt limit state4 replaces it.",
+        "stringResource": "R.string.messages_loading_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "initial_load_shows_loading_not_empty"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateOneLoading`",
+      "dataSource": "carrier read in flight",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateOneLoading`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Spinner plus messages_loading_title; never the empty state while texts exist.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateOneLoading`"
+    },
+    {
+      "id": "messages_state2_title",
+      "parent": "messages_empty_state",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_empty_evensteven",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "always_visible_in_state2"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "No messages in EvenSteven yet; shown only after the carrier read settled empty.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`"
+    },
+    {
+      "id": "messages_state2_zero_texts",
+      "parent": "messages_empty_state",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_state2_zero_texts",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "more_info_only_true_successful_zero_read_with_access"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "More info text; only when the query succeeded empty, access on, role held, not another-app default.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`"
+    },
+    {
+      "id": "messages_state2_more_info",
+      "parent": "messages_empty_state",
+      "kind": "text_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.call_failure_more_info",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "toggle_shows_zero_texts_more_info"
+      ],
+      "actions": [
+        "tap: toggle More info"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty|call:TextButton|onClick={open=!open}`",
+      "dataSource": "local toggle state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "More info button of state2.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateTwoEmpty|call:TextButton|onClick={open=!open}`"
+    },
+    {
+      "id": "messages_state3_title",
+      "parent": "messages_thread_list",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_state3_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "another_app_default_texting_app"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "SIM texts not shown. EvenSteven is not the default texting app; information, not error.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`"
+    },
+    {
+      "id": "messages_state3_default_app",
+      "parent": "messages_thread_list",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_state3_default_app",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "more_info_default_app_name"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
+      "dataSource": "default texting app label",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Default texting app: <name> behind More info.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`"
+    },
+    {
+      "id": "messages_state3_more_info",
+      "parent": "messages_thread_list",
+      "kind": "text_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.call_failure_more_info",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "toggle_shows_default_app"
+      ],
+      "actions": [
+        "tap: toggle More info"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard|call:TextButton|onClick={open=!open}`",
+      "dataSource": "local toggle state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "More info button of state3/state4 card; state3 has no Set default until #1513 fixed and verified.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard|call:TextButton|onClick={open=!open}`"
+    },
+    {
+      "id": "messages_state4_title",
+      "parent": "messages_thread_list",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_state4_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "android_error_null_access_off_time_limit"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "SIM texts could not be loaded.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`"
+    },
+    {
+      "id": "messages_state4_details",
+      "parent": "messages_thread_list",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "alternativeStringResources": [
+          "R.string.messages_state4_access_off",
+          "R.string.messages_state4_too_long",
+          "R.string.messages_state4_no_reason"
+        ]
+      },
+      "states": [
+        "more_info_exact_whichever_true"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
+      "dataSource": "read failure cause",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "More info detail strings; exact Android error is dynamic, not a resource.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`"
+    },
+    {
+      "id": "messages_state4_try_again",
+      "parent": "messages_thread_list",
+      "kind": "text_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_try_again",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "retry_load_attempt"
+      ],
+      "actions": [
+        "tap: retry carrier read"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard|call:TextButton|onClick=it`",
+      "dataSource": "onTryAgain bumps carrierVersion",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Try again of state4; retry ignores stale completions.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateCard|call:TextButton|onClick=it`"
+    },
+    {
+      "id": "messages_banner_try_again",
+      "parent": "messages_thread_list",
+      "kind": "text_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_try_again",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "banner_retry_while_rows_visible"
+      ],
+      "actions": [
+        "tap: retry carrier read"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateBanner|call:TextButton|onClick=onTryAgain`",
+      "dataSource": "onTryAgain bumps carrierVersion",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateBanner`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Compact banner Try again over thread rows so internet lines stay visible.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesStateBanner|call:TextButton|onClick=onTryAgain`"
     }
   ]
 }

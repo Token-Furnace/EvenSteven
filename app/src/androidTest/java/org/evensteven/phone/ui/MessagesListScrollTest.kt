@@ -50,7 +50,6 @@ class MessagesListScrollTest {
                         items = threads.value,
                         listState = listState,
                         previousNewestKey = previousNewestKey,
-                        hasEnabledSip = true,
                         onOpen = { _, _ -> },
                         onDeleteConversation = {},
                         onComposeNew = {},

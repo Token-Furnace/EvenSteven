@@ -618,6 +618,7 @@ def main(argv=None):
 
     # Coverage: interactive sites and string refs in app Kotlin.
     app_kt = sorted((root / "app/src/main").rglob("*.kt"))
+    app_kt.extend(sorted((root / "app/src/visualVoicemailOn").rglob("*.kt")))
     if not app_kt:
         print("error: no app Kotlin sources", file=sys.stderr)
         return 2
