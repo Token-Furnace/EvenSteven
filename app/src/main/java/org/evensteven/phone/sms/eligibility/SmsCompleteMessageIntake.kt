@@ -529,11 +529,21 @@ class SmsDeliveryEligibilityReceiver internal constructor(
     internal fun receive(context: Context, intent: Intent, durable: Boolean = false): IntakeOutcome {
         liveContext = context.applicationContext
         val contacts = ContactLookup { sender ->
-            if (!context.canReadContacts()) {
+            // Play submission: consent-gated reads nothing; the distinct outcome
+            // keeps saved-senders-only alerts working (InboundAlertPolicy).
+            if (!org.evensteven.phone.data.RoleConsentStore.contactsAccess(context)) {
+                ContactResult.ConsentGated
+            } else if (!context.canReadContacts()) {
                 ContactResult.AccessRevoked
             } else {
-                val result = AndroidContactLookup(context.contentResolver, contactWorker).lookup(sender)
-                if (context.canReadContacts()) result else ContactResult.AccessRevoked
+                val result = AndroidContactLookup(
+                    context.contentResolver,
+                    contactWorker,
+                    consent = { org.evensteven.phone.data.RoleConsentStore.contactsAccess(context) }
+                ).lookup(sender)
+                if (context.canReadContacts() &&
+                    org.evensteven.phone.data.RoleConsentStore.contactsAccess(context)
+                ) result else if (!context.canReadContacts()) ContactResult.AccessRevoked else ContactResult.ConsentGated
             }
         }
         return intake.accept(intent, gateFor(context), contacts, durable)

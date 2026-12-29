@@ -1,6 +1,6 @@
 package org.evensteven.phone.telecom
 
-import android.Manifest
+import org.evensteven.phone.data.RoleConsentStore
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -9,7 +9,6 @@ import android.app.PendingIntent
 import android.app.Person
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.graphics.drawable.Icon
 import android.net.Uri
@@ -29,7 +28,6 @@ import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -322,7 +320,11 @@ class CellularCallManager(
         if (isOutgoingEmergencyCall(call)) settingsRepository.noteEmergencyCall()
         // Never in the way of the call itself.
         if (call.details?.callDirection == Call.Details.DIRECTION_OUTGOING) {
-            runCatching { DialledSimNumbers.note(context, call.details?.handle?.schemeSpecificPart) }
+            runCatching {
+                val region = simRepository.inventory.value.bindings
+                    .singleOrNull { it.handle == call.details.accountHandle }?.descriptor?.homeCountry
+                DialledSimNumbers.note(context, call.details.handle?.schemeSpecificPart, region = region)
+            }
         }
         if (calls.isEmpty()) userMuteToggledInSession = false
         val callId = "cell_${UUID.randomUUID()}"
@@ -511,6 +513,46 @@ class CellularCallManager(
         val state = call.stateCompat()
         return state in ANSWERED_STATES &&
             state != Call.STATE_DISCONNECTED && state != Call.STATE_DISCONNECTING
+    }
+
+    /**
+     * #1551: one tracked SIM call is engaged (dialling/connecting/active) while a
+     * waiting SIP resume executes, so the resume stays dropped and SIP never talks
+     * beside it. Reads the tracked calls directly, NOT the display snapshot: an
+     * engaged call can sit in secondary (ringing-first primary priority picks the
+     * ringing call first) or stay filtered out as quiet/hidden, so the snapshot
+     * alone cannot see it engaged. Conference children ride their parent's state
+     * and never gate alone; a held (ON_HOLD) leg never gates so the swap
+     * confirmation itself is never blocked; ringing-only stays open (#827).
+     * Off the main thread the snapshot legs are read instead: raw `calls` is
+     * confined to the Telecom-callback/main-handler thread and an off-main engine
+     * callback must not race Telecom's mutations mid-iteration.
+     */
+    fun simCallEngaged(): Boolean {
+        // #1551 concurrency: raw `calls` is confined to the Telecom-callback/main
+        // handler thread; an engine may invoke a listener off the main thread in
+        // the residual window the repo acknowledges (onCallEnded), which would
+        // race Telecom's mutations mid-iteration, so off the main thread the
+        // snapshot legs are read instead - same seam the old guard used.
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            val primary = _snapshot.value.primary?.phase
+            val secondary = _snapshot.value.secondary?.phase
+            return phaseEngaged(primary) || phaseEngaged(secondary)
+        }
+        return calls.any { isEngaged(it) }
+    }
+
+    /** #1551: one tracked call is dialling/connecting/active (see [simCallEngaged]). */
+    private fun isEngaged(call: Call): Boolean {
+        if (call.parent != null) return false
+        val state = call.stateCompat()
+        if (state == Call.STATE_DISCONNECTED || state == Call.STATE_DISCONNECTING) return false
+        return phaseEngaged(mapPhase(state))
+    }
+
+    /** #1551: engaged phases DIALING/CONNECTING/ACTIVE gate a waiting SIP resume. */
+    private fun phaseEngaged(phase: CallPhase?): Boolean {
+        return phase == CallPhase.DIALING || phase == CallPhase.CONNECTING || phase == CallPhase.ACTIVE
     }
 
     /** The SIM [call] is on, or while that is not known every SIM it may be on. */
@@ -1049,7 +1091,7 @@ class CellularCallManager(
     }
 
     private fun registerContactsObserver() {
-        if (contactsObserverRegistered) return
+        if (contactsObserverRegistered || !canReadContacts()) return
         val registered = runCatching {
             context.contentResolver.registerContentObserver(
                 ContactsContract.Contacts.CONTENT_URI,
@@ -1649,9 +1691,7 @@ class CellularCallManager(
         return details.handle?.schemeSpecificPart?.let(emergencyDetector::isEmergencyNumber) == true
     }
 
-    private fun canReadContacts() =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
-            PackageManager.PERMISSION_GRANTED
+    private fun canReadContacts() = RoleConsentStore.canReadContacts(context)
 
     /**
      * Starts a lookup through the existing CallContacts/lookupContact path when
@@ -1729,7 +1769,11 @@ class CellularCallManager(
             lookupScope.launch {
                 // The call may have started the app, before the saved lists were read.
                 EvenStevenApp.instance.spamLists.awaitLoaded(SPAM_LIST_WAIT_MS)
-                val list = runCatching { spamWarning(context, number, linesOf(call)) }.getOrNull()
+                val list = runCatching {
+                    val region = simRepository.inventory.value.bindings
+                        .singleOrNull { it.handle == call.details.accountHandle }?.descriptor?.homeCountry
+                    spamWarning(context, number, linesOf(call), region)
+                }.getOrNull()
                 mainHandler.post { if (complete(list) && list != null) refreshState() }
             }
         }

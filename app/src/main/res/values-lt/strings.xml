@@ -25,6 +25,11 @@
     <string name="default_dialer_subtitle">Būtina GSM/SIM skambučiams ir Pixel skambučio ekranui</string>
     <string name="set_default">Nustatyti</string>
     <string name="default_dialer_active">Numatytoji telefono programėlė aktyvi</string>
+    <string name="role_refused_title">„EvenSteven“ nenustatyta kaip numatytoji telefono programa</string>
+    <string name="role_refused_more_info">Jei „Android“ tai užblokavo: programos informacijoje palieskite trijų taškų meniu, tada „Leisti ribotus nustatymus“. Tuomet dar kartą palieskite „Nustatyti kaip numatytąją“.</string>
+    <string name="role_refused_more_info_result">„Android“ grąžino: %1$s</string>
+    <string name="role_refused_action_app_info">Atidaryti programos informaciją</string>
+    <string name="role_refused_action_more_info">Daugiau informacijos</string>
 
     <string name="filter_all">Visi</string>
     <string name="filter_sim">SIM</string>
@@ -120,6 +125,8 @@
     <string name="call_failure_more_info">Daugiau informacijos</string>
     <string name="call_failure_network_said">Tinklas pranešė: %1$s</string>
     <string name="call_failure_android_said">„Android“ pranešė: %1$s</string>
+    <!-- #833 90s no-answer: approved English wording; translation owned by locales later -->
+    <string name="call_failure_app_ended_ringing">EvenSteven ended the call after %1$d seconds of ringing.</string>
     <string name="call_failure_server_said">Serveris pranešė: %1$s</string>
     <string name="video_call_not_connected">Vaizdo skambutis nesujungtas</string>
     <string name="video_call_not_connected_server_said">Vaizdo skambutis nesujungtas. Serveris pranešė: \"%1$s\"</string>
@@ -921,6 +928,10 @@
     <string name="backup_saved_without_passwords">Jūsų nustatymai išsaugoti. Slaptažodžiai neįtraukti.</string>
     <string name="backup_failed">Kopijos išsaugoti nepavyko. Pabandykite kitą vietą.</string>
     <string name="backup_problem_title">Nepavyko</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">Atkurti nustatymus</string>
     <string name="restore_passphrase_explain">Įveskite slaptafrazę, kurią pasirinkote kurdami šią kopiją.</string>
     <string name="restore_button">Atkurti</string>

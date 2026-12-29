@@ -153,6 +153,11 @@ interface VoipEngineListener {
      * [onRemoteHoldChanged]; implementations must never route one into the other.
      */
     fun onSipLocalHoldChanged(callKey: String, onHold: Boolean) = Unit
+    /**
+     * The engine put [callKey] on hold for a moment by itself (see [SipEngine.reopenMicCapture]) and
+     * could not end that hold. The call is really on hold now and has to show it (#1564).
+     */
+    fun onSipHoldNotEnded(callKey: String) = Unit
     fun onCallEncryptionChanged(
         callKey: String,
         encryption: SipMediaEncryption,
@@ -341,6 +346,13 @@ interface SipEngine {
     fun reconcileEnd(key: String): Boolean = false
     fun getCallStats(key: String): SipCallStatsSnapshot?
     fun setMute(muted: Boolean)
+    /**
+     * Opens the microphone again in the running call [key], after Android refused it when the
+     * call started (#1564, #1221). [MicReopenResult.Invoked] = under way, [MicReopenResult.Refused]
+     * = not possible; whether sound flows afterwards shows only in the sent packets.
+     * An engine that cannot do this keeps the default.
+     */
+    fun reopenMicCapture(key: String): MicReopenResult = MicReopenResult.Refused(MicReopenRefusal.UNSUPPORTED)
     /** Returns true only when the native hold command was accepted for the live call. */
     fun setHold(key: String, hold: Boolean): Boolean
 

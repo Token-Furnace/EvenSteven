@@ -198,6 +198,10 @@ class LinphoneEngine(
     private val keepaliveLastTrafficMs = HashMap<String, Long>()
     private val keepaliveDeadReported = HashSet<String>()
     private val keepaliveProbeUptimeMs = HashMap<String, Long>()
+    // Issue #755 acceptance 2: explicit transport failures sticky until the
+    // next establishing Ok (a failed write/transaction without a SIP answer),
+    // so the liveness verdict is DEAD at any traffic recency.
+    private val keepaliveExplicitFailure = HashMap<String, TransportLivenessPolicy.TransportFailure>()
     private var keepaliveRunnable: Runnable? = null
     private val socksTurnBindings = HashMap<String, SocksTurnBinding>()
 
@@ -263,6 +267,8 @@ class LinphoneEngine(
     // like the settle re-checks above; the holder token additionally
     // suppresses a runnable the handler already dequeued.
     private val encryptionTerminateRunnables = HashMap<String, DeferredEncryptionTermination>()
+    private val earlyMediaEncryption =
+        EarlyMediaEncryptionCheck { delayMs, task -> mainHandler.postDelayed(task, delayMs) }
     private val incomingPins = HashMap<String, Pair<String, SipMediaEncryption>>()
     private val connectedKeys = HashSet<String>()
     // Issue #1102: keys the peer ANSWERED (Connected/StreamsRunning
@@ -288,6 +294,11 @@ class LinphoneEngine(
     // resume when the call was actually paused first.
     // Issue #57/#58: asymmetric local-pause marker (see LinphoneLocalPauseMarker).
     private val localPauseMarker = LinphoneLocalPauseMarker()
+    private val micReopen = LinphoneMicReopen(
+        resume = ::resumeAfterMicReopen,
+        later = { delayMs, task -> mainHandler.postDelayed(task, delayMs) },
+        onStuck = ::showStuckMicReopenHold,
+    )
     private val endedKeys = HashSet<String>()
 
     // #845 lab-only file audio: the one call currently fed from a WAV file
@@ -881,6 +892,23 @@ class LinphoneEngine(
                         // provider words ("Delivery failed" was an invention).
                         val status = if (code > 0) VoipMessageStatus.REJECTED else VoipMessageStatus.FAILED
                         listener.onSipMessageStateChanged(trackedId, status, detail)
+                        if (code <= 0 || code == 408) {
+                            // Issue #755 acceptance 2: a failed write/transaction
+                            // with no SIP answer (or a 408 transaction timeout,
+                            // never a provider refusal) is an explicit transport
+                            // failure sticky until the next Ok — the liveness
+                            // verdict turns DEAD at any recency so the account
+                            // never reads Online OK for a transport known dead,
+                            // and recovery re-registers promptly instead of
+                            // waiting for expiry. A refused send with a real
+                            // SIP answer (other code > 0) is a provider refusal:
+                            // the server answered, deliberately not a transport
+                            // failure (ACK-vs-registration-vs-server).
+                            keepaliveExplicitFailure[accountId] =
+                                if (code == 408) TransportLivenessPolicy.TransportFailure.REGISTER_TIMEOUT
+                                else TransportLivenessPolicy.TransportFailure.KEEPALIVE_FAILURE
+                            scheduleTransientRecovery(accountId, 0)
+                        }
                         runCatching { message.removeListener(this) }
                         outgoingMessages.remove(trackedId)
                         // #1449: a refused send is never reflected back; forget exactly
@@ -1985,6 +2013,7 @@ class LinphoneEngine(
         keepaliveLastTrafficMs.keys.retainAll(accounts.keys)
         keepaliveDeadReported.retainAll(accounts.keys)
         keepaliveProbeUptimeMs.keys.retainAll(accounts.keys)
+        keepaliveExplicitFailure.keys.retainAll(accounts.keys)
         // Two clocks, on purpose (#866): the age anchor is a monotonic
         // wall-clock (elapsedRealtime counts CPU sleep), while the in-flight
         // probe timeout is measured on uptimeMillis, which stops during deep
@@ -2003,6 +2032,7 @@ class LinphoneEngine(
                 // the REGISTER; the tick only keeps the dead verdict.
                 recoveryPending = recoveryRunnables.containsKey(id),
                 probeInFlightUptimeMs = keepaliveProbeUptimeMs[id] ?: 0L,
+                failure = keepaliveExplicitFailure[id],
             )
             if (action.reportDead) {
                 keepaliveDeadReported.add(id)
@@ -2146,6 +2176,9 @@ class LinphoneEngine(
                 keepaliveLastTrafficMs[id] = SystemClock.elapsedRealtime()
                 // E1 follow-up: establishing success ends the dead episode.
                 keepaliveDeadReported.remove(id)
+                // Acceptance 2: an establishing success is the only thing that
+                // clears an explicit transport failure.
+                keepaliveExplicitFailure.remove(id)
                 // #866: the probe (if any) is answered; it is no longer a
                 // candidate failure.
                 keepaliveProbeUptimeMs.remove(id)
@@ -2891,17 +2924,25 @@ class LinphoneEngine(
      * policy stays at Connected/StreamsRunning, so ringing is never hung up
      * early; the publication is what turns CHECKING into the early-media
      * outcome (plain -> red banner, protected -> nothing).
+     * #1566: the streams start after this state change, so a plain reading is
+     * read again before it is reported ([EarlyMediaEncryptionCheck]). From the
+     * answer on [emitEncryptionState] is the only reporter.
      */
     private fun reportEarlyMediaEncryption(key: String, call: Call) {
-        if (closedFlag || key in endedKeys || calls[key] !== call) return
-        val enc = fromLinphoneEncryption(call.currentParams?.mediaEncryption)
-        val sas = runCatching { call.authenticationToken }.getOrNull().orEmpty()
-        val verified = when (enc) {
-            SipMediaEncryption.ZRTP -> runCatching { call.authenticationTokenVerified }.getOrDefault(false)
-            SipMediaEncryption.SRTP, SipMediaEncryption.DTLS -> true
-            SipMediaEncryption.NONE -> false
+        val read = {
+            if (closedFlag || key in endedKeys || key in q850AnsweredKeys || calls[key] !== call) null
+            else fromLinphoneEncryption(call.currentParams?.mediaEncryption)
         }
-        listener.onCallEncryptionChanged(key, enc, verified, sas)
+        earlyMediaEncryption.start(key, read) { enc ->
+            val sas = runCatching { call.authenticationToken }.getOrNull().orEmpty()
+            val verified = when (enc) {
+                SipMediaEncryption.ZRTP -> runCatching { call.authenticationTokenVerified }.getOrDefault(false)
+                SipMediaEncryption.SRTP, SipMediaEncryption.DTLS -> true
+                SipMediaEncryption.NONE -> false
+            }
+            log("Early media encryption enc=" + enc.name)
+            listener.onCallEncryptionChanged(key, enc, verified, sas)
+        }
     }
 
     /** Codec badge for the first-connect event (#50; shared by Connected and settle paths). */
@@ -3226,6 +3267,7 @@ class LinphoneEngine(
                 engineRating = LinphoneStatsMapping.rating(runCatching { call.currentQuality }.getOrNull()),
                 lateRatePercent = audio?.localLateRate?.coerceAtLeast(0f),
                 micSilenced = micSilencedByAndroid(),
+                soundPacketsSent = LinphoneStatsMapping.soundPacketsSent { audio?.rtpPacketSent?.toLong() },
                 videoStream = video?.let { runCatching { videoStreamStats(key, call, it) }.getOrNull() },
                 farReportAgeMs = farAudioAgeMs,
             )
@@ -3277,10 +3319,65 @@ class LinphoneEngine(
         tapBridge?.setNearMuted(muted)
     }
 
+    /**
+     * #1564, #1221: the SDK opens the recorder only when it builds the sound stream. Neither a
+     * device change nor `audioRouteChanged()` builds a new one (measured on the S25), a hold does.
+     * So: hold, and resume when the core reports Paused (see [LinphoneMicReopen]).
+     *
+     * RFC 3264 section 8.4: "If the stream to be placed on hold was previously a sendrecv media
+     * stream, it is placed on hold by marking it as sendonly." The other side hears nothing for
+     * these two re-INVITEs; it could not hear us before them either.
+     */
+    override fun reopenMicCapture(key: String): MicReopenResult {
+        if (closedFlag) return MicReopenResult.Refused(MicReopenRefusal.ENGINE_CLOSED)
+        if (key in endedKeys) return MicReopenResult.Refused(MicReopenRefusal.CALL_ENDED)
+        val call = calls[key] ?: return MicReopenResult.Refused(MicReopenRefusal.UNKNOWN_CALL)
+        val state = runCatching { call.state }.getOrNull()
+            ?: return MicReopenResult.Refused(MicReopenRefusal.SDK_ERROR)
+        if (micReopen.isRunning(key)) return MicReopenResult.Invoked
+        // In every other state the next stream start opens the microphone anyway.
+        if (state != Call.State.StreamsRunning || labAudioKey != null) return MicReopenResult.Invoked
+        micReopen.start(key)
+        if (runCatching { call.pause() }.getOrDefault(-1) != 0) {
+            micReopen.finish(key)
+            log("Microphone reopen failed: hold refused")
+            return MicReopenResult.Refused(MicReopenRefusal.SDK_ERROR)
+        }
+        localPauseMarker.onHoldAccepted(key) // no DTMF into the gap (#58)
+        log("Microphone reopen: sound stream restarts")
+        return MicReopenResult.Invoked
+    }
+
+    /** @return false when the core refused; the call is then still on our hold. */
+    private fun resumeAfterMicReopen(key: String): Boolean {
+        val call = calls[key] ?: return true
+        if (runCatching { call.state }.getOrNull() != Call.State.Paused) return true
+        return (runCatching { call.resume() }.getOrDefault(-1) == 0)
+            .also { if (!it) log("Microphone reopen: resume refused") }
+    }
+
+    /** The hold stays on: show it, so that Resume is there for the user. */
+    private fun showStuckMicReopenHold(key: String) {
+        if (key !in calls || key in endedKeys) return
+        log("Microphone reopen: call stays on hold")
+        listener.onSipHoldNotEnded(key)
+    }
+
     override fun canHold(): Boolean = !closedFlag // #57 capability pre-gate.
 
     override fun setHold(key: String, hold: Boolean): Boolean {
         val call = calls[key] ?: return false
+        // #1564: our own short hold is under way. It becomes the user's; a second pause() would fail.
+        if (hold && micReopen.isRunning(key)) {
+            val state = runCatching { call.state }.getOrNull()
+            if (state == Call.State.Pausing || state == Call.State.Paused) {
+                micReopen.finish(key)
+                if (state == Call.State.Paused) {
+                    mainHandler.post { if (calls[key] === call) listener.onSipLocalHoldChanged(key, true) }
+                }
+                return true
+            }
+        }
         val result = runCatching { if (hold) call.pause() == 0 else call.resume() == 0 }
         val accepted = result.getOrDefault(false)
         if (!accepted) {
@@ -3289,6 +3386,7 @@ class LinphoneEngine(
         }
         val confirmed = accepted && calls[key] === call
         if (confirmed) {
+            if (hold) micReopen.finish(key) // the user's hold, never resumed by us (#1564)
             // Synchronous local-pause marker on engine acceptance (#58 residual):
             // between pause() == 0 and the core's Paused callback the SDK would
             // still return 0 from sendDtmf while transmitting nothing, so the
@@ -3312,44 +3410,11 @@ class LinphoneEngine(
     override fun canRecordCall(): Boolean = false
 
     override fun startRecording(key: String, path: String): Boolean {
-        val call = calls[key] ?: return false
-        val result = runCatching {
-            val params = core.createCallParams(call)
-            if (params == null) {
-                false
-            } else {
-                params.recordFile = path
-                // Issue #50: never drop mandatory encryption on re-INVITE.
-                requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
-                // Issue #4: MediaSession::setParams skips the params store for
-                // connected calls (state>3 guard), so the record file set on the
-                // params never lands via the setter and Call.startRecording()
-                // reads an empty record file and no-ops. Call.update stores the
-                // params without that guard (socks-turn rebound pattern), so the
-                // record file reaches the media session.
-                val updateRc = call.update(params)
-                if (updateRc != 0) {
-                    log("Recording params re-INVITE failed rc=$updateRc")
-                    false
-                } else {
-                    // Settle the renegotiated streams before the SDK start call
-                    // attaches the recorder to them.
-                    if (!settleStreamsRunning(call)) {
-                        log("Recording start not settled: streams not running")
-                        false
-                    } else {
-                        call.startRecording()
-                        call.isRecording && calls[key] === call
-                    }
-                }
-            }
-        }
-        val accepted = result.getOrDefault(false)
-        if (!accepted) {
-            val err = result.exceptionOrNull()
-            log(if (err != null) "Recording start failed: ${err.javaClass.simpleName}" else "Recording start failed")
-        }
-        return accepted
+        // 1.2.0 no-record-capability (REC-OFF27-BLOCKER4): refuse before any
+        // SDK call — no createCallParams, no recordFile re-INVITE, no settle,
+        // no SDK start call. Recording never starts through this engine.
+        log("Recording start refused: no record capability")
+        return false
     }
 
     override fun stopRecording(key: String): Boolean {
@@ -3405,12 +3470,13 @@ class LinphoneEngine(
      * Refuses unless this is a DEBUG build, [accountId] was configured over
      * adb, and the call is an OUTGOING call to the PBX echo test
      * ([LabAudioGate.callRefusal]): incoming calls and every other number
-     * keep the normal soundcard path. With a record file set the far end is
-     * written to it; with none the output file is null, so the local side
-     * still hears nothing. The record file is deliberately not handed to the
-     * SDK here: [labAudioSteps] splits the apply into steps, and
-     * `Core.setRecordFile()` only runs at StreamsRunning, when the stream's
-     * `soundwrite` filter exists. In this mode the SDK has no soundcard at all:
+     * keep the normal soundcard path. 1.2.0 no-record-capability
+     * (REC-OFF27-BLOCKER4): the RECORD_FILE step refuses, so the far end is
+     * never written even when a record path was configured; with none the
+     * output file is null, so the local side still hears nothing.
+     * [labAudioSteps] splits the apply into steps, and the refused RECORD_FILE
+     * step would have handed the record file to the SDK only at StreamsRunning,
+     * when the stream's `soundwrite` filter exists. In this mode the SDK has no soundcard at all:
      * `linphone_core_set_use_files` clears the ring/play/capture/media cards
      * (`linphonecore.c:7506`, 5.4.129), `audio-stream.cpp:495-496` forces
      * `captcard = playcard = nullptr`, the output resource is
@@ -3509,16 +3575,22 @@ class LinphoneEngine(
     /**
      * #845: executes the ordered steps from [labAudioSteps]. Splitting them by
      * stage is what keeps `Core.setRecordFile()` away from a stream whose
-     * `soundwrite` filter does not exist yet.
+     * `soundwrite` filter does not exist yet; 1.2.0 no-record-capability
+     * (REC-OFF27-BLOCKER4) refuses the RECORD_FILE step outright, so the
+     * far-end recorder is never opened in lab file mode.
      */
     private fun applyLabAudioSteps(stage: LabAudioStage, config: LabAudioConfig) {
         for (step in labAudioSteps(stage, config.recordPath)) {
             when (step) {
                 LabAudioStep.USE_FILES -> core.setUseFiles(true)
                 LabAudioStep.PLAY_FILE -> core.setPlayFile(config.sourcePath)
-                LabAudioStep.RECORD_FILE -> config.recordPath?.let { path ->
-                    File(path).parentFile?.mkdirs()
-                    core.setRecordFile(path)
+                LabAudioStep.RECORD_FILE -> {
+                    // 1.2.0 no-record-capability (REC-OFF27-BLOCKER4): the
+                    // far-end recorder is never opened — refuse before any
+                    // SDK record-file set with a non-null recordPath, so
+                    // lab file mode stays play-only even when a record path
+                    // was configured over adb.
+                    log("lab_audio_record_refused reason=no_record_capability")
                 }
             }
         }
@@ -5033,6 +5105,7 @@ class LinphoneEngine(
                 val key = keyOf(call) ?: return
                 // #834: on resume the AudioStream is a fresh object; rebind.
                 if (state == Call.State.StreamsRunning) {
+                    micReopen.finish(key) // also when the other side refused the hold (#1564)
                     tapRunningKeys.add(key)
                     tapBridge?.setPaused(key, false)
                 }
@@ -5169,7 +5242,11 @@ class LinphoneEngine(
                 // into a possibly-destroyed decoder filter.
                 unarmKeyFrameRequests(call)
                 localPauseMarker.onPausedConfirmed(key)
-                listener.onSipLocalHoldChanged(key, true)
+                if (micReopen.isRunning(key)) {
+                    micReopen.onPaused(key) // #1564
+                } else {
+                    listener.onSipLocalHoldChanged(key, true)
+                }
             }
 
             Call.State.PausedByRemote -> {
@@ -5280,6 +5357,7 @@ class LinphoneEngine(
     private fun finishCall(key: String, reason: String) {
         unbindTap(key)
         q850AnsweredKeys.remove(key)
+        earlyMediaEncryption.forget(key)
         cancelEncryptionHold(key)
         cancelBluetoothRetry(key)
         releaseLocalPlayback(key, "call ended")
@@ -5325,6 +5403,7 @@ class LinphoneEngine(
         farReportAge.forget("$key/video")
         remoteHeldKeys.remove(key)
         localPauseMarker.onCallEnded(key)
+        micReopen.finish(key)
         incomingPins.remove(key)
         // Best-effort: never let a live recording outlive its call (issue #60 S2 staging).
         val endingCall = calls[key]
@@ -5832,6 +5911,7 @@ internal fun linphoneKeepaliveTickAction(
     deadAlreadyReported: Boolean,
     recoveryPending: Boolean = false,
     probeInFlightUptimeMs: Long = 0L,
+    failure: TransportLivenessPolicy.TransportFailure? = null,
 ): LinphoneKeepaliveTickAction {
     if (lastSuccessfulTrafficMs <= 0L) {
         return LinphoneKeepaliveTickAction(probe = false, reportDead = false)
@@ -5842,7 +5922,12 @@ internal fun linphoneKeepaliveTickAction(
     return LinphoneKeepaliveTickAction(
         // One probe at a time; after a timeout the next probe is due again.
         probe = !recoveryPending && probeDue && (probeInFlightUptimeMs <= 0L || probeTimedOut),
-        reportDead = probeTimedOut && coreStateIsOk && !deadAlreadyReported,
+        // Issue #755 acceptance 2: an explicit transport failure (failed
+        // write/transaction without a SIP answer, sticky until Ok) forces the
+        // dead verdict at any traffic recency — never Online OK for a
+        // transport known dead. A refused send with a SIP answer (provider
+        // refusal) never sets it.
+        reportDead = (probeTimedOut || failure != null) && coreStateIsOk && !deadAlreadyReported,
     )
 }
 

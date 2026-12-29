@@ -53,8 +53,12 @@ def install(apk, update=False):
         adb("uninstall", PACKAGE, check=False)
         if f"package:{PACKAGE}" in shell(f"pm list packages {PACKAGE}").split():
             raise SmokeError("old install is still there: not a fresh install")
-    # No -g: a new user starts without runtime permissions.
-    adb("install", *(["-r"] if update else []), apk)
+    # Alpha runs only on an isolated emulator; pregrant its runtime requests so
+    # the smoke judges app activity instead of a system permission dialog.
+    options = ["-r"] if update else []
+    if PACKAGE.endswith(".alpha"):
+        options.append("-g")
+    adb("install", *options, apk)
 
 
 def screen_state():
@@ -82,9 +86,10 @@ def launch(watch, start_timeout=90):
         raise SmokeError(f"am start: {out}")
 
     pid, shown_at, start = None, None, time.monotonic()
+    deadline = start + start_timeout + watch
     while True:
         crash_log = adb("logcat", "-b", "crash", "-d")
-        if crashes(crash_log):
+        if crashes(crash_log, PACKAGE):
             raise SmokeError("app crashed:\n" + "\n".join(crash_log.splitlines()[:CRASH_LINES]))
         now_pid = shell(f"pidof {PACKAGE}", check=False)
         if pid and now_pid != pid:
@@ -92,25 +97,41 @@ def launch(watch, start_timeout=90):
         pid = now_pid or pid
         now = time.monotonic()
         if shown_at is None:
-            # The system logs "Displayed" at our first frame. Our own permission
-            # question can cover the screen before that; asking it also proves
-            # that Application and Activity onCreate ran.
             log = adb("logcat", "-d", "-s", "ActivityTaskManager:I")
-            if pid and (f"Displayed {PACKAGE}/" in log or "action.REQUEST_PERMISSIONS" in log):
+            if PACKAGE.endswith(".alpha"):
+                state = shell("dumpsys activity activities")
+                resumed = any(PACKAGE + "/" in line and "ResumedActivity" in line
+                              for line in state.splitlines())
+                if pid and f"Displayed {PACKAGE}/" in log and resumed:
+                    shown_at = now
+            elif pid and (f"Displayed {PACKAGE}/" in log or "action.REQUEST_PERMISSIONS" in log):
                 shown_at = now
-            elif now - start > start_timeout:
-                raise SmokeError(f"no first frame within {start_timeout}s (pid {pid})\n{screen_state()}")
+            if shown_at is None and now - start > start_timeout:
+                subject = "resumed app" if PACKAGE.endswith(".alpha") else "first frame"
+                raise SmokeError(f"no {subject} within {start_timeout}s (pid {pid})\n{screen_state()}")
+        elif PACKAGE.endswith(".alpha"):
+            state = shell("dumpsys activity activities")
+            if not any(PACKAGE + "/" in line and "ResumedActivity" in line
+                       for line in state.splitlines()):
+                raise SmokeError("test app left foreground during watch")
+            if now - shown_at >= watch:
+                return
         elif now - shown_at >= watch:
             return
+        if now > deadline:
+            raise SmokeError(f"total launch watch exceeded {start_timeout + watch}s")
         time.sleep(1)
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
+    global PACKAGE
     p.add_argument("apk")
+    p.add_argument("--everyday", action="store_true", help="test the separate Alpha package")
     p.add_argument("--baseline", help="older APK, same signature: also test the update")
     p.add_argument("--watch", type=int, default=15, help="seconds to stay up after the first frame")
     a = p.parse_args(argv)
+    PACKAGE = "org.evensteven.phone.alpha" if a.everyday else "org.evensteven.phone"
     step = "check device"
     try:
         if shell("getprop ro.kernel.qemu") != "1" and shell("getprop ro.boot.qemu") != "1":

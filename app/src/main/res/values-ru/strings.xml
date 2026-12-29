@@ -28,6 +28,11 @@
     <string name="default_dialer_subtitle">Нужно для звонков через SIM и единого экрана вызова Pixel</string>
     <string name="set_default">Выбрать</string>
     <string name="default_dialer_active">Установлено телефоном по умолчанию</string>
+    <string name="role_refused_title">EvenSteven не удалось назначить приложением телефона по умолчанию</string>
+    <string name="role_refused_more_info">Если Android заблокировал действие: в сведениях о приложении нажмите меню с тремя точками, затем Разрешить ограниченные настройки. После этого снова нажмите Назначить по умолчанию.</string>
+    <string name="role_refused_more_info_result">Ответ Android: %1$s</string>
+    <string name="role_refused_action_app_info">Открыть сведения о приложении</string>
+    <string name="role_refused_action_more_info">Подробнее</string>
 
     <!-- Фильтры и списки -->
     <string name="filter_all">Все</string>
@@ -126,6 +131,8 @@
     <string name="call_failure_more_info">Подробнее</string>
     <string name="call_failure_network_said">Ответ сети: %1$s</string>
     <string name="call_failure_android_said">Ответ Android: %1$s</string>
+    <!-- #833 90s no-answer: approved English wording; translation owned by locales later -->
+    <string name="call_failure_app_ended_ringing">EvenSteven ended the call after %1$d seconds of ringing.</string>
     <string name="call_failure_server_said">Ответ сервера: %1$s</string>
     <string name="video_call_not_connected">Видеовызов не соединён</string>
     <string name="video_call_not_connected_server_said">Видеовызов не соединён. Ответ сервера: \"%1$s\"</string>
@@ -931,6 +938,10 @@
     <string name="backup_saved_without_passwords">Ваши настройки сохранены. Пароли не включены.</string>
     <string name="backup_failed">Не удалось сохранить копию. Попробуйте другое место.</string>
     <string name="backup_problem_title">Не получилось</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">Восстановить настройки</string>
     <string name="restore_passphrase_explain">Введите парольную фразу, которую вы выбрали при создании этой копии.</string>
     <string name="restore_button">Восстановить</string>

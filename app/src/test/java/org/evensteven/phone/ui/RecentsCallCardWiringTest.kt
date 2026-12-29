@@ -1,6 +1,14 @@
 package org.evensteven.phone.ui
 
 import java.io.File
+import org.evensteven.phone.data.homeCountryOn
+import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.SimLineDescriptor
+import org.evensteven.phone.model.UnifiedCallRecord
+import org.evensteven.phone.ui.settings.isNumberBlocked
+import org.evensteven.phone.ui.settings.withScreenedNumber
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -140,15 +148,61 @@ class RecentsCallCardWiringTest {
 
     @Test
     fun blockActionReusesSettingsEditorEntryRule() {
+        val cardStart = hostSource.indexOf("selectedCallForCard?.let { selected ->")
+        val cardEnd = hostSource.indexOf("\n    // #895:", cardStart)
+        if (cardStart < 0 || cardEnd <= cardStart) {
+            throw AssertionError("call-card delimiters must both exist in order")
+        }
+        val callCardSource = hostSource.substring(cardStart, cardEnd)
+        assertTrue(
+            "block uses the selected call's own SIM country",
+            callCardSource.contains("val region = rec.homeCountryOn(availableLines.sims)")
+        )
         assertTrue(
             "block uses the same list edit as the settings editor",
-            hostSource.contains("withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block, homeCountry(context))")
+            callCardSource.contains("withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block, region)")
         )
         assertTrue(
             "no Block button for a caller that cannot be blocked",
-            hostSource.contains("val phoneNumber = SipCaller.phoneNumber(rec.remoteNumber)") &&
-                hostSource.contains("blocked = phoneNumber?.let {")
+            callCardSource.contains("val phoneNumber = SipCaller.phoneNumber(rec.remoteNumber)") &&
+                callCardSource.contains("blocked = phoneNumber?.let { isNumberBlocked(settings.screeningExplicitDeny, it, region) }")
         )
+    }
+
+    @Test
+    fun callCardBlockingUsesTheCallSimAndDoesNotGuessForMissingOrSipLines() {
+        val gbId = CallLineId.Sim("test", "phone", "gb", 0)
+        val nzId = CallLineId.Sim("test", "phone", "nz", 1)
+        val sims = listOf(
+            SimLineDescriptor(gbId, 0, "GB", homeCountry = "GB"),
+            SimLineDescriptor(nzId, 1, "NZ", homeCountry = "NZ"),
+        )
+        fun call(id: String, lineId: CallLineId?, transport: CallTransportType = CallTransportType.CELLULAR) =
+            UnifiedCallRecord(
+                uniqueKey = id, transportType = transport, lineId = lineId, lineLabel = id,
+                remoteNumber = "020 4001 2345", remoteName = "", direction = CallDirection.INCOMING,
+                timestampMs = 1L, durationSec = 0L,
+            )
+
+        val gbRegion = call("gb", gbId).homeCountryOn(sims)
+        val nzRegion = call("nz", nzId).homeCountryOn(sims)
+        val missingRegion = call("missing", null).homeCountryOn(sims)
+        val sipRegion = call("sip", CallLineId.Sip("account"), CallTransportType.SIP).homeCountryOn(sims)
+        assertTrue("both distinct SIMs resolve their own country", gbRegion == "GB" && nzRegion == "NZ")
+        assertTrue("missing and SIP lines do not borrow a SIM country", missingRegion == null && sipRegion == null)
+
+        val national = "020 4001 2345"
+        val (gbDeny, _) = requireNotNull(withScreenedNumber(emptySet(), emptySet(), national, true, gbRegion))
+        assertTrue(isNumberBlocked(gbDeny, "+442040012345", gbRegion))
+        assertFalse(isNumberBlocked(gbDeny, "+642040012345", gbRegion))
+
+        val (nzDeny, _) = requireNotNull(withScreenedNumber(emptySet(), emptySet(), national, true, nzRegion))
+        assertTrue(isNumberBlocked(nzDeny, "+642040012345", nzRegion))
+        assertFalse(isNumberBlocked(nzDeny, "+442040012345", nzRegion))
+
+        val (unknownDeny, _) = requireNotNull(withScreenedNumber(emptySet(), emptySet(), national, true, missingRegion))
+        assertFalse(isNumberBlocked(unknownDeny, "+442040012345", sipRegion))
+        assertFalse(isNumberBlocked(unknownDeny, "+642040012345", missingRegion))
     }
 
     /**

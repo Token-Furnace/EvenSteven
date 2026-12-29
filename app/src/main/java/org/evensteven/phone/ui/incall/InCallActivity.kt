@@ -660,7 +660,11 @@ class InCallActivity : ComponentActivity() {
                 failureBanner?.let { chain ->
                     InCallNoticeBanner(
                         message = callFailureLine(
-                            org.evensteven.phone.ui.chainToFailureVerdict(chain, org.evensteven.phone.ui.callFailureWords(this@InCallActivity))
+                            org.evensteven.phone.ui.chainToFailureVerdict(
+                                chain,
+                                org.evensteven.phone.ui.callFailureWords(this@InCallActivity),
+                                org.evensteven.phone.ui.callFailureAppEndedRingingLine(this@InCallActivity)
+                            )
                                 .withRefusedVideo(this@InCallActivity, chain, app.callCoordinator.placedWithVideo(chain), short = true)
                         ),
                         onDismiss = { app.callCoordinator.consumeLastCallFailure() },

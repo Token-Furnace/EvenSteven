@@ -208,7 +208,9 @@ data class SimLineDescriptor(
      *  wins even when a carrier label is available. False (default) keeps the
      *  carrier title for a never-named SIM. Wired at load time from
      *  slot-cleared / seed-checked prefs. */
-    val carrierFallbackSuppressed: Boolean = false
+    val carrierFallbackSuppressed: Boolean = false,
+    /** Subscription home ISO, independent of the visited network and UI language. */
+    val homeCountry: String? = null,
 ) {
     val effectiveLabel: String
         get() {
