@@ -2967,9 +2967,14 @@ class UnifiedCallCoordinator(
                     CounterJoinSequencer.StopReason.EngineRefused ->
                         appContext.getString(R.string.msg_err_engine_refused, "").trim()
                     CounterJoinSequencer.StopReason.Unanswered -> appContext.getString(R.string.msg_status_not_confirmed)
-                    CounterJoinSequencer.StopReason.PieceFailed -> progress.detail
+                    CounterJoinSequencer.StopReason.PieceFailed, CounterJoinSequencer.StopReason.PieceRejected -> progress.detail
                 }
-                VoipMessageStatus.FAILED to listOf(kOfM, reason).filter { it.isNotBlank() }.joinToString(" — ")
+                val outcome = if (progress.reason == CounterJoinSequencer.StopReason.PieceRejected) {
+                    VoipMessageStatus.REJECTED
+                } else {
+                    VoipMessageStatus.FAILED
+                }
+                outcome to listOf(kOfM, reason).filter { it.isNotBlank() }.joinToString(" — ")
             }
         }
         voipMessageRepository?.settleSipSend(rowId, status, detail)

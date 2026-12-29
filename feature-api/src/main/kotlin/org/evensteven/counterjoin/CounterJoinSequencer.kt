@@ -44,6 +44,7 @@ class CounterJoinSequencer(
     sealed class StopReason {
         data object EngineRefused : StopReason()
         data object PieceFailed : StopReason()
+        data object PieceRejected : StopReason()
         data object Unanswered : StopReason()
         data object PacerRefused : StopReason()
     }
@@ -146,6 +147,10 @@ class CounterJoinSequencer(
                 phase = Phase.Halted(kSent, StopReason.PieceFailed)
                 Step.Stopped(kSent, pieces.size, StopReason.PieceFailed)
             }
+            CjStatus.REJECTED -> {
+                phase = Phase.Halted(kSent, StopReason.PieceRejected)
+                Step.Stopped(kSent, pieces.size, StopReason.PieceRejected)
+            }
             CjStatus.UNKNOWN -> {
                 // Fail-closed (VoipMessageStatus comment): UNKNOWN is
                 // unanswered/stopped, never a verbatim resend.
@@ -194,7 +199,8 @@ class CounterJoinSequencer(
      * in-flight piece can never be double-sent.
      */
     fun retryWholeMessage(): Step = synchronized(this) {
-        val terminal = phase is Phase.Halted || phase is Phase.Complete
+        val halted = phase as? Phase.Halted
+        val terminal = phase is Phase.Complete || (halted != null && halted.reason != StopReason.Unanswered)
         if (pieces.isEmpty() || !terminal) {
             Step.Idle
         } else {
@@ -240,4 +246,4 @@ class CounterJoinSequencer(
     }
 }
 
-enum class CjStatus { QUEUED, SENDING, SENT, DELIVERED, FAILED, RECEIVED, UNKNOWN }
+enum class CjStatus { QUEUED, SENDING, SENT, DELIVERED, FAILED, REJECTED, RECEIVED, UNKNOWN }

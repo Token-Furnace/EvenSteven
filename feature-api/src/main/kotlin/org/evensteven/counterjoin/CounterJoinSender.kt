@@ -29,7 +29,7 @@ sealed interface CounterJoinProgress {
         val detail: String,
     ) : CounterJoinProgress
 
-    /** Every piece left, the last one has no answer: the text may be complete. Never resend it. */
+    /** A dispatched piece has no answer. Resending the text could duplicate it. */
     data class NotConfirmed(override val kSent: Int, override val m: Int) : CounterJoinProgress
 }
 
@@ -164,10 +164,10 @@ class CounterJoinSender(
         if (lateForLast) {
             report(
                 run.request.rowId,
-                if (status == CjStatus.FAILED) {
-                    CounterJoinProgress.Failed(m - 1, m, CounterJoinSequencer.StopReason.PieceFailed, detail)
-                } else {
-                    CounterJoinProgress.Sent(m)
+                when (status) {
+                    CjStatus.FAILED -> CounterJoinProgress.Failed(m - 1, m, CounterJoinSequencer.StopReason.PieceFailed, detail)
+                    CjStatus.REJECTED -> CounterJoinProgress.Failed(m - 1, m, CounterJoinSequencer.StopReason.PieceRejected, detail)
+                    else -> CounterJoinProgress.Sent(m)
                 },
             )
             return
@@ -197,9 +197,10 @@ class CounterJoinSender(
 
     private fun stopped(run: Run, step: CounterJoinSequencer.Step, detail: String, messageId: String?) {
         if (step !is CounterJoinSequencer.Step.Stopped) return
-        val lastUnanswered = step.reason == CounterJoinSequencer.StopReason.Unanswered && step.kSent == step.m - 1
-        if (lastUnanswered) {
-            synchronized(lock) { run.notConfirmedLastId = messageId }
+        if (step.reason == CounterJoinSequencer.StopReason.Unanswered) {
+            if (step.kSent == step.m - 1) {
+                synchronized(lock) { run.notConfirmedLastId = messageId }
+            }
             finish(run, CounterJoinProgress.NotConfirmed(step.kSent, step.m))
         } else {
             finish(run, CounterJoinProgress.Failed(step.kSent, step.m, step.reason, detail))
@@ -219,7 +220,8 @@ class CounterJoinSender(
     }
 
     private val CjStatus.isFinal: Boolean
-        get() = this == CjStatus.SENT || this == CjStatus.DELIVERED || this == CjStatus.FAILED || this == CjStatus.UNKNOWN
+        get() = this == CjStatus.SENT || this == CjStatus.DELIVERED || this == CjStatus.FAILED ||
+            this == CjStatus.REJECTED || this == CjStatus.UNKNOWN
 
     private companion object {
         const val MAX_KNOWN_PIECES = 512

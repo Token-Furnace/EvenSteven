@@ -51,6 +51,13 @@ class SipMessageStatusPresentationTest {
     }
 
     @Test
+    fun sipTimeoutIsNotConfirmedWithoutRetry() {
+        val item = message(VoipMessageStatus.UNKNOWN).toMessageItemUi("timeout")
+        assertEquals(MessageStatusKind.UNKNOWN, item.status)
+        assertFalse(item.canRetry)
+    }
+
+    @Test
     fun sipMessageFinalFailureStaysFailedAndRetryable() {
         val item = message(VoipMessageStatus.FAILED).toMessageItemUi("stable-2")
         assertEquals(MessageStatusKind.FAILED, item.status)

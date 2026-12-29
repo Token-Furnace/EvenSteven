@@ -2,6 +2,7 @@ package org.evensteven.phone.sip.baresip
 
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.SipTransport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -120,6 +121,14 @@ class BaresipMessageFromNameTest {
         val native = port.added.single()
         assertEquals(provider, native.contactParams)
         assertFalse(native.contactParams.contains("Bugs"))
+    }
+
+    @Test
+    fun dispatchedPortTimeoutRemainsUnknown() {
+        sync("Alice")
+        val id = requireNotNull(engine.sendSipMessage("acc-1", "bob", "hello"))
+        port.emitMessageState(id, VoipMessageStatus.UNKNOWN)
+        assertEquals(listOf("$id:UNKNOWN:"), listener.messageStates.toList())
     }
 
     @Test

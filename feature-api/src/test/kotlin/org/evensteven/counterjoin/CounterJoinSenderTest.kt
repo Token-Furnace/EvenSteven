@@ -109,11 +109,11 @@ class CounterJoinSenderTest {
     }
 
     @Test
-    fun `unanswered middle piece fails, unanswered last piece is only not confirmed`() {
+    fun `unanswered pieces stop the text as not confirmed`() {
         val s = sender()
         s.start(request("r1", "bob"), listOf("a (1/2)", "b (2/2)"))
         advance(90_000)
-        assertEquals(CounterJoinProgress.Failed(0, 2, CounterJoinSequencer.StopReason.Unanswered, ""), last("r1"))
+        assertEquals(CounterJoinProgress.NotConfirmed(0, 2), last("r1"))
 
         s.start(request("r2", "eve"), listOf("a (1/2)", "b (2/2)"))
         s.ok("id2")
@@ -122,6 +122,31 @@ class CounterJoinSenderTest {
         s.ok("id3")
         assertEquals("late verdict still counts", CounterJoinProgress.Sent(2), last("r2"))
         assertEquals(3, sent.size)
+    }
+
+    @Test
+    fun `a provider refusal of the last piece after timeout keeps its words`() {
+        val s = sender()
+        s.start(request(), listOf("a (1/2)", "b (2/2)"))
+        s.ok("id1")
+        advance(95_000)
+        assertEquals(CounterJoinProgress.NotConfirmed(1, 2), last())
+        s.onStatus("id2", CjStatus.REJECTED, "SIP 403 Provider refused")
+        assertEquals(CounterJoinProgress.Failed(1, 2, CounterJoinSequencer.StopReason.PieceRejected, "SIP 403 Provider refused"), last())
+        assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun `timeout callback for second of three pieces stops without sending the third`() {
+        val s = sender()
+        s.start(request(), listOf("a (1/3)", "b (2/3)", "c (3/3)"))
+        s.ok("id1")
+        advance(5_000)
+        assertTrue(s.onStatus("id2", CjStatus.UNKNOWN, ""))
+        advance(100_000)
+        s.ok("id2")
+        assertEquals(CounterJoinProgress.NotConfirmed(1, 3), last())
+        assertEquals(2, sent.size)
     }
 
     @Test
@@ -148,7 +173,7 @@ class CounterJoinSenderTest {
         val s = sender()
         s.start(request("r1"), listOf("a (1/2)", "b (2/2)"))
         assertEquals(
-            CounterJoinProgress.Failed(0, 2, CounterJoinSequencer.StopReason.Unanswered, "IllegalStateException"),
+            CounterJoinProgress.NotConfirmed(0, 2),
             last("r1"),
         )
         s.start(request("r2"), listOf("c (1/2)", "d (2/2)"))

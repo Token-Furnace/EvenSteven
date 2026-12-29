@@ -164,6 +164,10 @@ class SipMessageOutcomePolicyTest {
         val d = SipMessageOutcomePolicy::decidePieces
         assertEquals(VoipMessageStatus.SENDING, d(VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING, "k")?.status)
         assertEquals(VoipMessageStatus.SENT, d(VoipMessageStatus.UNKNOWN, VoipMessageStatus.SENT, "")?.status)
+        assertEquals(
+            SipMessageOutcomePolicy.Update(VoipMessageStatus.REJECTED, "SIP 403 Provider refused"),
+            d(VoipMessageStatus.UNKNOWN, VoipMessageStatus.REJECTED, "SIP 403 Provider refused"),
+        )
         assertEquals(null, d(VoipMessageStatus.UNKNOWN, VoipMessageStatus.SENDING, "k"))
         assertEquals(null, d(VoipMessageStatus.FAILED, VoipMessageStatus.SENT, ""))
         assertEquals(null, d(VoipMessageStatus.SENT, VoipMessageStatus.FAILED, "k"))

@@ -92,7 +92,10 @@ object SipMessageOutcomePolicy {
         when (current) {
             VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING -> Update(next, detail)
             VoipMessageStatus.UNKNOWN ->
-                if (next == VoipMessageStatus.SENT || next == VoipMessageStatus.FAILED) Update(next, detail) else null
+                when (next) {
+                    VoipMessageStatus.SENT, VoipMessageStatus.FAILED, VoipMessageStatus.REJECTED -> Update(next, detail)
+                    else -> null
+                }
             // Owner ruling (#757): a refusal after accepted turns the pieces row Rejected with words.
             VoipMessageStatus.SENT -> if (next == VoipMessageStatus.REJECTED && detail.isNotBlank()) Update(VoipMessageStatus.REJECTED, detail) else null
             // A settled blank REJECTED pieces row still takes the provider's words (#757).
