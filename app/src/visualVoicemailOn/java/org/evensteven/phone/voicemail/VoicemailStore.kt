@@ -222,6 +222,17 @@ class VoicemailStore(context: Context) {
 
     internal val texts = TranscriptCache(audioDir)
 
+    /** Saved, so that a restart announces nothing twice. */
+    internal var notice: NoticeMemory
+        get() = NoticeMemory(
+            if (prefs.contains("notice_known")) prefs.getStringSet("notice_known", null).orEmpty().toSet() else null,
+            prefs.getStringSet("notice_showing", null).orEmpty().toSet(),
+        )
+        set(value) {
+            val edit = prefs.edit().putStringSet("notice_showing", value.showing)
+            (if (value.known == null) edit.remove("notice_known") else edit.putStringSet("notice_known", value.known)).apply()
+        }
+
     /** The recording and the text made from it go together. */
     fun deleteAudio(message: SavedVoicemail) {
         message.audioFile?.let(texts::delete)

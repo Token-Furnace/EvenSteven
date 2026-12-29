@@ -47,6 +47,7 @@ class VisualVoicemail private constructor(private val app: Context) {
     val appContext: Context get() = app
     val store = VoicemailStore(app)
     val transcripts = VoicemailTranscripts(app, store)
+    val notice = VoicemailNotice(app, store)
     private val worker = Executors.newSingleThreadScheduledExecutor { Thread(it, "visual-voicemail") }
     // A busy mailbox worker must not stretch the visible Undo period.
     private val timer = Handler(Looper.getMainLooper())
@@ -740,7 +741,9 @@ class VisualVoicemail private constructor(private val app: Context) {
 
     init {
         app.registerReceiver(sentReceiver, IntentFilter(ACTION_SENT), Context.RECEIVER_NOT_EXPORTED)
-        transcripts.start(store, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        transcripts.start(store, scope)
+        notice.start(transcripts, scope)
     }
 
     companion object {

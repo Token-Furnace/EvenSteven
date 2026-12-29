@@ -68,25 +68,43 @@ import org.evensteven.phone.ui.theme.EvenStevenTheme
 /** Visual voicemail: the notice before turning it on, then the message list. */
 class VoicemailActivity : ComponentActivity() {
     private val screen by viewModels<VoicemailScreenModel>()
+    private var asked by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val voicemail = VisualVoicemail.get(this)
+        if (savedInstanceState == null) asked = intent.getStringExtra(EXTRA_OPEN)
         setContent {
             val settings by EvenStevenApp.instance.settingsRepository.settings.collectAsState()
             EvenStevenTheme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor) {
                 Surface(Modifier.fillMaxSize()) {
-                    VoicemailScreen(voicemail, Modifier.safeDrawingPadding(), voicemail::retrySetup, screen.player)
+                    VoicemailScreen(voicemail, Modifier.safeDrawingPadding(), voicemail::retrySetup, screen.player, asked) { asked = null }
                 }
             }
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        asked = intent.getStringExtra(EXTRA_OPEN)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        VisualVoicemail.get(this).notice.screen(open = true)
+    }
+
     override fun onStop() {
         super.onStop()
+        VisualVoicemail.get(this).notice.screen(open = false)
         // Nobody listens to a message behind another app; turning the phone is no reason to stop.
         if (!isChangingConfigurations) screen.player.pause()
+    }
+
+    companion object {
+        /** The message a notice is about, by its [SavedVoicemail.key]. */
+        const val EXTRA_OPEN = "message"
     }
 }
 
@@ -120,6 +138,9 @@ internal fun VoicemailScreen(
     modifier: Modifier,
     retrySetup: (VoicemailState) -> RetryIssue?,
     player: VoicemailPlayer,
+    /** A message to open at once; [onAsked] is told when that was done. */
+    asked: String? = null,
+    onAsked: () -> Unit = {},
 ) {
     // Capture the exact snapshot reviewed by the user, including the subscription.
     val state = voicemail.store.state.collectAsState().value
@@ -155,6 +176,10 @@ internal fun VoicemailScreen(
         if (arrived && place.firstVisibleItemIndex <= HEADER_ROWS) place.animateScrollToItem(0)
     }
 
+    if (asked != null) LaunchedEffect(asked) {
+        if (listed.any { it.key == asked }) openKey = asked
+        onAsked()
+    }
     val open = openKey?.takeIf { key -> listed.any { it.key == key } }
     if (openKey != null && open == null) LaunchedEffect(Unit) { player.stop(); openKey = null }
     if (open != null) {

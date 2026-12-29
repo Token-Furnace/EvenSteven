@@ -42,7 +42,7 @@ internal fun rememberCallers(numbers: Set<String>, subscriptionId: Int): State<M
         }.isSuccess
         try {
             do {
-                value = withContext(Dispatchers.IO) { numbers.associateWith { lookUp(app, it, subscriptionId) } }
+                value = withContext(Dispatchers.IO) { numbers.associateWith { lookUpCaller(app, it, subscriptionId) } }
             } while (watching && changed.receiveCatching().isSuccess)
         } finally {
             if (watching) app.contentResolver.unregisterContentObserver(observer)
@@ -50,7 +50,7 @@ internal fun rememberCallers(numbers: Set<String>, subscriptionId: Int): State<M
     }
 }
 
-private fun lookUp(app: Context, number: String, subscriptionId: Int): VoicemailCaller {
+internal fun lookUpCaller(app: Context, number: String, subscriptionId: Int): VoicemailCaller {
     val country = homeCountry(app, subscriptionId) ?: homeCountry(app)
     return callerShown(number, findContact(app, number).getOrNull()?.name) {
         PhoneNumberUtils.formatNumber(it, (country ?: "US").uppercase(Locale.ROOT))

@@ -58,4 +58,7 @@
     <string name="vvm_share_text">Share text</string>
     <string name="vvm_share_recording">Share recording</string>
     <string name="vvm_progress">Playing position</string>
+    <string name="vvm_notice_locked">New voicemail</string>
+    <string name="vvm_notice_from">Voicemail from %1$s</string>
+    <string name="vvm_notice_several">%1$d new voicemails</string>
 </resources>
