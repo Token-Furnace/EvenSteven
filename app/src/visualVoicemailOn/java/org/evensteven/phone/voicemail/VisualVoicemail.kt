@@ -221,6 +221,10 @@ class VisualVoicemail private constructor(private val app: Context) {
         }
     }
 
+    private fun carrierServers(): Set<String> = runCatching {
+        voicemailCarrierFor(phone(store.state.value.subscriptionId).simCarrierId)?.mailServers
+    }.getOrNull().orEmpty()
+
     fun isCarrierNumber(sender: String): Boolean =
         voicemailCarrierFor(phone(store.state.value.subscriptionId).simCarrierId)?.activationNumber == sender
 
@@ -246,7 +250,7 @@ class VisualVoicemail private constructor(private val app: Context) {
                 // Telus changes the password with every new message, which needs no new consent.
                 // It also moves the mailbox between its own servers (#1590). Another carrier's server
                 // or another port does need one.
-                if (!store.saveProvisioning(reply, needsNewConsent(old, reply))) {
+                if (!store.saveProvisioning(reply, needsNewConsent(old, reply, carrierServers()))) {
                     return fail(VoicemailProblem.INCOMPLETE_REPLY)
                 }
                 scheduleChecks()
@@ -779,22 +783,14 @@ internal fun hasSamsungVoicemail(applicationFlags: (String, Int) -> Int): Boolea
     }
 
 /**
- * The user agreed to this carrier's mailbox without encryption. That still holds for a new password
- * and for a sister server such as vvmveast.mobility.ca after vvmvwest.mobility.ca: only the carrier's
- * own number can name it, and TELUS changes it with every new message.
+ * The user agreed to this carrier's mailbox without encryption. That still holds for a new password and
+ * for the carrier's other servers in [sameMailbox], between which TELUS moves the mailbox with every new
+ * message. Any other server or port is asked about again.
  */
-internal fun needsNewConsent(old: ActivationReply.Ready?, new: ActivationReply.Ready) =
-    old != null && (old.port != new.port || (!old.host.equals(new.host, true) && carrierDomain(old.host) != carrierDomain(new.host)))
-
-/** The name without its first part when what is left belongs to one owner, otherwise the whole name. */
-private fun carrierDomain(host: String): String {
-    val name = host.lowercase(Locale.ROOT).trimEnd('.')
-    val parent = name.substringAfter('.', "")
-    val labels = parent.split('.')
-    // An address, "example.ca" itself, or a shared ending such as "co.uk" names no single carrier.
-    if (labels.size < 2 || labels.last().any(Char::isDigit) || ':' in name) return name
-    if (labels.size == 2 && labels[1].length == 2 && labels[0].length <= 3) return name
-    return parent
+internal fun needsNewConsent(old: ActivationReply.Ready?, new: ActivationReply.Ready, sameMailbox: Set<String>): Boolean {
+    fun known(host: String) = host.lowercase(Locale.ROOT).trimEnd('.') in sameMailbox
+    return old != null &&
+        (old.port != new.port || (!old.host.equals(new.host, true) && !(known(old.host) && known(new.host))))
 }
 
 /** RFC 3501 section 9, `date-time`, for example ` 7-Dec-2026 13:15:50 -0400`. */

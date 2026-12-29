@@ -7,12 +7,14 @@ package org.evensteven.phone.voicemail
  * @property activationNumber where the activation text goes.
  * @property activationText exact body. GSMA TS.46 section 2.8.6 defines the fields: `pv` protocol
  * version, `ct` client type, `pt` the port the carrier sends its replies to (also in the manifest).
+ * @property mailServers the servers that hold the same mailbox, so that a move between them needs no new consent.
  */
 data class VoicemailCarrier(
     val activationNumber: String,
     val activationText: String,
     val deactivationText: String,
     val warnBeforeActivation: Boolean = false,
+    val mailServers: Set<String> = emptySet(),
 )
 
 /**
@@ -30,5 +32,7 @@ private val CARRIERS = mapOf(
         // The form Telus is known to accept (observed 2026-12-27).
         activationText = "Activate:pv=11;ct=;pt=5499;",
         deactivationText = "Deactivate:pv=11;ct=",
+        // Both seen on one line within an hour (2026-12-29).
+        mailServers = setOf("vvmvwest.mobility.ca", "vvmveast.mobility.ca"),
     ),
 )
