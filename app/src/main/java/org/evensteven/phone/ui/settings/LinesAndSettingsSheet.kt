@@ -645,6 +645,8 @@ fun LinesAndSettingsSheet(
                 )
             }
 
+            optionalMailboxSettings(context)
+
             item(key = "contacts_recents", contentType = "settings_block") {
                 SettingsContactsRecentsSection(
                     style = settings.contactListStyle,
@@ -1036,6 +1038,7 @@ private fun openFullScreenIntentSettings(context: Context) {
     ) {
         return
     }
+    org.evensteven.phone.ui.MicGrantLeaveWatch.arm()
     runCatching {
         context.startActivity(
             Intent(

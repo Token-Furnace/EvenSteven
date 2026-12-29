@@ -22,7 +22,7 @@
     <string name="return_to_call">返回通话</string>
 
     <string name="default_dialer_title">将 EvenSteven 设为默认电话应用</string>
-    <string name="default_dialer_subtitle">用于原生 GSM/SIM 通话和 Pixel 风格通话界面</string>
+    <string name="default_dialer_subtitle">通过你的 SIM 卡通话所需</string>
     <string name="set_default">设为默认</string>
     <string name="default_dialer_active">已设为默认电话应用</string>
     <string name="role_refused_title">EvenSteven 未设为默认电话应用</string>
@@ -39,6 +39,10 @@
     <string name="remove">移除</string>
     <string name="favorites_empty">添加常用号码或内线分机\n一键快速拨号</string>
     <string name="recents_empty">通话记录为空</string>
+    <string name="recents_no_phone_app">当 EvenSteven 成为您的默认电话应用时，这部手机的通话会显示在这里。</string>
+    <string name="recents_loading_title">正在加载通话记录</string>
+    <string name="recents_read_error">无法读取通话记录</string>
+    <string name="recents_read_error_more">更多信息</string>
     <string name="recents_truncated_footer">仅显示最新的 %1$s 个通话 — 更早的通话仍会保存</string>
     <string name="clear_sip_logs">清除 SIP</string>
     <string name="add_to_favorites">添加到收藏</string>
@@ -113,15 +117,21 @@
     <string name="incall_rotate_yes">Yes</string>
     <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">相机权限被拒绝 - 视频未启动</string>
-    <string name="mic_missing_notice_title">Microphone off</string>
-    <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
+    <string name="mic_missing_notice_title">Microphone permission is off</string>
+    <string name="mic_missing_notice_body">The other person can\'t hear you</string>
     <string name="mic_missing_notice_allow">Allow microphone</string>
+    <string name="mic_missing_notice_reason">RECORD_AUDIO · PERMISSION_DENIED</string>
+    <string name="mic_allowed_dead_title">Microphone is not working in this call</string>
+    <string name="mic_allowed_dead_body">The other person can\'t hear you</string>
+    <string name="mic_allowed_dead_reason_nosound">No sound was sent</string>
+    <string name="mic_allowed_dead_more">More info</string>
     <string name="sip_call_rejected">通话被拒绝：%1$s</string>
     <string name="sip_incoming_unencrypted_refused">已拒绝来自 %1$s 的通话：此线路要求加密，但对方未提供加密。</string>
     <string name="route_err_cellular_failed">通过 Android Telecom 发起 SIM 呼叫失败。</string>
     <string name="call_not_connected">通话未接通</string>
     <string name="call_declined">通话已被拒接</string>
     <string name="call_number_not_found">找不到该号码</string>
+    <string name="call_line_is_busy">线路忙线</string>
     <string name="call_failure_more_info">更多信息</string>
     <string name="call_failure_network_said">网络回应：%1$s</string>
     <string name="call_failure_android_said">Android 回应：%1$s</string>
@@ -179,6 +189,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">已禁用</string>
 
     <string name="provider_local_name">本地 PBX / 局域网</string>
@@ -325,9 +340,17 @@
     <string name="channel_sip_messages">SIP 消息</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">暂无 SIP 消息</string>
-    <string name="messages_empty_subtitle">向任意 SIP URI 或 PBX 分机号发送 SIP MESSAGE</string>
     <string name="messages_no_sip_hint">请在设置中启用并注册 SIP 账号以收发 SIP 消息</string>
+    <string name="messages_loading_title">正在加载消息</string>
+    <string name="messages_empty_evensteven">EvenSteven中还没有消息</string>
+    <string name="messages_state2_zero_texts">Android返回了0条文本。 其他应用的聊天可能不会显示在这里。</string>
+    <string name="messages_state3_title">SIM短信未显示。EvenSteven不是默认短信应用</string>
+    <string name="messages_state3_default_app">默认短信应用: %s</string>
+    <string name="messages_state4_title">SIM短信加载失败</string>
+    <string name="messages_state4_access_off">文本访问已关闭</string>
+    <string name="messages_state4_too_long">加载耗时过长</string>
+    <string name="messages_state4_no_reason">Android未给出原因</string>
+    <string name="messages_try_again">重试</string>
     <string name="messages_new">新建 SIP 消息</string>
     <string name="messages_all_caught_up">全部已读</string>
     <string name="messages_state_new">新</string>

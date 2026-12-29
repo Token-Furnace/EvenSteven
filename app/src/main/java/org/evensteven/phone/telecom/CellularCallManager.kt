@@ -80,6 +80,7 @@ import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingCall
 import org.evensteven.phone.ring.RingSilenceEcho
 import org.evensteven.phone.ui.ring.RingTransport
+import org.evensteven.phone.ui.MainActivity
 import org.evensteven.phone.ui.incall.InCallActivity
 import java.util.UUID
 
@@ -168,6 +169,7 @@ class CellularCallManager(
 
     private val calls = mutableListOf<Call>()
     private val callIds = HashMap<Call, String>()
+    private val selectPhoneAccountPromptedCalls = HashSet<Call>()
     private val screened = ScreenedRinging<Call>()
     private val callbacks = HashMap<Call, Call.Callback>()
     // Per-call disconnect-cause snapshot, keyed by Call object. Populated at
@@ -358,6 +360,9 @@ class CellularCallManager(
                 if (state == Call.STATE_SELECT_PHONE_ACCOUNT &&
                     binding.owns(service) && callbacks[call] === this) {
                     handleSelectPhoneAccount(c)
+                } else if (selectPhoneAccountPromptedCalls.remove(c) &&
+                    isPhoneAccountSelectionHandoffState(state)) {
+                    launchInCallScreenIfNeeded(isIncoming = false)
                 }
                 // Capture the disconnect cause before refreshState() retires
                 // the call (releaseCall unregisters this callback).
@@ -423,10 +428,9 @@ class CellularCallManager(
         // trigger before; onDetailsChanged now covers late numbers too).
         maybeStartIdentityLookup(call)
         // #895: call may arrive already in STATE_SELECT_PHONE_ACCOUNT (no default SIM).
-        if (call.stateCompat() == Call.STATE_SELECT_PHONE_ACCOUNT) {
+        val promptingForPhoneAccount = call.stateCompat() == Call.STATE_SELECT_PHONE_ACCOUNT &&
             handleSelectPhoneAccount(call)
-        }
-        if (!quiet) launchInCallScreenIfNeeded(isIncoming)
+        if (!quiet && !promptingForPhoneAccount) launchInCallScreenIfNeeded(isIncoming)
     }
 
     /**
@@ -566,9 +570,9 @@ class CellularCallManager(
      * handles, then answers Telecom. Fail-closed: on FailCall or on any error we
      * disconnect; we never silently dial on another line.
      */
-    private fun handleSelectPhoneAccount(call: Call) {
-        if (call !in calls) return
-        if (call.stateCompat() != Call.STATE_SELECT_PHONE_ACCOUNT) return
+    private fun handleSelectPhoneAccount(call: Call): Boolean {
+        if (call !in calls || call.stateCompat() != Call.STATE_SELECT_PHONE_ACCOUNT) return false
+        if (call in selectPhoneAccountPromptedCalls) return true
         val tm = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
         // Use getCallCapablePhoneAccounts() (call-capable SIM/telephony accounts).
         val handles = runCatching {
@@ -589,7 +593,7 @@ class CellularCallManager(
             "selectPhoneAccount decision=${decision::class.java.simpleName} " +
                 "candidates=${candidateIds.size} emergency=$isEmergency"
         )
-        when (decision) {
+        return when (decision) {
             is SelectPhoneAccountDecision.AutoSelect -> {
                 val handle = candidates.firstOrNull { it.id == decision.accountId } ?: candidates.firstOrNull()
                 if (handle != null) {
@@ -601,13 +605,17 @@ class CellularCallManager(
                 } else {
                     disconnectSelectAccountFailure(call)
                 }
+                false
             }
             SelectPhoneAccountDecision.PromptUser -> {
-                // Reuse the existing line-picker UI mechanism: surface a request to
-                // the coordinator/MainActivity via the shared pending-pick channel.
-                // The picker resolves to phoneAccountSelected(pickedHandle,false);
-                // dismiss without pick disconnects (fail closed). Wired through the
-                // coordinator's select-phone-account request flow.
+                // Show MainActivity before publishing the picker request. The
+                // caller skips InCallActivity until the user selects a SIM.
+                selectPhoneAccountPromptedCalls.add(call)
+                context.startActivity(
+                    Intent(context, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    }
+                )
                 EvenStevenApp.instance.callCoordinator.requestSelectPhoneAccount(
                     callId = callIds[call].orEmpty(),
                     candidateHandleIds = candidateIds,
@@ -624,8 +632,12 @@ class CellularCallManager(
                     },
                     onDismiss = { if (call in calls) disconnectSelectAccountFailure(call) }
                 )
+                true
             }
-            SelectPhoneAccountDecision.FailCall -> disconnectSelectAccountFailure(call)
+            SelectPhoneAccountDecision.FailCall -> {
+                disconnectSelectAccountFailure(call)
+                false
+            }
         }
     }
 
@@ -703,6 +715,7 @@ class CellularCallManager(
         dtmf.disconnected(call)
         runCatching { call.unregisterCallback(callback) }
         calls.remove(call)
+        selectPhoneAccountPromptedCalls.remove(call)
         if (calls.isEmpty()) userMuteToggledInSession = false
         callIds.remove(call)
         screened.remove(call)
@@ -1732,7 +1745,9 @@ class CellularCallManager(
                 // Null completes the request as authoritative not-found; the
                 // display merge then falls back to CNAP/number, and the
                 // contacts observer invalidates the cache for recovery.
-                val resolved = lookupContact(number)
+                val region = simRepository.inventory.value.bindings
+                    .singleOrNull { it.handle == call.details.accountHandle }?.descriptor?.homeCountry
+                val resolved = lookupContact(number, region)
                 mainHandler.post {
                     // Single grep-auditable apply gate: only apply when the
                     // token is still current, permission still granted, the
@@ -1778,9 +1793,9 @@ class CellularCallManager(
             }
         }
 
-    private fun lookupContact(phoneNumber: String): ResolvedContact? {
+    private fun lookupContact(phoneNumber: String, homeCountry: String?): ResolvedContact? {
         if (!canReadContacts()) return null
-        return findContact(context, phoneNumber).getOrNull()
+        return findContact(context, phoneNumber, homeCountry).getOrNull()
             ?.takeIf { it.name.isNotBlank() || it.photoUri != null }
     }
 
@@ -2151,3 +2166,9 @@ class CellularCallManager(
         private val TOSTRING_CAUSES = Regex("""TelephonyCause:\s*(-?\d+)/([^\s]+)\s+ImsReasonInfo:""")
     }
 }
+
+internal fun isPhoneAccountSelectionHandoffState(state: Int): Boolean =
+    state == Call.STATE_CONNECTING ||
+        state == Call.STATE_DIALING ||
+        state == Call.STATE_ACTIVE ||
+        state == Call.STATE_HOLDING

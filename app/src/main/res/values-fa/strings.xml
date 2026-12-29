@@ -22,7 +22,7 @@
     <string name="return_to_call">بازگشت</string>
 
     <string name="default_dialer_title">تنظیم EvenSteven به‌عنوان تلفن پیش‌فرض</string>
-    <string name="default_dialer_subtitle">برای تماس‌های SIM/GSM و صفحه تماس Pixel لازم است</string>
+    <string name="default_dialer_subtitle">برای تماس‌ها با سیم‌کارت شما لازم است</string>
     <string name="set_default">تنظیم</string>
     <string name="default_dialer_active">تلفن پیش‌فرض فعال است</string>
     <string name="role_refused_title">EvenSteven به‌عنوان برنامهٔ پیش‌فرض تلفن تنظیم نشد</string>
@@ -39,6 +39,10 @@
     <string name="remove">حذف</string>
     <string name="favorites_empty">شماره‌های پرتکرار یا داخلی‌های PBX را\nبرای تماس سریع اضافه کنید</string>
     <string name="recents_empty">تاریخچه تماس خالی است</string>
+    <string name="recents_no_phone_app">تماس‌های این گوشی اینجا نمایش داده می‌شود وقتی EvenSteven اپلیکیشن پیش‌فرض تلفن شما باشد.</string>
+    <string name="recents_loading_title">در حال بارگیری تاریخچه تماس</string>
+    <string name="recents_read_error">خواندن تاریخچه تماس ممکن نشد</string>
+    <string name="recents_read_error_more">معلومات بیشتر</string>
     <string name="recents_truncated_footer">فقط %1$s تماس جدیدتر نشان داده می‌شود — تماس‌های قدیمی‌تر همچنان ذخیره شده‌اند</string>
     <string name="clear_sip_logs">پاک کردن SIP</string>
     <string name="add_to_favorites">افزودن به موردعلاقه‌ها</string>
@@ -113,15 +117,21 @@
     <string name="incall_rotate_yes">Yes</string>
     <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">دسترسی دوربین رد شد - ویدیو شروع نشد</string>
-    <string name="mic_missing_notice_title">Microphone off</string>
-    <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
+    <string name="mic_missing_notice_title">Microphone permission is off</string>
+    <string name="mic_missing_notice_body">The other person can\'t hear you</string>
     <string name="mic_missing_notice_allow">Allow microphone</string>
+    <string name="mic_missing_notice_reason">RECORD_AUDIO · PERMISSION_DENIED</string>
+    <string name="mic_allowed_dead_title">Microphone is not working in this call</string>
+    <string name="mic_allowed_dead_body">The other person can\'t hear you</string>
+    <string name="mic_allowed_dead_reason_nosound">No sound was sent</string>
+    <string name="mic_allowed_dead_more">More info</string>
     <string name="sip_call_rejected">تماس رد شد: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">تماس از %1$s رد شد: این خط به رمزنگاری نیاز دارد و تماس‌گیرنده آن را ارائه نکرد.</string>
     <string name="route_err_cellular_failed">برقراری تماس سیم‌کارت از طریق Android Telecom ناموفق بود.</string>
     <string name="call_not_connected">تماس برقرار نشد</string>
     <string name="call_declined">تماس رد شد</string>
     <string name="call_number_not_found">شماره پیدا نشد</string>
+    <string name="call_line_is_busy">خط اشغال است</string>
     <string name="call_failure_more_info">اطلاعات بیشتر</string>
     <string name="call_failure_network_said">پاسخ شبکه: %1$s</string>
     <string name="call_failure_android_said">پاسخ Android: %1$s</string>
@@ -180,6 +190,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">غیرفعال</string>
 
     <string name="provider_local_name">سانترال محلی / LAN</string>
@@ -329,9 +344,17 @@
     <string name="channel_sip_messages">پیام‌های SIP</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">هنوز پیام SIP وجود ندارد</string>
-    <string name="messages_empty_subtitle">پیام SIP MESSAGE را به هر نشانی SIP URI یا داخلی ارسال کنید</string>
     <string name="messages_no_sip_hint">برای ارسال یا دریافت پیام، یک حساب SIP را در تنظیمات فعال و ثبت کنید</string>
+    <string name="messages_loading_title">در حال بارگذاری پیام‌ها</string>
+    <string name="messages_empty_evensteven">هنوز پیامی در EvenSteven نیست</string>
+    <string name="messages_state2_zero_texts">Android 0 متن برگرداند. ممکن است چت‌های برنامه‌های دیگر اینجا نمایش داده نشوند.</string>
+    <string name="messages_state3_title">پیام‌های SIM نمایش داده نمی‌شوند. EvenSteven برنامه پیامک پیش‌فرض نیست</string>
+    <string name="messages_state3_default_app">برنامه پیامک پیش‌فرض: %s</string>
+    <string name="messages_state4_title">پیام‌های SIM بارگذاری نشدند</string>
+    <string name="messages_state4_access_off">دسترسی به متن‌ها خاموش است</string>
+    <string name="messages_state4_too_long">بارگذاری بیش از حد طول کشید</string>
+    <string name="messages_state4_no_reason">Android دلیلی ارائه نکرد</string>
+    <string name="messages_try_again">دوباره امتحان کنید</string>
     <string name="messages_new">پیام SIP جدید</string>
     <string name="messages_all_caught_up">همه خوانده شده‌اند</string>
     <string name="messages_state_new">جدید</string>

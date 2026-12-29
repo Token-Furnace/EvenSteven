@@ -132,6 +132,7 @@ import org.evensteven.phone.screening.ScreeningDecision
 import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.spamlist.spamListHits
 import org.evensteven.phone.spamlist.spamWarning
+import org.evensteven.phone.telecom.homeCountry
 import org.evensteven.phone.telecom.screeningIdentity
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.routing.CallRouter
@@ -157,6 +158,9 @@ import org.evensteven.phone.sip.CallProblem
 import org.evensteven.phone.sip.CallQualityStore
 import org.evensteven.phone.sip.CallQualitySummary
 import org.evensteven.phone.sip.MediaHealthMonitor
+import org.evensteven.phone.sip.MicReopenRefusal
+import org.evensteven.phone.sip.MicReopenResult
+import org.evensteven.phone.sip.OwnNetworkLossGrace
 import org.evensteven.phone.sip.SilentMicWatch
 import org.evensteven.phone.sip.VideoHealthMonitor
 import org.evensteven.phone.sip.VideoHealthState
@@ -181,6 +185,7 @@ import org.evensteven.phone.telecom.SipTelecomHelper
 import org.evensteven.phone.telecom.VoipConnection
 import org.evensteven.phone.ui.CallPlacementResult
 import org.evensteven.phone.ui.incall.InCallActivity
+import org.evensteven.phone.ui.incall.MicReopenFlow
 import org.evensteven.phone.ui.incall.bluetoothRoutePermitted
 import org.evensteven.phone.ui.incall.recordingTileEnabled
 import org.evensteven.events.EvenStevenEventDispatcher
@@ -442,6 +447,24 @@ class UnifiedCallCoordinator(
 
     private var engine: SipEngine? = null
     private var engineInitError: String? = null
+    // #1221 reopen: per-call outcome of the mid-call-grant capture reopen, so a
+    // repeat grant handling for the same call returns the cached result instead
+    // of invoking the engine twice (cleared by micReopenReset on permission loss).
+    private val micReopenedByCall = mutableMapOf<String, MicReopenResult>()
+    // #1249mic suggestion 2: the reopen lever running (Invoked) alone never
+    // clears the notice any more — the notice clears only after microphone sound
+    // was counted host-side within the watch window (PROVEN). While the watch is
+    // unresolved the notice stays; a lever that ran without counted sound after
+    // one retry resolves DEAD (Option-B honest persisted card).
+    private val micReopenWatchJobs = mutableMapOf<String, Job>()
+    private val micReopenRetried = mutableSetOf<String>()
+    private val micReopenResolved = mutableSetOf<String>()
+    // #1249mic words blocker 1: last engine stats sample per watched call, so the
+    // UI can suppress the failure card while microphone sound is really going out.
+    private val micReopenLastStats = mutableMapOf<String, SipCallStatsSnapshot>()
+    private val _micReopenFlow = MutableStateFlow(MicReopenFlow.PROVEN)
+    private var micReopenFlowCallId: String? = null
+    val micReopenFlow: StateFlow<MicReopenFlow> = _micReopenFlow.asStateFlow()
 
     /** Raw category of the last engine failure, shown under a text's error (#864). */
     private var engineInitReason: String = "SIP_ENGINE_UNAVAILABLE"
@@ -1830,7 +1853,12 @@ class UnifiedCallCoordinator(
                     sipLastUnmuteApplyAtMs[leg.callId]?.let { now - it > AnswerFlipCooldown.WINDOW_MS } == true
             // Guarded re-assert arms, scoped to this leg's own arms keyed by
             // callId (snapshot/latch/stamp) or its live mute state.
-            val armed = leg.isMuted || flipBlessed || leg.callId in snapshot || leg.callId in latch
+            val armed = SipCallTransitions.muteReassertArmed(
+                isMuted = leg.isMuted,
+                flipBlessed = flipBlessed,
+                everUnmuted = leg.callId in sipLastUnmuteApplyAtMs,
+                mutedDuringSimRing = leg.callId in snapshot || leg.callId in latch
+            )
             if (!armed || userUnmutedLongBefore) continue
             // #1230 D1: while a SIM call is answered/active the re-assert push
             // is service-wide through the bound InCallService and would mute
@@ -3045,6 +3073,39 @@ class UnifiedCallCoordinator(
     }
 
     /**
+     * #1241 owner decision: the phone knows its own network is gone (no
+     * network with INTERNET). Arms the single ~30 s grace timer from the
+     * loss; duplicate loss reports while it is armed neither restart nor
+     * extend it (one timer per loss event).
+     */
+    fun onOwnNetworkLost() {
+        ownNetworkLossGrace.onLocalLoss(SystemClock.elapsedRealtime())
+        onSipLog("own_network_lost_grace_armed")
+    }
+
+    /**
+     * #1241: network is back. Cancels the pending end (the stale timer) and,
+     * when a grace was armed, restarts the media windows so a stale confirmed
+     * loss cannot end the call right after recovery. Only a new loss re-arms
+     * the grace; remote-only silence with the own network fine is untouched.
+     */
+    fun onOwnNetworkBack() {
+        val wasArmed = ownNetworkLossGrace.isArmed()
+        ownNetworkLossGrace.onNetworkBack(SystemClock.elapsedRealtime())
+        onSipLog("own_network_back_grace_cancelled")
+        // Recovery cancels a pending loss-driven end (stale timer).
+        pendingGraceIncomingEnds.clear()
+        if (wasArmed) resetMediaWatchdogWindows(SystemClock.elapsedRealtime())
+    }
+
+    /** #1241 recovery: restart the media-health windows from [nowMs]. */
+    private fun resetMediaWatchdogWindows(nowMs: Long) {
+        mediaHealth = MediaHealthMonitor()
+        mediaHealth.start(nowMs)
+        mediaLastState = MediaHealthState.NOT_MONITORING
+    }
+
+    /**
      * Issue #52/#53: invoked on the main thread when the SOCKS5+TURN network
      * plugin has rebound its sockets/TURN allocations after a network change.
      * Triggers an in-dialog re-INVITE on active calls bound to [relayKey] and
@@ -3666,6 +3727,9 @@ class UnifiedCallCoordinator(
     private var mediaHealth = MediaHealthMonitor()
     private var silentMic = SilentMicWatch()
     private var mediaLastState = MediaHealthState.NOT_MONITORING
+    // #1241 owner decision: ~30 s grace from a known local network loss before
+    // the app ends a call (single timer per loss event; recovery cancels it).
+    private val ownNetworkLossGrace = OwnNetworkLossGrace()
 
     // #819: same one-second tick, for the other side's picture.
     private val videoHealth = VideoHealthMonitor()
@@ -3773,6 +3837,19 @@ class UnifiedCallCoordinator(
                 else -> {}
             }
             mediaLastState = state
+        }
+        // #1241 owner decision: when the phone knows its own network is gone,
+        // the confirmed media absence may be the local loss rather than a dead
+        // far end. Hold the loss-driven end inside the grace window (single
+        // timer per loss event; duplicate losses neither restart nor extend
+        // it); the confirmed state stays, so the end is owed at expiry or on
+        // recovery, and recovery cancels the stale timer.
+        if (state == MediaHealthState.CONFIRMED_CONNECTION_LOSS &&
+            mayAppEndCall(info) &&
+            ownNetworkLossGrace.holdsEnd(nowMs)
+        ) {
+            onSipLog("sip_media_lost_own_network_grace")
+            return true
         }
         return when (state) {
             MediaHealthState.ESTABLISHED, MediaHealthState.MEDIA_INTERRUPTED,
@@ -4514,7 +4591,26 @@ class UnifiedCallCoordinator(
      * Telecom is already the source of that state.
      */
     private fun applySipMute(muted: Boolean) {
+        applySipMute(muted, reapplyEngineEvenWhenEqual = false)
+    }
+
+    private fun applySipMute(muted: Boolean, reapplyEngineEvenWhenEqual: Boolean) {
         val info = _sipActiveCall.value ?: return
+        // #1249 interop reopen re-apply: equal by nature (the call's mute state
+        // did not change), so applySipMute's equal no-op must not skip the reopen's
+        // engine re-drive — the capture re-init may reset the engine's mute
+        // bookkeeping, and a muted user would be heard again. The discipline that
+        // must survive a reopen re-apply still fires idempotently here (latch arm
+        // while a SIM call rings, D2 slot-copy sync); a transition arms/stamps/
+        // syncs in the body below.
+        if (reapplyEngineEvenWhenEqual && info.isMuted == muted) {
+            if (muted && cellularCallManager.simCallRingingOrUnanswered()) {
+                mutedSinceRingSipCallIds = mutedSinceRingSipCallIds + info.callId
+            }
+            syncSipSlotMuteCopies(muted)
+            engine?.setMute(muted)
+            return
+        }
         val updated = SipCallTransitions.setMute(info, muted) ?: return
         _sipActiveCall.value = updated
         // #1178 genuine unmute applied off a muted call: our Telecom mute=true
@@ -4579,6 +4675,196 @@ class UnifiedCallCoordinator(
                 ?.callId
                 ?.let { sipLastUnmuteApplyAtMs[it] = unmuteNow }
         }
+    }
+
+    /**
+     * #1221 reopen: RECORD_AUDIO was granted mid-call while [callId] is live —
+     * re-initialize the engine's capture on the RUNNING call so the far side
+     * hears us again in THIS call (Option A), not only on the next one. The
+     * engine result is observable host-side at this seam: [Invoked] = the
+     * reopen lever ran, [Refused] = nothing reopened (notice must keep the
+     * honest persisted state, Option B wording). #1249mic: [Invoked] alone
+     * NEVER clears the notice any more — the seam arms the host-side
+     * sound-count watch, and the notice clears only after microphone sound was
+     * counted (Invoked + stream-proven). Lever ran without counted sound
+     * retries the reopen once, then keeps the honest Option-B card.
+     *
+     * Exactly-once per grant: a repeat call for the same call before the flag
+     * is reset returns the cached result without invoking the engine again
+     * (the Allow onResult and the onResume return can both fire for one grant).
+     * [micReopenReset] clears the flag when the permission is observed lost
+     * again, so a revoke->grant cycle re-opens once more.
+     *
+     * Mute survives the reopen: after an invoked reopen the user's current mute
+     * state is re-applied to the engine (a muted user stays muted; an unmuted
+     * call keeps capture flowing).
+     */
+    fun reopenMicCaptureOnGrant(callId: String): MicReopenResult {
+        micReopenedByCall[callId]?.let { cached -> return cached }
+        val eng = engine
+        val result =
+            if (eng == null) MicReopenResult.Refused(MicReopenRefusal.NO_ENGINE)
+            else runCatching { eng.reopenMicCapture(callId) }
+                .getOrDefault(MicReopenResult.Refused(MicReopenRefusal.SDK_ERROR))
+        micReopenedByCall[callId] = result
+        if (result is MicReopenResult.Invoked) {
+            val muted = _sipActiveCall.value?.isMuted ?: false
+            // #1249 interop (one mute path): the reopened microphone's mute
+            // re-apply funnels through applySipMute so #1294's stamp/latch/sync
+            // discipline owns it — the old direct eng.setMute(muted) bypassed the
+            // muted-since-ring latch arm, the single-site unmute stamp, the D2
+            // slot-copy sync and the Telecom-ack reset. The re-apply is equal by
+            // nature (the call's mute state did not change), so the equal no-op
+            // would skip the engine re-drive the reopen needs: the reopen flag
+            // re-drives the engine through this same single mute site.
+            runCatching { applySipMute(muted, reapplyEngineEvenWhenEqual = true) }
+            // #1249mic suggestion 2: Invoked alone never clears the notice — arm
+            // the host-side sound-count watch (Invoked + stream-proven clears).
+            armReopenSoundWatch(callId)
+        } else {
+            // #1249mic3 stale-refusal: a refused reopen record must not card a
+            // call whose microphone sound still flows (late unhold rebuild or a
+            // retry success). The same sound-count watch decides: counted sound
+            // resolves PROVEN and clears the stale warning, while a genuine
+            // no-capture refusal resolves DEAD (or stays unresolved) and keeps
+            // the honest Option-B card. Real denials and failures preserved.
+            armReopenSoundWatch(callId)
+        }
+        onSipLog("mic_reopen call=$callId result=${result.javaClass.simpleName}")
+        return result
+    }
+
+    /** #1221 reopen: forget the per-call reopen flag (permission observed lost again). */
+    fun micReopenReset(callId: String) {
+        micReopenedByCall.remove(callId)
+        cancelReopenSoundWatch(callId)
+        micReopenRetried.remove(callId)
+        micReopenResolved.remove(callId)
+        resetReopenFlow(callId)
+    }
+
+    /**
+     * #1249mic words blocker 1: true while microphone sound is really going out
+     * (engine RTP sent advancing between the last two samples). The failure card
+     * may only show when no sound really goes out.
+     */
+    fun micCaptureAdvancing(callId: String): Boolean {
+        val now = engine?.getCallStats(callId) ?: return false
+        val prev = micReopenLastStats[callId] ?: return false
+        return now.packetsSent > prev.packetsSent && now.bytesSent > prev.bytesSent
+    }
+
+    /** #1249mic words: exact refusal reason behind the latest reopen result for [callId]. */
+    fun micReopenRefusalForCall(callId: String): MicReopenRefusal? =
+        (micReopenedByCall[callId] as? MicReopenResult.Refused)?.reason
+
+    // #1249mic suggestion 2: host-side microphone-sound watch. The reopen lever
+    // running without error (Invoked) never clears the notice by itself; the
+    // notice clears only after this watch counts microphone sound flowing
+    // upstream (engine stats RTP sent advancing, reset-aware) within the
+    // window. While unresolved the notice stays; window expiry without sound
+    // retries the reopen lever ONCE, then resolves DEAD (Option-B honest card).
+    // DEAD is provisional: keep observing this call until counted sound proves
+    // capture is flowing or the call ends.
+    private fun armReopenSoundWatch(callId: String) {
+        if (micReopenWatchJobs.containsKey(callId) || micReopenResolved.contains(callId)) return
+        resolveReopenFlow(MicReopenFlow.UNRESOLVED, callId)
+        engine?.getCallStats(callId)?.let { micReopenLastStats[callId] = it }
+        val job = scope.launch { reopenSoundWatchLoop(callId) }
+        micReopenWatchJobs[callId] = job
+    }
+
+    private fun cancelReopenSoundWatch(callId: String) {
+        micReopenWatchJobs.remove(callId)?.cancel()
+        micReopenLastStats.remove(callId)
+    }
+
+    private suspend fun reopenSoundWatchLoop(callId: String) {
+        try {
+            reopenSoundWatchLoopInner(callId)
+        } finally {
+            micReopenWatchJobs.remove(callId)
+            micReopenLastStats.remove(callId)
+        }
+    }
+
+    private suspend fun reopenSoundWatchLoopInner(callId: String) {
+        var st = ReopenSampleState()
+        var deadline = SystemClock.elapsedRealtime() + REOPEN_SOUND_WINDOW_MS
+        var lastSampleAt = SystemClock.elapsedRealtime()
+        var retried = false
+        var dead = false
+        while (true) {
+            delay(MediaHealthMonitor.SAMPLE_INTERVAL_MS)
+            val sampleAt = SystemClock.elapsedRealtime()
+            val info = sipCallById(callId) ?: break
+            val paused = info.isOnHold || info.holdPending || info.isMuted
+            if (paused) {
+                // Freeze the sound-count window while capture is intentionally
+                // unavailable; elapsed hold/mute time must not expire it, and
+                // the interruption resets the count to a fresh baseline so an
+                // inherited delta across it can never promote PROVEN alone.
+                deadline += sampleAt - lastSampleAt
+                lastSampleAt = sampleAt
+                st = ReopenSoundCount.observe(st, interrupted = true, null, null).state
+                continue
+            }
+            lastSampleAt = sampleAt
+            val snap = engine?.getCallStats(callId)
+            if (snap != null) micReopenLastStats[callId] = snap
+            val outcome =
+                if (snap != null) {
+                    ReopenSoundCount.observe(
+                        st, false, snap.packetsSent.toLong(), snap.bytesSent.toLong(), REOPEN_SOUND_ADVANCE_TICKS
+                    )
+                } else {
+                    // unusable stats are an interruption too: fresh baseline
+                    ReopenSoundCount.observe(st, true, null, null)
+                }
+            st = outcome.state
+            if (outcome.promoted) {
+                resolveReopenFlow(MicReopenFlow.PROVEN, callId)
+                return
+            }
+            if (dead || sampleAt < deadline) continue
+            // window expired without counted sound
+            if (!retried && !micReopenRetried.contains(callId)) {
+                retried = true
+                micReopenRetried.add(callId)
+                onSipLog("mic_reopen sound not counted; retry reopen once call=$callId")
+                micReopenedByCall.remove(callId)
+                val retry = reopenMicCaptureOnGrant(callId)
+                if (retry !is MicReopenResult.Invoked) {
+                    resolveReopenFlow(MicReopenFlow.DEAD, callId)
+                    dead = true
+                    continue
+                }
+                st = ReopenSampleState()
+                deadline = SystemClock.elapsedRealtime() + REOPEN_SOUND_WINDOW_MS
+                continue
+            }
+            resolveReopenFlow(MicReopenFlow.DEAD, callId)
+            dead = true
+        }
+        // call gone: the notice gates off with the call anyway; reset the flow
+        // so a stale DEAD can never card a later granted call without a lever
+        resetReopenFlow(callId)
+    }
+
+    private fun resolveReopenFlow(state: MicReopenFlow, callId: String) {
+        // This is a single public flow, so only a currently live SIP call may
+        // publish into it. A late watcher from an ended call cannot overwrite
+        // the state belonging to the current call.
+        if (sipCallById(callId)?.transportType != CallTransportType.SIP) return
+        if (state != MicReopenFlow.UNRESOLVED) micReopenResolved.add(callId)
+        micReopenFlowCallId = callId
+        if (_micReopenFlow.value != state) _micReopenFlow.value = state
+    }
+
+    private fun resetReopenFlow(callId: String) {
+        if (micReopenFlowCallId != callId) return
+        micReopenFlowCallId = null
+        if (_micReopenFlow.value != MicReopenFlow.PROVEN) _micReopenFlow.value = MicReopenFlow.PROVEN
     }
 
     /**
@@ -6413,9 +6699,10 @@ class UnifiedCallCoordinator(
                     config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it, region = null) }
                 },
             ).let { call ->
-                if (config.enabled) call.copy(spamLists = spamListHits(call.number, call.homeCountry).map { it.rule }) else call
+                if (config.enabled) call.copy(spamLists = spamListHits(call.number, call.homeCountry, homeCountry(appContext)).map { it.rule }) else call
              },
             RingAccountKeys.sip(accountId),
+            phoneCountry = homeCountry(appContext),
         )
     }
 
@@ -6737,6 +7024,39 @@ class UnifiedCallCoordinator(
         }
     }
 
+    // #1241: unanswered incoming ends held inside the own-network-loss grace.
+    private val pendingGraceIncomingEnds = mutableMapOf<String, String>()
+
+    /** #1241: holds a loss-driven unanswered-incoming end inside the grace. */
+    private fun holdIncomingEndUnderGrace(callKey: String, reason: String) {
+        pendingGraceIncomingEnds[callKey] = reason
+        onSipLog("incoming_end_held_own_network_grace")
+        scope.launch {
+            while (true) {
+                val waitMs = OwnNetworkLossGrace.DEFAULT_WAIT_MS + 1_000L -
+                    (SystemClock.elapsedRealtime() - ownNetworkLossGrace.lossInstantMs())
+                        .coerceAtLeast(0L)
+                delay(waitMs.coerceAtLeast(1_000L))
+                // Peek, never remove-and-re-add: the entry must stay visible to
+                // [onCallEnded] for the whole wait so a duplicate loss-driven
+                // end is deduplicated against the pending grace instead of
+                // re-holding or bypassing it (review #1488).
+                val held = pendingGraceIncomingEnds[callKey] ?: return@launch
+                if (ownNetworkLossGrace.expired(SystemClock.elapsedRealtime())) {
+                    // The window expired with the loss still known: the end is owed.
+                    // The entry must still be ours: an explicit hang-up that
+                    // cancelled the pending end meanwhile wins and no late post.
+                    if (pendingGraceIncomingEnds[callKey] !== held) return@launch
+                    pendingGraceIncomingEnds.remove(callKey)
+                    Handler(Looper.getMainLooper()).post { onCallEnded(callKey, held) }
+                    return@launch
+                }
+                if (!ownNetworkLossGrace.isArmed()) return@launch // recovery cancelled it
+                // Entry kept: wait again (a new loss re-arms the timer).
+            }
+        }
+    }
+
     override fun onCallEnded(callKey: String, reason: String) {
         // Consume at callback entry so every end path, including untracked or
         // duplicate cleanup, releases the marker. Keep the snapshot for the
@@ -6745,6 +7065,49 @@ class UnifiedCallCoordinator(
         // #833 90s no-answer: the network or the user ended first - the ringing
         // limit stands down and nothing changes for the wording.
         standDownRingingLimit(callKey)
+        // #1241 own-network-loss grace: an unanswered incoming call whose
+        // engine end is loss-driven waits inside the ~30 s grace window before
+        // the app ends it. Explicit endings are never extended: a pending
+        // local end (user hangup / decline) or a peer final response (remote
+        // hangup / cancel / busy) processes at once; only transport-class or
+        // generic engine ends defer, and recovery cancels the pending end.
+        if (!pendingGraceIncomingEnds.containsKey(callKey) &&
+            ownNetworkLossGrace.holdsEnd(SystemClock.elapsedRealtime())
+        ) {
+            val info = sipCallById(callKey)
+            val pending = sipEnds.peek(callKey)
+            val explicit = pending?.cause == DisconnectCause.LOCAL || pending?.cause == DisconnectCause.REJECTED
+            val endReasonNow = SipEndReason.parse(reason)
+            val lossDriven = !explicit &&
+                (endReasonNow.code == null || endReasonNow.code == 0 ||
+                    endReasonNow.code == 503 || endReasonNow.code == 408) &&
+                !endReasonNow.isBusy
+            if (info?.isIncoming == true && info.phase == CallPhase.INCOMING && lossDriven) {
+                holdIncomingEndUnderGrace(callKey, reason)
+                return
+            }
+        } else if (pendingGraceIncomingEnds.containsKey(callKey)) {
+            // Review #1488: the grace already holds this call key. A duplicate
+            // loss-driven end must never bypass the pending grace and finalize
+            // before expiry (the containsKey guard above fell through to the
+            // finalize path); it is deduplicated here and the pending coroutine
+            // alone owns the owed end at expiry. Explicit endings are preserved:
+            // a user hang-up / decline (or a peer final response / busy, never
+            // deferred) processes at once and cancels the pending grace end so
+            // it cannot fire late.
+            val info = sipCallById(callKey)
+            val pending = sipEnds.peek(callKey)
+            val explicit = pending?.cause == DisconnectCause.LOCAL || pending?.cause == DisconnectCause.REJECTED
+            val endReasonNow = SipEndReason.parse(reason)
+            val lossDriven = !explicit &&
+                (endReasonNow.code == null || endReasonNow.code == 0 ||
+                    endReasonNow.code == 503 || endReasonNow.code == 408) &&
+                !endReasonNow.isBusy
+            if (lossDriven && info?.isIncoming == true && info.phase == CallPhase.INCOMING) {
+                return // deduplicate: the pending grace end owns the termination
+            }
+            pendingGraceIncomingEnds.remove(callKey) // explicit: pending grace end cancelled
+        }
         // #833 G2c repair E4: capture whether this key was already ended BEFORE
         // the tombstone add below, so a late/duplicate onCallEnded for an
         // already-cleared call stays silent (base :3117 null-safe skip). The
@@ -7960,6 +8323,11 @@ class UnifiedCallCoordinator(
         }
 
         private const val QUALITY_LOG_TICKS = 5
+
+        /** #1249mic: sound-count window for the reopen watch (ms). */
+        private const val REOPEN_SOUND_WINDOW_MS = 10_000L
+        /** #1249mic: consecutive advancing uplink ticks that count as sound proven. */
+        private const val REOPEN_SOUND_ADVANCE_TICKS = 2
 
         /** Short: this holds up ringing. */
         private const val SIP_LIST_WAIT_MS = 500L

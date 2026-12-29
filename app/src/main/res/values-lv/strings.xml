@@ -22,7 +22,7 @@
     <string name="return_to_call">Atgriezties</string>
 
     <string name="default_dialer_title">Iestatīt EvenSteven kā noklusējuma tālruni</string>
-    <string name="default_dialer_subtitle">Nepieciešams GSM/SIM zvaniem un Pixel zvana ekrānam</string>
+    <string name="default_dialer_subtitle">Nepieciešams zvaniem, izmantojot jūsu SIM karti</string>
     <string name="set_default">Iestatīt</string>
     <string name="default_dialer_active">Noklusējuma tālruņa lietotne aktīva</string>
     <string name="role_refused_title">EvenSteven netika iestatīta kā noklusējuma tālruņa lietotne</string>
@@ -39,6 +39,10 @@
     <string name="remove">Noņemt</string>
     <string name="favorites_empty">Pievienojiet biežus numurus vai PBX iekšējos numurus\nātrai zvanīšanai</string>
     <string name="recents_empty">Zvanu vēsture ir tukša</string>
+    <string name="recents_no_phone_app">Šī tālruņa zvani rādīties šeit, kad EvenSteven ir jūsu iepriekšnoteiktais tālruņa lietotnis.</string>
+    <string name="recents_loading_title">Ielādē zvanu vēsturi</string>
+    <string name="recents_read_error">Nevarēja nolasīt zvanu vēsturi</string>
+    <string name="recents_read_error_more">Vairāk informācijas</string>
     <string name="recents_truncated_footer">Tiek rādīti tikai jaunākie %1$s zvani — vecākie zvani joprojām ir saglabāti</string>
     <string name="clear_sip_logs">Notīrīt SIP</string>
     <string name="add_to_favorites">Pievienot izlasei</string>
@@ -113,15 +117,21 @@
     <string name="incall_rotate_yes">Yes</string>
     <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Kameras atļauja noraidīta - video netika sākts</string>
-    <string name="mic_missing_notice_title">Microphone off</string>
-    <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
+    <string name="mic_missing_notice_title">Microphone permission is off</string>
+    <string name="mic_missing_notice_body">The other person can\'t hear you</string>
     <string name="mic_missing_notice_allow">Allow microphone</string>
+    <string name="mic_missing_notice_reason">RECORD_AUDIO · PERMISSION_DENIED</string>
+    <string name="mic_allowed_dead_title">Microphone is not working in this call</string>
+    <string name="mic_allowed_dead_body">The other person can\'t hear you</string>
+    <string name="mic_allowed_dead_reason_nosound">No sound was sent</string>
+    <string name="mic_allowed_dead_more">More info</string>
     <string name="sip_call_rejected">Zvans noraidīts: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Zvans no %1$s noraidīts: šai līnijai nepieciešama šifrēšana, bet zvanītājs to nepiedāvāja.</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>
     <string name="call_not_connected">Zvans nav savienots</string>
     <string name="call_declined">Zvans noraidīts</string>
     <string name="call_number_not_found">Numurs nav atrasts</string>
+    <string name="call_line_is_busy">Līnija ir pietiekusi</string>
     <string name="call_failure_more_info">Plašāka informācija</string>
     <string name="call_failure_network_said">Tīkls ziņoja: %1$s</string>
     <string name="call_failure_android_said">Android ziņoja: %1$s</string>
@@ -181,6 +191,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">Izslēgts</string>
 
     <string name="provider_local_name">Vietējā PBX / LAN</string>
@@ -333,9 +348,17 @@
     <string name="channel_sip_messages">SIP ziņas</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">Vēl nav SIP ziņu</string>
-    <string name="messages_empty_subtitle">Nosūtiet SIP MESSAGE uz jebkuru SIP URI vai PBX numuru</string>
     <string name="messages_no_sip_hint">Iespējojiet un reģistrējiet SIP kontu Iestatījumos</string>
+    <string name="messages_loading_title">Ielādē ziņas</string>
+    <string name="messages_empty_evensteven">EvenSteven vēl nav ziņu</string>
+    <string name="messages_state2_zero_texts">Android atgrieza 0 tekstus. Citu lietotņu tērzēšanas šeit var netikt rādītas.</string>
+    <string name="messages_state3_title">SIM teksti netiek rādīti. EvenSteven nav noklusējuma īsziņu lietotne</string>
+    <string name="messages_state3_default_app">Noklusējuma īsziņu lietotne: %s</string>
+    <string name="messages_state4_title">SIM tekstus nevarēja ielādēt</string>
+    <string name="messages_state4_access_off">Piekļuve tekstiem ir izslēgta</string>
+    <string name="messages_state4_too_long">Ielāde ilga pārāk ilgi</string>
+    <string name="messages_state4_no_reason">Android nesniedza iemeslu</string>
+    <string name="messages_try_again">Mēģināt vēlreiz</string>
     <string name="messages_new">Jauna SIP ziņa</string>
     <string name="messages_all_caught_up">Viss izlasīts</string>
     <string name="messages_state_new">Jauns</string>

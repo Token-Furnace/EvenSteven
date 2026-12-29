@@ -23,6 +23,13 @@ interface CarrierSmsHistorySupport {
     /** Carrier conversations from the system provider, newest first. */
     fun conversations(context: Context): List<VoipConversation>
 
+    /**
+     * #1509 thread-list-first: latest SMS rows per thread only, no per-picture
+     * queries, so the thread list renders before the full read settles.
+     * Default empty; [conversations] still owns the complete result.
+     */
+    fun quickConversations(context: Context): List<VoipConversation> = emptyList()
+
     /** Messages of one carrier thread (`carrier:<subId>|<digits>`), ascending. */
     fun messages(context: Context, threadKey: String): List<VoipMessage>
 
@@ -170,6 +177,9 @@ object CarrierSmsHistoryHolder {
 
     fun conversations(context: Context): List<VoipConversation> =
         impl?.conversations(context).orEmpty()
+
+    fun quickConversations(context: Context): List<VoipConversation> =
+        impl?.quickConversations(context).orEmpty()
 
     fun messages(context: Context, threadKey: String): List<VoipMessage> =
         impl?.messages(context, threadKey).orEmpty()

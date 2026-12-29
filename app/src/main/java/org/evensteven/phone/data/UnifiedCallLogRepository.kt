@@ -110,6 +110,67 @@ class UnifiedCallLogRepository(
     val callLogs: StateFlow<List<UnifiedCallRecord>> = _callLogs.asStateFlow()
 
     /**
+     * #1521: what the history read knows. [RecentsReadState.LOADING] from
+     * construction until the first refresh publishes, so Recents can show a
+     * loading state instead of the empty wording while the history is read;
+     * [LOADED] once a publication landed; [FAILED] when the local SIP read
+     * failed and nothing authoritative was read (cold start keeps no rows to
+     * retain, so the empty wording must not stand for it).
+     */
+    private val _callLogsReadState = MutableStateFlow(RecentsReadState.LOADING)
+    val callLogsReadState: StateFlow<RecentsReadState> = _callLogsReadState.asStateFlow()
+
+    /**
+     * #1521: the technical reason behind the last FAILED read, already filtered
+     * so it can never carry a name, number or call detail. Null means no usable
+     * reason: Recents shows the error alone, with no See more info / More info.
+     */
+    private val _callLogsReadError = MutableStateFlow<String?>(null)
+    val callLogsReadError: StateFlow<String?> = _callLogsReadError.asStateFlow()
+
+    /**
+     * #1521: only the known-safe technical reasons may reach Recents; anything
+     * else — arbitrary exception prose, names, numbers — is omitted rather
+     * than shown. The whitelist holds the fixed keystore/quarantine strings
+     * this codebase writes itself and the failure-kind class names of the
+     * exceptions these read paths catch; exception messages are prose and
+     * never pass it.
+     */
+    private val knownSafeReadReasons = setOf(
+        "quarantined earlier; explicit reset required",
+        "database exists but the wrapped key is missing",
+        "wrapped key does not unwrap (keystore alias missing, key invalidated, or blob corrupt)",
+        "SQLiteAbortException",
+        "SQLiteAccessPermException",
+        "SQLiteBindOrColumnIndexOutOfRangeException",
+        "SQLiteBlobTooBigException",
+        "SQLiteCantOpenDatabaseException",
+        "SQLiteDatabaseLockedException",
+        "SQLiteDiskIOException",
+        "SQLiteException",
+        "SQLiteFullException",
+        "SQLiteMisuseException",
+        "SQLiteReadOnlyDatabaseException",
+        "SQLiteTableLockedException",
+        "IOException",
+        "KeyStoreException",
+        "NoSuchAlgorithmException",
+        "UnrecoverableKeyException",
+        "CertificateException"
+    )
+
+    /**
+     * #1521: only expose a technical reason from the known-safe set above.
+     * Unknown reasons are omitted: a name, a short number or arbitrary
+     * exception prose must never be shown behind See more info.
+     */
+    internal fun sanitisedReadError(reason: String?): String? {
+        val text = reason?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        return text.takeIf { knownSafeReadReasons.contains(text) }
+    }
+
+    /**
      * #1296: true when a history source hit its cap in the last refresh, so
      * Recents can say that older calls are not shown. Published with
      * [callLogs]; a failed local SIP read keeps the previous value (same
@@ -186,7 +247,13 @@ class UnifiedCallLogRepository(
             if (store.isReady) runCatching { store.readableDatabase }
             _legacyHistoryStranded.value = store.legacyHistoryStranded
             // Quarantined/unavailable store: reads are empty, nothing to refresh.
-            if (!store.isReady) return@launch
+            // #1521: the read cannot proceed, so the empty wording must not stand for it;
+            // the technical reason is exposed behind See more info when there is one.
+            if (!store.isReady) {
+                _callLogsReadError.value = sanitisedReadError(store.loadReason)
+                _callLogsReadState.value = RecentsReadState.FAILED
+                return@launch
+            }
             // Serialize refreshes (#34 step 4): warm role-loss bursts (resume +
             // dialer-change receiver + permission callbacks) otherwise launch
             // overlapping reads on Dispatchers.IO. A superseded refresh's
@@ -213,7 +280,8 @@ class UnifiedCallLogRepository(
                 // display-only secondary, so a backward clock jump between two
                 // calls cannot reorder Recents. SQL already returns insert
                 // order; this comparator keeps publication aligned with it.
-                val sipLogs = readLocalSipLogs()
+                val (rawSipLogs, readError) = readLocalSipLogs()
+                val sipLogs = rawSipLogs
                     ?.sortedWith(
                         compareByDescending<UnifiedCallRecord> { it.localDbId ?: 0L }
                             .thenByDescending(UnifiedCallRecord::timestampMs)
@@ -328,6 +396,14 @@ class UnifiedCallLogRepository(
                     if (sipLogs != null) {
                         _callLogsTruncated.value = sipTruncated == true || cellularTruncated
                     }
+                    // #1521: this publication landed, so the read is no longer
+                    // in flight; a failed local SIP read retains the previous
+                    // rows (warm) but is never an authoritative empty. The
+                    // technical reason is filtered before it can reach Recents.
+                    _callLogsReadError.value =
+                        if (sipLogs == null) sanitisedReadError(readError) else null
+                    _callLogsReadState.value =
+                        if (sipLogs == null) RecentsReadState.FAILED else RecentsReadState.LOADED
                 }
             }
             refreshFavorites()
@@ -964,7 +1040,7 @@ class UnifiedCallLogRepository(
      * permission filter): a row whose account was deleted keeps its stored
      * label and stays visible.
      */
-    private fun readLocalSipLogs(): List<UnifiedCallRecord>? {
+    private fun readLocalSipLogs(): Pair<List<UnifiedCallRecord>?, String?> {
         val list = mutableListOf<UnifiedCallRecord>()
         try {
             readableDatabase.rawQuery(
@@ -1020,9 +1096,13 @@ class UnifiedCallLogRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return null
+            // #1521: keep only the failure-kind class name so Recents can offer
+            // it behind See more info; exception messages are prose and are
+            // never captured here, and sanitisedReadError shows known-safe
+            // kinds only.
+            return null to e.javaClass.simpleName
         }
-        return list
+        return list to null
     }
 
     private fun readSystemCellularLogs(gen: Long): List<UnifiedCallRecord> {

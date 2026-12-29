@@ -140,6 +140,7 @@ object InCallTags {
     // #1221: mic-missing notice on the in-call screen (card + Allow button).
     const val MIC_NOTICE = "incall_mic_notice"
     const val MIC_NOTICE_ALLOW = "incall_mic_notice_allow"
+    const val MIC_NOTICE_MORE = "incall_mic_notice_more"
 
     // BT-FIX: headset "Try headset" notice button.
     const val BT_HEADSET_TRY = "incall_bt_headset_try"
@@ -161,6 +162,7 @@ object InCallTags {
         RECORDING_CONSENT_START, RECORDING_CONSENT_CANCEL,
         MIC_NOTICE_ALLOW,
         BT_HEADSET_TRY,
+        MIC_NOTICE_MORE,
         DTMF_KEY,
     )
 }

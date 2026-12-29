@@ -101,6 +101,7 @@ REMOVE_IN_1299 = {
 # removes the mechanism (unused-entry rule enforces the shrink).
 # ---------------------------------------------------------------------------
 TEMPORARY = {
+    "visualVoicemail": "#1471 carrier test only, off in v1.2.0. Remove when voicemail ships.",
 }
 
 ALL_SECTIONS = (ALLOWED, REMOVE_IN_1299, TEMPORARY)

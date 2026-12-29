@@ -10,7 +10,7 @@ import org.junit.Test
 
 /** #833 90s no-answer (Shri 27 Dec): focused presentation proofs. */
 class NoAnswer90sPresentationTest {
-    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found", "The line is busy")
     private val appEndedLine = "EvenSteven ended the call after 90 seconds of ringing."
 
     @Test

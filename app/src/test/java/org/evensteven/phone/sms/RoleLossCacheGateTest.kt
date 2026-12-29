@@ -44,7 +44,7 @@ class RoleLossCacheGateTest {
     @Test
     fun roleGateRunsBeforeTheWarmCache() {
         val gateAt = load.indexOf("AndroidSmsRoleGate(context)")
-        val cacheAt = load.indexOf("cache?.forCountries(countries)?.let { return it }")
+        val cacheAt = load.indexOf("cache?.forCountries(countries)?.let")
         assertTrue("role gate must exist", gateAt >= 0)
         assertTrue("warm cache must exist", cacheAt >= 0)
         assertTrue(

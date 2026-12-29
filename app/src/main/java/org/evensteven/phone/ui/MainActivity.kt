@@ -217,10 +217,17 @@ import org.evensteven.phone.ui.incall.InCallActivity
 import org.evensteven.phone.ui.messages.MessageThreadSheet
 import org.evensteven.phone.ui.messages.PrefsComposerSimLossStore
 import org.evensteven.phone.ui.messages.MessagesTab
+import org.evensteven.phone.ui.messages.CarrierListState
+import org.evensteven.phone.ui.messages.CarrierReadAttemptDecision
+import org.evensteven.phone.ui.messages.CarrierReadFailure
+import org.evensteven.phone.ui.messages.applyCarrierReadDecision
+import org.evensteven.phone.ui.messages.runCarrierReadAttempt
+import org.evensteven.phone.ui.messages.CARRIER_READ_TIME_LIMIT_MS
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.ui.messages.WithMessageStoreNotice
 import org.evensteven.phone.ui.messages.SmsRoleLostNotice
 import org.evensteven.phone.ui.messages.simOrPhoneAccountsExist
+import org.evensteven.phone.ui.messages.initialCarrierReadIsPending
 import org.evensteven.phone.ui.messages.plain
 import org.evensteven.phone.ui.messages.simLossFailure
 import org.evensteven.phone.labcontrol.LabBanner
@@ -232,6 +239,9 @@ import org.evensteven.phone.ui.settings.rejectingOnAllLines
 import org.evensteven.phone.ui.settings.withCountries
 import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
 import org.evensteven.phone.ui.settings.ReportProblemDialog
+import org.evensteven.phone.ui.settings.TsGapIssue
+import org.evensteven.phone.ui.settings.TsGapPopupDialog
+import org.evensteven.phone.ui.settings.openTsGapIssue
 import org.evensteven.phone.report.CrashPromptState
 import org.evensteven.phone.ui.settings.isNumberBlocked
 import org.evensteven.phone.ui.settings.withScreenedNumber
@@ -455,6 +465,27 @@ private fun EvenStevenMainScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val app = EvenStevenApp.instance
+    // Known security gap: turning built-in Tailscale on first shows the popup
+    // while the local-relay token issue is open (TsGapIssue.OPEN); flip OPEN to
+    // false with the fix and delete this gate with the dialog.
+    var tsGapPopupOpen by remember { mutableStateOf(false) }
+    var tsGapTurnOnArmed by remember { mutableStateOf(false) }
+    val toggleEmbeddedTailscaleGated: (Boolean) -> Unit = { enable ->
+        if (
+            enable && TsGapIssue.OPEN && !tsGapTurnOnArmed &&
+            !org.evensteven.phone.BuildConfig.WITHOUT_EMBEDDED_TAILSCALE
+        ) {
+            tsGapPopupOpen = true
+        } else {
+            if (enable) {
+                SipForegroundService.start(context)
+                app.embeddedTailscaleManager.enable()
+            } else {
+                app.embeddedTailscaleManager.disable()
+            }
+            tsGapTurnOnArmed = false
+        }
+    }
 
     // Note: sipLogsFlow is intentionally NOT collected here so background SIP logs never recompose scrolling lists.
     val settings by app.settingsRepository.settings.collectAsState()
@@ -466,6 +497,8 @@ private fun EvenStevenMainScreen(
     val callState by app.callCoordinator.callState.collectAsState()
     val selectPhoneAccountRequest by app.callCoordinator.selectPhoneAccountRequest.collectAsState()
     val callLogs by app.callLogRepository.callLogs.collectAsState()
+    val callLogsReadState by app.callLogRepository.callLogsReadState.collectAsState()
+    val callLogsReadError by app.callLogRepository.callLogsReadError.collectAsState()
     val callLogsTruncated by app.callLogRepository.callLogsTruncated.collectAsState()
     // #1464: SIM lines whose subscription reports waiting voicemail, one badge row each.
     val waitingBySubId by app.messageWaitingIndicator.waitingBySubId.collectAsState()
@@ -514,21 +547,60 @@ private fun EvenStevenMainScreen(
     var roleWayOut by rememberSaveable { mutableStateOf<RoleConsent?>(null) }
     /** Roles explained since this open, see [heldRoleToExplain]. */
     var heldRolesAsked by rememberSaveable { mutableStateOf(emptyList<RoleConsent>()) }
+
+    // #1509 four states: the carrier read lifecycle drives what the empty area
+    // says instead of the old SIP empty text. [carrierReadGen] stamps each
+    // attempt; a completion that arrives after a timeout or a retry is stale
+    // and ignored.
+    var carrierReadGen by remember { mutableIntStateOf(0) }
+    var carrierReadLoading by remember { mutableStateOf(false) }
+    var carrierReadFailed: CarrierReadFailure? by remember { mutableStateOf<CarrierReadFailure?>(null) }
+    var carrierReadSucceededEmpty by remember { mutableStateOf(false) }
+    var carrierNotDefaultApp by remember { mutableStateOf<String?>(null) }
+    var carrierReadTimedOut by remember { mutableStateOf(false) }
     // A picture from the new-message dialog is read off-main, then leaves on the main scope (#1106).
     val newMessagePictureScope = androidx.compose.runtime.rememberCoroutineScope()
-    // #1573: the texting role is a load key, so a grant (Set default for texts)
-    // or a loss while the app is open reloads the list as soon as the role
-    // changes, without leaving the screen or restarting.
+    // #1509 four states: carrier read lifecycle; #1573 texting role keyed so a
+    // grant or loss while open reloads without leaving the screen.
     LaunchedEffect(selectedTab, carrierVersion, textsAgreed, smsRoleAction) {
-        if (selectedTab == MainTab.MESSAGES.index &&
-            org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
-        ) {
-            withContext(Dispatchers.IO) {
-                carrierConversations =
-                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app)
-                blockedCarrierMessages =
-                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.blockedMessages(app)
-            }
+        if (selectedTab == MainTab.MESSAGES.index) {
+            val gen = carrierReadGen + 1
+            carrierReadGen = gen
+            carrierReadLoading = org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
+            carrierReadFailed = null
+            carrierReadSucceededEmpty = false
+            carrierReadTimedOut = false
+            // state3: another app as default texting app is known before the read.
+            carrierNotDefaultApp = org.evensteven.phone.sms.defaultTextingAppOtherThanOwn(context)
+            val accessOff = !org.evensteven.phone.sms.textReadAccessAllowed(context)
+            val decision = runCarrierReadAttempt(
+                gen = gen,
+                currentGen = { carrierReadGen },
+                timedOutNow = { carrierReadTimedOut },
+                loadingNow = { carrierReadLoading },
+                applyTimeout = { timedOut, loading, failed ->
+                    carrierReadTimedOut = timedOut
+                    carrierReadLoading = loading
+                    if (failed != null) carrierReadFailed = failed
+                },
+                quickRead = { org.evensteven.phone.sms.CarrierSmsHistoryHolder.quickConversations(app) },
+                onQuickRows = { quickConvs -> carrierConversations = quickConvs },
+                fullRead = {
+                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app) to
+                        org.evensteven.phone.sms.CarrierSmsHistoryHolder.blockedMessages(app)
+                },
+                holderAvailable = { org.evensteven.phone.sms.CarrierSmsHistoryHolder.available() },
+                accessOff = accessOff,
+                timeLimitMs = CARRIER_READ_TIME_LIMIT_MS,
+            )
+            applyCarrierReadDecision(
+                decision,
+                setConversations = { carrierConversations = it },
+                setBlocked = { blockedCarrierMessages = it },
+                setSucceededEmpty = { carrierReadSucceededEmpty = it },
+                setFailed = { carrierReadFailed = it },
+            )
+            if (!carrierReadTimedOut) carrierReadLoading = false
         }
     }
     // New carrier texts appear without reopening Messages (overnight §1-B.1).
@@ -539,6 +611,24 @@ private fun EvenStevenMainScreen(
         val handle = org.evensteven.phone.sms.CarrierSmsHistoryHolder
             .startObserving(app) { carrierVersion++ }
         onDispose { handle?.close() }
+    }
+    // #1509 role gain or loss while Messages stays open: reload whenever the
+    // default-texting-app state changes, whatever watcher the history holder armed.
+    DisposableEffect(Unit) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(received: android.content.Context?, intent: android.content.Intent?) {
+                if (intent?.action != org.evensteven.phone.sms.SmsRoleBroadcasts.defaultSmsPackageChanged) return
+                val prev = carrierNotDefaultApp
+                carrierNotDefaultApp = org.evensteven.phone.sms.defaultTextingAppOtherThanOwn(context)
+                if (prev != carrierNotDefaultApp) carrierVersion++
+            }
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            context, receiver,
+            android.content.IntentFilter(org.evensteven.phone.sms.SmsRoleBroadcasts.defaultSmsPackageChanged),
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+        )
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
     val blockedLabel = stringResource(R.string.history_blocked)
     // #609 merged ordering: sort by persisted unified seq keyed on each
@@ -1043,6 +1133,7 @@ private fun EvenStevenMainScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                val prevNotDefault = carrierNotDefaultApp
                 isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
                 screeningRoleAction =
                     decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
@@ -1053,6 +1144,10 @@ private fun EvenStevenMainScreen(
                 app.simRepository.refreshSims()
                 // Role/permission may have changed while backgrounded: invalidate
                 // synchronously before reloading.
+                carrierNotDefaultApp = org.evensteven.phone.sms.defaultTextingAppOtherThanOwn(context)
+                // #1509 role gain/loss while Messages stays open: reload when the
+                // actual default-texting-app state changed on resume.
+                if (prevNotDefault != carrierNotDefaultApp) carrierVersion++
                 app.callLogRepository.onRoleOrPermissionChanged()
                 contactsRefreshTick++
                 app.tailscaleMonitor.refresh(notifyIfChanged = true)
@@ -1793,7 +1888,10 @@ private fun EvenStevenMainScreen(
                 MainTab.RECENTS -> RecentsTab(
                     logs = filteredLogs,
                     hasVisibleSipLogs = hasVisibleSipLogs,
+                    readState = callLogsReadState,
+                    readErrorReason = callLogsReadError,
                     onExplainSimCalls = requestDefaultDialer.takeIf { isDefaultDialer && !callsAgreed },
+                    noCallAccessNote = if (!isDefaultDialer) R.string.recents_no_phone_app else null,
                     listState = recentsListState,
                     previousNewestKey = recentsPreviousNewestKey,
                     waitingVoicemail = waitingVoicemailLines,
@@ -1864,19 +1962,58 @@ private fun EvenStevenMainScreen(
                 )
 
                 MainTab.MESSAGES -> Column {
+                    // #1509 four states: derived from the carrier read lifecycle.
+                    val carrierListState = carrierNotDefaultApp
+                        ?.let { CarrierListState.NotDefault(it) }
+                        ?: carrierReadFailed?.let { failure ->
+                            CarrierListState.Failed(
+                                when (failure) {
+                                    CarrierReadFailure.AccessOff -> context.getString(R.string.messages_state4_access_off)
+                                    CarrierReadFailure.TimeLimit -> context.getString(R.string.messages_state4_too_long)
+                                    CarrierReadFailure.NoReason -> context.getString(R.string.messages_state4_no_reason)
+                                    is CarrierReadFailure.AndroidError -> failure.error
+                                }
+                            )
+                        }
+                    val emptyOkInfo = if (
+                        carrierReadSucceededEmpty &&
+                        carrierReadFailed == null &&
+                        carrierNotDefaultApp == null &&
+                        textsAgreed &&
+                        org.evensteven.phone.sms.AndroidSmsRoleGate(context).isSmsRoleHeld()
+                    ) context.getString(R.string.messages_state2_zero_texts) else null
                     SmsRoleLostNotice(
                         action = smsRoleAction,
                         accountsExist = accountsExist,
                         dismissed = smsRoleLostNoticeDismissed,
                         onDismiss = { smsRoleLostNoticeDismissed = true },
                         onRequestSmsRole = requestSmsRole,
+                        hidden = carrierNotDefaultApp != null,
                     )
+                    // #1509: what the tab was given, for Report a problem.
+                    androidx.compose.runtime.SideEffect {
+                        org.evensteven.phone.sms.MessageLoadDiagnostics.shared.onScreen(
+                            sim = carrierConversations.size,
+                            total = conversations.size,
+                            shown = filteredConversations.size,
+                            searching = searchQuery.isNotBlank(),
+                        )
+                    }
                     WithMessageStoreNotice(app.voipMessageRepository) { MessagesTab(
                     conversations = filteredConversations,
                     listState = messagesListState,
                     previousNewestKey = messagesPreviousNewestKey,
                     sipAccounts = sipAccounts,
                     sipStatuses = sipStatuses,
+                    carrierLoading = carrierReadLoading || initialCarrierReadIsPending(
+                        messagesSelected = selectedTab == MainTab.MESSAGES.index,
+                        readGeneration = carrierReadGen,
+                        providerAvailable = org.evensteven.phone.sms.CarrierSmsHistoryHolder.available(),
+                    ),
+                    carrierState = carrierListState,
+                    carrierReadCompleted = carrierReadGen > 0 && !carrierReadLoading,
+                    emptyOkMoreInfo = emptyOkInfo,
+                    onTryAgain = { carrierVersion++ },
                     onOpenConversation = { conv ->
                         applyNav(snapshotNav().openMessageThread(conv.threadKey))
                     },
@@ -1994,14 +2131,7 @@ private fun EvenStevenMainScreen(
             currentTailscaleAuthKey = app.sipAccountRepository.getTailscaleAuthKey(),
             onRefreshTailscale = { app.tailscaleMonitor.refresh(notifyIfChanged = true) },
             onOpenTailscale = { TailscaleMonitor.launchTailscaleApp(context) },
-            onToggleEmbeddedTailscale = { enable ->
-                if (enable) {
-                    SipForegroundService.start(context)
-                    app.embeddedTailscaleManager.enable()
-                } else {
-                    app.embeddedTailscaleManager.disable()
-                }
-            },
+            onToggleEmbeddedTailscale = toggleEmbeddedTailscaleGated,
             onOpenEmbeddedTailscaleLogin = { app.embeddedTailscaleManager.openLoginUrl(context) },
             onAskNewSignInAddress = { app.embeddedTailscaleManager.askNewSignInAddress() },
             onConfigureEmbeddedTailscale = { hostname, authKey, controlUrl ->
@@ -2196,6 +2326,19 @@ private fun EvenStevenMainScreen(
         )
     }
 
+    if (tsGapPopupOpen) {
+        TsGapPopupDialog(
+            onView = { context.openTsGapIssue() },
+            // Cancel (also back/outside dismiss) leaves built-in Tailscale off.
+            onCancel = { tsGapPopupOpen = false },
+            onTurnOn = {
+                tsGapPopupOpen = false
+                tsGapTurnOnArmed = true
+                toggleEmbeddedTailscaleGated(true)
+            }
+        )
+    }
+
     // Contact Card Sheet (opens on contact tap instead of immediate call)
     if (shellPlan.showContactCard) selectedContactForCard?.let { contact ->
         ContactCardSheet(
@@ -2262,6 +2405,7 @@ private fun EvenStevenMainScreen(
             record = rec,
             quality = quality,
             contacts = deviceContacts,
+            homeCountry = region,
             onCallBack = {
                 selectedCallForCard = null
                 selectedGroupCalls = emptyList()
@@ -2711,13 +2855,23 @@ private fun EvenStevenMainScreen(
                 chain, callFailureWords(LocalContext.current), callFailureAppEndedRingingLine(LocalContext.current)
             )
             .withRefusedVideo(context, chain, app.callCoordinator.placedWithVideo(chain))
-        val verdict = composed.copy(
-            details = assembleMoreInfoDetails(
+        val baseDetails = assembleMoreInfoDetails(
                 facts = callFailureDetails(context, app.callCoordinator.failedCallFactsOf(chain), chain.endedAtMs),
                 verdict = composed,
                 appEndedRingingLine = callFailureAppEndedRingingLine(context),
             )
-        )
+        // #815 SIP 486: "The line is busy" main + "SIP 486" small line; More info
+        // carries the received phrase once, when it is a plain observed reason
+        // phrase, then the facts.
+        val observedPhrase = chain.sipStatus?.takeIf { it == 486 }?.let {
+            val label = chain.telecomLabel?.takeIf { it.isNotBlank() }
+            val desc = chain.telecomDescription?.takeIf { it.isNotBlank() }
+            val codeLine = chain.sipStatus?.let { status -> "SIP $status" }
+            desc?.takeIf { d -> (label == null || d != label) && d != codeLine }
+        }
+        val safePhraseLines = observedPhrase?.let { listOf(context.getString(R.string.call_failure_network_said, it)) }
+        val fullDetails = (safePhraseLines ?: emptyList()) + baseDetails
+        val verdict = composed.copy(details = fullDetails)
         // #851 interim emit via the existing category-only log seam (codes only,
         // never raw text/numbers per capture privacy rule); #851 in-app event log
         // hookup pending owner Shri-SMU - do not build #851 here.
@@ -2826,6 +2980,7 @@ internal fun callFailureWords(context: Context) = CallFailureDisplay.Words(
     notConnected = context.getString(R.string.call_not_connected),
     declined = context.getString(R.string.call_declined),
     numberNotFound = context.getString(R.string.call_number_not_found),
+    busy = context.getString(R.string.call_line_is_busy),
 )
 
 /** #833 90s no-answer: the approved More info line, formatted with the real time limit (Shri 27 Dec: "EvenSteven ended the call after 90 seconds of ringing." only when the app itself ended the unanswered internet call). */
@@ -3008,7 +3163,7 @@ internal fun chainToFailureVerdict(
         blame = blame,
         rawChainEcho = rawEcho,
         networkSaid = networkText.takeIf { chain.sipStatus == null },
-        serverSaid = phrase.takeIf { chain.sipStatus != null && !localIoError },
+        serverSaid = if (chain.sipStatus == 486) null else phrase.takeIf { chain.sipStatus != null && !localIoError },
         androidSaid = androidText.takeIf { chain.sipStatus == null && !localIoError },
         details = if (localIoError) {
             listOfNotNull("Reported by the app: I/O error", appEndedLine)
