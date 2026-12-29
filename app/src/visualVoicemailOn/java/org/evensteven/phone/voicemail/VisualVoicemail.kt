@@ -51,6 +51,7 @@ class VisualVoicemail private constructor(private val app: Context) {
     private val worker = Executors.newSingleThreadScheduledExecutor { Thread(it, "visual-voicemail") }
     /** Checks in a row that did not get through; the next one waits longer. */
     @Volatile internal var failedChecks = 0
+    private val cleanup = CleanupGate { worker.execute(it) }
     // A busy mailbox worker must not stretch the visible Undo period.
     private val timer = Handler(Looper.getMainLooper())
     private val deletes = VoicemailDeletes(
@@ -82,7 +83,11 @@ class VisualVoicemail private constructor(private val app: Context) {
             ?.toString()?.takeIf { it.isNotBlank() }
 
     /** Sends the activation text. Call only after the user accepted the notice. */
-    fun turnOn() {
+    fun turnOn() = cleanup.whenClean {
+        if (store.state.value.phase == VoicemailPhase.OFF) turnOnNow()
+    }
+
+    private fun turnOnNow() {
         if (!DefaultDialerHelper.isDefaultDialer(app)) return fail(VoicemailProblem.NOT_DEFAULT_DIALER)
         val (subId, carrier) = supportedSim() ?: return fail(VoicemailProblem.SIM_NOT_FOUND)
         activate(subId, carrier)
@@ -149,7 +154,7 @@ class VisualVoicemail private constructor(private val app: Context) {
         store.markOff()
         verification.abandon()
         release(subId)
-        worker.execute { store.clear() }
+        cleanup.cleanUp(store::clear)
     }
 
     /** Leaves the carrier's voicemail texts to the phone's own app again. */
@@ -736,6 +741,7 @@ class VisualVoicemail private constructor(private val app: Context) {
      * opt-out and role loss disable again.
      */
     fun reconcileComponents() {
+        if (store.hasLeftovers()) cleanup.cleanUp { if (store.hasLeftovers()) store.clear() }
         val phase = store.state.value.phase
         val roleHeld = DefaultDialerHelper.isDefaultDialer(app)
         val sim = supportedSim()

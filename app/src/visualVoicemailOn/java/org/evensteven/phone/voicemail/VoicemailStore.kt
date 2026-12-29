@@ -238,6 +238,10 @@ class VoicemailStore(context: Context) {
         message.audioFile?.let(texts::delete)
     }
 
+    /** True when the app ended after voicemail was turned off and before [clear]. */
+    fun hasLeftovers(): Boolean = state.value.phase == VoicemailPhase.OFF &&
+        (state.value.messages.isNotEmpty() || readLogin() != null || !audioDir.list().isNullOrEmpty())
+
     /** Removes the login, the list and every audio file. */
     fun clear() {
         login.clear()
