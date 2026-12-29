@@ -28,6 +28,7 @@
     <string name="default_dialer_subtitle">Нужно для звонков через вашу SIM-карту</string>
     <string name="set_default">Выбрать</string>
     <string name="default_dialer_active">Установлено телефоном по умолчанию</string>
+    <string name="sms_role_refused_title">EvenSteven не является приложением для текстов по умолчанию</string>
     <string name="role_refused_title">EvenSteven не удалось назначить приложением телефона по умолчанию</string>
     <string name="role_refused_more_info">Если Android заблокировал действие: в сведениях о приложении нажмите меню с тремя точками, затем Разрешить ограниченные настройки. После этого снова нажмите Назначить по умолчанию.</string>
     <string name="role_refused_more_info_result">Ответ Android: %1$s</string>
@@ -706,8 +707,8 @@
     <string name="screening_role_subtitle">Необязательно. Ваше приложение телефона по умолчанию не изменится.</string>
     <string name="screening_role_active">Роль фильтрации звонков активна</string>
     <string name="screening_role_action">Настроить фильтрацию</string>
-    <string name="sms_role_title">Текстовые сообщения с EvenSteven</string>
-    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="sms_role_title">Сделать EvenSteven приложением для СМС по умолчанию</string>
+    <string name="sms_role_subtitle">Нужно для СМС через вашу SIM-карту</string>
     <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
     <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
     <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
@@ -722,7 +723,7 @@
     <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
     <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">Роль приложения SMS по умолчанию активна</string>
-    <string name="sms_role_action">Настроить сообщения</string>
+    <string name="sms_role_action">Назначить по умолчанию</string>
     <string name="screening_section_title">Фильтрация звонков</string>
     <string name="screening_enable_title">Фильтровать входящие звонки</string>
     <string name="screening_enable_subtitle">Помогает решить, какие входящие звонки будут звонить.</string>

@@ -767,6 +767,9 @@ private fun EvenStevenMainScreen(
     // #1103 ongoing leg: the lost-SMS-role notice is dismissible, but a
     // restored role clears the dismiss so the next loss re-shows it.
     var smsRoleLostNoticeDismissed by remember { mutableStateOf(false) }
+    var smsRoleRefusalFeedback by remember {
+        mutableStateOf(org.evensteven.phone.ui.messages.SmsRoleRefusalFeedback())
+    }
 
     // #1103 ongoing leg: SIM/phone accounts exist on this device, so SIM texts
     // would be shown while the SMS role is held; re-derived when the role or the
@@ -779,6 +782,7 @@ private fun EvenStevenMainScreen(
     // #1103: a restored SMS role clears the notice dismiss, so the notice is
     // persistent across role losses instead of dismissable once forever.
     LaunchedEffect(smsRoleAction) {
+        smsRoleRefusalFeedback = smsRoleRefusalFeedback.onRoleObserved(smsRoleAction)
         if (smsRoleAction == org.evensteven.phone.ui.sms.SmsRoleAction.ALREADY_HELD) {
             smsRoleLostNoticeDismissed = false
         }
@@ -969,8 +973,16 @@ private fun EvenStevenMainScreen(
     // enablement in the proof flavor; no-op in release).
     val smsRoleLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
-    ) {
+    ) { result ->
         smsRoleAction = SmsRoleSupportHolder.actionFor(context)
+        smsRoleRefusalFeedback =
+            org.evensteven.phone.ui.messages.smsRoleRefusalRequestReturned(
+                action = smsRoleAction,
+                returnedResult = roleResultLabel(result.resultCode),
+            )
+        if (smsRoleAction == SmsRoleAction.ALREADY_HELD) {
+            smsRoleLostNoticeDismissed = false
+        }
         if (smsRoleAction == SmsRoleAction.ALREADY_HELD && contactsPermissionMissing()) {
             permissionsLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
         }
@@ -1286,10 +1298,17 @@ private fun EvenStevenMainScreen(
             when (SmsRoleSupportHolder.actionFor(context)) {
                 SmsRoleAction.REQUEST_SMS ->
                     SmsRoleSupportHolder.requestIntent(context)?.let { intent ->
+                        smsRoleRefusalFeedback =
+                            org.evensteven.phone.ui.messages.smsRoleRefusalRequestStarted()
+                        smsRoleLostNoticeDismissed = false
                         smsRoleLauncher.launch(intent)
                     }
-                SmsRoleAction.OPEN_DEFAULT_APPS_SETTINGS ->
+                SmsRoleAction.OPEN_DEFAULT_APPS_SETTINGS -> {
+                    smsRoleRefusalFeedback =
+                        org.evensteven.phone.ui.messages.smsRoleRefusalRequestStarted()
+                    smsRoleLostNoticeDismissed = false
                     smsRoleLauncher.launch(SmsRoleSupportHolder.defaultAppsSettingsIntent())
+                }
                 else -> Unit
             }
         }
@@ -2161,6 +2180,11 @@ private fun EvenStevenMainScreen(
             screeningRoleAction = screeningRoleAction,
             onRequestScreeningRole = requestScreeningRole,
             smsRoleAction = smsRoleAction,
+            smsRoleRefusalFeedback = smsRoleRefusalFeedback,
+            onDismissSmsRoleRefusal = {
+                smsRoleRefusalFeedback =
+                    org.evensteven.phone.ui.messages.smsRoleRefusalDismissed(smsRoleRefusalFeedback)
+            },
             onRequestSmsRole = requestSmsRole,
             onSetScreeningEnabled = { enabled ->
                 app.settingsRepository.setScreeningConfig(

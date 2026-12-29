@@ -25,6 +25,7 @@
     <string name="default_dialer_subtitle">透過你的 SIM 卡通話所需</string>
     <string name="set_default">設為預設</string>
     <string name="default_dialer_active">已設為預設電話程式</string>
+    <string name="sms_role_refused_title">EvenSteven不是預設簡訊應用</string>
     <string name="role_refused_title">EvenSteven 未有設為預設電話應用程式</string>
     <string name="role_refused_more_info">如果 Android 封鎖了此操作：在應用程式資訊中點按三點選單，然後點按允許受限制設定。之後再次點按設為預設。</string>
     <string name="role_refused_more_info_result">Android 傳回：%1$s</string>
@@ -666,8 +667,8 @@
     <string name="screening_role_subtitle">可選。您的預設電話應用程式不會變更。</string>
     <string name="screening_role_active">通話篩選角色已啟用</string>
     <string name="screening_role_action">設定篩選</string>
-    <string name="sms_role_title">使用 EvenSteven 發送短訊</string>
-    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="sms_role_title">將 EvenSteven 設為預設短訊程式</string>
+    <string name="sms_role_subtitle">透過你的 SIM 卡收發短訊所需</string>
     <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
     <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
     <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
@@ -682,7 +683,7 @@
     <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
     <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">預設短訊應用程式角色已啟用</string>
-    <string name="sms_role_action">設定短訊</string>
+    <string name="sms_role_action">設為預設</string>
     <string name="screening_section_title">通話篩選</string>
     <string name="screening_enable_title">篩選來電</string>
     <string name="screening_enable_subtitle">協助決定哪些來電會響鈴。</string>

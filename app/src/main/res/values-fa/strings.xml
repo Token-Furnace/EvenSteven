@@ -25,6 +25,7 @@
     <string name="default_dialer_subtitle">برای تماس‌ها با سیم‌کارت شما لازم است</string>
     <string name="set_default">تنظیم</string>
     <string name="default_dialer_active">تلفن پیش‌فرض فعال است</string>
+    <string name="sms_role_refused_title">EvenSteven برنامه پیامک پیش‌فرض نیست</string>
     <string name="role_refused_title">EvenSteven به‌عنوان برنامهٔ پیش‌فرض تلفن تنظیم نشد</string>
     <string name="role_refused_more_info">اگر Android آن را مسدود کرده است: در اطلاعات برنامه، روی منوی سه‌نقطه و سپس اجازهٔ تنظیمات محدودشده بزنید. سپس دوباره روی تنظیم به‌عنوان پیش‌فرض بزنید.</string>
     <string name="role_refused_more_info_result">Android برگرداند: %1$s</string>
@@ -675,8 +676,8 @@
     <string name="screening_role_subtitle">اختیاری. برنامه تلفن پیش‌فرض شما بدون تغییر می‌ماند.</string>
     <string name="screening_role_active">نقش غربال تماس‌ها فعال است</string>
     <string name="screening_role_action">راه‌اندازی غربال</string>
-    <string name="sms_role_title">پیامک‌ها با EvenSteven</string>
-    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="sms_role_title">تنظیم EvenSteven به‌عنوان برنامهٔ پیش‌فرض پیامک</string>
+    <string name="sms_role_subtitle">برای پیامک با سیم‌کارت شما لازم است</string>
     <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
     <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
     <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
@@ -691,7 +692,7 @@
     <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
     <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">نقش برنامهٔ پیامک پیش‌فرض فعال است</string>
-    <string name="sms_role_action">تنظیم پیامک‌ها</string>
+    <string name="sms_role_action">تنظیم به‌عنوان پیش‌فرض</string>
     <string name="screening_section_title">غربال تماس‌ها</string>
     <string name="screening_enable_title">غربال تماس‌های ورودی</string>
     <string name="screening_enable_subtitle">کمک می‌کند تعیین کنید کدام تماس‌های ورودی زنگ بخورند.</string>

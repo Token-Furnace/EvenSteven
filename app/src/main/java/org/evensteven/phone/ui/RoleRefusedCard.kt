@@ -38,7 +38,8 @@ internal fun RoleRefusedCard(
     context: Context,
     returnedResult: String,
     onDismiss: () -> Unit = {},
-    moreInfoInitiallyOpen: Boolean = false
+    moreInfoInitiallyOpen: Boolean = false,
+    titleRes: Int = R.string.role_refused_title,
 ) {
     val moreInfoOpen = remember { mutableStateOf(moreInfoInitiallyOpen) }
     Surface(
@@ -48,7 +49,7 @@ internal fun RoleRefusedCard(
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
-                text = stringResource(R.string.role_refused_title),
+                text = stringResource(titleRes),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
@@ -70,7 +71,7 @@ internal fun RoleRefusedCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(
-                    onClick = { moreInfoOpen.value = !moreInfoOpen.value },
+                    onClick = { moreInfoOpen.value = roleRefusedMoreInfoNextState(moreInfoOpen.value) },
                     modifier = Modifier.testTag("role_refused_more_info_button")
                 ) {
                     Text(stringResource(R.string.role_refused_action_more_info))
@@ -78,7 +79,7 @@ internal fun RoleRefusedCard(
                 TextButton(
                     onClick = {
                         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                            data = Uri.fromParts("package", context.packageName, null)
+                            data = Uri.parse(roleRefusedAppInfoUri(context.packageName))
                         }
                         context.startActivity(intent)
                     },
@@ -98,3 +99,9 @@ internal fun RoleRefusedCard(
     }
     Spacer(Modifier.height(8.dp))
 }
+
+/** The More info button toggles the guidance and actual returned result line. */
+internal fun roleRefusedMoreInfoNextState(open: Boolean): Boolean = !open
+
+/** The URI launched by Open App info; separated for fake-only JVM coverage. */
+internal fun roleRefusedAppInfoUri(packageName: String): String = "package:$packageName"

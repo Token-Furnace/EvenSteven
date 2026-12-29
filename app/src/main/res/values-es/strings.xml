@@ -25,6 +25,7 @@
     <string name="default_dialer_subtitle">Necesario para llamadas con tu SIM</string>
     <string name="set_default">Establecer</string>
     <string name="default_dialer_active">Teléfono predeterminado activo</string>
+    <string name="sms_role_refused_title">EvenSteven no es la app de mensajería predeterminada</string>
     <string name="role_refused_title">EvenSteven no se configuró como aplicación de teléfono predeterminada</string>
     <string name="role_refused_more_info">Si Android lo bloqueó: en Información de la aplicación, toca el menú de tres puntos y luego Permitir ajustes restringidos. Después, toca de nuevo Establecer como predeterminada.</string>
     <string name="role_refused_more_info_result">Android devolvió: %1$s</string>
@@ -678,8 +679,8 @@
     <string name="screening_role_subtitle">Opcional. Tu aplicación de teléfono predeterminada no cambia.</string>
     <string name="screening_role_active">El rol de filtrado de llamadas está activo</string>
     <string name="screening_role_action">Configurar filtrado</string>
-    <string name="sms_role_title">Mensajes de texto con EvenSteven</string>
-    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="sms_role_title">Usar EvenSteven como aplicación de mensajes predeterminada</string>
+    <string name="sms_role_subtitle">Necesario para mensajes de texto con tu SIM</string>
     <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
     <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
     <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
@@ -694,7 +695,7 @@
     <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
     <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">Rol de app de SMS predeterminada activo</string>
-    <string name="sms_role_action">Configurar mensajes</string>
+    <string name="sms_role_action">Establecer como predeterminada</string>
     <string name="screening_section_title">Filtrado de llamadas</string>
     <string name="screening_enable_title">Filtrar llamadas entrantes</string>
     <string name="screening_enable_subtitle">Ayuda a decidir qué llamadas entrantes suenan.</string>

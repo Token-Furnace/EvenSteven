@@ -25,6 +25,7 @@
     <string name="default_dialer_subtitle">Патрэбна для званкоў праз вашу SIM-карту</string>
     <string name="set_default">Выбраць</string>
     <string name="default_dialer_active">Усталявана тэлефонам па змаўчанні</string>
+    <string name="sms_role_refused_title">EvenSteven не з\'яўляецца праграмай тэкставых паведамленняў па змаўчанні</string>
     <string name="role_refused_title">EvenSteven не стаў праграмай тэлефона па змаўчанні</string>
     <string name="role_refused_more_info">Калі Android заблакаваў гэта: у звестках пра праграму націсніце меню з трыма кропкамі, а затым Дазволіць абмежаваныя налады. Пасля гэтага зноў націсніце Зрабіць стандартнай.</string>
     <string name="role_refused_more_info_result">Вынік Android: %1$s</string>
@@ -693,8 +694,8 @@
     <string name="screening_role_subtitle">Неабавязкова. Стандартная тэлефонная праграма не зменіцца.</string>
     <string name="screening_role_active">Роля фільтрацыі званкоў актыўная</string>
     <string name="screening_role_action">Наладзіць фільтрацыю</string>
-    <string name="sms_role_title">Тэкставыя паведамленні з EvenSteven</string>
-    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="sms_role_title">Зрабіць EvenSteven праграмай для паведамленняў па змаўчанні</string>
+    <string name="sms_role_subtitle">Патрэбна для тэкставых паведамленняў праз вашу SIM-карту</string>
     <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
     <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
     <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
@@ -709,7 +710,7 @@
     <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
     <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">Роля праграмы SMS па змаўчанні актыўная</string>
-    <string name="sms_role_action">Наладзіць паведамленні</string>
+    <string name="sms_role_action">Зрабіць стандартнай</string>
     <string name="screening_section_title">Фільтрацыя званкоў</string>
     <string name="screening_enable_title">Фільтраваць уваходныя званкі</string>
     <string name="screening_enable_subtitle">Дапамагае вырашыць, якія ўваходныя званкі будуць званіць.</string>

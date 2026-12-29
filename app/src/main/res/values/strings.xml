@@ -30,6 +30,7 @@
     <string name="default_dialer_active">EvenSteven is your default phone app</string>
     <!-- #1503 Shri approved 27 Dec evening (comment 8132493966) -->
     <string name="role_refused_title">EvenSteven was not set as the default phone app</string>
+    <string name="sms_role_refused_title">EvenSteven is not the default texting app</string>
     <string name="role_refused_more_info">If Android blocked it: in App info, tap the three-dot menu, then Allow restricted settings. Then tap Set default again.</string>
     <string name="role_refused_more_info_result">Android returned: %1$s</string>
     <string name="role_refused_action_app_info">Open App info</string>
@@ -716,8 +717,8 @@
     <string name="screening_role_subtitle">Optional. Your default phone app stays unchanged.</string>
     <string name="screening_role_active">Call screening role is active</string>
     <string name="screening_role_action">Set up screening</string>
-    <string name="sms_role_title">Text messages with EvenSteven</string>
-    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="sms_role_title">Set EvenSteven as default texting app</string>
+    <string name="sms_role_subtitle">Needed for texts on your SIM</string>
     <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
     <string name="role_consent_texts_body">Needed for texts on your SIM.\n\nEvenSteven will\n• Receive and send texts and pictures\n• Read the texts on this phone to show your conversations\n• Read contacts to show names\n\nTexts go through your carrier, not through us. They are deleted only if you delete them.</string>
     <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
@@ -732,7 +733,7 @@
     <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
     <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">Default SMS app role is active</string>
-    <string name="sms_role_action">Set up texting</string>
+    <string name="sms_role_action">Set default</string>
     <string name="screening_section_title">Call screening</string>
     <string name="screening_enable_title">Screen incoming calls</string>
     <string name="screening_enable_subtitle">Help decide which incoming calls ring.</string>

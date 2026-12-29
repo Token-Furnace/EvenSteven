@@ -1118,7 +1118,7 @@
       "kind": "role_prompt",
       "role": "sms_role",
       "label": {
-        "text": "Text messages with EvenSteven / Optional. This makes EvenSteven your default texting app.",
+        "text": "Set EvenSteven as default texting app / Needed for texts on your SIM",
         "stringResource": "R.string.sms_role_title; R.string.sms_role_subtitle; R.string.sms_role_action; R.string.sms_role_active",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
@@ -1130,7 +1130,7 @@
         "ALREADY_HELD: secondaryContainer banner with R.string.sms_role_active, no button"
       ],
       "actions": [
-        "Set up texting -> SMS role request or ACTION_MANAGE_DEFAULT_APPS_SETTINGS"
+        "Set default -> SMS role request or ACTION_MANAGE_DEFAULT_APPS_SETTINGS"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt; app/src/main/java/org/evensteven/phone/sms/SmsRoleSupport.kt; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`SmsRoleBanner|call:Button|onClick=onRequestSmsRole`",
@@ -1176,7 +1176,7 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "After any Set default or Set up texting tap, before Android's role request; the call-log permission is asked only after the CALLS consent and role",
+      "conditions": "After any Set default tap, before Android's role request; the call-log permission is asked only after the CALLS consent and role",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleConsentDialog`"
     },
     {
@@ -1204,7 +1204,7 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "After any Set default or Set up texting tap, before Android's role request; the call-log permission is asked only after the CALLS consent and role",
+      "conditions": "After any Set default tap, before Android's role request; the call-log permission is asked only after the CALLS consent and role",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleConsentDialog`"
     },
     {
@@ -1232,7 +1232,7 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "After any Set default or Set up texting tap, before Android's role request; the call-log permission is asked only after the CALLS consent and role",
+      "conditions": "After any Set default tap, before Android's role request; the call-log permission is asked only after the CALLS consent and role",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RoleConsent.kt#`RoleConsentDialog`"
     },
     {
@@ -4587,24 +4587,25 @@
       "role": "alert card",
       "label": {
         "text": null,
-        "stringResource": "R.string.role_refused_title; R.string.role_refused_more_info; R.string.role_refused_more_info_result",
+        "stringResource": "R.string.role_refused_title; R.string.sms_role_refused_title; R.string.role_refused_more_info; R.string.role_refused_more_info_result",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [
-        "collapsed: title R.string.role_refused_title only, more-info texts hidden",
+        "collapsed: title R.string.role_refused_title or R.string.sms_role_refused_title, more-info texts hidden",
         "expanded (role_refused_more_info_button toggled): R.string.role_refused_more_info then R.string.role_refused_more_info_result 'Android returned: <returnedResult>'",
         "main screen: defaultDialerRoleRefused && !isDefaultDialer && !dismissRoleRefusedCard",
-        "settings sheet default_dialer item: roleRefused && !isDefaultDialer && !dismissRoleRefused"
+        "settings sheet default_dialer item: roleRefused && !isDefaultDialer && !dismissRoleRefused",
+        "settings sheet sms_role item: smsRoleRefusalIsVisible(smsRoleRefusalFeedback, smsRoleAction)"
       ],
       "actions": [
-        "More info -> toggle moreInfoOpen (local remember)",
+        "More info -> toggle moreInfoOpen via roleRefusedMoreInfoNextState (local remember)",
         "Open App info -> Settings.ACTION_APPLICATION_DETAILS_SETTINGS with package data intent",
-        "Close -> onDismiss (dismissRoleRefusedCard / dismissRoleRefused)"
+        "Close -> onDismiss (dismissRoleRefusedCard / dismissRoleRefused / onDismissSmsRoleRefusal)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard`",
-      "dataSource": "defaultDialerReturnedResult roleResultLabel(code) / roleRefusedResult after the Set-default activity result, DefaultDialerHelper.isDefaultDialer",
+      "dataSource": "defaultDialerReturnedResult roleResultLabel(code) / roleRefusedResult for phone; smsRoleRefusalFeedback.returnedResult roleResultLabel(result.resultCode) and SmsRoleSupportHolder.actionFor(context) for SMS",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
@@ -4612,10 +4613,10 @@
         "parity": "engine-neutral",
         "parityNote": "n/a"
       },
-      "conditions": "#1503 Shri approved wording. Shows after Set default returns without the role: main screen below the banner when defaultDialerRoleRefused && !isDefaultDialer && !dismissRoleRefusedCard (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`), settings sheet item key 'default_dialer' when roleRefused && !isDefaultDialer && !dismissRoleRefused (app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`).",
+      "conditions": "#1503 Shri approved neutral guidance. Phone card appears after the dialer request returns without the role. SMS card appears after the SMS request returns and the role remains offerable, including when no SIM account was enumerated; it stores the SMS result code independently so a stale phone result is not used for texting. The SMS refusal card replaces the ordinary Settings lost-role notice on that return.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard|call:TextButton|onClick={moreInfoOpen.value=!moreInfoOpen}`",
+        "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard|call:TextButton|onClick={moreInfoOpen.value=roleRefusedMo}`",
         "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard|call:TextButton|onClick={valintent=Intent(Settings.ACTION}`",
         "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard|call:IconButton|onClick=onDismiss`"
       ]
@@ -4635,10 +4636,10 @@
         "label text unchanged collapsed and expanded"
       ],
       "actions": [
-        "click -> moreInfoOpen.value = !moreInfoOpen.value (reveals role_refused_more_info and role_refused_more_info_result)"
+        "click -> moreInfoOpen.value = roleRefusedMoreInfoNextState(moreInfoOpen.value) (reveals role_refused_more_info and role_refused_more_info_result)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard|call:TextButton|onClick={moreInfoOpen.value=!moreInfoOpen}`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard|call:TextButton|onClick={moreInfoOpen.value=roleRefusedMo}`",
       "dataSource": "local remember moreInfoOpen seeded from moreInfoInitiallyOpen (default false)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt#`RoleRefusedCard`",
       "enginePaths": {

@@ -25,6 +25,7 @@
     <string name="default_dialer_subtitle">Būtina skambučiams su jūsų SIM kortele</string>
     <string name="set_default">Nustatyti</string>
     <string name="default_dialer_active">Numatytoji telefono programėlė aktyvi</string>
+    <string name="sms_role_refused_title">EvenSteven nėra numatytoji tekstinių žinučių programa</string>
     <string name="role_refused_title">„EvenSteven“ nenustatyta kaip numatytoji telefono programa</string>
     <string name="role_refused_more_info">Jei „Android“ tai užblokavo: programos informacijoje palieskite trijų taškų meniu, tada „Leisti ribotus nustatymus“. Tuomet dar kartą palieskite „Nustatyti kaip numatytąją“.</string>
     <string name="role_refused_more_info_result">„Android“ grąžino: %1$s</string>
@@ -696,8 +697,8 @@
     <string name="screening_role_subtitle">Neprivaloma. Numatytoji telefono programa nesikeičia.</string>
     <string name="screening_role_active">Skambučių filtravimo vaidmuo aktyvus</string>
     <string name="screening_role_action">Nustatyti filtravimą</string>
-    <string name="sms_role_title">Tekstiniai pranešimai su EvenSteven</string>
-    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="sms_role_title">Nustatyti EvenSteven kaip numatytąją žinučių programėlę</string>
+    <string name="sms_role_subtitle">Būtina teksto žinutėms per jūsų SIM kortelę</string>
     <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
     <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
     <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
@@ -712,7 +713,7 @@
     <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
     <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">Numatytojo SMS programos vaidmuo aktyvus</string>
-    <string name="sms_role_action">Nustatyti žinutes</string>
+    <string name="sms_role_action">Nustatyti kaip numatytąją</string>
     <string name="screening_section_title">Skambučių filtravimas</string>
     <string name="screening_enable_title">Filtruoti gaunamus skambučius</string>
     <string name="screening_enable_subtitle">Padeda nuspręsti, kurie gaunami skambučiai skamba.</string>
