@@ -366,6 +366,7 @@ private fun MessageBubble(
     pictures: List<ProviderMediaStore.Item> = emptyList()
 ) {
     val view = LocalView.current
+    var showOffline408Meaning by remember(item.id) { mutableStateOf(false) }
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = if (item.isOutgoing) Arrangement.End else Arrangement.Start
@@ -527,11 +528,20 @@ private fun MessageBubble(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.error
                                         )
-                                        Text(
-                                            text = stringResource(R.string.msg_err_offline_408_meaning),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.error
-                                        )
+                                        TextButton(
+                                            onClick = { showOffline408Meaning = !showOffline408Meaning },
+                                            modifier = Modifier.testTag("message_offline_408_more_info"),
+                                        ) {
+                                            Text(stringResource(R.string.call_failure_more_info))
+                                        }
+                                        if (showOffline408Meaning) {
+                                            Text(
+                                                text = stringResource(R.string.msg_err_offline_408_meaning),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.testTag("message_offline_408_meaning"),
+                                            )
+                                        }
                                     }
                                 }
                                 IconButton(

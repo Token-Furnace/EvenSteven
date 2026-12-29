@@ -112,6 +112,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      */
     private val statusLock = ReentrantLock()
     private val pendingStatusUpdates = HashMap<String, Pair<VoipMessageStatus, String>>()
+    /** Connectivity at the hand-off of this in-process SIP try; absent after restart means online/unknown. */
+    private val offlineAtSipHandoff = HashMap<String, Boolean>()
 
     /**
      * What a full disk refused, written as soon as it can be: SIP texts that arrived, by row id, and
@@ -119,7 +121,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      * Both are guarded by [statusLock].
      */
     private val unsavedTexts = LinkedHashMap<String, VoipMessage>()
-    private val unsavedStatuses = LinkedHashMap<String, Pair<VoipMessageStatus, String>>()
+    private data class UnsavedStatus(
+        val status: VoipMessageStatus,
+        val detail: String,
+        val piecesSent: Int? = null,
+    )
+    private val unsavedStatuses = LinkedHashMap<String, UnsavedStatus>()
     private var unsavedRetryPlanned = false
 
     /** Row id by the id the SIP engine gave the send. Engine ids mean nothing after this process. */
@@ -868,22 +875,35 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     /** The row of a send, also by the engine's id. */
     fun rowIdOf(engineOrRowId: String): String = rowIdByEngineId[engineOrRowId] ?: engineOrRowId
 
-    /** Outcome of a SIP send. Never throws: what cannot be stored now is stored later. */
-    fun settleSipSend(engineOrRowId: String, status: VoipMessageStatus, errorDetail: String) = withoutFreezing {
-        statusLock.withLock { settleLocked(rowIdOf(engineOrRowId), status, errorDetail) }
+    /** Remembers whether the phone was offline when this SIP try was given to the engine. */
+    fun markSipAttemptHandedOff(messageId: String) = statusLock.withLock {
+        offlineAtSipHandoff[messageId] = isOfflineConfirmed()
     }
 
-    private fun settleLocked(rowId: String, status: VoipMessageStatus, errorDetail: String) {
-        val waiting = unsavedStatuses[rowId]?.first
+    /** Outcome of a SIP send. Never throws: what cannot be stored now is stored later. */
+    fun settleSipSend(
+        engineOrRowId: String,
+        status: VoipMessageStatus,
+        errorDetail: String,
+        piecesSent: Int? = null,
+    ) = withoutFreezing {
+        statusLock.withLock { settleLocked(rowIdOf(engineOrRowId), status, errorDetail, piecesSent) }
+    }
+
+    private fun settleLocked(rowId: String, status: VoipMessageStatus, errorDetail: String, piecesSent: Int? = null) {
+        val waiting = unsavedStatuses[rowId]?.status
         val waitingIsProgress = waiting == VoipMessageStatus.QUEUED || waiting == VoipMessageStatus.SENDING
-        if (logFailedWrite { applyStatus(rowId, status, errorDetail) } && dao != null) {
+        if (logFailedWrite { applyStatus(rowId, status, errorDetail, piecesSent) } && dao != null) {
+            if (status !in setOf(VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING, VoipMessageStatus.UNKNOWN)) {
+                offlineAtSipHandoff.remove(rowId)
+            }
             // Older progress of a long text (#747) must not come after this.
             if (waitingIsProgress) unsavedStatuses.remove(rowId)
             return
         }
         // "Not confirmed" and progress give way to a real answer; a real answer stays.
         if (waiting == null || waitingIsProgress || waiting == VoipMessageStatus.UNKNOWN) {
-            unsavedStatuses[rowId] = status to errorDetail
+            unsavedStatuses[rowId] = UnsavedStatus(status, errorDetail, piecesSent)
         }
         planUnsavedRetry()
     }
@@ -900,8 +920,11 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         unsavedRetryPlanned = false
         storeTextsFromMemory()
         for ((rowId, outcome) in unsavedStatuses.toMap()) {
-            if (dao == null || !logFailedWrite { applyStatus(rowId, outcome.first, outcome.second) }) break
+            if (dao == null || !logFailedWrite { applyStatus(rowId, outcome.status, outcome.detail, outcome.piecesSent) }) break
             unsavedStatuses.remove(rowId)
+            if (outcome.status !in setOf(VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING, VoipMessageStatus.UNKNOWN)) {
+                offlineAtSipHandoff.remove(rowId)
+            }
         }
         storeHeldSipTexts(fromStart = true)
         if (unsavedTexts.isNotEmpty() || unsavedStatuses.isNotEmpty() || !sipSpool.isEmpty) planUnsavedRetry()
@@ -925,7 +948,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     override fun updateStatus(messageId: String, status: VoipMessageStatus, errorDetail: String) =
         withoutFreezing { applyStatus(messageId, status, errorDetail) }
 
-    private fun applyStatus(messageId: String, status: VoipMessageStatus, errorDetail: String) {
+    private fun applyStatus(messageId: String, status: VoipMessageStatus, errorDetail: String, piecesSent: Int? = null) {
         // An unavailable store refuses with the right category (writableDao) instead of
         // misdiagnosing the unreadable row as "not inserted yet".
         // read -> decide -> write stays inside one lock: two concurrent
@@ -955,7 +978,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 }
                 false
             } else {
-                val next = nextStatusUpdate(row, status, errorDetail)
+                val next = nextStatusUpdate(row, status, errorDetail, piecesSent)
                 if (next == null) {
                     Log.w(TAG, "message status update ignored current=${row.status} incoming=$status")
                     false
@@ -983,12 +1006,19 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     private fun nextStatusUpdate(
         row: VoipMessage,
         status: VoipMessageStatus,
-        errorDetail: String
+        errorDetail: String,
+        piecesSent: Int? = null,
     ): Pair<VoipMessageStatus, String>? {
         if (row.transport != VoipMessageTransport.SIP_SIMPLE) return status to errorDetail
         // #747: the row of a long text also shows progress ("k of m sent"), not only outcomes.
         if (row.id.startsWith(SipMessageOutcomePolicy.PIECES_ROW_PREFIX)) {
-            return SipMessageOutcomePolicy.decidePieces(row.status, status, errorDetail)?.let { it.status to it.errorDetail }
+            return SipMessageOutcomePolicy.decidePieces(
+                row.status,
+                status,
+                errorDetail,
+                offlineConfirmed = offlineAtSipHandoff[row.id] == true && isOfflineConfirmed(),
+                piecesSent = piecesSent,
+            )?.let { it.status to it.errorDetail }
         }
         val outcome = when (status) {
             VoipMessageStatus.SENT, VoipMessageStatus.DELIVERED ->
@@ -1004,7 +1034,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         val update = SipMessageOutcomePolicy.decideOffline(
             row.status,
             outcome,
-            offlineConfirmed = isOfflineConfirmed(),
+            offlineAtHandoff = offlineAtSipHandoff[row.id] == true,
+            offlineNow = isOfflineConfirmed(),
         ) ?: return null
         return update.status to update.errorDetail
     }

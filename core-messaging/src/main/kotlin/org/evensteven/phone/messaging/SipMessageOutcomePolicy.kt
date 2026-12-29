@@ -46,28 +46,39 @@ object SipMessageOutcomePolicy {
     fun decide(current: VoipMessageStatus, outcome: Outcome): Update? =
         decideCore(current, outcome)
 
-    /** #864 offline case: [offlineConfirmed] true stops the send with the exact offline verdict. */
-    fun decideOffline(current: VoipMessageStatus, outcome: Outcome, offlineConfirmed: Boolean): Update? {
-        if (offlineConfirmed &&
-            current in setOf(VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING, VoipMessageStatus.UNKNOWN) &&
-            (outcome is Outcome.Failed || outcome is Outcome.Refused)
-        ) {
-            val detail = when (outcome) {
-                is Outcome.Failed -> outcome.detail
-                is Outcome.Refused -> outcome.detail
-                else -> ""
-            }
-            val offlineDetail = if (SIP_408_PREFIX.containsMatchIn(detail)) {
-                ProviderSendAttempts.OFFLINE_408
-            } else {
-                ProviderSendAttempts.OFFLINE
-            }
-            return Update(VoipMessageStatus.FAILED, offlineDetail)
+    /**
+     * #864 offline case. Two facts: [offlineAtHandoff], captured when this try was
+     * given to the engine, and [offlineNow], read when its result arrives.
+     * "Not sent, no network" needs both. Online at hand-off and offline now means
+     * the server may have the text (408 is made by the phone's own transaction
+     * timer, RFC 3261 section 17.1.2.2 and 8.1.3.1), so the outcome is UNKNOWN and
+     * no resend is offered. An answer from the server always keeps its words.
+     */
+    fun decideOffline(
+        current: VoipMessageStatus,
+        outcome: Outcome,
+        offlineAtHandoff: Boolean,
+        offlineNow: Boolean,
+    ): Update? {
+        val unanswered = when (outcome) {
+            is Outcome.Failed -> outcome.detail
+            is Outcome.Refused -> outcome.detail.takeIf(NO_ANSWER::containsMatchIn)
+            else -> null
         }
-        return decideCore(current, outcome)
+        if (!offlineNow || unanswered == null || current !in PENDING) return decideCore(current, outcome)
+        return if (offlineAtHandoff) Update(VoipMessageStatus.FAILED, offlineDetail(unanswered))
+        else decideCore(current, Outcome.NotConfirmed)
     }
 
-    private val SIP_408_PREFIX = Regex("""^(?:SIP(?:/2\.0)?\s+)?408(?:\s|$)""", RegexOption.IGNORE_CASE)
+    private val PENDING = setOf(VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING, VoipMessageStatus.UNKNOWN)
+
+    /** A code or phrase the phone made itself: transaction timeout or a broken connection. */
+    private val NO_ANSWER = Regex("""^(?:SIP(?:/2\.0)?\s+)?408(?:\s|$)|\bio error\b""", RegexOption.IGNORE_CASE)
+
+    private fun offlineDetail(detail: String): String =
+        if (SIP_408_IN_TEXT.containsMatchIn(detail)) ProviderSendAttempts.OFFLINE_408 else ProviderSendAttempts.OFFLINE
+
+    private val SIP_408_IN_TEXT = Regex("""(?:^|[\s—])(?:SIP(?:/2\.0)?\s+)?408(?:\s|$)""", RegexOption.IGNORE_CASE)
 
     private fun decideCore(current: VoipMessageStatus, outcome: Outcome): Update? =
         when (outcome) {
@@ -115,8 +126,17 @@ object SipMessageOutcomePolicy {
      * piece handed over) may move on; UNKNOWN only to a real verdict; a settled
      * row never changes.
      */
-    fun decidePieces(current: VoipMessageStatus, next: VoipMessageStatus, detail: String): Update? =
-        when (current) {
+    fun decidePieces(
+        current: VoipMessageStatus,
+        next: VoipMessageStatus,
+        detail: String,
+        offlineConfirmed: Boolean = false,
+        piecesSent: Int? = null,
+    ): Update? {
+        if (offlineConfirmed && piecesSent == 0 && current in PENDING && next == VoipMessageStatus.FAILED) {
+            return Update(VoipMessageStatus.FAILED, offlineDetail(detail))
+        }
+        return when (current) {
             VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING -> Update(next, detail)
             VoipMessageStatus.UNKNOWN ->
                 if (next == VoipMessageStatus.SENT || next == VoipMessageStatus.FAILED) Update(next, detail) else null
@@ -126,6 +146,7 @@ object SipMessageOutcomePolicy {
             VoipMessageStatus.REJECTED -> if (next == VoipMessageStatus.REJECTED && detail.isNotBlank()) Update(VoipMessageStatus.REJECTED, detail) else null
             else -> null
         }
+    }
 
     /**
      * An unfinished row at process start. A pieces row still QUEUED certainly

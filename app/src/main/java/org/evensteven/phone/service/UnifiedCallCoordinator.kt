@@ -2910,6 +2910,7 @@ class UnifiedCallCoordinator(
             ) ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_store_unavailable))
         }
         row?.let { armSipMessageDeadline(it.id) }
+        row?.let { voipMessageRepository?.markSipAttemptHandedOff(it.id) }
         val msgId = eng.sendSipMessage(accountId, cleanTarget, cleanBody)
         return if (msgId != null) {
             row?.let { voipMessageRepository?.linkEngineId(msgId, it.id) }
@@ -2947,6 +2948,7 @@ class UnifiedCallCoordinator(
                 }
             },
             sendPiece = { request, piece ->
+                voipMessageRepository?.markSipAttemptHandedOff(request.rowId)
                 runCatching { ensureEngine()?.sendSipMessage(request.accountId, request.target, piece) }
                     .onFailure { Log.w(TAG, "SIP MESSAGE piece: engine threw ${it.javaClass.simpleName}") }
                     .getOrThrow()
@@ -3009,7 +3011,7 @@ class UnifiedCallCoordinator(
                 VoipMessageStatus.FAILED to listOf(kOfM, reason).filter { it.isNotBlank() }.joinToString(" — ")
             }
         }
-        voipMessageRepository?.settleSipSend(rowId, status, detail)
+        voipMessageRepository?.settleSipSend(rowId, status, detail, piecesSent = progress.kSent)
     }
 
     /**

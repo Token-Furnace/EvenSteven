@@ -149,28 +149,104 @@ class SipMessageOutcomePolicyTest {
         )
     }
 
+    /** The engine reports a 408 as Refused (code > 0) and a send without any code as Failed. */
+    private fun afterResult(outcome: Outcome, atHandoff: Boolean, now: Boolean, current: VoipMessageStatus = VoipMessageStatus.SENDING) =
+        SipMessageOutcomePolicy.decideOffline(current, outcome, offlineAtHandoff = atHandoff, offlineNow = now)
+
+    private val timeout = "SIP 408 Request Timeout"
+
     @Test
-    fun offline408FromEngineIsFailedAndKeepsLocalizedCodeSignal() {
+    fun offlineAtHandoffAndNowSaysNotSent() {
+        assertEquals(Update(VoipMessageStatus.FAILED, ProviderSendAttempts.OFFLINE_408), afterResult(Outcome.Refused(timeout), true, true))
+        assertEquals(Update(VoipMessageStatus.FAILED, ProviderSendAttempts.OFFLINE), afterResult(Outcome.Failed(""), true, true))
+        assertEquals(Update(VoipMessageStatus.FAILED, ProviderSendAttempts.OFFLINE), afterResult(Outcome.Refused("SIP 503 IO error"), true, true))
+    }
+
+    @Test
+    fun networkLostAfterHandoffIsNotConfirmedNeverNotSent() {
+        for (o in listOf(Outcome.Refused(timeout), Outcome.Failed(""), Outcome.Refused("SIP 503 IO error"))) {
+            assertEquals(o.toString(), Update(VoipMessageStatus.UNKNOWN, ""), afterResult(o, false, true))
+        }
+    }
+
+    @Test
+    fun onlineResultKeepsTodaysOutcome() {
+        for (atHandoff in listOf(true, false)) {
+            assertEquals(Update(VoipMessageStatus.REJECTED, timeout), afterResult(Outcome.Refused(timeout), atHandoff, false))
+            assertEquals(Update(VoipMessageStatus.FAILED, ""), afterResult(Outcome.Failed(""), atHandoff, false))
+        }
+    }
+
+    @Test
+    fun serverWordsAreNeverReplacedByTheOfflineText() {
+        for (words in listOf("SIP 403 Forbidden by policy", "SIP 503 Service Unavailable", "SIP 480 408 is not our code")) {
+            for (atHandoff in listOf(true, false)) {
+                assertEquals(Update(VoipMessageStatus.REJECTED, words), afterResult(Outcome.Refused(words), atHandoff, true))
+            }
+        }
+    }
+
+    @Test
+    fun deadlineWithoutAnswerNeverClaimsNotSent() {
+        for (atHandoff in listOf(true, false)) {
+            assertEquals(Update(VoipMessageStatus.UNKNOWN, ""), afterResult(Outcome.NotConfirmed, atHandoff, true))
+        }
+    }
+
+    @Test
+    fun aLateAcceptedAnswerWinsWhateverTheNetworkDid() {
+        assertEquals(Update(VoipMessageStatus.SENT, ""), afterResult(Outcome.Accepted, true, true, VoipMessageStatus.UNKNOWN))
+        assertEquals(Update(VoipMessageStatus.SENT, ""), afterResult(Outcome.Accepted, false, true))
+    }
+
+    @Test
+    fun aSettledPiecesRowIsNotRewrittenByTheOfflineVerdict() {
+        assertNull(SipMessageOutcomePolicy.decidePieces(VoipMessageStatus.SENT, VoipMessageStatus.FAILED, "0 of 3 sent", offlineConfirmed = true, piecesSent = 0))
+    }
+
+    @Test
+    fun offlinePiecesAtZeroUseOfflineVerdictButKeepPartialCount() {
         assertEquals(
             Update(VoipMessageStatus.FAILED, ProviderSendAttempts.OFFLINE_408),
-            SipMessageOutcomePolicy.decideOffline(
+            SipMessageOutcomePolicy.decidePieces(
                 VoipMessageStatus.SENDING,
-                Outcome.Refused("SIP 408 Request Timeout"),
+                VoipMessageStatus.FAILED,
+                "0 of 4 sent — SIP 408 Request Timeout",
                 offlineConfirmed = true,
+                piecesSent = 0,
+            ),
+        )
+        assertEquals(
+            Update(VoipMessageStatus.FAILED, "2 of 4 sent — SIP 408 Request Timeout"),
+            SipMessageOutcomePolicy.decidePieces(
+                VoipMessageStatus.SENDING,
+                VoipMessageStatus.FAILED,
+                "2 of 4 sent — SIP 408 Request Timeout",
+                offlineConfirmed = true,
+                piecesSent = 2,
             ),
         )
     }
 
     @Test
-    fun online408RemainsProviderRejectionAsNegativeControl() {
-        val detail = "SIP 408 Request Timeout"
+    fun offlinePiecesAtZeroWithout408UseOfflineVerdict() {
         assertEquals(
-            Update(VoipMessageStatus.REJECTED, detail),
-            SipMessageOutcomePolicy.decideOffline(
-                VoipMessageStatus.SENDING,
-                Outcome.Refused(detail),
-                offlineConfirmed = false,
+            Update(VoipMessageStatus.FAILED, ProviderSendAttempts.OFFLINE),
+            SipMessageOutcomePolicy.decidePieces(
+                VoipMessageStatus.QUEUED,
+                VoipMessageStatus.FAILED,
+                "0 of 3 sent",
+                offlineConfirmed = true,
+                piecesSent = 0,
             ),
+        )
+    }
+
+    @Test
+    fun lateAcceptedAnswerStillWinsFromUnknown() {
+        assertEquals(
+            Update(VoipMessageStatus.SENT, ""),
+            SipMessageOutcomePolicy.decide(VoipMessageStatus.UNKNOWN, Outcome.Accepted),
         )
     }
 
@@ -180,7 +256,8 @@ class SipMessageOutcomePolicyTest {
             SipMessageOutcomePolicy.decideOffline(
                 VoipMessageStatus.DELIVERED,
                 Outcome.Refused("SIP 408 Request Timeout"),
-                offlineConfirmed = true,
+                offlineAtHandoff = true,
+                offlineNow = true,
             )
         )
     }
@@ -197,7 +274,9 @@ class SipMessageOutcomePolicyTest {
 
     @Test
     fun `pieces progress never changes a settled row`() {
-        val d = SipMessageOutcomePolicy::decidePieces
+        val d = { current: VoipMessageStatus, next: VoipMessageStatus, detail: String ->
+            SipMessageOutcomePolicy.decidePieces(current, next, detail)
+        }
         assertEquals(VoipMessageStatus.SENDING, d(VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING, "k")?.status)
         assertEquals(VoipMessageStatus.SENT, d(VoipMessageStatus.UNKNOWN, VoipMessageStatus.SENT, "")?.status)
         assertEquals(null, d(VoipMessageStatus.UNKNOWN, VoipMessageStatus.SENDING, "k"))

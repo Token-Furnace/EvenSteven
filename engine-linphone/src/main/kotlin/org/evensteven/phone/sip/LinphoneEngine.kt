@@ -2162,7 +2162,7 @@ class LinphoneEngine(
         )
 
         val evidence = (registrationEvidence[id] ?: RegistrationEvidence())
-            .after(state.name, code)
+            .after(state.name, code, phrase)
         registrationEvidence[id] = evidence
 
         var mapped: RegistrationState
@@ -2253,7 +2253,12 @@ class LinphoneEngine(
         // Ok/Progress publish stays field-free so nothing downstream re-reads
         // a success as a refusal.
         val signIn = if (state == LinRegState.Failed || (state.name == "Refreshing" && mapped == RegistrationState.ERROR)) {
-            signInFieldsOf(code = code, phrase = phrase, stickyCode = evidence.lastErrorCode)
+            linphoneSignInFieldsOf(
+                code = code,
+                phrase = phrase,
+                stickyCode = evidence.lastErrorCode,
+                stickyPhrase = evidence.lastErrorPhrase,
+            )
         } else null
         // #1227: answered=true only when the server answered Ok; Refreshing
         // (mapped REGISTERED while sending) and Failed stay answered=false so
@@ -2268,24 +2273,6 @@ class LinphoneEngine(
                 sipPhrase = signIn?.second,
                 signInAuthSent = signIn?.third == true
             )
-        )
-    }
-
-    /**
-     * #864 part 1: structured sign-in fields for one terminal registration
-     * refusal. [code] is the callback's own SIP code (0 when it carried none),
-     * [stickyCode] the last failure code since the last Ok. effective is the
-     * >=400 code when the callback carries one, else the sticky one; a refusal
-     * that shows only the sticky code carries no current phrase (null), and a
-     * login was sent exactly when the effective refusal is a 401.
-     */
-    private fun signInFieldsOf(code: Int, phrase: String, stickyCode: Int): Triple<Int?, String?, Boolean> {
-        val effective = if (code >= 400) code else stickyCode
-        val stickyOnly = code < 400
-        return Triple(
-            effective.takeIf { it >= 400 },
-            if (stickyOnly) null else phrase,
-            effective == 401 || effective == 407,
         )
     }
 
@@ -5828,21 +5815,42 @@ internal fun registrationFailureDetail(
 internal data class RegistrationEvidence(
     val registered: Boolean = false,
     val lastErrorCode: Int = 0,
+    val lastErrorPhrase: String = "",
     val failedSinceOk: Boolean = false,
 ) {
     /** Evidence after one liblinphone callback; never clears a failure without an Ok. */
-    fun after(stateName: String, code: Int): RegistrationEvidence = when (stateName) {
+    fun after(stateName: String, code: Int, phrase: String = ""): RegistrationEvidence = when (stateName) {
         "Ok" -> RegistrationEvidence(registered = true)
         "Failed" -> copy(
             failedSinceOk = true,
             lastErrorCode = if (code >= 400) code else lastErrorCode,
+            lastErrorPhrase = if (code >= 400) phrase else lastErrorPhrase,
         )
         // A failed refresh carries the same error as a Failed callback.
-        "Refreshing" -> copy(lastErrorCode = if (code >= 400) code else lastErrorCode)
+        "Refreshing" -> copy(
+            lastErrorCode = if (code >= 400) code else lastErrorCode,
+            lastErrorPhrase = if (code >= 400) phrase else lastErrorPhrase,
+        )
         // Explicit teardown: the next Refreshing must not reuse old success.
         "Cleared", "None" -> RegistrationEvidence()
         else -> this
     }
+}
+
+/** Structured sign-in fields retain the phrase paired with the account's sticky code. */
+internal fun linphoneSignInFieldsOf(
+    code: Int,
+    phrase: String,
+    stickyCode: Int,
+    stickyPhrase: String,
+): Triple<Int?, String?, Boolean> {
+    val effective = if (code >= 400) code else stickyCode
+    val effectivePhrase = if (code >= 400) phrase else stickyPhrase
+    return Triple(
+        effective.takeIf { it >= 400 },
+        effectivePhrase.takeIf { effective >= 400 && it.isNotBlank() },
+        effective == 401 || effective == 407,
+    )
 }
 
 /**
