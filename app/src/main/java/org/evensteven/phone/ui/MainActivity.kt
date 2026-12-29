@@ -217,10 +217,17 @@ import org.evensteven.phone.ui.incall.InCallActivity
 import org.evensteven.phone.ui.messages.MessageThreadSheet
 import org.evensteven.phone.ui.messages.PrefsComposerSimLossStore
 import org.evensteven.phone.ui.messages.MessagesTab
+import org.evensteven.phone.ui.messages.CarrierListState
+import org.evensteven.phone.ui.messages.CarrierReadAttemptDecision
+import org.evensteven.phone.ui.messages.CarrierReadFailure
+import org.evensteven.phone.ui.messages.applyCarrierReadDecision
+import org.evensteven.phone.ui.messages.runCarrierReadAttempt
+import org.evensteven.phone.ui.messages.CARRIER_READ_TIME_LIMIT_MS
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.ui.messages.WithMessageStoreNotice
 import org.evensteven.phone.ui.messages.SmsRoleLostNotice
 import org.evensteven.phone.ui.messages.simOrPhoneAccountsExist
+import org.evensteven.phone.ui.messages.initialCarrierReadIsPending
 import org.evensteven.phone.ui.messages.plain
 import org.evensteven.phone.ui.messages.simLossFailure
 import org.evensteven.phone.labcontrol.LabBanner
@@ -540,21 +547,60 @@ private fun EvenStevenMainScreen(
     var roleWayOut by rememberSaveable { mutableStateOf<RoleConsent?>(null) }
     /** Roles explained since this open, see [heldRoleToExplain]. */
     var heldRolesAsked by rememberSaveable { mutableStateOf(emptyList<RoleConsent>()) }
+
+    // #1509 four states: the carrier read lifecycle drives what the empty area
+    // says instead of the old SIP empty text. [carrierReadGen] stamps each
+    // attempt; a completion that arrives after a timeout or a retry is stale
+    // and ignored.
+    var carrierReadGen by remember { mutableIntStateOf(0) }
+    var carrierReadLoading by remember { mutableStateOf(false) }
+    var carrierReadFailed: CarrierReadFailure? by remember { mutableStateOf<CarrierReadFailure?>(null) }
+    var carrierReadSucceededEmpty by remember { mutableStateOf(false) }
+    var carrierNotDefaultApp by remember { mutableStateOf<String?>(null) }
+    var carrierReadTimedOut by remember { mutableStateOf(false) }
     // A picture from the new-message dialog is read off-main, then leaves on the main scope (#1106).
     val newMessagePictureScope = androidx.compose.runtime.rememberCoroutineScope()
-    // #1573: the texting role is a load key, so a grant (Set default for texts)
-    // or a loss while the app is open reloads the list as soon as the role
-    // changes, without leaving the screen or restarting.
+    // #1509 four states: carrier read lifecycle; #1573 texting role keyed so a
+    // grant or loss while open reloads without leaving the screen.
     LaunchedEffect(selectedTab, carrierVersion, textsAgreed, smsRoleAction) {
-        if (selectedTab == MainTab.MESSAGES.index &&
-            org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
-        ) {
-            withContext(Dispatchers.IO) {
-                carrierConversations =
-                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app)
-                blockedCarrierMessages =
-                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.blockedMessages(app)
-            }
+        if (selectedTab == MainTab.MESSAGES.index) {
+            val gen = carrierReadGen + 1
+            carrierReadGen = gen
+            carrierReadLoading = org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
+            carrierReadFailed = null
+            carrierReadSucceededEmpty = false
+            carrierReadTimedOut = false
+            // state3: another app as default texting app is known before the read.
+            carrierNotDefaultApp = org.evensteven.phone.sms.defaultTextingAppOtherThanOwn(context)
+            val accessOff = !org.evensteven.phone.sms.textReadAccessAllowed(context)
+            val decision = runCarrierReadAttempt(
+                gen = gen,
+                currentGen = { carrierReadGen },
+                timedOutNow = { carrierReadTimedOut },
+                loadingNow = { carrierReadLoading },
+                applyTimeout = { timedOut, loading, failed ->
+                    carrierReadTimedOut = timedOut
+                    carrierReadLoading = loading
+                    if (failed != null) carrierReadFailed = failed
+                },
+                quickRead = { org.evensteven.phone.sms.CarrierSmsHistoryHolder.quickConversations(app) },
+                onQuickRows = { quickConvs -> carrierConversations = quickConvs },
+                fullRead = {
+                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app) to
+                        org.evensteven.phone.sms.CarrierSmsHistoryHolder.blockedMessages(app)
+                },
+                holderAvailable = { org.evensteven.phone.sms.CarrierSmsHistoryHolder.available() },
+                accessOff = accessOff,
+                timeLimitMs = CARRIER_READ_TIME_LIMIT_MS,
+            )
+            applyCarrierReadDecision(
+                decision,
+                setConversations = { carrierConversations = it },
+                setBlocked = { blockedCarrierMessages = it },
+                setSucceededEmpty = { carrierReadSucceededEmpty = it },
+                setFailed = { carrierReadFailed = it },
+            )
+            if (!carrierReadTimedOut) carrierReadLoading = false
         }
     }
     // New carrier texts appear without reopening Messages (overnight §1-B.1).
@@ -565,6 +611,24 @@ private fun EvenStevenMainScreen(
         val handle = org.evensteven.phone.sms.CarrierSmsHistoryHolder
             .startObserving(app) { carrierVersion++ }
         onDispose { handle?.close() }
+    }
+    // #1509 role gain or loss while Messages stays open: reload whenever the
+    // default-texting-app state changes, whatever watcher the history holder armed.
+    DisposableEffect(Unit) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(received: android.content.Context?, intent: android.content.Intent?) {
+                if (intent?.action != org.evensteven.phone.sms.SmsRoleBroadcasts.defaultSmsPackageChanged) return
+                val prev = carrierNotDefaultApp
+                carrierNotDefaultApp = org.evensteven.phone.sms.defaultTextingAppOtherThanOwn(context)
+                if (prev != carrierNotDefaultApp) carrierVersion++
+            }
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            context, receiver,
+            android.content.IntentFilter(org.evensteven.phone.sms.SmsRoleBroadcasts.defaultSmsPackageChanged),
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+        )
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
     val blockedLabel = stringResource(R.string.history_blocked)
     // #609 merged ordering: sort by persisted unified seq keyed on each
@@ -1069,6 +1133,7 @@ private fun EvenStevenMainScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                val prevNotDefault = carrierNotDefaultApp
                 isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
                 screeningRoleAction =
                     decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
@@ -1079,6 +1144,10 @@ private fun EvenStevenMainScreen(
                 app.simRepository.refreshSims()
                 // Role/permission may have changed while backgrounded: invalidate
                 // synchronously before reloading.
+                carrierNotDefaultApp = org.evensteven.phone.sms.defaultTextingAppOtherThanOwn(context)
+                // #1509 role gain/loss while Messages stays open: reload when the
+                // actual default-texting-app state changed on resume.
+                if (prevNotDefault != carrierNotDefaultApp) carrierVersion++
                 app.callLogRepository.onRoleOrPermissionChanged()
                 contactsRefreshTick++
                 app.tailscaleMonitor.refresh(notifyIfChanged = true)
@@ -1893,12 +1962,33 @@ private fun EvenStevenMainScreen(
                 )
 
                 MainTab.MESSAGES -> Column {
+                    // #1509 four states: derived from the carrier read lifecycle.
+                    val carrierListState = carrierNotDefaultApp
+                        ?.let { CarrierListState.NotDefault(it) }
+                        ?: carrierReadFailed?.let { failure ->
+                            CarrierListState.Failed(
+                                when (failure) {
+                                    CarrierReadFailure.AccessOff -> context.getString(R.string.messages_state4_access_off)
+                                    CarrierReadFailure.TimeLimit -> context.getString(R.string.messages_state4_too_long)
+                                    CarrierReadFailure.NoReason -> context.getString(R.string.messages_state4_no_reason)
+                                    is CarrierReadFailure.AndroidError -> failure.error
+                                }
+                            )
+                        }
+                    val emptyOkInfo = if (
+                        carrierReadSucceededEmpty &&
+                        carrierReadFailed == null &&
+                        carrierNotDefaultApp == null &&
+                        textsAgreed &&
+                        org.evensteven.phone.sms.AndroidSmsRoleGate(context).isSmsRoleHeld()
+                    ) context.getString(R.string.messages_state2_zero_texts) else null
                     SmsRoleLostNotice(
                         action = smsRoleAction,
                         accountsExist = accountsExist,
                         dismissed = smsRoleLostNoticeDismissed,
                         onDismiss = { smsRoleLostNoticeDismissed = true },
                         onRequestSmsRole = requestSmsRole,
+                        hidden = carrierNotDefaultApp != null,
                     )
                     // #1509: what the tab was given, for Report a problem.
                     androidx.compose.runtime.SideEffect {
@@ -1915,6 +2005,15 @@ private fun EvenStevenMainScreen(
                     previousNewestKey = messagesPreviousNewestKey,
                     sipAccounts = sipAccounts,
                     sipStatuses = sipStatuses,
+                    carrierLoading = carrierReadLoading || initialCarrierReadIsPending(
+                        messagesSelected = selectedTab == MainTab.MESSAGES.index,
+                        readGeneration = carrierReadGen,
+                        providerAvailable = org.evensteven.phone.sms.CarrierSmsHistoryHolder.available(),
+                    ),
+                    carrierState = carrierListState,
+                    carrierReadCompleted = carrierReadGen > 0 && !carrierReadLoading,
+                    emptyOkMoreInfo = emptyOkInfo,
+                    onTryAgain = { carrierVersion++ },
                     onOpenConversation = { conv ->
                         applyNav(snapshotNav().openMessageThread(conv.threadKey))
                     },
