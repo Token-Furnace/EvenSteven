@@ -99,34 +99,45 @@ class ScamCallCheckConsentZeroGetTest {
     }
 
     @Test
+    fun `a stored line warning never overrides the lookup switch at start or just before send`() {
+        for (line in listOf("sim:1", "sip:acct-1")) {
+            val stale = warn(line)
+            val t = Counting()
+            install(t, { stale })
+            try {
+                ScamCallCheckLookups.start("stale-$line", caller(), stale, lineKey = line, token = 9L)
+                assertEquals("switch off at start on $line", 0, t.queued.get())
+                ScamCallCheckLookups.start("revoked-$line", caller(), warnAll(), lineKey = line, token = 10L)
+                assertEquals("switch off before send on $line", 0, t.sent.get())
+            } finally { uninstall() }
+        }
+    }
+
+    @Test
     fun `consent off per line zero while ringing store revoke fails closed zero send`() {
         val t = Counting()
-        install(t, { warn("sim:1") })
+        val off = warnAll().copy(actions = warnAll().actions.with("sim:2", CallRule.lookup("scamcallcheck"), CallAction.OFF))
+        install(t, { off })
         try {
-            ScamCallCheckLookups.start("czl-1", caller(), warn("sim:1"), lineKey = "sim:2", token = 11L)
-            assertEquals(0, t.sent.get())
-            // the line's cell says warn in the snapshot but the live store revoked it
-            ScamCallCheckLookups.start("czl-2", caller(), warn("sim:2"), lineKey = "sim:2", token = 12L)
+            ScamCallCheckLookups.start("czl-1", caller(), off, lineKey = "sim:2", token = 11L)
+            assertEquals(0, t.queued.get())
+            // The snapshot allowed this line, but the live owner store no longer does.
+            ScamCallCheckLookups.start("czl-2", caller(), warnAll(), lineKey = "sim:2", token = 12L)
             assertEquals(0, t.sent.get())
         } finally { uninstall() }
     }
 
     @Test
-    fun `consent on only the enabled line digits while ringing`() {
-        val t = Counting()
-        install(t, { warn("sim:1") })
-        try {
-            ScamCallCheckLookups.start("con-1", caller(), warn("sim:1"), lineKey = "sim:1", token = 21L)
-            assertTrue("queued", t.queued.get() >= 1)
-            assertTrue("sent", t.sent.get() >= 1)
-            assertEquals(listOf("12025550143"), t.digits)
-            // same enabled line, SIP handle keyed consent
-            val t2 = Counting()
-            install(t2, { warn("sip:acct-1") })
-            ScamCallCheckLookups.start("con-2", caller(), warn("sip:acct-1"), lineKey = "sip:acct-1", token = 22L)
-            assertTrue("sip sent", t2.sent.get() >= 1)
-            assertEquals(listOf("12025550143"), t2.digits)
-        } finally { uninstall() }
+    fun `enabled SIM and SIP lines send only their digits while ringing`() {
+        for (line in listOf("sim:1", "sip:acct-1")) {
+            val t = Counting()
+            install(t, { warnAll() })
+            try {
+                ScamCallCheckLookups.start("enabled-$line", caller(), warnAll(), lineKey = line, token = 21L)
+                assertEquals(1, t.sent.get())
+                assertEquals(listOf("12025550143"), t.digits)
+            } finally { uninstall() }
+        }
     }
 
     @Test

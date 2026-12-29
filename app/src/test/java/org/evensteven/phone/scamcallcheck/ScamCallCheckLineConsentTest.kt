@@ -10,8 +10,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * Per-line consent fail-closed pins: ENABLED only for an explicit WARN on a
- * consent line while master call screening is on; OFF/unknown/null/malformed
+ * Per-line consent fail-closed pins: ENABLED only with screening and lookup
+ * enabled for an eligible line; OFF/unknown/null/malformed
  * and physical-slot keys never send (null). No debug override exists.
  */
 class ScamCallCheckLineConsentTest {
@@ -24,20 +24,23 @@ class ScamCallCheckLineConsentTest {
     )
 
     @Test
-    fun explicitWarnOnLineOrAllLinesEnabledMasterOn() {
-        assertEquals(LineLookupConsent.ENABLED, ScamCallCheckLineConsent.forLine("sim:1", warn("sim:1")))
-        assertEquals(LineLookupConsent.ENABLED, ScamCallCheckLineConsent.forLine("sim:1", warn(ScreeningActions.ALL_LINES)))
-        assertEquals(LineLookupConsent.ENABLED, ScamCallCheckLineConsent.forLine("sip:acct-1", warn("sip:acct-1")))
-        assertEquals(LineLookupConsent.ENABLED, ScamCallCheckLineConsent.forLine("sim-handle:abc-1", warn("sim-handle:abc-1")))
+    fun lineChoicesCannotEnableLookupWhenTheMainSwitchIsOff() {
+        for (line in listOf("sim:1", "sip:acct-1", "sim-handle:abc-1")) {
+            val stale = warn(line)
+            assertNull(ScamCallCheckLineConsent.forLine(line, stale))
+            val off = stale.actions.with(ScreeningActions.ALL_LINES, lookup, CallAction.OFF)
+            assertNull(ScamCallCheckLineConsent.forLine(line, stale.copy(actions = off)))
+            assertEquals(LineLookupConsent.ENABLED, ScamCallCheckLineConsent.forLine(line, warn(ScreeningActions.ALL_LINES)))
+        }
     }
 
     @Test
     fun offUnknownNullMasterOffFailClosedNullNeverSend() {
-        assertNull(ScamCallCheckLineConsent.forLine("sim:1", warn().copy(enabled = false)))
+        assertNull(ScamCallCheckLineConsent.forLine("sim:1", warn(ScreeningActions.ALL_LINES).copy(enabled = false)))
         assertNull(ScamCallCheckLineConsent.forLine("sim:1", ScreeningConfig(enabled = true, actions = ScreeningActions())))
         assertNull(ScamCallCheckLineConsent.forLine("sim:1", null))
-        assertNull(ScamCallCheckLineConsent.forLine(null, warn("sim:1")))
-        assertNull(ScamCallCheckLineConsent.forLine("", warn("sim:1")))
+        assertNull(ScamCallCheckLineConsent.forLine(null, warn(ScreeningActions.ALL_LINES)))
+        assertNull(ScamCallCheckLineConsent.forLine("", warn(ScreeningActions.ALL_LINES)))
         assertNull(ScamCallCheckLineConsent.forLine("sim:1", warn("sim:2")))
         assertNull(ScamCallCheckLineConsent.forLine("sim:unknown", warn(ScreeningActions.ALL_LINES)))
         assertNull(ScamCallCheckLineConsent.forLine("sim:unknown-refused", warn(ScreeningActions.ALL_LINES)))
@@ -56,7 +59,7 @@ class ScamCallCheckLineConsentTest {
 
     @Test
     fun physicalSlotKeyFailClosedWhateverStoreSays() {
-        assertNull(ScamCallCheckLineConsent.forLine("sim-slot:1", warn("sim-slot:1")))
+        assertNull(ScamCallCheckLineConsent.forLine("sim-slot:1", warn(ScreeningActions.ALL_LINES, "sim-slot:1")))
         assertNull(ScamCallCheckLineConsent.forLine("sim-slot:1", warn(ScreeningActions.ALL_LINES)))
         assertNull(ScamCallCheckLineConsent.forLine("sim-slot:0", warn(ScreeningActions.ALL_LINES)))
         assertNull(ScamCallCheckLineConsent.forLine("sim-slot:", warn(ScreeningActions.ALL_LINES)))
@@ -71,9 +74,9 @@ class ScamCallCheckLineConsentTest {
 
     @Test
     fun wellFormedSubscriptionHandleAndSipPassShape() {
-        assertEquals(LineLookupConsent.ENABLED, ScamCallCheckLineConsent.forLine("sim:12", warn("sim:12")))
-        assertEquals(LineLookupConsent.ENABLED, ScamCallCheckLineConsent.forLine("sim-handle:a.b-c_d", warn("sim-handle:a.b-c_d")))
-        assertEquals(LineLookupConsent.ENABLED, ScamCallCheckLineConsent.forLine("sip:acct.1-2_3", warn("sip:acct.1-2_3")))
+        assertEquals(LineLookupConsent.ENABLED, ScamCallCheckLineConsent.forLine("sim:12", warn(ScreeningActions.ALL_LINES, "sim:12")))
+        assertEquals(LineLookupConsent.ENABLED, ScamCallCheckLineConsent.forLine("sim-handle:a.b-c_d", warn(ScreeningActions.ALL_LINES, "sim-handle:a.b-c_d")))
+        assertEquals(LineLookupConsent.ENABLED, ScamCallCheckLineConsent.forLine("sip:acct.1-2_3", warn(ScreeningActions.ALL_LINES, "sip:acct.1-2_3")))
         assertNull(ScamCallCheckLineConsent.forLine("sim:12", warn("sim-handle:a.b-c_d")))
     }
 }
