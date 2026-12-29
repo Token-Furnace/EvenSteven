@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- #1471: voicemail as text on the phone's own processor, in its own :speech process. Only in
+             builds that have both visual voicemail and the speech engine. -->
+        <service
+            android:name="org.evensteven.phone.service.SpeechTranscriptionService"
+            android:exported="false"
+            android:process=":speech" />
+    </application>
+</manifest>

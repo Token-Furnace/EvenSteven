@@ -2,7 +2,7 @@
 <resources>
     <string name="vvm_title">Vaizdinis balso paštas</string>
     <string name="vvm_not_supported">Vaizdinis balso paštas nepasiekiamas SIM kortelės operatoriui. Vis tiek galite skambinti savo balso paštu.</string>
-    <string name="vvm_notice_text">Skaitykite savo balso paštą kaip sąrašą ir leiskite pranešimus bet kokia tvarka. Įjungus tai, tekstas siunčiamas į %1$s ir gali pasikeisti pašto dėžutės veikimas. %1$s gali apmokestinti vaizdinį balso paštą arba tekstinį pranešimą. Žinutės atsisiunčiamos ir laikomos šiame telefone.</string>
+    <string name="vvm_notice_text">Skaitykite savo balso paštą kaip sąrašą ir leiskite pranešimus bet kokia tvarka. Įjungus tai, SMS siunčiama į %1$s ir gali pasikeisti pašto dėžutės veikimas. %1$s gali apmokestinti vaizdinį balso paštą arba tekstinį pranešimą. Žinutės atsisiunčiamos ir laikomos šiame telefone.</string>
     <string name="vvm_your_provider">Jūsų telefono paslaugų teikėjas</string>
     <string name="vvm_not_encrypted_title">Balso paštas be šifravimo</string>
     <string name="vvm_not_encrypted_text">Jūsų paslaugų teikėjas nešifruoja vaizdinio balso pašto. Tai jūsų paslaugų teikėjo, o ne EvenSteven apribojimas. Naudojant Wi-Fi, kiti to paties tinklo naudotojai gali klausytis jūsų pranešimų.</string>
@@ -65,6 +65,11 @@
     <string name="vvm_transcript_making">Kuriamas nuorašas…</string>
     <string name="vvm_transcript_none">Kalbos nerasta</string>
     <string name="vvm_transcript_note">Nuorašas sukurtas šiame telefone. Jame gali būti klaidų.</string>
+    <string name="vvm_download_title">Rodyti balso pašto pranešimą tekstu?</string>
+    <string name="vvm_download_text">Tai vieną kartą atsisiųs %1$d MB. Tekstas sukuriamas šiame telefone.</string>
+    <string name="vvm_download_english">Tai veikia su pranešimais anglų kalba.</string>
+    <string name="vvm_download_start">Atsisiųsti</string>
+    <string name="vvm_download_later">Ne dabar</string>
     <string name="vvm_new_count">Naujų: %1$d</string>
     <string name="vvm_position">%1$d iš %2$d</string>
     <string name="vvm_newer">Naujesnis pranešimas</string>

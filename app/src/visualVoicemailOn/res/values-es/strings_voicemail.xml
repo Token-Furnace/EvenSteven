@@ -2,7 +2,7 @@
 <resources>
     <string name="vvm_title">Correo de voz visual</string>
     <string name="vvm_not_supported">El correo de voz visual no está disponible para el operador de tu tarjeta SIM. Aún puedes llamar a tu correo de voz.</string>
-    <string name="vvm_notice_text">Lea su correo de voz como una lista y reproduzca mensajes en cualquier orden. Al activar esto, se envía un mensaje de texto a %1$s y puede cambiar el funcionamiento de su buzón. %1$s puede cobrar por el correo de voz visual o por el mensaje de texto. Los mensajes se descargan y guardan en este teléfono.</string>
+    <string name="vvm_notice_text">Lee tu correo de voz como una lista y reproduce mensajes en cualquier orden. Al activar esto, se envía un mensaje de texto a %1$s y puede cambiar el funcionamiento de tu buzón. %1$s puede cobrar por el correo de voz visual o por el mensaje de texto. Los mensajes se descargan y guardan en este teléfono.</string>
     <string name="vvm_your_provider">Tu proveedor de telefonía</string>
     <string name="vvm_not_encrypted_title">Correo de voz sin cifrado</string>
     <string name="vvm_not_encrypted_text">Tu proveedor no cifra el buzón de voz visual. Esta es una limitación de tu proveedor, no de EvenSteven. En una red Wi-Fi, otras personas de esa misma red podrían escuchar tus mensajes.</string>
@@ -65,6 +65,11 @@
     <string name="vvm_transcript_making">Creando transcripción…</string>
     <string name="vvm_transcript_none">No se encontró voz</string>
     <string name="vvm_transcript_note">Transcripción hecha en este teléfono. Puede contener errores.</string>
+    <string name="vvm_download_title">¿Mostrar el buzón de voz como texto?</string>
+    <string name="vvm_download_text">Esto descarga %1$d MB una sola vez. El texto se crea en este teléfono.</string>
+    <string name="vvm_download_english">Funciona con mensajes en inglés.</string>
+    <string name="vvm_download_start">Descargar</string>
+    <string name="vvm_download_later">Ahora no</string>
     <string name="vvm_new_count">Nuevos: %1$d</string>
     <string name="vvm_position">%1$d de %2$d</string>
     <string name="vvm_newer">Mensaje más reciente</string>

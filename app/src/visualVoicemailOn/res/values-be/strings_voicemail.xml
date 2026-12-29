@@ -2,7 +2,7 @@
 <resources>
     <string name="vvm_title">Візуальная галасавая пошта</string>
     <string name="vvm_not_supported">Візуальная галасавая пошта недаступная для аператара вашай SIM-карты. Вы ўсё яшчэ можаце патэлефанаваць на сваю галасавую пошту.</string>
-    <string name="vvm_notice_text">Чытайце вашу галасавую пошту ў выглядзе спісу і прайгравайце паведамленні ў любым парадку. Калі гэта ўключыць, тэкст будзе адпраўлены на %1$s і можа змяніцца праца вашай паштовай скрыні. %1$s можа браць плату за візуальную галасавую пошту або тэкст. Паведамленні спампоўваюцца і захоўваюцца на гэтым тэлефоне.</string>
+    <string name="vvm_notice_text">Чытайце вашу галасавую пошту ў выглядзе спісу і прайгравайце паведамленні ў любым парадку. Калі гэта ўключыць, на %1$s будзе адпраўлена SMS, і гэта можа змяніць працу вашай паштовай скрыні. %1$s можа браць плату за візуальную галасавую пошту або за SMS. Паведамленні спампоўваюцца і захоўваюцца на гэтым тэлефоне.</string>
     <string name="vvm_your_provider">Ваш тэлефонны правайдэр</string>
     <string name="vvm_not_encrypted_title">Галасавая пошта без шыфравання</string>
     <string name="vvm_not_encrypted_text">Ваш пастаўшчык не шыфруе візуальную галасавую пошту. Гэта абмежаванне вашага пастаўшчыка, а не EvenSteven. У сетцы Wi-Fi іншыя карыстальнікі той жа сеткі могуць праслухоўваць вашы паведамленні.</string>
@@ -65,6 +65,11 @@
     <string name="vvm_transcript_making">Стварэнне расшыфроўкі…</string>
     <string name="vvm_transcript_none">Маўленне не знойдзена</string>
     <string name="vvm_transcript_note">Расшыфроўка зроблена на гэтым тэлефоне. У ёй могуць быць памылкі.</string>
+    <string name="vvm_download_title">Паказаць галасавую пошту тэкстам?</string>
+    <string name="vvm_download_text">Для гэтага адзін раз спампоўваецца %1$d МБ. Тэкст ствараецца на гэтым тэлефоне.</string>
+    <string name="vvm_download_english">Гэта працуе з паведамленнямі на англійскай мове.</string>
+    <string name="vvm_download_start">Спампаваць</string>
+    <string name="vvm_download_later">Не зараз</string>
     <string name="vvm_new_count">Новых: %1$d</string>
     <string name="vvm_position">%1$d з %2$d</string>
     <string name="vvm_newer">Навейшае паведамленне</string>

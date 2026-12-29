@@ -11,8 +11,8 @@
     <string name="vvm_turn_off">Izslēdziet</string>
     <string name="vvm_turn_off_question">Vai izslēgt vizuālo balss pastu? Pakalpojumā EvenSteven saglabātie ziņojumi tiek dzēsti. Jūsu mobilo sakaru operatoram tiek nosūtīta īsziņa, lai apturētu pakalpojumu. Ziņojumi jūsu mobilo sakaru operatoram paliek.</string>
     <string name="vvm_waiting">Gaida jūsu mobilo sakaru operatora atbildi…</string>
-    <string name="vvm_no_reply">EvenStīvens nav saņēmis atbildi. Varat mēģināt vēlreiz vai zvanīt uz balss pastu.</string>
-    <string name="vvm_no_reply_samsung">EvenStīvens nav saņēmis atbildi. Iespējams, to ir saņēmusi Samsung balss pasta lietotne. Varat zvanīt uz savu balss pastu, lai pārbaudītu ziņojumus.</string>
+    <string name="vvm_no_reply">EvenSteven nav saņēmis atbildi. Varat mēģināt vēlreiz vai zvanīt uz balss pastu.</string>
+    <string name="vvm_no_reply_samsung">EvenSteven nav saņēmis atbildi. Iespējams, to ir saņēmusi Samsung balss pasta lietotne. Varat zvanīt uz savu balss pastu, lai pārbaudītu ziņojumus.</string>
     <string name="vvm_send_again">Sūtīt vēlreiz</string>
     <string name="vvm_refresh">Pārbaudiet ziņojumus</string>
     <string name="vvm_checking">Notiek pārbaude…</string>
@@ -41,7 +41,7 @@
     <string name="vvm_retry_send">Nosūtiet aktivizācijas tekstu</string>
     <string name="vvm_retry_changed">Ir mainīti balss pasta iestatījumi. Pirms mēģināt vēlreiz, pārbaudiet pašreizējo statusu.</string>
     <string name="vvm_retry_sim">Šai pastkastei izmantotā SIM karte nav pieejama. Pārbaudiet, vai tas ir aktīvs, un mēģiniet vēlreiz.</string>
-    <string name="vvm_retry_multiple">Vairāk nekā viena SIM karte atbalsta vizuālo balss pastu. EvenStīvens nevar pateikt, kurai SIM kartei pieder atbilde. Tā vietā varat piezvanīt uz balss pastu.</string>
+    <string name="vvm_retry_multiple">Vairāk nekā viena SIM karte atbalsta vizuālo balss pastu. EvenSteven nevar pateikt, kurai SIM kartei pieder atbilde. Tā vietā varat piezvanīt uz balss pastu.</string>
     <string name="vvm_mailbox_full">Jūsu mobilo sakaru operators ziņoja, ka pastkaste ir pilna (%1$d no %2$d ziņojumiem). Izdzēsiet ziņas, lai atbrīvotu vietu jauniem.</string>
     <string name="vvm_samsung">Samsung balss pasta lietotne EvenSteven vietā var saņemt brīdinājumus par jauniem ziņojumiem. Pieskarieties “Pārbaudīt ziņojumus”, lai pārbaudītu manuāli.</string>
     <string name="vvm_deleted">Atzīmēts dzēšanai</string>
@@ -65,6 +65,11 @@
     <string name="vvm_transcript_making">Notiek transkripta izveide…</string>
     <string name="vvm_transcript_none">Runa nav atrasta</string>
     <string name="vvm_transcript_note">Transkripts izveidots šajā tālrunī. Tajā var būt kļūdas.</string>
+    <string name="vvm_download_title">Rādīt balss pastu kā tekstu?</string>
+    <string name="vvm_download_text">Tādējādi vienreiz tiks lejupielādēti %1$d MB. Teksts tiek izveidots šajā tālrunī.</string>
+    <string name="vvm_download_english">Tas darbojas ar ziņojumiem angļu valodā.</string>
+    <string name="vvm_download_start">Lejupielādēt</string>
+    <string name="vvm_download_later">Ne tagad</string>
     <string name="vvm_new_count">Jauni: %1$d</string>
     <string name="vvm_position">%1$d no %2$d</string>
     <string name="vvm_newer">Jaunāks ziņojums</string>

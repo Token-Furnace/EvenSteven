@@ -2,7 +2,7 @@
 <resources>
     <string name="vvm_title">可视语音信箱</string>
     <string name="vvm_not_supported">您的 SIM 卡运营商不提供可视语音邮件。您仍然可以拨打语音信箱。</string>
-    <string name="vvm_notice_text">以列表形式阅读您的语音邮件并以任意顺序播放消息。打开此功能会向 %1$s 发送短信，并且可能会改变您邮箱的工作方式。 %1$s 可能会对可视语音邮件或文本收费。消息被下载并保存在该手机上。</string>
+    <string name="vvm_notice_text">以列表形式阅读您的语音邮件并以任意顺序播放消息。开启此功能会向 %1$s 发送短信，并且可能会改变您邮箱的工作方式。%1$s 可能会对可视语音邮件或短信收费。消息会下载并保存在此手机上。</string>
     <string name="vvm_your_provider">您的电话提供商</string>
     <string name="vvm_not_encrypted_title">未加密的语音邮件</string>
     <string name="vvm_not_encrypted_text">您的服务提供商不会加密可视语音邮件。这是服务提供商的限制，并非 EvenSteven 的限制。在 Wi-Fi 网络上，同一网络中的其他人可能会听到您的留言。</string>
@@ -11,8 +11,8 @@
     <string name="vvm_turn_off">关闭</string>
     <string name="vvm_turn_off_question">关闭可视语音信箱？ EvenSteven 中保存的消息将被删除。将向您的运营商发送一条短信以停止服务。您的运营商中的消息会保留。</string>
     <string name="vvm_waiting">等待运营商的答复...</string>
-    <string name="vvm_no_reply">甚至史蒂文还没有收到回复。您可以重试或拨打语音信箱。</string>
-    <string name="vvm_no_reply_samsung">甚至史蒂文还没有收到回复。三星的语音邮件应用程序可能已经收到了它。您可以拨打语音信箱来检查消息。</string>
+    <string name="vvm_no_reply">EvenSteven 尚未收到回复。您可以重试或拨打语音信箱。</string>
+    <string name="vvm_no_reply_samsung">EvenSteven 尚未收到回复。三星的语音邮件应用程序可能已经收到了它。您可以拨打语音信箱来检查消息。</string>
     <string name="vvm_send_again">再次发送</string>
     <string name="vvm_refresh">检查消息</string>
     <string name="vvm_checking">正在检查...</string>
@@ -41,7 +41,7 @@
     <string name="vvm_retry_send">发送激活文本</string>
     <string name="vvm_retry_changed">语音信箱设置已更改。重试之前请检查当前状态。</string>
     <string name="vvm_retry_sim">用于此邮箱的 SIM 卡不可用。检查它是否处于活动状态并重试。</string>
-    <string name="vvm_retry_multiple">不止一张 SIM 卡支持可视语音邮件。即使史蒂文也无法辨别回复属于哪张 SIM 卡。您可以改为拨打语音信箱。</string>
+    <string name="vvm_retry_multiple">不止一张 SIM 卡支持可视语音邮件。EvenSteven 无法辨别回复属于哪张 SIM 卡。您可以改为拨打语音信箱。</string>
     <string name="vvm_mailbox_full">您的运营商报告邮箱已满（%1$d 封邮件，共 %2$d 封邮件）。删除邮件以便为新邮件腾出空间。</string>
     <string name="vvm_samsung">三星的语音邮件应用程序可能会收到新消息提醒，而不是 EvenSteven。点击“检查消息”以手动检查。</string>
     <string name="vvm_deleted">标记为删除</string>
@@ -65,6 +65,11 @@
     <string name="vvm_transcript_making">正在生成文字记录…</string>
     <string name="vvm_transcript_none">未找到语音</string>
     <string name="vvm_transcript_note">文字记录在此手机上生成，可能有错误。</string>
+    <string name="vvm_download_title">将语音邮件显示为文字？</string>
+    <string name="vvm_download_text">这将一次性下载 %1$d MB。文字会在此手机上生成。</string>
+    <string name="vvm_download_english">此功能适用于英文消息。</string>
+    <string name="vvm_download_start">下载</string>
+    <string name="vvm_download_later">以后再说</string>
     <string name="vvm_new_count">新消息：%1$d</string>
     <string name="vvm_position">第 %1$d 条，共 %2$d 条</string>
     <string name="vvm_newer">较新的消息</string>

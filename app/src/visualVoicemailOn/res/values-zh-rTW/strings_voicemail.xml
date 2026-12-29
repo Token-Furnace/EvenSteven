@@ -2,7 +2,7 @@
 <resources>
     <string name="vvm_title">可視語音信箱</string>
     <string name="vvm_not_supported">您的 SIM 卡業者不提供可視語音郵件。您仍然可以撥打語音信箱。</string>
-    <string name="vvm_notice_text">以清單形式閱讀您的語音郵件並以任意順序播放訊息。打開此功能會向 %1$s 發送短信，並且可能會改變您郵箱的工作方式。 %1$s 可能會對可視語音郵件或文字收費。訊息被下載並保存在該手機上。</string>
+    <string name="vvm_notice_text">以清單形式閱讀您的語音郵件並以任意順序播放訊息。開啟此功能會向 %1$s 發送簡訊，並且可能會改變您信箱的工作方式。%1$s 可能會對可視語音郵件或簡訊收費。訊息會下載並保存在此手機上。</string>
     <string name="vvm_your_provider">您的電話提供者</string>
     <string name="vvm_not_encrypted_title">未加密的語音郵件</string>
     <string name="vvm_not_encrypted_text">您的電信業者不會加密視覺語音信箱。這是電信業者的限制，並非 EvenSteven 的限制。在 Wi-Fi 上，同一網路中的其他人可能會聽到您的留言。</string>
@@ -11,8 +11,8 @@
     <string name="vvm_turn_off">關閉</string>
     <string name="vvm_turn_off_question">關閉可視語音信箱？ EvenSteven 中保存的訊息將被刪除。將向您的電信業者發送簡訊以停止服務。您的電信業者中的消息會保留。</string>
     <string name="vvm_waiting">等待運營商的答覆...</string>
-    <string name="vvm_no_reply">甚至史蒂文還沒有收到回覆。您可以重試或撥打語音信箱。</string>
-    <string name="vvm_no_reply_samsung">甚至史蒂文還沒有收到回覆。三星的語音郵件應用程式可能已經收到了它。您可以撥打語音信箱檢查訊息。</string>
+    <string name="vvm_no_reply">EvenSteven 尚未收到回覆。您可以重試或撥打語音信箱。</string>
+    <string name="vvm_no_reply_samsung">EvenSteven 尚未收到回覆。三星的語音郵件應用程式可能已經收到了它。您可以撥打語音信箱檢查訊息。</string>
     <string name="vvm_send_again">再次發送</string>
     <string name="vvm_refresh">檢查訊息</string>
     <string name="vvm_checking">正在檢查...</string>
@@ -41,7 +41,7 @@
     <string name="vvm_retry_send">發送啟動文字</string>
     <string name="vvm_retry_changed">語音信箱設定已變更。重試之前請檢查目前狀態。</string>
     <string name="vvm_retry_sim">用於此郵箱的 SIM 卡不可用。檢查它是否處於活動狀態並重試。</string>
-    <string name="vvm_retry_multiple">不只一張 SIM 卡支援可視語音郵件。即使史蒂文也無法辨別回覆屬於哪張 SIM 卡。您可以改為撥打語音信箱。</string>
+    <string name="vvm_retry_multiple">不只一張 SIM 卡支援可視語音郵件。EvenSteven 無法辨別回覆屬於哪張 SIM 卡。您可以改為撥打語音信箱。</string>
     <string name="vvm_mailbox_full">您的業者報告郵箱已滿（%1$d 封郵件，共 %2$d 封郵件）。刪除郵件以便為新郵件騰出空間。</string>
     <string name="vvm_samsung">三星的語音郵件應用程式可能會收到新訊息提醒，而不是 EvenSteven。點擊“檢查訊息”以手動檢查。</string>
     <string name="vvm_deleted">標記為刪除</string>
@@ -61,10 +61,15 @@
     <string name="vvm_guide_finish_encryption">3. 如果 EvenSteven 詢問未加密的連線，請在決定前閱讀警告。您可以在此停止，改為撥打語音信箱。</string>
     <string name="vvm_guide_finish_check">4. 尋找您認得的訊息。如果您的信箱之前是空的，可能沒有可顯示的內容。</string>
     <string name="vvm_guide_waiting_title">一分鐘後仍在等待？</string>
-    <string name="vvm_guide_waiting_text">如果 Samsung Voicemail 仍已安裝，再傳送一則簡訊可能也沒有幫助。您可以撥打語音信箱，稍後再回來。</string>
+    <string name="vvm_guide_waiting_text">如果 Samsung Voicemail 仍已安裝，再傳送一則簡訊不太可能有幫助。您可以撥打語音信箱，稍後再回來。</string>
     <string name="vvm_transcript_making">正在製作文字記錄…</string>
     <string name="vvm_transcript_none">未找到語音</string>
     <string name="vvm_transcript_note">文字記錄在此手機上製作，可能有錯誤。</string>
+    <string name="vvm_download_title">將語音留言顯示為文字？</string>
+    <string name="vvm_download_text">這會一次性下載 %1$d MB。文字會在此手機上製作。</string>
+    <string name="vvm_download_english">此功能適用於英文訊息。</string>
+    <string name="vvm_download_start">下載</string>
+    <string name="vvm_download_later">稍後再說</string>
     <string name="vvm_new_count">新訊息：%1$d</string>
     <string name="vvm_position">第 %1$d 則，共 %2$d 則</string>
     <string name="vvm_newer">較新的訊息</string>

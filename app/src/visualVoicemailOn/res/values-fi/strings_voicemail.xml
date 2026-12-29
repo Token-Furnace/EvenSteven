@@ -46,7 +46,7 @@
     <string name="vvm_samsung">Samsungin puhepostisovellus saattaa vastaanottaa uusista viesteistä hälytyksiä EvenStevenin sijaan. Napauta "Tarkista viestit" tarkistaaksesi manuaalisesti.</string>
     <string name="vvm_deleted">Merkitty poistettavaksi</string>
     <string name="vvm_undo">Kumoa</string>
-    <string name="vvm_choose_line">Valitse asetettava liittymä</string>
+    <string name="vvm_choose_line">Valitse määritettävä linja</string>
     <string name="vvm_setup_guide">Määritysopas</string>
     <string name="vvm_guide_title">TELUS-vastaajan määritysopas</string>
     <string name="vvm_guide_samsung_present">Samsung Voicemail on asennettu tähän puhelimeen. EvenSteven ei voi määrittää TELUSin visuaalista vastaajaa, kun Samsung Voicemail on asennettuna; sen pois päältä kytkeminen ei riitä.</string>
@@ -56,7 +56,7 @@
     <string name="vvm_guide_call">Soita vastaajaan</string>
     <string name="vvm_guide_check">Tarkista määritys uudelleen</string>
     <string name="vvm_guide_finish_title">Miten viimeistelen määrityksen?</string>
-    <string name="vvm_guide_finish_line">1. Tarkista määritysnäytössä näkyvä liittymä. Jos se on väärä, palaa takaisin lähettämättä mitään.</string>
+    <string name="vvm_guide_finish_line">1. Tarkista määritysnäytössä näkyvä linja. Jos se on väärä, palaa takaisin lähettämättä mitään.</string>
     <string name="vvm_guide_finish_notice">2. Lue ilmoitus maksuista ja postilaatikkosi muutoksista. Napauta ”Hyväksy ja käynnistä” vasta, kun olet valmis lähettämään määritystekstiviestin.</string>
     <string name="vvm_guide_finish_encryption">3. Jos EvenSteven kysyy salaamattomasta yhteydestä, lue varoitus ennen kuin päätät. Voit lopettaa tähän ja soittaa sen sijaan vastaajaan.</string>
     <string name="vvm_guide_finish_check">4. Etsi viesti, jonka tunnistat. Jos postilaatikkosi oli tyhjä, siinä ei ehkä ole mitään näytettävää.</string>
@@ -65,6 +65,11 @@
     <string name="vvm_transcript_making">Luodaan litterointia…</string>
     <string name="vvm_transcript_none">Puhetta ei löytynyt</string>
     <string name="vvm_transcript_note">Litterointi tehty tässä puhelimessa. Siinä voi olla virheitä.</string>
+    <string name="vvm_download_title">Näytetäänkö vastaajaviesti tekstinä?</string>
+    <string name="vvm_download_text">Tämä lataa %1$d Mt kerran. Teksti tehdään tässä puhelimessa.</string>
+    <string name="vvm_download_english">Se toimii englanninkielisillä viesteillä.</string>
+    <string name="vvm_download_start">Lataa</string>
+    <string name="vvm_download_later">Ei nyt</string>
     <string name="vvm_new_count">Uusia: %1$d</string>
     <string name="vvm_position">%1$d / %2$d</string>
     <string name="vvm_newer">Uudempi viesti</string>

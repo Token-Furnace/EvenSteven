@@ -2,7 +2,7 @@
 <resources>
     <string name="vvm_title">ビジュアルボイスメール</string>
     <string name="vvm_not_supported">SIM の通信事業者ではビジュアル ボイスメールを利用できません。ボイスメールに電話をかけることもできます。</string>
-    <string name="vvm_notice_text">ボイスメールをリストとして読み取って、任意の順序でメッセージを再生します。これをオンにすると、テキストが %1$s に送信され、メールボックスの動作が変わる可能性があります。 %1$s は、ビジュアル ボイスメールまたはテキストに対して料金を請求する場合があります。メッセージはダウンロードされ、この電話に保存されます。</string>
+    <string name="vvm_notice_text">ボイスメールをリストとして読んで、任意の順序でメッセージを再生します。これをオンにすると、%1$s にSMSが送信され、メールボックスの動作が変わる可能性があります。%1$s は、ビジュアルボイスメールまたはSMSに対して料金を請求する場合があります。メッセージはダウンロードされ、この電話に保存されます。</string>
     <string name="vvm_your_provider">電話プロバイダー</string>
     <string name="vvm_not_encrypted_title">暗号化なしのボイスメール</string>
     <string name="vvm_not_encrypted_text">プロバイダはビジュアル ボイスメールを暗号化しません。これはプロバイダ側の制限であり、EvenStevenの制限ではありません。Wi-Fiでは、同じネットワーク上の他の人がメッセージを聞く可能性があります。</string>
@@ -11,8 +11,8 @@
     <string name="vvm_turn_off">オフにする</string>
     <string name="vvm_turn_off_question">ビジュアルボイスメールをオフにしますか? EvenSteven に保存されているメッセージは削除されます。サービスを停止するためのテキストが通信事業者に送信されます。キャリアのメッセージはそのまま残ります。</string>
     <string name="vvm_waiting">通信事業者の返答を待っています…</string>
-    <string name="vvm_no_reply">スティーブンさえ返事を受け取っていない。もう一度試すか、ボイスメールに電話してください。</string>
-    <string name="vvm_no_reply_samsung">スティーブンさえ返事を受け取っていない。 Samsung のボイスメール アプリが代わりにそれを受信した可能性があります。ボイスメールに電話してメッセージを確認できます。</string>
+    <string name="vvm_no_reply">EvenStevenはまだ返信を受信していません。もう一度試すか、ボイスメールに電話してください。</string>
+    <string name="vvm_no_reply_samsung">EvenStevenはまだ返信を受信していません。 Samsung のボイスメール アプリが代わりにそれを受信した可能性があります。ボイスメールに電話してメッセージを確認できます。</string>
     <string name="vvm_send_again">再送信</string>
     <string name="vvm_refresh">メッセージを確認する</string>
     <string name="vvm_checking">確認中…</string>
@@ -41,7 +41,7 @@
     <string name="vvm_retry_send">アクティベーションテキストを送信する</string>
     <string name="vvm_retry_changed">ボイスメールの設定が変更されました。再試行する前に現在のステータスを確認してください。</string>
     <string name="vvm_retry_sim">このメールボックスに使用されている SIM は使用できません。アクティブであることを確認して、再試行してください。</string>
-    <string name="vvm_retry_multiple">複数の SIM がビジュアル ボイスメールをサポートします。 Steven ですら、返信がどの SIM に属しているのかわかりません。代わりにボイスメールに電話をかけることもできます。</string>
+    <string name="vvm_retry_multiple">複数の SIM がビジュアル ボイスメールをサポートします。 EvenStevenは、返信がどの SIM のものか判別できません。代わりにボイスメールに電話をかけることもできます。</string>
     <string name="vvm_mailbox_full">通信事業者は、メールボックスがいっぱいであると報告しました (%2$d メッセージ中 %1$d)。メッセージを削除して、新しいメッセージ用のスペースを確保します。</string>
     <string name="vvm_samsung">Samsung のボイスメール アプリは、EvenSteven の代わりに新着メッセージ通知を受信する場合があります。手動で確認する場合は「メッセージを確認する」をタップしてください。</string>
     <string name="vvm_deleted">削除対象としてマークされています</string>
@@ -58,13 +58,18 @@
     <string name="vvm_guide_finish_title">設定を完了するには？</string>
     <string name="vvm_guide_finish_line">1. 設定画面に表示されている回線を確認してください。間違っている場合は、何も送信せずに戻ってください。</string>
     <string name="vvm_guide_finish_notice">2. 料金とメールボックスの変更に関するお知らせを読んでください。設定用のSMSを送信する準備ができたときだけ、「受け入れてオンにします」をタップしてください。</string>
-    <string name="vvm_guide_finish_encryption">3. EvenStevenが暗号化されていない接続について確認した場合は、決める前に警告を読んでください。ここでやめて、代わりにボイスメールに電話することもできます。</string>
+    <string name="vvm_guide_finish_encryption">3. EvenStevenが暗号化されていない接続について確認を求めた場合は、決める前に警告を読んでください。ここでやめて、代わりにボイスメールに電話することもできます。</string>
     <string name="vvm_guide_finish_check">4. 覚えのあるメッセージを探してください。メールボックスが空だった場合は、表示されるものがないことがあります。</string>
     <string name="vvm_guide_waiting_title">1分経っても待っている状態ですか？</string>
-    <string name="vvm_guide_waiting_text">Samsung Voicemailがまだインストールされている場合、別のSMSを送信しても解決しない可能性があります。ボイスメールに電話して、後で戻ることができます。</string>
+    <string name="vvm_guide_waiting_text">Samsung Voicemailがまだインストールされている場合、別のSMSを送信しても解決する可能性は低いです。ボイスメールに電話して、後で戻ることができます。</string>
     <string name="vvm_transcript_making">文字起こしを作成中…</string>
     <string name="vvm_transcript_none">音声が見つかりませんでした</string>
     <string name="vvm_transcript_note">文字起こしはこの電話で作成されました。誤りが含まれる場合があります。</string>
+    <string name="vvm_download_title">ボイスメールをテキストで表示しますか？</string>
+    <string name="vvm_download_text">これにより %1$d MB が一度だけダウンロードされます。テキストはこのスマートフォンで作成されます。</string>
+    <string name="vvm_download_english">英語のメッセージに対応しています。</string>
+    <string name="vvm_download_start">ダウンロード</string>
+    <string name="vvm_download_later">今はしない</string>
     <string name="vvm_new_count">新着: %1$d件</string>
     <string name="vvm_position">%1$d / %2$d</string>
     <string name="vvm_newer">新しいメッセージ</string>

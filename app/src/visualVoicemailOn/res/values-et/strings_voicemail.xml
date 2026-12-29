@@ -2,7 +2,7 @@
 <resources>
     <string name="vvm_title">Visuaalne kõnepost</string>
     <string name="vvm_not_supported">Visuaalne kõnepost pole teie SIM-kaardi operaatori jaoks saadaval. Saate endiselt helistada oma kõneposti.</string>
-    <string name="vvm_notice_text">Lugege oma kõneposti loendina ja esitage sõnumeid mis tahes järjekorras. Selle sisselülitamisel saadetakse tekstisõnum aadressile %1$s ja see võib muuta teie postkasti tööd. %1$s võib visuaalse kõneposti või teksti eest tasu võtta. Sõnumid laaditakse alla ja hoitakse selles telefonis.</string>
+    <string name="vvm_notice_text">Lugege oma kõneposti loendina ja esitage sõnumeid mis tahes järjekorras. Selle sisselülitamisel saadetakse tekstisõnum aadressile %1$s ja see võib muuta teie postkasti tööd. %1$s võib visuaalse kõneposti või tekstisõnumi eest tasu võtta. Sõnumid laaditakse alla ja hoitakse selles telefonis.</string>
     <string name="vvm_your_provider">Teie telefoni pakkuja</string>
     <string name="vvm_not_encrypted_title">Kõnepost ilma krüptimiseta</string>
     <string name="vvm_not_encrypted_text">Teie teenusepakkuja ei krüpteeri visuaalset kõneposti. See on teenusepakkuja piirang, mitte EvenSteveni oma. Wi-Fi-võrgus võivad teised samas võrgus olevad inimesed teie sõnumeid kuulata.</string>
@@ -65,6 +65,11 @@
     <string name="vvm_transcript_making">Transkriptsiooni loomine…</string>
     <string name="vvm_transcript_none">Kõnet ei leitud</string>
     <string name="vvm_transcript_note">Transkriptsioon on tehtud selles telefonis. Selles võib olla vigu.</string>
+    <string name="vvm_download_title">Kas kuvada kõnepost tekstina?</string>
+    <string name="vvm_download_text">See laadib üks kord alla %1$d MB. Tekst tehakse selles telefonis.</string>
+    <string name="vvm_download_english">See töötab ingliskeelsete sõnumitega.</string>
+    <string name="vvm_download_start">Laadi alla</string>
+    <string name="vvm_download_later">Mitte praegu</string>
     <string name="vvm_new_count">Uusi: %1$d</string>
     <string name="vvm_position">%1$d / %2$d</string>
     <string name="vvm_newer">Uuem sõnum</string>

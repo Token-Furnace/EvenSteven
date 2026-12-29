@@ -65,6 +65,11 @@
     <string name="vvm_transcript_making">Створення розшифровки…</string>
     <string name="vvm_transcript_none">Мовлення не знайдено</string>
     <string name="vvm_transcript_note">Розшифровку зроблено на цьому телефоні. У ній можуть бути помилки.</string>
+    <string name="vvm_download_title">Показати голосове повідомлення текстом?</string>
+    <string name="vvm_download_text">Для цього один раз буде завантажено %1$d МБ. Текст створюється на цьому телефоні.</string>
+    <string name="vvm_download_english">Це працює з повідомленнями англійською мовою.</string>
+    <string name="vvm_download_start">Завантажити</string>
+    <string name="vvm_download_later">Не зараз</string>
     <string name="vvm_new_count">Нових: %1$d</string>
     <string name="vvm_position">%1$d з %2$d</string>
     <string name="vvm_newer">Новіше повідомлення</string>

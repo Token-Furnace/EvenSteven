@@ -2,7 +2,7 @@
 <resources>
     <string name="vvm_title">Visuelle Voicemail</string>
     <string name="vvm_not_supported">Visual Voicemail ist für den Mobilfunkanbieter Ihrer SIM-Karte nicht verfügbar. Sie können weiterhin Ihre Voicemail anrufen.</string>
-    <string name="vvm_notice_text">Lesen Sie Ihre Voicemail als Liste und spielen Sie Nachrichten in beliebiger Reihenfolge ab. Wenn Sie dies aktivieren, wird eine SMS an %1$s gesendet und möglicherweise die Funktionsweise Ihres Postfachs geändert. %1$s kann für die visuelle Voicemail oder den Text eine Gebühr erheben. Nachrichten werden heruntergeladen und auf diesem Telefon gespeichert.</string>
+    <string name="vvm_notice_text">Lesen Sie Ihre Voicemail als Liste und spielen Sie Nachrichten in beliebiger Reihenfolge ab. Wenn Sie dies aktivieren, wird eine SMS an %1$s gesendet und möglicherweise die Funktionsweise Ihres Postfachs geändert. %1$s kann für die visuelle Voicemail oder die SMS eine Gebühr erheben. Nachrichten werden heruntergeladen und auf diesem Telefon gespeichert.</string>
     <string name="vvm_your_provider">Ihr Telefonanbieter</string>
     <string name="vvm_not_encrypted_title">Voicemail ohne Verschlüsselung</string>
     <string name="vvm_not_encrypted_text">Ihr Anbieter verschlüsselt die visuelle Voicemail nicht. Das ist eine Einschränkung Ihres Anbieters, nicht von EvenSteven. Im WLAN könnten andere im selben Netzwerk Ihre Nachrichten abhören.</string>
@@ -65,6 +65,11 @@
     <string name="vvm_transcript_making">Transkript wird erstellt…</string>
     <string name="vvm_transcript_none">Keine Sprache erkannt</string>
     <string name="vvm_transcript_note">Transkript auf diesem Telefon erstellt. Es kann Fehler enthalten.</string>
+    <string name="vvm_download_title">Voicemail als Text anzeigen?</string>
+    <string name="vvm_download_text">Dabei werden einmalig %1$d MB heruntergeladen. Der Text wird auf diesem Telefon erstellt.</string>
+    <string name="vvm_download_english">Es funktioniert mit Nachrichten auf Englisch.</string>
+    <string name="vvm_download_start">Herunterladen</string>
+    <string name="vvm_download_later">Nicht jetzt</string>
     <string name="vvm_new_count">Neu: %1$d</string>
     <string name="vvm_position">%1$d von %2$d</string>
     <string name="vvm_newer">Neuere Nachricht</string>

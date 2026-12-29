@@ -737,6 +737,9 @@ androidComponents.onVariants { variant ->
     if (visualVoicemail) {
         variant.sources.manifests.addStaticManifestFile("src/visualVoicemailOn/AndroidManifest.xml")
     }
+    if (visualVoicemail && npuCaptions) {
+        variant.sources.manifests.addStaticManifestFile("src/voicemailSpeech/AndroidManifest.xml")
+    }
     if (engineFree) {
         // Issue #25: no SIP engine means no VoIP ConnectionService may be
         // exported. The overlay replaces the main-manifest component with a
@@ -979,6 +982,7 @@ android.sourceSets {
         if (visualVoicemail) {
             java.srcDir("src/visualVoicemailOn/java")
             res.srcDir("src/visualVoicemailOn/res")
+            if (npuCaptions) java.srcDir("src/voicemailSpeech/java")
         } else {
             java.srcDir("src/visualVoicemailOff/java")
         }
