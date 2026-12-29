@@ -29,6 +29,12 @@
 -keep class org.evensteven.phone.sip.LinphoneTapNative { *; }
 # Same for libevensteven_codecs.so (hardware-only video codecs).
 -keep class org.evensteven.phone.sip.LinphoneCodecGuardNative { *; }
+# Baresip's JNI shim resolves the callback set by literal names. Keep both
+# onIncomingCall overloads and the companion static callback methods intact.
+-keep class org.evensteven.phone.sip.baresip.BaresipNativeCallbackSink
+-keepclassmembers class org.evensteven.phone.sip.baresip.BaresipNativeCallbackSink {
+    public static *** on*(...);
+}
 # Found through ServiceLoader, like the engine providers above.
 -keep class * implements org.evensteven.phone.sip.VideoCodecOpenerFactory { *; }
 

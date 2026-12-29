@@ -6349,14 +6349,16 @@ class UnifiedCallCoordinator(
         ) == LineLookupConsent.ENABLED
         // ES-PEI23 obs3: subscribed spam-list rules naming this caller, so the
         // lookup skip class refuses spam-listed callers even under Warn consent.
-        val spamListRules = spamListHits(SipCaller.phoneNumber(number), null, homeCountry(appContext)).map { it.rule }
+        val spamListRules = runCatching {
+            spamListHits(SipCaller.phoneNumber(number), null, homeCountry(appContext)).map { it.rule }
+        }.getOrNull()
         runCatching {
             armSipScamCheckLookup(
                 callKey = callKey,
                 number = number,
                 name = name,
                 sccLineKey = sccLineKey,
-                sccConsented = sccConsented,
+                sccConsented = sccConsented && spamListRules != null,
                 capturedLine = if (accountId.isNotBlank()) CallLineId.Sip(accountId) else null,
                 capturedDigits = SipCaller.phoneNumber(number),
                 capturedHome = verifiedHomeCountry(appContext, null as Int?),
@@ -6370,7 +6372,11 @@ class UnifiedCallCoordinator(
                 resolveIdentity = { screeningIdentity(appContext, it) },
                 gens = sipSccCaptureGens,
                 executor = sipSccCaptureExecutor,
-                spamListRules = spamListRules,
+                spamListRules = spamListRules.orEmpty(),
+                currentSpamListRules = {
+                    spamListHits(SipCaller.phoneNumber(number), null, homeCountry(appContext))
+                        .map { it.rule }
+                },
                 addressHidden = addressHidden,
             )
         }
@@ -8385,6 +8391,7 @@ internal fun armSipScamCheckLookup(
     executor: ExecutorService,
     /** ES-PEI23 obs3: subscribed spam-list rules naming this caller. */
     spamListRules: List<CallRule> = emptyList(),
+    currentSpamListRules: () -> List<CallRule> = { spamListRules },
     /** The From host was `anonymous.invalid`; [number] is only its user part. */
     addressHidden: Boolean = false,
 ) {
@@ -8461,6 +8468,7 @@ internal fun armSipScamCheckLookup(
                         configNow(),
                         lineKey = sccLineKey,
                         stillRinging = {
+                            val currentSpamLists = runCatching { currentSpamListRules() }.getOrNull()
                             val leg = legActive()?.takeIf { it.callId == callKey }
                                 ?: legSecondary()?.takeIf { it.callId == callKey }
                             // Published-leg gate only: pre-publish (leg == null)
@@ -8476,6 +8484,7 @@ internal fun armSipScamCheckLookup(
                             leg != null && leg.isIncoming && leg.phase == CallPhase.INCOMING &&
                                 leg.lineId == capturedLine &&
                                 SipCaller.phoneNumber(leg.remoteNumber) == capturedDigits &&
+                                currentSpamLists?.isEmpty() == true &&
                                 gens[callKey] == captureToken
                         },
                         token = captureToken,

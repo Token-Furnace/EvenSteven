@@ -120,7 +120,9 @@ class ScamCallCheckSimHookTimingTest {
         }
     }
 
-    private fun binding() = SimLineBindingSnapshot(handleId = "h1", digits = number, lineKey = lineKey)
+    private fun binding() = SimLineBindingSnapshot(
+        handleId = "h1", digits = number, lineKey = lineKey, presentation = CallerPresentation.ALLOWED,
+    )
 
     @Test
     fun `sim arm returns without awaiting while capture executor is gated - no suppression`() {
@@ -152,7 +154,7 @@ class ScamCallCheckSimHookTimingTest {
             captureGenerations = captureGenerations,
             nextCaptureToken = { ++token },
             memoKey = memoKey,
-            resolveIdentity = {
+            resolveIdentity = { _ ->
                 enteredResolve.set(true)
                 CallerIdentity.Unsaved
             },
@@ -205,7 +207,7 @@ class ScamCallCheckSimHookTimingTest {
                 captureGenerations = captureGenerations,
                 nextCaptureToken = { ++token },
                 memoKey = memoKey,
-                resolveIdentity = { throw RuntimeException("synthetic identity failure") },
+                resolveIdentity = { _ -> throw RuntimeException("synthetic identity failure") },
                 isStillRingingNow = { true },
                 currentBinding = { binding() },
                 consentStillForCurrentLine = { true },
@@ -251,7 +253,7 @@ class ScamCallCheckSimHookTimingTest {
                 captureGenerations = captureGenerations,
                 nextCaptureToken = { ++token },
                 memoKey = memoKey,
-                resolveIdentity = { CallerIdentity.Unsaved },
+                resolveIdentity = { _ -> CallerIdentity.Unsaved },
                 isStillRingingNow = { true },
                 currentBinding = { binding() },
                 consentStillForCurrentLine = { true },
@@ -290,7 +292,7 @@ class ScamCallCheckSimHookTimingTest {
                 captureGenerations = ConcurrentHashMap(),
                 nextCaptureToken = { ++token },
                 memoKey = memoKey,
-                resolveIdentity = {
+                resolveIdentity = { _ ->
                     if (savedMeanwhile && queued.get()) CallerIdentity.Saved("Tester") else CallerIdentity.Unsaved
                 },
                 isStillRingingNow = { true },
@@ -300,6 +302,62 @@ class ScamCallCheckSimHookTimingTest {
             )
             await(5000) { transport.asked.get() == 1 }
             assertEquals("saved meanwhile=$savedMeanwhile", if (savedMeanwhile) 0 else 1, transport.sent.get())
+            exec.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `last send gate rechecks live presentation and subscribed spam lists`() {
+        data class Change(
+            val presentation: CallerPresentation,
+            val currentLists: List<CallRule>,
+            val expectedSent: Int,
+            val listReadFails: Boolean = false,
+        )
+        val cases = listOf(
+            Change(CallerPresentation.ALLOWED, emptyList(), 1),
+            // Same call id, handle, digits and line; only presentation changed.
+            Change(CallerPresentation.WITHHELD, emptyList(), 0),
+            Change(CallerPresentation.ALLOWED, listOf(CallRule.spamList("subscribed")), 0),
+            Change(CallerPresentation.ALLOWED, emptyList(), 0, listReadFails = true),
+        )
+        for ((index, change) in cases.withIndex()) {
+            var live = binding().copy(presentation = CallerPresentation.ALLOWED)
+            var liveLists = emptyList<CallRule>()
+            val transport = RecheckingTransport {
+                live = live.copy(presentation = change.presentation)
+                liveLists = change.currentLists
+            }
+            install(transport, { warnAll() }, Capture())
+            val exec = Executors.newSingleThreadExecutor()
+            var token = 0L
+            scheduleSimScamCheckLookup(
+                id = "$callId-$index",
+                sccNumber = number,
+                sccLineKey = lineKey,
+                sccConsented = true,
+                capturedHandleId = "h1",
+                presentation = CallerPresentation.ALLOWED,
+                homeCountry = "US",
+                afterEmergencyCall = false,
+                config = warnAll(),
+                executor = exec,
+                identityFutures = ConcurrentHashMap(),
+                captureGenerations = ConcurrentHashMap(),
+                nextCaptureToken = { ++token },
+                memoKey = "$memoKey-$index",
+                resolveIdentity = { _ -> CallerIdentity.Unsaved },
+                isStillRingingNow = { true },
+                currentBinding = { live },
+                consentStillForCurrentLine = { true },
+                stillRinging = { true },
+                currentSpamLists = {
+                    if (change.listReadFails) error("synthetic list read failure")
+                    liveLists
+                },
+            )
+            await(5000) { transport.asked.get() == 1 }
+            assertEquals("case $index", change.expectedSent, transport.sent.get())
             exec.shutdownNow()
         }
     }
@@ -329,7 +387,7 @@ class ScamCallCheckSimHookTimingTest {
             captureGenerations = captureGenerations,
             nextCaptureToken = { ++token },
             memoKey = memoKey,
-            resolveIdentity = { CallerIdentity.Unsaved },
+            resolveIdentity = { _ -> CallerIdentity.Unsaved },
             isStillRingingNow = { true },
             currentBinding = { binding() },
             consentStillForCurrentLine = { false },
@@ -368,7 +426,7 @@ class ScamCallCheckSimHookTimingTest {
             captureGenerations = captureGenerations,
             nextCaptureToken = { ++token },
             memoKey = memoKey,
-            resolveIdentity = { CallerIdentity.Unsaved },
+            resolveIdentity = { _ -> CallerIdentity.Unsaved },
             // answered: no longer ringing at completion time
             isStillRingingNow = { false },
             currentBinding = { binding() },
@@ -409,7 +467,7 @@ class ScamCallCheckSimHookTimingTest {
             captureGenerations = captureGenerations,
             nextCaptureToken = { ++token },
             memoKey = memoKey,
-            resolveIdentity = { CallerIdentity.Unsaved },
+            resolveIdentity = { _ -> CallerIdentity.Unsaved },
             isStillRingingNow = { true },
             currentBinding = { binding() },
             consentStillForCurrentLine = { false },

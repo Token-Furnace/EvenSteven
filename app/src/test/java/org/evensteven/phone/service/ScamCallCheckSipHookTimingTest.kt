@@ -187,6 +187,7 @@ class ScamCallCheckSipHookTimingTest {
     private fun arm(
         exec: java.util.concurrent.ExecutorService,
         addressHidden: Boolean = false,
+        currentSpamLists: () -> List<CallRule> = { emptyList() },
         resolveIdentity: (String) -> CallerIdentity,
     ) = armSipScamCheckLookup(
         callKey = callKey,
@@ -205,8 +206,32 @@ class ScamCallCheckSipHookTimingTest {
         resolveIdentity = resolveIdentity,
         gens = ConcurrentHashMap(),
         executor = exec,
+        currentSpamListRules = currentSpamLists,
         addressHidden = addressHidden,
     )
+
+    @Test
+    fun `subscribed spam list added while SIP lookup waits blocks the final send`() {
+        var currentLists = emptyList<CallRule>()
+        val transport = RecheckingTransport { currentLists = listOf(CallRule.spamList("subscribed")) }
+        install(transport, { warnAll() }, Capture())
+        val exec = Executors.newSingleThreadExecutor()
+        arm(exec, currentSpamLists = { currentLists }) { CallerIdentity.Unsaved }
+        await(5000) { transport.asked.get() == 1 }
+        assertEquals(0, transport.sent.get())
+        exec.shutdownNow()
+    }
+
+    @Test
+    fun `subscribed spam list read failure fails closed at SIP send`() {
+        val transport = RecheckingTransport()
+        install(transport, { warnAll() }, Capture())
+        val exec = Executors.newSingleThreadExecutor()
+        arm(exec, currentSpamLists = { error("synthetic list read failure") }) { CallerIdentity.Unsaved }
+        await(5000) { transport.asked.get() == 1 }
+        assertEquals(0, transport.sent.get())
+        exec.shutdownNow()
+    }
 
     @Test
     fun `sip caller with a hidden address is never looked up`() {

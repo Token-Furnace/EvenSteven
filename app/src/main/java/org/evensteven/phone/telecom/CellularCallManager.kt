@@ -86,7 +86,6 @@ import org.evensteven.phone.screening.scamcallcheck.LineLookupConsent
 import org.evensteven.phone.screening.scamcallcheck.ScamCallCheckCaller
 import org.evensteven.phone.scamcallcheck.ScamCallCheckLineConsent
 import org.evensteven.phone.scamcallcheck.ScamCallCheckLookups
-import org.evensteven.phone.scamcallcheck.verifiedHomeCountry
 import org.evensteven.phone.service.ringsQuietly
 import org.evensteven.phone.ui.ring.LineOccupancy
 import org.evensteven.phone.ui.ring.RingAccountKeys
@@ -1470,16 +1469,15 @@ class CellularCallManager(
             sccLineKey, settingsRepository.current.screeningConfig
         ) == LineLookupConsent.ENABLED
         val presentation = details.handlePresentation.toScreeningPresentation()
-        val homeCountry = verifiedHomeCountry(
-            context,
-            simBinding?.subscriptionId,
-        )
+        val homeCountry = simBinding?.descriptor?.homeCountry
         val afterEmergencyCall = settingsRepository.isAfterEmergencyCall()
         val config = settingsRepository.current.screeningConfig
         // ES-PEI23 obs3: the subscribed spam lists that name this caller, so
         // the lookup skip class refuses spam-listed callers even under Warn
         // consent (block-list deny rides the config itself).
-        val spamListRules = spamListHits(sccNumber, simBinding?.descriptor?.homeCountry, homeCountry(context)).map { it.rule }
+        val spamListRules = runCatching {
+            spamListHits(sccNumber, homeCountry, homeCountry(context)).map { it.rule }
+        }.getOrNull()
         val capturedHandleId = handle.id
         // ES-PEI23 RACE-FOLD PRIVACY RACE: the fetch-time stillRinging gate binds
         // the CURRENT identity line+digits live (any mismatch, e.g. a refine
@@ -1488,8 +1486,7 @@ class CellularCallManager(
         // recheck (live owner store) and the engine generation CAS.
         val stillRinging = {
             try {
-                mapPhase(call.stateCompat()) == CallPhase.INCOMING &&
-                    simBindingStill(call, sccNumber, sccLineKey, capturedHandleId)
+                mapPhase(call.stateCompat()) == CallPhase.INCOMING
             } catch (t: Throwable) {
                 false
             }
@@ -1499,7 +1496,7 @@ class CellularCallManager(
             id = id,
             sccNumber = sccNumber,
             sccLineKey = sccLineKey,
-            sccConsented = sccConsented,
+            sccConsented = sccConsented && simBinding != null && homeCountry != null && spamListRules != null,
             capturedHandleId = capturedHandleId,
             presentation = presentation,
             homeCountry = homeCountry,
@@ -1510,13 +1507,16 @@ class CellularCallManager(
             captureGenerations = sccCaptureGenerations,
             nextCaptureToken = { sccCaptureNextToken++ },
             memoKey = memoKey,
-            resolveIdentity = { screeningIdentity(context, sccNumber) },
+            resolveIdentity = { region ->
+                if (region == null) CallerIdentity.LookupError
+                else screeningIdentity(context, sccNumber, region)
+            },
             isStillRingingNow = {
                 sccOwnership[call] == id && mapPhase(call.stateCompat()) == CallPhase.INCOMING
             },
             currentBinding = {
                 currentSimLineBinding(call)?.let {
-                    SimLineBindingSnapshot(it.handleId, it.digits, it.lineKey)
+                    SimLineBindingSnapshot(it.handleId, it.digits, it.lineKey, it.presentation)
                 }
             },
             consentStillForCurrentLine = { lineKey ->
@@ -1525,7 +1525,10 @@ class CellularCallManager(
                 ) == LineLookupConsent.ENABLED
             },
             stillRinging = stillRinging,
-            spamLists = spamListRules,
+            currentSpamLists = {
+                spamListHits(sccNumber, homeCountry, homeCountry(context)).map { it.rule }
+            },
+            spamLists = spamListRules.orEmpty(),
         )
     }
 
@@ -1539,6 +1542,7 @@ class CellularCallManager(
         val handleId: String?,
         val digits: String?,
         val lineKey: String?,
+        val presentation: CallerPresentation,
     )
 
     private fun currentSimLineBinding(call: Call): SimLineBinding? = try {
@@ -1553,20 +1557,14 @@ class CellularCallManager(
             slotIndex = null,
             handleId = simLine.handleId,
         )
-        SimLineBinding(handleId = accountHandle.id, digits = digits, lineKey = lineKey)
+        SimLineBinding(
+            handleId = accountHandle.id,
+            digits = digits,
+            lineKey = lineKey,
+            presentation = details.handlePresentation.toScreeningPresentation(),
+        )
     } catch (t: Throwable) {
         null
-    }
-
-    /** Live identity binding: current line+digits still match the captured identity. */
-    private fun simBindingStill(
-        call: Call,
-        digits: String?,
-        lineKey: String?,
-        handleId: String?,
-    ): Boolean {
-        val current = currentSimLineBinding(call) ?: return false
-        return current.handleId == handleId && current.digits == digits && current.lineKey == lineKey
     }
 
     /**
@@ -2433,13 +2431,14 @@ internal fun scheduleSimScamCheckLookup(
     captureGenerations: java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>,
     nextCaptureToken: () -> Long,
     memoKey: String,
-    resolveIdentity: () -> org.evensteven.phone.screening.CallerIdentity,
+    resolveIdentity: (String?) -> org.evensteven.phone.screening.CallerIdentity,
     isStillRingingNow: () -> Boolean,
     currentBinding: () -> SimLineBindingSnapshot?,
     consentStillForCurrentLine: (String?) -> Boolean,
     stillRinging: () -> Boolean,
     /** ES-PEI23 obs3: subscribed spam-list rules naming this caller. */
     spamLists: List<org.evensteven.phone.screening.CallRule> = emptyList(),
+    currentSpamLists: () -> List<org.evensteven.phone.screening.CallRule> = { spamLists },
 ) {
     if (sccConsented) {
         val future = identityFutures.computeIfAbsent(memoKey) { _ ->
@@ -2452,7 +2451,7 @@ internal fun scheduleSimScamCheckLookup(
                     org.evensteven.phone.screening.LookupBudget().within(
                         org.evensteven.phone.screening.CallerIdentity.LookupError
                     ) {
-                        resolveIdentity()
+                        resolveIdentity(homeCountry)
                     }
                 },
                 executor,
@@ -2508,9 +2507,19 @@ internal fun scheduleSimScamCheckLookup(
                         sccCaller,
                         config,
                         lineKey = sccLineKey,
-                        stillRinging = stillRinging,
+                        stillRinging = {
+                            runCatching {
+                                val current = currentBinding()
+                                current != null &&
+                                    current.handleId == capturedHandleId &&
+                                    current.digits == sccNumber &&
+                                    current.lineKey == sccLineKey &&
+                                    current.presentation == CallerPresentation.ALLOWED &&
+                                    currentSpamLists().isEmpty() && stillRinging()
+                            }.getOrDefault(false)
+                        },
                         token = captureToken,
-                        resolveIdentity = { resolveIdentity() },
+                        resolveIdentity = { resolveIdentity(homeCountry) },
                     )
                 }
             },
@@ -2541,6 +2550,7 @@ internal data class SimLineBindingSnapshot(
     val handleId: String?,
     val digits: String?,
     val lineKey: String?,
+    val presentation: CallerPresentation,
 )
 
 internal fun isPhoneAccountSelectionHandoffState(state: Int): Boolean =
