@@ -191,7 +191,7 @@ class VoipMessageDaoSqlMirrorTest {
         val beforeRead = snapshot()
         assertEquals("reply", beforeRead[4])
         assertEquals(listOf(1, reply, "RECEIVED", "INCOMING"), beforeRead.subList(7, 11))
-        assertEquals(listOf(send, status, transport), beforeRead.drop(11))
+        assertEquals(listOf(send, status, transport, 1), beforeRead.drop(11))
         assertEquals(1, update(bind(sqlOf("markThreadRead"), mapOf("threadKey" to "'$thread'"))))
         val read = snapshot()
         assertEquals(0, read[7])
@@ -199,7 +199,7 @@ class VoipMessageDaoSqlMirrorTest {
         assertEquals(1, update(bind(sqlOf("deleteById"), mapOf("id" to "'$send'"))))
         val afterDelete = snapshot()
         assertEquals(read.take(11), afterDelete.take(11))
-        assertEquals(listOf(null, null, null), afterDelete.drop(11))
+        assertEquals(listOf(null, null, null, 0), afterDelete.drop(11))
     }
 
     @Test
@@ -208,12 +208,43 @@ class VoipMessageDaoSqlMirrorTest {
         insert("success", "t", 2, status = "DELIVERED", direction = "OUTGOING", isRead = 1)
         insert("reply", "t", 3)
         fun row() = execute(sqlOf("conversations")).single()
-        assertEquals(listOf("send", "FAILED", "SIP_SIMPLE"), row().drop(11))
+        assertEquals(listOf("send", "FAILED", "SIP_SIMPLE", 1), row().drop(11))
         val params = mapOf("id" to "'send'", "status" to "'DELIVERED'", "errorDetail" to "''")
         assertEquals(1, update(bind(sqlOf("updateStatus"), params)))
         val settled = row()
         assertEquals("reply", settled[8])
-        assertEquals(listOf("success", "DELIVERED", "SIP_SIMPLE"), settled.drop(11))
+        assertEquals(listOf(null, null, null, 0), settled.drop(11))
+    }
+
+    @Test
+    fun sipAcceptanceDoesNotPutNotConfirmedUnderAReply() {
+        insert("send", "t", 100, status = "SENT", direction = "OUTGOING", isRead = 1)
+        fun row() = execute(sqlOf("conversations")).single()
+        assertEquals(listOf("send", "SENT", "OUTGOING"), row().subList(8, 11))
+        insert("reply", "t", 200)
+        val afterReply = row()
+        assertEquals(listOf(1, "reply", "RECEIVED", "INCOMING"), afterReply.subList(7, 11))
+        assertEquals(listOf(null, null, null, 0), afterReply.drop(11))
+    }
+
+    @Test
+    fun retryClearsOnlyItsOwnOutcomeAndAnotherFailureRemains() {
+        insert("first", "t", 10, status = "FAILED", direction = "OUTGOING", isRead = 1)
+        insert("retry", "t", 20, status = "REJECTED", direction = "OUTGOING", isRead = 1)
+        insert("reply", "t", 30)
+        fun failures() = ids(execute(bind(sqlOf("unresolvedSends"), mapOf("threadKey" to "'t'"))))
+        fun settle(status: String) {
+            val params = mapOf("id" to "'retry'", "status" to "'$status'", "errorDetail" to "''")
+            assertEquals(1, update(bind(sqlOf("updateStatus"), params)))
+        }
+        assertEquals(listOf("retry", "first"), failures())
+        settle("SENDING")
+        assertEquals(listOf("first"), failures())
+        settle("REJECTED")
+        assertEquals(listOf("retry", "first"), failures())
+        settle("DELIVERED")
+        assertEquals(listOf("first"), failures())
+        assertEquals("first", execute(sqlOf("conversations")).single()[11])
     }
 
     /** Through the thread index every text costs a page read and decrypt; a long history then blocks the store. */

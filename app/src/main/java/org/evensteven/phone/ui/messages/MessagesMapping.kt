@@ -145,7 +145,7 @@ fun VoipConversation.toThreadListItemUi(
 
 private fun VoipConversation.sendMark(): SendMark? {
     if (transport == VoipMessageTransport.CARRIER_SMS) return null
-    val send = earlierSend
+    val send = unresolvedSend()
     if (send == null && lastMessageDirection != VoipMessageDirection.OUTGOING) return null
     val id = send?.id ?: lastMessageId ?: return null
     val status = presentedStatus(

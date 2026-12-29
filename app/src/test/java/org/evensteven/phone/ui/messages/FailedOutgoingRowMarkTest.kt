@@ -1,6 +1,6 @@
 package org.evensteven.phone.ui.messages
 
-import org.evensteven.phone.model.EarlierSend
+import org.evensteven.phone.model.SendOutcomeRecord
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessageDirection
 import org.evensteven.phone.model.VoipMessageStatus
@@ -21,7 +21,7 @@ class FailedOutgoingRowMarkTest {
         lastMessageStatus: VoipMessageStatus = VoipMessageStatus.UNKNOWN,
         lastMessageDirection: VoipMessageDirection = VoipMessageDirection.INCOMING,
         transport: VoipMessageTransport = VoipMessageTransport.SIP_SIMPLE,
-        earlierSend: EarlierSend? = null,
+        earlierSend: SendOutcomeRecord? = null,
     ): ThreadListItemUi =
         VoipConversation(
             threadKey = "t1",
@@ -52,7 +52,7 @@ class FailedOutgoingRowMarkTest {
                 val item = conversation(
                     lastMessageStatus = VoipMessageStatus.RECEIVED,
                     transport = transport,
-                    earlierSend = EarlierSend("send", status, transport),
+                    earlierSend = SendOutcomeRecord("send", status, transport),
                 )
                 assertEquals("incoming", item.lastMessageId)
                 assertEquals("preview", item.preview)
@@ -62,9 +62,9 @@ class FailedOutgoingRowMarkTest {
     }
 
     @Test
-    fun earlierSendUsesItsOwnTransportAndClearsWhenDelivered() {
-        val send = EarlierSend("send", VoipMessageStatus.SENT, VoipMessageTransport.SIP_SIMPLE)
-        assertEquals(MessageStatusKind.UNKNOWN, conversation(earlierSend = send).sendMark?.status)
+    fun acceptedOrDeliveredSendLeavesNoMarkUnderAnIncomingReply() {
+        val send = SendOutcomeRecord("send", VoipMessageStatus.SENT, VoipMessageTransport.SIP_SIMPLE)
+        assertNull(conversation(earlierSend = send).sendMark)
         assertNull(conversation(earlierSend = send.copy(transport = VoipMessageTransport.VOIP_SMS_GATEWAY)).sendMark)
         assertNull(conversation(earlierSend = send.copy(status = VoipMessageStatus.DELIVERED)).sendMark)
     }
