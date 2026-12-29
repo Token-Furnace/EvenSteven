@@ -12,6 +12,20 @@ import org.junit.Test
 class SetupDecisionsTest {
 
     @Test
+    fun knownTextingPackageSurvivesMissingOrBlankLabel() {
+        val pkg = "example.sms"
+        for (label in listOf(null, "", "   ")) {
+            val state = snapshot(textingApp = SetupDecisions.textingAppLabel(pkg, label))
+            assertEquals(pkg, state.textingAppLabel)
+            assertTrue(state.showSmsRow)
+            assertTrue(SetupDecisions.needsStep(SetupStep.TEXTS, state))
+            assertFalse(SetupDecisions.needsStep(SetupStep.TEXTS, state.copy(noSim = true)))
+        }
+        assertEquals("Example", SetupDecisions.textingAppLabel(pkg, "Example"))
+        assertNull(SetupDecisions.textingAppLabel(null, null))
+    }
+
+    @Test
     fun textsStepNeedsAnotherAppAndSkipsOnlyConfirmedAbsence() {
         fun shows(state: SetupSnapshot) = SetupDecisions.needsStep(SetupStep.TEXTS, state)
         assertTrue(shows(snapshot()))

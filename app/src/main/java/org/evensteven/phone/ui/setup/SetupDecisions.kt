@@ -39,7 +39,7 @@ data class SetupSnapshot(
     /** Includes the app's notification switch, not only the permission. */
     val notificationsOn: Boolean,
     val smsRoleHeld: Boolean,
-    /** Android's name for the current texting app; null when there is none. */
+    /** Label or package of the default texting app. Null only when Android names no app. */
     val textingAppLabel: String?,
     val hasSipAccount: Boolean = false,
     /** The person agreed to the use of contacts; before that the app may not ask for or read them. */
@@ -51,6 +51,9 @@ data class SetupSnapshot(
 
 /** #1507: pure decisions of the setup wizard and the Setup page. */
 object SetupDecisions {
+
+    fun textingAppLabel(packageName: String?, label: String?): String? =
+        packageName?.let { label?.takeIf(String::isNotBlank) ?: it }
 
     /**
      * The list the app used to ask for at startup, plus the microphone. Contacts
