@@ -47,7 +47,7 @@ remaining §3 evidence are still unproven.
 | Component | Pin | Verified by |
 |---|---|---|
 | EvenSteven source | recipe `commit:` / `v1.2.0-alpha.1` (above) | Git tag resolves to the commit; `recipe_commit_immutable_sha` checks format only |
-| NDK | `ndk: 27.2.12479018` | recipe text; bridge script fail-closes NDK < 27 |
+| NDK | `ndk: 27.2.12479018` | F-Droid supplies `ndk.dir`; guarded prebuild removes only Gradle's `ndkPath` assignment and leaves `ndkVersion` detection intact; bridge script fail-closes NDK < 27 |
 | Go (built) | srclib `go@go1.27.4`; `VERSION` + `GOVERSION` tests in recipe. Host bootstrap `go` comes from unpinned `golang-go` apt package or the buildserver image `go` on PATH, with only an executable check | recipe build steps; built Go is pinned, bootstrap Go is not |
 | Linphone SDK | srclib `linphone-sdk@5.5.52` + HEAD test `40a0da77…` | recipe prebuild |
 | gomobile / gobind | identical pseudo-version in recipe, CI and bridge script | `gomobile_pin_consistent` in `fdroid_checks.py` |

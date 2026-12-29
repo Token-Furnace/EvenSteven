@@ -178,6 +178,36 @@ class PositiveTests(Case):
             self.assertIn("line 21", failed.stdout)
             self.assertIn("line 120", failed.stdout)
 
+    def test_fdroid_ndk_path_removal_is_guarded(self):
+        recipe = (REAL / "fdroid/org.evensteven.phone.yml").read_text()
+        commands = [
+            line.strip()[2:]
+            for line in recipe.splitlines()
+            if line.startswith("      - ") and "ndkPath = ndkHome" in line
+        ]
+        self.assertEqual(len(commands), 3)
+        source = (REAL / "app/build.gradle.kts").read_text()
+        self.assertEqual(source.count("            ndkPath = ndkHome"), 1)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gradle = root / "build.gradle.kts"
+            gradle.write_text(source)
+            result = subprocess.run(
+                ["bash", "-e", "-c", "; ".join(commands)], cwd=root, capture_output=True, text=True
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            edited = gradle.read_text()
+            self.assertNotIn("            ndkPath = ndkHome", edited)
+            self.assertIn("if (!revision.isNullOrBlank()) ndkVersion = revision", edited)
+
+            gradle.write_text(source.replace("            ndkPath = ndkHome", "            ndkPath = otherHome"))
+            drift = subprocess.run(
+                ["bash", "-e", "-c", commands[0]], cwd=root, capture_output=True, text=True
+            )
+            self.assertNotEqual(drift.returncode, 0)
+            self.assertIn("ndkPath = otherHome", gradle.read_text())
+
 
 class MutationTests(Case):
     def test_updatecheck_tags_without_stable_filter_fails(self):

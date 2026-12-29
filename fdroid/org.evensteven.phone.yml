@@ -45,6 +45,9 @@ Builds:
       - rm -f src/main/jniLibs/*/libmsamr.so
       - rm -f src/main/jniLibs/*/libmsbcg729.so
       - echo fdroidWithoutAmr=true >> ../gradle.properties
+      - test "$(grep -Fxc '            ndkPath = ndkHome' build.gradle.kts)" = 1
+      - sed -i '/^            ndkPath = ndkHome$/d' build.gradle.kts
+      - test "$(grep -Fxc '            ndkPath = ndkHome' build.gradle.kts)" = 0
       - pushd $$linphone-sdk$$
       - test "$(git rev-parse HEAD)" = 40a0da77344ad3a25e2d71dd72154239ba4cb4fe
       - git submodule update --init --recursive --jobs 4

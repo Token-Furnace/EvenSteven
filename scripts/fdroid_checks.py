@@ -217,6 +217,18 @@ def validate(root, tailscale=None):
     ok("amr_removed_in_prebuild", rm_pos >= 0)
     ok("fdroid_property_set_in_prebuild", echo_pos >= 0)
     ok("amr_removal_before_property", 0 <= rm_pos < echo_pos)
+    ndk_path_line = "            ndkPath = ndkHome"
+    ndk_recipe_needles = [
+        'grep -Fxc \'            ndkPath = ndkHome\' build.gradle.kts)" = 1',
+        "sed -i '/^            ndkPath = ndkHome$/d' build.gradle.kts",
+        'grep -Fxc \'            ndkPath = ndkHome\' build.gradle.kts)" = 0',
+    ]
+    ok(
+        "fdroid_clears_ndk_path_conflict",
+        all(needle in recipe for needle in ndk_recipe_needles)
+        and gradle.count(ndk_path_line) == 1,
+        f"guard/removal/postcondition present; source ndkPath count={gradle.count(ndk_path_line)}",
+    )
     # G.729: the prebuilt plugin goes, the source-built SDK carries the codec.
     ok(
         "g729_built_from_source",
