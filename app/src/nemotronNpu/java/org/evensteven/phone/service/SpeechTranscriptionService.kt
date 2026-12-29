@@ -21,7 +21,7 @@ import org.evensteven.phone.service.npucaption.NpuModelPacks
  * Voicemail transcription on the phone's own processor, in its own process (:speech), not
  * exported (#1471). It answers one WAV file at a time over Messenger (same FILE protocol as the
  * NPU service). Android destroys the service after each file, when the app unbinds; the model
- * stays in the process, which ends itself 30 s after the last file and so gives the memory back. A native crash here kills only this process, never the
+ * stays in the process, which ends itself 5 s after the last file and so gives the memory back. A native crash here kills only this process, never the
  * app.
  */
 class SpeechTranscriptionService : Service() {
@@ -135,7 +135,8 @@ class SpeechTranscriptionService : Service() {
 
     private companion object {
         const val TAG = "SpeechTranscriptionService"
-        const val STOP_AFTER_MS = 30_000L
+        /** Shorter than the 10 s after which Android freezes an unused process, timers included. */
+        const val STOP_AFTER_MS = 5_000L
 
         /** The loaded model, kept for the next file. */
         var engine: CpuTranscriber? = null
