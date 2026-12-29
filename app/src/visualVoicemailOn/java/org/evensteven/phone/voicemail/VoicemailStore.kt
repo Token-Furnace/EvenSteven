@@ -216,41 +216,12 @@ class VoicemailStore(context: Context) {
         return name
     }
 
+    internal val texts = TranscriptCache(audioDir)
+
     /** The recording and the text made from it go together. */
     fun deleteAudio(message: SavedVoicemail) {
-        val name = message.audioFile ?: return
-        synchronized(transcriptLock) {
-            File(audioDir, name).delete()
-            transcriptFile(name).delete()
-        }
+        message.audioFile?.let(texts::delete)
     }
-
-    fun audioNamed(name: String): File? = File(audioDir, name).takeIf { it.isFile }
-
-    /** A working file that turning voicemail off also removes. */
-    fun scratch(name: String): File = File(audioDir.apply { mkdirs() }, name)
-
-    fun readTranscript(audioFile: String): String? =
-        transcriptFile(audioFile).takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() }
-
-    /** False when the recording is gone, or the text could not be saved. */
-    fun writeTranscript(audioFile: String, json: String): Boolean = synchronized(transcriptLock) {
-        if (audioNamed(audioFile) == null) return false
-        val partial = File(audioDir, "$audioFile.text.part")
-        runCatching {
-            partial.writeText(json)
-            partial.renameTo(transcriptFile(audioFile))
-        }.getOrDefault(false)
-    }
-
-    /** The recording [from] is now called [to]: its text follows. */
-    fun renameTranscript(from: String, to: String) = synchronized(transcriptLock) {
-        transcriptFile(from).renameTo(transcriptFile(to))
-    }
-
-    private val transcriptLock = Any()
-
-    private fun transcriptFile(audioFile: String) = File(audioDir, "$audioFile.text")
 
     /** Removes the login, the list and every audio file. */
     fun clear() {

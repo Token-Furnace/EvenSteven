@@ -511,7 +511,7 @@ class Phone:
     def prepare(self):
         e = self.emulator
         # The SIM first: carrier id 1404 is TELUS (gid1 5455); see vvm_emulator_test.py for the call number.
-        sub = re.search(r"_id=(\d+)", e.shell("content query --uri content://telephony/siminfo --projection _id"))[1]
+        sub = re.search(r"_id=(\d+)", e.shell("su 0 content query --uri content://telephony/siminfo --projection _id"))[1]
         e.shell(f'su 0 service call phone 202 i32 {sub} s16 302220 s16 302220123456789 s16 89014103211118510720 '
                 's16 5455 s16 "" s16 TELUS s16 TELUS i32 -1 i32 -1')
         # Both names lead to this machine; 10.0.2.2 is the emulator's name for it.

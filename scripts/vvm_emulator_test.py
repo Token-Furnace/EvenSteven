@@ -96,7 +96,7 @@ class Emulator:
         return bool(m)
 
     def prepare(self):
-        sub = re.search(r"_id=(\d+)", self.shell("content query --uri content://telephony/siminfo --projection _id"))[1]
+        sub = re.search(r"_id=(\d+)", self.shell("su 0 content query --uri content://telephony/siminfo --projection _id"))[1]
         # ITelephony.setCarrierTestOverride is call 202 on API 35 and 36. gid1 5455 gives carrier id 1404.
         self.shell(f'su 0 service call phone 202 i32 {sub} s16 302220 s16 302220123456789 s16 89014103211118510720 '
                    's16 5455 s16 "" s16 TELUS s16 TELUS i32 -1 i32 -1')

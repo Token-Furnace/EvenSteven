@@ -32,23 +32,30 @@ data class VoicemailTranscript(
     val status: TranscriptStatus,
     val words: List<TimedWord> = emptyList(),
     val attempts: Int = 0,
+    /** The speech model that made it. */
+    val engine: String = "",
 ) {
     val text: String get() = words.joinToString(" ") { it.text }
 }
 
 /**
  * Turns saved recordings into text with the live-caption engine (#1476), one at a time, newest
- * first, while no call is on. The text lies beside the recording in the same private, never
- * backed-up folder and is deleted with it. Neither text nor audio is logged.
+ * first, while no call is on, and each recording once per speech model ([TranscriptCache]). The text
+ * lies in the same private, never backed-up folder as the recording and is deleted with it. Neither text nor audio is logged.
  */
 class VoicemailTranscripts internal constructor(
-    private val store: VoicemailStore,
-    private val engineReady: () -> Boolean,
+    private val texts: TranscriptCache,
+    private val recordings: () -> List<String>,
+    private val engine: () -> String?,
+    private val toWav: (File, File) -> Unit,
     private val transcribe: (File) -> FileTranscript,
+    private val log: (String) -> Unit = { Log.i(TAG, it) },
 ) {
     constructor(app: Context, store: VoicemailStore) : this(
-        store,
-        engineReady = { LiveCaptionsSupport.supported() && NpuCaptionModel.mayLoad(app) },
+        store.texts,
+        recordings = { store.state.value.messages.mapNotNull { it.audioFile } },
+        engine = { if (LiveCaptionsSupport.supported() && NpuCaptionModel.mayLoad(app)) NpuCaptionModel.selected().id else null },
+        toWav = VoicemailAudio::toWav,
         transcribe = { wav -> transcribeFile(app, wav) { callActive(app) } },
     )
 
@@ -61,7 +68,7 @@ class VoicemailTranscripts internal constructor(
     private var retry: ScheduledFuture<*>? = null
 
     /** Follows the message list and the engine; every new recording gets its text without the screen being open. */
-    fun start(scope: CoroutineScope) {
+    fun start(store: VoicemailStore, scope: CoroutineScope) {
         scope.launch {
             combine(
                 store.state.map { s -> s.messages.mapNotNull { it.audioFile } }.distinctUntilChanged(),
@@ -73,32 +80,37 @@ class VoicemailTranscripts internal constructor(
     /** Looks for recordings without text. Also call when the speech model was just downloaded. */
     fun check() = worker.execute { run() }
 
-    private fun run() {
+    internal fun run() {
         load()
-        while (engineReady()) {
-            val file = store.state.value.messages.firstNotNullOfOrNull { m ->
-                m.audioFile?.takeIf { needsText(it) && store.audio(m) != null }
-            } ?: return
+        while (true) {
+            val engine = engine() ?: break
+            val file = recordings().firstOrNull { needsText(it, engine) && texts.audio(it) != null } ?: return
             val before = mutable.value[file]
-            show(file, VoicemailTranscript(TranscriptStatus.MAKING, attempts = before?.attempts ?: 0))
+            // A better speech model may replace a text; until then the old one stays readable.
+            val readable = before?.takeIf { it.status == TranscriptStatus.TEXT }
+            if (readable == null) show(file, VoicemailTranscript(TranscriptStatus.MAKING, attempts = before?.attempts ?: 0))
             val started = System.nanoTime()
             val answer = make(file)
             val ms = (System.nanoTime() - started) / 1_000_000
-            Log.i(TAG, "transcript: ${describe(answer)} in $ms ms")
+            log("transcript: ${describe(answer)} in $ms ms")
             when (answer) {
-                is FileTranscript.Text -> save(file, VoicemailTranscript(TranscriptStatus.TEXT, words(answer)))
-                FileTranscript.NoSpeech -> save(file, VoicemailTranscript(TranscriptStatus.NO_SPEECH))
+                is FileTranscript.Text -> save(file, VoicemailTranscript(TranscriptStatus.TEXT, words(answer), engine = engine))
+                FileTranscript.NoSpeech -> save(file, readable?.copy(engine = engine) ?: VoicemailTranscript(TranscriptStatus.NO_SPEECH, engine = engine))
                 is FileTranscript.Failed -> when (answer.reason) {
                     // A call or a hot phone: this message waits, and so do the ones after it.
                     FileTranscript.Reason.BUSY -> return later()
                     FileTranscript.Reason.UNSUPPORTED, FileTranscript.Reason.MODEL_MISSING -> {
-                        mutable.update { it - file }
+                        if (readable == null) mutable.update { it - file }
                         return
                     }
                     FileTranscript.Reason.BAD_AUDIO ->
-                        save(file, VoicemailTranscript(TranscriptStatus.FAILED, attempts = MAX_ATTEMPTS))
+                        save(file, readable?.copy(engine = engine) ?: VoicemailTranscript(TranscriptStatus.FAILED, attempts = MAX_ATTEMPTS, engine = engine))
                     FileTranscript.Reason.ENGINE ->
-                        save(file, VoicemailTranscript(TranscriptStatus.FAILED, attempts = (before?.attempts ?: 0) + 1))
+                        save(
+                            file,
+                            readable?.copy(engine = engine)
+                                ?: VoicemailTranscript(TranscriptStatus.FAILED, attempts = (before?.attempts ?: 0) + 1, engine = engine),
+                        )
                 }
             }
         }
@@ -106,10 +118,9 @@ class VoicemailTranscripts internal constructor(
         mutable.update { all -> all.filterValues { it.status != TranscriptStatus.MAKING } }
     }
 
-    private fun needsText(file: String): Boolean = when (val t = mutable.value[file]) {
-        null -> true
-        else -> t.status == TranscriptStatus.MAKING ||
-            (t.status == TranscriptStatus.FAILED && t.attempts < MAX_ATTEMPTS)
+    private fun needsText(file: String, engine: String): Boolean {
+        val t = mutable.value[file] ?: return true
+        return t.engine != engine || (t.status == TranscriptStatus.FAILED && t.attempts < MAX_ATTEMPTS)
     }
 
     private fun later() {
@@ -118,13 +129,13 @@ class VoicemailTranscripts internal constructor(
     }
 
     private fun make(file: String): FileTranscript {
-        val source = store.audioNamed(file) ?: return FileTranscript.Failed(FileTranscript.Reason.BAD_AUDIO)
-        val wav = store.scratch("making.wav")
+        val source = texts.audio(file) ?: return FileTranscript.Failed(FileTranscript.Reason.BAD_AUDIO)
+        val wav = texts.scratch()
         return try {
-            VoicemailAudio.toWav(source, wav)
+            toWav(source, wav)
             transcribe(wav)
         } catch (e: IOException) {
-            Log.w(TAG, "recording ${e.message}")
+            log("recording ${e.message}")
             FileTranscript.Failed(FileTranscript.Reason.BAD_AUDIO)
         } finally {
             wav.delete()
@@ -138,7 +149,8 @@ class VoicemailTranscripts internal constructor(
 
     private fun save(file: String, transcript: VoicemailTranscript) {
         // Deleted while its text was being made: nothing of it may stay.
-        if (!store.writeTranscript(file, encode(transcript))) {
+        // A full disk only costs the saved copy; the text is still shown.
+        if (!texts.write(file, encode(transcript)) && texts.audio(file) == null) {
             mutable.update { it - file }
             return
         }
@@ -147,10 +159,10 @@ class VoicemailTranscripts internal constructor(
 
     /** Reads the saved texts of the messages now listed and forgets those of messages that are gone. */
     private fun load() {
-        val files = store.state.value.messages.mapNotNullTo(mutableSetOf()) { it.audioFile }
+        val files = recordings().toSet()
         mutable.update { all ->
             val kept = all.filterKeys { it in files }
-            kept + (files - kept.keys).mapNotNull { f -> store.readTranscript(f)?.let(::decode)?.let { f to it } }
+            kept + (files - kept.keys).mapNotNull { f -> texts.read(f)?.let(::decode)?.let { f to it } }
         }
     }
 
@@ -169,7 +181,7 @@ class VoicemailTranscripts internal constructor(
         }
 
         fun encode(t: VoicemailTranscript): String = JSONObject()
-            .put("status", t.status.name).put("attempts", t.attempts)
+            .put("status", t.status.name).put("attempts", t.attempts).put("engine", t.engine)
             .put("words", JSONArray(t.words.map { it.text })).put("at", JSONArray(t.words.map { it.atMs }))
             .toString()
 
@@ -181,6 +193,7 @@ class VoicemailTranscripts internal constructor(
                     TranscriptStatus.valueOf(getString("status")),
                     (0 until words.length()).map { TimedWord(words.getString(it), at.getInt(it)) },
                     getInt("attempts"),
+                    optString("engine"),
                 )
             }
         }.getOrNull()

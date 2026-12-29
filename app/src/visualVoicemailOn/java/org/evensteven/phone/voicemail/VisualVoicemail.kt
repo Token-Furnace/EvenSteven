@@ -671,7 +671,6 @@ class VisualVoicemail private constructor(private val app: Context) {
         val extension = message.audioFile?.substringAfterLast('.') ?: return
         val bytes = old.readBytes()
         val name = store.writeAudio(message.uid, extension, bytes, ref)
-        store.renameTranscript(old.name, name)
         if (old.name != name) old.delete()
         store.update { s ->
             s.copy(messages = s.messages.map { if (it.uid == message.uid) it.copy(audioFile = name) else it })
@@ -805,7 +804,7 @@ class VisualVoicemail private constructor(private val app: Context) {
 
     init {
         app.registerReceiver(sentReceiver, IntentFilter(ACTION_SENT), Context.RECEIVER_NOT_EXPORTED)
-        transcripts.start(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        transcripts.start(store, CoroutineScope(SupervisorJob() + Dispatchers.Default))
     }
 
     companion object {
