@@ -112,7 +112,9 @@ data class ThreadListItemUi(
     /** See [ThreadReadState]; defaults keep older constructions read-neutral. */
     val readState: ThreadReadState = ThreadReadState.READ,
     /** True when the blank preview is a text-less SIP placeholder (#1114), not a picture message. */
-    val previewIsCannotShow: Boolean = false
+    val previewIsCannotShow: Boolean = false,
+    /** The name the far end sent, only when it differs from [title] (#1489); drawn labelled. */
+    val sentName: String? = null
 ) {
     /** LazyColumn key — identical to [threadKey], as in the original. */
     val key: String get() = threadKey

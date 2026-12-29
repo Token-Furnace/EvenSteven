@@ -1091,9 +1091,22 @@ type sipRelayInstance struct {
 	// currentAuthed is the engine loopback conn that passed the token gate most
 	// recently; orphan deliveries go to it (single-current-conn rule).
 	currentAuthed net.Conn
+	// #1241 second cause stale-contact guard state. regFlows maps each
+	// registered AOR to its newest confirmed registration flow (set on a
+	// REGISTER 2xx, cleared on failure/close); sessRegs maps every session
+	// that carried a confirmed registration to its AORs. flowAlloc hands out
+	// dial order per remote leg so older flows can never supersede newer
+	// ones. All guarded by mu; maps lazily
+	// created.
+	regFlows      map[string]*regFlowState
+	sessRegs      map[*inboundFramedSession]map[string]bool
+	flowAlloc     uint64
 	orphanWriteMu sync.Mutex
-	dupDelivered  map[string]bool
-	dupLogged     map[string]bool
+	// rerouteHits counts inbound-pump write-before-mark reroutes into the
+	// orphan window (test observability only; carries no behavior).
+	rerouteHits  atomic.Int64
+	dupDelivered map[string]bool
+	dupLogged    map[string]bool
 	// Route-hiding state (#53 Slice B): per-dialog upstream Contact /
 	// Record-Route sets and REGISTER 200 OK Service-Route URIs, hidden
 	// from the local engine and restored on outbound frames. Guarded by mu.
@@ -1305,9 +1318,14 @@ func (fs *framedSession) viaState() (origAddr, origProto, headerAddr string) {
 // replies leave on the connection the INVITE arrived on and no
 // second remote leg exists for the PBX to idle-kill after 32s.
 type inboundFramedSession struct {
-	owner         *sipRelayInstance
-	mu            sync.Mutex
-	remoteConn    net.Conn
+	owner      *sipRelayInstance
+	mu         sync.Mutex
+	remoteConn net.Conn
+	// flowSeq is the instance-wide dial order of this session's remote leg
+	// (#1241 stale-contact guard): older flows must not supersede newer ones.
+	// Atomic: stamped under the instance mu at creation, read guard-side
+	// without it.
+	flowSeq       atomic.Uint64
 	tailAddr      string
 	initialClient net.Conn
 	activeClient  net.Conn
@@ -1323,24 +1341,29 @@ type inboundFramedSession struct {
 	// connection if still open; RFC 5626 section 4.2.2 same-flow refresh /
 	// SHOULD NOT tear down on recoverable error, section 5.3.1 forward over
 	// the identified flow) until the call ends or the orphan TTL expires.
-	orphaned        bool
-	orphanTimer     *time.Timer
-	remoteDead      bool
-	crlfPending     bool
-	crlfAnswered    chan struct{}
+	orphaned     bool
+	orphanTimer  *time.Timer
+	remoteDead   bool
+	crlfPending  bool
+	crlfAnswered chan struct{}
 	// crlfGen tags the in-flight CRLF ping registration (E1 double-kick): a
 	// stale ping's exit must not clear a newer kick's registration.
 	crlfGen uint64
 	// inconclusive counts consecutive INCONCLUSIVE verdicts per leg (E2).
-	inconclusive int
-	kickCh        chan bool
-	kickDeadline  time.Time
+	inconclusive    int
+	kickCh          chan bool
+	kickDeadline    time.Time
 	orphanHold      [][]byte
 	orphanHoldBytes int
 	orphanCall      bool // answered call active on this orphaned leg
 	byeSeen         bool
 	byeFinalSeen    bool
 	clientsOrphaned bool // engine-side conns closed by orphanInboundSession
+	// regDead marks a registration flow the kept-leg failure branch or the
+	// orphan window already retired (#1241 second cause): its remote leg may
+	// still be listening for call dialogs, but no line may re-register
+	// through it as if it were the live flow.
+	regDead bool
 }
 
 func newInboundFramedSession(clientConn, remoteConn net.Conn) *inboundFramedSession {
@@ -1473,6 +1496,7 @@ func (s *sipRelayInstance) orphanInboundSession(sess *inboundFramedSession) bool
 	}
 	sess.orphaned = true
 	sess.clientsOrphaned = true
+	sess.regDead = true
 	clients := []net.Conn{sess.initialClient}
 	for c := range sess.adopted {
 		clients = append(clients, c)
@@ -1547,7 +1571,327 @@ func (s *sipRelayInstance) removeOrphan(sess *inboundFramedSession) {
 	}
 }
 
-// reviveOrphanedSession hands an orphaned leg's dialog back to a newly
+// regFlowState is the newest confirmed registration flow of one AOR (#1241
+// second cause stale-contact guard): sess is the session whose remote leg
+// carried the REGISTER 2xx, seq orders confirmations instance-wide.
+type regFlowState struct {
+	sess *inboundFramedSession
+}
+
+// registerAor extracts the Address-of-Record identity of a REGISTER from its
+// To header URI (user@host, no params). Empty when unparsable.
+func registerAor(headers string) string {
+	to := ""
+	for _, line := range strings.Split(headers, "\r\n") {
+		trimmed := strings.TrimSpace(line)
+		lower := strings.ToLower(trimmed)
+		if strings.HasPrefix(lower, "to:") || strings.HasPrefix(lower, "t:") {
+			to = trimmed
+			break
+		}
+	}
+	if to == "" {
+		return ""
+	}
+	uri := to
+	if i := strings.Index(uri, "<"); i >= 0 {
+		rest := uri[i+1:]
+		if j := strings.Index(rest, ">"); j >= 0 {
+			uri = rest[:j]
+		} else {
+			uri = rest
+		}
+	} else {
+		if i := strings.Index(uri, ":"); i >= 0 {
+			uri = uri[i+1:]
+		}
+	}
+	if i := strings.Index(uri, ";"); i >= 0 {
+		uri = uri[:i]
+	}
+	uri = strings.TrimSpace(uri)
+	if i := strings.Index(uri, ":"); i >= 0 {
+		uri = uri[i+1:] // scheme sip:/sips:
+	}
+	uri = strings.TrimSuffix(strings.TrimSpace(uri), ".")
+	return uri
+}
+
+// regFlowAlive reports whether the confirmed flow is still the live
+// registration path: remote leg up, session open, and not retired by the
+// kept-leg failure branch or the orphan window (#1241 second cause).
+func (s *sipRelayInstance) regFlowAlive(rs *regFlowState) bool {
+	if rs == nil || rs.sess == nil {
+		return false
+	}
+	sess := rs.sess
+	sess.mu.Lock()
+	closed := sess.closed
+	remote := sess.remoteConn
+	remoteDead := sess.remoteDead
+	regDead := sess.regDead
+	sess.mu.Unlock()
+	return !closed && remote != nil && !remoteDead && !regDead
+}
+
+// registerUnregisters reports whether a REGISTER (request or response context)
+// removes bindings: Expires: 0 or Contact: *.
+func registerUnregisters(headers string) bool {
+	expiresZero := false
+	contactStar := false
+	for _, line := range strings.Split(headers, "\r\n") {
+		trimmed := strings.TrimSpace(line)
+		lower := strings.ToLower(trimmed)
+		if strings.HasPrefix(lower, "expires:") {
+			val := strings.TrimSpace(trimmed[len("expires:"):])
+			if val == "0" {
+				expiresZero = true
+			}
+		}
+		if strings.HasPrefix(lower, "contact:") {
+			val := strings.TrimSpace(trimmed[len("contact:"):])
+			if val == "*" || strings.HasPrefix(val, "*") {
+				contactStar = true
+			}
+		}
+	}
+	return expiresZero || contactStar
+}
+
+// noteRegisterResponse records a REGISTER outcome per flow (#1241 second
+// cause stale-contact guard). A 2xx confirms the flow as the line's newest
+// registration path unless an even newer flow already owns the line; a final
+// failure on the newest flow releases it so re-registration may use any flow.
+// Responses are still forwarded untouched by the caller; this only tracks.
+func (s *sipRelayInstance) noteRegisterResponse(sess *inboundFramedSession, raw []byte) {
+	headers, _, sep := splitSipMessage(raw)
+	if sep == "" {
+		return
+	}
+	meta := parseSipMeta(headers)
+	if !meta.isResponse || meta.cseqMethod != "REGISTER" {
+		return
+	}
+	aor := registerAor(headers)
+	if aor == "" {
+		return
+	}
+	s.mu.Lock()
+	if s.regFlows == nil {
+		s.regFlows = make(map[string]*regFlowState)
+	}
+	if s.sessRegs == nil {
+		s.sessRegs = make(map[*inboundFramedSession]map[string]bool)
+	}
+	rs := s.regFlows[aor]
+	if meta.statusCode >= 200 && meta.statusCode < 300 {
+		if registerUnregisters(headers) {
+			// unregister 2xx: the line is gone; release the guard instead of
+			// confirming (or superseding) flows for an unregistered line.
+			delete(s.regFlows, aor)
+			if s.sessRegs != nil && s.sessRegs[sess] != nil {
+				delete(s.sessRegs[sess], aor)
+			}
+			s.mu.Unlock()
+			return
+		}
+		sess.mu.Lock()
+		regDead := sess.regDead
+		sess.mu.Unlock()
+		same := rs != nil && rs.sess == sess
+		newer := rs != nil && rs.sess != nil && rs.sess != sess && sess.flowSeq.Load() >= rs.sess.flowSeq.Load()
+		confirm := (rs == nil || same || !s.regFlowAlive(rs) || newer) &&
+			(same || !regDead) && !regDead
+		if confirm {
+			s.regFlows[aor] = &regFlowState{sess: sess}
+			if s.sessRegs[sess] == nil {
+				s.sessRegs[sess] = make(map[string]bool)
+			}
+			s.sessRegs[sess][aor] = true
+			keep := sess
+			s.mu.Unlock()
+			s.supersedeOldFlows(aor, keep)
+			return
+		}
+		s.mu.Unlock()
+		return
+	}
+	finalFail := meta.statusCode >= 400 && meta.statusCode != 401 && meta.statusCode != 407 && meta.statusCode != 423
+	if finalFail && rs != nil && rs.sess == sess {
+		delete(s.regFlows, aor)
+	}
+	s.mu.Unlock()
+}
+
+// staleRegGuard drops an outbound REGISTER that would travel on a flow older
+// than the line's newest confirmed registration on a live connection (#1241
+// second cause): the PBX must never have its contact replaced by the old
+// flow. Legitimate recovery is preserved: an older flow may re-register the
+// moment the newer confirmed flow is dead, and the newest flow itself is
+// never dropped.
+func (s *sipRelayInstance) staleRegGuard(sess *inboundFramedSession, raw []byte) bool {
+	headers, _, sep := splitSipMessage(raw)
+	if sep == "" {
+		return false
+	}
+	meta := parseSipMeta(headers)
+	if meta.isResponse || meta.method != "REGISTER" {
+		return false
+	}
+	aor := registerAor(headers)
+	if aor == "" {
+		return false
+	}
+	s.mu.Lock()
+	rs := s.regFlows[aor]
+	s.mu.Unlock()
+	if rs == nil {
+		return false
+	}
+	sess.mu.Lock()
+	regDead := sess.regDead
+	sess.mu.Unlock()
+	if rs.sess == sess && !regDead {
+		return false // the newest flow itself refreshes freely
+	}
+	if regDead {
+		emitLog("SIP relay stale-contact guard dropped REGISTER on retired flow remote=" + remoteAddrString(sess.remoteConn) + " aor=" + aor)
+		return true
+	}
+	if s.regFlowAlive(rs) && sess.flowSeq.Load() < rs.sess.flowSeq.Load() {
+		emitLog("SIP relay stale-contact guard dropped late REGISTER aor=" + aor + " old-flow remote=" + remoteAddrString(sess.remoteConn) + " newer-flow remote=" + remoteAddrString(rs.sess.remoteConn))
+		return true
+	}
+	return false
+}
+
+// supersedeOldFlows closes every older flow that still carries a confirmed
+// registration of the same AOR once a newer flow confirmed it (#1241 second
+// cause): nothing more may be sent for the line on the old connection,
+// including bytes still waiting in its kernel buffer — the remote leg is
+// reset (RST) so waiting REGISTER bytes are discarded instead of delivered
+// late to replace the newer registration. Call legs, setup dialogs and
+// orphaned legs with live call state are preserved (mid-call switch keeps
+// working both ways), and a flow still owning another AOR is left alone.
+func (s *sipRelayInstance) supersedeOldFlows(aor string, keep *inboundFramedSession) {
+	s.mu.Lock()
+	all := append([]*inboundFramedSession(nil), s.inboundSessions...)
+	all = append(all, s.orphanSessions...)
+	type cand struct {
+		sess   *inboundFramedSession
+		remote net.Conn
+	}
+	var closable []cand
+	for _, old := range all {
+		if old == keep || old.isClosed() {
+			continue
+		}
+		if !s.sessRegs[old][aor] {
+			continue
+		}
+		if old.flowSeq.Load() >= keep.flowSeq.Load() {
+			continue
+		}
+		old.mu.Lock()
+		callish := old.orphaned && (old.orphanCall || old.byeSeen || len(old.orphanHold) > 0)
+		busy := len(old.adopted) > 0 // adopted answering conns keep dialogs on this leg
+		remote := old.remoteConn
+		old.mu.Unlock()
+		if callish || busy {
+			continue
+		}
+		// Live non-INVITE dialogs (MWI/SUBSCRIBE) on the old flow must keep
+		// their leg: resetting it would kill subscription delivery mid-switch.
+		s.adoptMu.Lock()
+		liveSub := false
+		for _, e := range s.adoptOrder {
+			if e.sess != adoptableSession(old) || e.invite {
+				continue
+			}
+			if (e.branch != "" && s.adoptByBranch[e.branch] == adoptableSession(old)) ||
+				(e.callID != "" && s.adoptByCallID[e.callID] == adoptableSession(old)) {
+				liveSub = true
+				break
+			}
+		}
+		s.adoptMu.Unlock()
+		if liveSub {
+			continue
+		}
+		stillOwns := false
+		for a2 := range s.sessRegs[old] {
+			rf := s.regFlows[a2]
+			if rf == nil || rf.sess == old {
+				stillOwns = true
+				break
+			}
+		}
+		if stillOwns {
+			continue
+		}
+		if remote != nil {
+			closable = append(closable, cand{old, remote})
+		}
+	}
+	s.mu.Unlock()
+	var safe []cand
+	for _, c := range closable {
+		if s.sessIsCallLeg(c.sess) || s.sessHasSetupCallDialog(c.sess) {
+			continue
+		}
+		safe = append(safe, c)
+	}
+	for _, c := range safe {
+		if s.sessIsCallLeg(c.sess) || s.sessHasSetupCallDialog(c.sess) {
+			continue
+		}
+		closeRemoteDiscard(c.remote)
+		emitLog("SIP relay stale-contact guard superseded old flow remote=" + remoteAddrString(c.remote) + " aor=" + aor)
+		c.sess.close()
+	}
+}
+
+// closeRemoteDiscard resets a TCP-family connection so kernel-waiting bytes
+// are discarded instead of flushed (graceful close would still deliver them).
+func closeRemoteDiscard(conn net.Conn) {
+	type lingerSetter interface{ SetLinger(sec int) error }
+	switch t := conn.(type) {
+	case *net.TCPConn:
+		_ = t.SetLinger(0)
+	case lingerSetter:
+		_ = t.SetLinger(0)
+	case interface{ NetConn() net.Conn }:
+		if inner, ok := t.NetConn().(lingerSetter); ok {
+			_ = inner.SetLinger(0)
+		}
+	}
+	_ = conn.Close()
+}
+
+// noteRegFlowClosed forgets a session's registration state when its remote leg
+// ends (#1241 second cause): a flow that carried a registration but lost its
+// connection must not keep guarding the line, and the affected lines re-arm
+// re-registration through whatever flow is live next.
+func (s *sipRelayInstance) noteRegFlowClosed(sess *inboundFramedSession) {
+	var closed []string
+	s.mu.Lock()
+	if s.sessRegs != nil {
+		delete(s.sessRegs, sess)
+	}
+	if s.regFlows != nil {
+		for aor, rs := range s.regFlows {
+			if rs.sess == sess {
+				delete(s.regFlows, aor)
+				closed = append(closed, aor)
+			}
+		}
+	}
+	s.mu.Unlock()
+	for _, aor := range closed {
+		emitLog("SIP relay registration flow closed aor=" + aor + " re-register owed")
+	}
+}
+
 // adopted answering connection (#1282): the orphan window (engine conn ended)
 // kept the leg listening and routed inbound frames to the instance's current
 // authed conn; the engine re-dialing an answering connection for the dialog
@@ -1577,6 +1921,9 @@ func (s *sipRelayInstance) reviveOrphanedSession(sess *inboundFramedSession, ans
 	if sess.orphaned {
 		sess.orphaned = false
 	}
+	// #1241 second cause: a revived leg is live again for registration
+	// purposes; the kept-leg/orphan retirement must not follow it.
+	sess.regDead = false
 	if sess.orphanTimer != nil {
 		sess.orphanTimer.Stop()
 		sess.orphanTimer = nil
@@ -1945,6 +2292,9 @@ func (sess *inboundFramedSession) close() {
 			if c != nil {
 				_ = c.Close()
 			}
+		}
+		if sess.owner != nil {
+			sess.owner.noteRegFlowClosed(sess)
 		}
 	})
 }
@@ -3733,6 +4083,7 @@ func (s *sipRelayInstance) serveFramedConnection(ctx context.Context, clientConn
 	}
 	sess := newInboundFramedSession(clientConn, remoteConn)
 	sess.owner = s
+	s.stampFlowSeq(sess)
 	s.serveFramedSession(ctx, sess, clientConn, bufio.NewReader(clientConn), nil, localProxyAddr)
 }
 
@@ -3744,7 +4095,17 @@ func (s *sipRelayInstance) serveFramedConnectionWithFirst(ctx context.Context, c
 	// serveSocksTurnFramedConnection itself.
 	sess := newInboundFramedSession(clientConn, remoteConn)
 	sess.owner = s
+	s.stampFlowSeq(sess)
 	s.serveFramedSession(ctx, sess, clientConn, clientReader, firstFrame, localProxyAddr)
+}
+
+// stampFlowSeq assigns the session's remote-leg dial order (#1241
+// stale-contact guard): an older flow must never supersede a newer one.
+func (s *sipRelayInstance) stampFlowSeq(sess *inboundFramedSession) {
+	s.mu.Lock()
+	s.flowAlloc++
+	sess.flowSeq.Store(s.flowAlloc)
+	s.mu.Unlock()
 }
 
 func remoteAddrString(conn net.Conn) string {
@@ -3823,6 +4184,10 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				// route it by adoption to that leg's remote, never blindly
 				// to this conn's fresh remote.
 				if ifs, ok := adopted.(*inboundFramedSession); ok {
+					if !s.socksMode && (s.transport == "TCP" || s.transport == "TLS") && s.staleRegGuard(ifs, frame) {
+						emitLog("SIP relay stale-contact guard dropped adopted-leg late REGISTER remote=" + remoteAddrString(ifs.remoteConn))
+						continue
+					}
 					if err := ifs.writeRemote(rewritten); err != nil {
 						// The orphaned leg's remote died mid-write: close only
 						// the failed leg (ifs) so the failure branch isolates
@@ -3843,6 +4208,9 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				continue
 			}
 			s.noteOutboundInviteIfInvite(frame, sess)
+			if !s.socksMode && (s.transport == "TCP" || s.transport == "TLS") && s.staleRegGuard(sess, frame) {
+				continue
+			}
 			if err := sess.writeRemote(rewritten); err != nil {
 				sess.close()
 				return
@@ -3910,6 +4278,9 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 			}
 			s.registerInboundAdoption(sess, frame)
 			rewritten := s.processInboundSip(frame)
+			if !s.socksMode && (s.transport == "TCP" || s.transport == "TLS") {
+				s.noteRegisterResponse(sess, frame)
+			}
 			if sess.orphanedFlag() {
 				if !s.orphanDeliverable(sess, frame) {
 					emitLog("SIP relay orphan-dropped-response remote=" + remoteAddrString(sess.remoteConn))
@@ -3922,6 +4293,31 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				continue
 			}
 			if err := sess.writeClient(rewritten); err != nil {
+				// #1385-family orphan-transition race: the engine conn ended
+				// between the orphaned check above and this write (the orphan
+				// mark closed it, or its EOF/RST landed first). The kept remote
+				// leg must fall into the orphan window instead of being torn
+				// down here: when the mark has not landed yet the outbound pump
+				// owns it on the conn's EOF, so wait briefly for it, then re-route
+				// the frame through the orphan path below, fail-closed included.
+				if !sess.orphanedFlag() && sess.activeClientConn() == sess.initialClient {
+					markDeadline := time.Now().Add(100 * time.Millisecond)
+					for time.Now().Before(markDeadline) && !sess.orphanedFlag() {
+						time.Sleep(2 * time.Millisecond)
+					}
+				}
+				if sess.orphanedFlag() {
+					s.rerouteHits.Add(1)
+					if !s.orphanDeliverable(sess, frame) {
+						emitLog("SIP relay orphan-dropped-response remote=" + remoteAddrString(sess.remoteConn))
+						continue
+					}
+					sess.noteInboundCallEnd(frame)
+					if !s.orphanDeliverOrHold(sess, rewritten, frame) {
+						return
+					}
+					continue
+				}
 				sess.close()
 				return
 			}
@@ -3990,6 +4386,9 @@ func (s *sipRelayInstance) serveAdoptedOutbound(ctx context.Context, adoptedBy a
 		rewritten, refusal, failReason := s.processOutboundSip(frame, remoteAddrString(clientConn), localProxyAddr, sess.tailAddr, tailIP)
 		if failReason != "" {
 			refuseUnrelayedMedia(refusal, failReason, sess.writeClient)
+			continue
+		}
+		if !s.socksMode && (s.transport == "TCP" || s.transport == "TLS") && s.staleRegGuard(sess, frame) {
 			continue
 		}
 		if err := sess.writeRemote(rewritten); err != nil {

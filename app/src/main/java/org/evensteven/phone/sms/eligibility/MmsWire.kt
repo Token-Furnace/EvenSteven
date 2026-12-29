@@ -100,7 +100,10 @@ internal object MmsWire {
     }
 
     fun retrieved(tid: String): ByteArray = byteArrayOf(0x8C.toByte(), 0x83.toByte(), 0x98.toByte()) + tid.toByteArray() +
-        byteArrayOf(0, 0x8D.toByte(), 0x92.toByte(), 0x95.toByte(), 0x81.toByte())
+        // #1526: X-Mms-Report-Allowed = No (OMA-TS-MMS_ENC: field 0x11, No = 0x81).
+        // Left out it counts as Yes, and the carrier may tell the sender that
+        // the message was delivered.
+        byteArrayOf(0, 0x8D.toByte(), 0x92.toByte(), 0x95.toByte(), 0x81.toByte(), 0x91.toByte(), 0x81.toByte())
 
     private fun part(type: ByteArray, name: String, cid: String, data: ByteArray): ByteArray {
         val h = ByteArrayOutputStream(); val c = type + byteArrayOf(0x85.toByte()) + name.toByteArray() + byteArrayOf(0)
@@ -162,6 +165,8 @@ internal object MmsWire {
         }
         return h
     }
+    /** Known MMS PDU types other than M-Notification.ind (OMA-TS-MMS_ENC, X-Mms-Message-Type): sends, answers, delivery and read reports. */
+    fun isOtherPdu(d: ByteArray): Boolean = d.size >= 2 && d[0] == 0x8C.toByte() && (d[1].toInt() and 255).let { it in 0x80..0x88 && it != 0x82 }
     fun notice(d: ByteArray): Notice { val h = head(In(d), 0x82); return Notice(h.tid ?: throw Bad(0, 0x98), h.loc ?: throw Bad(0, 0x83), h.from) }
     fun received(d: ByteArray): Received {
         val i = In(d); val h = head(i, 0x84)

@@ -110,6 +110,23 @@ class CaptionsSettingsUiTest {
     // #834 NPU gate: the unavailable row answers with the dialog, never turns captions on.
 
     @Test
+    fun captionsDialog_beforeAndroid12_namesTheVersionAndTheChip() {
+        composeRule.setContent { MaterialTheme { CaptionsNpuDialog(sdkInt = 30, onDismiss = {}) } }
+
+        composeRule.onNodeWithText(context.getString(R.string.captions_old_android_body)).assertIsDisplayed()
+    }
+
+    @Test
+    fun wallpaperColours_beforeAndroid12_tapSaysWhichAndroidIsNeeded() {
+        composeRule.setContent { MaterialTheme { DynamicColorUnavailableRow() } }
+
+        composeRule.onNodeWithTag("settings_dynamic_color_unavailable_row").performClick()
+        composeRule.onNodeWithText(context.getString(R.string.dynamic_color_old_android_body)).assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_dynamic_color_dialog_close").performClick()
+        composeRule.onAllNodesWithTag("settings_dynamic_color_dialog").assertCountEquals(0)
+    }
+
+    @Test
     fun npuRow_tapOpensDialog_closeClosesIt_andNothingIsEnabled() {
         composeRule.setContent {
             MaterialTheme {
@@ -157,6 +174,7 @@ class CaptionsSettingsUiTest {
                             themeMode = ThemeMode.SYSTEM,
                             dialpadSkin = DialpadSkin.MATERIAL_PILLS,
                             dynamicColor = false,
+                            showDynamicColor = false,
                             customRingbackEnabled = false,
                             customRingbackHasPath = false,
                             customRingbackName = null,
@@ -204,6 +222,7 @@ class CaptionsSettingsUiTest {
                             themeMode = ThemeMode.SYSTEM,
                             dialpadSkin = DialpadSkin.MATERIAL_PILLS,
                             dynamicColor = false,
+                            showDynamicColor = false,
                             customRingbackEnabled = false,
                             customRingbackHasPath = false,
                             customRingbackName = null,
@@ -286,6 +305,7 @@ class CaptionsSettingsUiTest {
                                 themeMode = ThemeMode.SYSTEM,
                                 dialpadSkin = DialpadSkin.MATERIAL_PILLS,
                                 dynamicColor = false,
+                                showDynamicColor = false,
                                 customRingbackEnabled = false,
                                 customRingbackHasPath = false,
                                 customRingbackName = null,

@@ -536,7 +536,8 @@
         "text": null,
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "senderNameResource": "R.string.peer_sender_name"
       },
       "states": [
         "online",
@@ -997,7 +998,12 @@
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "stringResourceTooLarge": "R.string.msg_err_too_large"
+        "stringResourceTooLarge": "R.string.msg_err_too_large",
+        "conditionalStringResources": [
+          "R.string.msg_err_offline_no_network",
+          "R.string.msg_err_offline_code",
+          "R.string.msg_err_offline_408_meaning"
+        ]
       },
       "states": [
         "hidden_when_blank",

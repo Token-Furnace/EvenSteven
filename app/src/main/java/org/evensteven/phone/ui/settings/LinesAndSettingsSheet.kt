@@ -81,6 +81,7 @@ import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.ui.MainPermissionDecisions
+import org.evensteven.phone.ui.RoleRefusedCard
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.network.EmbeddedTailscaleStatus
 import org.evensteven.phone.network.TailscaleStatus
@@ -154,6 +155,10 @@ fun LinesAndSettingsSheet(
     settings: AppSettings,
     isDefaultDialer: Boolean,
     onRequestDefaultDialer: () -> Unit,
+    roleRefused: Boolean = false,
+    roleRefusedResult: String = "",
+    dismissRoleRefused: Boolean = false,
+    onDismissRoleRefused: () -> Unit = {},
     screeningRoleAction: ScreeningRoleAction,
     onRequestScreeningRole: () -> Unit,
     smsRoleAction: SmsRoleAction,
@@ -351,6 +356,14 @@ fun LinesAndSettingsSheet(
                     isDefaultDialer = isDefaultDialer,
                     onRequestDefaultDialer = onRequestDefaultDialer
                 )
+                if (roleRefused && !isDefaultDialer && !dismissRoleRefused) {
+                    Spacer(Modifier.height(8.dp))
+                    RoleRefusedCard(
+                        context = LocalContext.current,
+                        returnedResult = roleRefusedResult,
+                        onDismiss = onDismissRoleRefused
+                    )
+                }
             }
 
             item(key = "call_screening_role", contentType = "banner") {
@@ -597,7 +610,8 @@ fun LinesAndSettingsSheet(
                     onSetPerLine = { settingPerLine = true },
                     roleMissing = screeningRoleAction == ScreeningRoleAction.REQUEST_SCREENING ||
                         screeningRoleAction == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS,
-                    onRequestScreeningRole = onRequestScreeningRole
+                    onRequestScreeningRole = onRequestScreeningRole,
+                    regionIso = homeCountry(context),
                 )
                 SpamListsSettings(canAdd = settings.screeningEnabled, spamLists = spamListsSeam)
             }
@@ -664,6 +678,7 @@ fun LinesAndSettingsSheet(
                         themeMode = settings.themeMode,
                         dialpadSkin = settings.dialpadSkin,
                         dynamicColor = settings.dynamicColor,
+                        showDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                         customRingbackEnabled = settings.customRingbackEnabled,
                         customRingbackHasPath = !settings.customRingbackPath.isNullOrBlank(),
                         customRingbackName = settings.customRingbackName,

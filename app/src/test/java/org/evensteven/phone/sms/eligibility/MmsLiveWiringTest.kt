@@ -39,7 +39,8 @@ class MmsLiveWiringTest {
     @Test
     fun aMessageDeletedDuringItsDownloadIsNeitherStoredNorAnnounced() {
         val locked = fetched.substringAfter("synchronized(rowLock) {").substringBefore("val tid =")
-        assertTrue(locked.substringBefore(" store(").contains("deleted = roleHeld && MmsRules.deletedMeanwhile(row, rowGone, have, r.messageId)"))
+        assertTrue(locked.substringBefore(" store(").contains("deleted = roleHeld && !away && MmsRules.deletedMeanwhile(row, rowGone, have, r.messageId)"))
+        // #1513: away = kept while another app had the role; its missing row is not a deletion by the user here.
         assertTrue("only an answered, empty query is a missing row", locked.contains("if (it.moveToFirst()) it.getString(0).orEmpty() else { rowGone = true; null }"))
         assertTrue("without the role: not stored, so a failed download that is not acknowledged", locked.contains("if (repeated || deleted) 0L else if (!roleHeld) -1L else store("))
     }
