@@ -84,7 +84,7 @@ What each permission is for:
 
 ### Skip these for now
 
-**Keep your usual texting app. Don't make EvenSteven your default texting app yet, because some incoming messages may not be saved.**
+**SIM texting is optional. You can keep your usual texting app, or make EvenSteven your default texting app to try it. Some incoming texts may not be saved. If you notice a missing text or a notice that opens the wrong text, tell the person who invited you.**
 
 You also don't need to turn on call screening or add an internet phone line (SIP). If you already use SIP, there's an [optional part](#optional-only-if-you-already-use-sip) for you.
 
