@@ -255,6 +255,12 @@ class LinphoneEngine(
     // deferred-end debt keys pushed by the coordinator through noteOwedHangup;
     // exists ONCE - the contract query owesHangup reads exactly this set.
     private val owedHangupKeys = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    // #1330 item5 held-without-debt guard (sip-net retest LEG1): call keys whose
+    // call was HELD when the default network went unreachable without an
+    // app-side end - such a call owes its hang-up first and the repair sender
+    // must never repair or resume it meanwhile (checkRepair excludes the set).
+    // Discharged when the call ends app-side (finishCall), exactly once.
+    private val heldOwedFirstKeys = HashSet<String>()
 
     private val invite = OutgoingInvite<Call>()
     private val calls = HashMap<String, Call>()
@@ -530,6 +536,16 @@ class LinphoneEngine(
 
         override fun onNetworkReachable(core: Core, reachable: Boolean) {
             if (closedFlag) return
+            if (!reachable) {
+                // #1330 item5 held-without-debt guard: the default network went
+                // unreachable - every held call still without an app-side end went
+                // offline without one and owes its hang-up first: the repair sender
+                // must never repair or resume it meanwhile (checkRepair excludes
+                // heldOwedFirstKeys). Debt-only marking; the owed BYE itself is the
+                // coordinator's deferred-end debt (pendingByes), flushed on
+                // re-registration by retryPendingByes.
+                noteHeldCallsOfflineWithoutEnd()
+            }
             // #1314 fix (2): every default-network reachability transition re-arms
             // the ONE repair pass and restarts its settle window.
             noteDefaultNetworkChange()
@@ -1273,6 +1289,26 @@ class LinphoneEngine(
         mainHandler.post(repairCheck)
     }
 
+    /**
+     * #1330 item5 held-without-debt guard: mark every held call still without an
+     * app-side end when the default network went unreachable - it went offline
+     * without one, so it owes its hang-up first and the repair sender must never
+     * repair or resume it meanwhile. Marked once per outage episode per key
+     * (set add is idempotent); discharged exactly once when the call ends
+     * app-side (finishCall). A held call whose dialog died without any
+     * reachability event stays unmarked sender-side only if the coordinator's
+     * deferred-end debt marker (owesHangup true) already excludes it.
+     */
+    private fun noteHeldCallsOfflineWithoutEnd() {
+        calls.entries.forEach { (key, call) ->
+            if (key in endedKeys) return@forEach
+            val st = runCatching { call.state }.getOrNull() ?: return@forEach
+            if (st != Call.State.Paused && st != Call.State.PausedByRemote) return@forEach
+            heldOwedFirstKeys.add(key)
+            log("Held call offline without app-side end owes hang-up first (#1330 item5)")
+        }
+    }
+
     private fun checkRepair() {
         if (!repairArmed || closedFlag) return
         val now = SystemClock.elapsedRealtime()
@@ -1283,6 +1319,11 @@ class LinphoneEngine(
             .filter { (key, _) ->
                 linphoneRepairCallEligible(key, endedKeys, repairSentKeys, ::owesHangup)
             }
+            // #1330 item5 held-without-debt guard: a held call offline without an
+            // app-side end owes its hang-up first - never repaired or resumed by
+            // this sender until it hangs up first (owesHangup keys are already
+            // excluded by the marker filter above).
+            .filter { (key, _) -> key !in heldOwedFirstKeys }
             .mapNotNull { (key, call) ->
                 val st = runCatching { call.state }.getOrNull() ?: return@mapNotNull null
                 if (st in REPAIRABLE_CALL_STATES) key else null
@@ -1360,6 +1401,10 @@ class LinphoneEngine(
     private fun sendRepairUpdates(keys: List<String>): List<String> {
         val sent = mutableListOf<String>()
         keys.forEach { key ->
+            // #1330 item5 held-without-debt guard belt: never repair or resume a
+            // held call that went offline without an app-side end (owes hang-up
+            // first) even if it reached this sender by another route.
+            if (key in heldOwedFirstKeys) return@forEach
             val call = calls[key] ?: return@forEach
             runCatching {
                 val params = core.createCallParams(call) ?: return@forEach
@@ -5952,6 +5997,9 @@ class LinphoneEngine(
         captureProbeRanKeys.remove(key)
         bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)
         if (!endedKeys.add(key)) return
+        // #1330 item5 held-without-debt guard discharge: the call ended app-side,
+        // the hang-up-first debt (if any) is moot - exactly once with endedKeys.
+        heldOwedFirstKeys.remove(key)
         detachCallListener(key)
         callSocksTurnBindingByKey.remove(key)
         requiredByKey.remove(key)

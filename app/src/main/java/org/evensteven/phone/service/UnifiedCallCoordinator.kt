@@ -4105,6 +4105,12 @@ class UnifiedCallCoordinator(
     private val refreshProofRequestedAtMs = ConcurrentHashMap<String, Long>()
     private val refreshProofPending = ConcurrentHashMap<String, Boolean>()
 
+    // #1330 item5 held-without-debt guard (sip-net retest LEG1): accounts whose
+    // registration published a dead state (UNREGISTERED/ERROR) while held calls
+    // still ran without an app-side end; the sweep ran once per dead episode,
+    // cleared by the next REGISTERED publish for the same account.
+    private val heldOfflineOwedMarked = HashSet<String>()
+
     private val sipEnds = SipEndRequests { check ->
         scope.launch {
             delay(5_000L)
@@ -5811,6 +5817,19 @@ class UnifiedCallCoordinator(
                 scope.launch { retryPendingByes(status.accountId) }
             }
         }
+        // #1330 item5 held-without-debt guard (retest LEG1): the account's
+        // registration published a dead state while a HELD call still ran
+        // without an app-side end - that call went offline without one and owes
+        // its hang-up first (debt recorded once per dead episode; the owed BYE
+        // flushes on re-registration via retryPendingByes above, and the #1330
+        // marker keeps the repair sender off it meanwhile).
+        if (status.state == RegistrationState.UNREGISTERED || status.state == RegistrationState.ERROR) {
+            if (heldOfflineOwedMarked.add(status.accountId)) {
+                oweHeldCallsWithoutAppSideEnd(status.accountId)
+            }
+        } else if (status.state == RegistrationState.REGISTERED) {
+            heldOfflineOwedMarked.remove(status.accountId)
+        }
     }
 
     /**
@@ -5905,6 +5924,41 @@ class UnifiedCallCoordinator(
                 delay(PendingByeTracker.EXPIRY_EXTENSION_MS)
                 retryExpiredByes(SystemClock.elapsedRealtime())
             }
+        }
+    }
+
+    /**
+     * #1330 item5 held-without-debt guard (sip-net retest LEG1): [accountId]'s
+     * registration went dead (UNREGISTERED/ERROR) while a HELD call still ran
+     * without an app-side end. That call went offline without one, so it owes
+     * its hang-up first: record the deferred-end debt (owed BYE + #1330 marker
+     * true) WITHOUT any local teardown while offline - the owed BYE flushes on
+     * re-registration via [retryPendingByes] (<=10 s of the line registering
+     * again), and the repair sender must never repair or resume the call
+     * meanwhile (checkRepair owesHangup filter excludes the marker). Held only:
+     * an ACTIVE unheld call's offline end stays with the media watchdog.
+     * Idempotent per outage episode (latch [heldOfflineOwedMarked]).
+     */
+    private fun oweHeldCallsWithoutAppSideEnd(accountId: String) {
+        val eng = engine ?: return
+        val legs = listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value)
+            .filter { it.phase == CallPhase.ON_HOLD || it.isOnHold }
+            .filter {
+                it.phase != CallPhase.ENDED && it.phase != CallPhase.DISCONNECTING &&
+                    it.phase != CallPhase.IDLE
+            }
+            .distinctBy { it.callId }
+        if (legs.isEmpty()) return
+        val nowMs = SystemClock.elapsedRealtime()
+        legs.forEach { info ->
+            val line = info.lineId as? CallLineId.Sip ?: return@forEach
+            if (line.accountId != accountId) return@forEach
+            if (!mayAppEndCall(info)) return@forEach
+            val alive = runCatching { eng.hasCall(info.callId) }.getOrDefault(true)
+            if (!alive) return@forEach // dialog already gone app-side: nothing owed
+            pendingByes.record(info.callId, line.accountId, nowMs)
+            eng.noteOwedHangup(info.callId, true)
+            onSipLog("sip_bye_owed_held_offline")
         }
     }
 
