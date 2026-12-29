@@ -10,6 +10,12 @@ import org.junit.Test
 
 class VoicemailStatusTest {
     @Test
+    fun theFirstNewTryComesSoonAndLaterOnesLessOften() {
+        val seconds = (0..7).map { VoicemailSyncJob.retryDelayMs(it) / 1000 }
+        assertEquals(listOf(30L, 30, 120, 600, 1800, 7200, 7200, 7200), seconds)
+    }
+
+    @Test
     fun eitherDisabledPackageCountsForTheCallingUser() {
         for (installed in listOf("com.samsung.vvm", "com.samsung.vvm.se")) {
             assertTrue(hasSamsungVoicemail { name, flags ->

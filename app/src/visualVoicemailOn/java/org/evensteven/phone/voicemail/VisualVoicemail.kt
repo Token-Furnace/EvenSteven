@@ -49,6 +49,8 @@ class VisualVoicemail private constructor(private val app: Context) {
     val transcripts = VoicemailTranscripts(app, store)
     val notice = VoicemailNotice(app, store)
     private val worker = Executors.newSingleThreadScheduledExecutor { Thread(it, "visual-voicemail") }
+    /** Checks in a row that did not get through; the next one waits longer. */
+    @Volatile internal var failedChecks = 0
     // A busy mailbox worker must not stretch the visible Undo period.
     private val timer = Handler(Looper.getMainLooper())
     private val deletes = VoicemailDeletes(
@@ -153,6 +155,7 @@ class VisualVoicemail private constructor(private val app: Context) {
     /** Leaves the carrier's voicemail texts to the phone's own app again. */
     private fun release(subId: Int) {
         VoicemailSyncJob.cancel(app)
+        VoicemailSyncJob.cancelRetry(app)
         runCatching { phone(subId).setVisualVoicemailSmsFilterSettings(null) }
         setServiceEnabled(false)
     }
@@ -670,6 +673,19 @@ class VisualVoicemail private constructor(private val app: Context) {
             VoicemailProblem.CARRIER_ERROR
         }
         store.update { it.copy(syncing = false, problem = problem) }
+        retryLater(problem)
+    }
+
+    /** What may pass by itself is tried again soon; what needs the user waits for the user. */
+    private fun retryLater(problem: VoicemailProblem?) {
+        if (problem in PASSING_PROBLEMS && store.state.value.phase == VoicemailPhase.READY) {
+            failedChecks++
+            Log.i(TAG, "check $failedChecks failed, next one in ${VoicemailSyncJob.retryDelayMs(failedChecks) / 1000} s")
+            VoicemailSyncJob.retry(app, failedChecks)
+        } else {
+            failedChecks = 0
+            VoicemailSyncJob.cancelRetry(app)
+        }
     }
 
     private fun fail(problem: VoicemailProblem) {
@@ -759,6 +775,8 @@ class VisualVoicemail private constructor(private val app: Context) {
     companion object {
         private const val TAG = "EsVoicemail"
         private const val ACTION_SENT = "org.evensteven.phone.voicemail.TEXT_SENT"
+        private val PASSING_PROBLEMS =
+            setOf(VoicemailProblem.CONNECTION, VoicemailProblem.NO_MOBILE_NETWORK, VoicemailProblem.CARRIER_ERROR)
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 20_000
         private const val NOTICE_PAUSE_MS = 30_000L

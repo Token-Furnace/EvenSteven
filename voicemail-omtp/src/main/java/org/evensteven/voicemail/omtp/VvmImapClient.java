@@ -147,6 +147,8 @@ public final class VvmImapClient implements Closeable {
     private static final Pattern MESSAGE_ID =
             Pattern.compile("^Message-ID:\\s*(\\S.*?)\\s*$", Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
 
+    private static final int LOGOUT_TIMEOUT_MS = 2_000;
+
     private final Config config;
     private final SocketOpener opener;
     private final AtomicInteger tagCounter = new AtomicInteger(0);
@@ -588,6 +590,8 @@ public final class VvmImapClient implements Closeable {
     public void close() {
         if (socket != null && !socket.isClosed()) {
             try {
+                // A server that stopped answering must not hold up the end as long as a read.
+                socket.setSoTimeout(LOGOUT_TIMEOUT_MS);
                 String tag = nextTag();
                 sendLine(tag + " LOGOUT", false);
                 readUntilTagged(tag);
