@@ -38,7 +38,10 @@ data class MessageRelayConfig(val url: String, val token: String, val certSha256
 }
 
 /** [ProviderMessagePort] over the relay in tools/voipms-mms-relay. Blocking: off-main-thread only. */
-class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessagePort {
+class RelayMessagePort(
+    private val config: MessageRelayConfig,
+    private val lineDidNorthAmerican: Boolean = false,
+) : ProviderMessagePort {
 
     private class Answer(val code: Int, val body: ByteArray)
 
@@ -68,7 +71,9 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
     override fun send(message: ProviderOutgoing): ProviderSendOutcome {
         if (!config.isUsable) return ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_REFUSED)
         // #1457: an ambiguous recipient must not leave through the relay either.
-        VoipMsRecipientGuard.refusal(message.peer)?.let { return ProviderSendOutcome.Answered(ProviderStatus.REFUSED, it) }
+        VoipMsRecipientGuard.refusal(message.peer, lineDidNorthAmerican)?.let {
+            return ProviderSendOutcome.Answered(ProviderStatus.REFUSED, it)
+        }
         return try {
         val answer = request("/v1/messages", RelayMessageJson.outgoing(message).toByteArray(), MAX_JSON)
         when (answer.code) {

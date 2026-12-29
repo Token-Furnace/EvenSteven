@@ -53,6 +53,29 @@ class SipTargetTest {
     }
 
     @Test
+    fun internationalNumber_trunkZeroAfterCountryCode_isStripped() {
+        // The "(0)" is the domestic trunk prefix and must not be dialled with a leading "+".
+        assertEquals("sip:+447400123456@biloxi.com", uri("+44 (0) 7400 123456"))
+        assertEquals("sip:+447400123456@biloxi.com", uri("+44(0)7400 123456"))
+        assertEquals("sip:+442079460958@biloxi.com", uri("+44 (0)20 7946 0958"))
+        // Legacy behaviour unchanged: a "(0)" is only dropped right after the country code.
+        assertEquals("sip:+15551234567@biloxi.com", uri("+1 (555) 123-4567"))
+    }
+
+    @Test
+    fun internationalNumber_italianSignificantZero_isPreserved() {
+        // Italian geographic area codes keep their leading zero: +39 (02) is Milan.
+        assertEquals("sip:+39021234567@biloxi.com", uri("+39 (02) 1234567"))
+        assertEquals("sip:+39021234567@biloxi.com", uri("+39(02)1234567"))
+    }
+
+    @Test
+    fun misplacedTrunkZero_withoutCountryCode_isRejected() {
+        // A "(0)" trunk with no country code is misplaced, not a valid dial string.
+        assertInvalid("(0) 7400 123456", SipTarget.InvalidReason.ILLEGAL_CHARACTER)
+    }
+
+    @Test
     fun portsParametersAndIpv6_arePreserved() {
         assertEquals("sip:alice@acme.com:5060", uri("alice@acme.com:5060"))
         assertEquals(

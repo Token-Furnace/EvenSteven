@@ -54,6 +54,17 @@ class GraceDedupWiringTest {
     }
 
     @Test
+    fun ringingLimitCleanupRunsBeforeGraceCanReturnEarly() {
+        val callback = source.indexOf("override fun onCallEnded(callKey: String, reason: String) {")
+        val consume = source.indexOf("val appEndedRingingLimit = firedRingingLimitKeys.consume(callKey)", callback)
+        val standDown = source.indexOf("standDownRingingLimit(callKey)", callback)
+        val grace = source.indexOf("// #1241 own-network-loss grace:", callback)
+        assertTrue("callback marker must exist", callback >= 0)
+        assertTrue("ringing-limit marker must be consumed at callback entry", consume > callback)
+        assertTrue("ringing limit must stand down before any grace early return", standDown > consume && grace > standDown)
+    }
+
+    @Test
     fun sipEndRequestsPeekDoesNotConsumePendingEnd() {
         val endSource: String = listOf(
             File("src/main/java/org/evensteven/phone/service/SipEndRequests.kt"),

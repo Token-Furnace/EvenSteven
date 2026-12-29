@@ -1,6 +1,7 @@
 package org.evensteven.phone.messaging
 
 import org.json.JSONObject
+import org.evensteven.phone.model.SipAccount
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,9 +65,17 @@ class VoipMsSendGuard1457Test {
 
     private val config = VoipMsDirectConfig(directToken, "2265550100")
     private fun directPort() = VoipMsDirectPort(config, endpoint = "${direct.url}/api/3cx/msg", readTimeoutMs = 500)
-    private fun relayPort() = RelayMessagePort(MessageRelayConfig("${relay.url}/", relayToken))
+    private fun relayPort() = RelayMessagePort(MessageRelayConfig("${relay.url}/", relayToken), lineDidNorthAmerican = true)
     private fun dualPort(): VoipMsDualPort =
         VoipMsDualPort(config, directPort(), relayPort())
+
+    private fun lineRelayPort(did: String): ProviderMessagePort = LinePorts(
+        tokens = { emptyMap() },
+        relays = { mapOf("line" to MessageRelayConfig("${relay.url}/", relayToken)) },
+        topics = { emptyMap() },
+        didOf = { did },
+        accountOf = { SipAccount(id = it, displayName = "Line", username = "123456_phone", password = "x", domain = "voip.ms", enabled = true) },
+    ).portOf("line")!!
 
     @After
     fun stop() {
@@ -238,6 +247,35 @@ class VoipMsSendGuard1457Test {
         assertTrue(out.reason.isNotBlank())
         assertTrue(direct.requests.isEmpty())
         assertTrue(relay.requests.isEmpty())
+    }
+
+    @Test
+    fun `line port refuses bare national without a valid DID but keeps explicit plus one and valid line`() {
+        relay.start()
+        relay.body = relayAccepted.toByteArray()
+
+        val unknownLine = lineRelayPort("")
+        val picture = unknownLine.send(ProviderOutgoing("g1457-line-p", "2265550100", "hi", listOf(picture())))
+        assertEquals(ProviderStatus.REFUSED, (picture as ProviderSendOutcome.Answered).status)
+        val longText = unknownLine.send(ProviderOutgoing("g1457-line-l", "2265550100", longText(), emptyList()))
+        assertEquals(ProviderStatus.REFUSED, (longText as ProviderSendOutcome.Answered).status)
+        val retry = unknownLine.send(ProviderOutgoing("g1457-line-l", "2265550100", "retry", emptyList()))
+        assertEquals(ProviderStatus.REFUSED, (retry as ProviderSendOutcome.Answered).status)
+        assertTrue("unknown line must not reach relay", relay.requests.isEmpty())
+
+        val invalidDidLine = lineRelayPort("555")
+        val invalidDid = invalidDidLine.send(ProviderOutgoing("g1457-line-d", "2265550100", "hi", emptyList()))
+        assertEquals(ProviderStatus.REFUSED, (invalidDid as ProviderSendOutcome.Answered).status)
+        assertTrue("invalid DID must not establish line country", relay.requests.isEmpty())
+
+        val explicit = unknownLine.send(ProviderOutgoing("g1457-line-e", "+12265550100", "hi", emptyList()))
+        assertEquals(ProviderStatus.ACCEPTED, (explicit as ProviderSendOutcome.Answered).status)
+        assertEquals(1, relay.requests.size)
+
+        val validLine = lineRelayPort("2265550100")
+        val bare = validLine.send(ProviderOutgoing("g1457-line-v", "2265550100", "hi", emptyList()))
+        assertEquals(ProviderStatus.ACCEPTED, (bare as ProviderSendOutcome.Answered).status)
+        assertEquals(2, relay.requests.size)
     }
 
     @Test

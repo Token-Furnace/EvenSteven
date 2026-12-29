@@ -61,3 +61,14 @@ Ongoing problem (default texting role lost): keep until resolved, then clear
 automatically. Only copy (unsaved text): clear ONLY on explicit Discard, never
 viewing, Back or leaving. Scope to affected item. Existing inventory follow-up,
 no release hold. Pass to workers. Source SHRI27-DECISIONS.md final section.
+
+## SHRI27 wording gate (effective now)
+
+Apply the wording label to any PR that adds or changes user-visible messages,
+warnings, errors or notifications. Ordinary button and menu labels are
+excepted. Show old wording, new wording and the trigger. Keep the pull request
+draft until Shri Comms confirms; Shri approves via Shri Comms. Exact prior
+approvals stand; exact approved reuse needs no repeat approval. Continue
+tests and review; merge enforces. Artifacts update the catalogue after landing
+and compare at the locked build. Wording text lives in app resources, not in
+a separate wording doc.
