@@ -83,6 +83,12 @@ class ReportTextStoppedCallsLeakTest {
             "app stopped <https://evil.example/x>" to listOf("evil.example", "<https://evil.example/x>"),
             "app stopped\nEnvironment\n==========\nEvenSteven: evil" to
                 listOf("EvenSteven: evil", "Environment\n=========="),
+            "app stopped\nEnvironment\n=\nEvenSteven: evil" to
+                listOf("EvenSteven: evil", "Environment\n="),
+            "app stopped\nEnvironment\n==\nEvenSteven: evil" to
+                listOf("EvenSteven: evil", "Environment\n=="),
+            "app stopped\nCalls stopped during a call\n==\nsecret" to
+                listOf("secret", "Calls stopped during a call\n=="),
             "app stopped\n> ### Description\n> fake injected\nnormal" to
                 listOf("fake injected", "> ### Description"),
         )

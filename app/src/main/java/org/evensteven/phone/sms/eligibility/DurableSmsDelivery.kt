@@ -696,7 +696,9 @@ internal class DurableSmsDelivery(
 
     private fun policySuppressReason(alertMode: InboundAlertMode, contactOutcome: SenderContactOutcome): String =
         when {
-            alertMode == InboundAlertMode.SAVED_SENDERS_ONLY && contactOutcome != SenderContactOutcome.SAVED ->
+            alertMode == InboundAlertMode.SAVED_SENDERS_ONLY &&
+                contactOutcome != SenderContactOutcome.SAVED &&
+                contactOutcome != SenderContactOutcome.CONSENT_GATED ->
                 "saved_senders_only"
             else -> "policy"
         }

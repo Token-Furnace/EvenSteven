@@ -22,9 +22,14 @@
     <string name="return_to_call">Palaa</string>
 
     <string name="default_dialer_title">Aseta EvenSteven oletuspuhelinsovellukseksi</string>
-    <string name="default_dialer_subtitle">Tarvitaan GSM/SIM-puheluihin ja Pixel-puhelunäkymään</string>
+    <string name="default_dialer_subtitle">Tarvitaan puheluihin SIM-kortillasi</string>
     <string name="set_default">Aseta</string>
     <string name="default_dialer_active">Oletuspuhelinsovellus käytössä</string>
+    <string name="role_refused_title">EvenStevenia ei asetettu puhelimen oletussovellukseksi</string>
+    <string name="role_refused_more_info">Jos Android esti tämän: avaa sovelluksen tiedot, napauta kolmen pisteen valikkoa ja sitten Salli rajoitetut asetukset. Napauta sen jälkeen uudelleen Aseta oletukseksi.</string>
+    <string name="role_refused_more_info_result">Android palautti: %1$s</string>
+    <string name="role_refused_action_app_info">Avaa sovelluksen tiedot</string>
+    <string name="role_refused_action_more_info">Lisätietoja</string>
 
     <string name="filter_all">Kaikki</string>
     <string name="filter_sim">SIM</string>
@@ -34,6 +39,10 @@
     <string name="remove">Poista</string>
     <string name="favorites_empty">Lisää yleisiä numeroita tai alanumeroita\nnopeaa soittamista varten</string>
     <string name="recents_empty">Puheluhistoria on tyhjä</string>
+    <string name="recents_no_phone_app">Tämän puhelimen puhelut näkyvät tässä, kun EvenSteven on oletuspuhelinsovelluksesi.</string>
+    <string name="recents_loading_title">Ladataan puheluhistoriaa</string>
+    <string name="recents_read_error">Puheluhistoriaa ei voitu lukea</string>
+    <string name="recents_read_error_more">Lisätietoja</string>
     <string name="recents_truncated_footer">Vain uusimmat %1$s puhelua näytetään — vanhemmat puhelut ovat edelleen tallennettu</string>
     <string name="clear_sip_logs">Tyhjennä SIP</string>
     <string name="add_to_favorites">Lisää suosikkeihin</string>
@@ -171,6 +180,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">Pois päältä</string>
 
     <string name="provider_local_name">Paikallinen PBX / LAN</string>
@@ -320,9 +334,17 @@
     <string name="channel_sip_messages">SIP-viestit</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">Ei vielä SIP-viestejä</string>
-    <string name="messages_empty_subtitle">Lähetä SIP MESSAGE mihin tahansa SIP URI -osoitteeseen tai PBX-numeroon</string>
     <string name="messages_no_sip_hint">Ota käyttöön ja rekisteröi SIP-tili Asetuksissa viestejä varten</string>
+    <string name="messages_loading_title">Ladataan viestejä</string>
+    <string name="messages_empty_evensteven">Ei vielä viestejä EvenStevenissä</string>
+    <string name="messages_state2_zero_texts">Android palautti 0 tekstiä. Muiden sovellusten keskustelut eivät välttämättä näy täällä.</string>
+    <string name="messages_state3_title">SIM-tekstejä ei näytetä. EvenSteven ei ole oletustekstisovellus</string>
+    <string name="messages_state3_default_app">Oletustekstisovellus: %s</string>
+    <string name="messages_state4_title">SIM-tekstejä ei voitu ladata</string>
+    <string name="messages_state4_access_off">Tekstien käyttö on pois päältä</string>
+    <string name="messages_state4_too_long">Lataaminen kesti liian kauan</string>
+    <string name="messages_state4_no_reason">Android ei antanut syytä</string>
+    <string name="messages_try_again">Yritä uudelleen</string>
     <string name="messages_new">Uusi SIP-viesti</string>
     <string name="messages_all_caught_up">Kaikki luettu</string>
     <string name="messages_state_new">Uusi</string>
@@ -401,7 +423,7 @@
     <string name="notif_sms_not_saved">Teillä on uusi viesti, jota ei voitu tallentaa. Voitte lukea sen vain täällä.</string>
     <string name="notif_sms_receive_failed">Teillä on uusi viesti, jota ei voitu vastaanottaa. Syytä ei ilmoitettu.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -576,6 +598,7 @@
     <string name="messages_delete_failed">Kaikkea ei voitu poistaa. Osa viesteistä voi olla yhä tässä puhelimessa.</string>
     <string name="history_elsewhere">Vastattu muualla</string>
     <string name="history_voicemail">Vastaaja</string>
+    <string name="recents_waiting_voicemail">Uusi vastaaja · %1$s</string>
     <string name="history_emergency">Hätäpuhelu</string>
     <string name="history_unknown">Tuntematon</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
@@ -903,6 +926,10 @@
     <string name="backup_saved_without_passwords">Asetuksesi on tallennettu. Salasanat jätettiin pois.</string>
     <string name="backup_failed">Varmuuskopiota ei voitu tallentaa. Kokeile toista sijaintia.</string>
     <string name="backup_problem_title">Se ei onnistunut</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">Palauta asetukset</string>
     <string name="restore_passphrase_explain">Anna salalause, jonka valitsit tehdessäsi tämän varmuuskopion.</string>
     <string name="restore_button">Palauta</string>

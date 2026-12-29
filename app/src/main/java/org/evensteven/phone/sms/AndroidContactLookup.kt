@@ -8,6 +8,7 @@ import java.util.concurrent.ExecutorService
 import android.os.CancellationSignal
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import org.evensteven.phone.screening.PhoneNumberMatch
 import org.evensteven.smsprovider.ContactLookup
 import org.evensteven.smsprovider.ContactResult
 
@@ -16,12 +17,19 @@ class AndroidContactLookup(
     private val resolver: ContentResolver,
     private val worker: ExecutorService,
     private val timeoutMillis: Long = 500,
+    private val consent: () -> Boolean,
+    private val homeCountry: String? = null,
 ) : ContactLookup {
     init { require(timeoutMillis > 0) }
 
     override fun lookup(sender: String): ContactResult {
+        // Play submission: consent-gated reads nothing; the distinct outcome
+        // keeps saved-senders-only alerts working (InboundAlertPolicy).
+        if (!consent()) return ContactResult.ConsentGated
         val signal = CancellationSignal()
-        val future = worker.submit<ContactResult> { query(sender, signal) }
+        val future = worker.submit<ContactResult> {
+            if (consent()) query(sender, signal) else ContactResult.ConsentGated
+        }
         return try {
             future.get(timeoutMillis, TimeUnit.MILLISECONDS)
         } catch (timeout: TimeoutException) {
@@ -47,13 +55,21 @@ class AndroidContactLookup(
             ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(sender))
         resolver.query(
             uri,
-            arrayOf(ContactsContract.PhoneLookup._ID),
+            arrayOf(ContactsContract.PhoneLookup._ID, ContactsContract.PhoneLookup.NUMBER),
             null, null, null, signal,
         )?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                ContactResult.Found
-            } else {
+            val answers = buildList {
+                if (cursor.moveToFirst()) {
+                    // Projection order: [ _ID, NUMBER ]; no extra column lookup.
+                    do {
+                        add(cursor.getString(1))
+                    } while (cursor.moveToNext())
+                }
+            }
+            if (PhoneNumberMatch.chooseAnswer(sender, homeCountry, answers) == null) {
                 ContactResult.Missing
+            } else {
+                ContactResult.Found
             }
         } ?: ContactResult.Missing
     } catch (security: SecurityException) {

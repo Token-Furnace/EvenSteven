@@ -500,7 +500,7 @@ internal fun shareOwnAuthority(context: android.content.Context): String =
     context.packageName.orEmpty()
 
 private fun showEntryResult(context: Context, recipient: String, body: String, sub: Int, result: VoipMessageSendResult) {
-    val threadKey = CarrierSmsHistoryMapper.carrierThreadKey(sub, recipient, homeCountry(context))
+    val threadKey = CarrierSmsHistoryMapper.carrierThreadKey(sub, recipient, homeCountry(context, sub))
     val shown = runCatching {
         postCarrierSendResult(
             context, threadKey, threadKey.hashCode(),

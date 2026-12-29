@@ -41,6 +41,29 @@ class SipCallTransitionsTest {
 
     private val callId = "sip-1"
 
+    @Test
+    fun muteReassert_neverMutedLeg_isNotArmedByTelecomsAnswerReport() {
+        // #1581: mute=false arrives with every answer, muted or not.
+        assertFalse(SipCallTransitions.muteReassertArmed(false, true, false, false))
+        assertFalse(SipCallTransitions.muteReassertArmed(false, false, false, false))
+    }
+
+    @Test
+    fun muteReassert_mutedLeg_staysArmedInEveryOrder() {
+        // #1230: still muted; unmuted by the answer itself; muted while the SIM rang.
+        assertTrue(SipCallTransitions.muteReassertArmed(true, false, false, false))
+        assertTrue(SipCallTransitions.muteReassertArmed(true, true, false, false))
+        assertTrue(SipCallTransitions.muteReassertArmed(false, true, true, false))
+        assertTrue(SipCallTransitions.muteReassertArmed(false, false, true, true))
+    }
+
+    @Test
+    fun telecomHoldAlreadySatisfied_onlyWhenTheEngineConfirmedTheHold() {
+        LocalHoldState.values().forEach { state ->
+            assertEquals(state.name, state == LocalHoldState.HELD, SipCallTransitions.telecomHoldAlreadySatisfied(state))
+        }
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private fun sipCall(

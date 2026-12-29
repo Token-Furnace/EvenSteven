@@ -82,7 +82,8 @@ object ContactCardPresentation {
     fun from(
         contact: DeviceContact,
         lines: AvailableLinesSnapshot,
-        recentHistory: List<UnifiedCallRecord>
+        recentHistory: List<UnifiedCallRecord>,
+        samePhoneOnLine: ((String, UnifiedCallRecord) -> Boolean)? = null,
     ): ContactCardUiState {
         val options = lineOptionsFor(lines)
         return ContactCardUiState(
@@ -104,7 +105,8 @@ object ContactCardPresentation {
                 contactNumber = contact.number,
                 calls = recentHistory,
                 limit = 3,
-                source = contact.sourceCall
+                source = contact.sourceCall,
+                samePhoneOnLine = samePhoneOnLine,
             ).map { rec ->
                 ContactHistoryEntry(record = rec, showDuration = rec.durationSec > 0)
             }

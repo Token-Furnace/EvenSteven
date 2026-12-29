@@ -125,21 +125,24 @@ class ScreeningNormalizationMatrixTest {
     }
 
     @Test
-    fun sentinelNumbersNormalizeToDigitsAndCanCollideWithABareShortcodeDeny() {
-        // Observed: normalize strips the sign, so "-1" is the digit key "1".
-        assertEquals("1", ScreeningRules.normalize("-1"))
-        assertEquals("2", ScreeningRules.normalize("-2"))
-        assertEquals("3", ScreeningRules.normalize("-3"))
-        // A deny entry for a real E.164 number does not match a sentinel.
-        val realDeny = ScreeningConfig(enabled = true, explicitDeny = setOf("+15551234567"))
-        assertEquals(ScreeningDecision.AllowRing, decide("-1", realDeny, identity = CallerIdentity.Unsaved))
-        assertEquals(ScreeningDecision.AllowRing, decide("-2", realDeny, identity = CallerIdentity.Unsaved))
-        // But a bare shortcode deny "1" DOES match sentinel "-1" (documented overbreadth).
-        val shortcodeDeny = ScreeningConfig(enabled = true, explicitDeny = setOf("1"))
-        assertEquals(
-            ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY),
-            decide("-1", shortcodeDeny, identity = CallerIdentity.Unsaved),
-        )
+    fun sentinelsNeverMatchRealShortcodeRulesOnCallOrSmsPaths() {
+        fun checkBoth(number: String, entry: String, expected: ScreeningDecision) {
+            val call = ScreeningConfig(enabled = true, explicitDeny = setOf(entry))
+            val text = SmsScreeningConfig(enabled = true, explicitDeny = setOf(entry))
+            assertEquals("call $number vs $entry", expected, decide(number, call))
+            assertEquals("text $number vs $entry", expected, ScreeningRules.decideSms(IncomingSms(number), text))
+        }
+
+        // Raw normalization loses the sign. The identity comparison must still
+        // distinguish a private marker from the corresponding real short code.
+        for (code in listOf("1", "2", "3")) {
+            assertEquals(code, ScreeningRules.normalize("-$code"))
+            checkBoth(code, code, ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY))
+            for (entry in listOf("1", "2", "3", "+15551234567")) {
+                checkBoth("-$code", entry, ScreeningDecision.AllowRing)
+                if (code != entry) checkBoth(code, entry, ScreeningDecision.AllowRing)
+            }
+        }
     }
 
     @Test

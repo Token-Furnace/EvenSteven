@@ -2,6 +2,7 @@ package org.evensteven.phone.service
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -151,6 +152,8 @@ import org.evensteven.phone.sip.CallProblem
 import org.evensteven.phone.sip.CallQualityStore
 import org.evensteven.phone.sip.CallQualitySummary
 import org.evensteven.phone.sip.MediaHealthMonitor
+import org.evensteven.phone.sip.OwnNetworkLossGrace
+import org.evensteven.phone.sip.SilentMicWatch
 import org.evensteven.phone.sip.VideoHealthMonitor
 import org.evensteven.phone.sip.VideoHealthState
 import org.evensteven.phone.sip.MediaHealthState
@@ -1821,7 +1824,12 @@ class UnifiedCallCoordinator(
                     sipLastUnmuteApplyAtMs[leg.callId]?.let { now - it > AnswerFlipCooldown.WINDOW_MS } == true
             // Guarded re-assert arms, scoped to this leg's own arms keyed by
             // callId (snapshot/latch/stamp) or its live mute state.
-            val armed = leg.isMuted || flipBlessed || leg.callId in snapshot || leg.callId in latch
+            val armed = SipCallTransitions.muteReassertArmed(
+                isMuted = leg.isMuted,
+                flipBlessed = flipBlessed,
+                everUnmuted = leg.callId in sipLastUnmuteApplyAtMs,
+                mutedDuringSimRing = leg.callId in snapshot || leg.callId in latch
+            )
             if (!armed || userUnmutedLongBefore) continue
             // #1230 D1: while a SIM call is answered/active the re-assert push
             // is service-wide through the bound InCallService and would mute
@@ -2101,7 +2109,7 @@ class UnifiedCallCoordinator(
         _sipActiveCall.value?.let { SipForegroundService.refreshCallNotification(appContext, it) }
         for (leg in listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value)) {
             sipConnections[leg.callId]?.setCallerDisplayName(
-                CallPeers.telecomName(leg.remoteNumber), TelecomManager.PRESENTATION_ALLOWED
+                CallPeers.telecomName(leg.remoteNumber, appContext), TelecomManager.PRESENTATION_ALLOWED
             )
         }
     }
@@ -3032,6 +3040,39 @@ class UnifiedCallCoordinator(
     }
 
     /**
+     * #1241 owner decision: the phone knows its own network is gone (no
+     * network with INTERNET). Arms the single ~30 s grace timer from the
+     * loss; duplicate loss reports while it is armed neither restart nor
+     * extend it (one timer per loss event).
+     */
+    fun onOwnNetworkLost() {
+        ownNetworkLossGrace.onLocalLoss(SystemClock.elapsedRealtime())
+        onSipLog("own_network_lost_grace_armed")
+    }
+
+    /**
+     * #1241: network is back. Cancels the pending end (the stale timer) and,
+     * when a grace was armed, restarts the media windows so a stale confirmed
+     * loss cannot end the call right after recovery. Only a new loss re-arms
+     * the grace; remote-only silence with the own network fine is untouched.
+     */
+    fun onOwnNetworkBack() {
+        val wasArmed = ownNetworkLossGrace.isArmed()
+        ownNetworkLossGrace.onNetworkBack(SystemClock.elapsedRealtime())
+        onSipLog("own_network_back_grace_cancelled")
+        // Recovery cancels a pending loss-driven end (stale timer).
+        pendingGraceIncomingEnds.clear()
+        if (wasArmed) resetMediaWatchdogWindows(SystemClock.elapsedRealtime())
+    }
+
+    /** #1241 recovery: restart the media-health windows from [nowMs]. */
+    private fun resetMediaWatchdogWindows(nowMs: Long) {
+        mediaHealth = MediaHealthMonitor()
+        mediaHealth.start(nowMs)
+        mediaLastState = MediaHealthState.NOT_MONITORING
+    }
+
+    /**
      * Issue #52/#53: invoked on the main thread when the SOCKS5+TURN network
      * plugin has rebound its sockets/TURN allocations after a network change.
      * Triggers an in-dialog re-INVITE on active calls bound to [relayKey] and
@@ -3651,7 +3692,11 @@ class UnifiedCallCoordinator(
     private var mediaWatchdogUnsupportedLogged = false
     private var mediaWatchdogUnsupportedSamples = 0
     private var mediaHealth = MediaHealthMonitor()
+    private var silentMic = SilentMicWatch()
     private var mediaLastState = MediaHealthState.NOT_MONITORING
+    // #1241 owner decision: ~30 s grace from a known local network loss before
+    // the app ends a call (single timer per loss event; recovery cancels it).
+    private val ownNetworkLossGrace = OwnNetworkLossGrace()
 
     // #819: same one-second tick, for the other side's picture.
     private val videoHealth = VideoHealthMonitor()
@@ -3680,6 +3725,7 @@ class UnifiedCallCoordinator(
         mediaWatchdogUnsupportedLogged = false
         mediaWatchdogUnsupportedSamples = 0
         mediaHealth = MediaHealthMonitor()
+        silentMic = SilentMicWatch()
         mediaLastState = MediaHealthState.NOT_MONITORING
         mediaHealth.start(SystemClock.elapsedRealtime())
         videoHealth.reset()
@@ -3701,6 +3747,7 @@ class UnifiedCallCoordinator(
         val otherProblems = sampleOtherCall(callKey)
         if (!SipCallTransitions.mediaExpected(info)) {
             mediaHealth.pause()
+            silentMic.pause()
             // #754 F8a: the interrupted badge must not stick through hold.
             if (mediaInterruptedBadge.isShownFor(callKey)) clearMediaInterruptedBadge(info)
             videoHealth.reset()
@@ -3723,6 +3770,7 @@ class UnifiedCallCoordinator(
         onSipLog(debugFigureLine)
         if (EvenStevenEvents.isGateEnabled()) Log.i("EvenStevenSip", debugFigureLine)
         checkCallQuality(nowMs, snapshot, info.isMuted)
+        reopenSilentMicrophone(info, snapshot?.soundPacketsSent)
         // #1211: the settled video chip may never re-fire on the answering
         // side, so re-apply it from stats while the remote picture is claimed
         // but the badge still lacks the negotiated video codec. Remote off
@@ -3757,6 +3805,19 @@ class UnifiedCallCoordinator(
             }
             mediaLastState = state
         }
+        // #1241 owner decision: when the phone knows its own network is gone,
+        // the confirmed media absence may be the local loss rather than a dead
+        // far end. Hold the loss-driven end inside the grace window (single
+        // timer per loss event; duplicate losses neither restart nor extend
+        // it); the confirmed state stays, so the end is owed at expiry or on
+        // recovery, and recovery cancels the stale timer.
+        if (state == MediaHealthState.CONFIRMED_CONNECTION_LOSS &&
+            mayAppEndCall(info) &&
+            ownNetworkLossGrace.holdsEnd(nowMs)
+        ) {
+            onSipLog("sip_media_lost_own_network_grace")
+            return true
+        }
         return when (state) {
             MediaHealthState.ESTABLISHED, MediaHealthState.MEDIA_INTERRUPTED,
             MediaHealthState.RECOVERY_IN_PROGRESS -> true
@@ -3784,6 +3845,31 @@ class UnifiedCallCoordinator(
                 }
             }
         }
+    }
+
+    /**
+     * #1564: a call answered right after Home was pressed starts without a microphone, because
+     * Android gives it only to an app on screen. Open it once the call screen is there.
+     * An emergency call is never put on hold, not even for a moment.
+     */
+    private fun reopenSilentMicrophone(info: UnifiedCallInfo, sent: Long?) {
+        if (info.isMuted || !mayAppEndCall(info)) {
+            silentMic.pause(sent)
+            return
+        }
+        if (!silentMic.onTick(sent, microphoneAllowedNow())) return
+        val result = engine?.reopenMicCapture(info.callId)
+        onSipLog("sip_mic_silent reopen=${result?.javaClass?.simpleName}")
+    }
+
+    /** Permission given and the app on screen; its call service alone is not enough on Android 11. */
+    private fun microphoneAllowedNow(): Boolean {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return false
+        val process = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(process)
+        return process.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
     /**
@@ -4722,6 +4808,17 @@ class UnifiedCallCoordinator(
         if (hold && source == null) sipParkedByApp = null
 
         val pending = pendingHolds.pendingFor(callId)
+        // #1580: Telecom's own hold request (source) can arrive after the app already
+        // held this leg for the SIM answer. Refusing it made the caller report
+        // ACTIVE, and Telecom then held the SIM call. App and user holds
+        // (source == null) keep the normal path and its refusal.
+        if (hold && source != null && pending == null &&
+            SipCallTransitions.telecomHoldAlreadySatisfied(current.localHold)
+        ) {
+            // Android Connection: "Connection.setOnHold should be within the onHold() body".
+            connection?.setOnHold()
+            return true
+        }
         if (pending != null) {
             // Double-toggle join: move the target only; at most one op stays in flight.
             val followUp = pendingHolds.join(callId, hold)
@@ -4841,7 +4938,22 @@ class UnifiedCallCoordinator(
                     }
                 }
                 CrossTransportHoldTracker.ActionKind.RESUME_SIP -> {
-                    action.sipCallId?.let { setSipHold(it, false) }
+                    // The SIM call may have been answered or placed while the hold was waiting.
+                    // #1551: every tracked SIM call gates the resume, not only the snapshot
+                    // primary - an engaged call can sit in secondary (ringing-first primary
+                    // priority) or stay filtered out as quiet/hidden, so the snapshot alone
+                    // cannot see it. Conference children ride their parent's state; ON_HOLD
+                    // never gates so the swap confirmation itself is never blocked.
+                    val cellPrimary = cellularCallManager.snapshot.value.primary?.phase
+                    val cellSecondary = cellularCallManager.snapshot.value.secondary?.phase
+                    val simEngaged = cellularCallManager.simCallEngaged() ||
+                        UnifiedCallActionPlanner.CrossTransportSwapPolicy.simCallBlocksSipResume(cellPrimary) ||
+                        UnifiedCallActionPlanner.CrossTransportSwapPolicy.simCallBlocksSipResume(cellSecondary)
+                    if (simEngaged) {
+                        onSipLog("cross_transport_resume_skipped sip=${action.sipCallId} cellular=$cellPrimary sim_engaged=true")
+                    } else {
+                        action.sipCallId?.let { setSipHold(it, false) }
+                    }
                 }
                 CrossTransportHoldTracker.ActionKind.ROLLBACK_CELLULAR_DIAL -> {
                     // Revalidate the target: the contingent cellular leg may
@@ -4983,6 +5095,14 @@ class UnifiedCallCoordinator(
             }
             HoldSignalResult.Dropped -> Unit
         }
+    }
+
+    /** #1564: nobody asked for this hold, but it is real: show it, so the user can resume. */
+    override fun onSipHoldNotEnded(callKey: String) {
+        captionPipelines[callKey]?.setPaused(true)
+        publishConfirmedLocalHold(callKey, hold = true, late = false)
+        if (captionPipelines[callKey] != null) _captionsActive.value = false
+        onSipLog("sip_mic_reopen hold not ended, shown as hold")
     }
 
     /**
@@ -5884,7 +6004,7 @@ class UnifiedCallCoordinator(
             availableRoutes = engine?.availableRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             availableCaptureRoutes = engine?.availableCaptureRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             detailBadge = accountSnapshot?.transportLabel ?: account?.transport?.label ?: "SIP",
-            spamListName = spamWarning(appContext, SipCaller.phoneNumber(number), listOf(RingAccountKeys.sip(accountId))),
+            spamListName = spamWarning(appContext, SipCaller.phoneNumber(number), listOf(RingAccountKeys.sip(accountId)), region = null),
             // #50: seed negotiated-unknown (NONE), never desired config
             // (the #49 snapshot carries the pinned DESIRED mode for policy;
             // this field is negotiated state, overwritten only on Forward).
@@ -6156,15 +6276,16 @@ class UnifiedCallCoordinator(
                         CallerIdentity.ContactsUnavailable
                     }
                 },
-                homeCountry = homeCountry(appContext),
+                homeCountry = null, // SIP accounts carry no trusted numbering region.
                 afterEmergencyCall = settingsRepository.isAfterEmergencyCall(),
                 recentlyDialled = {
-                    config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it, region = homeCountry(appContext)) }
+                    config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it, region = null) }
                 },
             ).let { call ->
-                if (config.enabled) call.copy(spamLists = spamListHits(appContext, call.number).map { it.rule }) else call
+                if (config.enabled) call.copy(spamLists = spamListHits(call.number, call.homeCountry, homeCountry(appContext)).map { it.rule }) else call
              },
             RingAccountKeys.sip(accountId),
+            phoneCountry = homeCountry(appContext),
         )
     }
 
@@ -6485,6 +6606,39 @@ class UnifiedCallCoordinator(
         }
     }
 
+    // #1241: unanswered incoming ends held inside the own-network-loss grace.
+    private val pendingGraceIncomingEnds = mutableMapOf<String, String>()
+
+    /** #1241: holds a loss-driven unanswered-incoming end inside the grace. */
+    private fun holdIncomingEndUnderGrace(callKey: String, reason: String) {
+        pendingGraceIncomingEnds[callKey] = reason
+        onSipLog("incoming_end_held_own_network_grace")
+        scope.launch {
+            while (true) {
+                val waitMs = OwnNetworkLossGrace.DEFAULT_WAIT_MS + 1_000L -
+                    (SystemClock.elapsedRealtime() - ownNetworkLossGrace.lossInstantMs())
+                        .coerceAtLeast(0L)
+                delay(waitMs.coerceAtLeast(1_000L))
+                // Peek, never remove-and-re-add: the entry must stay visible to
+                // [onCallEnded] for the whole wait so a duplicate loss-driven
+                // end is deduplicated against the pending grace instead of
+                // re-holding or bypassing it (review #1488).
+                val held = pendingGraceIncomingEnds[callKey] ?: return@launch
+                if (ownNetworkLossGrace.expired(SystemClock.elapsedRealtime())) {
+                    // The window expired with the loss still known: the end is owed.
+                    // The entry must still be ours: an explicit hang-up that
+                    // cancelled the pending end meanwhile wins and no late post.
+                    if (pendingGraceIncomingEnds[callKey] !== held) return@launch
+                    pendingGraceIncomingEnds.remove(callKey)
+                    Handler(Looper.getMainLooper()).post { onCallEnded(callKey, held) }
+                    return@launch
+                }
+                if (!ownNetworkLossGrace.isArmed()) return@launch // recovery cancelled it
+                // Entry kept: wait again (a new loss re-arms the timer).
+            }
+        }
+    }
+
     override fun onCallEnded(callKey: String, reason: String) {
         // Consume at callback entry so every end path, including untracked or
         // duplicate cleanup, releases the marker. Keep the snapshot for the
@@ -6493,6 +6647,49 @@ class UnifiedCallCoordinator(
         // #833 90s no-answer: the network or the user ended first - the ringing
         // limit stands down and nothing changes for the wording.
         standDownRingingLimit(callKey)
+        // #1241 own-network-loss grace: an unanswered incoming call whose
+        // engine end is loss-driven waits inside the ~30 s grace window before
+        // the app ends it. Explicit endings are never extended: a pending
+        // local end (user hangup / decline) or a peer final response (remote
+        // hangup / cancel / busy) processes at once; only transport-class or
+        // generic engine ends defer, and recovery cancels the pending end.
+        if (!pendingGraceIncomingEnds.containsKey(callKey) &&
+            ownNetworkLossGrace.holdsEnd(SystemClock.elapsedRealtime())
+        ) {
+            val info = sipCallById(callKey)
+            val pending = sipEnds.peek(callKey)
+            val explicit = pending?.cause == DisconnectCause.LOCAL || pending?.cause == DisconnectCause.REJECTED
+            val endReasonNow = SipEndReason.parse(reason)
+            val lossDriven = !explicit &&
+                (endReasonNow.code == null || endReasonNow.code == 0 ||
+                    endReasonNow.code == 503 || endReasonNow.code == 408) &&
+                !endReasonNow.isBusy
+            if (info?.isIncoming == true && info.phase == CallPhase.INCOMING && lossDriven) {
+                holdIncomingEndUnderGrace(callKey, reason)
+                return
+            }
+        } else if (pendingGraceIncomingEnds.containsKey(callKey)) {
+            // Review #1488: the grace already holds this call key. A duplicate
+            // loss-driven end must never bypass the pending grace and finalize
+            // before expiry (the containsKey guard above fell through to the
+            // finalize path); it is deduplicated here and the pending coroutine
+            // alone owns the owed end at expiry. Explicit endings are preserved:
+            // a user hang-up / decline (or a peer final response / busy, never
+            // deferred) processes at once and cancels the pending grace end so
+            // it cannot fire late.
+            val info = sipCallById(callKey)
+            val pending = sipEnds.peek(callKey)
+            val explicit = pending?.cause == DisconnectCause.LOCAL || pending?.cause == DisconnectCause.REJECTED
+            val endReasonNow = SipEndReason.parse(reason)
+            val lossDriven = !explicit &&
+                (endReasonNow.code == null || endReasonNow.code == 0 ||
+                    endReasonNow.code == 503 || endReasonNow.code == 408) &&
+                !endReasonNow.isBusy
+            if (lossDriven && info?.isIncoming == true && info.phase == CallPhase.INCOMING) {
+                return // deduplicate: the pending grace end owns the termination
+            }
+            pendingGraceIncomingEnds.remove(callKey) // explicit: pending grace end cancelled
+        }
         // #833 G2c repair E4: capture whether this key was already ended BEFORE
         // the tombstone add below, so a late/duplicate onCallEnded for an
         // already-cleared call stays silent (base :3117 null-safe skip). The
