@@ -1184,8 +1184,6 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
-    <string name="held_text_close">Close</string>
     <string name="notif_sms_storage_full">Sie haben eine neue Nachricht, die nicht empfangen werden konnte. Der Telefonspeicher ist voll.</string>
     <string name="sim_full_notice">Die SIM-Karte ist voll. Neue Nachrichten können möglicherweise nicht gespeichert werden.</string>
     <string name="notif_android_code">Android-Code %1$d</string>
@@ -1201,6 +1199,15 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+
+    <string name="held_text_warning_top">Diese Nachricht ist nicht gespeichert</string>
+    <string name="held_text_warning_second">Sie geht verloren, wenn Sie sie verwerfen.</string>
+    <string name="held_text_from_label">Von:</string>
+    <string name="held_text_android_no_reason">Android hat keinen Grund genannt</string>
+    <string name="held_text_discard">Verwerfen</string>
+    <string name="held_text_copy_text">Text kopieren</string>
+    <string name="held_text_report_problem">Problem melden</string>
+    <string name="held_text_notif_title">Diese Nachricht ist nicht gespeichert</string>
     <string name="peer_caller_id_name">Name der Anruferkennung: %1$s</string>
     <string name="peer_sender_name">Absendername: %1$s</string>
     <!-- #1507 setup wizard and #1503 refusal try-again: approved English wording; translation owned by locales later -->

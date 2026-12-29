@@ -1184,8 +1184,6 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
-    <string name="held_text_close">Close</string>
     <string name="notif_sms_storage_full">Teil on uus sõnum, mida ei saanud vastu võtta. Telefoni salvestusruum on täis.</string>
     <string name="sim_full_notice">SIM-kaart on täis. Uusi sõnumeid ei pruugita salvestada.</string>
     <string name="notif_android_code">Androidi kood %1$d</string>
@@ -1201,6 +1199,15 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+
+    <string name="held_text_warning_top">See sõnum pole salvestatud</string>
+    <string name="held_text_warning_second">See kaob, kui selle hülgate.</string>
+    <string name="held_text_from_label">Kellelt:</string>
+    <string name="held_text_android_no_reason">Android ei andnud põhjust</string>
+    <string name="held_text_discard">Hülga</string>
+    <string name="held_text_copy_text">Kopeeri tekst</string>
+    <string name="held_text_report_problem">Teata probleemist</string>
+    <string name="held_text_notif_title">See sõnum pole salvestatud</string>
     <string name="peer_caller_id_name">Helistaja ID nimi: %1$s</string>
     <string name="peer_sender_name">Saatja nimi: %1$s</string>
     <!-- #1507 setup wizard and #1503 refusal try-again: approved English wording; translation owned by locales later -->

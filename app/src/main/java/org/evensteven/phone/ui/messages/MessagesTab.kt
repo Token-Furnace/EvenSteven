@@ -164,8 +164,8 @@ interface SeenThreadStore {
     fun saveSeen(threadKey: String, lastMessageId: String)
 }
 
-internal fun canSeeSendResult(state: Lifecycle.State, interactive: Boolean, locked: Boolean) =
-    state == Lifecycle.State.RESUMED && interactive && !locked
+internal fun canSeeSendResult(state: Lifecycle.State, interactive: Boolean, locked: Boolean, covered: Boolean) =
+    state == Lifecycle.State.RESUMED && interactive && !locked && !covered
 
 /** SharedPreferences-backed [SeenThreadStore] (composer-store pattern). */
 class PrefsSeenThreadStore(context: android.content.Context) : SeenThreadStore {
@@ -407,7 +407,8 @@ fun MessagesTab(
     carrierState: CarrierListState? = null,
     carrierReadCompleted: Boolean = false,
     emptyOkMoreInfo: String? = null,
-    onTryAgain: (() -> Unit)? = null
+    onTryAgain: (() -> Unit)? = null,
+    onRequestSmsRole: (() -> Unit)? = null,
 ) {
     val carrierLabel = stringResource(org.evensteven.phone.R.string.sim_badge)
     // One snapshot per list visit (this tab is composed only while the
@@ -441,7 +442,8 @@ fun MessagesTab(
         carrierState = carrierState,
         carrierReadCompleted = carrierReadCompleted,
         emptyOkMoreInfo = emptyOkMoreInfo,
-        onTryAgain = onTryAgain
+        onTryAgain = onTryAgain,
+        onRequestSmsRole = onRequestSmsRole,
     )
 }
 
@@ -467,7 +469,9 @@ fun MessageThreadSheet(
     /** A text sent from another line is in that line's thread: show it there. */
     onSentInOtherThread: (threadKey: String) -> Unit = {},
     store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current),
-    eventsSink: EvenStevenEventSinkSeam
+    eventsSink: EvenStevenEventSinkSeam,
+    /** A pop-up that opens by itself (a text that is not saved, or its report) lies over this thread. */
+    covered: Boolean = false,
 ) {
     val context = LocalContext.current
     val app = org.evensteven.phone.EvenStevenApp.instance
@@ -654,12 +658,14 @@ fun MessageThreadSheet(
     val problem = conversation.unresolvedSend()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateAsState()
-    LaunchedEffect(conversation.threadKey, problem, messages, lifecycleState) {
+    // A failure under a pop-up was not seen; it counts once the last pop-up is closed.
+    LaunchedEffect(conversation.threadKey, problem, messages, lifecycleState, covered) {
         if (problem == null) return@LaunchedEffect
         val visible = canSeeSendResult(
             state = lifecycle.currentState,
             interactive = context.getSystemService(android.os.PowerManager::class.java)?.isInteractive == true,
             locked = context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked != false,
+            covered = covered,
         )
         if (visible) app.voipMessageRepository.openedConversationSends(conversation.threadKey)
     }

@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import org.evensteven.phone.R
+import org.evensteven.phone.ui.HeldTextRow
 import org.evensteven.phone.ui.heldTextIntent
 
 /**
@@ -20,11 +21,15 @@ internal object SmsReceptionAlert {
     private const val CHANNEL_ID = "sms_carrier"
     private const val NOTIFICATION_ID = 41043
 
-    private fun openPending(context: Context): PendingIntent =
+    /** The tap takes the notice away, so the popup carries its words. A row id of its own keeps two notices apart. */
+    private fun openPending(context: Context, notice: String, moreInfo: String, rowId: Long): PendingIntent =
         PendingIntent.getActivity(
             context,
             NOTIFICATION_ID,
-            heldTextIntent(context),
+            heldTextIntent(context, rowId)
+                .putExtra(HeldTextRow.EXTRA_REASON, notice)
+                .putExtra(HeldTextRow.EXTRA_TRACE, moreInfo)
+                .putExtra(HeldTextRow.EXTRA_ROW_ID, rowId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
@@ -62,13 +67,14 @@ internal object SmsReceptionAlert {
         val main = context.getString(mainRes)
         val small = codePair?.let { context.getString(it.first, it.second) }
         val text = listOfNotNull(main, small).joinToString("\n")
+        val open = openPending(context, text, moreInfo, rowId = -2L - System.nanoTime().and(Long.MAX_VALUE shr 1))
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(context.getString(R.string.app_name))
             .setContentText(main.take(120))
             .setStyle(Notification.BigTextStyle().bigText(text + "\n" + moreInfo))
-            .setContentIntent(openPending(context))
-            .addAction(android.R.drawable.stat_notify_chat, context.getString(R.string.notif_more_info), openPending(context))
+            .setContentIntent(open)
+            .addAction(android.R.drawable.stat_notify_chat, context.getString(R.string.notif_more_info), open)
             .setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .build()
