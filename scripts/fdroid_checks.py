@@ -343,14 +343,15 @@ def validate(root, tailscale=None, release_check=False, base_ref="origin/main"):
     submodules = recipe.find("git submodule update --init --recursive --jobs 4")
     guard_hash = recipe.find(
         "8e5af2679daef4cff32a4b23bd0826464ce36f15221a92aa6c6a870d0fa808a5  "
-        "mediastreamer2/src/audiofilters/g729.c' | sha256sum -c -"
+        "mediastreamer2/src/audiofilters/g729.c'"
     )
+    guard_verify = recipe.find("| sha256sum -c -", guard_hash)
     guard_patch = recipe.find('patch --batch --forward --no-backup-if-mismatch -p1 < "$g729_guard"')
     sdk_build = recipe.find("cmake --preset=android-sdk")
     ok(
         "g729_payload_guard_applied",
         "g729_guard=$PWD/../linphone-patch/msbcg729/g729-payload-guard.patch" in recipe
-        and 0 <= submodules < guard_hash < guard_patch < sdk_build
+        and 0 <= submodules < guard_hash < guard_verify < guard_patch < sdk_build
         and "MSBCG729Dec: dropping malformed payload" in guard_text,
         "guard the pinned decoder source before compiling the SDK",
     )

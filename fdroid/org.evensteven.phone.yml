@@ -21,8 +21,8 @@ Builds:
     sudo:
       - apt-get update
       - apt-get install -y -t trixie-backports make golang-go
-      - apt-get install -y build-essential cmake doxygen meson nasm ninja-build patch pkgconf
-        python3-pystache python3-six yasm
+      - apt-get install -y build-essential cmake doxygen meson nasm ninja-build patch
+        pkgconf python3-pystache python3-six yasm
     gradle:
       - yes
     srclibs:
@@ -41,7 +41,8 @@ Builds:
       - pushd $$linphone-sdk$$
       - test "$(git rev-parse HEAD)" = 40a0da77344ad3a25e2d71dd72154239ba4cb4fe
       - git submodule update --init --recursive --jobs 4
-      - echo '8e5af2679daef4cff32a4b23bd0826464ce36f15221a92aa6c6a870d0fa808a5  mediastreamer2/src/audiofilters/g729.c' | sha256sum -c -
+      - echo '8e5af2679daef4cff32a4b23bd0826464ce36f15221a92aa6c6a870d0fa808a5  mediastreamer2/src/audiofilters/g729.c'
+        | sha256sum -c -
       - patch --batch --forward --no-backup-if-mismatch -p1 < "$g729_guard"
       - rm -r liblinphone/wrappers/java/classes/org/linphone/core/tools/firebase
       - sed -i -e '/import com.google.firebase.FirebaseApp/d' -e '/FirebaseApp.initializeApp/d'
