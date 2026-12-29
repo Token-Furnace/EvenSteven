@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.messages
 
+import org.evensteven.phone.model.EarlierSend
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessageDirection
 import org.evensteven.phone.model.VoipMessageStatus
@@ -20,6 +21,7 @@ class FailedOutgoingRowMarkTest {
         lastMessageStatus: VoipMessageStatus = VoipMessageStatus.UNKNOWN,
         lastMessageDirection: VoipMessageDirection = VoipMessageDirection.INCOMING,
         transport: VoipMessageTransport = VoipMessageTransport.SIP_SIMPLE,
+        earlierSend: EarlierSend? = null,
     ): ThreadListItemUi =
         VoipConversation(
             threadKey = "t1",
@@ -30,7 +32,8 @@ class FailedOutgoingRowMarkTest {
             lastTimestampMs = 1_000L,
             unreadCount = 0,
             transport = transport,
-            lastMessageId = "last-outgoing",
+            lastMessageId = if (lastMessageDirection == VoipMessageDirection.INCOMING) "incoming" else "last-outgoing",
+            earlierSend = earlierSend,
             lastMessageStatus = lastMessageStatus,
             lastMessageDirection = lastMessageDirection,
         ).toThreadListItemUi(
@@ -39,13 +42,41 @@ class FailedOutgoingRowMarkTest {
         )
 
     @Test
+    fun incomingPreviewKeepsAnEarlierSendMarkAndItsOwnIdentity() {
+        for (transport in listOf(VoipMessageTransport.SIP_SIMPLE, VoipMessageTransport.VOIP_SMS_GATEWAY)) {
+            for ((status, expected) in listOf(
+                VoipMessageStatus.FAILED to MessageStatusKind.FAILED,
+                VoipMessageStatus.REJECTED to MessageStatusKind.REJECTED,
+                VoipMessageStatus.UNKNOWN to MessageStatusKind.UNKNOWN,
+            )) {
+                val item = conversation(
+                    lastMessageStatus = VoipMessageStatus.RECEIVED,
+                    transport = transport,
+                    earlierSend = EarlierSend("send", status, transport),
+                )
+                assertEquals("incoming", item.lastMessageId)
+                assertEquals("preview", item.preview)
+                assertEquals(SendMark("send", expected), item.sendMark)
+            }
+        }
+    }
+
+    @Test
+    fun earlierSendUsesItsOwnTransportAndClearsWhenDelivered() {
+        val send = EarlierSend("send", VoipMessageStatus.SENT, VoipMessageTransport.SIP_SIMPLE)
+        assertEquals(MessageStatusKind.UNKNOWN, conversation(earlierSend = send).sendMark?.status)
+        assertNull(conversation(earlierSend = send.copy(transport = VoipMessageTransport.VOIP_SMS_GATEWAY)).sendMark)
+        assertNull(conversation(earlierSend = send.copy(status = VoipMessageStatus.DELIVERED)).sendMark)
+    }
+
+    @Test
     fun failedOutgoingSipShowsFailedMark() {
         val item = conversation(
             lastMessageStatus = VoipMessageStatus.FAILED,
             lastMessageDirection = VoipMessageDirection.OUTGOING,
         )
         assertEquals("last-outgoing", item.lastMessageId)
-        assertEquals(MessageStatusKind.FAILED, item.lastMessageStatusKind)
+        assertEquals(MessageStatusKind.FAILED, item.sendMark?.status)
     }
 
     @Test
@@ -54,7 +85,7 @@ class FailedOutgoingRowMarkTest {
             lastMessageStatus = VoipMessageStatus.REJECTED,
             lastMessageDirection = VoipMessageDirection.OUTGOING,
         )
-        assertEquals(MessageStatusKind.REJECTED, item.lastMessageStatusKind)
+        assertEquals(MessageStatusKind.REJECTED, item.sendMark?.status)
     }
 
     @Test
@@ -64,7 +95,7 @@ class FailedOutgoingRowMarkTest {
             lastMessageDirection = VoipMessageDirection.OUTGOING,
             transport = VoipMessageTransport.VOIP_SMS_GATEWAY,
         )
-        assertEquals(MessageStatusKind.FAILED, item.lastMessageStatusKind)
+        assertEquals(MessageStatusKind.FAILED, item.sendMark?.status)
     }
 
     @Test
@@ -74,7 +105,7 @@ class FailedOutgoingRowMarkTest {
             lastMessageDirection = VoipMessageDirection.OUTGOING,
             transport = VoipMessageTransport.VOIP_SMS_GATEWAY,
         )
-        assertEquals(MessageStatusKind.REJECTED, item.lastMessageStatusKind)
+        assertEquals(MessageStatusKind.REJECTED, item.sendMark?.status)
     }
 
     @Test
@@ -83,7 +114,7 @@ class FailedOutgoingRowMarkTest {
             lastMessageStatus = VoipMessageStatus.SENT,
             lastMessageDirection = VoipMessageDirection.OUTGOING,
         )
-        assertEquals(MessageStatusKind.UNKNOWN, item.lastMessageStatusKind)
+        assertEquals(MessageStatusKind.UNKNOWN, item.sendMark?.status)
     }
 
     @Test
@@ -93,7 +124,7 @@ class FailedOutgoingRowMarkTest {
             lastMessageDirection = VoipMessageDirection.OUTGOING,
             transport = VoipMessageTransport.VOIP_SMS_GATEWAY,
         )
-        assertNull(item.lastMessageStatusKind)
+        assertNull(item.sendMark?.status)
     }
 
     @Test
@@ -102,7 +133,7 @@ class FailedOutgoingRowMarkTest {
             lastMessageStatus = VoipMessageStatus.DELIVERED,
             lastMessageDirection = VoipMessageDirection.OUTGOING,
         )
-        assertNull(item.lastMessageStatusKind)
+        assertNull(item.sendMark?.status)
     }
 
     @Test
@@ -111,7 +142,7 @@ class FailedOutgoingRowMarkTest {
             lastMessageStatus = VoipMessageStatus.UNKNOWN,
             lastMessageDirection = VoipMessageDirection.OUTGOING,
         )
-        assertEquals(MessageStatusKind.UNKNOWN, item.lastMessageStatusKind)
+        assertEquals(MessageStatusKind.UNKNOWN, item.sendMark?.status)
     }
 
     @Test
@@ -120,7 +151,7 @@ class FailedOutgoingRowMarkTest {
             lastMessageStatus = VoipMessageStatus.RECEIVED,
             lastMessageDirection = VoipMessageDirection.INCOMING,
         )
-        assertNull(item.lastMessageStatusKind)
+        assertNull(item.sendMark?.status)
     }
 
     @Test
@@ -130,12 +161,12 @@ class FailedOutgoingRowMarkTest {
             lastMessageDirection = VoipMessageDirection.OUTGOING,
             transport = VoipMessageTransport.CARRIER_SMS,
         )
-        assertNull(item.lastMessageStatusKind)
+        assertNull(item.sendMark?.status)
     }
 
     @Test
     fun defaultConversationHasNoFailedMark() {
         val item = conversation()
-        assertNull(item.lastMessageStatusKind)
+        assertNull(item.sendMark?.status)
     }
 }

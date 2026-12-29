@@ -60,6 +60,13 @@ data class VoipMessage(
     val errorDetail: String = ""
 )
 
+/** A send distinct from the message used for the thread preview. */
+data class EarlierSend(
+    val id: String,
+    val status: VoipMessageStatus,
+    val transport: VoipMessageTransport,
+)
+
 data class VoipConversation(
     val threadKey: String,
     val accountId: String,
@@ -70,8 +77,7 @@ data class VoipConversation(
     val unreadCount: Int,
     val transport: VoipMessageTransport,
     /**
-     * ID of the
-     * latest-inserted message row behind [lastMessagePreview] (#609 merged
+     * ID of the latest-inserted row behind [lastMessagePreview] (#609 merged
      * ordering identity; carrier rows carry `carrier:<providerId>` / MMS
      * external ids). Null only for stub conversations with no such row
      * (MMS registry stubs), which fall back to [threadKey] as identity.
@@ -81,4 +87,5 @@ data class VoipConversation(
     val lastMessageStatus: VoipMessageStatus = VoipMessageStatus.UNKNOWN,
     /** Direction of the latest-inserted row; INCOMING until known otherwise. */
     val lastMessageDirection: VoipMessageDirection = VoipMessageDirection.INCOMING,
+    val earlierSend: EarlierSend? = null,
 )

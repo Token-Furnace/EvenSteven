@@ -136,18 +136,28 @@ fun VoipConversation.toThreadListItemUi(
         lastMessageId = lastMessageId?.takeIf { it.isNotEmpty() } ?: threadKey,
         seenLastMessageIdByThread = seenLastMessageIdByThread,
     ),
-    lastMessageStatusKind = if (lastMessageDirection == VoipMessageDirection.OUTGOING &&
-        transport != VoipMessageTransport.CARRIER_SMS
-    ) {
-        presentedStatus(lastMessageStatus, lastMessageDirection, transport).takeIf {
-            it == MessageStatusKind.FAILED || it == MessageStatusKind.REJECTED || it == MessageStatusKind.UNKNOWN
-        }
-    } else null,
+    sendMark = sendMark(),
     // #1114: a blank preview on a plain SIP thread is a text-less arrival
     // stored as a placeholder row, never a picture message.
     previewIsCannotShow = lastMessagePreview.isBlank() &&
         transport == org.evensteven.phone.model.VoipMessageTransport.SIP_SIMPLE
 ) }
+
+private fun VoipConversation.sendMark(): SendMark? {
+    if (transport == VoipMessageTransport.CARRIER_SMS) return null
+    val send = earlierSend
+    if (send == null && lastMessageDirection != VoipMessageDirection.OUTGOING) return null
+    val id = send?.id ?: lastMessageId ?: return null
+    val status = presentedStatus(
+        send?.status ?: lastMessageStatus,
+        VoipMessageDirection.OUTGOING,
+        send?.transport ?: transport,
+    )
+    return when (status) {
+        MessageStatusKind.FAILED, MessageStatusKind.REJECTED, MessageStatusKind.UNKNOWN -> SendMark(id, status)
+        else -> null
+    }
+}
 
 /** Group and blocked-folder previews name a member; they read as the saved name too. */
 private fun VoipConversation.previewFor(contactOf: (String) -> String?): String {

@@ -115,8 +115,8 @@ data class ThreadListItemUi(
     val previewIsCannotShow: Boolean = false,
     /** The name the far end sent, only when it differs from [title] (#1489); drawn labelled. */
     val sentName: String? = null,
-    /** Failed, rejected or unconfirmed send on the previewed row. */
-    val lastMessageStatusKind: MessageStatusKind? = null
+    /** Independent of the preview, which can be an incoming text. */
+    val sendMark: SendMark? = null,
 ) {
     /** LazyColumn key — identical to [threadKey], as in the original. */
     val key: String get() = threadKey
@@ -124,6 +124,11 @@ data class ThreadListItemUi(
     val hasUnread: Boolean get() = unreadCount > 0
     val isRegistered: Boolean get() = registrationKind.isRegistered
 }
+
+data class SendMark(
+    val messageId: String,
+    val status: MessageStatusKind,
+)
 
 /**
  * Classifies one thread from its existing unread count (SIP `is_read`

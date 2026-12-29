@@ -24,6 +24,7 @@ import org.evensteven.phone.eventlog.messages.VoipMessagesQuarantine
 import org.evensteven.phone.eventlog.messages.isDamagedDatabase
 import org.evensteven.phone.eventlog.messages.MessagesOpenResult
 import org.evensteven.phone.eventlog.messages.openMessagesStore
+import org.evensteven.phone.model.EarlierSend
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageDirection
@@ -1202,6 +1203,15 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 lastMessageId = row.id,
                 lastMessageStatus = status,
                 lastMessageDirection = direction,
+                earlierSend = row.earlierId?.let { id ->
+                    EarlierSend(
+                        id = id,
+                        status = runCatching { VoipMessageStatus.valueOf(row.earlierStatus.orEmpty()) }
+                            .getOrDefault(VoipMessageStatus.UNKNOWN),
+                        transport = runCatching { VoipMessageTransport.valueOf(row.earlierTransport.orEmpty()) }
+                            .getOrDefault(VoipMessageTransport.SIP_SIMPLE),
+                    )
+                },
             )
         }
         val previewed = list.map { conversation ->
