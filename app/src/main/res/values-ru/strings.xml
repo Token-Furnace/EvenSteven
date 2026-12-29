@@ -83,6 +83,8 @@
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
     <string name="sip_engine_baresip_unavailable_title">Help bring Baresip to EvenSteven</string>
     <string name="sip_engine_baresip_unavailable_message">Baresip is another engine for internet calls. EvenSteven\'s code is built to work with it, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
+    <string name="sip_proxy_relay_unavailable_title">Help bring proxy and relay to EvenSteven</string>
+    <string name="sip_proxy_relay_unavailable_message">Proxy (SOCKS5) and relay (TURN) are other ways to connect internet calls. EvenSteven\'s code is built to work with them, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
     <string name="sip_engine_baresip_unavailable_github">View on GitHub</string>
     <string name="sip_engine_baresip_unavailable_close">Close</string>
     <string name="sip_engine_baresip_unavailable_option">Looking for a contributor</string>

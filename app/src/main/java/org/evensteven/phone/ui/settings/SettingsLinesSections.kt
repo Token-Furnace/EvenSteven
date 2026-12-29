@@ -643,20 +643,11 @@ internal fun SipEngineSection(
         }
     }
     if (showBaresipUnavailableDialog) {
-        AlertDialog(
-            onDismissRequest = { showBaresipUnavailableDialog = false },
-            title = { Text(stringResource(R.string.sip_engine_baresip_unavailable_title)) },
-            confirmButton = {
-                TextButton(onClick = { showBaresipUnavailableDialog = false }) {
-                    Text(stringResource(R.string.sip_engine_baresip_unavailable_close))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { context.openBaresipIssue() }) {
-                    Text(stringResource(R.string.sip_engine_baresip_unavailable_github))
-                }
-            },
-            text = { Text(stringResource(R.string.sip_engine_baresip_unavailable_message)) }
+        ContributorUnavailableDialog(
+            title = stringResource(R.string.sip_engine_baresip_unavailable_title),
+            message = stringResource(R.string.sip_engine_baresip_unavailable_message),
+            issueUrl = BARESIP_CONTRIBUTOR_ISSUE_URL,
+            onDismiss = { showBaresipUnavailableDialog = false }
         )
     }
     val active = state.active
@@ -677,13 +668,54 @@ internal fun SipEngineSection(
     }
 }
 
-/** #1300: opens the newcomer-friendly Baresip contributor issue (#1346). */
-fun Context.openBaresipIssue() {
+internal const val BARESIP_CONTRIBUTOR_ISSUE_URL =
+    "https://github.com/Token-Furnace/EvenSteven/issues/1346"
+internal const val PROXY_RELAY_CONTRIBUTOR_ISSUE_URL =
+    "https://github.com/Token-Furnace/EvenSteven/issues/1634"
+
+/** Opens a contributor GitHub issue in the browser. */
+fun Context.openGithubIssue(url: String) {
     runCatching {
         val intent = Intent(
             Intent.ACTION_VIEW,
-            Uri.parse("https://github.com/Token-Furnace/EvenSteven/issues/1346")
+            Uri.parse(url)
         ).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }
         startActivity(intent)
     }
+}
+
+/**
+ * Shared contributor popup (Baresip #1346, proxy/relay #1634). Reuses the
+ * existing Baresip button/label strings; callers supply the title, message
+ * and issue URL.
+ */
+@Composable
+internal fun ContributorUnavailableDialog(
+    title: String,
+    message: String,
+    issueUrl: String,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("settings_contributor_close")
+            ) {
+                Text(stringResource(R.string.sip_engine_baresip_unavailable_close))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = { context.openGithubIssue(issueUrl) },
+                modifier = Modifier.testTag("settings_contributor_github")
+            ) {
+                Text(stringResource(R.string.sip_engine_baresip_unavailable_github))
+            }
+        },
+        text = { Text(message) }
+    )
 }
