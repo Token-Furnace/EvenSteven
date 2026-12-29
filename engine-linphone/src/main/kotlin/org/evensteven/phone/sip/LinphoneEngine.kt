@@ -4937,11 +4937,19 @@ class LinphoneEngine(
      * sound stream on the phone devices with the mic-reopen hold, so the
      * microphone really opens on the phone again.
      */
-    override fun restorePhoneMicrophone(key: String) {
+    override fun restorePhoneMicrophone(key: String, allowHold: Boolean) {
         if (closedFlag || shutdownInProgress || labAudioKey != null || key in endedKeys) return
         val call = calls[key] ?: return
         if (bluetoothAudioConnectedNow() || commDeviceIsBleHeadset()) return // never touch a working link
         log("microphone restore: headset refused the voice link")
+        // #1477 TWOFAULTS fault 2: the retry's link wait (~6 s) and the pending
+        // Bluetooth retry would re-apply the dead link about a second after this
+        // recovery, and the recovery is already disarmed. Cancel both for this
+        // call and mark it off Bluetooth, exactly like leaving by hand, so the
+        // next Bluetooth request re-asserts SCO instead of trusting the old cycle.
+        cancelBluetoothRetry(key)
+        if (bluetoothLinkWait.pendingKey == key) bluetoothLinkWait.cancel()
+        setBluetoothCycle(key, BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH)
         // Release Android's Bluetooth communication device first: while it
         // stays Bluetooth, capture keeps targeting the refused SCO link.
         val release = releaseBluetoothCommDeviceIfNeeded(AudioRoute.EARPIECE, key, clearFailedBefore = true)
@@ -4966,8 +4974,10 @@ class LinphoneEngine(
         }
         // #1564/#1221: neither a device change nor audioRouteChanged() builds a
         // new recorder; only the hold does. Reopen the microphone so the sound
-        // stream restarts on the phone devices.
-        reopenMicCapture(key)
+        // stream restarts on the phone devices. An emergency call never holds:
+        // the release and reselect above still free Android's microphone, and
+        // the next stream start opens the recorder wherever the call is.
+        if (allowHold) reopenMicCapture(key)
     }
 
     private fun handleCallState(call: Call, state: Call.State, message: String) {

@@ -20,15 +20,20 @@ class BluetoothMicRecoveryWiringTest {
     @Test
     fun `the failed notice runs the microphone recovery once per armed attempt`() {
         val recovery = "notice == BluetoothHeadsetNoticePolicy.Notice.NOT_CONNECTED &&\n" +
-            "                        bluetoothMicRecoveryArmed && mayAppEndCall(info) &&\n" +
+            "                        bluetoothMicRecoveryArmed &&\n" +
             "                        HeadsetStatusRecorder.refusedVoiceLink()"
         assertTrue(source.contains(recovery))
         assertTrue(
             source.contains(
                 "bluetoothMicRecoveryArmed = false\n" +
-                    "                        engine?.restorePhoneMicrophone(info.callId)"
+                    "                        engine?.restorePhoneMicrophone(info.callId, allowHold = mayAppEndCall(info))"
             )
         )
+    }
+
+    @Test
+    fun `the automatic retry never runs on an emergency call`() {
+        assertTrue(source.contains("if (result.retry && mayAppEndCall(info)) {"))
     }
 
     @Test
@@ -41,7 +46,7 @@ class BluetoothMicRecoveryWiringTest {
 
     @Test
     fun `the automatic retry arms the recovery before dispatching`() {
-        val tick = source.substringAfter("if (result.retry) {")
+        val tick = source.substringAfter("if (result.retry && mayAppEndCall(info)) {")
             .substringBefore("engine?.retryHeadsetAudio(info.callId)")
         assertTrue(tick.contains("bluetoothMicRecoveryArmed = true"))
     }

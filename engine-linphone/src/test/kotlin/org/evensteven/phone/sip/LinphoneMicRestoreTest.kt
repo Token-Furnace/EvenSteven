@@ -18,7 +18,7 @@ class LinphoneMicRestoreTest {
     ).first { it.exists() }.readText()
 
     private fun body(): String {
-        val start = source.indexOf("override fun restorePhoneMicrophone(key: String) {")
+        val start = source.indexOf("override fun restorePhoneMicrophone(key: String, allowHold: Boolean) {")
         assertTrue("missing restorePhoneMicrophone", start >= 0)
         val end = source.indexOf("\n    }", start)
         assertTrue("missing end", end > start)
@@ -41,13 +41,32 @@ class LinphoneMicRestoreTest {
     @Test
     fun `release before reselect before rebuild`() {
         val b = body()
+        val cancelAt = b.indexOf("cancelBluetoothRetry(key)")
         val releaseAt = b.indexOf("releaseBluetoothCommDeviceIfNeeded(AudioRoute.EARPIECE, key, clearFailedBefore = true)")
         val reselectAt = b.indexOf("selectAudioDevices(AudioRoute.EARPIECE, call.outputAudioDevice?.id)")
         val rebuildAt = b.indexOf("reopenMicCapture(key)")
+        assertTrue(cancelAt >= 0)
+        assertTrue(cancelAt < releaseAt)
         assertTrue(releaseAt >= 0)
         assertTrue(reselectAt > releaseAt)
         assertTrue(rebuildAt > reselectAt)
         assertTrue(rebuildAt > b.indexOf("core.audioRouteChanged()"))
+    }
+
+    @Test
+    fun `the recovery cancels the retry and its link wait and leaves Bluetooth`() {
+        val b = body()
+        val cancel = b.substringBefore("releaseBluetoothCommDeviceIfNeeded")
+        assertTrue(cancel.contains("cancelBluetoothRetry(key)"))
+        assertTrue(cancel.contains("if (bluetoothLinkWait.pendingKey == key) bluetoothLinkWait.cancel()"))
+        assertTrue(cancel.contains("setBluetoothCycle(key, BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH)"))
+    }
+
+    @Test
+    fun `an emergency recovery skips the hold`() {
+        val b = body()
+        assertTrue(b.contains("if (allowHold) reopenMicCapture(key)"))
+        assertFalse(b.contains("reopenMicCapture(key)\n"))
     }
 
     @Test

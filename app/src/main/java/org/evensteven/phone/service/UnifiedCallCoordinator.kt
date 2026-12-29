@@ -5710,14 +5710,16 @@ class UnifiedCallCoordinator(
                     // connected, or refused again after the retry/Try), so the
                     // microphone stayed on the refused SCO link and the other
                     // side hears nothing. Give it back to the phone once per
-                    // failed attempt, never on an emergency call (never held).
-                    // Armed by every Bluetooth attempt below; the run disarms.
+                    // failed attempt; armed by every Bluetooth attempt below,
+                    // the run disarms. An emergency call never holds: the
+                    // recovery releases the link without the hold/resume the
+                    // other side would see (TWOFAULTS fault 1).
                     if (notice == BluetoothHeadsetNoticePolicy.Notice.NOT_CONNECTED &&
-                        bluetoothMicRecoveryArmed && mayAppEndCall(info) &&
+                        bluetoothMicRecoveryArmed &&
                         HeadsetStatusRecorder.refusedVoiceLink()
                     ) {
                         bluetoothMicRecoveryArmed = false
-                        engine?.restorePhoneMicrophone(info.callId)
+                        engine?.restorePhoneMicrophone(info.callId, allowHold = mayAppEndCall(info))
                     }
                     // #1477 Shri GO: More-info status line on failed/lost only, never
                     // while connecting; only fields Android delivered for this call.
@@ -5728,7 +5730,11 @@ class UnifiedCallCoordinator(
                                 ?.takeIf { it.isNotEmpty() } ?: null
                         else -> null
                     }
-                    if (result.retry) {
+                    // #1477 TWOFAULTS fault 1: the automatic retry must never run on an
+                    // emergency call — it can silence the caller there, and the failed-link
+                    // recovery is skipped (mayAppEndCall false, never held). "Try headset"
+                    // stays manual; the emergency recovery releases the link without the hold.
+                    if (result.retry && mayAppEndCall(info)) {
                         bluetoothMicRecoveryArmed = true
                         engine?.retryHeadsetAudio(info.callId)
                     }
