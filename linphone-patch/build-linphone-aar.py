@@ -3,16 +3,19 @@
 
 Normal mode pins org.linphone:linphone-sdk-android:5.5.52 AAR bytes. The
 explicit F-Droid source-built mode instead requires the digest passed from the
-same coordinate in mavenLocal, then applies the same class and JNI checks.
+same coordinate in mavenLocal, checks the statically linked G.729 codec in
+both native ABIs, then applies the same class and JNI checks.
 Its Java class org.linphone.mediastream.MediastreamerAndroidContext runs an
 adjustSuggestedStreamVolume + adjustStreamVolume pair from native soundcard
 open (see MediastreamerAndroidContext.java next to this script). On a route
 switch the pair can land on different devices and step the call volume.
 
 This script takes the upstream AAR, compiles the patched Java source against it,
-replaces that class in its classes.jar and repacks the AAR. It also replaces
-org.linphone.core.BuildConfig, whose plugin list gets the G.729 plugin
-(BuildConfig.java next to this script). Every other entry keeps its upstream data; the output is written deterministically
+replaces that class in its classes.jar and repacks the AAR. In normal mode it
+also replaces org.linphone.core.BuildConfig, whose plugin list gets the G.729
+plugin (BuildConfig.java next to this script). Source-built mode keeps that
+class untouched because G.729 is linked into mediastreamer2. Every other entry
+keeps its upstream data; the output is written deterministically
 (fixed entry order and timestamps) so the same inputs and toolchain give the
 same bytes.
 
@@ -134,7 +137,15 @@ def javap_members(class_file):
 
 
 def build_config_class(tmp, classes_jar, upstream, source_built=False):
-    """Compile BuildConfig.java; it may differ from upstream only by ADDED_PLUGINS."""
+    """Add the plugin in normal mode; retain source-built static-codec config."""
+    upstream_plugins = re.findall(rb"lib[A-Za-z0-9_]+\.so", upstream)
+    if source_built:
+        if len(upstream_plugins) != len(set(upstream_plugins)):
+            sys.exit("source-built SDK BuildConfig contains duplicate plugin names")
+        if ADDED_PLUGINS & set(upstream_plugins):
+            sys.exit("source-built SDK BuildConfig loads a G.729 plugin, but G.729 is built in")
+        return upstream
+
     upstream_file = tmp / "upstream-BuildConfig.class"
     upstream_file.write_bytes(upstream)
     out_dir = tmp / "build-config"
@@ -147,30 +158,30 @@ def build_config_class(tmp, classes_jar, upstream, source_built=False):
     patched = patched_file.read_bytes()
     if javap_members(upstream_file) != javap_members(patched_file):
         sys.exit("BuildConfig members differ from upstream; review BuildConfig.java")
-    plugin_lists = [re.findall(rb"lib[A-Za-z0-9_]+\.so", data) for data in (upstream, patched)]
-    if source_built and len(plugin_lists[0]) != len(set(plugin_lists[0])):
-        sys.exit("source-built SDK BuildConfig contains duplicate plugin names")
+    plugin_lists = [upstream_plugins, re.findall(rb"lib[A-Za-z0-9_]+\.so", patched)]
     plugins = [set(items) for items in plugin_lists]
-    if source_built:
-        if not ADDED_PLUGINS <= plugins[0] or plugins[1] != plugins[0]:
-            sys.exit(f"source-built SDK plugin list changed: upstream={sorted(plugins[0])} "
-                     f"patched={sorted(plugins[1])}; review BuildConfig.java")
-        return upstream
-    elif ADDED_PLUGINS & plugins[0] or plugins[1] != plugins[0] | ADDED_PLUGINS:
+    if ADDED_PLUGINS & plugins[0] or plugins[1] != plugins[0] | ADDED_PLUGINS:
         sys.exit(f"SDK plugin list changed: upstream={sorted(plugins[0])} patched={sorted(plugins[1])}; "
                  "review BuildConfig.java")
     return patched
 
 
 def check_source_built_g729_entries(aar_entries):
-    required = {f"jni/{abi}/libmsbcg729.so" for abi in ("arm64-v8a", "armeabi-v7a")}
+    required = {f"jni/{abi}/{library}" for abi in ("arm64-v8a", "armeabi-v7a")
+                for library in ("liblinphone.so", "libmediastreamer2.so")}
     payloads = {info.filename: data for info, data in aar_entries}
     missing = required - set(payloads)
     if missing:
-        sys.exit(f"source-built SDK is missing G.729 native libraries: {sorted(missing)}")
+        sys.exit(f"source-built SDK is missing native libraries: {sorted(missing)}")
     invalid = sorted(name for name in required if not payloads[name].startswith(b"\x7fELF"))
     if invalid:
-        sys.exit(f"source-built SDK has invalid G.729 native libraries: {invalid}")
+        sys.exit(f"source-built SDK has invalid native libraries: {invalid}")
+    markers = (b"ms_bcg729_enc_desc", b"ms_bcg729_dec_desc", b"bcg729Encoder", b"bcg729Decoder")
+    for abi in ("arm64-v8a", "armeabi-v7a"):
+        native = payloads[f"jni/{abi}/libmediastreamer2.so"]
+        missing_markers = [marker.decode() for marker in markers if marker not in native]
+        if missing_markers:
+            sys.exit(f"source-built SDK {abi} lacks built-in G.729 codec markers: {missing_markers}")
 
 
 def main():

@@ -15,20 +15,27 @@ remaining §3 evidence are still unproven.
 
 ## 1. The pin
 
-- `commit:` in the recipe is the immutable source commit
-  `f4fede8abdbce483244217522501f1629cb10256`, verified as tag
-  `v1.2.0-alpha.1`. Its normal `defaultConfig` declares
+- `commit:` in the current draft recipe is the open source PR #1630
+  head used by the fork build trial. It must be repinned to a permanent
+  commit on `main` and rebuilt before the fdroiddata MR is merged. Its
+  normal `defaultConfig` declares
   `versionName: 1.1.9-dev` / `versionCode: 15`; the recipe fields match
   those values. The published alpha APK is a different variant: its
   `-Peveryday=1.2.0-alpha.1` build uses application ID suffix `.alpha`
   and an `everydayCode`. F-Droid must build the normal
   `org.evensteven.phone` package, so the alpha APK version and identity
   must not be copied into this recipe without an app-source change.
-- Bumping the pin is a release act, not churn: bump `versionCode` /
-  `versionName` in the normal app source, tag the release upstream, pin
-  the tagged commit,
-  update every mention of the old SHA (`fdroid_checks.py` cannot see
-  doc mentions), re-run §3, and only then remove `disable:`.
+- Before a stable release tag, bump `versionCode` / `versionName` in the
+  normal app source and add the matching fastlane changelog. The PR CI
+  `fdroid_checks.py --release-check` requires the new code to exceed
+  `main` and the last final tag. Dispatch `fdroid-rehearsal.yml` with a
+  branch ref from this repository; it copies the whole source recipe to
+  the fork's separate `rehearsal` branch, substitutes the candidate
+  commit and version fields, removes `disable:`, and waits for fork CI.
+  After a clean rehearsal and approval, tag the source commit. Update
+  every mention of the old SHA (`fdroid_checks.py` cannot see doc
+  mentions), re-run §3, and only then remove `disable:` from the
+  submitted metadata.
   `AutoUpdateMode: Version` / `UpdateCheckMode: Tags ^(v[0-9]+\.[0-9]+\.[0-9]+|v1\.2\.0-alpha\.1)$`
   accepts stable `vMAJOR.MINOR.PATCH` tags and the already-published
   `v1.2.0-alpha.1` source tag. It rejects future `-alpha.2` and `-beta.1`
@@ -46,7 +53,7 @@ remaining §3 evidence are still unproven.
 
 | Component | Pin | Verified by |
 |---|---|---|
-| EvenSteven source | recipe `commit:` / `v1.2.0-alpha.1` (above) | Git tag resolves to the commit; `recipe_commit_immutable_sha` checks format only |
+| EvenSteven source | draft recipe `commit:` from open PR #1630 (above) | Fork CI can fetch the current PR head; repin to a permanent `main` commit before fdroiddata merge. `recipe_commit_immutable_sha` checks format only |
 | NDK | `ndk: 27.2.12479018` | F-Droid supplies `ndk.dir`; guarded prebuild removes only Gradle's `ndkPath` assignment and leaves `ndkVersion` detection intact; bridge script fail-closes NDK < 27 |
 | Go (built) | srclib `go@go1.27.4`; `VERSION` + `GOVERSION` tests in recipe. Host bootstrap `go` comes from unpinned `golang-go` apt package or the buildserver image `go` on PATH, with only an executable check | recipe build steps; built Go is pinned, bootstrap Go is not |
 | Linphone SDK | srclib `linphone-sdk@5.5.52` + HEAD test `40a0da77…` | recipe prebuild |

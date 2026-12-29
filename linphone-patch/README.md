@@ -41,9 +41,10 @@ with fixed entry order and timestamps (same inputs, same bytes). Normal builds
 require one of the exact prebuilt AAR hashes in the script and add G.729 to
 `BuildConfig`. The F-Droid recipe opts into source-built mode and passes the
 SHA-256 of the one source-built AAR at the resolved Maven coordinate. That mode
-requires the expected G.729 native library entries for both recipe ABIs,
-preserves an already-correct source-built `BuildConfig` byte-for-byte, and
-still checks class/JNI members and rejects references to
+checks both recipe ABIs for ELF libraries and the G.729 encoder and decoder
+linked into `libmediastreamer2.so`. The source build has no separate G.729
+plugin; its `BuildConfig` must not try to load one and is preserved byte-for-byte.
+The patch still checks class/JNI members and rejects references to
 `adjustStreamVolume` or `adjustSuggestedStreamVolume`.
 
 `app/build.gradle.kts` (`patchLinphoneAar`) resolves the upstream AAR in the

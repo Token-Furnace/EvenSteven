@@ -27,20 +27,27 @@ def compile_config(source, folder):
 
 
 class LinphonePatchModeTests(unittest.TestCase):
-    def test_source_mode_requires_g729_for_both_recipe_abis(self):
+    def test_source_mode_requires_built_in_g729_for_both_recipe_abis(self):
+        codec = b"\x7fELFms_bcg729_enc_desc ms_bcg729_dec_desc bcg729Encoder bcg729Decoder"
         complete = [
-            (SimpleNamespace(filename=f"jni/{abi}/libmsbcg729.so"), b"\x7fELFfixture")
+            (SimpleNamespace(filename=f"jni/{abi}/{name}"), payload)
             for abi in ("arm64-v8a", "armeabi-v7a")
+            for name, payload in (("liblinphone.so", b"\x7fELFfixture"),
+                                  ("libmediastreamer2.so", codec))
         ]
         patch.check_source_built_g729_entries(complete)
         with self.assertRaises(SystemExit):
-            patch.check_source_built_g729_entries(complete[:1])
+            patch.check_source_built_g729_entries(complete[:3])
         with self.assertRaises(SystemExit):
             patch.check_source_built_g729_entries([
-                (complete[0][0], b"not an ELF"), complete[1]
+                (complete[0][0], b"not an ELF"), *complete[1:]
+            ])
+        with self.assertRaisesRegex(SystemExit, "lacks built-in G.729 codec markers"):
+            patch.check_source_built_g729_entries([
+                *complete[:3], (complete[3][0], b"\x7fELFno codec")
             ])
 
-    def test_normal_adds_g729_and_source_mode_preserves_it(self):
+    def test_normal_adds_g729_and_source_mode_keeps_static_codec_config(self):
         source = patch.BUILD_CONFIG_SOURCE.read_text()
         no_g729 = source.replace('        "libmsbcg729.so",\n', "")
         self.assertNotEqual(source, no_g729)
@@ -55,32 +62,27 @@ class LinphonePatchModeTests(unittest.TestCase):
             normal = patch.build_config_class(normal_dir, classes, prebuilt)
             self.assertNotEqual(normal, prebuilt)
             self.assertIn(b"libmsbcg729.so", normal)
-            source_built = compile_config(source, root / "source")
             source_mode_dir = root / "source-mode"
             source_mode_dir.mkdir()
-            kept = patch.build_config_class(source_mode_dir, classes, source_built, True)
-            self.assertEqual(kept, source_built)
+            kept = patch.build_config_class(source_mode_dir, classes, prebuilt, True)
+            self.assertEqual(kept, prebuilt)
             normal_reject_dir = root / "normal-reject"
             normal_reject_dir.mkdir()
             with self.assertRaises(SystemExit):
-                patch.build_config_class(normal_reject_dir, classes, source_built)
+                patch.build_config_class(normal_reject_dir, classes, normal)
 
-    def test_source_mode_rejects_missing_or_wrong_plugin(self):
+    def test_source_mode_rejects_plugin_that_would_be_loaded_twice(self):
         source = patch.BUILD_CONFIG_SOURCE.read_text()
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             classes = root / "classes.jar"
             with zipfile.ZipFile(classes, "w"):
                 pass
-            for folder, altered in (
-                ("missing", source.replace('        "libmsbcg729.so",\n', "")),
-                ("wrong", source.replace('"libmsbcg729.so"', '"libother.so"')),
-            ):
-                upstream = compile_config(altered, root / folder)
-                reject_dir = root / (folder + "-reject")
-                reject_dir.mkdir()
-                with self.assertRaises(SystemExit):
-                    patch.build_config_class(reject_dir, classes, upstream, True)
+            upstream = compile_config(source, root / "with-plugin")
+            reject_dir = root / "reject"
+            reject_dir.mkdir()
+            with self.assertRaisesRegex(SystemExit, "loads a G.729 plugin"):
+                patch.build_config_class(reject_dir, classes, upstream, True)
 
     def test_cli_requires_source_digest_and_keeps_normal_hash_pin(self):
         with tempfile.TemporaryDirectory() as tmp:
