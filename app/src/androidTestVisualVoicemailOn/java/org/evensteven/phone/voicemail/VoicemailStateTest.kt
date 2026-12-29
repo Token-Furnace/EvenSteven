@@ -312,7 +312,7 @@ class VoicemailStateTest {
     }
 
     @Test
-    fun aRebuiltMailboxIsReadAfreshAndOldMarksAreDropped() {
+    fun aRebuiltMailboxIsListedAfreshAndOldMarksAreDropped() {
         mail(1, "\\UNHEARD")
         rig.ready()
         rig.sync()
@@ -322,7 +322,8 @@ class VoicemailStateTest {
         rig.sync()
         assertEquals(emptyList<String>(), server.sent("UID STORE"))
         assertEquals(listOf(1L), uids())
-        assertEquals(1, server.sent("UID FETCH 1 ").size)
+        // The same Message-ID: the recording is kept, not downloaded again.
+        assertEquals(0, server.sent("UID FETCH 1 ").size)
     }
 
     @Test
@@ -453,10 +454,22 @@ class VoicemailStateTest {
 
     @Test
     fun aMessageWithoutUsableAudioIsStillListed() {
-        server.messages[1] = Mail(voiceMail(type = "audio/qcelp"))
+        server.messages[1] = Mail(voiceMail(type = "audio/qcelp", audio = "unknown sound".toByteArray()))
         rig.ready()
         rig.sync()
         assertNull(message(1).audioFile)
+    }
+
+    @Test
+    fun amrIsRecognisedUnderAnyLabelAndAMissingRecordingIsFetchedLater() {
+        server.messages[1] = Mail(voiceMail(type = "audio/qcelp", audio = "unknown sound".toByteArray()))
+        rig.ready()
+        rig.sync()
+        rig.voicemail.store.update { s -> s.copy(messages = s.messages.map { it.copy(receivedAtMs = System.currentTimeMillis()) }) }
+        server.messages[1] = Mail(voiceMail(type = "audio/qcelp"))
+        rig.sync()
+        assertTrue(message(1).audioFile!!.endsWith(".amr"))
+        assertEquals(listOf(1L), uids())
     }
 
     @Test

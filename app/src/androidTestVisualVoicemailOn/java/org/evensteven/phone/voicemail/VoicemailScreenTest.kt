@@ -99,7 +99,7 @@ class VoicemailScreenTest {
     @Test
     fun aMessageShowsCallerAndCanBePlayedAndDeleted() {
         show(message(1))
-        compose.onNodeWithText("555-555-0123", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("(555) 555-0123", substring = true).assertIsDisplayed()
         openMessage()
         compose.onNodeWithTag("vvm_play").assertIsDisplayed()
         compose.onNodeWithTag("vvm_delete").assertIsDisplayed()

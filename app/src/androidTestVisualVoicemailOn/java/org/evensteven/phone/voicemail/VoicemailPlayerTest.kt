@@ -60,7 +60,10 @@ class VoicemailPlayerTest {
     }
 
     @Test
-    fun aGoodFilePlaysToTheEnd() = assertEquals(true, play(silentWav()))
+    fun aGoodFilePlaysToTheEnd() {
+        // Android 15 gives the sound only to the app on screen.
+        ActivityScenario.launch(VoicemailActivity::class.java).use { assertEquals(true, play(silentWav())) }
+    }
 
     @Test
     fun aMissingFileFails() = assertEquals(false, play(null))

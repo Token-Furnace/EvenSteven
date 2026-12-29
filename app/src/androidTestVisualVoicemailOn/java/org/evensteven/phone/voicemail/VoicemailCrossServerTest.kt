@@ -111,7 +111,7 @@ class VoicemailCrossServerTest {
             Thread.sleep(5_500)
             rig.drain()
             assertEquals("the pending delete struck the right message on server B", setOf(5L, 9L), serverB.messages.keys)
-            assertEquals("the wrong messages stayed on server A", setOf(1L, 3L), serverA.messages.keys)
+            assertEquals("server A was left before the delete was due", setOf(1L, 2L, 3L), serverA.messages.keys)
         } finally {
             serverB.close()
         }
