@@ -645,15 +645,7 @@ fun LinesAndSettingsSheet(
                 )
             }
 
-            item(key = "visual_voicemail", contentType = "settings_block") {
-                VisualVoicemailRow(
-                    onClick = {
-                        context.startActivity(
-                            Intent(context, org.evensteven.phone.voicemail.VoicemailActivity::class.java)
-                        )
-                    }
-                )
-            }
+            optionalMailboxSettings(context)
 
             item(key = "contacts_recents", contentType = "settings_block") {
                 SettingsContactsRecentsSection(

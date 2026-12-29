@@ -6,9 +6,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <!-- Visual voicemail (#1471) uses requestNetwork only after the user chooses
-         "Use mobile data only"; Android requires this permission for that request. -->
-    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -78,9 +75,6 @@
          distributor visibility moved to :feature-push-android. -->
     <queries>
         <package android:name="com.tailscale.ipn" />
-        <!-- Samsung's voicemail apps take the carrier's voicemail texts where installed. -->
-        <package android:name="com.samsung.vvm" />
-        <package android:name="com.samsung.vvm.se" />
         <!-- #1382 contacts hand-offs: visibility so resolve checks can tell a
              contacts app exists. No package is ever forced on the intents. -->
         <intent>
@@ -288,37 +282,6 @@
         <service
             android:name="org.linphone.core.tools.firebase.FirebaseMessaging"
             tools:node="remove" />
-
-        <!-- Carrier visual voicemail (#1471). Disabled until the user turns it on: while the
-             service is absent, Android keeps giving voicemail texts to the phone's own app. -->
-        <service
-            android:name=".voicemail.VoicemailSyncJob"
-            android:exported="false"
-            android:permission="android.permission.BIND_JOB_SERVICE" />
-
-        <service
-            android:name=".voicemail.CarrierVoicemailService"
-            android:enabled="false"
-            android:exported="true"
-            android:permission="android.permission.BIND_VISUAL_VOICEMAIL_SERVICE">
-            <intent-filter>
-                <action android:name="android.telephony.VisualVoicemailService" />
-            </intent-filter>
-        </service>
-        <receiver
-            android:name=".voicemail.CarrierDataTextReceiver"
-            android:enabled="false"
-            android:exported="true"
-            android:permission="android.permission.BROADCAST_SMS">
-            <intent-filter>
-                <action android:name="android.intent.action.DATA_SMS_RECEIVED" />
-                <data android:scheme="sms" android:host="*" android:port="5499" />
-            </intent-filter>
-        </receiver>
-        <activity
-            android:name=".voicemail.VoicemailActivity"
-            android:exported="false"
-            android:label="@string/vvm_title" />
 
         <!-- Emergency fallback activity -->
         <activity

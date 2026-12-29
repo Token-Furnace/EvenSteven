@@ -55,7 +55,7 @@ class VoicemailHeadersTest {
         assertEquals("7723", carrier.activationNumber)
         assertEquals("Activate:pv=11;ct=;pt=5499;", carrier.activationText)
         assertEquals(OmtpRequestBuilder("", "11", 0, null).buildDeactivateRequest(), carrier.deactivationText)
-        val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
+        val manifest = java.io.File("src/visualVoicemailOn/AndroidManifest.xml").readText()
         assertTrue("android:port=\"5499\"" in manifest)
     }
 }

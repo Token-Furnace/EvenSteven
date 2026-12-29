@@ -10,7 +10,7 @@ import org.w3c.dom.Element
 
 class VoicemailManifestTest {
     private val document = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-        .parse(File("src/main/AndroidManifest.xml"))
+        .parse(File("src/visualVoicemailOn/AndroidManifest.xml"))
 
     private fun elements(tag: String): List<Element> {
         val nodes = document.getElementsByTagName(tag)

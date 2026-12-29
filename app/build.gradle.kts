@@ -141,6 +141,7 @@ val withEmbeddedTailscale = !withoutEmbeddedTailscale
 // boolean. Lab builds pass -PremoteControl=true (es-ship flag). Parsing
 // mirrors -PgooglePush: absent/=false = OFF, bare/=true (any case) = ON,
 // anything else is rejected.
+val visualVoicemail = providers.gradleProperty("visualVoicemail").orNull == "true"
 val remoteControlRaw = providers.gradleProperty("remoteControl").orNull
 val remoteControl = when {
     remoteControlRaw == null -> false
@@ -618,7 +619,7 @@ dependencies {
     implementation(project(":core-model"))
     implementation(project(":core-routing"))
     implementation(project(":core-messaging"))
-    implementation(project(":voicemail-omtp"))
+    if (visualVoicemail) implementation(project(":voicemail-omtp"))
     implementation(project(":feature-push"))
     implementation(project(":feature-push-android"))
     if (googlePush) {
@@ -733,6 +734,9 @@ dependencies {
 // .github/workflows/android-ci.yml.
 // ---------------------------------------------------------------------------
 androidComponents.onVariants { variant ->
+    if (visualVoicemail) {
+        variant.sources.manifests.addStaticManifestFile("src/visualVoicemailOn/AndroidManifest.xml")
+    }
     if (engineFree) {
         // Issue #25: no SIP engine means no VoIP ConnectionService may be
         // exported. The overlay replaces the main-manifest component with a
@@ -970,6 +974,17 @@ if (reportClientCert != null && reportClientKey != null) {
     }
 }
 
-// The scripted mailbox server is shared with voicemail-omtp's tests.
-android.sourceSets.getByName("test").java.srcDir("../voicemail-omtp/src/sharedTest/kotlin")
-android.sourceSets.getByName("androidTest").java.srcDir("../voicemail-omtp/src/sharedTest/kotlin")
+android.sourceSets {
+    getByName("main") {
+        if (visualVoicemail) {
+            java.srcDir("src/visualVoicemailOn/java")
+            res.srcDir("src/visualVoicemailOn/res")
+        } else {
+            java.srcDir("src/visualVoicemailOff/java")
+        }
+    }
+    if (visualVoicemail) {
+        getByName("test").java.srcDirs("src/visualVoicemailOnTest/java", "../voicemail-omtp/src/sharedTest/kotlin")
+        getByName("androidTest").java.srcDirs("src/androidTestVisualVoicemailOn/java", "../voicemail-omtp/src/sharedTest/kotlin")
+    }
+}
