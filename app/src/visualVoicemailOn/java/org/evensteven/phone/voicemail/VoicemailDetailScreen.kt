@@ -92,10 +92,10 @@ internal fun VoicemailDetailScreen(
     // The list changed under the open message: stay with the message.
     LaunchedEffect(messages.map { it.key }) { if (index >= 0 && pager.settledPage != index) pager.scrollToPage(index) }
     LaunchedEffect(pager) {
-        snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { page ->
-            val key = now.getOrNull(page)?.key
-            // Only a page the person turned to, not the one that slid under the finger when the list changed.
-            if (key != null && key != opened && !pager.isScrollInProgress) onOpen(key)
+        // The page settles a moment before the movement ends, so both are watched.
+        snapshotFlow { pager.settledPage.takeUnless { pager.isScrollInProgress } }.distinctUntilChanged().collect { page ->
+            val key = page?.let(now::getOrNull)?.key
+            if (key != null && key != opened) onOpen(key)
         }
     }
     Column(modifier.fillMaxSize()) {
@@ -254,7 +254,7 @@ private fun MessageActions(message: SavedVoicemail, caller: VoicemailCaller, tex
     }
 }
 
-private fun clock(ms: Int): String = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
+internal fun clock(ms: Int): String = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
 
 private fun outputName(output: VoicemailOutput): Int = when (output) {
     VoicemailOutput.EARPIECE -> R.string.audio_earpiece

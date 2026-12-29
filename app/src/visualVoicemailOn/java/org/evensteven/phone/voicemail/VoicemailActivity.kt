@@ -478,7 +478,7 @@ private fun UndoRow(caller: VoicemailCaller, onUndo: () -> Unit) {
 @Composable
 internal fun messageFacts(message: SavedVoicemail): String {
     val time = DateUtils.getRelativeTimeSpanString(message.receivedAtMs)
-    val length = DateUtils.formatElapsedTime(message.durationSeconds.toLong())
+    val length = clock(message.durationSeconds * 1000)
     return "$time · $length · " + stringResource(if (message.heard) R.string.vvm_heard else R.string.vvm_new)
 }
 
