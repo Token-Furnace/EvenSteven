@@ -8,7 +8,7 @@ import org.junit.Test
 
 /** Draft #833 presentation regressions. Lead should move/adapt into app/src/test. */
 class NoAnswerPresentationTest {
-    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found", "The line is busy")
 
     @Test
     fun noAnswerAndLocalNetworkLoss_arePresentedFromRecordedEvidence() {

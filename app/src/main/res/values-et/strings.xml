@@ -121,6 +121,7 @@
     <string name="call_not_connected">Kõnet ei ühendatud</string>
     <string name="call_declined">Kõnest keelduti</string>
     <string name="call_number_not_found">Numbrit ei leitud</string>
+    <string name="call_line_is_busy">Liin on varatud</string>
     <string name="call_failure_more_info">Lisateave</string>
     <string name="call_failure_network_said">Võrk teatas: %1$s</string>
     <string name="call_failure_android_said">Android teatas: %1$s</string>

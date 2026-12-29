@@ -90,7 +90,7 @@ class Capture833FastRefusalCaptureSeamsTest {
             lastProvisionalCodes = listOf(180),
             farSideRang = true,
         )
-        val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+        val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found", "The line is busy")
         val verdict = chainToFailureVerdict(chain, words)
         assertEquals("No answer", verdict.plainMessage)
         assertEquals("SIP 480", verdict.exactCode)
@@ -108,7 +108,7 @@ class Capture833FastRefusalCaptureSeamsTest {
             lastProvisionalCodes = listOf(183),
             farSideRang = true,
         )
-        val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+        val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found", "The line is busy")
         val verdict = chainToFailureVerdict(chain, words)
         assertEquals("No answer", verdict.plainMessage)
         assertEquals("SIP 408", verdict.exactCode)
@@ -124,7 +124,7 @@ class Capture833FastRefusalCaptureSeamsTest {
             lastProvisionalCodes = listOf(180),
             farSideRang = true,
         )
-        val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+        val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found", "The line is busy")
         assertEquals("Call not connected", chainToFailureVerdict(chain, words).plainMessage)
     }
 }

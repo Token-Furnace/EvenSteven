@@ -121,6 +121,7 @@
     <string name="call_not_connected">通话未接通</string>
     <string name="call_declined">通话已被拒接</string>
     <string name="call_number_not_found">找不到该号码</string>
+    <string name="call_line_is_busy">线路忙线</string>
     <string name="call_failure_more_info">更多信息</string>
     <string name="call_failure_network_said">网络回应：%1$s</string>
     <string name="call_failure_android_said">Android 回应：%1$s</string>
