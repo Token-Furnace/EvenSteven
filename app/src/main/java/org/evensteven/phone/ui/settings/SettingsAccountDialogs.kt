@@ -131,6 +131,11 @@ internal fun SipAccountEditorDialog(
     // toggling the proxy off and on in a later edit restores it verbatim.
     var signalingProxyTls by remember(existing) { mutableStateOf(existing?.signalingProxyTls ?: false) }
     var showSignalingProxyPassword by remember { mutableStateOf(false) }
+    // #52/#53/#1634: proxy/relay connection is not finished; only the
+    // persisted (stored) value may be kept or turned off, never enabled anew.
+    val storedProxyEnabled = remember(existing) { existing?.signalingProxyType == SignalingProxyType.SOCKS5 }
+    val storedMediaRelayPolicy = remember(existing) { existing?.mediaRelayPolicy ?: MediaRelayPolicy.OFF }
+    var showProxyRelayContributorDialog by remember { mutableStateOf(false) }
     var useEmbeddedTailscale by remember(existing, embeddedTailscaleEnabled) {
         mutableStateOf(
             defaultUseEmbeddedTailscale(existing?.useEmbeddedTailscale, embeddedTailscaleEnabled)
@@ -502,12 +507,29 @@ internal fun SipAccountEditorDialog(
                                     )
                                 },
                                 onClick = {
-                                    mediaRelayPolicy = policy
                                     mediaRelayMenuExpanded = false
+                                    if (contributorSettingChangeAllowed(
+                                            storedMediaRelayPolicy,
+                                            policy,
+                                            MediaRelayPolicy.OFF
+                                        )
+                                    ) {
+                                        mediaRelayPolicy = policy
+                                    } else {
+                                        showProxyRelayContributorDialog = true
+                                    }
                                 }
                             )
                         }
                     }
+                }
+                if (storedMediaRelayPolicy == MediaRelayPolicy.OFF) {
+                    Text(
+                        text = stringResource(R.string.sip_engine_baresip_unavailable_option),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
                 }
                 if (showsTurnRelayFields(mediaRelayPolicy)) {
                     Text(
@@ -613,8 +635,22 @@ internal fun SipAccountEditorDialog(
                     title = stringResource(R.string.sip_signaling_proxy_title),
                     subtitle = stringResource(R.string.sip_signaling_proxy_subtitle),
                     checked = signalingProxyEnabled,
-                    onCheckedChange = { signalingProxyEnabled = it }
+                    onCheckedChange = { requested ->
+                        if (contributorSettingChangeAllowed(storedProxyEnabled, requested, false)) {
+                            signalingProxyEnabled = requested
+                        } else {
+                            showProxyRelayContributorDialog = true
+                        }
+                    }
                 )
+                if (!storedProxyEnabled) {
+                    Text(
+                        text = stringResource(R.string.sip_engine_baresip_unavailable_option),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
                 if (signalingProxyEnabled) {
                     OutlinedTextField(
                         value = signalingProxyHost,
@@ -774,6 +810,17 @@ internal fun SipAccountEditorDialog(
             }
         }
     )
+
+    // #52/#53/#1634: proxy (SOCKS5) and relay (TURN) are not finished;
+    // turning them on shows the contributor popup and leaves the setting off.
+    if (showProxyRelayContributorDialog) {
+        ContributorUnavailableDialog(
+            title = stringResource(R.string.sip_proxy_relay_unavailable_title),
+            message = stringResource(R.string.sip_proxy_relay_unavailable_message),
+            issueUrl = PROXY_RELAY_CONTRIBUTOR_ISSUE_URL,
+            onDismiss = { showProxyRelayContributorDialog = false }
+        )
+    }
 
     // Issue #750 Part B: "Why no video?" sheet for providers recorded as
     // video-unsupported (voip.ms today). The ONLY place the no-video notice
