@@ -64,12 +64,15 @@ class VoicemailLifecycleTest {
     @Test
     fun turningOnEnablesBothWaysInAndWaits() {
         assumeTrue(becomeDialer())
+        // The SIM that is really in this device; its texts are still only counted.
+        rig.line.simList = AndroidVoicemailLine(rig.context).sims().take(1)
         val sim = rig.voicemail.supportedSim()
         assumeTrue("needs a TELUS SIM", sim != null)
         val before = System.currentTimeMillis()
         rig.voicemail.turnOn(sim!!.first)
         assertEquals(VoicemailPhase.WAITING_FOR_CARRIER, rig.state.phase)
         assertEquals(sim!!.first, rig.state.subscriptionId)
+        assertEquals(listOf(SentText(sim.first, sim.second.activationNumber, sim.second.activationText)), rig.line.sent.toList())
         assertTrue(rig.state.requestedAtMs >= before)
         parts().forEach { assertTrue(it.simpleName, rig.enabled(it)) }
         val telephony = rig.context.getSystemService(TelephonyManager::class.java).createForSubscriptionId(sim.first)
