@@ -36,11 +36,12 @@ internal object CallPeers {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val notices = ConcurrentHashMap<String, Job>()
 
-    fun cached(call: UnifiedCallInfo): PeerIdentity =
-        call.peer(if (call.transportType == CallTransportType.SIP) ContactNames.cached(call.remoteNumber) else null)
+    fun cached(call: UnifiedCallInfo, context: Context): PeerIdentity =
+        call.peer(if (call.transportType == CallTransportType.SIP) ContactNames.cached(call.remoteNumber, context) else null)
 
     /** The only name Telecom gets: the saved one, else the number. */
-    fun telecomName(number: String): String = ContactNames.cached(number) ?: number
+    fun telecomName(number: String, context: Context): String =
+        ContactNames.cached(number, context) ?: number
 
     /**
      * Looks up the names of the SIP legs off the main thread, again after every
@@ -90,7 +91,7 @@ internal object CallPeers {
         stillShown: () -> Boolean,
         post: (contactName: String?, update: Boolean) -> Unit,
     ) {
-        val first = ContactNames.cached(number)
+        val first = ContactNames.cached(number, context)
         val postedAt = ContactNames.changes.value
         notices.remove(key)?.cancel()
         post(first, false)

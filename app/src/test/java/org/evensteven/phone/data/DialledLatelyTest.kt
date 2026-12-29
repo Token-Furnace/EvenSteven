@@ -10,18 +10,32 @@ import org.junit.Test
 class DialledLatelyTest {
     private val number = "+15550100123"
     private val nothing: () -> List<String> = { emptyList() }
-    private val broken: () -> List<String> = { error("cannot read") }
+    private val broken: () -> Nothing = { error("cannot read") }
+    private val noSimCalls: () -> List<DialledNumber> = { emptyList() }
 
     @Test
     fun `a number dialled on either transport counts`() {
-        assertTrue(dialledLately(number, { listOf(number) }, nothing, simHistoryAllowed = true))
-        assertTrue(dialledLately(number, nothing, { listOf(number) }, simHistoryAllowed = true))
-        assertFalse(dialledLately(number, nothing, nothing, simHistoryAllowed = true))
+        assertTrue(dialledLately(number, { listOf(number) }, noSimCalls, simHistoryAllowed = true))
+        assertTrue(dialledLately(number, nothing, { listOf(DialledNumber(number, null)) }, simHistoryAllowed = true))
+        assertFalse(dialledLately(number, nothing, noSimCalls, simHistoryAllowed = true))
+    }
+
+    @Test
+    fun incomingSimDoesNotLendItsCountryToOtherLines() {
+        val local = "020 4001 2345"
+        val nz = "+642040012345"
+        fun onLine(region: String?) = listOf(DialledNumber(local, region))
+        assertTrue(dialledLately(nz, nothing, { onLine("NZ") }, true, "GB"))
+        assertFalse(dialledLately(nz, nothing, { onLine("GB") }, true, "NZ"))
+        assertFalse(dialledLately(nz, nothing, { onLine(null) }, true, "NZ"))
+        assertFalse(dialledLately(nz, { listOf(local) }, noSimCalls, true, "NZ"))
+        assertTrue(dialledLately(local, { listOf(nz) }, noSimCalls, true, "NZ"))
+        assertFalse(dialledLately(nz, nothing, broken, false, "NZ") { listOf(local) })
     }
 
     @Test
     fun `a failed read of either history is an error, not an empty history`() {
-        assertThrows(IllegalStateException::class.java) { dialledLately(number, broken, nothing, true) }
+        assertThrows(IllegalStateException::class.java) { dialledLately(number, broken, noSimCalls, true) }
         assertThrows(IllegalStateException::class.java) { dialledLately(number, nothing, broken, true) }
     }
 
@@ -40,7 +54,7 @@ class DialledLatelyTest {
     fun `without access a SIM number dialled in the app may still call back`() {
         assertTrue(dialledLately(number, nothing, broken, simHistoryAllowed = false, appSimNumbers = { listOf(number) }))
         // With access the call history answers alone.
-        assertFalse(dialledLately(number, nothing, nothing, simHistoryAllowed = true, appSimNumbers = { listOf(number) }))
+        assertFalse(dialledLately(number, nothing, noSimCalls, simHistoryAllowed = true, appSimNumbers = { listOf(number) }))
     }
 
     @Test

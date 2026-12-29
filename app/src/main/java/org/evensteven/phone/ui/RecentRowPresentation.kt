@@ -58,12 +58,13 @@ fun openCallCardRecord(selected: UnifiedCallRecord, current: List<UnifiedCallRec
  * remote number when the row shows a real name different from the number
  * and the number is non-blank. Independent of [UnifiedCallRecord.nameSource]
  * so a contact-sourced name still exposes its number. Null otherwise.
+ * Different capitals do not make the pair different (#1376).
  */
 fun recentNumberBeneathName(record: UnifiedCallRecord): String? =
     if (
         record.remoteName.isNotBlank() &&
         record.remoteNumber.isNotBlank() &&
-        record.remoteName != record.remoteNumber
+        !record.remoteName.equals(record.remoteNumber, ignoreCase = true)
     ) {
         record.remoteNumber
     } else {

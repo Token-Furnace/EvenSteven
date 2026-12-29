@@ -80,24 +80,20 @@ fun defaultAccountId(
 }
 
 /**
- * #1572: composer default with a SIM line choosable and no SIP line online:
- * the SIM line, so an untouched dialog never opens preselected on an offline
- * SIP account with its offline sentence. With a SIP line online the SIP
- * default stands; without a choosable SIM the SIP default stands too.
+ * An untouched composer prefers a registered SIP line, then one that is
+ * registering, then an available SIM. If neither transport is available,
+ * retain the existing enabled-SIP fallback and its offline warning.
  */
 fun composerDefaultSenderId(
     sipAccounts: List<SipAccount>,
     sipStatuses: Map<String, AccountStatus>,
     options: List<AccountOptionUi>
 ): String {
-    val sipDefault = defaultAccountId(sipAccounts, sipStatuses)
-    val sipOnline = enabledSipAccounts(sipAccounts).any { sipStatuses[it.id]?.state == RegistrationState.REGISTERED }
+    val enabled = enabledSipAccounts(sipAccounts)
+    val registered = enabled.firstOrNull { sipStatuses[it.id]?.state == RegistrationState.REGISTERED }
+    val registering = enabled.firstOrNull { sipStatuses[it.id]?.state == RegistrationState.REGISTERING }
     val simOption = options.firstOrNull { it.id.startsWith("carrier:") }
-    return when {
-        sipOnline -> sipDefault
-        simOption != null -> simOption.id
-        else -> sipDefault
-    }
+    return registered?.id ?: registering?.id ?: simOption?.id ?: enabled.firstOrNull()?.id.orEmpty()
 }
 
 /** `account != null && account.enabled && state == REGISTERED`, missing status = UNREGISTERED. */

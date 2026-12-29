@@ -392,11 +392,16 @@ fun MessagesTab(
     previousNewestKey: MutableState<String?>,
     sipAccounts: List<SipAccount>,
     sipStatuses: Map<String, AccountStatus>,
-    simLinesAvailable: Boolean,
     onOpenConversation: (VoipConversation) -> Unit,
     onDeleteConversation: (String) -> Unit,
     onComposeNew: () -> Unit,
-    seenStore: SeenThreadStore = PrefsSeenThreadStore(LocalContext.current)
+    seenStore: SeenThreadStore = PrefsSeenThreadStore(LocalContext.current),
+    // #1509: carrier-history read lifecycle drives the four states.
+    carrierLoading: Boolean = false,
+    carrierState: CarrierListState? = null,
+    carrierReadCompleted: Boolean = false,
+    emptyOkMoreInfo: String? = null,
+    onTryAgain: (() -> Unit)? = null
 ) {
     val carrierLabel = stringResource(org.evensteven.phone.R.string.sim_badge)
     // One snapshot per list visit (this tab is composed only while the
@@ -417,25 +422,20 @@ fun MessagesTab(
     LaunchedEffect(items) {
         items.forEach { seenStore.saveSeen(it.threadKey, it.lastMessageId) }
     }
-    val hasEnabledSip = remember(sipAccounts) { hasEnabledSipAccount(sipAccounts) }
-    // #1572: a SIM line in the phone and no SIP line online: the empty list
-    // must not tell the user to set up SIP.
-    val sipLineOnline = remember(sipAccounts, sipStatuses) {
-        enabledSipAccounts(sipAccounts).any { sipStatuses[it.id]?.state == RegistrationState.REGISTERED }
-    }
-    val simEmpty = simLinesAvailable && !sipLineOnline
-
     ThreadList(
         items = items,
         listState = listState,
         previousNewestKey = previousNewestKey,
-        hasEnabledSip = hasEnabledSip,
-        simEmpty = simEmpty,
         onOpen = { index, _ ->
             conversations.getOrNull(index)?.let(onOpenConversation)
         },
         onDeleteConversation = onDeleteConversation,
-        onComposeNew = onComposeNew
+        onComposeNew = onComposeNew,
+        carrierLoading = carrierLoading,
+        carrierState = carrierState,
+        carrierReadCompleted = carrierReadCompleted,
+        emptyOkMoreInfo = emptyOkMoreInfo,
+        onTryAgain = onTryAgain
     )
 }
 

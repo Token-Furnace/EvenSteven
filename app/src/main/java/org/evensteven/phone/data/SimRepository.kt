@@ -18,6 +18,7 @@ import org.evensteven.phone.model.resolveLegacy
 
 data class SimInventory(val status: SimStatus, val bindings: List<BoundSimLine<PhoneAccountHandle>> = emptyList()) {
     val lines = bindings.map { it.descriptor }
+    val countries = bindings.subscriptionCountries()
 }
 
 class SimRepository(context: Context) {
