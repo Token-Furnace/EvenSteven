@@ -281,7 +281,7 @@ private fun rememberActions(voicemail: VisualVoicemail, player: VoicemailPlayer,
                         .putExtra(ContactsContract.Intents.Insert.PHONE, number),
                 )
             },
-            copy = { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", it)) },
+            copy = { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(context.getString(R.string.vvm_title), it)) },
             shareText = { VoicemailShare.text(context, it) },
             shareRecording = { message ->
                 scope.launch {
