@@ -51,6 +51,9 @@ internal fun RowScope.PixelControlTile(
     active: Boolean,
     enabled: Boolean = true,
     stateDescription: String? = null,
+    // Rendered visibly under the label when non-null (e.g. the route
+    // switch failed and Android is still on another device).
+    warningText: String? = null,
     // Issue #489 slice A: stable remote-control ref for the seen export.
     testTag: String? = null,
     onClick: () -> Unit,
@@ -128,6 +131,16 @@ internal fun RowScope.PixelControlTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (warningText != null) {
+                Text(
+                    text = warningText,
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
