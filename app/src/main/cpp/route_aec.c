@@ -26,6 +26,7 @@ typedef struct {
     mblk_t *(*allocate)(size_t, int);
     size_t (*size)(const mblk_t *);
     void (*release)(mblk_t *);
+    uint64_t (*time_ms)(const MSTicker *);
 } Api;
 
 static Api api;
@@ -35,6 +36,7 @@ typedef struct {
     MSFilter *inner;
     MSQueue reference, discarded;
     size_t frame, partial, used, waiting;
+    uint64_t reference_end;
     // Allow a full 60 ms decoder burst at 48 kHz mono, 16-bit.
     uint8_t recent[6 * 480 * sizeof(int16_t)];
 } RouteAec;
@@ -96,38 +98,49 @@ static void remember(RouteAec *s, const uint8_t *p, size_t bytes) {
     s->used += bytes;
 }
 
+static void deliver(MSQueue *output, mblk_t *packet) {
+    if (output) api.put(&output->q, packet);
+    else api.release(packet);
+}
+
 static void process(MSFilter *f) {
     RouteAec *s = f->data;
     MSFilter *inner = s->inner;
     // Borrow the current capture pins. The SDK can relink them during a call.
     inner->inputs[1] = f->inputs[1];
-    inner->outputs[1] = f->outputs[1];
+    inner->outputs[1] = f->outputs[1] ? f->outputs[1] : &s->discarded;
+    mblk_t *packet;
     bool_t bypass = 0;
     api.method(inner, MS_ECHO_CANCELLER_GET_BYPASS_MODE, &bypass);
     if (s->frame == 0 || bypass) {
-        s->used = s->partial = s->waiting = 0;
-        inner->inputs[0] = f->inputs[0];
-        inner->outputs[0] = f->outputs[0];
-        stock->process(inner);
-        inner->inputs[0] = &s->reference;
-        inner->outputs[0] = &s->discarded;
+        // The SDK's bypass copies packets unchanged and retains partial mic input.
+        s->used = s->waiting = 0;
+        for (int i = 0; i < 2; ++i)
+            while (f->inputs[i] && (packet = api.take(&f->inputs[i]->q)))
+                deliver(f->outputs[i], packet);
         return;
     }
 
     // Allow a normal pair of 10 ms capture callbacks to straddle a 20 ms
     // render packet. On a longer stall restart from the newest render burst,
     // otherwise the old reference can remain out of phase indefinitely.
-    if (s->waiting >= 2 * s->frame && !ms_queue_empty(f->inputs[0])) s->used = 0;
-    mblk_t *packet;
-    while ((packet = api.take(&f->inputs[0]->q))) {
+    // Both sources can stop together. A mic-only restart must not consume
+    // a pending reference from before the pause.
+    uint64_t now = api.time_ms(f->ticker);
+    bool rendering = f->inputs[0] && !ms_queue_empty(f->inputs[0]);
+    if (s->used && now > s->reference_end) s->used = s->waiting = 0;
+    if (s->waiting >= 2 * s->frame && rendering) s->used = 0;
+    while (rendering && (packet = api.take(&f->inputs[0]->q))) {
         if (s->waiting < 2 * s->frame) s->waiting += api.size(packet);
         for (mblk_t *part = packet; part; part = part->b_cont)
             remember(s, part->b_rptr, (size_t)(part->b_wptr - part->b_rptr));
-        api.put(&f->outputs[0]->q, packet);
+        deliver(f->outputs[0], packet);
     }
+    if (rendering) s->reference_end = now + (s->used * 10 + s->frame - 1) / s->frame;
 
     // The SDK accumulates partial mic packets and consumes 10 ms at a time.
     // Only offer reference frames that it will consume on this very tick.
+    if (!f->inputs[1] || ms_queue_empty(f->inputs[1])) return;
     queue_t *mic = &f->inputs[1]->q;
     for (packet = mic->_q_stopper.b_next; packet != &mic->_q_stopper; packet = packet->b_next)
         s->partial += api.size(packet);
@@ -187,6 +200,7 @@ static bool configure(void *sdk, MSFilterDesc *original) {
     LOAD(allocate, allocb);
     LOAD(size, msgdsize);
     LOAD(release, freemsg);
+    LOAD(time_ms, ms_ticker_get_time);
     stock = original;
     return true;
 }
