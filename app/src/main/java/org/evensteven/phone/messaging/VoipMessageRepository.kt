@@ -626,18 +626,7 @@ class VoipMessageRepository(
         val rowId = SipMessageIntake.rowId(text.accountId, text.messageId)
         // Held on the disk means announced before.
         if (sipSpool.has(rowId)) return
-        val arrival = sipMessage(text, rowId, text.remoteAddress)
-        if (shouldMoveToBlocked(arrival) && statusLock.tryLock()) {
-            try {
-                var duplicate = false
-                val checked = logFailedWrite { duplicate = getMessage(rowId) != null || isSecondSipCopy(text, rowId, record = true) }
-                if (duplicate) return
-                if (checked && storeNow(arrival.copy(threadKey = BLOCKED_THREAD_KEY, isRead = true))) return
-            } finally {
-                statusLock.unlock()
-            }
-        }
-        // A busy or unwritable Blocked folder leaves the normal durable intake available.
+        val screened = text.copy(moveToBlocked = screenIncoming(text.remoteAddress, text.body) is ScreeningOutcome.Reject)
         if (!onMainThread) {
             statusLock.lock()
         } else if (queued.get() != 0 || !statusLock.tryLock()) {
@@ -646,6 +635,23 @@ class VoipMessageRepository(
                 SipMessageIntake.newRowId(text.accountId, text.messageId) { getMessage(it) } == null
             }.getOrDefault(false)
             if (known) return
+            if (screened.moveToBlocked) {
+                // The lock holder may be storing the other copy. Keep the arrival decision
+                // on disk now and settle deduplication, folder and notification together.
+                unannounced[rowId] = announce
+                sipSpool.put(rowId, screened)
+                withoutFreezing {
+                    statusLock.withLock {
+                        val callback = unannounced.remove(rowId) ?: return@withLock
+                        val result = keepSipTextLocked(screened)
+                        if (result != null) {
+                            callback(result.first, result.second)
+                            noteAnnounceFired(rowId, result.second)
+                        }
+                    }
+                }
+                return
+            }
             val remote = NanpNumber.sameContact(text.remoteAddress, remoteAddresses(text.accountId))
             // The mailbox may be storing this very text now: the store decides first. Only an import takes too long.
             val maybeCopy = !importRunning || runCatching { isSecondSipCopy(text, rowId, record = false) }.getOrDefault(false)
@@ -675,7 +681,7 @@ class VoipMessageRepository(
             return
         }
         val result = try {
-            keepSipTextLocked(text)
+            keepSipTextLocked(screened)
         } finally {
             statusLock.unlock()
         }
@@ -721,6 +727,11 @@ class VoipMessageRepository(
             return null
         }
         val msg = sipMessage(text, rowId, remote)
+        if (text.moveToBlocked && storeNow(msg.copy(threadKey = BLOCKED_THREAD_KEY, isRead = true))) {
+            sipSpool.remove(rowId)
+            unsavedTexts.remove(rowId)
+            return null
+        }
         if (storeNow(msg)) {
             sipSpool.remove(rowId)
             unsavedTexts.remove(rowId)
@@ -728,7 +739,10 @@ class VoipMessageRepository(
             return msg to SipTextKept.STORED
         }
         planUnsavedRetry()
-        if (sipSpool.has(rowId) || sipSpool.put(rowId, text)) return msg to SipTextKept.HELD
+        // Once a Blocked write has failed, replay follows ordinary delivery too.
+        val held = if (text.moveToBlocked) sipSpool.put(rowId, text.copy(moveToBlocked = false))
+            else sipSpool.has(rowId) || sipSpool.put(rowId, text)
+        if (held) return msg to SipTextKept.HELD
         if (unsavedTexts.size < MAX_UNSAVED) unsavedTexts[rowId] = msg
         return msg to SipTextKept.MEMORY_ONLY
     }

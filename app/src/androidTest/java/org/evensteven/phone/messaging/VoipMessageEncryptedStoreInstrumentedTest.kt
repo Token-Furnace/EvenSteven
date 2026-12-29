@@ -699,6 +699,46 @@ class VoipMessageEncryptedStoreInstrumentedTest {
     }
 
     @Test
+    fun busyWriterKeepsBlockedDecisionUntilStoredAndAfterRestart() {
+        val repo = screeningRepository()
+        val busy = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val alerts = java.util.concurrent.atomic.AtomicInteger()
+        val holder = thread { repo.oneCopyAtATime { busy.countDown(); release.await(10, TimeUnit.SECONDS) } }
+        val text = sip("contended", "private").copy(remoteAddress = "2045550199@pbx.example")
+        try {
+            assertTrue(busy.await(10, TimeUnit.SECONDS))
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                repo.receiveSipText(text) { _, _ -> alerts.incrementAndGet() }
+            }
+            assertTrue(SipTextSpool(spool).all().single().moveToBlocked)
+            assertEquals(0, alerts.get())
+        } finally {
+            release.countDown()
+            holder.join(10_000)
+        }
+        repo.oneCopyAtATime { }
+        assertTrue(repo.getMessagesForThread(BLOCKED_THREAD_KEY).single().isRead)
+        repo.close()
+        val next = repository()
+        next.pendingAnnounceSink = { alerts.incrementAndGet() }
+        next.announcePendingAnnounces()
+        assertEquals(text.body, next.getMessagesForThread(BLOCKED_THREAD_KEY).single().body)
+        assertEquals(0, alerts.get())
+    }
+
+    @Test
+    fun restartBeforeWriterFinishesUsesPersistedArrivalDecision() {
+        val text = sip("spooled", "private").copy(moveToBlocked = true)
+        assertTrue(SipTextSpool(spool).put("sip-in:acc:spooled", text))
+        val next = repository()
+        val row = next.getMessagesForThread(BLOCKED_THREAD_KEY).single()
+        assertEquals("sip-in:acc:spooled", row.id)
+        assertTrue(row.isRead)
+        assertTrue(heldFiles().isEmpty())
+    }
+
+    @Test
     fun failedBlockedWriteAnnouncesAndReplaysNormallyAfterRestart() {
         val repo = screeningRepository()
         storeRow(repo, "before")
