@@ -24,7 +24,6 @@ import org.evensteven.phone.eventlog.messages.VoipMessagesQuarantine
 import org.evensteven.phone.eventlog.messages.isDamagedDatabase
 import org.evensteven.phone.eventlog.messages.MessagesOpenResult
 import org.evensteven.phone.eventlog.messages.openMessagesStore
-import org.evensteven.phone.model.SendOutcomeRecord
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageDirection
@@ -1191,14 +1190,10 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         refreshConversations()
     }
 
-    /** Called from the resumed thread only, never by the conversation list. */
-    fun openedSend(send: SendOutcomeRecord) = withoutFreezing {
-        val changed = statusLock.withLock {
-            val row = dao?.byId(send.id) ?: return@withLock false
-            if (row.status != send.status.name) return@withLock false
-            openedSends.record(send)
-        }
-        if (changed) refreshConversations()
+    /** Snapshot the open thread now. A deferred refresh must not acknowledge a later failure. */
+    fun openedConversationSends(threadKey: String) {
+        val outcomes = dao?.unresolvedSends(threadKey).orEmpty()
+        if (openedSends.recordVisit(outcomes)) withoutFreezing { refreshConversations() }
     }
 
     fun refreshConversations() {

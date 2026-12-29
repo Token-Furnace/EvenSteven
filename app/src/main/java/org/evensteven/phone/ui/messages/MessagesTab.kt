@@ -650,18 +650,18 @@ fun MessageThreadSheet(
     }
 
     // A sheet may remain composed behind the lock screen or in the background.
-    // Key by raw outcome as well as message ID so late failures count on screen.
+    // A second send may settle while the newest mark stays the same.
     val problem = conversation.unresolvedSend()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateAsState()
-    LaunchedEffect(conversation.threadKey, problem, lifecycleState) {
+    LaunchedEffect(conversation.threadKey, problem, messages, lifecycleState) {
         if (problem == null) return@LaunchedEffect
         val visible = canSeeSendResult(
             state = lifecycle.currentState,
             interactive = context.getSystemService(android.os.PowerManager::class.java)?.isInteractive == true,
             locked = context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked != false,
         )
-        if (visible) app.voipMessageRepository.openedSend(problem)
+        if (visible) app.voipMessageRepository.openedConversationSends(conversation.threadKey)
     }
 
     // Issue #1118: scroll only when the user is already at the bottom, or when

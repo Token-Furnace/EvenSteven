@@ -33,6 +33,8 @@ class OpenedSendsTest {
         earlierId = "a", earlierStatus = "FAILED", earlierTransport = "SIP_SIMPLE", sendCount = 1,
     )
 
+    private fun SendOutcomeRecord.row() = UnresolvedSendRow(id, status.name, transport.name)
+
     @get:Rule val temp = TemporaryFolder()
 
     private fun listMark(store: OpenedSends, row: ConversationProjection = reply) =
@@ -58,9 +60,9 @@ class OpenedSendsTest {
         }
         assertEquals("a", listMark(OpenedSends(prefs))?.messageId)
         assertEquals("a", listMark(restart(), reply.copy(id = "c"))?.messageId)
-        assertTrue(restart().record(send))
+        assertTrue(restart().recordVisit(listOf(send.row())))
         assertNull(listMark(restart()))
-        assertFalse(restart().record(send))
+        assertFalse(restart().recordVisit(listOf(send.row())))
         restart().forget(send.id) // provider Retry keeps the ID
         assertEquals("a", listMark(restart())?.messageId)
     }
@@ -85,7 +87,7 @@ class OpenedSendsTest {
             ))
             val before = messages.toMessageItems().first()
             assertEquals(expected, listMark(store, row)?.status)
-            store.record(send.copy(status = status))
+            store.recordVisit(listOf(send.copy(status = status).row()))
             assertNull(listMark(store, row))
             val after = messages.toMessageItems().first()
             assertEquals(before, after)
@@ -98,7 +100,7 @@ class OpenedSendsTest {
     @Test
     fun anotherFailureEvenWithTheSameResultBringsTheMarkBack() {
         val store = OpenedSends(FakePrefs())
-        store.record(send)
+        store.recordVisit(listOf(send.row()))
         assertNull(listMark(store))
         assertEquals("new", listMark(store, reply.copy(earlierId = "new"))?.messageId)
     }
@@ -106,7 +108,7 @@ class OpenedSendsTest {
     @Test
     fun newestFailureStillShowsAfterOpeningAndAChangedOutcomeNeedsAnotherVisit() {
         val store = OpenedSends(FakePrefs())
-        store.record(send)
+        store.recordVisit(listOf(send.row()))
         val newest = VoipConversation(
             "t", "account", "p", "P", "message", 100, 0, send.transport,
             send.id, send.status, VoipMessageDirection.OUTGOING,
@@ -120,13 +122,58 @@ class OpenedSendsTest {
     @Test
     fun secondFailureIsNotHiddenBehindOneAlreadyOpened() {
         val store = OpenedSends(FakePrefs())
-        store.record(send)
+        store.recordVisit(listOf(send.row()))
         val older = UnresolvedSendRow("earlier", "UNKNOWN", "VOIP_SMS_GATEWAY")
         val result = store.earlierProblem(reply.copy(sendCount = 2)) {
             listOf(UnresolvedSendRow("a", "FAILED", "SIP_SIMPLE"), older)
         }
         assertEquals("earlier", result?.id)
         assertEquals(VoipMessageStatus.UNKNOWN, result?.status)
+    }
+
+    @Test
+    fun oneVisitAcknowledgesBothFailuresButNewestStaysMarkedUntilReply() {
+        checkTwoFailures(olderFailedAtVisit = true)
+    }
+
+    @Test
+    fun olderSendSettlingAfterTheVisitStillShowsAfterReply() {
+        checkTwoFailures(olderFailedAtVisit = false)
+    }
+
+    private fun checkTwoFailures(olderFailedAtVisit: Boolean) {
+        for (transport in listOf(VoipMessageTransport.SIP_SIMPLE, VoipMessageTransport.VOIP_SMS_GATEWAY)) {
+            val a = send.copy(transport = transport)
+            val b = SendOutcomeRecord("b", VoipMessageStatus.REJECTED, transport)
+            val both = listOf(b.row(), a.row())
+            val store = OpenedSends(FakePrefs())
+            val atVisit = if (olderFailedAtVisit) both else listOf(b.row())
+            assertTrue(store.recordVisit(atVisit))
+            assertFalse(store.recordVisit(atVisit))
+
+            val newest = VoipConversation(
+                "t", "account", "p", "P", "second", 200, 0, transport,
+                b.id, b.status, VoipMessageDirection.OUTGOING,
+            )
+            fun mark(thread: VoipConversation) = thread.toThreadListItemUi("line", RegistrationKind.REGISTERED).sendMark
+            assertEquals("b", mark(newest)?.messageId)
+            val c = reply.copy(
+                id = "c", transport = transport.name, earlierId = b.id,
+                earlierStatus = b.status.name, earlierTransport = transport.name, sendCount = 2,
+            )
+            val afterReply = newest.copy(
+                lastMessageId = c.id, lastMessagePreview = c.body,
+                lastMessageDirection = VoipMessageDirection.INCOMING,
+                lastMessageStatus = VoipMessageStatus.RECEIVED,
+                earlierSend = store.earlierProblem(c) { both },
+            )
+            if (olderFailedAtVisit) {
+                assertNull(mark(afterReply))
+            } else {
+                assertEquals("a", mark(afterReply)?.messageId)
+                assertEquals(MessageStatusKind.FAILED, mark(afterReply)?.status)
+            }
+        }
     }
 
     @Test

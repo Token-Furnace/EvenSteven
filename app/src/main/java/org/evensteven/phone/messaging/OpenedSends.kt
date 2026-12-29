@@ -16,9 +16,13 @@ internal class OpenedSends(private val prefs: SharedPreferences) {
 
     private fun opened(id: String, status: String) = prefs.getString(key(id), null) == status
 
-    fun record(send: SendOutcomeRecord): Boolean {
-        if (opened(send.id, send.status.name)) return false
-        prefs.edit().putString(key(send.id), send.status.name).apply()
+    /** A visit covers every problem present then, even if only one fit on the list row. */
+    fun recordVisit(outcomes: List<UnresolvedSendRow>): Boolean {
+        val unseen = outcomes.filterNot { opened(it.id, it.status) }
+        if (unseen.isEmpty()) return false
+        val edit = prefs.edit()
+        for (send in unseen) edit.putString(key(send.id), send.status)
+        edit.apply()
         return true
     }
 
