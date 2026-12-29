@@ -139,15 +139,19 @@ class PositiveTests(Case):
         self.assertIsNotNone(mode)
         pattern = mode.group(1)
         self.assertIsNotNone(re.fullmatch(pattern, "v1.2.0"))
-        self.assertIsNone(re.fullmatch(pattern, "v1.2.0-alpha.1"))
+        self.assertIsNotNone(re.fullmatch(pattern, "v1.2.0-alpha.1"))
+        self.assertIsNone(re.fullmatch(pattern, "v1.2.0-alpha.2"))
+        self.assertIsNone(re.fullmatch(pattern, "v1.2.0-beta.1"))
 
     def test_linphone_build_logs_only_failure_tail_and_preserves_status(self):
         recipe = (REAL / "fdroid/org.evensteven.phone.yml").read_text()
-        command = next(
-            line.strip()[2:]
-            for line in recipe.splitlines()
+        lines = recipe.splitlines()
+        build_line = next(
+            index
+            for index, line in enumerate(lines)
             if line.startswith("      - cmake --build build-android --parallel 6 ")
         )
+        command = lines[build_line].strip()[2:] + " " + lines[build_line + 1].strip()
         with tempfile.TemporaryDirectory() as tmp:
             build_dir = Path(tmp) / "build-android"
             build_dir.mkdir()
@@ -179,7 +183,7 @@ class MutationTests(Case):
     def test_updatecheck_tags_without_stable_filter_fails(self):
         self.mutate(
             "fdroid/org.evensteven.phone.yml",
-            r"UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$",
+            r"UpdateCheckMode: Tags ^(v[0-9]+\.[0-9]+\.[0-9]+|v1\.2\.0-alpha\.1)$",
             "UpdateCheckMode: Tags",
         )
         self.fails("autoupdate_version_tags")

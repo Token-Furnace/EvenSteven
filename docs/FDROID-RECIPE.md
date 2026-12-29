@@ -29,10 +29,10 @@ remaining §3 evidence are still unproven.
   the tagged commit,
   update every mention of the old SHA (`fdroid_checks.py` cannot see
   doc mentions), re-run §3, and only then remove `disable:`.
-  `AutoUpdateMode: Version` / `UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$`
-  select stable `vMAJOR.MINOR.PATCH` tags only. The matcher accepts
-  `v1.2.0` and rejects `v1.2.0-alpha.1`, so daily alpha tags cannot
-  advance F-Droid metadata.
+  `AutoUpdateMode: Version` / `UpdateCheckMode: Tags ^(v[0-9]+\.[0-9]+\.[0-9]+|v1\.2\.0-alpha\.1)$`
+  accepts stable `vMAJOR.MINOR.PATCH` tags and the already-published
+  `v1.2.0-alpha.1` source tag. It rejects future `-alpha.2` and `-beta.1`
+  tags, so daily prereleases cannot advance F-Droid metadata.
 - Why this revision and not the older `b247930…` pin it replaced: every
   recipe sed/grep/property assumption was re-verified against this
   tree (exact `settings.gradle.kts` maven two-line pattern the redirect

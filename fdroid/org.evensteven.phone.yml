@@ -59,7 +59,8 @@ Builds:
     build:
       - pushd $$linphone-sdk$$
       - cmake --preset=android-sdk -B build-android -DLINPHONESDK_ANDROID_ARCHS=arm64,armv7 -DENABLE_GPL_THIRD_PARTIES=ON -DENABLE_G729=ON
-      - cmake --build build-android --parallel 6 > build-android/compile.log 2>&1 || { status=$?; tail -n 100 build-android/compile.log; exit "$status"; }
+      - cmake --build build-android --parallel 6 > build-android/compile.log 2>&1
+        || { status=$?; tail -n 100 build-android/compile.log; exit "$status"; }
       - mkdir -p $HOME/.m2/repository
       - cp -r build-android/maven_repository/* $HOME/.m2/repository/
       - popd
@@ -81,7 +82,7 @@ Builds:
       - bash ../scripts/build-tailscale-bridge.sh
 
 AutoUpdateMode: Version
-UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
+UpdateCheckMode: Tags ^(v[0-9]+\.[0-9]+\.[0-9]+|v1\.2\.0-alpha\.1)$
 UpdateCheckData: app/build.gradle.kts|versionCode\s*=\s*(\d+)|.|versionName\s*=\s*"([^"]+)"
 CurrentVersion: 1.1.9-dev
 CurrentVersionCode: 15

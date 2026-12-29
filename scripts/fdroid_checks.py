@@ -166,7 +166,7 @@ def validate(root, tailscale=None):
         "autoupdate_version_tags",
         top_scalar(recipe, "AutoUpdateMode") == "Version"
         and top_scalar(recipe, "UpdateCheckMode")
-        == r"Tags ^v[0-9]+\.[0-9]+\.[0-9]+$",
+        == r"Tags ^(v[0-9]+\.[0-9]+\.[0-9]+|v1\.2\.0-alpha\.1)$",
     )
     # UpdateCheckData actually extracts the current values from gradle
     ucd = top_scalar(recipe, "UpdateCheckData") or ""
@@ -340,12 +340,14 @@ def validate(root, tailscale=None):
         "40a0da77344ad3a25e2d71dd72154239ba4cb4fe" in recipe
         and "git rev-parse HEAD" in recipe,
     )
-    ok(
-        "linphone_build_logs_bounded_on_failure",
-        "cmake --build build-android --parallel 6 > build-android/compile.log 2>&1 "
-        '|| { status=$?; tail -n 100 build-android/compile.log; exit "$status"; }'
-        in recipe,
+    log_command = re.search(
+        r"(?m)^      - (cmake --build build-android --parallel 6 > "
+        r"build-android/compile\.log 2>&1)\n"
+        r"        (\|\| \{ status=\$\?; tail -n 100 "
+        r'build-android/compile\.log; exit "\$status"; \})$',
+        recipe,
     )
+    ok("linphone_build_logs_bounded_on_failure", log_command is not None)
     # gomobile and gobind pins identical across recipe, CI, bridge script;
     # the two tools must stay on the same pseudo-version or the bridge
     # bind is built from mismatched halves.
