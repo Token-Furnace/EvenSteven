@@ -1239,8 +1239,6 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
-    <string name="held_text_close">Close</string>
     <string name="notif_sms_storage_full">لديك رسالة جديدة تعذّر استلامها. ذاكرة الهاتف ممتلئة.</string>
     <string name="sim_full_notice">بطاقة SIM ممتلئة. قد لا تُحفظ الرسائل الجديدة.</string>
     <string name="notif_android_code">رمز Android %1$d</string>
@@ -1256,6 +1254,15 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+
+    <string name="held_text_warning_top">لم تُحفظ هذه الرسالة</string>
+    <string name="held_text_warning_second">ستختفي عند التخلص منها</string>
+    <string name="held_text_from_label">من:</string>
+    <string name="held_text_android_no_reason">لم يعطِ Android سبباً</string>
+    <string name="held_text_discard">تجاهل</string>
+    <string name="held_text_copy_text">نسخ النص</string>
+    <string name="held_text_report_problem">الإبلاغ عن مشكلة</string>
+    <string name="held_text_notif_title">لم تُحفظ هذه الرسالة</string>
     <string name="peer_caller_id_name">اسم معرّف المتصل: %1$s</string>
     <string name="peer_sender_name">اسم المرسل: %1$s</string>
 </resources>

@@ -2919,18 +2919,25 @@
    "role": "held text",
    "label": {
     "text": null,
-    "stringResource": "R.string.held_text_friendly_line",
-    "alternativeStringResources": [],
+    "stringResource": "R.string.held_text_warning_top",
+    "alternativeStringResources": [
+     "R.string.held_text_warning_second",
+     "R.string.held_text_from_label",
+     "R.string.held_text_android_no_reason",
+     "R.string.held_text_notif_title"
+    ],
     "contentDescriptionResource": null,
     "contentDescriptionText": null
    },
    "states": [
-    "friendly line: R.string.held_text_friendly_line",
-    "small line: reason",
-    "message text",
-    "More info: trace",
-    "Report opens ReportProblemDialog",
-    "Close dismisses"
+    "warning top: R.string.held_text_warning_top",
+    "warning second: R.string.held_text_warning_second",
+    "From sender line: R.string.held_text_from_label",
+    "small line: reason or R.string.held_text_android_no_reason",
+    "message text scrolls independently when long",
+    "warning, sender, reason, and dialog action buttons stay outside the text scroller",
+    "More info: trace + Report a problem",
+    "Discard removes message and notification"
    ],
    "actions": [],
    "codePath": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt",
@@ -2952,7 +2959,7 @@
    "role": "report",
    "label": {
     "text": null,
-    "stringResource": "R.string.report_title",
+    "stringResource": "R.string.held_text_report_problem",
     "alternativeStringResources": [],
     "contentDescriptionResource": null,
     "contentDescriptionText": null
@@ -2962,7 +2969,7 @@
     "click: opens ReportProblemDialog"
    ],
    "codePath": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt",
-   "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog|call:TextButton|onClick=onReport`",
+   "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextMoreInfo|call:TextButton|onClick=onReport`",
    "dataSource": "onReport",
    "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog`",
    "enginePaths": {
@@ -2971,27 +2978,29 @@
     "parity": "identical"
    },
    "conditions": "held_text_dialog is shown",
-   "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog|call:TextButton|onClick=onReport`"
+   "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextMoreInfo|call:TextButton|onClick=onReport`"
   },
   {
-   "id": "held_text_close",
+   "id": "held_text_discard",
    "parent": "held_text_dialog",
    "kind": "button",
-   "role": "dismiss",
+   "role": "delete",
    "label": {
     "text": null,
-    "stringResource": "R.string.close",
-    "alternativeStringResources": [],
+    "stringResource": "R.string.held_text_discard",
+    "alternativeStringResources": [
+     "R.string.close"
+    ],
     "contentDescriptionResource": null,
     "contentDescriptionText": null
    },
    "states": [],
    "actions": [
-    "click: closes the dialog"
+    "click: discards the message, clears its notification, closes the dialog; no confirmation popup, no retry"
    ],
    "codePath": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt",
-   "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog|call:TextButton|onClick=onDismiss`",
-   "dataSource": "onDismiss",
+   "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog|call:TextButton|onClick=onDiscard`",
+   "dataSource": "onDiscard",
    "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog`",
    "enginePaths": {
     "baresip": "shared UI (engine-agnostic)",
@@ -2999,7 +3008,63 @@
     "parity": "identical"
    },
    "conditions": "held_text_dialog is shown",
-   "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog|call:TextButton|onClick=onDismiss`"
+   "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog|call:TextButton|onClick=onDiscard`"
+  },
+  {
+   "id": "held_text_copy_text",
+   "parent": "held_text_dialog",
+   "kind": "button",
+   "role": "copy",
+   "label": {
+    "text": null,
+    "stringResource": "R.string.held_text_copy_text",
+    "alternativeStringResources": [],
+    "contentDescriptionResource": null,
+    "contentDescriptionText": null
+   },
+   "states": [],
+   "actions": [
+    "click: copies the whole message to the clipboard; popup stays open"
+   ],
+   "codePath": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt",
+   "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog|call:TextButton|onClick=onCopyText`",
+   "dataSource": "onCopyText",
+   "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog`",
+   "enginePaths": {
+    "baresip": "shared UI (engine-agnostic)",
+    "linphone": "shared UI (engine-agnostic)",
+    "parity": "identical"
+   },
+   "conditions": "held_text_dialog is shown",
+   "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog|call:TextButton|onClick=onCopyText`"
+  },
+  {
+   "id": "held_text_more_info",
+   "parent": "held_text_dialog",
+   "kind": "button",
+   "role": "info",
+   "label": {
+    "text": null,
+    "stringResource": "R.string.notif_more_info",
+    "alternativeStringResources": [],
+    "contentDescriptionResource": null,
+    "contentDescriptionText": null
+   },
+   "states": [],
+   "actions": [
+    "click: gives way to time, SIM, full error and Report a problem"
+   ],
+   "codePath": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt",
+   "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextMoreInfo|call:TextButton|onClick={shown=true}`",
+   "dataSource": "shown",
+   "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextMoreInfo`",
+   "enginePaths": {
+    "baresip": "shared UI (engine-agnostic)",
+    "linphone": "shared UI (engine-agnostic)",
+    "parity": "identical"
+   },
+   "conditions": "held_text_dialog is shown",
+   "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextMoreInfo|call:TextButton|onClick={shown=true}`"
   },
   {
    "id": "held_not_saved_text",

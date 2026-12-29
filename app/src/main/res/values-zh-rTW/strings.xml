@@ -1179,8 +1179,6 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
-    <string name="held_text_close">Close</string>
     <string name="notif_sms_storage_full">您有一則新簡訊無法接收。手機儲存已滿</string>
     <string name="sim_full_notice">SIM 卡已滿。新簡訊可能無法儲存</string>
     <string name="notif_android_code">Android 代碼 %1$d</string>
@@ -1196,6 +1194,15 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+
+    <string name="held_text_warning_top">此訊息尚未儲存</string>
+    <string name="held_text_warning_second">捨棄後將會消失。</string>
+    <string name="held_text_from_label">寄件人:</string>
+    <string name="held_text_android_no_reason">Android 未提供任何原因</string>
+    <string name="held_text_discard">捨棄</string>
+    <string name="held_text_copy_text">複製文字</string>
+    <string name="held_text_report_problem">回報問題</string>
+    <string name="held_text_notif_title">此訊息尚未儲存</string>
     <string name="peer_caller_id_name">來電顯示名稱：%1$s</string>
     <string name="peer_sender_name">寄件者名稱：%1$s</string>
 </resources>

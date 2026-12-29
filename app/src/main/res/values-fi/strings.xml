@@ -1191,8 +1191,6 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
-    <string name="held_text_close">Close</string>
     <string name="notif_sms_storage_full">Teillä on uusi viesti, jota ei voitu vastaanottaa. Puhelimen tallennustila on täynnä.</string>
     <string name="sim_full_notice">SIM-kortti on täynnä. Uusia viestejä ei ehkä voida tallentaa.</string>
     <string name="notif_android_code">Android-koodi %1$d</string>
@@ -1208,6 +1206,15 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+
+    <string name="held_text_warning_top">Tätä viestiä ei ole tallennettu</string>
+    <string name="held_text_warning_second">Se häviää, kun hylkäät sen.</string>
+    <string name="held_text_from_label">Lähettäjä:</string>
+    <string name="held_text_android_no_reason">Android ei antanut syytä</string>
+    <string name="held_text_discard">Hylkää</string>
+    <string name="held_text_copy_text">Kopioi teksti</string>
+    <string name="held_text_report_problem">Ilmoita ongelmasta</string>
+    <string name="held_text_notif_title">Tätä viestiä ei ole tallennettu</string>
     <string name="peer_caller_id_name">Soittajan tunnuksen nimi: %1$s</string>
     <string name="peer_sender_name">Lähettäjän nimi: %1$s</string>
 </resources>

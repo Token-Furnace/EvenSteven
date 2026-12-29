@@ -1212,8 +1212,6 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
-    <string name="held_text_close">Close</string>
     <string name="notif_sms_storage_full">יש לך הודעה חדשה שלא ניתן היה לקבל. אחסון הטלפון מלא</string>
     <string name="sim_full_notice">כרטיס ה-SIM מלא. ייתכן שהודעות חדשות לא יישמרו</string>
     <string name="notif_android_code">קוד Android %1$d</string>
@@ -1229,6 +1227,15 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+
+    <string name="held_text_warning_top">הודעה זו לא נשמרה</string>
+    <string name="held_text_warning_second">היא תיעלם כאשר תמחק אותה.</string>
+    <string name="held_text_from_label">מאת:</string>
+    <string name="held_text_android_no_reason">Android לא סיפק סיבה</string>
+    <string name="held_text_discard">מחק</string>
+    <string name="held_text_copy_text">העתק טקסט</string>
+    <string name="held_text_report_problem">דווח על בעיה</string>
+    <string name="held_text_notif_title">הודעה זו לא נשמרה</string>
     <string name="peer_caller_id_name">שם בשיחה המזוהה: %1$s</string>
     <string name="peer_sender_name">שם השולח: %1$s</string>
 </resources>
