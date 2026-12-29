@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -169,7 +170,7 @@ internal fun ScreeningPerLineDialog(
                         rule.isSpamList -> stringResource(R.string.spam_lists_title)
                         else -> null
                     }
-                    Column(
+                    PerLineChoiceRow(
                         Modifier
                             .fillMaxWidth()
                             .clickable { editingKey = rule.key }
@@ -193,7 +194,7 @@ internal fun ScreeningPerLineDialog(
                 }
                 item(key = "tone") {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    Column(
+                    PerLineChoiceRow(
                         Modifier
                             .fillMaxWidth()
                             .clickable(onClick = onPickTone)
@@ -247,5 +248,17 @@ internal fun ScreeningPerLineDialog(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun PerLineChoiceRow(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), content = content)
+        Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
     }
 }

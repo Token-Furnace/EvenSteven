@@ -75,6 +75,9 @@ enum class SipTextKept { STORED, HELD, MEMORY_ONLY }
 class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     private val appContext = context.applicationContext
+    private val openedSends by lazy {
+        OpenedSends(appContext.getSharedPreferences("evensteven_messages_seen", Context.MODE_PRIVATE))
+    }
     private val providerPrefs = appContext.getSharedPreferences("provider_messages", Context.MODE_PRIVATE)
     // Lazy: KeyStore access can throw and must not escape Application.onCreate (#946).
     private val keyManager by lazy { VoipMessagesKeyManager(appContext) }
@@ -1003,7 +1006,10 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     /** Row write; the caller holds [statusLock]. */
     private fun writeStatusLocked(messageId: String, status: VoipMessageStatus, errorDetail: String) {
-        writableDao("status")?.updateStatus(messageId, status.name, errorDetail)
+        val store = writableDao("status") ?: return
+        // Provider Retry reuses the ID and can return the very same failure.
+        if (status == VoipMessageStatus.SENDING) openedSends.forget(messageId)
+        store.updateStatus(messageId, status.name, errorDetail)
     }
 
     /**
@@ -1137,7 +1143,10 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     fun markProviderHistoryDone(accountId: String) = providerPrefs.edit().putBoolean("history:$accountId", true).apply()
 
     override fun deleteMessage(messageId: String) = withoutFreezing {
-        statusLock.withLock { writableDao("delete_message")?.deleteById(messageId) }
+        statusLock.withLock {
+            writableDao("delete_message")?.deleteById(messageId)
+            openedSends.forget(messageId)
+        }
         refreshConversations()
     }
 
@@ -1181,11 +1190,19 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         refreshConversations()
     }
 
+    /** Snapshot the open thread now. A deferred refresh must not acknowledge a later failure. */
+    fun openedConversationSends(threadKey: String) {
+        val outcomes = dao?.unresolvedSends(threadKey).orEmpty()
+        if (openedSends.recordVisit(outcomes)) withoutFreezing { refreshConversations() }
+    }
+
     fun refreshConversations() {
         val rows = dao?.conversations().orEmpty()
         var unreadTotal = 0
         val list = rows.map { row ->
             unreadTotal += row.unreadCount
+            val status = runCatching { VoipMessageStatus.valueOf(row.status) }.getOrDefault(VoipMessageStatus.UNKNOWN)
+            val direction = runCatching { VoipMessageDirection.valueOf(row.direction) }.getOrDefault(VoipMessageDirection.INCOMING)
             VoipConversation(
                 threadKey = row.threadKey,
                 accountId = row.accountId,
@@ -1197,7 +1214,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 transport = runCatching {
                     VoipMessageTransport.valueOf(row.transport)
                 }.getOrDefault(VoipMessageTransport.SIP_SIMPLE),
-                lastMessageId = row.id
+                lastMessageId = row.id,
+                lastMessageStatus = status,
+                lastMessageDirection = direction,
+                earlierSend = openedSends.earlierProblem(row) {
+                    dao?.unresolvedSends(row.threadKey).orEmpty()
+                },
             )
         }
         val previewed = list.map { conversation ->

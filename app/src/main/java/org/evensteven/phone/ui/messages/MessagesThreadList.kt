@@ -507,6 +507,26 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
                         )
                     }
                 }
+                // Give the status its own line so even a long account name cannot hide it.
+                val statusLabel = when (item.sendMark?.status) {
+                    MessageStatusKind.FAILED -> R.string.msg_status_failed
+                    MessageStatusKind.REJECTED -> R.string.msg_status_rejected
+                    MessageStatusKind.UNKNOWN -> R.string.msg_status_not_confirmed
+                    else -> null
+                }
+                if (statusLabel != null) {
+                    Text(
+                        text = stringResource(statusLabel),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (item.sendMark?.status == MessageStatusKind.UNKNOWN) {
+                            onRowMuted
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                        modifier = Modifier.testTag("messages_thread_send_status")
+                    )
+                }
             }
 
             // Blocked folder rows are provider-owned close-only (no delete

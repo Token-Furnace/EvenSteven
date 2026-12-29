@@ -394,6 +394,38 @@ interface SipEngine {
      */
     fun canHold(): Boolean = false
 
+    /**
+     * Whether the Bluetooth headset audio link is up right now: profile audio
+     * connected (BluetoothHeadset.isAudioConnected) or BLE comm device
+     * (AudioManager.communicationDevice TYPE_BLE_HEADSET).
+     *
+     * Returns null when BLUETOOTH_CONNECT is missing or the engine cannot
+     * observe headset state: the coordinator must never guess. Default null
+     * (engine cannot report). Linphone overrides.
+     */
+    fun headsetAudioUp(): Boolean? = null
+
+    /** #1460: ask Android for the headset link again; the plain route apply skips a device already chosen. */
+    fun retryHeadsetAudio(key: String) = Unit
+
+    /**
+     * #1477: the headset refused the voice link (never connected, or refused
+     * again after the retry), so Android keeps the microphone on the dead SCO
+     * link and the other side hears nothing. Give the microphone back to the
+     * phone: release the Bluetooth communication device, reselect the phone's
+     * capture (and a dead Bluetooth playback) in the SDK, and rebuild the sound
+     * stream on the phone devices. Engines without Bluetooth keep the default
+     * no-op. [allowHold] false on an emergency call: the microphone recovery
+     * releases the link without the hold/resume the other side would see.
+     */
+    fun restorePhoneMicrophone(key: String, allowHold: Boolean = true) = Unit
+
+    /**
+     * #1477 WATCHEXCLUDE: whether at least one connected headset profile device
+     * can carry a call and is not a wrist watch. Default false.
+     */
+    fun connectedCallHeadsetNotWatch(): Boolean = false
+
     /** #834: false = this phone never does video (no hardware codec); grey the video buttons. */
     fun canUseVideo(): Boolean = false
 
