@@ -24,6 +24,7 @@ import org.evensteven.phone.screening.SpamListParse
 import org.evensteven.phone.screening.SpamListParser
 import org.evensteven.phone.screening.SpamListProblem
 import org.evensteven.phone.screening.SpamListValidation
+import org.evensteven.phone.screening.ScreeningCountry
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -545,7 +546,10 @@ internal class SpamListStore(
 
     /** Every list naming this number, within the list's declared scope. */
     fun find(number: String?, homeCountryCode: String?): List<SubscribedSpamList> {
-        val digits = SpamListParser.internationalDigits(number ?: return emptyList(), homeCountryCode) ?: return emptyList()
+        val raw = number ?: return emptyList()
+        val digits = SpamListParser.internationalDigits(raw, homeCountryCode)
+            ?: (if (homeCountryCode == null) ScreeningCountry.nanpTenDigits(raw) else null)
+            ?: return emptyList()
         val loaded = numbers
         val iso = CallerCountry.countryForInternationalDigits(digits)
         return _lists.value.filter { list ->

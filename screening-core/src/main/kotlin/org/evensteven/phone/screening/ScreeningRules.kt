@@ -281,8 +281,8 @@ object ScreeningRules {
             return CallMatch.Blocked(RejectReason.FOREIGN)
         }
 
-        val scamCode = OneRingScamCodes.of(call.number, call.homeCountry)
-        val country = if (config.allowedCountries.isEmpty()) null else CallerCountry.of(call.number, call.homeCountry)
+        val scamCode = ScreeningCountry.scamCode(call.number, call.homeCountry)
+        val country = if (config.allowedCountries.isEmpty()) null else ScreeningCountry.of(call.number, call.homeCountry)
         return CallMatch.Rules(
             buildList {
                 // First, so that a list is the reason shown when another rule is as strict.
