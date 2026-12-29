@@ -505,11 +505,16 @@ class VisualVoicemail private constructor(private val app: Context) {
             throw e
         }
         val oldOf = pairs.entries.associate { (old, new) -> new to saved.first { it.uid == old } }
+        val listed = fresh.map { one ->
+            oldOf[one.uid]?.let { return@map one.carrying(it) }
+            // Several could be it: it was heard only when every one of them was.
+            val could = saved.filter { sameRecording(it, one, store::audio) }
+            one.copy(heard = one.heard || (could.isNotEmpty() && could.all { it.heard }))
+        }
         store.update(rebuiltValidity = mailboxValidity, rebuiltRef = openedRef) {
             it.copy(
                 mailboxRef = openedRef,
-                messages = (fresh.map { one -> oldOf[one.uid]?.let { old -> one.carrying(old) } ?: one } + onlyHere)
-                    .sortedByDescending { message -> message.receivedAtMs },
+                messages = (listed + onlyHere).sortedByDescending { message -> message.receivedAtMs },
                 pendingDelete = emptySet(),
                 undoWindows = emptyMap(),
             )

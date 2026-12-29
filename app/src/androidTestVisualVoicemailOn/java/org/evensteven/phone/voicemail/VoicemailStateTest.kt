@@ -322,8 +322,8 @@ class VoicemailStateTest {
         rig.sync()
         assertEquals(emptyList<String>(), server.sent("UID STORE"))
         assertEquals(listOf(1L), uids())
-        // The same Message-ID: the recording is kept, not downloaded again.
-        assertEquals(0, server.sent("UID FETCH 1 ").size)
+        // Only the recording itself says that it is the same message, so it is downloaded once more.
+        assertEquals(1, server.sent("UID FETCH 1 ").size)
     }
 
     @Test
