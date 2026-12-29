@@ -173,7 +173,8 @@ internal fun VoicemailScreen(
     var deleting by remember { mutableStateOf<SavedVoicemail?>(null) }
     var reviewing by remember(state) { mutableStateOf(false) }
     var retryIssue by remember(state) { mutableStateOf<RetryIssue?>(null) }
-    var turningOff by remember { mutableStateOf(false) }
+    // The phase the question was asked in: a carrier reply that arrives meanwhile withdraws the question.
+    var turningOff by remember { mutableStateOf<VoicemailPhase?>(null) }
     // The SIM the setup guide is open for.
     var guideFor by rememberSaveable { mutableStateOf<Int?>(null) }
     // Turned off later, the help must not come back by itself.
@@ -216,7 +217,7 @@ internal fun VoicemailScreen(
     } else {
         VoicemailList(
             voicemail, state, rows, callers, transcripts, retryIssue, place, modifier,
-            onOpen = { openKey = it }, onReview = { reviewing = true }, onTurnOff = { turningOff = true },
+            onOpen = { openKey = it }, onReview = { reviewing = true }, onTurnOff = { turningOff = state.phase },
             onShowGuide = { guideFor = it }, chosenSim = chosenSim, onChooseSim = { chosenSim = it },
         )
     }
@@ -255,10 +256,13 @@ internal fun VoicemailScreen(
             voicemail.requestDelete(message.key)
         }
     }
-    if (turningOff) {
-        ConfirmDialog(R.string.vvm_turn_off_question, R.string.vvm_turn_off, onDismiss = { turningOff = false }) {
-            player.stop()
-            voicemail.turnOff()
+    turningOff?.let { asked ->
+        if (state.phase != asked) {
+            LaunchedEffect(asked) { turningOff = null }
+        } else {
+            ConfirmDialog(R.string.vvm_turn_off_question, R.string.vvm_turn_off, onDismiss = { turningOff = null }) {
+                if (voicemail.turnOff(asked)) player.stop()
+            }
         }
     }
 }

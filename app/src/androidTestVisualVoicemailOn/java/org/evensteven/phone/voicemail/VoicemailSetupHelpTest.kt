@@ -162,6 +162,38 @@ class VoicemailSetupHelpTest {
     }
 
     @Test
+    fun lateReply_timeoutConfirmationCannotTurnOffTheNewMailbox() {
+        waitingOnB(sinceMs = 61_000)
+        open()
+        tap("vvm_cancel_setup")
+        node("vvm_confirm").assertIsDisplayed()
+        nothingSent()
+
+        val incoming = message()
+        assertTrue(rig.voicemail.store.saveLogin(rig.login()))
+        rig.voicemail.store.update {
+            it.copy(phase = VoicemailPhase.READY, unencryptedAccepted = true,
+                messages = listOf(incoming), lastSyncAtMs = 1)
+        }
+        compose.waitUntil(10_000) { count("vvm_message") == 1 }
+        // A dismissed prompt is safe. If still visible, its old action must be harmless.
+        compose.waitForIdle()
+        if (count("vvm_confirm") != 0) tap("vvm_confirm")
+        rig.drain()
+        nothingSent()
+        assertEquals(VoicemailPhase.READY, rig.state.phase)
+        assertEquals(listOf(incoming), rig.state.messages)
+        assertNotNull(rig.voicemail.store.readLogin())
+        assertEquals(0, count("vvm_confirm"))
+
+        tap("vvm_turn_off")
+        tap("vvm_confirm")
+        rig.drain()
+        assertEquals(VoicemailPhase.OFF, rig.state.phase)
+        assertEquals(listOf(SentText(72, "5550102", "Deactivate:5550102")), sent())
+    }
+
+    @Test
     fun replyWhileHelpIsOpen_showsTheMailbox_andTurningOffDoesNotReopenHelp() {
         waitingOnB(sinceMs = 1_000)
         open()

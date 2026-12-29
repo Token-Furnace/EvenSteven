@@ -134,19 +134,29 @@ class VisualVoicemail private constructor(private val app: Context) {
         }
     }
 
-    /** Tells the carrier to stop and removes the login and every saved message from this phone. */
-    fun turnOff() {
-        val subId = store.state.value.subscriptionId
-        // No reply ever arrived: nothing was turned on that a text would have to stop.
-        val nothingArrived =
-            store.state.value.phase == VoicemailPhase.WAITING_FOR_CARRIER && store.readLogin() == null
-        store.markOff()
+    /**
+     * Tells the carrier to stop and removes the login and every saved message from this phone.
+     * Does nothing and returns false when the phase is no longer [asked], the one the user was asked in:
+     * a reply that arrived meanwhile brought an inbox the user has not seen yet.
+     */
+    fun turnOff(asked: VoicemailPhase = store.state.value.phase): Boolean {
+        val subId: Int
+        val nothingArrived: Boolean
+        synchronized(store) {
+            val now = store.state.value
+            if (now.phase != asked) return false
+            subId = now.subscriptionId
+            // No reply ever arrived: nothing was turned on that a text would have to stop.
+            nothingArrived = now.phase == VoicemailPhase.WAITING_FOR_CARRIER && store.readLogin() == null
+            store.markOff()
+        }
         if (!nothingArrived) {
             runCatching {
                 line.carrier(subId)?.let { send(subId, it, it.deactivationText) }
             }.onFailure { Log.w(TAG, "deactivation text failed: ${it.javaClass.simpleName}") }
         }
         forget(subId)
+        return true
     }
 
     /** Local cleanup only: the SIM is gone, or the user turned the service off. */
