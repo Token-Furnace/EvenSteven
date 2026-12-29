@@ -25,6 +25,7 @@
     <string name="default_dialer_subtitle">נדרש לשיחות באמצעות כרטיס ה-SIM שלך</string>
     <string name="set_default">הגדר</string>
     <string name="default_dialer_active">מוגדר כחייגן ברירת המחדל</string>
+    <string name="sms_role_refused_title">EvenSteven אינו אפליקציית ההודעות המוגדרת כברירת מחדל</string>
     <string name="role_refused_title">EvenSteven לא הוגדרה כאפליקציית הטלפון המוגדרת כברירת מחדל</string>
     <string name="role_refused_more_info">אם Android חסם זאת: בפרטי האפליקציה, הקש על תפריט שלוש הנקודות ואז על אישור הגדרות מוגבלות. לאחר מכן הקש שוב על הגדרה כברירת מחדל.</string>
     <string name="role_refused_more_info_result">Android החזיר: %1$s</string>
@@ -77,6 +78,8 @@
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
     <string name="sip_engine_baresip_unavailable_title">Help bring Baresip to EvenSteven</string>
     <string name="sip_engine_baresip_unavailable_message">Baresip is another engine for internet calls. EvenSteven\'s code is built to work with it, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
+    <string name="sip_proxy_relay_unavailable_title">Help bring proxy and relay to EvenSteven</string>
+    <string name="sip_proxy_relay_unavailable_message">Proxy (SOCKS5) and relay (TURN) are other ways to connect internet calls. EvenSteven\'s code is built to work with them, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
     <string name="sip_engine_baresip_unavailable_github">View on GitHub</string>
     <string name="sip_engine_baresip_unavailable_close">Close</string>
     <string name="sip_engine_baresip_unavailable_option">Looking for a contributor</string>
@@ -204,6 +207,9 @@
     <string name="sim_none_detected">אין קווי SIM פעילים</string>
     <string name="sim_permission_required">אפשרו גישה לטלפון כדי למצוא קווי SIM</string>
     <string name="sim_discovery_unavailable">קווי SIM אינם זמינים באופן זמני</string>
+    <string name="sim_not_default_phone_app">כרטיסי SIM אינם מוצגים. EvenSteven אינה אפליקציית הטלפון המוגדרת כברירת מחדל</string>
+    <string name="sim_set_default">הגדרה כברירת מחדל</string>
+    <string name="sim_more_info">עוד מידע</string>
     <string name="rename">שנה שם</string>
 
     <string name="routing_section_title">ניתוב שיחות קפדני</string>
@@ -687,8 +693,8 @@
     <string name="screening_role_subtitle">אופציונלי. אפליקציית הטלפון המוגדרת כברירת מחדל לא תשתנה.</string>
     <string name="screening_role_active">תפקיד סינון השיחות פעיל</string>
     <string name="screening_role_action">הגדר סינון</string>
-    <string name="sms_role_title">הודעות טקסט עם EvenSteven</string>
-    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="sms_role_title">הגדר את EvenSteven כאפליקציית ברירת המחדל להודעות טקסט</string>
+    <string name="sms_role_subtitle">נדרש להודעות טקסט באמצעות כרטיס ה-SIM שלך</string>
     <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
     <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
     <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
@@ -703,7 +709,7 @@
     <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
     <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">תפקיד אפליקציית ה-SMS המוגדרת כברירת מחדל פעיל</string>
-    <string name="sms_role_action">הגדרת הודעות טקסט</string>
+    <string name="sms_role_action">הגדרה כברירת מחדל</string>
     <string name="screening_section_title">סינון שיחות</string>
     <string name="screening_enable_title">סינון שיחות נכנסות</string>
     <string name="screening_enable_subtitle">עוזר להחליט אילו שיחות נכנסות יצלצלו.</string>

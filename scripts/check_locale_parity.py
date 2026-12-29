@@ -159,6 +159,10 @@ ENGLISH_ONLY_KEYS = {
     "spam_chip_headline",
     "spam_chip_attribution",
     "spam_chip_reports",
+    # #1654: network notice (Shri's decision)
+    "channel_network_change",
+    "notif_network_change_title",
+    "notif_network_change_text",
 }
 
 

@@ -45,8 +45,11 @@ class LocalizationStressTest {
         val resDir = locateResDir()
         assertTrue("Could not find app/src/main/res at ${resDir.absolutePath}", resDir.isDirectory)
 
-        // #958: the caller lookup label ships English only in v1.2.0.
-        val englishOnly = setOf("spam_chip_headline", "spam_chip_attribution")
+        // These ship English only in v1.2.0: #958 caller lookup label, #1654 network notice (Shri's decision).
+        val englishOnly = setOf(
+            "spam_chip_headline", "spam_chip_attribution",
+            "channel_network_change", "notif_network_change_title", "notif_network_change_text",
+        )
         val baseStrings = parseStringsXml(File(resDir, "values/strings.xml")) - englishOnly
         assertTrue("Base strings.xml must have keys", baseStrings.size >= 100)
 

@@ -25,6 +25,7 @@
     <string name="default_dialer_subtitle">SIM كارتىڭىز ئارقىلىق تېلېفون قىلىشقا زۆرۈر</string>
     <string name="set_default">تەڭشەش</string>
     <string name="default_dialer_active">سۈكۈتتىكى تېلېفون ئاكتىپ</string>
+    <string name="sms_role_refused_title">EvenSteven سۈكۈتتىكى تېكىست ئەپى ئەمەس</string>
     <string name="role_refused_title">EvenSteven كۆڭۈلدىكى تېلېفون دېتالى قىلىپ تەڭشەلمىدى</string>
     <string name="role_refused_more_info">ئەگەر Android بۇنى توسقان بولسا: دېتال ئۇچۇرىدا ئۈچ چېكىتلىك تىزىملىكنى، ئاندىن چەكلىك تەڭشەكلەرگە يول قويۇشنى چېكىڭ. ئۇنىڭدىن كېيىن كۆڭۈلدىكى قىلىپ تەڭشەشنى قايتا چېكىڭ.</string>
     <string name="role_refused_more_info_result">Android قايتۇرغان نەتىجە: %1$s</string>
@@ -77,6 +78,8 @@
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
     <string name="sip_engine_baresip_unavailable_title">Help bring Baresip to EvenSteven</string>
     <string name="sip_engine_baresip_unavailable_message">Baresip is another engine for internet calls. EvenSteven\'s code is built to work with it, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
+    <string name="sip_proxy_relay_unavailable_title">Help bring proxy and relay to EvenSteven</string>
+    <string name="sip_proxy_relay_unavailable_message">Proxy (SOCKS5) and relay (TURN) are other ways to connect internet calls. EvenSteven\'s code is built to work with them, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
     <string name="sip_engine_baresip_unavailable_github">View on GitHub</string>
     <string name="sip_engine_baresip_unavailable_close">Close</string>
     <string name="sip_engine_baresip_unavailable_option">Looking for a contributor</string>
@@ -202,6 +205,9 @@
     <string name="sim_none_detected">ئاكتىپ SIM لىنىيە يوق</string>
     <string name="sim_permission_required">SIM لىنىيەلەرنى تېپىش ئۈچۈن تېلېفون زىيارىتىگە رۇخسەت قىلىڭ</string>
     <string name="sim_discovery_unavailable">SIM لىنىيەلەر ۋاقىتلىق ئىشلەتكىلى بولمايدۇ</string>
+    <string name="sim_not_default_phone_app">SIM كارتىلىرى كۆرۈنمەيدۇ. EvenSteven كۆڭۈلدىكى تېلېفون ئەپى ئەمەس</string>
+    <string name="sim_set_default">كۆڭۈلدىكى قىلىپ تەڭشەش</string>
+    <string name="sim_more_info">كۆپرەك ئۇچۇر</string>
     <string name="rename">نام ئۆزگەرتىش</string>
 
     <string name="routing_section_title">قاتتىق تېلېفون يۆنىلىشى</string>
@@ -672,8 +678,8 @@
     <string name="screening_role_subtitle">ئىختىيارىي. كۈندىلىك تېلېفون ئەپىڭىز ئۆزگەرمەيدۇ.</string>
     <string name="screening_role_active">تېلېفون سۈزۈش رولى ئاكتىپ</string>
     <string name="screening_role_action">سۈزۈشنى تەڭشەش</string>
-    <string name="sms_role_title">EvenSteven بىلەن تېكىست ئۇچۇرلىرى</string>
-    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="sms_role_title">EvenSteven نى سۈكۈتتىكى قىسقا ئۇچۇر ئەپى قىلىش</string>
+    <string name="sms_role_subtitle">SIM كارتىڭىز ئارقىلىق قىسقا ئۇچۇر يوللاشقا زۆرۈر</string>
     <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
     <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
     <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
@@ -688,7 +694,7 @@
     <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
     <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">سۈكۈتتىكى SMS ئەپ رولى ئاكتىپ</string>
-    <string name="sms_role_action">ئۇچۇرلارنى تەڭشەش</string>
+    <string name="sms_role_action">كۆڭۈلدىكى قىلىپ تەڭشەش</string>
     <string name="screening_section_title">تېلېفون سۈزۈش</string>
     <string name="screening_enable_title">كىرىش تېلېفونلىرىنى سۈزۈش</string>
     <string name="screening_enable_subtitle">قايسى كەلگەن چاقىرىقلارنىڭ جىرىڭلايدىغانلىقىنى بەلگىلەشكە ياردەم بېرىدۇ.</string>
