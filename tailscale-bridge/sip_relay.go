@@ -1101,6 +1101,12 @@ type sipRelayInstance struct {
 	regFlows      map[string]*regFlowState
 	sessRegs      map[*inboundFramedSession]map[string]bool
 	flowAlloc     uint64
+	// lastRegRaw remembers the most recent REGISTER request this relay passed
+	// upstream per AOR (#1618 newhead): when the heal refuses a late old-flow
+	// success, the owed registration is re-sent at once on the newer flow
+	// instead of waiting for the engine's next ordinary refresh.
+	lastRegRaw map[string][]byte
+	owedSeq    uint64
 	orphanWriteMu sync.Mutex
 	// rerouteHits counts inbound-pump write-before-mark reroutes into the
 	// orphan window (test observability only; carries no behavior).
@@ -1763,7 +1769,12 @@ func (s *sipRelayInstance) noteRegisterResponse(sess *inboundFramedSession, raw 
 		if rs != nil && rs.sess != nil && rs.sess != sess &&
 			sess.flowSeq.Load() < rs.sess.flowSeq.Load() && s.regFlowAlive(rs) {
 			emitLog("SIP relay stale-contact guard late REGISTER superseded old flow remote=" + remoteAddrString(sess.remoteConn) + " aor=" + aor + " refusing success re-register owed")
+			newer := rs.sess
 			s.mu.Unlock()
+			// #1618 newhead: send the owed registration at once on the newer
+			// flow so the registrar re-applies the newer contact immediately
+			// instead of waiting for the engine's ordinary refresh.
+			s.sendOwedRegistration(aor, newer)
 			return synthesizeSipResponse(headers, "SIP/2.0 500 Stale registration superseded", "stale-register-superseded", false)
 		}
 		s.mu.Unlock()
@@ -1800,6 +1811,7 @@ func (s *sipRelayInstance) staleRegGuard(sess *inboundFramedSession, raw []byte)
 	rs := s.regFlows[aor]
 	s.mu.Unlock()
 	if rs == nil {
+		s.noteLastRegRaw(aor, raw)
 		sess.noteRegInFlight(aor, meta.callID)
 		return false
 	}
@@ -1807,6 +1819,7 @@ func (s *sipRelayInstance) staleRegGuard(sess *inboundFramedSession, raw []byte)
 	regDead := sess.regDead
 	sess.mu.Unlock()
 	if rs.sess == sess && !regDead {
+		s.noteLastRegRaw(aor, raw)
 		sess.noteRegInFlight(aor, meta.callID)
 		return false // the newest flow itself refreshes freely
 	}
@@ -1818,8 +1831,72 @@ func (s *sipRelayInstance) staleRegGuard(sess *inboundFramedSession, raw []byte)
 		emitLog("SIP relay stale-contact guard dropped late REGISTER aor=" + aor + " old-flow remote=" + remoteAddrString(sess.remoteConn) + " newer-flow remote=" + remoteAddrString(rs.sess.remoteConn))
 		return true
 	}
+	s.noteLastRegRaw(aor, raw)
 	sess.noteRegInFlight(aor, meta.callID)
 	return false
+}
+
+// noteLastRegRaw remembers the passed REGISTER request bytes per AOR.
+func (s *sipRelayInstance) noteLastRegRaw(aor string, raw []byte) {
+	s.mu.Lock()
+	if s.lastRegRaw == nil {
+		s.lastRegRaw = make(map[string][]byte)
+	}
+	s.lastRegRaw[aor] = append([]byte(nil), raw...)
+	s.mu.Unlock()
+}
+
+// sendOwedRegistration re-sends the line's last REGISTER on the newer flow at
+// once (#1618 newhead): after the heal refuses the late old-flow success the
+// engine may already believe the line registered, so the relay itself sends
+// the owed registration with a fresh Via branch (new transaction, contact
+// re-applied by the registrar) instead of waiting for the ordinary refresh.
+func (s *sipRelayInstance) sendOwedRegistration(aor string, newer *inboundFramedSession) {
+	s.mu.Lock()
+	raw, ok := s.lastRegRaw[aor]
+	var seq uint64
+	if ok {
+		s.owedSeq++
+		seq = s.owedSeq
+	}
+	s.mu.Unlock()
+	if !ok || newer == nil {
+		return
+	}
+	headers, body, sep := splitSipMessage(raw)
+	if sep == "" {
+		return
+	}
+	fresh := headers
+	lines := strings.Split(headers, "\r\n")
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		lower := strings.ToLower(trimmed)
+		if strings.HasPrefix(lower, "via:") || strings.HasPrefix(lower, "v:") {
+			val := trimmed
+			if j := strings.Index(val, "branch="); j >= 0 {
+				rest := val[j+len("branch="):]
+				end := strings.IndexAny(rest, ";\r\n ")
+				if end < 0 {
+					end = len(rest)
+				}
+				newVal := val[:j+len("branch=")] + rest[:end] + fmt.Sprintf("owed%d", seq) + rest[end:]
+				lines[i] = newVal
+				fresh = strings.Join(lines, "\r\n")
+			}
+			break
+		}
+	}
+	rewritten, _, failReason := s.processOutboundSip([]byte(fresh+sep+string(body)), remoteAddrString(newer.initialClient), fmt.Sprintf("127.0.0.1:%d", s.localPort), newer.tailAddr, "")
+	if failReason != "" {
+		emitLog("SIP relay owed registration refused reason=" + failReason + " aor=" + aor)
+		return
+	}
+	if err := newer.writeRemote(rewritten); err != nil {
+		emitLog("SIP relay owed registration write failed remote=" + remoteAddrString(newer.remoteConn) + " aor=" + aor + " err=" + err.Error())
+		return
+	}
+	emitLog("SIP relay owed registration sent remote=" + remoteAddrString(newer.remoteConn) + " aor=" + aor)
 }
 
 // noteRegInFlight records that this flow forwarded a REGISTER for aor whose

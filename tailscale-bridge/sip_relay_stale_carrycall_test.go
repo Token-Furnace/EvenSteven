@@ -251,4 +251,13 @@ func TestLateRegisterSuccessRefusedToEngineOnCarryCallOldFlow(t *testing.T) {
 	if !got500 {
 		t.Fatalf("late REGISTER success not refused to the engine")
 	}
+	// the owed registration must be sent at once on the newer flow
+	select {
+	case got := <-r2.frames:
+		if !strings.Contains(got, "REGISTER") || !strings.Contains(got, "owed1") {
+			t.Fatalf("owed registration not sent on the newer flow: %s", strings.SplitN(got, "\r\n", 2)[0])
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatalf("owed registration never reached the newer flow (RED on base)")
+	}
 }
