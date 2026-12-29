@@ -54,7 +54,7 @@ class LocalizationStressTest {
             val file = File(resDir, "$folder/strings.xml")
             assertTrue("Missing locale file: $folder/strings.xml", file.isFile)
 
-            val localeStrings = parseStringsXml(file)
+            val localeStrings = parseStringsXml(file) - englishOnly
             assertEquals("String inventory for $folder", baseStrings.keys, localeStrings.keys)
 
             for ((key, baseValue) in baseStrings) {
