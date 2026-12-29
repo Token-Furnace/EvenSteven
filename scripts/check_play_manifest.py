@@ -107,8 +107,8 @@ SMS_ACTIONS = {row[3] for row in SMS_COMPONENTS} | {
 
 def permissions_for(mode):
     """Exact permission list: the Play bundle ("sms", docs/PLAY-BUNDLE.md) or any other release."""
-    if mode == "sms":
-        return sorted(set(PERMISSIONS) | set(SMS_PERMISSIONS))
+    if mode == "sms" and not set(SMS_PERMISSIONS) <= set(PERMISSIONS):
+        raise ValueError("Review the SMS permissions in play-permissions.txt")
     return PERMISSIONS
 
 
@@ -129,9 +129,17 @@ def check_sms_components(app, mode):
                 or nodes[0].get(ANDROID + "enabled", "true") != "true"
                 or nodes[0].get(ANDROID + "permission") != (guard and "android.permission." + guard)):
             raise ValueError(f"Review SMS component {cls}")
-        data = [d for f in nodes[0].findall("intent-filter")
-                if any(a.get(ANDROID + "name") == action for a in f.findall("action"))
-                for d in f.findall("data")]
+        filters = [f for f in nodes[0].findall("intent-filter")
+                   if any(a.get(ANDROID + "name") == action for a in f.findall("action"))]
+        if len(filters) != 1:
+            raise ValueError(f"Review SMS component {cls} intent filters")
+        intent = filters[0]
+        categories = [c.get(ANDROID + "name") for c in intent.findall("category")]
+        needs_default = action in ("android.intent.action.SENDTO",
+                                   "android.intent.action.RESPOND_VIA_MESSAGE")
+        if needs_default and categories.count("android.intent.category.DEFAULT") != 1:
+            raise ValueError(f"Review SMS component {cls} DEFAULT category")
+        data = intent.findall("data")
         if ({d.get(ANDROID + "scheme") for d in data} - {None} != schemes
                 or {d.get(ANDROID + "mimeType") for d in data} - {None} != ({mime} if mime else set())):
             raise ValueError(f"Review SMS component {cls} data")

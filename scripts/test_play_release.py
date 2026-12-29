@@ -1,11 +1,14 @@
 import hashlib
+import copy
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 import zipfile
+from unittest.mock import patch
 
+import check_play_manifest as manifest_checker
 from check_play_manifest import (
     ANDROID, PERMISSIONS, SMS_COMPONENTS, SMS_PERMISSIONS, check)
 
@@ -65,6 +68,8 @@ class Manifest(unittest.TestCase):
                 node.set(ANDROID + "permission", "android.permission." + guard)
             intent = ET.SubElement(node, "intent-filter")
             ET.SubElement(intent, "action").set(ANDROID + "name", action)
+            if action in ("android.intent.action.SENDTO", "android.intent.action.RESPOND_VIA_MESSAGE"):
+                ET.SubElement(intent, "category").set(ANDROID + "name", "android.intent.category.DEFAULT")
             for scheme in sorted(schemes):
                 ET.SubElement(intent, "data").set(ANDROID + "scheme", scheme)
             if mime:
@@ -76,6 +81,54 @@ class Manifest(unittest.TestCase):
         check(self.root, "sms")
         with self.assertRaises(ValueError):
             check(self.root)
+
+    def test_sms_role_filter_requires_default_and_no_duplicates(self):
+        nodes = self.add_sms()
+        for cls, node in nodes.items():
+            action = node.find("intent-filter/action")
+            saved = action.get(ANDROID + "name")
+            action.set(ANDROID + "name", "x.WRONG")
+            with self.subTest(cls=cls, change="wrong action"), self.assertRaisesRegex(ValueError, "SMS components"):
+                check(self.root, "sms")
+            action.set(ANDROID + "name", saved)
+        for cls in ("ComposeEligibilityActivity", "RespondEligibilityService"):
+            intent = nodes[cls].find("intent-filter")
+            category = intent.find("category")
+            intent.remove(category)
+            with self.subTest(cls=cls, change="missing DEFAULT"), self.assertRaisesRegex(ValueError, "DEFAULT"):
+                check(self.root, "sms")
+            intent.append(category)
+        for cls, node in nodes.items():
+            duplicate = copy.deepcopy(node.find("intent-filter"))
+            node.append(duplicate)
+            with self.subTest(cls=cls, change="duplicate role filter"), self.assertRaisesRegex(ValueError, "intent filters"):
+                check(self.root, "sms")
+            node.remove(duplicate)
+        check(self.root, "sms")
+
+    def test_sms_data_must_be_in_the_action_filter(self):
+        nodes = self.add_sms()
+        for cls in ("MmsDeliveryEligibilityReceiver", "ComposeEligibilityActivity", "RespondEligibilityService"):
+            node = nodes[cls]
+            intent = node.find("intent-filter")
+            moved = intent.find("data")
+            intent.remove(moved)
+            other = ET.SubElement(node, "intent-filter")
+            ET.SubElement(other, "action").set(ANDROID + "name", "x.UNRELATED")
+            other.append(moved)
+            with self.subTest(cls=cls), self.assertRaisesRegex(ValueError, "data"):
+                check(self.root, "sms")
+            node.remove(other)
+            intent.append(moved)
+        check(self.root, "sms")
+
+    def test_sms_permission_must_remain_in_reviewed_baseline(self):
+        self.add_sms()
+        for permission in SMS_PERMISSIONS:
+            with self.subTest(permission=permission), patch.object(
+                manifest_checker, "PERMISSIONS", [p for p in PERMISSIONS if p != permission]
+            ), self.assertRaisesRegex(ValueError, "play-permissions.txt"):
+                check(self.root, "sms")
 
     def test_sms_mode_needs_the_sms_parts(self):
         with self.assertRaises(ValueError):

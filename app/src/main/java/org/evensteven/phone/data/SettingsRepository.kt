@@ -165,19 +165,13 @@ class SettingsRepository(
             // Captions stay off without a supported NPU: a stored true (an
             // earlier version, a restored backup or the lab default) is
             // persisted false once, so the user is asked again later.
-            // A release install that never stored a choice gets the same
-            // recorded false once: the unsupported verdict is on disk, so a
-            // later build or restore cannot mistake the missing key for an
-            // untouched choice, and the toggle's own setTrue refusal still
-            // writes nothing (changes nothing but the verdict's record).
             // UNKNOWN is different: persist nothing - writing false while
             // the hardware check is still running would switch a
             // supported phone's captions off after every app/OS update.
             // The stored choice stays in memory and on disk until the
             // verdict lands (applyKnownUnsupportedCaptions then, or the
             // supported switch reads it back).
-            if (captionsEngineInBuild && (base.captionsEnabled || !prefs.contains(KEY_CAPTIONS)))
-                prefs.edit().putBoolean(KEY_CAPTIONS, false).apply()
+            if (base.captionsEnabled && captionsEngineInBuild) prefs.edit().putBoolean(KEY_CAPTIONS, false).apply()
             return snapshot.copy(captionsEnabled = false)
         }
         return snapshot
