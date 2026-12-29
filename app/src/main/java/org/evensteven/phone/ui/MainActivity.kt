@@ -2557,6 +2557,7 @@ private fun EvenStevenMainScreen(
                 account = acc,
                 accountStatus = sipStatuses[conv.accountId],
                 simInventory = simInventory,
+                covered = heldRow != null || showReportHeld,
                 onSend = { accountId, target, body, displayName, onResult ->
                     if (threadKey == org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY) {
                         onResult(
