@@ -264,7 +264,7 @@ internal object SmsReports {
             )?.use {
                 if (!it.moveToFirst()) return@use
                 val address = it.getString(0).orEmpty()
-                val threadKey = CarrierSmsHistoryMapper.carrierThreadKey(it.getInt(2), address, homeCountry(c))
+                val threadKey = CarrierSmsHistoryMapper.carrierThreadKey(it.getInt(2), address, homeCountry(c, it.getInt(2)))
                 postCarrierSendResult(
                     c, threadKey, threadKey.hashCode(), address, it.getString(1).orEmpty(),
                     VoipMessageSendResult.Failed("late_report"),

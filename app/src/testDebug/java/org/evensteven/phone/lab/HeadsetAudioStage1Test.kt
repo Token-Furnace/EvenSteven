@@ -272,7 +272,7 @@ class HeadsetAudioStage1Test {
         requestedRoute = route,
         actualRoute = route,
         connectedElapsedMs = connectedMs.takeIf { it != 0L },
-        active = true,
+        active = isHeadsetCallLive(phase),
     )
 
     @Test
@@ -322,6 +322,40 @@ class HeadsetAudioStage1Test {
         assertEquals(1, registrar.unregistered)
         observer.stop()
         assertEquals(1, registrar.unregistered)
+    }
+
+    @Test
+    fun `incoming and disconnecting phases remain live`() {
+        assertTrue(isHeadsetCallLive(CallPhase.INCOMING))
+        assertTrue(isHeadsetCallLive(CallPhase.DISCONNECTING))
+        assertFalse(isHeadsetCallLive(CallPhase.ENDED))
+    }
+
+    @Test
+    fun `incoming ringing stays tracked until call is actually removed`() {
+        val source = FakeSource()
+        val registrar = FakeRegistrar()
+        val events = mutableListOf<String>()
+        val observer = HeadsetAudioObserver(
+            source = source,
+            registrar = registrar,
+            now = { 0L },
+            log = { events += it },
+            permissionGranted = { true },
+        )
+        source.signals = listOf(signal("ringing", CallPhase.INCOMING, AudioRoute.BLUETOOTH, 0))
+
+        repeat(3) { observer.tick() }
+
+        assertNotNull(observer.trackerFor("ringing"))
+        assertTrue(events.none { it.contains("\"event\":\"call_ended\"") })
+
+        source.signals = emptyList()
+        observer.tick()
+        assertNull(observer.trackerFor("ringing"))
+        assertEquals(1, events.count { it.contains("\"event\":\"call_ended\"") })
+        observer.tick()
+        assertEquals(1, events.count { it.contains("\"event\":\"call_ended\"") })
     }
 
     @Test

@@ -273,7 +273,7 @@ private class CoordinatorCallSource(private val app: EvenStevenApp) : HeadsetAud
             requestedRoute = requestedAudioRoute,
             actualRoute = audioRoute,
             connectedElapsedMs = connectedElapsedMs.takeIf { it != 0L },
-            active = phase in LIVE_PHASES,
+            active = isHeadsetCallLive(phase),
         )
 
     private fun org.evensteven.phone.model.SecondaryCallInfo.toSignal() =
@@ -287,13 +287,21 @@ private class CoordinatorCallSource(private val app: EvenStevenApp) : HeadsetAud
             requestedRoute = null,
             actualRoute = null,
             connectedElapsedMs = null,
-            active = phase in LIVE_PHASES,
+            active = isHeadsetCallLive(phase),
         )
 
-    private val LIVE_PHASES = setOf(
-        CallPhase.DIALING, CallPhase.RINGING, CallPhase.CONNECTING,
-        CallPhase.ACTIVE, CallPhase.ON_HOLD,
-    )
+}
+
+internal fun isHeadsetCallLive(phase: CallPhase): Boolean = when (phase) {
+    CallPhase.DIALING,
+    CallPhase.RINGING,
+    CallPhase.INCOMING,
+    CallPhase.CONNECTING,
+    CallPhase.ACTIVE,
+    CallPhase.ON_HOLD,
+    CallPhase.DISCONNECTING,
+    -> true
+    else -> false
 }
 
 private class SystemRegistrar(private val context: Context?) : HeadsetAudioObserver.Registrar {

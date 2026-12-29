@@ -139,4 +139,59 @@ class LinphoneKeepaliveTickTest {
             TransportLivenessPolicy.DEAD_AFTER_MS < TransportLivenessPolicy.REGISTRATION_EXPIRY_MS,
         )
     }
+
+    // Issue #755 acceptance 2: an explicit transport failure (failed write /
+    // transaction without a SIP answer, sticky until Ok) forces the dead
+    // verdict at any traffic recency — never Online OK for a transport known
+    // dead. RED on base: the failure input does not exist there.
+    @Test
+    fun explicitTransportFailureReportsDeadAtFreshRecency() {
+        val fresh = linphoneKeepaliveTickAction(
+            lastSuccessfulTrafficMs = t0,
+            nowMs = t0 + 1_000L, // fresh: no stale window, no probe due
+            coreStateIsOk = true,
+            deadAlreadyReported = false,
+            failure = TransportLivenessPolicy.TransportFailure.KEEPALIVE_FAILURE,
+        )
+        assertFalse("fresh traffic must not probe", fresh.probe)
+        assertTrue("explicit failure forces the dead verdict at any recency", fresh.reportDead)
+    }
+
+    @Test
+    fun explicitFailureStaysSuppressedOnceReportedUntilSuccess() {
+        val reported = linphoneKeepaliveTickAction(
+            lastSuccessfulTrafficMs = t0,
+            nowMs = t0 + 1_000L,
+            coreStateIsOk = true,
+            deadAlreadyReported = true,
+            failure = TransportLivenessPolicy.TransportFailure.REGISTER_TIMEOUT,
+        )
+        assertFalse(reported.probe)
+        assertFalse("no duplicate honest-state publish", reported.reportDead)
+    }
+
+    @Test
+    fun explicitFailureNeverReportsWhenCoreAlreadyFailed() {
+        val coreFailed = linphoneKeepaliveTickAction(
+            lastSuccessfulTrafficMs = t0,
+            nowMs = t0 + 1_000L,
+            coreStateIsOk = false,
+            deadAlreadyReported = false,
+            failure = TransportLivenessPolicy.TransportFailure.SOCKET_ERROR,
+        )
+        assertFalse(coreFailed.probe)
+        assertFalse("Failed callback owns the transition; no duplicate", coreFailed.reportDead)
+    }
+
+    @Test
+    fun noFailureWithFreshTrafficStaysOnline() {
+        val healthy = linphoneKeepaliveTickAction(
+            lastSuccessfulTrafficMs = t0,
+            nowMs = t0 + 1_000L,
+            coreStateIsOk = true,
+            deadAlreadyReported = false,
+        )
+        assertFalse(healthy.probe)
+        assertFalse("healthy fresh traffic must never report dead", healthy.reportDead)
+    }
 }

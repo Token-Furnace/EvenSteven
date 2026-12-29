@@ -73,6 +73,9 @@ ALLOWED = {
     # Owner rule: one build per lane keeps the release abi-split leg.
     "abiSplits": "owner rule allowed-differences sentence (release leg)",
     # Build identity, not a split: overridable commit sha/epoch/suffix.
+    # 28 Dec owner instruction in PR #1599. Test package identity only.
+    "everyday": "GitHub test package suffix, launcher name and version name",
+    "everydayCode": "monotonic test package version code",
     "buildSha": "build identity override, not a split",
     "buildCommitTime": "build identity override, not a split",
     "versionSuffix": "commit suffix opt-out (-PversionSuffix=off), not a split",

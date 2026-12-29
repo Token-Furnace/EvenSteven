@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import org.evensteven.phone.data.RoleConsentStore
 
 /**
  * Saved contact name for a number or SIP address (#1489), matched by the
@@ -25,6 +26,8 @@ object ContactNames {
 
     fun nameFor(context: Context, address: String): String? {
         if (address.isBlank()) return null
+        // Play submission: consent-gated reads nothing, cached or fresh.
+        if (!RoleConsentStore.canReadContacts(context)) return null
         observe(context.applicationContext)
         val number = keyOf(address)
         val seen = version.value
@@ -37,7 +40,10 @@ object ContactNames {
     }
 
     /** The name already looked up, for code that must not wait for the contacts provider. */
-    fun cached(address: String): String? = cache[keyOf(address)]?.ifEmpty { null }
+    fun cached(address: String, context: Context): String? {
+        if (!RoleConsentStore.canReadContacts(context)) return null
+        return cache[keyOf(address)]?.ifEmpty { null }
+    }
 
     private fun keyOf(address: String) = address.removePrefix("sip:").substringBefore('@')
 

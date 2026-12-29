@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -64,6 +65,7 @@ import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.model.callDirectionLabelRes
 import org.evensteven.phone.model.screenedRowText
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
 import java.text.NumberFormat
@@ -89,9 +91,15 @@ internal fun RecentsTab(
     onClearSip: () -> Unit,
     truncated: Boolean,
     truncatedCap: Int,
-    groupedCallsEnabled: Boolean = true
+    groupedCallsEnabled: Boolean = true,
+    // #1464: one entry per SIM line with waiting voicemail; tap calls voicemail on that SIM.
+    waitingVoicemail: List<WaitingVoicemailLine> = emptyList(),
+    onTapVoicemail: (WaitingVoicemailLine) -> Unit = {},
+    /** Set while SIM calls are hidden because the user has not agreed; opens the explanation. */
+    onExplainSimCalls: (() -> Unit)? = null
 ) {
     val inSelectionMode = selectedKeys.isNotEmpty()
+    val explainSimCalls = onExplainSimCalls?.takeIf { filter != RecentsFilter.SIP }
 
     // #1383: repeated calls collapse into one row while the setting is on; the
     // groups are newest-first exactly like the logs they come from.
@@ -227,17 +235,30 @@ internal fun RecentsTab(
             }
         }
 
+        // #1464: the waiting-voicemail badges sit between the filter row and
+        // the list, one small row per SIM line whose subscription reports
+        // waiting voicemail. Hidden while selection mode replaces the row.
+        if (!inSelectionMode && waitingVoicemail.isNotEmpty()) {
+            waitingVoicemail.forEach { line ->
+                RecentsWaitingVoicemailRow(line = line, onTapVoicemail = onTapVoicemail)
+            }
+        }
+
         if (logs.isEmpty()) {
             Column(Modifier.fillMaxSize()) {
                 Box(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = stringResource(R.string.recents_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (explainSimCalls != null) {
+                        SimCallsHiddenNote(explainSimCalls)
+                    } else {
+                        Text(
+                            text = stringResource(R.string.recents_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 // #1296: the hint survives a filter that hides every row.
                 if (truncated) {
@@ -245,6 +266,8 @@ internal fun RecentsTab(
                 }
             }
         } else {
+            // Internet calls are listed, so nothing else would tell that SIM calls are missing.
+            explainSimCalls?.let { SimCallsHiddenNote(it, Modifier.fillMaxWidth()) }
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(bottom = 88.dp)
@@ -274,6 +297,50 @@ internal fun RecentsTab(
                 }
             }
         }
+    }
+}
+
+/**
+ * #1464: one SIM line whose subscription reports waiting voicemail. [label]
+ * names the SIM the badge belongs to; tapping routes to that SIM's voicemail.
+ */
+data class WaitingVoicemailLine(
+    val lineId: org.evensteven.phone.model.CallLineId.Sim,
+    val label: String,
+    val subscriptionId: Int
+)
+
+/**
+ * #1464: the small waiting-voicemail badge row for one SIM line. Tapping
+ * calls voicemail on that SIM; the caller resolves the voicemail number.
+ */
+@Composable
+private fun RecentsWaitingVoicemailRow(
+    line: WaitingVoicemailLine,
+    onTapVoicemail: (WaitingVoicemailLine) -> Unit
+) {
+    val context = LocalContext.current
+    val label = line.label.ifBlank { context.getString(R.string.history_voicemail) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                contentDescription = context.getString(R.string.recents_waiting_voicemail, label)
+            }
+            .combinedClickable(
+                onClick = { onTapVoicemail(line) }
+            )
+            .testTag("recents_waiting_voicemail_badge")
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(R.string.recents_waiting_voicemail, label),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -480,6 +547,25 @@ private fun RecentRowItem(
                     }
                 }
             }
+        }
+    }
+}
+
+/** SIM calls are hidden until the user agrees to the use of the call history. */
+@Composable
+private fun SimCallsHiddenNote(onExplain: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier.padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = stringResource(R.string.recents_sim_hidden),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        TextButton(onClick = onExplain, modifier = Modifier.testTag("recents_sim_hidden_action")) {
+            Text(stringResource(R.string.recents_sim_hidden_action))
         }
     }
 }
