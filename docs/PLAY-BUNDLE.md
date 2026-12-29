@@ -7,7 +7,7 @@ build.
 
 The Play bundle is the normal release build from main, bundled: no special
 flavor, no Play-only switches. Every capability the release build carries
-(SIM texting once #1299 lands, captions) is in the bundle by being in the
+(SIM texting since #1299, captions) is in the bundle by being in the
 release build.
 
 ## Build
@@ -24,8 +24,8 @@ CI runs the release unit tests in the same gradle call as the bundle build.
 `-PabiSplits` must not be combined with the bundle: Gradle refuses a bundle
 with APK splits, and Play splits the bundle by ABI itself. The version code is
 `B*10` (docs/RELEASING.md section 1), with `B` at least 15: the first bundle
-is 150, above every lab build on the test phones. Play never accepts a code
-twice, so raise `B` between uploads.
+is 150 for the first Play build. Play never accepts a code twice, so raise
+`B` between uploads: `B = 16` gives 160, `B = 17` gives 170, and so on.
 
 ## Checks
 
