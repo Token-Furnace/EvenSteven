@@ -166,10 +166,15 @@ internal class SqliteDeliveryJournal(
         "SELECT wire_identity FROM sms_provider_retry_v1 WHERE wire_identity = ?", listOf(wireIdentity),
     ).isNotEmpty()
 
-    /** Held deliveries never yet announced: attempted, no provider row, no alert decided. */
+    /**
+     * Held deliveries never yet announced: attempted, no provider row, no alert decided.
+     * A kill between a good insert and its acknowledgment leaves the same marks, so the
+     * texts noted as stored are left out.
+     */
     fun unacknowledgedHeld(): List<HeldRef> = database.query(
         "SELECT wire_identity, generation, received_at FROM sms_delivery_v1 " +
-            "WHERE attempted = 1 AND provider_id IS NULL AND alert_decided = 0"
+            "WHERE attempted = 1 AND provider_id IS NULL AND alert_decided = 0 AND NOT EXISTS " +
+            "(SELECT 1 FROM sms_stored_v1 s WHERE s.wire_identity = sms_delivery_v1.wire_identity)"
     ).map { row ->
         HeldRef(
             wireIdentity = row.getValue("wire_identity") as String,

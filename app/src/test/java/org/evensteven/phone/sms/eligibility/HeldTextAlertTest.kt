@@ -46,6 +46,7 @@ class HeldTextAlertTest {
     private var consented = true
     /** The held row of this text cannot be written, while the rest of the database works. */
     private var noRowFor: String? = null
+    private var noticesWork = true
 
     @After
     fun close() = connection.close()
@@ -72,10 +73,12 @@ class HeldTextAlertTest {
                 }
             },
             deliveryKey = HeldTextQueue.keyOf(complete),
-            show = { notices.add(it) },
+            show = { notices.add(it) && noticesWork },
         )
 
-    private fun receive(identity: String?, body: String, subscriptionId: Int = 1) = complete(identity, body, subscriptionId).let { text ->
+    private fun receive(
+        identity: String?, body: String, subscriptionId: Int = 1, journal: SqliteDeliveryJournal = this.journal,
+    ) = complete(identity, body, subscriptionId).let { text ->
         DurableSmsDelivery(
             SqliteSmsStore(sql), journal, gateway, SmsRoleGate { true },
             postStorageFailureAlert = { raise(text, it) },
@@ -241,6 +244,25 @@ class HeldTextAlertTest {
         assertEquals(0, retry())
         assertEquals(1, inserts)
         assertTrue(!isStillHeld(sql, notices.single(), "wA"))
+    }
+
+    @Test
+    fun aKillBetweenTheInsertAndItsAcknowledgmentIsNotReportedAsUnsaved() {
+        refuses = false
+        runCatching { receive("w1", "saved", journal = SqliteDeliveryJournal(failing("UPDATE sms_delivery_v1 SET provider_id"))) }
+        assertEquals(listOf("saved"), inbox)
+        refuses = true
+        noticesWork = false
+        receive("w2", "refused")
+
+        // What the next start announces.
+        assertEquals(listOf("w2"), journal.unacknowledgedHeld().map { it.wireIdentity })
+
+        // The network repeats the saved text: no copy, and it is acknowledged now.
+        inserts = 0
+        receive("w1", "saved")
+        assertEquals(0, inserts)
+        assertEquals(listOf("saved"), inbox)
     }
 
     @Test
