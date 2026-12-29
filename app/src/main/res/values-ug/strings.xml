@@ -22,9 +22,14 @@
     <string name="return_to_call">قايتىش</string>
 
     <string name="default_dialer_title">EvenSteven نى سۈكۈتتىكى تېلېفون قىلىش</string>
-    <string name="default_dialer_subtitle">GSM/SIM تېلېفونلىرى ۋە Pixel كۆرۈنمە يۈزى ئۈچۈن زۆرۈر</string>
+    <string name="default_dialer_subtitle">SIM كارتىڭىز ئارقىلىق تېلېفون قىلىشقا زۆرۈر</string>
     <string name="set_default">تەڭشەش</string>
     <string name="default_dialer_active">سۈكۈتتىكى تېلېفون ئاكتىپ</string>
+    <string name="role_refused_title">EvenSteven كۆڭۈلدىكى تېلېفون دېتالى قىلىپ تەڭشەلمىدى</string>
+    <string name="role_refused_more_info">ئەگەر Android بۇنى توسقان بولسا: دېتال ئۇچۇرىدا ئۈچ چېكىتلىك تىزىملىكنى، ئاندىن چەكلىك تەڭشەكلەرگە يول قويۇشنى چېكىڭ. ئۇنىڭدىن كېيىن كۆڭۈلدىكى قىلىپ تەڭشەشنى قايتا چېكىڭ.</string>
+    <string name="role_refused_more_info_result">Android قايتۇرغان نەتىجە: %1$s</string>
+    <string name="role_refused_action_app_info">دېتال ئۇچۇرىنى ئېچىش</string>
+    <string name="role_refused_action_more_info">تېخىمۇ كۆپ ئۇچۇر</string>
 
     <string name="filter_all">ھەممىسى</string>
     <string name="filter_sim">SIM</string>
@@ -34,6 +39,10 @@
     <string name="remove">ئۆچۈرۈش</string>
     <string name="favorites_empty">كۆپ ئىشلىتىدىغان نومۇر ياكى ئىچكى PBX نومۇرلىرىنى\nبىر بېسىش بىلەن ئۇرۇش ئۈچۈن قوشۇڭ</string>
     <string name="recents_empty">تېلېفون خاتىرىسى بوش</string>
+    <string name="recents_no_phone_app">This phone\'s calls show here when EvenSteven is your default phone app</string>
+    <string name="recents_loading_title">تېلېفون خاتىرىسى يۈكلىنىۋاتىدۇ</string>
+    <string name="recents_read_error">تېلېفون خاتىرىسىنى ئوقۇش مۇمكىن بولمىدى</string>
+    <string name="recents_read_error_more">تېخىمۇ كۆپ ئۇچۇر</string>
     <string name="recents_truncated_footer">ئەڭ يېڭى %1$s چاقىرىقلا كۆرسىتىلىدۇ — كونىراق چاقىرىقلار ساقلىنىۋاتىدۇ</string>
     <string name="clear_sip_logs">SIP تازىلاش</string>
     <string name="add_to_favorites">ساقلانغانلارغا قوشۇش</string>
@@ -115,6 +124,8 @@
     <string name="call_failure_more_info">تېخىمۇ كۆپ ئۇچۇر</string>
     <string name="call_failure_network_said">تور جاۋابى: %1$s</string>
     <string name="call_failure_android_said">Android جاۋابى: %1$s</string>
+    <!-- #833 90s no-answer: approved English wording; translation owned by locales later -->
+    <string name="call_failure_app_ended_ringing">EvenSteven ended the call after %1$d seconds of ringing.</string>
     <string name="call_failure_server_said">مۇلازىمېتىر جاۋابى: %1$s</string>
     <string name="video_call_not_connected">سىنلىق تېلېفون ئۇلانمىدى</string>
     <string name="video_call_not_connected_server_said">سىنلىق تېلېفون ئۇلانمىدى. مۇلازىمېتىر جاۋابى: \"%1$s\"</string>
@@ -168,6 +179,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">ئۆچۈك</string>
 
     <string name="provider_local_name">يەرلىك PBX / LAN</string>
@@ -317,9 +333,17 @@
     <string name="channel_sip_messages">SIP ئۇچۇرلىرى</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">تېخى SIP ئۇچۇرى يوق</string>
-    <string name="messages_empty_subtitle">خالىغان SIP URI ياكى نومۇرغا SIP MESSAGE ئەۋەتىڭ</string>
     <string name="messages_no_sip_hint">ئۇچۇر ئەۋەتىش ئۈچۈن تەڭشەكتىن SIP ھېساباتىنى قوزغىتىڭ</string>
+    <string name="messages_loading_title">ئۇچۇرلەر يۈكلىنىۋاتىدۇ</string>
+    <string name="messages_empty_evensteven">EvenSteven دا تېخى ئۇچۇر يوق</string>
+    <string name="messages_state2_zero_texts">Android 0 تېكست قايتۇردى. باشقا ئەپلەرنىڭ پاراڭلىرى بۇ يەردە كۆرسىتىلمەسلىكى مۇمكىن.</string>
+    <string name="messages_state3_title">SIM تېكىستلىرى كۆرسىتىلمەيدۇ. EvenSteven سۈكۈتتىكى تېكىست ئەپى ئەمەس</string>
+    <string name="messages_state3_default_app">سۈكۈتتىكى تېكىست ئەپى: %s</string>
+    <string name="messages_state4_title">SIM تېكىستلىرىنى يۈكلەش مۇمكىن بولمىدى</string>
+    <string name="messages_state4_access_off">تېكىستلەرگە كىرىش ئۆچۈرۈلگەن</string>
+    <string name="messages_state4_too_long">يۈكلەش بەك ئۇزۇنغا چۈشتى</string>
+    <string name="messages_state4_no_reason">Android سەۋەب كۆرسەتمىدى</string>
+    <string name="messages_try_again">قايتا سىناڭ</string>
     <string name="messages_new">يېڭى SIP ئۇچۇرى</string>
     <string name="messages_all_caught_up">ھەممىسى ئوقۇلدى</string>
     <string name="messages_state_new">يېڭى</string>
@@ -398,7 +422,7 @@
     <string name="notif_sms_not_saved">سىزگە ساقلىغىلى بولمايدىغان يېڭى ئۇچۇر كەلدى. ئۇنى پەقەت بۇ يەردە ئوقۇيالايسىز</string>
     <string name="notif_sms_receive_failed">سىزگە قوبۇل قىلغىلى بولمايدىغان يېڭى ئۇچۇر كەلدى. سەۋەب كۆرسىتىلمىدى</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -570,6 +594,7 @@
     <string name="messages_delete_failed">ھەممىنى ئۆچۈرگىلى بولمىدى. بەزى ئۇچۇرلار بۇ تېلېفوندا قالغان بولۇشى مۇمكىن.</string>
     <string name="history_elsewhere">باشقا ئۈسكۈنىدە جاۋاب بېرىلدى</string>
     <string name="history_voicemail">ئاۋازلىق خەت</string>
+    <string name="recents_waiting_voicemail">يېڭى ئاۋازلىق почتا · %1$s</string>
     <string name="history_emergency">جىددىي تېلېفون</string>
     <string name="history_unknown">نامەلۇم</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
@@ -642,7 +667,20 @@
     <string name="screening_role_active">تېلېفون سۈزۈش رولى ئاكتىپ</string>
     <string name="screening_role_action">سۈزۈشنى تەڭشەش</string>
     <string name="sms_role_title">EvenSteven بىلەن تېكىست ئۇچۇرلىرى</string>
-    <string name="sms_role_subtitle">ئىختىيارىي. سىزنىڭ سۈكۈتتىكى ئۇچۇر ئەپىڭىز ئۆزگەرمەيدۇ.</string>
+    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
+    <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
+    <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
+    <string name="role_consent_calls_title">Use EvenSteven for your calls?</string>
+    <string name="role_consent_calls_body">EvenSteven will read this phone\'s call history to show your recent calls and to recognize people you called. It deletes entries only when you choose to. Your call history stays on this phone.</string>
+    <string name="role_consent_agree">Agree</string>
+    <string name="role_consent_not_now">ھازىر ئەمەس</string>
+    <string name="role_way_out_title">Use another app instead?</string>
+    <string name="role_way_out_calls">EvenSteven is still your phone app. Calls work, but your mobile call history is not shown here. You can choose another phone app in Android settings.</string>
+    <string name="role_way_out_texts">EvenSteven is still your texting app. New texts still come to EvenSteven, but it does not show them until you agree. You can choose another texting app in Android settings.</string>
+    <string name="role_way_out_settings">Open Android settings</string>
+    <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
+    <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">سۈكۈتتىكى SMS ئەپ رولى ئاكتىپ</string>
     <string name="sms_role_action">ئۇچۇرلارنى تەڭشەش</string>
     <string name="screening_section_title">تېلېفون سۈزۈش</string>
@@ -732,6 +770,13 @@
     <string name="spam_list_error_save">بۇ تېلېفون تىزىملىكنى ساقلىيالمىدى. بوش بوشلۇقنى تەكشۈرۈپ قايتا سىناڭ.</string>
     <string name="screening_reason_spam_list">ئەخلەت تېلېفون تىزىملىكىدە</string>
     <string name="spam_warning">ئەخلەت تېلېفون بولۇشى مۇمكىن: %1$s تىزىملىكىدە</string>
+    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip keys, English base; locales HOLD-LEAD. -->
+    <string name="spam_chip_headline">Potential spam</string>
+    <string name="spam_chip_attribution">Powered by ScamCallCheck</string>
+    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip reports plural; locales HOLD-LEAD. -->
+    <plurals name="spam_chip_reports">
+        <item quantity="other">%1$d community reports</item>
+    </plurals>
     <string name="spam_list_duplicate">بۇ تىزىملىك ئاللىقاچان قوشۇلغان.</string>
     <string name="spam_list_full">تىزىملىك سانى چەككە يەتتى (%1$d). باشقىسىنى قوشۇش ئۈچۈن بىرنى چىقىرىۋېتىڭ.</string>
     <string name="channel_spam_warnings">ئەخلەت تېلېفون ئاگاھلاندۇرۇشى</string>
@@ -876,6 +921,10 @@
     <string name="backup_saved_without_passwords">تەڭشەكلىرىڭىز ساقلاندى. پاروللار كىرگۈزۈلمىدى.</string>
     <string name="backup_failed">زاپاسنى ساقلىغىلى بولمىدى. باشقا ئورۇننى سىناپ بېقىڭ.</string>
     <string name="backup_problem_title">بۇ بولمىدى</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">تەڭشەكلەرنى ئەسلىگە قايتۇرۇش</string>
     <string name="restore_passphrase_explain">بۇ زاپاسنى ياسىغاندا تاللىغان پارول ئىبارىڭىزنى كىرگۈزۈڭ.</string>
     <string name="restore_button">ئەسلىگە قايتۇرۇش</string>

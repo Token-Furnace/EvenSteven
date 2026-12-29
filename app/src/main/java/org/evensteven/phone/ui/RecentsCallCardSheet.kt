@@ -119,6 +119,8 @@ fun RecentsCallCardSheet(
     groupedCalls: List<UnifiedCallRecord> = emptyList(),
     /** How good the call was; null when it was not measured. */
     quality: CallQualitySummary? = null,
+    /** Home country of the call's own line, from the host (SIP: null). */
+    homeCountry: String? = null,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -162,8 +164,8 @@ fun RecentsCallCardSheet(
     // #1489: asked again when contacts change, so one added a moment ago by
     // another app is known before the contacts list and history reload.
     val contactsVersion by ContactNames.changes.collectAsState()
-    val lookedUpName by produceState<String?>(null, record.remoteNumber, contactsVersion) {
-        value = withContext(Dispatchers.IO) { ContactNames.nameFor(context, record.remoteNumber) }
+    val lookedUpName by produceState<String?>(null, record.remoteNumber, homeCountry, contactsVersion) {
+        value = withContext(Dispatchers.IO) { ContactNames.nameFor(context, record.remoteNumber, homeCountry) }
     }
     val savedName = existingContact?.name?.takeIf { it.isNotBlank() } ?: lookedUpName
     val contactName = savedName?.takeIf { it != record.remoteName }

@@ -41,8 +41,8 @@ internal class SimDiscovery(private val context: Context) {
         // Account metadata may require phone-number access. The handle mapping does not.
         val phone = checkNotNull(context.getSystemService(TelephonyManager::class.java))
         val subscriptions = checkNotNull(context.getSystemService(SubscriptionManager::class.java))
-        val active = checkNotNull(subscriptions.activeSubscriptionInfoList)
-            .filter { it.supportsVoice() }
+        val voice = checkNotNull(subscriptions.activeSubscriptionInfoList).filter { it.supportsVoice() }
+        val active = voice
             .map { VoiceSubscription(it.subscriptionId, it.simSlotIndex, it.displayName?.toString().orEmpty(), it.iconTint) }
         val airplaneOn = airplaneModeOn()
         val mapped = handles.mapNotNull { handle ->
@@ -93,7 +93,9 @@ internal class SimDiscovery(private val context: Context) {
                     sim.slot,
                     sim.label,
                     highlightColor = sim.color,
-                    serviceState = readServiceState(phone, sim.id, airplaneOn)
+                    serviceState = readServiceState(phone, sim.id, airplaneOn),
+                    homeCountry = voice.singleOrNull { it.subscriptionId == sim.id }?.countryIso
+                        ?.uppercase()?.takeIf { it.length == 2 },
                 ),
                 handle,
                 sim.id

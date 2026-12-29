@@ -73,6 +73,9 @@ ALLOWED = {
     # Owner rule: one build per lane keeps the release abi-split leg.
     "abiSplits": "owner rule allowed-differences sentence (release leg)",
     # Build identity, not a split: overridable commit sha/epoch/suffix.
+    # 28 Dec owner instruction in PR #1599. Test package identity only.
+    "everyday": "GitHub test package suffix, launcher name and version name",
+    "everydayCode": "monotonic test package version code",
     "buildSha": "build identity override, not a split",
     "buildCommitTime": "build identity override, not a split",
     "versionSuffix": "commit suffix opt-out (-PversionSuffix=off), not a split",
@@ -98,6 +101,7 @@ REMOVE_IN_1299 = {
 # removes the mechanism (unused-entry rule enforces the shrink).
 # ---------------------------------------------------------------------------
 TEMPORARY = {
+    "visualVoicemail": "#1471 carrier test only, off in v1.2.0. Remove when voicemail ships.",
 }
 
 ALL_SECTIONS = (ALLOWED, REMOVE_IN_1299, TEMPORARY)

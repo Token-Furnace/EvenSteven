@@ -717,7 +717,9 @@ class InCallRegressionTest {
         // The badge must never outlive the label decision: whenever a badge is
         // returned, the label predicate must be true for the same inputs. For
         // the badged sources the converse also holds. (SIP_FROM is
-        // label-visible today but intentionally has no badge in this slice.)
+        // label-visible today but intentionally has no badge in this slice;
+        // #37 internet saved contact badges such legs through
+        // sipSavedContactBadge, a separate overlay-gated fallback, not here.)
         for (source in CallerNameSource.entries) {
             for (allowsName in listOf(true, false)) {
                 val call = unifiedCall().copy(nameSource = source)

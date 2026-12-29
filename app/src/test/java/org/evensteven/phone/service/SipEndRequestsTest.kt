@@ -14,14 +14,30 @@ class SipEndRequestsTest {
     private var finishes = 0
 
     private fun end(send: () -> Boolean) {
-        requests.request("a", 7, { owner }, { tracked }, { sends++; send() }, { finishes++ }, { reads++; live })
+        request(send)
     }
 
+    private fun request(accepted: Boolean): Boolean = request { accepted }
+
+    private fun request(send: () -> Boolean): Boolean = requests.request(
+        "a", 7, { owner }, { tracked }, { sends++; send() }, { finishes++ }, { reads++; live }
+    )
+
     @Test fun failureKeepsControlsAndDoesNotLabelLaterRemoteEnd() {
-        end { false }
+        assertFalse(request(false))
         assertEquals(1, sends)
         assertEquals(0, finishes)
         assertNull(requests.ended("a"))
+    }
+
+    @Test fun successfulSendIsReportedEvenWhenEndCallbackRunsInline() {
+        tracked = true
+        assertTrue(request {
+            tracked = false
+            assertEquals(7, requests.ended("a")?.cause)
+            true
+        })
+        assertEquals(1, sends)
     }
 
     @Test fun delayedCallbackCompletesOnceAndRepeatedTapDoesNotResend() {

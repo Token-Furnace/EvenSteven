@@ -24,13 +24,15 @@ internal class SipEndRequests(private val scheduleCheck: (() -> Unit) -> Unit) {
         reasonText: String? = null,
         /** #833 R2: true when the end is platform/Telecom-caused, not our own hangup. */
         platformEnd: Boolean = false,
-    ) {
-        if (id.isBlank() || !ownsCall() || id in pending || !hasCall()) return
+    ): Boolean {
+        if (id.isBlank() || !ownsCall() || id in pending || !hasCall()) return false
         val request = Pending(cause, reasonText, platformEnd)
         pending[id] = request
         var waiting = false
+        var sent = false
         try {
-            if (!send() || pending[id] !== request || !ownsCall()) return
+            sent = send()
+            if (!sent || pending[id] !== request || !ownsCall()) return sent
             // A successful baresip decline can remove the call without an end callback.
             waiting = hasCall()
             if (!waiting) {
@@ -43,12 +45,16 @@ internal class SipEndRequests(private val scheduleCheck: (() -> Unit) -> Unit) {
                     }
                 }
             }
+            return sent
         } finally {
             if (!waiting) pending.remove(id, request)
         }
     }
 
     fun ended(id: String): Ended? = pending.remove(id)?.let { Ended(it.cause, it.reasonText, it.platformEnd) }
+
+    /** #1488: read the pending end without consuming it (the end callback still owns it). */
+    fun peek(id: String): Ended? = pending[id]?.let { Ended(it.cause, it.reasonText, it.platformEnd) }
 
     /** #833 R2: true while an end request is in flight (used to tell an app hangup from a platform disconnect). */
     fun hasPending(id: String): Boolean = pending[id] != null

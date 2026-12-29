@@ -625,6 +625,8 @@ internal fun PixelInCallScreen(
                 },
                 securityNotice = { ZrtpBanner(call) { showZrtpDialog = true } },
                 notices = {
+                    // First, and never fading with the controls: same rule as the voice screen (#50).
+                    UnencryptedCallBanner(call.protection)
                     VideoUpgradeBanner(call, onRespondVideoUpgrade)
                     if (InCallLogic.shouldShowVideoFailureBanner(call)) {
                         VideoFailureBanner(call.videoFailure, call.videoFailureDetail)
@@ -1201,7 +1203,8 @@ internal fun PixelInCallScreen(
                 // Caller Identity (compacts cleanly when DTMF keypad is open on small screens)
                 val peer = rememberPeer(call)
                 // A carrier's caller ID is labelled below, so its badge never marks the number.
-                val callerBadge = InCallLogic.callerSourceBadge(call, presentationAllowsName)
+                val callerBadge = (InCallLogic.callerSourceBadge(call, presentationAllowsName)
+                    ?: InCallLogic.sipSavedContactBadge(call, peer, presentationAllowsName))
                     ?.takeUnless { it == CallerSourceBadge.NETWORK && peer.title != call.remoteName }
                 IdentityScrim(onVideo = onVideoScrim) {
                     Row(

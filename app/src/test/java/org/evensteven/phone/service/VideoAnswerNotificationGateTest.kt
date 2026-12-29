@@ -79,7 +79,7 @@ class VideoAnswerNotificationGateTest {
     fun capableLineStillCarriesTheVideoAnswerAction() {
         val source = source()
         assertTrue(
-            "the video answer action uses the answer-with-video string and broadcast action",
+            "the video answer action uses the answer-with-video string",
             source.contains("context.getString(R.string.answer_with_video)")
         )
         assertTrue(
@@ -87,8 +87,10 @@ class VideoAnswerNotificationGateTest {
             source.contains("ACTION_ANSWER_WITH_VIDEO")
         )
         val videoIntent = source.substringAfter("val answerVideoIntent").substringBefore("val caller")
-        assertTrue("the capable video answer intent keeps the per-call data URI", videoIntent.contains("Uri.parse(sipActionUri(call.callId))"))
-        assertTrue("the capable video answer intent uses broadcast request code 4", videoIntent.contains("\n                        4,"))
+        assertTrue(
+            "the capable video answer intent targets this call with request code 4",
+            videoIntent.contains("context, 4, CallActionReceiver.ACTION_ANSWER_WITH_VIDEO, call.callId, answerOpensScreen")
+        )
         assertTrue(
             "the live account read feeds the same gate for a switch back on",
             source.contains("val accountVideoLive = (call.lineId as? CallLineId.Sip)?.accountId")

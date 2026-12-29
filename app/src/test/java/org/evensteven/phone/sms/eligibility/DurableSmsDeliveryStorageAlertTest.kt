@@ -179,7 +179,7 @@ class DurableSmsDeliveryStorageAlertTest {
             val d = DurableSmsDelivery(
                 FakeStore { _, _ -> throw RuntimeException("disk full") },
                 SqliteDeliveryJournal(FakeJournalDb()),
-                FakeGateway(ProviderInsert.Inserted(1L)),
+                FakeGateway(ProviderInsert.Failed("full")), // Android's store fails too (#1513)
                 SmsRoleGate { true },
                 log = {},
                 alertMode = InboundAlertMode.ALL,
@@ -231,7 +231,7 @@ class DurableSmsDeliveryStorageAlertTest {
             val d = DurableSmsDelivery(
                 FakeStore { _, _ -> throw RuntimeException("disk full") },
                 SqliteDeliveryJournal(FakeJournalDb()),
-                FakeGateway(ProviderInsert.Inserted(1L)),
+                FakeGateway(ProviderInsert.Failed("full")), // Android's store fails too (#1513)
                 SmsRoleGate { true },
                 log = {},
                 alertMode = InboundAlertMode.ALL,
@@ -353,8 +353,9 @@ class DurableSmsDeliveryStorageAlertTest {
             ) { AlertOutcome.Posted }
             val r = d.deliver(complete)
             assertEquals(DeliveryStatus.HELD_UNCERTAIN, r.status)
-            // No copy was saved, so the notice must be the carrying-the-text kind.
-            assertEquals(listOf(STORE_SAVE_FAILED), reasons)
+            // #1513 item 2: the provider write was tried although the journal threw;
+            // the provider took the text, so no loss notice is needed.
+            assertEquals(emptyList<String>(), reasons)
             assertEquals(emptyList<String>(), store.saved.map { it.body })
         } finally {
             release()
