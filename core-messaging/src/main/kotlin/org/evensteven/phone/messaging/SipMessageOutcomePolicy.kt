@@ -83,8 +83,12 @@ object SipMessageOutcomePolicy {
     /** Row id prefix of a long text sent as "(n/m)" pieces (#747): one row for all pieces. */
     const val PIECES_ROW_PREFIX = "cj:"
 
+    // Only these rows record SENDING durably before every piece. Older QUEUED
+    // rows may already have dispatched a non-final piece when the process died.
+    const val TRACKED_PIECES_ROW_PREFIX = "cj:handoff:"
+
     /**
-     * Progress of a pieces row. QUEUED (pieces left to send) and SENDING (last
+     * Progress of a pieces row. QUEUED (before the first handoff) and SENDING (a
      * piece handed over) may move on; UNKNOWN only to a real verdict; a settled
      * row never changes.
      */
@@ -104,13 +108,13 @@ object SipMessageOutcomePolicy {
         }
 
     /**
-     * An unfinished row at process start. A pieces row still QUEUED certainly
-     * has unsent pieces: FAILED with its "k of m sent". Everything else may
+     * An unfinished row at process start. Only a new-format QUEUED pieces row
+     * certainly never left: FAILED with its count. Everything else may
      * have reached the server: UNKNOWN.
      */
     fun afterRestart(id: String, current: VoipMessageStatus, detail: String): Update? {
         val update = decide(current, Outcome.NotConfirmed) ?: return null
         if (!id.startsWith(PIECES_ROW_PREFIX)) return update
-        return Update(if (current == VoipMessageStatus.QUEUED) VoipMessageStatus.FAILED else update.status, detail)
+        return Update(if (current == VoipMessageStatus.QUEUED && id.startsWith(TRACKED_PIECES_ROW_PREFIX)) VoipMessageStatus.FAILED else update.status, detail)
     }
 }

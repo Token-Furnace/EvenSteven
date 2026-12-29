@@ -13,6 +13,7 @@ class CounterJoinSenderTest {
     private val sent = mutableListOf<Pair<String, String>>() // rowId to body
     private val reports = mutableListOf<Pair<String, CounterJoinProgress>>()
     private val unclaimed = mutableListOf<String>()
+    private var persistProgress = true
     private var engine: (String) -> String? = { "id${sent.size}" }
 
     private fun sender(limits: PacerLimits = PacerLimits.defaultSender()) = CounterJoinSender(
@@ -24,7 +25,10 @@ class CounterJoinSenderTest {
             sent += request.rowId to body
             engine(body)
         },
-        report = { row, progress -> reports += row to progress },
+        report = { row, progress ->
+            reports += row to progress
+            progress !is CounterJoinProgress.InProgress || persistProgress
+        },
         unclaimedStatus = { id, _, _ -> unclaimed += id },
     )
 
@@ -44,6 +48,22 @@ class CounterJoinSenderTest {
     private fun CounterJoinSender.ok(id: String) = assertTrue(onStatus(id, CjStatus.SENT, ""))
 
     @Test
+    fun `a refused storage mark prevents the next engine handoff`() {
+        val s = sender()
+        persistProgress = false
+        s.start(request(), listOf("a", "b"))
+        assertTrue(sent.isEmpty())
+        assertEquals(CounterJoinProgress.Failed(0, 2, CounterJoinSequencer.StopReason.StoreUnavailable, ""), last())
+        persistProgress = true
+        s.start(request("other"), listOf("a", "b", "c"))
+        s.ok("id1")
+        persistProgress = false
+        advance(100_000)
+        assertEquals(CounterJoinProgress.NotConfirmed(1, 3), last("other"))
+        assertEquals(1, sent.size)
+    }
+
+    @Test
     fun `pieces go out in order, each after the answer and the spacing`() {
         val s = sender()
         s.start(request(), listOf("a (1/3)", "b (2/3)", "c (3/3)"))
@@ -54,10 +74,10 @@ class CounterJoinSenderTest {
         assertEquals(1, sent.size)
         advance(1)
         assertEquals(2, sent.size)
-        assertEquals(CounterJoinProgress.InProgress(1, 3, false), last())
+        assertEquals(CounterJoinProgress.InProgress(1, 3), last())
         s.ok("id2")
         advance(5_000)
-        assertEquals(CounterJoinProgress.InProgress(2, 3, true), last())
+        assertEquals(CounterJoinProgress.InProgress(2, 3), last())
         s.ok("id3")
         assertEquals(CounterJoinProgress.Sent(3), last())
         assertEquals(listOf("a (1/3)", "b (2/3)", "c (3/3)"), sent.map { it.second })
@@ -226,7 +246,7 @@ class CounterJoinSenderTest {
             { now }, CounterJoinPacer({ now }), 90_000,
             { delayMs, action -> timers += (now + delayMs) to action },
             { request, body -> sent += request.rowId to body; engine(body) },
-            { row, progress -> probe(); reports += row to progress },
+            { row, progress -> probe(); reports += row to progress; true },
             { _, _, _ -> },
         )
         s.start(request(), listOf("a (1/2)", "b (2/2)"))
@@ -234,7 +254,7 @@ class CounterJoinSenderTest {
         advance(5_000)
         s.ok("id2")
         assertEquals(CounterJoinProgress.Sent(2), last())
-        assertEquals("2 sends, 3 reports", 5, probed)
+        assertEquals("2 sends, 4 reports", 6, probed)
     }
 
     @Test

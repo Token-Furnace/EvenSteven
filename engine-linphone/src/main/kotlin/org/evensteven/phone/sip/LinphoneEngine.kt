@@ -884,7 +884,7 @@ class LinphoneEngine(
                     ChatMessage.State.NotDelivered -> {
                         val err = message.errorInfo
                         val code = err?.protocolCode ?: 0
-                        val (status, detail) = undeliveredMessage(code, err?.reason, err?.phrase.orEmpty())
+                        val (status, detail) = undeliveredMessage(code, err?.reason?.name, err?.phrase.orEmpty())
                         log("SIP MESSAGE failed: SIP $code")
                         listener.onSipMessageStateChanged(trackedId, status, detail)
                         if (code <= 0 || code == 408) {
@@ -6164,13 +6164,13 @@ private const val HEX_DIGITS = "0123456789abcdef"
 
 internal data class UndeliveredMessage(val status: VoipMessageStatus, val detail: String)
 
-internal fun undeliveredMessage(code: Int, reason: Reason?, phrase: String): UndeliveredMessage {
+internal fun undeliveredMessage(code: Int, reason: String?, phrase: String): UndeliveredMessage {
     // RFC 3261 §8.1.3.1: "When a timeout error is received from the transaction layer,
     // it MUST be treated as if a 408 (Request Timeout) status code has been received."
     return when {
         code == 408 -> UndeliveredMessage(VoipMessageStatus.UNKNOWN, "")
         code > 0 -> UndeliveredMessage(VoipMessageStatus.REJECTED, "SIP $code $phrase".trimEnd())
-        reason == Reason.NoResponse || reason == Reason.NotAnswered -> UndeliveredMessage(VoipMessageStatus.UNKNOWN, "")
+        reason == "NoResponse" || reason == "NotAnswered" -> UndeliveredMessage(VoipMessageStatus.UNKNOWN, "")
         else -> UndeliveredMessage(VoipMessageStatus.FAILED, phrase.trim())
     }
 }

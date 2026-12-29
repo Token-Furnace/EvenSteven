@@ -151,8 +151,12 @@ class SipMessageOutcomePolicyTest {
 
     @Test
     fun `restart fails a text with unsent pieces and keeps its count`() {
-        val id = SipMessageOutcomePolicy.PIECES_ROW_PREFIX + "x"
+        val id = SipMessageOutcomePolicy.TRACKED_PIECES_ROW_PREFIX + "x"
         fun after(rowId: String, s: VoipMessageStatus) = SipMessageOutcomePolicy.afterRestart(rowId, s, "2 of 5 sent")
+        assertEquals(
+            SipMessageOutcomePolicy.Update(VoipMessageStatus.UNKNOWN, "2 of 5 sent"),
+            after("cj:legacy", VoipMessageStatus.QUEUED),
+        )
         assertEquals(SipMessageOutcomePolicy.Update(VoipMessageStatus.FAILED, "2 of 5 sent"), after(id, VoipMessageStatus.QUEUED))
         assertEquals(SipMessageOutcomePolicy.Update(VoipMessageStatus.UNKNOWN, "2 of 5 sent"), after(id, VoipMessageStatus.SENDING))
         assertEquals(SipMessageOutcomePolicy.Update(VoipMessageStatus.UNKNOWN, ""), after("plain", VoipMessageStatus.QUEUED))

@@ -2932,7 +2932,7 @@ class UnifiedCallCoordinator(
     ): VoipMessageSendResult {
         // The row exists before the first piece leaves, so no outcome can be lost;
         // a text that cannot be stored does not leave.
-        val rowId = SipMessageOutcomePolicy.PIECES_ROW_PREFIX + java.util.UUID.randomUUID()
+        val rowId = SipMessageOutcomePolicy.TRACKED_PIECES_ROW_PREFIX + java.util.UUID.randomUUID()
         voipMessageRepository?.let { repo ->
             repo.recordBeforeSending(
                 accountId = accountId,
@@ -2951,18 +2951,16 @@ class UnifiedCallCoordinator(
         return VoipMessageSendResult.Dispatched(rowId, threadKey)
     }
 
-    private fun recordCounterJoinProgress(rowId: String, progress: CounterJoinProgress) {
+    private fun recordCounterJoinProgress(rowId: String, progress: CounterJoinProgress): Boolean {
         val kOfM = appContext.getString(R.string.counterjoin_sent_k_of_m, progress.kSent, progress.m)
         val (status, detail) = when (progress) {
-            // QUEUED = some pieces were never handed to the engine; SENDING =
-            // the last one was. After a process death this decides between
-            // FAILED and UNKNOWN (SipMessageOutcomePolicy.afterRestart).
             is CounterJoinProgress.InProgress ->
-                (if (progress.lastPieceLeaving) VoipMessageStatus.SENDING else VoipMessageStatus.QUEUED) to kOfM
+                return voipMessageRepository?.markPieceSending(rowId, kOfM) == true
             is CounterJoinProgress.Sent -> VoipMessageStatus.SENT to ""
             is CounterJoinProgress.NotConfirmed -> VoipMessageStatus.UNKNOWN to kOfM
             is CounterJoinProgress.Failed -> {
                 val reason = when (progress.reason) {
+                    CounterJoinSequencer.StopReason.StoreUnavailable -> appContext.getString(R.string.msg_err_store_unavailable)
                     CounterJoinSequencer.StopReason.PacerRefused -> appContext.getString(R.string.counterjoin_pacer_refused)
                     CounterJoinSequencer.StopReason.EngineRefused ->
                         appContext.getString(R.string.msg_err_engine_refused, "").trim()
@@ -2978,6 +2976,7 @@ class UnifiedCallCoordinator(
             }
         }
         voipMessageRepository?.settleSipSend(rowId, status, detail)
+        return true
     }
 
     /**

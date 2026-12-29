@@ -856,6 +856,20 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         return stored
     }
 
+    /** A queued or failed write is not permission to hand an internet text to the engine. */
+    fun markPieceSending(rowId: String, count: String): Boolean {
+        if (!statusLock.tryLock(BUSY_WAIT_MS, TimeUnit.MILLISECONDS)) return false
+        try {
+            var written = false
+            return logFailedWrite {
+                written = writableDao("piece_handoff")?.markPieceSending(rowId, count) == 1
+                if (written) refreshConversations()
+            } && written
+        } finally {
+            statusLock.unlock()
+        }
+    }
+
     /** Ties the engine's id of a send to its row; an outcome that came first is applied now. */
     fun linkEngineId(engineId: String, rowId: String) = withoutFreezing {
         statusLock.withLock {

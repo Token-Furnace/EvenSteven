@@ -42,6 +42,7 @@ class CounterJoinSequencer(
     }
 
     sealed class StopReason {
+        data object StoreUnavailable : StopReason()
         data object EngineRefused : StopReason()
         data object PieceFailed : StopReason()
         data object PieceRejected : StopReason()
