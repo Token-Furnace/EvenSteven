@@ -4,8 +4,7 @@ import org.evensteven.phone.data.RoleConsentStore
 import android.content.Context
 import android.net.Uri
 import android.provider.ContactsContract
-import android.telephony.TelephonyManager
-import java.util.Locale
+import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.screening.CallerIdentity
 
 /** Contact saved under [phoneNumber], null when there is none, or the lookup failure. */
@@ -34,16 +33,15 @@ internal fun screeningIdentity(context: Context, phoneNumber: String): CallerIde
     )
 }
 
-/** This phone's own country: its SIM, else the network, else the language setting. */
+/** Snapshot for a whole history scan, including its read-back and grouping keys. */
+internal fun carrierCountries(context: Context): Map<Int, String> =
+    (context.applicationContext as? EvenStevenApp)?.simRepository?.inventory?.value?.countries.orEmpty()
+
+internal fun homeCountry(context: Context, subscriptionId: Int): String? =
+    carrierCountries(context)[subscriptionId]
+
+/** Global settings have no selected line. Never guess from roaming or language. */
 internal fun homeCountry(context: Context): String? {
-    val telephony = context.getSystemService(TelephonyManager::class.java)
-    // The telephony getters may throw on a device without telephony.
-    return sequenceOf(
-        { telephony?.simCountryIso },
-        { telephony?.networkCountryIso },
-        { Locale.getDefault().country },
-    )
-        .map { runCatching(it).getOrNull() }
-        .firstOrNull { !it.isNullOrBlank() }
-        ?.uppercase(Locale.ROOT)
+    val lines = (context.applicationContext as? EvenStevenApp)?.simRepository?.inventory?.value?.lines.orEmpty()
+    return lines.map { it.homeCountry }.distinct().singleOrNull()
 }

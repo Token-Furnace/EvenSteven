@@ -75,7 +75,9 @@ class ScreeningCallScreeningService : CallScreeningService() {
         // Set only for a screened incoming call; read after the answer is given.
         var screenedNumber: String? = null
         var hidden = false
-        val simLines = { EvenStevenApp.instance.simRepository.inventory.value.bindings.map { it.ringAccountKey } }
+        val bindings = EvenStevenApp.instance.simRepository.inventory.value.bindings
+        val simLines = { bindings.map { it.ringAccountKey } }
+        val region = bindings.singleOrNull { it.handle == callDetails.accountHandle }?.descriptor?.homeCountry
         screenAndRespondOnce(
             direction = direction,
             callerAvailability = { callDetails.callerAvailability() },
@@ -86,10 +88,11 @@ class ScreeningCallScreeningService : CallScreeningService() {
                 callDetails.toIncomingCall(
                     context = this,
                     lookups = lookups,
+                    region = region,
                     afterEmergencyCall = EvenStevenApp.instance.settingsRepository.isAfterEmergencyCall(),
                     recentlyDialled = {
                         EvenStevenApp.instance.settingsRepository.current.screeningEnabled &&
-                            lookups.within(true) { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(it, region = homeCountry(this)) }
+                            lookups.within(true) { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(it, region = region) }
                     },
                 )
             },
@@ -119,7 +122,7 @@ class ScreeningCallScreeningService : CallScreeningService() {
                     if (ringing != null) {
                         runCatching {
                             val actions = EvenStevenApp.instance.effectiveScreeningConfig.actions
-                            notifySpamWarning(this, ringing, actions.possibleSimLines(simLines()))
+                            notifySpamWarning(this, ringing, actions.possibleSimLines(simLines()), region)
                         }
                     }
                 }
@@ -174,6 +177,7 @@ internal fun Call.Details.toIncomingCall(
     context: Context,
     afterEmergencyCall: Boolean,
     lookups: LookupBudget = LookupBudget(),
+    region: String? = null,
     recentlyDialled: (String) -> Boolean = { false },
 ): IncomingCall {
     val number = handle?.schemeSpecificPart
@@ -190,9 +194,9 @@ internal fun Call.Details.toIncomingCall(
             !EvenStevenApp.instance.settingsRepository.current.screeningEnabled -> CallerIdentity.ContactsUnavailable
             else -> lookups.within(CallerIdentity.LookupError) { screeningIdentity(context, number) }
         },
-        homeCountry = homeCountry(context),
+        homeCountry = region,
         afterEmergencyCall = afterEmergencyCall,
-        spamLists = spamListHits(context, number).map { it.rule },
+        spamLists = spamListHits(number, region).map { it.rule },
         recentlyDialled = !number.isNullOrBlank() && recentlyDialled(number),
     )
 }

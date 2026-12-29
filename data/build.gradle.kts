@@ -14,6 +14,10 @@ kotlin {
     }
 }
 
+tasks.test {
+    inputs.file(rootProject.file("screening-core/testdata/country-identities.tsv"))
+}
+
 dependencies {
     implementation(project(":core-model"))
     implementation(project(":feature-push"))

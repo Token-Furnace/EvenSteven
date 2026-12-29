@@ -166,59 +166,32 @@ object ScreeningRules {
         return if (raw.startsWith("+")) "+$digits" else digits
     }
 
-    /**
-     * Canonical form for per-number allow/deny equality only (device-proven
-     * on S25, #36: trunk presents `15199144202` while the user blocks the
-     * 10-digit `5199144202`, and the match must still fire). NANP country
-     * code `1` is dropped from 11-digit numbers so national and
-     * international forms equate. Foreign-prefix matching deliberately
-     * does NOT use this (it compares raw digits). Any other length or
-     * leading digit is unchanged; note any 11-digit leading-`1` number
-     * folds the same way (NANP is the only country bloc with that shape).
-     *
-     * When [regionIso] is known, the shared [CountryPhoneReader] is used so
-     * national and +CC forms equate per country (both directions). Without a
-     * region the legacy NANP fold is preserved and ambiguous national numbers
-     * stay separate (never cross-country folded).
-     */
+    /** Display-list equality. Preserve the original 10-digit NANP key on NANP lines. */
     fun canonicalNumber(normalized: String, regionIso: String? = null): String {
-        val digits = normalized.removePrefix("+")
         val read = CountryPhoneReader.internationalDigits(normalized, regionIso)
-        if (read != null) {
-            // Keep NANP in the legacy 10-digit key so 10<->11 fold works even
-            // when only one side was reader-attributable (no-region case).
-            if (read.length == 11 && read.startsWith("1")) return read.substring(1)
-            return read
+        if (regionIso != null && CallerCountry.callingCode(regionIso) != "1") {
+            return read ?: "local:$normalized"
         }
-        // Legacy NANP fold: 11-digit leading 1 -> 10-digit national.
-        if (digits.length == 11 && digits.startsWith("1")) return digits.substring(1)
-        return digits
+        val digits = read ?: normalized.removePrefix("+")
+        return if (digits.length == 11 && digits.startsWith("1")) digits.drop(1) else digits
     }
 
-    /**
-     * True when [raw] and [candidate] name the same number for deny/allow
-     * equality. Uses the shared [CountryPhoneReader] (country-aware, both
-     * directions) when either side can be attributed; falls back to legacy
-     * canonical equality so NANP 10<->11 fold works without region and
-     * unattributable numbers stay separate.
-     */
-    private fun numbersMatch(raw: String, candidate: String, regionIso: String?): Boolean {
-        val n = normalize(raw)
-        val c = normalize(candidate)
-        if (n.isEmpty() || c.isEmpty()) return false
-        val rn = CountryPhoneReader.internationalDigits(n, regionIso)
-        val rc = CountryPhoneReader.internationalDigits(c, regionIso)
-        if (rn != null && rc != null) return rn == rc
-        // One or both unattributable: legacy canonical equality (NANP fold,
-        // same-string match); never cross-country fold. An explicit + form
-        // never collapses onto an unattributable bare number unless the
-        // confirmed legacy NANP fold shape applies (11-digit leading-1).
-        if (n.startsWith("+") != c.startsWith("+")) {
-            val plus = if (n.startsWith("+")) n else c
-            val plusDigits = plus.removePrefix("+").filter { it in '0'..'9' }
-            if (!(plusDigits.length == 11 && plusDigits[0] == '1')) return false
+    /** Conflicting complete readings always win over a superficial digit match. */
+    internal fun numbersMatch(raw: String?, candidate: String, regionIso: String?, sms: Boolean = false): Boolean {
+        val a = CountryPhoneReader.phoneText(raw) ?: return false
+        val b = CountryPhoneReader.phoneText(candidate) ?: return false
+        if (a == b) return true
+        val first = CountryPhoneReader.internationalDigits(a, regionIso)
+        val second = CountryPhoneReader.internationalDigits(b, regionIso)
+        if (first != null && second != null) return first == second
+        // Some networks deliver an international SMS sender without its plus (#1473).
+        if (sms && a.removePrefix("+") == b.removePrefix("+")) return true
+        if (regionIso != null && CallerCountry.callingCode(regionIso) != "1") return false
+        if (a.startsWith("+") != b.startsWith("+")) {
+            val plus = if (a.startsWith("+")) a else b
+            if (plus.length != 12 || !plus.startsWith("+1")) return false
         }
-        return canonicalNumber(n) == canonicalNumber(c)
+        return canonicalNumber(a) == canonicalNumber(b)
     }
 
     /**
@@ -287,11 +260,11 @@ object ScreeningRules {
         // identity below: an explicitly blocked saved caller is rejected,
         // and deny wins over allow when a number is on both lists.
         val regionIso = call.homeCountry
-        val denyMatch = config.explicitDeny.any { numbersMatch(normalized, it, regionIso) }
+        val denyMatch = config.explicitDeny.any { numbersMatch(call.number, it, regionIso) }
         if (denyMatch) return CallMatch.Blocked(RejectReason.EXPLICIT_DENY)
         if (!config.enabled) return CallMatch.None
 
-        if (isAllowed(normalized, config, regionIso) || call.recentlyDialled) return CallMatch.None
+        if (isAllowed(call.number.orEmpty(), config, regionIso) || call.recentlyDialled) return CallMatch.None
 
         when (call.identity) {
             is CallerIdentity.Saved,
@@ -413,21 +386,8 @@ object ScreeningRules {
             // Explicit allow rings with screening off exactly like the
             // screening-on path below: an allowed sender is never moved to
             // Blocked nor warned, whatever the toggle (#1392).
-            if (normalizedOff.isNotEmpty()) {
-                val canonicalOff = canonicalNumber(normalizedOff)
-                val canonicalDigitsOff = canonicalOff.removePrefix("+")
-                val digitsOff = normalizedOff.removePrefix("+")
-                val allowMatchOff = config.explicitAllow.any {
-                    val a = normalize(it)
-                    if (sms.homeCountry != null) {
-                        numbersMatch(normalizedOff, it, sms.homeCountry) ||
-                        a.removePrefix("+") == digitsOff
-                    } else {
-                        canonicalNumber(a).removePrefix("+") == canonicalDigitsOff ||
-                        a.removePrefix("+") == digitsOff
-                    }
-                }
-                if (allowMatchOff) return ScreeningDecision.AllowRing
+            if (config.explicitAllow.any { numbersMatch(sms.sender, it, sms.homeCountry, sms = true) }) {
+                return ScreeningDecision.AllowRing
             }
             when (sms.identity) {
                 is CallerIdentity.Saved,
@@ -468,16 +428,8 @@ object ScreeningRules {
         // Per-number deny wins over allow (NANP-canonical matching); #1473 repair:
         // country-aware through the shared reader when the sender carries a home country.
         val region = sms.homeCountry
-        val canonical = canonicalNumber(normalized)
         val digits = normalized.removePrefix("+")
-        val canonicalDigits = canonical.removePrefix("+")
-
-        val denyMatch = config.explicitDeny.any {
-            val d = normalize(it)
-            if (region != null) numbersMatch(normalized, it, region) || d.removePrefix("+") == digits
-            else canonicalNumber(d).removePrefix("+") == canonicalDigits ||
-                d.removePrefix("+") == digits
-        }
+        val denyMatch = config.explicitDeny.any { numbersMatch(sms.sender, it, region, sms = true) }
         if (denyMatch) return ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY)
 
         // F2 recently-dialled exemption (mirrors call decide): a sender the user
@@ -487,12 +439,7 @@ object ScreeningRules {
 
         // Explicit allow outranks keyword (review HOLD #498): a sender the
         // user explicitly allowed is never keyword-rejected.
-        val allowMatch = config.explicitAllow.any {
-            val a = normalize(it)
-            if (region != null) numbersMatch(normalized, it, region) || a.removePrefix("+") == digits
-            else canonicalNumber(a).removePrefix("+") == canonicalDigits ||
-            a.removePrefix("+") == digits
-        }
+        val allowMatch = config.explicitAllow.any { numbersMatch(sms.sender, it, region, sms = true) }
         if (allowMatch) return ScreeningDecision.AllowRing
 
         // Contact identity block mirroring call decide() lines exactly: saved

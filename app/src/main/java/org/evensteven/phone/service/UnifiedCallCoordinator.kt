@@ -128,7 +128,6 @@ import org.evensteven.phone.screening.ScreeningDecision
 import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.spamlist.spamListHits
 import org.evensteven.phone.spamlist.spamWarning
-import org.evensteven.phone.telecom.homeCountry
 import org.evensteven.phone.telecom.screeningIdentity
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.routing.CallRouter
@@ -5938,7 +5937,7 @@ class UnifiedCallCoordinator(
             availableRoutes = engine?.availableRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             availableCaptureRoutes = engine?.availableCaptureRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             detailBadge = accountSnapshot?.transportLabel ?: account?.transport?.label ?: "SIP",
-            spamListName = spamWarning(appContext, SipCaller.phoneNumber(number), listOf(RingAccountKeys.sip(accountId))),
+            spamListName = spamWarning(appContext, SipCaller.phoneNumber(number), listOf(RingAccountKeys.sip(accountId)), region = null),
             // #50: seed negotiated-unknown (NONE), never desired config
             // (the #49 snapshot carries the pinned DESIRED mode for policy;
             // this field is negotiated state, overwritten only on Forward).
@@ -6210,13 +6209,13 @@ class UnifiedCallCoordinator(
                         CallerIdentity.ContactsUnavailable
                     }
                 },
-                homeCountry = homeCountry(appContext),
+                homeCountry = null, // SIP accounts carry no trusted numbering region.
                 afterEmergencyCall = settingsRepository.isAfterEmergencyCall(),
                 recentlyDialled = {
-                    config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it, region = homeCountry(appContext)) }
+                    config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it, region = null) }
                 },
             ).let { call ->
-                if (config.enabled) call.copy(spamLists = spamListHits(appContext, call.number).map { it.rule }) else call
+                if (config.enabled) call.copy(spamLists = spamListHits(call.number, call.homeCountry).map { it.rule }) else call
              },
             RingAccountKeys.sip(accountId),
         )

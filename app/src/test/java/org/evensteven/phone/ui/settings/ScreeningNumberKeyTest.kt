@@ -40,10 +40,18 @@ class ScreeningNumberKeyTest {
 
     @Test
     fun hiddenAndSipNamedCallersCannotBeBlockedByNumber() {
-        for (caller in listOf("", "anonymous", "201@pbx.example", "alice2")) {
+        for (caller in listOf("", "-1", "-2", "-3", "anonymous", "201@pbx.example", "alice2")) {
             assertEquals(false, canScreenNumber(caller))
             assertEquals(null, withScreenedNumber(emptySet(), emptySet(), caller, block = true))
         }
+    }
+
+    @Test
+    fun aPrivateMarkerInAnOldListDoesNotBlockARealShortCode() {
+        val old = setOf("-1")
+        assertEquals(false, isNumberBlocked(old, "1"))
+        assertEquals(old to setOf("1"), withScreenedNumber(old, emptySet(), "1", block = false))
+        assertEquals(true, isNumberBlocked(setOf("1"), "1"))
     }
 
     @Test
