@@ -1,5 +1,8 @@
 package org.evensteven.phone.voicemail
 
+import org.evensteven.voicemail.testkit.ScriptedMailbox
+import org.evensteven.voicemail.testkit.ScriptedMailbox.Companion.voiceMail
+import org.evensteven.voicemail.testkit.ScriptedMailbox.Mail
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -228,5 +231,91 @@ class VoicemailScreenTest {
         assertTrue("reading is not hearing", rig.state.messages.none { it.heard })
         compose.onNodeWithTag("vvm_back").performClick()
         compose.onAllNodesWithTag("vvm_message")[0].assertIsDisplayed()
+    }
+    private fun silentWav(millis: Int = 300): ByteArray {
+        val data = 8_000 * 2 * millis / 1000
+        val header = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray()).putInt(36 + data).put("WAVEfmt ".toByteArray()).putInt(16)
+            .putShort(1).putShort(1).putInt(8_000).putInt(16_000).putShort(2).putShort(16)
+            .put("data".toByteArray()).putInt(data)
+        return java.io.ByteArrayOutputStream().apply {
+            write(header.array())
+            write(ByteArray(data))
+        }.toByteArray()
+    }
+    private fun selectSecond(duplicate: Boolean) {
+        rig.ready()
+        for (uid in listOf(10L, 11L)) {
+            val id = if (duplicate) "<same@example.invalid>" else "<$uid@example.invalid>"
+            val body = voiceMail(from = "55500000$uid@vvm.example.net", messageId = id,
+                audio = silentWav(), type = "audio/wav")
+            rig.server.messages[uid] = Mail(body, emptyList(), "${12-uid}-Dec-2026 10:00:00 +0000")
+        }
+        rig.sync()
+        assertEquals(listOf(10L,11L), rig.state.messages.map { it.uid })
+        assertTrue(rig.state.messages.none { it.heard })
+        assertEquals(if (duplicate) 1 else 2, rig.state.messages.map { it.messageId }.toSet().size)
+        open()
+        compose.onAllNodesWithTag("vvm_message")[1].performClick()
+        compose.waitForIdle()
+    }
+
+    @Test fun duplicateSelection() {
+        selectSecond(true)
+        compose.onNodeWithTag("vvm_position").assertTextEquals(string(R.string.vvm_position, 2, 2))
+    }
+
+    private fun confirmSecond(duplicate: Boolean) {
+        selectSecond(duplicate)
+        compose.onNodeWithTag("vvm_delete").performClick()
+        compose.onNodeWithTag("vvm_confirm").performClick()
+        val selected = rig.state.pendingDelete
+        Thread.sleep(5500)
+        rig.drain()
+        assertEquals("pending=$selected", setOf(10L), rig.server.messages.keys)
+        assertEquals(setOf(11L), selected)
+    }
+    @Test fun duplicateDelete() = confirmSecond(true)
+    @Test fun distinctDelete() = confirmSecond(false)
+
+    private fun playSecond(duplicate: Boolean) {
+        selectSecond(duplicate)
+        compose.onNodeWithTag("vvm_play").performClick()
+        compose.waitUntil(8000) { rig.state.messages.any { it.heard } }
+        rig.drain()
+        assertEquals("stores=" + rig.server.sent("UID STORE "), listOf(11L), rig.state.messages.filter { it.heard }.map { it.uid })
+        assertTrue(rig.server.sent("UID STORE 11 ").isNotEmpty())
+    }
+    @Test fun duplicateHeard() = playSecond(true)
+    @Test fun distinctHeard() = playSecond(false)
+
+    @Test fun staleConfirmationOnReusedUid() {
+        rig.ready()
+        rig.server.messages[2L] = Mail(voiceMail(), emptyList(), "1-Dec-2026 10:00:00 +0000")
+        rig.sync()
+        open()
+        openMessage()
+        compose.onNodeWithTag("vvm_delete").performClick()
+        compose.onNodeWithTag("vvm_confirm").assertIsDisplayed()
+        val b = ScriptedMailbox()
+        try {
+            b.uidValidity = 987654322L
+            b.messages[2L] = Mail(voiceMail(from = "5550004444@vvm.example.net"), emptyList(), "2-Dec-2026 10:00:00 +0000")
+            rig.text("STATUS", mapOf("st" to "R", "rc" to "0", "srv" to "127.0.0.1",
+                "ipt" to b.port.toString(), "u" to b.user, "pw" to b.password))
+            rig.voicemail.acceptUnencrypted()
+            rig.drain()
+            assertEquals("5550004444", rig.state.messages.single { it.uid == 2L }.caller)
+            compose.waitForIdle()
+            if (count("vvm_confirm") == 1) compose.onNodeWithTag("vvm_confirm").performClick()
+            val pending = rig.state.pendingDelete
+            Thread.sleep(5500)
+            rig.drain()
+            assertEquals("pending=$pending", setOf(2L), b.messages.keys)
+            // The new server has no copy of the message on the screen, so its recording stayed on the
+            // phone and the answer is about that one; the message that got its number is not touched.
+            assertTrue("pending=$pending", pending.none { it > 0 })
+            assertEquals(listOf(2L), rig.state.messages.map { it.uid })
+        } finally { b.close() }
     }
 }

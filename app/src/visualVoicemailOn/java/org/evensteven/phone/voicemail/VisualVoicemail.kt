@@ -515,7 +515,11 @@ class VisualVoicemail private constructor(private val app: Context) {
             )
         }
         // A waiting delete goes on only for the one message with the same recording, with a new time to undo.
-        if (moved) pairs.filterKeys { it in pendingBefore }.values.forEach(deletes::request)
+        // When the new server gives its Message-ID to a second message, the user has to ask again.
+        if (moved) {
+            val ids = fresh.mapNotNull { it.messageId }.groupingBy { it }.eachCount()
+            fresh.filter { oldOf[it.uid]?.uid in pendingBefore && (ids[it.messageId] ?: 1) == 1 }.forEach { deletes.request(it.uid) }
+        }
         saved.forEach(store::deleteAudio)
     }
 

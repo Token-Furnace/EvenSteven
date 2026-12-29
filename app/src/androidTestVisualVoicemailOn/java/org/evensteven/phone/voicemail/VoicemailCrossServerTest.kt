@@ -362,4 +362,59 @@ class VoicemailCrossServerTest {
             b.close()
         }
     }
+
+    @Test fun duplicateFreshIdDoesNotInheritDelete() {
+        val date = "2-Dec-2026 10:00:00 +0000"
+        val id = "<duplicate@example.invalid>"
+        val original = voiceMail(messageId = id)
+        serverA.messages[2] = Mail(original, emptyList(), date)
+        rig.ready()
+        rig.sync()
+        rig.requestDelete(2)
+        assertTrue(2L in state.pendingDelete)
+        val b = ScriptedMailbox()
+        try {
+            b.uidValidity = 987654322L
+            b.messages[5] = Mail(voiceMail(from = "5550002222@vvm.example.net", messageId = id), emptyList(), date)
+            b.messages[6] = Mail(original, emptyList(), date)
+            moveTo(b)
+            rig.sync()
+            val pending = state.pendingDelete
+            Thread.sleep(5500)
+            rig.drain()
+            rig.sync()
+            assertEquals("pending=$pending", setOf(5L, 6L), b.messages.keys)
+            assertTrue(pending.isEmpty())
+            assertEquals(setOf(5L, 6L), state.messages.map { it.uid }.toSet())
+        } finally {
+            b.close()
+        }
+    }
+    @Test fun indistinguishableMailDoesNotInheritDelete() {
+        val date = "2-Dec-2026 10:00:00 +0000"
+        val id: String? = null
+        val original = voiceMail(messageId = id)
+        serverA.messages[2] = Mail(original, emptyList(), date)
+        rig.ready()
+        rig.sync()
+        rig.requestDelete(2)
+        assertTrue(2L in state.pendingDelete)
+        val b = ScriptedMailbox()
+        try {
+            b.uidValidity = 987654322L
+            b.messages[5] = Mail(original, emptyList(), date)
+            b.messages[6] = Mail(original, emptyList(), date)
+            moveTo(b)
+            rig.sync()
+            val pending = state.pendingDelete
+            Thread.sleep(5500)
+            rig.drain()
+            rig.sync()
+            assertEquals("pending=$pending", setOf(5L, 6L), b.messages.keys)
+            assertTrue(pending.isEmpty())
+            assertEquals(setOf(5L, 6L), state.messages.map { it.uid }.toSet())
+        } finally {
+            b.close()
+        }
+    }
 }
