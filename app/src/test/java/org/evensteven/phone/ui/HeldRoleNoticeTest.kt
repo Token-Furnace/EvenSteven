@@ -170,7 +170,7 @@ class HeldRoleNoticeTest {
         listOf(
             "callUp = callState.primaryCall != null,",
             "dialpadOpen = showDialpad,",
-            "eventWaiting = incomingEvent != null,",
+            "eventWaiting = incomingEvent != null || heldRow != null || showReportHeld,",
             "consentOpen = shownRoleConsent.value != null,",
             "setupVisible = setup.visible,",
             "setupOwed = setup.owed,",

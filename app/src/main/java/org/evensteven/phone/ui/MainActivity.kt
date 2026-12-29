@@ -1374,7 +1374,8 @@ private fun EvenStevenMainScreen(
     val mayExplain = mayExplainHeldRole(
         callUp = callState.primaryCall != null,
         dialpadOpen = showDialpad,
-        eventWaiting = incomingEvent != null,
+        // A text that was not saved opens its own pop-up at the start; that one comes first.
+        eventWaiting = incomingEvent != null || heldRow != null || showReportHeld,
         consentOpen = shownRoleConsent.value != null,
         setupVisible = setup.visible,
         setupOwed = setup.owed,

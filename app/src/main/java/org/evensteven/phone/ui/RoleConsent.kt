@@ -82,7 +82,8 @@ fun heldRoleNoticeOpen(openedIn: String?, process: String): Boolean = openedIn =
 
 /**
  * The information pop-up is never on screen over a call, a number about to be
- * dialled, an event being opened, an Agree / Not now screen or the setup guide
+ * dialled, an event being opened, a text that was not saved, an Agree / Not now
+ * screen or the setup guide
  * and its page. A guide that stood aside for a call is still owed: it returns at
  * the next start and the pop-up comes after it. Otherwise the pop-up appears as
  * soon as these are gone, in the same start.
