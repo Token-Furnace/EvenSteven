@@ -218,7 +218,10 @@ import org.evensteven.phone.ui.messages.MessageThreadSheet
 import org.evensteven.phone.ui.messages.PrefsComposerSimLossStore
 import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.CarrierListState
+import org.evensteven.phone.ui.messages.CarrierReadAttemptDecision
 import org.evensteven.phone.ui.messages.CarrierReadFailure
+import org.evensteven.phone.ui.messages.applyCarrierReadDecision
+import org.evensteven.phone.ui.messages.runCarrierReadAttempt
 import org.evensteven.phone.ui.messages.CARRIER_READ_TIME_LIMIT_MS
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.ui.messages.WithMessageStoreNotice
@@ -568,65 +571,33 @@ private fun EvenStevenMainScreen(
             // state3: another app as default texting app is known before the read.
             carrierNotDefaultApp = org.evensteven.phone.sms.defaultTextingAppOtherThanOwn(context)
             val accessOff = !org.evensteven.phone.sms.textReadAccessAllowed(context)
-            val timer = launch {
-                kotlinx.coroutines.delay(CARRIER_READ_TIME_LIMIT_MS)
-                if (carrierReadLoading) {
-                    carrierReadTimedOut = true
-                    carrierReadLoading = false
-                    carrierReadFailed = CarrierReadFailure.TimeLimit
-                }
-            }
-            // #1509 thread-list-first: render latest SMS threads before the full read.
-            val quickOutcome = runCatching {
-                withContext(Dispatchers.IO) {
-                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.quickConversations(app)
-                }
-            }
-            if (!carrierReadTimedOut && gen == carrierReadGen) {
-                quickOutcome.fold(
-                    onSuccess = { quickConvs ->
-                        carrierConversations = quickConvs
-                    },
-                    onFailure = { e ->
-                        if (e is kotlinx.coroutines.CancellationException) throw e
-                    },
-                )
-            }
-            val outcome = if (org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()) {
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app) to
-                            org.evensteven.phone.sms.CarrierSmsHistoryHolder.blockedMessages(app)
-                    }
-                }
-            } else null
-            if (!carrierReadTimedOut && gen == carrierReadGen) {
-                outcome?.fold(
-                    onSuccess = { (convs, blocked) ->
-                        if (accessOff) {
-                            // access off reads as an empty cursor: never state2, never a wiped list
-                            carrierReadFailed = CarrierReadFailure.AccessOff
-                            carrierReadSucceededEmpty = false
-                        } else {
-                            carrierConversations = convs
-                            blockedCarrierMessages = blocked
-                            carrierReadSucceededEmpty = convs.isEmpty() && blockedCarrierMessages.isEmpty()
-                        }
-                    },
-                    onFailure = { e ->
-                        if (e is kotlinx.coroutines.CancellationException) throw e
-                        val detail = when (e.message) {
-                            "carrier_sms_null_cursor" -> CarrierReadFailure.NoReason
-                            else -> CarrierReadFailure.AndroidError(
-                                e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
-                            )
-                        }
-                        carrierReadFailed = detail
-                        carrierReadSucceededEmpty = false
-                    },
-                )
-            }
-            timer.cancel()
+            val decision = runCarrierReadAttempt(
+                gen = gen,
+                currentGen = { carrierReadGen },
+                timedOutNow = { carrierReadTimedOut },
+                loadingNow = { carrierReadLoading },
+                applyTimeout = { timedOut, loading, failed ->
+                    carrierReadTimedOut = timedOut
+                    carrierReadLoading = loading
+                    if (failed != null) carrierReadFailed = failed
+                },
+                quickRead = { org.evensteven.phone.sms.CarrierSmsHistoryHolder.quickConversations(app) },
+                onQuickRows = { quickConvs -> carrierConversations = quickConvs },
+                fullRead = {
+                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app) to
+                        org.evensteven.phone.sms.CarrierSmsHistoryHolder.blockedMessages(app)
+                },
+                holderAvailable = { org.evensteven.phone.sms.CarrierSmsHistoryHolder.available() },
+                accessOff = accessOff,
+                timeLimitMs = CARRIER_READ_TIME_LIMIT_MS,
+            )
+            applyCarrierReadDecision(
+                decision,
+                setConversations = { carrierConversations = it },
+                setBlocked = { blockedCarrierMessages = it },
+                setSucceededEmpty = { carrierReadSucceededEmpty = it },
+                setFailed = { carrierReadFailed = it },
+            )
             if (!carrierReadTimedOut) carrierReadLoading = false
         }
     }

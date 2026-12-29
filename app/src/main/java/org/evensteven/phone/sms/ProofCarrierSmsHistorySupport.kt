@@ -70,6 +70,12 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         val carrier = quickHistory(
             context,
         ).first
+        // #1509 role or consent lost while the quick read was in flight:
+        // discard before a failed query is reported the same way.
+        if (!AndroidSmsRoleGate(context).isSmsRoleHeld() || !textsAgreed(context)) {
+            lastReadFailure.getAndSet(null)
+            return emptyList()
+        }
         lastReadFailure.getAndSet(null)?.let { cause ->
             throw IllegalStateException(
                 if (cause is NullCursorException) "carrier_sms_null_cursor"
@@ -77,12 +83,21 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 cause,
             )
         }
-        if (!AndroidSmsRoleGate(context).isSmsRoleHeld() || !textsAgreed(context)) return emptyList()
         return carrier + mmsStubConversations(ProofMmsRuntime.registry.threads())
     }
 
     override fun conversations(context: Context): List<VoipConversation> {
         val carrier = loadHistory(context).first
+        // MMS registry threads surface as stub conversations only while the
+        // SMS role is held — the same fail-closed gate loadHistory applies
+        // (gate closed: no stubs at all, exactly like carrier rows).
+        // #1509 role loss while the read was in flight: discard the result,
+        // before a failed query is reported: lost controls never surface as
+        // state4 through the read's exception.
+        if (!AndroidSmsRoleGate(context).isSmsRoleHeld() || !textsAgreed(context)) {
+            lastReadFailure.getAndSet(null)
+            return emptyList()
+        }
         // #1509: a failed SMS query must not read as "no messages": say so.
         lastReadFailure.getAndSet(null)?.let { cause ->
             throw IllegalStateException(
@@ -91,11 +106,6 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 cause,
             )
         }
-        // MMS registry threads surface as stub conversations only while the
-        // SMS role is held — the same fail-closed gate loadHistory applies
-        // (gate closed: no stubs at all, exactly like carrier rows).
-        // #1509 role loss while the read was in flight: discard the result.
-        if (!AndroidSmsRoleGate(context).isSmsRoleHeld() || !textsAgreed(context)) return emptyList()
         return carrier + mmsStubConversations(ProofMmsRuntime.registry.threads())
     }
 
