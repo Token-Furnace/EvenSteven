@@ -176,6 +176,10 @@ internal fun VoicemailScreen(
     var turningOff by remember { mutableStateOf(false) }
     // The SIM the setup guide is open for.
     var guideFor by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Turned off later, the help must not come back by itself.
+    if (state.phase == VoicemailPhase.READY && guideFor != null) LaunchedEffect(Unit) { guideFor = null }
+    // Kept here, because the notice leaves the screen while the help is open.
+    var chosenSim by rememberSaveable { mutableStateOf<Int?>(null) }
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
     val rows = state.messages.filter { it.uid !in state.pendingDelete || it.uid in state.undoWindows }
     val listed = rows.filter { it.uid !in state.undoWindows }
@@ -213,7 +217,7 @@ internal fun VoicemailScreen(
         VoicemailList(
             voicemail, state, rows, callers, transcripts, retryIssue, place, modifier,
             onOpen = { openKey = it }, onReview = { reviewing = true }, onTurnOff = { turningOff = true },
-            onShowGuide = { guideFor = it },
+            onShowGuide = { guideFor = it }, chosenSim = chosenSim, onChooseSim = { chosenSim = it },
         )
     }
 
@@ -319,6 +323,8 @@ private fun VoicemailList(
     onReview: () -> Unit,
     onTurnOff: () -> Unit,
     onShowGuide: (Int) -> Unit,
+    chosenSim: Int?,
+    onChooseSim: (Int) -> Unit,
 ) {
     LazyColumn(modifier.padding(16.dp), place, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -349,7 +355,7 @@ private fun VoicemailList(
             }
         }
         when (state.phase) {
-            VoicemailPhase.OFF -> item { TurnOnNotice(voicemail, state.mobileDataOnly, onShowGuide) }
+            VoicemailPhase.OFF -> item { TurnOnNotice(voicemail, state.mobileDataOnly, chosenSim, onChooseSim, onShowGuide) }
             VoicemailPhase.WAITING_FOR_CARRIER -> item {
                 Waiting(
                     state, voicemail.samsungVoicemailAppPresent(),
@@ -500,7 +506,13 @@ private fun TranscriptDownloadRow(voicemail: VisualVoicemail) {
 private const val KEY_DOWNLOAD_DECLINED = "transcript_download_declined"
 
 @Composable
-private fun TurnOnNotice(voicemail: VisualVoicemail, mobileDataOnly: Boolean, onShowGuide: (Int) -> Unit) {
+private fun TurnOnNotice(
+    voicemail: VisualVoicemail,
+    mobileDataOnly: Boolean,
+    chosen: Int?,
+    onChoose: (Int) -> Unit,
+    onShowGuide: (Int) -> Unit,
+) {
     var sims by remember { mutableStateOf(voicemail.supportedSims()) }
     LifecycleResumeEffect(Unit) {
         sims = voicemail.supportedSims()
@@ -510,7 +522,6 @@ private fun TurnOnNotice(voicemail: VisualVoicemail, mobileDataOnly: Boolean, on
         Text(stringResource(R.string.vvm_not_supported))
         return
     }
-    var chosen by rememberSaveable { mutableStateOf<Int?>(null) }
     val (selected, selectedCarrier) = sims.find { it.first == chosen } ?: sims.first()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (sims.size > 1) {
@@ -519,7 +530,7 @@ private fun TurnOnNotice(voicemail: VisualVoicemail, mobileDataOnly: Boolean, on
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(
                         selected = selected == subId,
-                        onClick = { chosen = subId },
+                        onClick = { onChoose(subId) },
                         modifier = Modifier.testTag("vvm_sim_$index"),
                     )
                     Column {
