@@ -4752,6 +4752,17 @@ class UnifiedCallCoordinator(
         if (hold && source == null) sipParkedByApp = null
 
         val pending = pendingHolds.pendingFor(callId)
+        // #1580: Telecom's own hold request (source) can arrive after the app already
+        // held this leg for the SIM answer. Refusing it made the caller report
+        // ACTIVE, and Telecom then held the SIM call. App and user holds
+        // (source == null) keep the normal path and its refusal.
+        if (hold && source != null && pending == null &&
+            SipCallTransitions.telecomHoldAlreadySatisfied(current.localHold)
+        ) {
+            // Android Connection: "Connection.setOnHold should be within the onHold() body".
+            connection?.setOnHold()
+            return true
+        }
         if (pending != null) {
             // Double-toggle join: move the target only; at most one op stays in flight.
             val followUp = pendingHolds.join(callId, hold)
