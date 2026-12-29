@@ -2503,6 +2503,8 @@ private fun EvenStevenMainScreen(
             targetDisplay = req.number.ifBlank { stringResource(R.string.history_unknown) },
             lines = reqLines,
             filterKind = LineTransportKind.SIM,
+            // Closing this question ends a waiting call: only Back or Cancel may do that.
+            dismissOnClickOutside = false,
             onSelectLine = { chosenLine ->
                 val handleId = app.simRepository.inventory.value.bindings
                     .firstOrNull { it.descriptor.id == chosenLine }?.handle?.id

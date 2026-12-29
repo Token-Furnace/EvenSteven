@@ -77,9 +77,15 @@ internal class LockedLinePickerUnlock(
         if (pending() !== ask.request) finish(ask)
     }
 
-    /** The activity goes away; the call keeps waiting. */
+    /**
+     * The activity goes away; the call keeps waiting. A cancel report or timer of
+     * this request means nothing any more, and the next activity may ask again.
+     */
     fun onDestroy() {
-        current?.let(::release)
+        val ask = current ?: return
+        ask.request.unlockAsked = false
+        if (ask.screenWentOff) ask.request.leftWaiting = true
+        finish(ask, "screen closed, call keeps waiting")
     }
 
     private fun onUnlockEnded(ask: Ask, end: UnlockEnd) {

@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import org.evensteven.phone.R
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
@@ -92,6 +93,8 @@ fun LinePickerDialog(
     lines: AvailableLinesSnapshot,
     filterKind: LineTransportKind? = null,
     withVideo: Boolean = false,
+    /** False: a tap next to the question does nothing; Back and Cancel still close it. */
+    dismissOnClickOutside: Boolean = true,
     onSelectLine: (CallLineId) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -100,6 +103,7 @@ fun LinePickerDialog(
     val enabledSips = content.enabledSips
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(dismissOnClickOutside = dismissOnClickOutside),
         title = { Text(stringResource(R.string.choose_line_title)) },
         text = {
             Column(

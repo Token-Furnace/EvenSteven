@@ -188,9 +188,44 @@ class LockedLinePickerUnlockTest {
     }
 
     @Test
-    fun activityDestroyed_givesTheScreenBack_callKeepsWaiting() {
+    fun activityDestroyedAfterACancelReport_callKeepsWaiting_andTheNextActivityAsks() {
+        unlock.askIfNeeded()
+        asked.single()(UnlockEnd.CANCELLED)
+        unlock.onDestroy()
+        pass(60_000)
+        assertStillWaiting()
+        val next = screen()
+        next.askIfNeeded()
+        assertEquals(2, asked.size)
+        assertTrue(held)
+        asked[0](UnlockEnd.CANCELLED) // a late report for the old activity
+        pass(LockedLinePickerUnlock.CANCEL_SETTLE_MS)
+        assertTrue(dismissed.isEmpty())
+        asked[1](UnlockEnd.CANCELLED)
+        pass(LockedLinePickerUnlock.CANCEL_SETTLE_MS)
+        assertEquals("Back at the new request ends the call once", 1, dismissed.size)
+    }
+
+    @Test
+    fun activityDestroyedBeforeAnyReport_givesTheScreenBack_callKeepsWaiting() {
         unlock.askIfNeeded()
         unlock.onDestroy()
         assertStillWaiting()
+        asked.single()(UnlockEnd.CANCELLED)
+        pass(60_000)
+        assertStillWaiting()
+    }
+
+    @Test
+    fun activityDestroyedInTheDark_theNextOneDoesNotLightTheScreen() {
+        unlock.askIfNeeded()
+        screenGoesOff()
+        unlock.onDestroy()
+        val next = screen()
+        next.askIfNeeded()
+        assertEquals(1, asked.size)
+        screenOn = true
+        next.askIfNeeded()
+        assertEquals(2, asked.size)
     }
 }

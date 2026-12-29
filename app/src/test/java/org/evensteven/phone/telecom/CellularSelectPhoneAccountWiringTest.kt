@@ -114,6 +114,8 @@ class CellularSelectPhoneAccountWiringTest {
         val picker = main("ui/MainActivity.kt").substringAfter("selectPhoneAccountRequest?.let { req ->")
             .substringBefore("onDismiss")
         assertTrue(picker.contains("targetDisplay = req.number"))
+        assertTrue("a tap next to the question must not end the call",
+            picker.contains("dismissOnClickOutside = false"))
     }
 
     @Test
