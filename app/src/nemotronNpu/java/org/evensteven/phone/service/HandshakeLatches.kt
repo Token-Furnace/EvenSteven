@@ -1,6 +1,7 @@
 package org.evensteven.phone.service
 
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The handshake latches of [NpuSession], extracted as pure Kotlin so the
@@ -21,12 +22,14 @@ internal class HandshakeLatches {
     private val canRunLatch = CountDownLatch(1)
     private val openedLatch = CountDownLatch(1)
     private val hardwareLatch = CountDownLatch(1)
+    private val fileLatch = CountDownLatch(1)
 
     val connected: CountDownLatch get() = connectedLatch
     val version: CountDownLatch get() = versionLatch
     val canRun: CountDownLatch get() = canRunLatch
     val opened: CountDownLatch get() = openedLatch
     val hardware: CountDownLatch get() = hardwareLatch
+    val file: CountDownLatch get() = fileLatch
 
     /** Releases every latch so all blocked handshakes wake and fail. */
     fun releaseAll() {
@@ -35,5 +38,24 @@ internal class HandshakeLatches {
         canRunLatch.countDown()
         openedLatch.countDown()
         hardwareLatch.countDown()
+        fileLatch.countDown()
     }
 }
+
+/** True when [stop] says so before [latch] opens; false when it opens first or after [waitMs]. */
+internal fun stoppedBefore(latch: CountDownLatch, waitMs: Long, stop: () -> Boolean): Boolean {
+    val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs)
+    while (true) {
+        if (stop()) return true
+        val left = TimeUnit.NANOSECONDS.toMillis(end - System.nanoTime())
+        if (left <= 0) return false
+        try {
+            if (latch.await(minOf(left, STOP_CHECK_MS), TimeUnit.MILLISECONDS)) return false
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return false
+        }
+    }
+}
+
+private const val STOP_CHECK_MS = 200L

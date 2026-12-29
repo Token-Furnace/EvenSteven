@@ -36,6 +36,7 @@ internal class NpuSession(
     context: Context,
     private val policy: NpuRetryPolicy,
     private val log: (String) -> Unit,
+    private val serviceClass: String = NpuProtocol.SERVICE_CLASS,
 ) : NpuSideLink {
     data class TextMsg(val text: String, val passes: Long, val epoch: Int)
 
@@ -78,6 +79,7 @@ internal class NpuSession(
     @Volatile private var canRunReason = -1
     @Volatile private var openedOk = false
     @Volatile private var hardwareOk = false
+    @Volatile private var fileResult: FileAnswer? = null
 
     private val callbackThread = HandlerThread("npu-binder-in").apply { start() }
     private val callbackHandler = Handler(callbackThread.looper, ::onBinderMessage)
@@ -133,7 +135,7 @@ internal class NpuSession(
         // Same app, :npu process: explicit component, no action, no
         // permission and no package-visibility query needed.
         val intent = Intent().apply {
-            component = ComponentName(appContext.packageName, NpuProtocol.SERVICE_CLASS)
+            component = ComponentName(appContext.packageName, serviceClass)
         }
         return runCatching {
             appContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)
@@ -182,6 +184,28 @@ internal class NpuSession(
         }
         policy.noteProgress()
         return true
+    }
+
+    /** One NpuProtocol.FILE_* value; with FILE_TEXT also the words and the engine's pieces with their times. */
+    class FileAnswer(val result: Int, val text: String, val tokens: List<String>, val seconds: List<Float>, val workMs: Long)
+
+    /**
+     * Sends one file for transcription and waits for the answer, or null without one. [stop] is asked
+     * while the service connects and while it works: a call answers FILE_BUSY at once, and the engine
+     * ends when the session is closed.
+     */
+    fun transcribe(path: String, deadlineMs: Long, stop: () -> Boolean): FileAnswer? {
+        fun callFirst(latch: CountDownLatch) = stoppedBefore(latch, deadlineMs - SystemClock.elapsedRealtime(), stop)
+        val busy = FileAnswer(NpuProtocol.FILE_BUSY, "", emptyList(), emptyList(), 0)
+        if (callFirst(latches.connected)) return busy
+        if (!awaitLatch(latches.connected, deadlineMs) || !connected || binderDead) return null
+        val request = message(NpuProtocol.MSG_FILE, replyTo = true) {
+            data.putString(NpuProtocol.KEY_PATH, path)
+        }
+        if (!sendDirect(request)) return null
+        if (callFirst(latches.file)) return busy
+        if (!awaitLatchOrLog(latches.file, "file", deadlineMs)) return null
+        return fileResult
     }
 
     /**
@@ -371,6 +395,16 @@ internal class NpuSession(
                 if (openedOk) opened = true
                 policy.noteProgress()
                 latches.opened.countDown()
+            }
+            NpuProtocol.MSG_FILE_RESULT -> {
+                fileResult = FileAnswer(
+                    data.getInt(NpuProtocol.KEY_REASON, NpuProtocol.FILE_FAILED),
+                    data.getString(NpuProtocol.KEY_TEXT).orEmpty(),
+                    data.getStringArray(NpuProtocol.KEY_TOKENS).orEmpty().toList(),
+                    data.getFloatArray(NpuProtocol.KEY_TIMES)?.toList().orEmpty(),
+                    data.getLong(NpuProtocol.KEY_WORK_MS, 0L),
+                )
+                latches.file.countDown()
             }
             NpuProtocol.MSG_HARDWARE_RESULT -> {
                 hardwareOk = data.getBoolean(NpuProtocol.KEY_OK, false)

@@ -3,6 +3,7 @@ package org.evensteven.phone.service.npucaption
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -272,5 +273,55 @@ class NpuModelDownloaderTest {
         val outcome = NpuModelDownloader(server(), pack()).download(archive, dir, isCancelled = { cancelled = true; true })
         assertTrue(outcome is NpuModelDownloader.Outcome.Cancelled)
         assertFalse(NpuModelDownloader.staged(dir, pack()))
+    }
+
+    @Test
+    fun neededSpace_captionPackAbout1_1Gb_parakeetAbout0_3Gb() {
+        val caption = NpuModelDownloader.neededSpace(NpuModelPacks.NEMOTRON_35)
+        assertTrue("caption pack needs about 1.1 GB, was $caption",
+            caption in 1_090_000_000L..1_140_000_000L)
+        val cpu = NpuModelPacks.parakeetCpu()!!
+        val voice = NpuModelDownloader.neededSpace(cpu)
+        assertTrue("voicemail model needs about 0.3 GB, was $voice",
+            voice in 250_000_000L..320_000_000L)
+        assertTrue("voicemail model needs far less than a caption pack", voice < caption)
+    }
+
+    private fun freeSpaceTest(pack: NpuModelPack, under: Boolean) {
+        val root = tmp.root
+        val dir = File(root, "models/npu")
+        val archive = File(root, "archive.tar.bz2")
+        val needed = NpuModelDownloader.neededSpace(pack)
+        // The archive is never fetched: the server refuses, so only the free-space check matters.
+        val never = NpuModelDownloader.Open { throw IOException("no download happens") }
+        val free = if (under) needed - 1 else needed + 1
+        val outcome = NpuModelDownloader(never, pack, freeBytes = { free }).download(archive, dir)
+        if (under) {
+            assertEquals(NpuModelDownloader.Outcome.Failed(NpuModelDownloader.Reason.NO_SPACE), outcome)
+        } else {
+            // Just over: the space check passes, so the failure (a refused download) is not NO_SPACE.
+            assertFalse(outcome is NpuModelDownloader.Outcome.Failed &&
+                (outcome as NpuModelDownloader.Outcome.Failed).reason == NpuModelDownloader.Reason.NO_SPACE)
+        }
+    }
+
+    @Test
+    fun freeSpace_captionPack_justUnder_refused() {
+        freeSpaceTest(NpuModelPacks.NEMOTRON_35, under = true)
+    }
+
+    @Test
+    fun freeSpace_captionPack_justOver_notRefusedForSpace() {
+        freeSpaceTest(NpuModelPacks.NEMOTRON_35, under = false)
+    }
+
+    @Test
+    fun freeSpace_parakeetCpu_justUnder_refused() {
+        freeSpaceTest(NpuModelPacks.parakeetCpu()!!, under = true)
+    }
+
+    @Test
+    fun freeSpace_parakeetCpu_justOver_notRefusedForSpace() {
+        freeSpaceTest(NpuModelPacks.parakeetCpu()!!, under = false)
     }
 }
