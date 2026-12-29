@@ -232,6 +232,7 @@ import org.evensteven.phone.ui.messages.plain
 import org.evensteven.phone.ui.messages.simLossFailure
 import org.evensteven.phone.labcontrol.LabBanner
 import org.evensteven.phone.labcontrol.LabControl
+import org.evensteven.phone.ui.setup.SetupDecisions
 import org.evensteven.phone.ui.setup.SetupHost
 import org.evensteven.phone.ui.setup.SetupPermissionRow
 import org.evensteven.phone.ui.settings.SimRoleReadFailure
@@ -474,12 +475,12 @@ private fun EvenStevenMainScreen(
     // #1507: the setup wizard never covers something that is waiting.
     val callsNow = app.callCoordinator.callState.collectAsState().value
     val setup = rememberSetupController(
-        pending = setOfNotNull(
-            incomingEvent?.let { "event:${it.id}" },
-            sharePending?.let { "share:${it.deliveryId}:${it.streamUri}:${it.caption}" },
-            heldRow?.let { "held:${it.id}:${it.trace}" },
-            callsNow.primaryCall?.let { "call:${it.callId}" },
-            callsNow.secondaryCall?.let { "call:${it.callId}" },
+        pending = SetupDecisions.wizardPending(
+            incomingEvent,
+            sharePending,
+            heldRow,
+            callsNow.primaryCall?.callId,
+            callsNow.secondaryCall?.callId,
         )
     )
 
@@ -970,7 +971,7 @@ private fun EvenStevenMainScreen(
         app.callLogRepository.refreshAll()
     }
 
-// Independent CALL_SCREENING role (#35): on return ONLY re-read the
+    // Independent CALL_SCREENING role (#35): on return ONLY re-read the
     // screening role state. Never request call-log permissions and never
     // refresh dialer/SIM state here - those belong to the dialer launcher.
     var screeningRoleDenied by remember { mutableStateOf(false) }
@@ -1322,13 +1323,18 @@ private fun EvenStevenMainScreen(
         }
     }
     // A role given in Android's settings skipped the explanation: show it now.
-    // Never over a call or a number about to be dialled; the data stays unused
+    // Never over a call, the setup wizard or a number about to be dialled; the data stays unused
     // until the user agrees.
     // #1605: an agreement from before contacts were disclosed (a build up to
     // #1596) did not agree to contacts, so it counts only with contacts access
     // too; the explanation then appears once after the update.
-    val mayExplain = callState.primaryCall == null && !showDialpad && incomingEvent == null &&
-        roleWayOut == null
+    val mayExplain = mayExplainHeldRole(
+        callUp = callState.primaryCall != null,
+        dialpadOpen = showDialpad,
+        eventWaiting = incomingEvent != null,
+        wayOutOpen = roleWayOut != null,
+        setupOpen = setup.visible,
+    )
     LaunchedEffect(isDefaultDialer, smsRoleAction, mayExplain, shownRoleConsent.value, heldRolesAsked) {
         if (!mayExplain || shownRoleConsent.value != null) return@LaunchedEffect
         heldRoleToExplain(

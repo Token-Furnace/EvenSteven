@@ -34,12 +34,11 @@ class SetupDecisionsTest {
     @Test
     fun rowsFollowTheAndroidVersion() {
         // #1596: READ_CONTACTS is not a startup ask any more (no contacts
-        // question before any consent), so the contacts row never appears in
-        // the wizard rows; contacts are asked after the consent gate agree
-        // path, only when still missing.
+        // question before any consent), so the contacts row appears only after
+        // the calls or texts explanation was agreed to.
         assertEquals(
             listOf(SetupPermissionRow.PHONE, SetupPermissionRow.MICROPHONE),
-            SetupDecisions.rows(30),
+            SetupDecisions.rows(snapshot(sdk = 30)),
         )
         assertEquals(
             listOf(
@@ -47,7 +46,7 @@ class SetupDecisionsTest {
                 SetupPermissionRow.MICROPHONE,
                 SetupPermissionRow.NEARBY,
             ),
-            SetupDecisions.rows(31),
+            SetupDecisions.rows(snapshot(sdk = 31)),
         )
         assertEquals(
             listOf(
@@ -56,7 +55,7 @@ class SetupDecisionsTest {
                 SetupPermissionRow.MICROPHONE,
                 SetupPermissionRow.NEARBY,
             ),
-            SetupDecisions.rows(33),
+            SetupDecisions.rows(snapshot(sdk = 33)),
         )
     }
 
@@ -65,9 +64,25 @@ class SetupDecisionsTest {
         for (sdk in listOf(30, 31, 33, 36)) {
             assertEquals(
                 SetupDecisions.wizardPermissions(sdk).toSet(),
-                SetupDecisions.rows(sdk).flatMap { it.permissionsFor(sdk) }.toSet(),
+                SetupDecisions.rows(snapshot(sdk = sdk)).flatMap { it.permissionsFor(sdk) }.toSet(),
             )
         }
+    }
+
+    @Test
+    fun contactsAreOfferedOnlyAfterTheExplanationWasAgreedTo() {
+        val before = snapshot(granted = all)
+        assertFalse(SetupPermissionRow.CONTACTS in SetupDecisions.rows(before))
+        assertEquals(emptyList<String>(), SetupDecisions.missingPermissions(before))
+
+        val agreed = before.copy(contactsAgreed = true)
+        assertTrue(SetupPermissionRow.CONTACTS in SetupDecisions.rows(agreed))
+        assertEquals(listOf(Manifest.permission.READ_CONTACTS), SetupDecisions.missingPermissions(agreed))
+        assertFalse(SetupDecisions.rowOn(SetupPermissionRow.CONTACTS, agreed))
+
+        val given = agreed.copy(granted = all + Manifest.permission.READ_CONTACTS)
+        assertTrue(SetupDecisions.rowOn(SetupPermissionRow.CONTACTS, given))
+        assertEquals(emptyList<String>(), SetupDecisions.missingPermissions(given))
     }
 
     @Test
@@ -85,7 +100,6 @@ class SetupDecisionsTest {
     fun rowStateTellsTheTruth() {
         val partPhone = snapshot(granted = all - Manifest.permission.CALL_PHONE)
         assertFalse(SetupDecisions.rowOn(SetupPermissionRow.PHONE, partPhone))
-        assertTrue(SetupDecisions.rowOn(SetupPermissionRow.CONTACTS, partPhone))
         val muted = snapshot(granted = all, notificationsOn = false)
         assertFalse(SetupDecisions.rowOn(SetupPermissionRow.NOTIFICATIONS, muted))
         assertTrue(SetupDecisions.rowOn(SetupPermissionRow.MICROPHONE, muted))

@@ -128,7 +128,7 @@
       "role": "agree to calls button",
       "label": {
         "text": null,
-        "stringResource": "R.string.role_consent_agree",
+        "stringResource": "R.string.role_consent_agree; R.string.setup_set_default",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
@@ -189,8 +189,8 @@
         "contentDescriptionText": null
       },
       "states": [
-        "shown when missingPermissions(snapshot) is not empty; rows per SetupDecisions.rows(sdkInt)",
-        "Contacts is not a wizard permission row; legacy resources R.string.setup_perm_contacts and R.string.setup_perm_contacts_reason are unreachable here; the permission is requested after an explicit Contacts-tab tap or an accepted role result"
+        "shown when missingPermissions(snapshot) is not empty; rows per SetupDecisions.rows(snapshot)",
+        "Contacts is listed only after the calls or texts explanation was agreed to (contactsAgreed)"
       ],
       "actions": [
         "Continue -> request(missingPermissions)",

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +45,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.evensteven.phone.R
+import org.evensteven.phone.data.RoleConsentStore
 import org.evensteven.phone.labcontrol.LabControl
 import org.evensteven.phone.sms.defaultSmsPackage
 import org.evensteven.phone.telecom.DefaultDialerHelper
@@ -84,17 +86,19 @@ private fun readSnapshot(context: Context, hasSipAccount: Boolean = false): Setu
             pm.getApplicationLabel(pm.getApplicationInfo(it, 0)).toString()
         }.getOrNull()
     }
+    val contactsAgreed = RoleConsentStore.contactsAccess(context)
     return SetupSnapshot(
         sdkInt = sdk,
         phoneRoleAvailable = DefaultDialerHelper.createRequestDefaultDialerIntent(context) != null,
         phoneRoleHeld = DefaultDialerHelper.isDefaultDialer(context),
-        granted = SetupDecisions.wizardPermissions(sdk)
+        granted = SetupDecisions.wizardPermissions(sdk, contactsAgreed)
             .filter { context.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
             .toSet(),
         notificationsOn = sdk < 33 || MainPermissionDecisions.areNotificationsEnabled(context),
         smsRoleHeld = smsPackage == context.packageName,
         textingAppLabel = label,
         hasSipAccount = hasSipAccount,
+        contactsAgreed = contactsAgreed,
     )
 }
 
@@ -141,7 +145,7 @@ fun rememberSetupController(pending: Set<String>): SetupController {
         if (pending.isNotEmpty()) deferred = true
         if (!pageStays) page = false
     }
-    val wizard = auto && !deferred && pending.isEmpty()
+    val wizard = SetupDecisions.wizardShows(auto, deferred, pending)
     return SetupController(
         wizard = wizard,
         page = page && pageStays,
@@ -252,6 +256,8 @@ fun SetupHost(
                     )
                     SetupStep.PHONE_APP -> PhoneAppStep(
                         refusedCard = refusedCard,
+                        // The card says "Tap Set default again"; the button it means has that name.
+                        agreeLabel = if (roleRefused) R.string.setup_set_default else R.string.role_consent_agree,
                         onAgree = { onSetupCallsAnswer(true) },
                         onNotNow = {
                             onSetupCallsAnswer(false)
@@ -259,7 +265,7 @@ fun SetupHost(
                         },
                     )
                     SetupStep.PERMISSIONS -> PermissionsStep(
-                        rows = SetupDecisions.rows(snapshot.sdkInt),
+                        rows = SetupDecisions.rows(snapshot),
                         onAllow = { request(SetupDecisions.missingPermissions(snapshot)) },
                         onSkip = { goTo(SetupDecisions.nextStep(shown, snapshot)) },
                     )
@@ -315,12 +321,17 @@ private fun WelcomeStep(onStart: () -> Unit) {
 }
 
 @Composable
-private fun PhoneAppStep(refusedCard: @Composable () -> Unit, onAgree: () -> Unit, onNotNow: () -> Unit) {
+private fun PhoneAppStep(
+    refusedCard: @Composable () -> Unit,
+    @StringRes agreeLabel: Int,
+    onAgree: () -> Unit,
+    onNotNow: () -> Unit,
+) {
     SetupTitle(stringResource(R.string.role_consent_calls_title))
     SetupBody(stringResource(R.string.role_consent_calls_body))
     refusedCard()
     Button(onClick = onAgree, modifier = wideButton.testTag("setup_set_default_button")) {
-        Text(stringResource(R.string.role_consent_agree))
+        Text(stringResource(agreeLabel))
     }
     TextButton(onClick = onNotNow, modifier = wideButton.testTag("setup_phone_skip_button")) {
         Text(stringResource(R.string.role_consent_not_now))
@@ -419,7 +430,7 @@ private fun SetupPage(
         )
         refusedCard()
     }
-    SetupDecisions.rows(snapshot.sdkInt).forEach { row ->
+    SetupDecisions.rows(snapshot).forEach { row ->
         val rowOn = SetupDecisions.rowOn(row, snapshot)
         SetupRow(
             name = stringResource(rowName(row)),

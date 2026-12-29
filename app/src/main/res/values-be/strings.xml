@@ -1254,6 +1254,4 @@
     <string name="setup_row_phone_app">Праграма для выклікаў па змаўчанні</string>
     <string name="setup_row_sim_texts">SIM texts</string>
     <string name="setup_internet_hint">Для інтэрнэт-выклікаў дадайце ўліковы запіс SIP у раздзеле «Лініі і налады».</string>
-    <string name="role_refused_try_again">Tap Set default to try again, or choose EvenSteven in Android\'s default apps.</string>
-    <string name="role_refused_action_default_apps">Open default apps</string>
 </resources>

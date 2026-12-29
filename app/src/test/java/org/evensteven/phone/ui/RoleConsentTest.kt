@@ -40,6 +40,16 @@ class RoleConsentTest {
     }
 
     @Test
+    fun aHeldRoleIsNotExplainedOverTheSetupWizard() {
+        assertTrue(mayExplainHeldRole(false, false, false, false, setupOpen = false))
+        assertFalse(mayExplainHeldRole(false, false, false, false, setupOpen = true))
+        assertFalse(mayExplainHeldRole(true, false, false, false, setupOpen = false))
+        assertFalse(mayExplainHeldRole(false, true, false, false, setupOpen = false))
+        assertFalse(mayExplainHeldRole(false, false, true, false, setupOpen = false))
+        assertFalse(mayExplainHeldRole(false, false, false, true, setupOpen = false))
+    }
+
+    @Test
     fun aRequestOnlyShowsTheExplanation() {
         RoleConsent.entries.forEach {
             gate.request(it)
@@ -212,7 +222,15 @@ class RoleConsentTest {
     @Test
     fun theExplanationNeverCoversACallOrANumberToDial() {
         val main = source("src/main/java/org/evensteven/phone/ui/MainActivity.kt").readText()
-        assertTrue(main.contains("val mayExplain = callState.primaryCall == null && !showDialpad && incomingEvent == null &&"))
+        // What the answer is for each of these: aHeldRoleIsNotExplainedOverTheSetupWizard.
+        val wiring = main.substringAfter("val mayExplain = mayExplainHeldRole(").substringBefore("\n    )\n")
+        listOf(
+            "callUp = callState.primaryCall != null,",
+            "dialpadOpen = showDialpad,",
+            "eventWaiting = incomingEvent != null,",
+            "wayOutOpen = roleWayOut != null,",
+            "setupOpen = setup.visible,",
+        ).forEach { assertTrue(it, wiring.contains(it)) }
         assertTrue(main.contains("if (!mayExplain || shownRoleConsent.value != null) return@LaunchedEffect"))
     }
 

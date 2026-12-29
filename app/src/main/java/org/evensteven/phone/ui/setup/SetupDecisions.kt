@@ -1,7 +1,10 @@
 package org.evensteven.phone.ui.setup
 
 import android.Manifest
+import org.evensteven.phone.ui.HeldTextRow
+import org.evensteven.phone.ui.IncomingIntentEvent
 import org.evensteven.phone.ui.MainPermissionDecisions
+import org.evensteven.phone.ui.ShareRequest
 
 /** #1507: the steps of the first-run setup wizard, in order. */
 enum class SetupStep { WELCOME, PHONE_APP, PERMISSIONS, TEXTS, SETUP }
@@ -21,8 +24,8 @@ enum class SetupPermissionRow(private val permissions: List<String>) {
     NEARBY(listOf(Manifest.permission.BLUETOOTH_CONNECT));
 
     /** Empty when this Android version does not have the row's permissions. */
-    fun permissionsFor(sdkInt: Int): List<String> {
-        val known = SetupDecisions.wizardPermissions(sdkInt)
+    fun permissionsFor(sdkInt: Int, contactsAgreed: Boolean = false): List<String> {
+        val known = SetupDecisions.wizardPermissions(sdkInt, contactsAgreed)
         return permissions.filter { it in known }
     }
 }
@@ -39,23 +42,35 @@ data class SetupSnapshot(
     /** Android's name for the current texting app; null when there is none. */
     val textingAppLabel: String?,
     val hasSipAccount: Boolean = false,
+    /** The person agreed to the use of contacts; before that the app may not ask for or read them. */
+    val contactsAgreed: Boolean = false,
 )
 
 /** #1507: pure decisions of the setup wizard and the Setup page. */
 object SetupDecisions {
 
-    /** The list the app used to ask for at startup, plus the microphone. */
-    fun wizardPermissions(sdkInt: Int): List<String> =
-        MainPermissionDecisions.startupPermissions(sdkInt) + Manifest.permission.RECORD_AUDIO
+    /**
+     * The list the app used to ask for at startup, plus the microphone. Contacts
+     * only after the calls or texts explanation, which names them, was agreed to.
+     */
+    fun wizardPermissions(sdkInt: Int, contactsAgreed: Boolean = false): List<String> =
+        MainPermissionDecisions.startupPermissions(sdkInt) + Manifest.permission.RECORD_AUDIO +
+            listOfNotNull(Manifest.permission.READ_CONTACTS.takeIf { contactsAgreed })
 
     fun missingPermissions(snapshot: SetupSnapshot): List<String> =
-        MainPermissionDecisions.missingPermissions(wizardPermissions(snapshot.sdkInt), snapshot.granted)
+        MainPermissionDecisions.missingPermissions(
+            wizardPermissions(snapshot.sdkInt, snapshot.contactsAgreed), snapshot.granted
+        )
 
-    fun rows(sdkInt: Int): List<SetupPermissionRow> =
-        SetupPermissionRow.entries.filter { it.permissionsFor(sdkInt).isNotEmpty() }
+    fun rows(snapshot: SetupSnapshot): List<SetupPermissionRow> =
+        SetupPermissionRow.entries.filter {
+            it.permissionsFor(snapshot.sdkInt, snapshot.contactsAgreed).isNotEmpty()
+        }
 
     fun missingInRow(row: SetupPermissionRow, snapshot: SetupSnapshot): List<String> =
-        MainPermissionDecisions.missingPermissions(row.permissionsFor(snapshot.sdkInt), snapshot.granted)
+        MainPermissionDecisions.missingPermissions(
+            row.permissionsFor(snapshot.sdkInt, snapshot.contactsAgreed), snapshot.granted
+        )
 
     fun rowOn(row: SetupPermissionRow, snapshot: SetupSnapshot): Boolean =
         missingInRow(row, snapshot).isEmpty() &&
@@ -90,6 +105,28 @@ object SetupDecisions {
      */
     fun pageStaysOpen(atOpen: Collection<String>, now: Collection<String>): Boolean =
         atOpen.containsAll(now)
+
+    /**
+     * What waits for the user, as the wizard's pending keys: a call, a dialled
+     * number or opened message, a share, a held text.
+     */
+    fun wizardPending(
+        event: IncomingIntentEvent?,
+        share: ShareRequest?,
+        held: HeldTextRow?,
+        primaryCallId: String?,
+        secondaryCallId: String?,
+    ): Set<String> = setOfNotNull(
+        event?.let { "event:${it.id}" },
+        share?.let { "share:${it.deliveryId}:${it.streamUri}:${it.caption}" },
+        held?.let { "held:${it.id}:${it.trace}" },
+        primaryCallId?.let { "call:$it" },
+        secondaryCallId?.let { "call:$it" },
+    )
+
+    /** The wizard stands aside while anything waits, and comes back at the next start. */
+    fun wizardShows(auto: Boolean, deferred: Boolean, pending: Collection<String>): Boolean =
+        auto && !deferred && pending.isEmpty()
 
     fun storedStep(name: String?): SetupStep? = SetupStep.entries.firstOrNull { it.name == name }
 

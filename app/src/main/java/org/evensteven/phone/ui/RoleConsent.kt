@@ -63,6 +63,19 @@ fun heldRoleToExplain(
     if (textsRoleHeld) add(RoleConsent.TEXTS)
 }.firstOrNull { it !in asked && !agreed(it) }
 
+/**
+ * [heldRoleToExplain] never opens over a call, a number about to be dialled, an
+ * event being opened, the way-out question or the setup wizard, which has its
+ * own step for it. It opens when they are gone.
+ */
+fun mayExplainHeldRole(
+    callUp: Boolean,
+    dialpadOpen: Boolean,
+    eventWaiting: Boolean,
+    wayOutOpen: Boolean,
+    setupOpen: Boolean,
+): Boolean = !callUp && !dialpadOpen && !eventWaiting && !wayOutOpen && !setupOpen
+
 /** A dialog window, so it also shows above the settings sheet and full-screen surfaces. */
 @Composable
 fun RoleConsentDialog(consent: RoleConsent, onAgree: () -> Unit, onNotNow: () -> Unit) {
