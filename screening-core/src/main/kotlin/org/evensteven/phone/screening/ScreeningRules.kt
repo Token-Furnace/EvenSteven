@@ -176,22 +176,20 @@ object ScreeningRules {
         return if (digits.length == 11 && digits.startsWith("1")) digits.drop(1) else digits
     }
 
-    /** Conflicting complete readings always win over a superficial digit match. */
+    /**
+     * Complete-number match through the shared [PhoneNumberMatch]; a number
+     * missing its plus matches when the complete readings agree (calls #1458
+     * and SMS #1473), while conflicting readings stay separate. A non-NANP
+     * home keeps its own context for calls; the SMS path keeps #1473's
+     * equal-digits rule when no complete reading conflicted.
+     */
     internal fun numbersMatch(raw: String?, candidate: String, regionIso: String?, sms: Boolean = false): Boolean {
+        val relation = PhoneNumberMatch.relation(raw, candidate, regionIso)
+        if (relation == NumberRelation.SAME) return true
+        if (!sms || relation == NumberRelation.DIFFERENT) return false
         val a = CountryPhoneReader.phoneText(raw) ?: return false
         val b = CountryPhoneReader.phoneText(candidate) ?: return false
-        if (a == b) return true
-        val first = CountryPhoneReader.internationalDigits(a, regionIso)
-        val second = CountryPhoneReader.internationalDigits(b, regionIso)
-        if (first != null && second != null) return first == second
-        // Some networks deliver an international SMS sender without its plus (#1473).
-        if (sms && a.removePrefix("+") == b.removePrefix("+")) return true
-        if (regionIso != null && CallerCountry.callingCode(regionIso) != "1") return false
-        if (a.startsWith("+") != b.startsWith("+")) {
-            val plus = if (a.startsWith("+")) a else b
-            if (plus.length != 12 || !plus.startsWith("+1")) return false
-        }
-        return canonicalNumber(a) == canonicalNumber(b)
+        return a.removePrefix("+") == b.removePrefix("+")
     }
 
     /**

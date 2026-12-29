@@ -4381,22 +4381,79 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={showMicDeadReasonDialog=false}`"
     },
 {
+      "id": "incall_mic_reason_dialog",
+      "parent": "incall_screen",
+      "kind": "dialog",
+      "role": "mic_dead_reason",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.mic_allowed_dead_title; R.string.mic_allowed_dead_reason_nosound",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-when: showMicDeadReasonDialog after tapping incall_mic_notice_more",
+        "value: title + returned reason, or No sound was sent only if none; Close dismisses"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.micDeadReasonDialog",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "dataSource": "tap incall_mic_notice_more on the incall_mic_allowed_dead card",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`onCreate`",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "reason dialog: returned reason enum name e.g. SDK_ERROR, or No sound was sent only if none",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`"
+    },
+{
+      "id": "incall_mic_reason_text",
+      "parent": "incall_mic_reason_dialog",
+      "kind": "text",
+      "role": "mic_dead_reason_explanation",
+      "label": {
+        "text": "returned reason enum name e.g. SDK_ERROR, or No sound was sent only if none",
+        "stringResource": "R.string.mic_allowed_dead_reason_nosound",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: incall_mic_reason_dialog"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.micDeadReasonDialog.text",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "dataSource": "micDeadMoreReason from InCallActivity",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`onCreate`",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "returned reason if present, otherwise only No sound was sent",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`"
+    },
+{
       "id": "incall_mic_allowed_dead",
       "parent": "incall_screen",
       "kind": "banner",
       "role": "mic_allowed_dead_card",
       "label": {
         "text": null,
-        "stringResource": "R.string.mic_allowed_dead_title; R.string.mic_allowed_dead_body; R.string.mic_allowed_dead_reason_nosound",
+        "stringResource": "R.string.mic_allowed_dead_title; R.string.mic_allowed_dead_body",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [
         "visible-when: RECORD_AUDIO granted mid-call but capture did not start in this call (MicNoticeDecisions.showsAllowedDeadNotice)",
-        "value: title + body + exact returned reason card in the header banner family, error container, testTag incall_mic_notice, More info button"
+        "value: title + body + exact returned reason card in the header banner family, error container, testTag incall_mic_notice, More info button; no small No sound was sent line on the card"
       ],
       "actions": [
-        "tap More info -> opens the in-call stats dialog (details behind the failure)"
+        "tap More info -> opens the reason dialog: returned reason, or No sound was sent only if none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.micAllowedDeadCard",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",

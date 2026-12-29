@@ -68,6 +68,50 @@ class CheckNoRemoteControlTest(unittest.TestCase):
         })
         self.assertEqual(guard.main([str(aab)]), 1)
 
+    def test_visual_voicemail_off_apk_passes(self):
+        apk = _zip(self.dir / "ordinary.apk", {
+            "classes.dex": b"Lorg/evensteven/phone/MainActivity;\x00ordinary mailbox",
+            "resources.arsc": b"app_name\x00EvenSteven",
+            "AndroidManifest.xml": b"android.permission.INTERNET",
+        })
+        self.assertEqual(guard.main(["--no-visual-voicemail", str(apk)]), 0)
+
+    def test_visual_voicemail_class_leak_fails(self):
+        apk = _zip(self.dir / "vvm-class.apk", {
+            "classes.dex": b"Lorg/evensteven/phone/voicemail/VisualVoicemail;",
+        })
+        self.assertEqual(guard.main(["--no-visual-voicemail", str(apk)]), 1)
+
+    def test_visual_voicemail_resource_leak_fails(self):
+        apk = _zip(self.dir / "vvm-resource.apk", {
+            "classes.dex": b"clean",
+            "resources.arsc": b"vvm_notice_text\x00Visual voicemail",
+        })
+        self.assertEqual(guard.main(["--no-visual-voicemail", str(apk)]), 1)
+
+    def test_visual_voicemail_component_and_permission_leaks_fail_in_aab(self):
+        aab = _zip(self.dir / "vvm-components.aab", {
+            "base/dex/classes.dex": b"clean",
+            "base/manifest/AndroidManifest.xml": (
+                b".voicemail.CarrierVoicemailService\x00"
+            ),
+        })
+        self.assertEqual(guard.main(["--no-visual-voicemail", str(aab)]), 1)
+
+    def test_visual_voicemail_permission_leak_fails_in_apk_manifest(self):
+        apk = _zip(self.dir / "vvm-permission.apk", {
+            "classes.dex": b"clean",
+            "AndroidManifest.xml": "android.permission.BIND_VISUAL_VOICEMAIL_SERVICE".encode("utf-16-le"),
+        })
+        self.assertEqual(guard.main(["--no-visual-voicemail", str(apk)]), 1)
+
+    def test_visual_voicemail_activity_component_leak_fails(self):
+        apk = _zip(self.dir / "vvm-activity.apk", {
+            "classes.dex": b"clean",
+            "AndroidManifest.xml": b".voicemail.VoicemailActivity",
+        })
+        self.assertEqual(guard.main(["--no-visual-voicemail", str(apk)]), 1)
+
     def test_second_dex_is_scanned(self):
         apk = _zip(self.dir / "dirty2.apk", {
             "classes.dex": b"clean",

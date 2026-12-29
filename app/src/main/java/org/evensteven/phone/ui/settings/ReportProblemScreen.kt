@@ -68,6 +68,7 @@ import org.evensteven.phone.report.ReportInput
 import org.evensteven.phone.report.ReportIntake
 import org.evensteven.phone.report.ReportOutcome
 import org.evensteven.phone.report.ReportSending
+import org.evensteven.phone.report.MessageStateReport
 import org.evensteven.phone.report.ReportText
 import org.evensteven.phone.ui.reportEnvironment
 import org.evensteven.phone.report.StoppedCall
@@ -113,6 +114,16 @@ fun ReportProblemDialog(
         }
     }
 
+    // #1509: message loading state, taken afresh for each review. The store
+    // counts come second: a store that does not answer must not hide the rest.
+    var messageState by remember { mutableStateOf<String?>(null) }
+    var storeCounts by remember { mutableStateOf("Store: not answered") }
+    LaunchedEffect(reviewing) {
+        if (!reviewing) return@LaunchedEffect
+        messageState = withContext(Dispatchers.IO) { MessageStateReport.state(context) }
+        storeCounts = withContext(Dispatchers.IO) { MessageStateReport.storeCounts(context) }
+    }
+
     fun fill(draft: ReportDraft?) {
         draftId = draft?.id.orEmpty()
         description = draft?.description.orEmpty()
@@ -148,6 +159,7 @@ fun ReportProblemDialog(
                             reportEnvironment(),
                             crash.takeIf { includeCrash },
                             stoppedCalls,
+                            messageState?.let { "$it\n$storeCounts" },
                         ),
                         // After a lost process nobody knows how the attempt ended.
                         restored = ReportAttempt(

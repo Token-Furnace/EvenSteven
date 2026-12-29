@@ -24,15 +24,16 @@ object ContactNames {
     val changes: StateFlow<Int> = version.asStateFlow()
     @Volatile private var observing = false
 
-    fun nameFor(context: Context, address: String): String? {
+    fun nameFor(context: Context, address: String, homeCountry: String? = null): String? {
         if (address.isBlank()) return null
         // Play submission: consent-gated reads nothing, cached or fresh.
         if (!RoleConsentStore.canReadContacts(context)) return null
         observe(context.applicationContext)
-        val number = keyOf(address)
+        val number = keyOf(address, homeCountry)
         val seen = version.value
         cache[number]?.let { return it.ifEmpty { null } }
-        val result = findContact(context, number)
+        val raw = address.removePrefix("sip:").substringBefore('@')
+        val result = findContact(context, raw, homeCountry)
         if (result.isFailure) return null
         val name = result.getOrNull()?.name.orEmpty()
         if (seen == version.value) cache[number] = name
@@ -40,12 +41,13 @@ object ContactNames {
     }
 
     /** The name already looked up, for code that must not wait for the contacts provider. */
-    fun cached(address: String, context: Context): String? {
+    fun cached(address: String, context: Context, homeCountry: String? = null): String? {
         if (!RoleConsentStore.canReadContacts(context)) return null
-        return cache[keyOf(address)]?.ifEmpty { null }
+        return cache[keyOf(address, homeCountry)]?.ifEmpty { null }
     }
 
-    private fun keyOf(address: String) = address.removePrefix("sip:").substringBefore('@')
+    private fun keyOf(address: String, homeCountry: String? = null) =
+        (homeCountry?.uppercase().orEmpty()) + "|" + address.removePrefix("sip:").substringBefore('@')
 
     /** Forget every name; also call after the contacts permission is granted. */
     fun invalidate() {

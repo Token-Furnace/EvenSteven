@@ -22,7 +22,7 @@
     <string name="return_to_call">Повернутися</string>
 
     <string name="default_dialer_title">Зробити EvenSteven телефоном за замовчуванням</string>
-    <string name="default_dialer_subtitle">Потрібно для дзвінків через SIM та єдиного екрана Pixel</string>
+    <string name="default_dialer_subtitle">Потрібно для дзвінків через вашу SIM-карту</string>
     <string name="set_default">Вибрати</string>
     <string name="default_dialer_active">Встановлено телефоном за замовчуванням</string>
     <string name="role_refused_title">EvenSteven не призначено стандартною телефонною програмою</string>
@@ -39,6 +39,10 @@
     <string name="remove">Видалити</string>
     <string name="favorites_empty">Додайте часті номери або внутрішні номери АТС\nдля виклику в один дотик</string>
     <string name="recents_empty">Історія дзвінків порожня</string>
+    <string name="recents_no_phone_app">Дзвінки цього телефону відображаються тут, коли EvenSteven є вашим додатком за замовчуванням для телефону.</string>
+    <string name="recents_loading_title">Завантаження історії дзвінків…</string>
+    <string name="recents_read_error">Не вдалося прочитати історію дзвінків</string>
+    <string name="recents_read_error_more">Детальніше</string>
     <string name="recents_truncated_footer">Показано лише найновіші %1$s дзвінкі — старіші дзвінки все ще збережені</string>
     <string name="clear_sip_logs">Очистити SIP</string>
     <string name="add_to_favorites">До вибраного</string>
@@ -182,6 +186,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">Вимкнено</string>
 
     <string name="provider_local_name">Локальна АТС / LAN</string>
@@ -337,9 +346,17 @@
     <string name="channel_sip_messages">SIP-повідомлення</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">Поки немає SIP-повідомлень</string>
-    <string name="messages_empty_subtitle">Надішліть SIP MESSAGE на будь-який SIP URI або номер АТС</string>
     <string name="messages_no_sip_hint">Увімкніть та зареєструйте SIP-акаунт у Налаштуваннях для обміну повідомленнями</string>
+    <string name="messages_loading_title">Завантаження повідомлень</string>
+    <string name="messages_empty_evensteven">У EvenSteven ще немає повідомлень</string>
+    <string name="messages_state2_zero_texts">Android повернув 0 текстів. Чаты інших застосунків можуть не відображатися тут.</string>
+    <string name="messages_state3_title">SIM-тексти не показані. EvenSteven не є типовим додатком для текстів</string>
+    <string name="messages_state3_default_app">Типовий додаток для текстів: %s</string>
+    <string name="messages_state4_title">Не вдалося завантажити SIM-тексти</string>
+    <string name="messages_state4_access_off">Доступ до текстів вимкнено</string>
+    <string name="messages_state4_too_long">Завантаження тривало занадто довго</string>
+    <string name="messages_state4_no_reason">Android не вказав причину</string>
+    <string name="messages_try_again">Спробувати знову</string>
     <string name="messages_new">Нове SIP-повідомлення</string>
     <string name="messages_all_caught_up">Все прочитано</string>
     <string name="messages_state_new">Нове</string>
@@ -420,7 +437,7 @@
     <string name="notif_sms_not_saved">У вас є нове повідомлення, яке не вдалося зберегти. Прочитати його можна лише тут</string>
     <string name="notif_sms_receive_failed">У вас є нове повідомлення, яке не вдалося отримати. Причину не вказано</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -600,6 +617,7 @@
     <string name="messages_delete_failed">Не все вдалося видалити. Деякі повідомлення могли залишитися на цьому телефоні.</string>
     <string name="history_elsewhere">Відповідь на іншому пристрої</string>
     <string name="history_voicemail">Голосова пошта</string>
+    <string name="recents_waiting_voicemail">Нова голосова пошта · %1$s</string>
     <string name="history_emergency">Екстрений виклик</string>
     <string name="history_unknown">Невідомо</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
