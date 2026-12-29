@@ -407,7 +407,8 @@ fun MessagesTab(
     carrierState: CarrierListState? = null,
     carrierReadCompleted: Boolean = false,
     emptyOkMoreInfo: String? = null,
-    onTryAgain: (() -> Unit)? = null
+    onTryAgain: (() -> Unit)? = null,
+    onRequestSmsRole: (() -> Unit)? = null,
 ) {
     val carrierLabel = stringResource(org.evensteven.phone.R.string.sim_badge)
     // One snapshot per list visit (this tab is composed only while the
@@ -441,7 +442,8 @@ fun MessagesTab(
         carrierState = carrierState,
         carrierReadCompleted = carrierReadCompleted,
         emptyOkMoreInfo = emptyOkMoreInfo,
-        onTryAgain = onTryAgain
+        onTryAgain = onTryAgain,
+        onRequestSmsRole = onRequestSmsRole,
     )
 }
 

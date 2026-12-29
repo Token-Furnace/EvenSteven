@@ -2058,6 +2058,7 @@ private fun EvenStevenMainScreen(
                     carrierReadCompleted = carrierReadGen > 0 && !carrierReadLoading,
                     emptyOkMoreInfo = emptyOkInfo,
                     onTryAgain = { carrierVersion++ },
+                    onRequestSmsRole = requestSmsRole,
                     onOpenConversation = { conv ->
                         applyNav(snapshotNav().openMessageThread(conv.threadKey))
                     },
