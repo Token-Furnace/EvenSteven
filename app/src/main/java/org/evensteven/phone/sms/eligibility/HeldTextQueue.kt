@@ -29,7 +29,7 @@ internal object HeldTextQueue {
     }
 
     fun keyOf(complete: IntakeOutcome.Complete): String = complete.wireIdentity?.takeIf { it.isNotEmpty() }
-        ?: with(complete.message) { "${key.subscriptionId}|${key.sender}|${key.reference}|$completedAt|$body" }
+        ?: with(complete.message) { "${key.subscriptionId}|${key.sender}|${key.reference}|$completedAt|${body.hashCode()}" }
 
     /** The row id of this delivery's text, new or already there; null when it could not be kept. */
     fun enqueue(
@@ -87,11 +87,12 @@ internal object HeldTextQueue {
     }
 
     fun remove(sql: SqlDatabase, id: Long) {
-        runCatching {
-            sql.execute("DELETE FROM held_text WHERE id = ?", listOf(id))
-            sql.execute("DELETE FROM held_text_key WHERE held_id = ?", listOf(id))
-        }
+        sql.execute("DELETE FROM held_text WHERE id = ?", listOf(id))
+        sql.execute("DELETE FROM held_text_key WHERE held_id = ?", listOf(id))
     }
+
+    fun isKept(sql: SqlDatabase, id: Long): Boolean =
+        sql.query("SELECT id FROM held_text WHERE id = ?", listOf(id)).isNotEmpty()
 }
 
 data class HeldText(

@@ -8,6 +8,7 @@ import org.evensteven.phone.ui.HeldTextRow
 import org.evensteven.smsinbound.AssembledMessage
 import org.evensteven.smsinbound.MessageKey
 import org.evensteven.smspersistence.JdbcSqlDatabase
+import org.evensteven.smspersistence.SqlDatabase
 import org.evensteven.smspersistence.SqliteSmsStore
 import org.evensteven.smspersistence.StoredMessage
 import org.evensteven.smsprovider.ContactResult
@@ -27,9 +28,12 @@ class HeldTextAlertTest {
     private val sql = JdbcSqlDatabase(connection).also { HeldTextQueue.schema(it) }
     private val journal = SqliteDeliveryJournal(sql)
     private var refuses = true
+    private var inserts = 0
     private val gateway = object : SmsProviderGateway {
-        override fun insert(message: StoredMessage): ProviderInsert =
-            if (refuses) ProviderInsert.Failed("SQLiteFullException: full") else ProviderInsert.Inserted(5)
+        override fun insert(message: StoredMessage): ProviderInsert {
+            inserts++
+            return if (refuses) ProviderInsert.Failed("SQLiteFullException: full") else ProviderInsert.Inserted(5)
+        }
         override fun findProviderId(message: StoredMessage): Long? = null
         override fun markRead(providerId: Long): Boolean = false
     }
@@ -72,6 +76,108 @@ class HeldTextAlertTest {
     }
 
     private fun rows() = HeldTextQueue.rows(sql)
+
+    private fun retry() = journal.retryProviderInserts(gateway) { key ->
+        clearStoredHeldText(sql, key, HeldTextLive::remove)
+    }
+
+    /** The open app's popup for the texts held now. */
+    private fun openPopup() = rows().forEach { HeldTextLive.add(HeldTextRow(it.sender, it.body, "", "", it.id)) }
+    private fun shown() = HeldTextLive.state.value.popup(null)?.body
+
+    /** The tap as MainActivity handles it, without the thread. */
+    private fun tapDiscard(renderedId: Long, database: SqlDatabase = sql) = onHeldTextDiscarded(
+        renderedId,
+        deleteKept = { id, onGone -> runCatching { discardHeldText(database, id) }.onSuccess { onGone() } },
+        hide = HeldTextLive::remove,
+    )
+
+    /** Row ids start at 1 in every test, and the popup's state lives as long as the process. */
+    private fun freshPopup() { HeldTextLive.state.value = HeldTextLive.State() }
+
+    @Test
+    fun aStaleDiscardOfAStoredTextLeavesTheNextTextAndItsRetry() {
+        freshPopup()
+        receive("wA", "A")
+        receive("wB", "B")
+        openPopup()
+        val renderedA = HeldTextLive.state.value.popup(null)!!.id
+        // A retry stores A (and only A) while its popup is still drawn.
+        val storesOnlyA = object : SmsProviderGateway by gateway {
+            override fun insert(message: StoredMessage) =
+                if (message.body == "A") ProviderInsert.Inserted(5) else ProviderInsert.Failed("full")
+        }
+        journal.retryProviderInserts(storesOnlyA) { clearStoredHeldText(sql, it, HeldTextLive::remove) }
+
+        tapDiscard(renderedA)
+
+        assertEquals("B", shown())
+        assertEquals(listOf("B"), rows().map { it.body })
+        assertEquals(listOf("wB"), journal.pendingRetries().map { it.wireIdentity })
+    }
+
+    @Test
+    fun aRedeliveryOfADiscardedTextIsNeverStored() {
+        receive("w1", "hello")
+        discardHeldText(sql, notices.single())
+        inserts = 0
+
+        receive("w1", "hello")
+        assertTrue(journal.pendingRetries().isEmpty())
+        refuses = false
+        receive("w1", "hello")
+        retry()
+
+        assertEquals(0, inserts)
+        assertTrue(rows().isEmpty())
+        assertEquals(1, notices.size)
+    }
+
+    @Test
+    fun theSameWordsSentAnewAfterADiscardAreStored() {
+        receive("w1", "hello")
+        discardHeldText(sql, notices.single())
+        inserts = 0
+        refuses = false
+
+        assertEquals(DeliveryStatus.STORED, receive("w2", "hello").status)
+        assertEquals(1, inserts)
+    }
+
+    @Test
+    fun aFailedDiscardKeepsThePopupTheTextAndItsRetry() {
+        freshPopup()
+        receive("w1", "hello")
+        openPopup()
+        val id = notices.single()
+        val failing = object : SqlDatabase by sql {
+            override fun execute(sql: String, args: List<Any?>): Int {
+                check(!sql.startsWith("DELETE FROM held_text ")) { "disk full" }
+                return this@HeldTextAlertTest.sql.execute(sql, args)
+            }
+        }
+
+        tapDiscard(id, failing)
+
+        assertEquals("hello", shown())
+        assertEquals(listOf(id), rows().map { it.id })
+        assertEquals(listOf("w1"), journal.pendingRetries().map { it.wireIdentity })
+        assertTrue(!journal.isDiscarded("w1"))
+
+        // The next tap works.
+        tapDiscard(id)
+        assertNull(shown())
+        assertTrue(rows().isEmpty() && journal.pendingRetries().isEmpty() && journal.isDiscarded("w1"))
+    }
+
+    @Test
+    fun anOldNoticeOpensOnlyATextThatIsStillHeld() {
+        receive("w1", "hello")
+        val id = notices.single()
+        assertTrue(HeldTextQueue.isKept(sql, id))
+        discardHeldText(sql, id)
+        assertTrue(!HeldTextQueue.isKept(sql, id))
+    }
 
     @Test
     fun refusedWhileNotificationsWorkQueuesTheTextAndShowsItsRow() {
@@ -135,6 +241,22 @@ class HeldTextAlertTest {
         assertTrue(rows().isEmpty())
         assertEquals(AlertOutcome.Posted, raise(complete("w2", "b"), STORE_SAVE_FAILED))
         assertEquals(1, notices.size)
+    }
+
+    @Test
+    fun aGateThatThrowsIsNotRecordedAsALostRole() {
+        val outcome = HeldTextAlert.raise(
+            "x", roleHeld = { error("binder") }, consented = { true }, enqueue = { 1 }, show = { true },
+        )
+        assertEquals(AlertOutcome.Suppressed("gate_exception"), outcome)
+    }
+
+    @Test
+    fun aNoticeThatCannotBePostedIsNotReportedAsPosted() {
+        fun raiseWith(show: (Long) -> Boolean) =
+            HeldTextAlert.raise("x", roleHeld = { true }, consented = { true }, enqueue = { 1 }, show = show)
+        assertEquals(AlertOutcome.Suppressed("alert_post_failed"), raiseWith { false })
+        assertEquals(AlertOutcome.Suppressed("alert_post_failed"), raiseWith { error("binder") })
     }
 
     @Test

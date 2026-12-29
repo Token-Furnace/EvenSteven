@@ -40,6 +40,18 @@ class HeldTextEntryTest {
         )
     }
 
+    /** The click must carry the id that was drawn, not ask which text is on top by then. */
+    @Test
+    fun discardIsBoundToTheRenderedRowAndHidesOnlyAfterTheDelete() {
+        val main = source("java/org/evensteven/phone/ui/MainActivity.kt")
+        assertTrue(main.contains("onDiscard = { heldDismiss(held.id) }"))
+        val dismiss = main.substringAfter("heldDismiss = { shownId ->").substringBefore("onReportHeld =")
+        assertTrue(dismiss.contains("onHeldTextDiscarded("))
+        assertTrue(dismiss.contains("removeHeldTextRow(this@MainActivity, id, onGone)"))
+        assertFalse(dismiss.contains(".popup("))
+        assertTrue(main.contains("ifHeldTextStillKept(this, tapped.id) { heldTextRow.value = tapped }"))
+    }
+
     @Test
     fun collidingRequestCodesKeepDistinctProductionIntentData() {
         val first = 1328909762L

@@ -57,6 +57,7 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
                 )
                 """.trimIndent()
             )
+            database.execute("CREATE TABLE IF NOT EXISTS sms_discarded_v1 (wire_identity TEXT PRIMARY KEY)")
         }
     }
 
@@ -134,6 +135,20 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
         database.execute("UPDATE sms_delivery_v1 SET alert_decided = 1 WHERE wire_identity = ?",
             listOf(wireIdentity))
     }
+
+    /**
+     * The user discarded this text: no retry and no redelivery may store it.
+     * Has no transaction of its own; the caller removes the held row in the same one.
+     */
+    fun markDiscarded(wireIdentity: String) {
+        database.execute("INSERT OR IGNORE INTO sms_discarded_v1 (wire_identity) VALUES (?)", listOf(wireIdentity))
+        database.execute("UPDATE sms_delivery_v1 SET alert_decided = 1 WHERE wire_identity = ?", listOf(wireIdentity))
+        database.execute("DELETE FROM sms_provider_retry_v1 WHERE wire_identity = ?", listOf(wireIdentity))
+    }
+
+    fun isDiscarded(wireIdentity: String): Boolean = database.query(
+        "SELECT wire_identity FROM sms_discarded_v1 WHERE wire_identity = ?", listOf(wireIdentity),
+    ).isNotEmpty()
 
     /** Held deliveries never yet announced: attempted, no provider row, no alert decided. */
     fun unacknowledgedHeld(): List<HeldRef> = database.query(
@@ -309,6 +324,14 @@ internal class DurableSmsDelivery(
             // No copy exists anywhere yet: the notice must carry the text itself.
             alertStorageFailure(STORE_SAVE_FAILED)
             return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
+        }
+        // The network repeats a text whose acknowledgment it missed. The user
+        // already discarded this one, so it is not noted, stored or shown again.
+        // The same words sent anew have another wire identity. If the decision
+        // cannot be read the text is stored: better twice than lost.
+        if (runCatching { journal.isDiscarded(identity) }.getOrDefault(false)) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_JOURNAL_DUPLICATE, f = mapOf("reason" to "discarded"))
+            return DurableDeliveryResult(DeliveryStatus.DUPLICATE)
         }
         val assembled = complete.message
         val receipt = try {

@@ -138,6 +138,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
@@ -253,7 +254,6 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
 
     private val intentEvents = MutableStateFlow<IncomingIntentEvent?>(null)
-    private val showHeldTextDialog = MutableStateFlow(false)
     private val heldTextRow = MutableStateFlow<HeldTextRow?>(null)
     private val showReportProblemHeld = MutableStateFlow(false)
     private val shareRequest = MutableStateFlow<ShareRequest?>(null)
@@ -278,15 +278,18 @@ class MainActivity : ComponentActivity() {
                         sharePending = shareRequest.collectAsState().value,
                         heldRow = HeldTextLive.state.collectAsState().value
                             .popup(heldTextRow.collectAsState().value),
-                        heldDismiss = {
-                            val id = HeldTextLive.state.value.popup(heldTextRow.value)?.id ?: -1L
-                            HeldTextLive.remove(id)
-                            heldTextRow.value = null
-                            showHeldTextDialog.value = false
-                            if (id >= 0) {
-                                org.evensteven.phone.sms.eligibility.removeHeldTextRow(this@MainActivity, id)
-                            }
-                            org.evensteven.phone.sms.eligibility.HeldTextPopup.clear(this@MainActivity, id)
+                        heldDismiss = { shownId ->
+                            org.evensteven.phone.sms.eligibility.onHeldTextDiscarded(
+                                shownId,
+                                deleteKept = { id, onGone ->
+                                    org.evensteven.phone.sms.eligibility.removeHeldTextRow(this@MainActivity, id, onGone)
+                                },
+                                hide = { id ->
+                                    HeldTextLive.remove(id)
+                                    heldTextRow.update { tapped -> tapped?.takeUnless { it.id == id } }
+                                    org.evensteven.phone.sms.eligibility.HeldTextPopup.clear(this@MainActivity, id)
+                                },
+                            )
                         },
                         onReportHeld = { showReportProblemHeld.value = true },
                         showReportHeld = showReportProblemHeld.collectAsState().value,
@@ -404,16 +407,16 @@ class MainActivity : ComponentActivity() {
         MainIntentRouter.toEvent(route)?.let { intentEvents.value = it }
         // Held-text dialog request from the storage-failure heads-up (PR #1098).
         // The dialog data rides the intent extras from the flavor notification;
-        // the shared build never reads the proof database here.
+        // the database is only asked whether the text is still held.
         if (openedAsHeldText(intent?.component?.className) && intent?.getBooleanExtra(EXTRA_OPEN_HELD_TEXT, false) == true) {
-            showHeldTextDialog.value = true
-            heldTextRow.value = HeldTextRow(
+            val tapped = HeldTextRow(
                 sender = intent.getStringExtra(HeldTextRow.EXTRA_SENDER).orEmpty(),
                 body = intent.getStringExtra(HeldTextRow.EXTRA_BODY).orEmpty(),
                 reason = intent.getStringExtra(HeldTextRow.EXTRA_REASON).orEmpty(),
                 trace = intent.getStringExtra(HeldTextRow.EXTRA_TRACE).orEmpty(),
                 id = intent.getLongExtra(HeldTextRow.EXTRA_ROW_ID, -1L),
             )
+            org.evensteven.phone.sms.eligibility.ifHeldTextStillKept(this, tapped.id) { heldTextRow.value = tapped }
         }
     }
 
@@ -460,7 +463,7 @@ private fun EvenStevenMainScreen(
     incomingEvent: IncomingIntentEvent?,
     sharePending: ShareRequest? = null,
     heldRow: HeldTextRow? = null,
-    heldDismiss: () -> Unit = {},
+    heldDismiss: (shownId: Long) -> Unit = {},
     onReportHeld: () -> Unit = {},
     showReportHeld: Boolean = false,
     onCloseReportHeld: () -> Unit = {},
@@ -2845,7 +2848,7 @@ private fun EvenStevenMainScreen(
                 val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                 cm?.setPrimaryClip(android.content.ClipData.newPlainText(held.sender, held.body))
             },
-            onDiscard = heldDismiss,
+            onDiscard = { heldDismiss(held.id) },
         ) }
     }
     if (showReportHeld) {

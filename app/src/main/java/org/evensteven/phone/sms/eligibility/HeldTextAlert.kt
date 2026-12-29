@@ -30,15 +30,31 @@ internal object HeldTextAlert {
     private fun unqueuedId(): Long = -2L - (System.nanoTime() and (Long.MAX_VALUE shr 1))
 }
 
-/** Discard: the row goes, and neither a later start nor a retry brings the text back. */
+/**
+ * Discard: the row goes, and neither a later start, a retry nor a redelivery
+ * brings the text back. All of it or nothing; throws when it did not happen.
+ */
 internal fun discardHeldText(sql: org.evensteven.smspersistence.SqlDatabase, id: Long) {
     HeldTextQueue.schema(sql)
-    HeldTextQueue.keyFor(sql, id)?.let { key ->
-        val journal = SqliteDeliveryJournal(sql)
-        journal.markAlertAnnounced(key)
-        journal.clearRetry(key)
+    val journal = SqliteDeliveryJournal(sql)
+    sql.transaction {
+        HeldTextQueue.keyFor(sql, id)?.let(journal::markDiscarded)
+        HeldTextQueue.remove(sql, id)
     }
-    HeldTextQueue.remove(sql, id)
+}
+
+/**
+ * Discard (or Close) tapped on the popup that shows row [id]. Only that row is
+ * touched, also when a retry has put another text on top since. A kept text
+ * leaves the screen when [deleteKept] reports it gone; if that fails it stays.
+ */
+internal fun onHeldTextDiscarded(
+    id: Long,
+    deleteKept: (id: Long, onGone: () -> Unit) -> Unit,
+    hide: (id: Long) -> Unit,
+) {
+    // A negative id has no row: the notice was the only copy.
+    if (id < 0) hide(id) else deleteKept(id) { hide(id) }
 }
 
 /** A retry stored the text: "not saved" is no longer true. */
@@ -49,6 +65,6 @@ internal fun clearStoredHeldText(
 ) {
     HeldTextQueue.schema(sql)
     val id = HeldTextQueue.idFor(sql, wireIdentity) ?: return
-    HeldTextQueue.remove(sql, id)
+    runCatching { HeldTextQueue.remove(sql, id) }
     cleared(id)
 }

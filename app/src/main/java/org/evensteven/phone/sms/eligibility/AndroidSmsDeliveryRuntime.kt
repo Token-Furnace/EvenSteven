@@ -606,8 +606,11 @@ internal fun surfaceHeldQueue(context: Context) {
     }
 }
 
-/** Discard. Off the caller's thread: a delivery or a retry pass may hold the lock. */
-internal fun removeHeldTextRow(context: Context, id: Long) {
+/**
+ * Discard. Off the caller's thread: a delivery or a retry pass may hold the lock.
+ * [onGone] runs on that thread, and only once the text is deleted.
+ */
+internal fun removeHeldTextRow(context: Context, id: Long, onGone: () -> Unit) {
     val app = context.applicationContext
     Thread {
         runCatching {
@@ -615,7 +618,28 @@ internal fun removeHeldTextRow(context: Context, id: Long) {
                 val sql = SmsProofSqlDatabase(helper.writableDatabase)
                 synchronized(providerInsertLock) { discardHeldText(sql, id) }
             }
-        }
+        }.onSuccess { onGone() }
+            .onFailure { smsRoleLogger.logSafely("HELD_DISCARD category=kept error=${it.javaClass.simpleName}") }
+    }.start()
+}
+
+/**
+ * A notice's intent outlives its text: Recents starts it again after a Discard
+ * or a retry, in a new process. [show] runs only while the row is there; when
+ * that cannot be read it runs too, because the intent carries the text.
+ */
+internal fun ifHeldTextStillKept(context: Context, id: Long, show: () -> Unit) {
+    if (id < 0) return show() // no row to look up: the notice was the only copy
+    val app = context.applicationContext
+    Thread {
+        val kept = runCatching {
+            AndroidSmsProofDatabase(app).use { helper ->
+                val sql = SmsProofSqlDatabase(helper.writableDatabase)
+                HeldTextQueue.schema(sql)
+                HeldTextQueue.isKept(sql, id)
+            }
+        }.getOrDefault(true)
+        if (kept) show() else HeldTextPopup.clear(app, id)
     }.start()
 }
 
