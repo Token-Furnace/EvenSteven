@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       source_ref:
-        description: Release PR head commit SHA or refs/pull/N/head, before tagging
+        description: Same-repository branch ref, e.g. refs/heads/release/1.2.0
         required: true
         type: string
   schedule:
@@ -24,10 +24,24 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
+      - name: Accept only same-repository branch refs
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$SOURCE_REF" =~ ^refs/heads/[A-Za-z0-9._/-]+$ ]] ||
+             [[ "$SOURCE_REF" == *..* || "$SOURCE_REF" == *'@{'* || "$SOURCE_REF" == */. || "$SOURCE_REF" == */.git ]]; then
+            echo "::error::F-Droid rehearsal accepts only a branch ref from this repository."
+            exit 1
+          fi
+
       - name: Check out the candidate source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.source_ref || github.sha }}
+          repository: ${{ github.repository }}
           persist-credentials: false
           fetch-depth: 0
 
@@ -53,6 +67,19 @@ jobs:
             echo "version_name=$version_name"
             echo "version_code=$version_code"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Prepare the complete recipe before loading the deploy key
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          VERSION_NAME: ${{ steps.source.outputs.version_name }}
+          VERSION_CODE: ${{ steps.source.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          python3 scripts/update_fdroid_rehearsal.py \
+            fdroid/org.evensteven.phone.yml "$RUNNER_TEMP/rehearsal.yml" \
+            "$SOURCE_SHA" "$VERSION_NAME" "$VERSION_CODE"
+          sha256sum "$RUNNER_TEMP/rehearsal.yml"
 
       - name: Configure pinned GitLab SSH access
         shell: bash
@@ -108,9 +135,7 @@ jobs:
             git -C "$fork_dir" switch -c rehearsal
           fi
           metadata="$fork_dir/metadata/org.evensteven.phone.yml"
-          python3 scripts/update_fdroid_rehearsal.py \
-            fdroid/org.evensteven.phone.yml "$metadata" \
-            "$SOURCE_SHA" "$VERSION_NAME" "$VERSION_CODE"
+          cp "$RUNNER_TEMP/rehearsal.yml" "$metadata"
           cd "$fork_dir"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
