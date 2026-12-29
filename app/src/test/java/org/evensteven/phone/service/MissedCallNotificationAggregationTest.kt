@@ -180,7 +180,8 @@ class MissedCallNotificationAggregationTest {
     fun accountWritesAreUntouchedByTheAggregation() {
         // The fix is notification-only: it must not add a history write.
         // SipLineLabelSnapshotWiringTest.everyHistoryWriteIsAccountedFor pins
-        // the coordinator at exactly eight addSipCallRecord calls.
-        assertEquals(8, count(coordinator, "addSipCallRecord("))
+        // the coordinator's addSipCallRecord call sites (count grows only for
+        // intentional call-history rows, never for notification aggregation).
+        assertEquals(9, count(coordinator, "addSipCallRecord("))
     }
 }

@@ -13,6 +13,7 @@ internal class SipEndRequests(private val scheduleCheck: (() -> Unit) -> Unit) {
 
     private val pending = mutableMapOf<String, Pending>()
 
+    @Synchronized
     fun request(
         id: String,
         cause: Int,
@@ -51,8 +52,36 @@ internal class SipEndRequests(private val scheduleCheck: (() -> Unit) -> Unit) {
         }
     }
 
+    /**
+     * Atomically claim an end before running the offline-defer branch. The claim
+     * remains until [ended] so a second End cannot record a second owed BYE.
+     */
+    @Synchronized
+    fun defer(
+        id: String,
+        cause: Int,
+        ownsCall: () -> Boolean,
+        hasCall: () -> Boolean,
+        defer: () -> Boolean,
+        reasonText: String? = null,
+        platformEnd: Boolean = false,
+    ): Boolean {
+        if (id.isBlank() || !ownsCall() || id in pending || !hasCall()) return false
+        val request = Pending(cause, reasonText, platformEnd)
+        pending[id] = request
+        var deferred = false
+        try {
+            deferred = defer()
+            return deferred
+        } finally {
+            if (!deferred) pending.remove(id, request)
+        }
+    }
+
+    @Synchronized
     fun ended(id: String): Ended? = pending.remove(id)?.let { Ended(it.cause, it.reasonText, it.platformEnd) }
 
     /** #833 R2: true while an end request is in flight (used to tell an app hangup from a platform disconnect). */
+    @Synchronized
     fun hasPending(id: String): Boolean = pending[id] != null
 }

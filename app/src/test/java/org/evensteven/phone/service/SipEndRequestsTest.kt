@@ -40,6 +40,52 @@ class SipEndRequestsTest {
         assertEquals(1, sends)
     }
 
+    @Test fun offlineDuplicateAfterAcceptedOnlineEndCannotRecordAnotherOwedBye() {
+        val requests = SipEndRequests { }
+        val byes = PendingByeTracker()
+        val onlineId = "1369-online-pending"
+        val offlineId = "1369-offline-held"
+        var sends = 0
+        var offlineDeferrals = 0
+
+        try {
+            assertTrue(requests.request(
+                onlineId, 7, { true }, { true }, { sends++; true }, {}, { true }
+            ))
+            assertTrue(requests.hasPending(onlineId))
+
+            // A transport loss makes the next End eligible for deferral, but the
+            // accepted online request still owns this call until its callback.
+            assertFalse(requests.defer(
+                onlineId, 7, { true }, { true }, {
+                    offlineDeferrals++
+                    byes.record(onlineId, "acct-1369", 10, 7)
+                    true
+                }
+            ))
+            assertEquals(1, sends)
+            assertEquals(0, offlineDeferrals)
+            assertFalse(byes.hasPending(onlineId))
+            assertTrue(requests.hasPending(onlineId))
+
+            // A genuinely offline end still records one owed BYE and holds the
+            // request claim so another tap cannot record it a second time.
+            val deferOffline = {
+                offlineDeferrals++
+                byes.record(offlineId, "acct-1369", 11, 7)
+                true
+            }
+            assertTrue(requests.defer(offlineId, 7, { true }, { true }, deferOffline))
+            assertFalse(requests.defer(offlineId, 7, { true }, { true }, deferOffline))
+            assertEquals(1, sends)
+            assertEquals(1, offlineDeferrals)
+            assertTrue(byes.hasPending(offlineId))
+        } finally {
+            byes.confirmDone(onlineId)
+            byes.confirmDone(offlineId)
+        }
+    }
+
     @Test fun delayedCallbackCompletesOnceAndRepeatedTapDoesNotResend() {
         end { true }
         end { true }
