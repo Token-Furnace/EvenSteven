@@ -117,7 +117,7 @@ issues, CI, prompts and release records.
 2. Build the release and run the same merged manifest check as CI.
 
    ```sh
-   python3 scripts/check_play_manifest.py app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
+   python3 scripts/check_play_manifest.py --mode sms app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
    ```
 
    The 34 permissions in `scripts/play-permissions.txt` describe the
