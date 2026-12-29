@@ -1370,6 +1370,10 @@ type inboundFramedSession struct {
 	// kernel buffer and flush late, replacing a newer registration. Guarded
 	// by mu; value is the in-flight REGISTER's Call-ID.
 	regPending map[string]string
+	// servedAnswer marks answering connections currently served by
+	// serveAdoptedOutbound (#1241 round 6): close() must not tear a
+	// just-adopted answering conn mid-answer when the old Wi-Fi leg dies.
+	servedAnswer map[net.Conn]bool
 }
 
 func newInboundFramedSession(clientConn, remoteConn net.Conn) *inboundFramedSession {
@@ -1431,6 +1435,28 @@ func (sess *inboundFramedSession) adoptClient(newConn net.Conn) bool {
 	sess.adopted[newConn] = struct{}{}
 	sess.activeClient = newConn
 	return true
+}
+
+// holdServedAnswer marks an answering connection as currently served by
+// serveAdoptedOutbound (#1241 round 6): close() leaves it to engine EOF so a
+// remote-leg death racing the adoption cannot tear the just-adopted answer
+// conn within milliseconds.
+func (sess *inboundFramedSession) holdServedAnswer(c net.Conn) {
+	sess.mu.Lock()
+	if sess.servedAnswer == nil {
+		sess.servedAnswer = make(map[net.Conn]bool)
+	}
+	sess.servedAnswer[c] = true
+	sess.mu.Unlock()
+}
+
+// releaseServedAnswer clears the in-flight answer-serve mark.
+func (sess *inboundFramedSession) releaseServedAnswer(c net.Conn) {
+	sess.mu.Lock()
+	if sess.servedAnswer != nil {
+		delete(sess.servedAnswer, c)
+	}
+	sess.mu.Unlock()
 }
 
 // detachClient releases an adopted loopback connection. When it is still
@@ -2375,6 +2401,9 @@ func (sess *inboundFramedSession) close() {
 		held := len(sess.orphanHold)
 		clients := []net.Conn{sess.initialClient}
 		for c := range sess.adopted {
+			if sess.servedAnswer != nil && sess.servedAnswer[c] {
+				continue // #1241 round 6: leave a just-adopted answering conn to engine EOF
+			}
 			clients = append(clients, c)
 		}
 		sess.mu.Unlock()
@@ -3233,6 +3262,9 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 	}
 	if firstFrame != nil {
 		if sess := s.lookupAdoptedSession(firstFrame); sess != nil && sess.adoptClient(clientConn) {
+			if ifs, ok := sess.(*inboundFramedSession); ok {
+				ifs.holdServedAnswer(clientConn)
+			}
 			emitLog("SIP relay inbound answer adopted onto the request's connection")
 			s.serveAdoptedOutbound(ctx, sess, clientConn, clientReader, firstFrame, localProxyAddr)
 			return
@@ -3567,6 +3599,9 @@ func (s *sipRelayInstance) handleSocksConnection(ctx context.Context, clientConn
 	}
 	if firstFrame != nil {
 		if sess := s.lookupAdoptedSession(firstFrame); sess != nil && sess.adoptClient(clientConn) {
+			if ifs, ok := sess.(*inboundFramedSession); ok {
+				ifs.holdServedAnswer(clientConn)
+			}
 			emitLog("SIP relay inbound answer adopted onto the request's connection")
 			s.serveAdoptedOutbound(ctx, sess, clientConn, clientReader, firstFrame, localProxyAddr)
 			return
@@ -4049,6 +4084,9 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 	}
 	if firstFrame != nil {
 		if sess := s.lookupAdoptedSession(firstFrame); sess != nil && sess.adoptClient(clientConn) {
+			if ifs, ok := sess.(*inboundFramedSession); ok {
+				ifs.holdServedAnswer(clientConn)
+			}
 			emitLog("SIP relay inbound answer adopted onto the request's connection")
 			s.serveAdoptedOutbound(ctx, sess, clientConn, clientReader, firstFrame, localProxyAddr)
 			return
@@ -4456,6 +4494,9 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 // ends the session.
 func (s *sipRelayInstance) serveAdoptedOutbound(ctx context.Context, adoptedBy adoptableSession, clientConn net.Conn, clientReader *bufio.Reader, firstFrame []byte, localProxyAddr string) {
 	defer adoptedBy.detachClient(clientConn)
+	if ifs, ok := adoptedBy.(*inboundFramedSession); ok {
+		defer ifs.releaseServedAnswer(clientConn)
+	}
 	if turnSess, ok := adoptedBy.(*framedSession); ok {
 		_ = s.pumpSocksTurnOutbound(ctx, turnSess, clientConn, clientReader, firstFrame, localProxyAddr, true)
 		return
@@ -4498,6 +4539,17 @@ func (s *sipRelayInstance) serveAdoptedOutbound(ctx context.Context, adoptedBy a
 			continue
 		}
 		if err := sess.writeRemote(rewritten); err != nil {
+			// #1241 round 6: a failed write still ends the session per the
+			// function comment, but never reset the just-adopted answering
+			// conn within milliseconds of the adoption log: give the orphan
+			// mark time to land, close the session (which now leaves the
+			// served answering conn to engine EOF), and let the handler's
+			// own defer close follow instead of racing it.
+			markDeadline := time.Now().Add(100 * time.Millisecond)
+			for time.Now().Before(markDeadline) && !sess.orphanedFlag() {
+				time.Sleep(2 * time.Millisecond)
+			}
+			sess.close()
 			return
 		}
 	}
