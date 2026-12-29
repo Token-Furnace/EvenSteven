@@ -1364,6 +1364,12 @@ type inboundFramedSession struct {
 	// still be listening for call dialogs, but no line may re-register
 	// through it as if it were the live flow.
 	regDead bool
+	// regPending marks AORs whose REGISTER this flow already forwarded
+	// upstream without a final response yet (#1241 stale-contact carry-call
+	// race): the request may still be waiting in the old connection's
+	// kernel buffer and flush late, replacing a newer registration. Guarded
+	// by mu; value is the in-flight REGISTER's Call-ID.
+	regPending map[string]string
 }
 
 func newInboundFramedSession(clientConn, remoteConn net.Conn) *inboundFramedSession {
@@ -1662,19 +1668,29 @@ func registerUnregisters(headers string) bool {
 // cause stale-contact guard). A 2xx confirms the flow as the line's newest
 // registration path unless an even newer flow already owns the line; a final
 // failure on the newest flow releases it so re-registration may use any flow.
-// Responses are still forwarded untouched by the caller; this only tracks.
-func (s *sipRelayInstance) noteRegisterResponse(sess *inboundFramedSession, raw []byte) {
+// Responses are still forwarded untouched by the caller; this only tracks,
+// except one heal: a 2xx for a REGISTER that the PBX accepted on an older
+// flow while a newer flow owns the line means the late old-connection
+// REGISTER replaced the newer registration at the PBX; the success is
+// refused to the engine (replacement response returned) so the app
+// re-registers promptly instead of waiting for the ordinary refresh.
+func (s *sipRelayInstance) noteRegisterResponse(sess *inboundFramedSession, raw []byte) []byte {
 	headers, _, sep := splitSipMessage(raw)
 	if sep == "" {
-		return
+		return nil
 	}
 	meta := parseSipMeta(headers)
 	if !meta.isResponse || meta.cseqMethod != "REGISTER" {
-		return
+		return nil
 	}
 	aor := registerAor(headers)
 	if aor == "" {
-		return
+		return nil
+	}
+	finalResp := (meta.statusCode >= 200 && meta.statusCode < 300) ||
+		(meta.statusCode >= 400 && meta.statusCode != 401 && meta.statusCode != 407 && meta.statusCode != 423)
+	if finalResp {
+		sess.noteRegAnswered(aor, meta.callID)
 	}
 	s.mu.Lock()
 	if s.regFlows == nil {
@@ -1693,7 +1709,7 @@ func (s *sipRelayInstance) noteRegisterResponse(sess *inboundFramedSession, raw 
 				delete(s.sessRegs[sess], aor)
 			}
 			s.mu.Unlock()
-			return
+			return nil
 		}
 		sess.mu.Lock()
 		regDead := sess.regDead
@@ -1711,16 +1727,28 @@ func (s *sipRelayInstance) noteRegisterResponse(sess *inboundFramedSession, raw 
 			keep := sess
 			s.mu.Unlock()
 			s.supersedeOldFlows(aor, keep)
-			return
+			return nil
+		}
+		// #1241 stale-contact carry-call race heal: the PBX accepted a late
+		// REGISTER on this older flow while a newer flow owns the line, so
+		// the old connection replaced the newer registration at the PBX.
+		// Refuse the success to the engine so it re-registers promptly on
+		// the newer flow instead of waiting for the ordinary refresh.
+		if rs != nil && rs.sess != nil && rs.sess != sess &&
+			sess.flowSeq.Load() < rs.sess.flowSeq.Load() && s.regFlowAlive(rs) {
+			emitLog("SIP relay stale-contact guard late REGISTER superseded old flow remote=" + remoteAddrString(sess.remoteConn) + " aor=" + aor + " refusing success re-register owed")
+			s.mu.Unlock()
+			return synthesizeSipResponse(headers, "SIP/2.0 500 Stale registration superseded", "stale-register-superseded", false)
 		}
 		s.mu.Unlock()
-		return
+		return nil
 	}
 	finalFail := meta.statusCode >= 400 && meta.statusCode != 401 && meta.statusCode != 407 && meta.statusCode != 423
 	if finalFail && rs != nil && rs.sess == sess {
 		delete(s.regFlows, aor)
 	}
 	s.mu.Unlock()
+	return nil
 }
 
 // staleRegGuard drops an outbound REGISTER that would travel on a flow older
@@ -1746,12 +1774,14 @@ func (s *sipRelayInstance) staleRegGuard(sess *inboundFramedSession, raw []byte)
 	rs := s.regFlows[aor]
 	s.mu.Unlock()
 	if rs == nil {
+		sess.noteRegInFlight(aor, meta.callID)
 		return false
 	}
 	sess.mu.Lock()
 	regDead := sess.regDead
 	sess.mu.Unlock()
 	if rs.sess == sess && !regDead {
+		sess.noteRegInFlight(aor, meta.callID)
 		return false // the newest flow itself refreshes freely
 	}
 	if regDead {
@@ -1762,7 +1792,78 @@ func (s *sipRelayInstance) staleRegGuard(sess *inboundFramedSession, raw []byte)
 		emitLog("SIP relay stale-contact guard dropped late REGISTER aor=" + aor + " old-flow remote=" + remoteAddrString(sess.remoteConn) + " newer-flow remote=" + remoteAddrString(rs.sess.remoteConn))
 		return true
 	}
+	sess.noteRegInFlight(aor, meta.callID)
 	return false
+}
+
+// noteRegInFlight records that this flow forwarded a REGISTER for aor whose
+// final response has not come back yet (#1241 stale-contact carry-call race).
+func (sess *inboundFramedSession) noteRegInFlight(aor, callID string) {
+	sess.mu.Lock()
+	if sess.regPending == nil {
+		sess.regPending = make(map[string]string)
+	}
+	sess.regPending[aor] = callID
+	sess.mu.Unlock()
+}
+
+// noteRegAnswered clears the in-flight marker once the final response for that
+// REGISTER came back on this flow.
+func (sess *inboundFramedSession) noteRegAnswered(aor, callID string) {
+	sess.mu.Lock()
+	if sess.regPending != nil {
+		if cur, ok := sess.regPending[aor]; !ok || cur == callID {
+			delete(sess.regPending, aor)
+		}
+	}
+	sess.mu.Unlock()
+}
+
+// regInFlight reports whether this flow still has an unanswered forwarded
+// REGISTER for aor upstream.
+func (sess *inboundFramedSession) regInFlight(aor string) bool {
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	_, ok := sess.regPending[aor]
+	return ok
+}
+
+// quarantineCarryCallOldFlow retires an old flow's registration for aor when
+// supersedeOldFlows must leave its leg alone because it carries call or
+// subscription state, while the flow may still hold an unanswered REGISTER
+// for aor in its connection buffer (#1241 stale-contact carry-call race): the
+// waiting bytes can flush late and replace the newer registration at the
+// PBX. Retiring the flow stops any further REGISTER through it; the late
+// delivery itself is healed when its success comes back superseded (see
+// noteRegisterResponse). A flow that still carries another line's live
+// registration is only logged: retiring it would block that line's refresh.
+func (s *sipRelayInstance) quarantineCarryCallOldFlow(aor string, old *inboundFramedSession) {
+	if !old.regInFlight(aor) {
+		return
+	}
+	protect := false
+	for a2 := range s.sessRegs[old] {
+		if a2 == aor {
+			continue
+		}
+		rf := s.regFlows[a2]
+		if rf == nil || rf.sess == old {
+			protect = true
+			break
+		}
+	}
+	if !protect {
+		old.mu.Lock()
+		old.regDead = true
+		remote := old.remoteConn
+		old.mu.Unlock()
+		emitLog("SIP relay stale-contact guard quarantined call-carrying old flow remote=" + remoteAddrString(remote) + " aor=" + aor + " late REGISTER in flight protect=false")
+		return
+	}
+	old.mu.Lock()
+	remote := old.remoteConn
+	old.mu.Unlock()
+	emitLog("SIP relay stale-contact guard quarantined call-carrying old flow remote=" + remoteAddrString(remote) + " aor=" + aor + " late REGISTER in flight protect=true")
 }
 
 // supersedeOldFlows closes every older flow that still carries a confirmed
@@ -1798,6 +1899,7 @@ func (s *sipRelayInstance) supersedeOldFlows(aor string, keep *inboundFramedSess
 		remote := old.remoteConn
 		old.mu.Unlock()
 		if callish || busy {
+			s.quarantineCarryCallOldFlow(aor, old)
 			continue
 		}
 		// Live non-INVITE dialogs (MWI/SUBSCRIBE) on the old flow must keep
@@ -1816,6 +1918,7 @@ func (s *sipRelayInstance) supersedeOldFlows(aor string, keep *inboundFramedSess
 		}
 		s.adoptMu.Unlock()
 		if liveSub {
+			s.quarantineCarryCallOldFlow(aor, old)
 			continue
 		}
 		stillOwns := false
@@ -1827,6 +1930,7 @@ func (s *sipRelayInstance) supersedeOldFlows(aor string, keep *inboundFramedSess
 			}
 		}
 		if stillOwns {
+			s.quarantineCarryCallOldFlow(aor, old)
 			continue
 		}
 		if remote != nil {
@@ -4279,7 +4383,9 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 			s.registerInboundAdoption(sess, frame)
 			rewritten := s.processInboundSip(frame)
 			if !s.socksMode && (s.transport == "TCP" || s.transport == "TLS") {
-				s.noteRegisterResponse(sess, frame)
+				if repl := s.noteRegisterResponse(sess, frame); repl != nil {
+					rewritten = repl
+				}
 			}
 			if sess.orphanedFlag() {
 				if !s.orphanDeliverable(sess, frame) {
