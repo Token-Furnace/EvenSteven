@@ -9540,7 +9540,7 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SimSectionHeader|call:TextButton|onClick={showDiscoveryError=true}`",
-      "dataSource": "SimInventory.discoveryError (exact Android SecurityException message or exception class name) + androidRefusedRead",
+      "dataSource": "SimInventory.discoveryError (exact Android SecurityException message preserved null when Android returned none; no class-name substitution) + androidRefusedRead",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
@@ -9562,7 +9562,7 @@
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
         "stringResourceTitle": "R.string.sim_more_info",
-        "stringResourceMessage": "discoveryError verbatim: the Android SecurityException message, or the exception class name when Android returned no message; not a string resource"
+        "stringResourceMessage": "discoveryError verbatim: the exact Android SecurityException message preserved null when Android returned none (no class name); More info absent for null/blank; not a string resource"
       },
       "states": [
         "shown when More info is tapped and discoveryError is non-blank",

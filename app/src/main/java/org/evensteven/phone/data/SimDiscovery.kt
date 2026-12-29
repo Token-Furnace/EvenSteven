@@ -31,6 +31,13 @@ internal data class SimDiscoveryResult(
     val refusalError: String? = null,
 )
 
+/**
+ * First-refusal selection: the first SecurityException's message wins even
+ * when it is null; a later non-null refusal never replaces it.
+ */
+internal fun firstRefusalMessage(selected: Boolean, current: String?, exception: SecurityException?): Pair<Boolean, String?> =
+    if (exception == null || selected) selected to current else true to exception.message
+
 internal fun simDiscoveryStatus(lineCount: Int, metadataError: String?): SimStatus = when {
     lineCount > 0 -> SimStatus.READY
     metadataError != null -> SimStatus.UNAVAILABLE
@@ -75,6 +82,7 @@ internal class SimDiscovery(
         check(active.isEmpty() || matches.isNotEmpty())
         var metadataError: String? = null
         var androidRefusedRead = false
+        var refusalSelected = false
         var refusalMessage: String? = null
         val eligible = matches.mapNotNull { (handle, sim) ->
             val accountResult = runCatching { telecom?.getPhoneAccount(handle) }
@@ -86,9 +94,14 @@ internal class SimDiscovery(
             if (accountResult.exceptionOrNull() is SecurityException) {
                 androidRefusedRead = true
                 // The refusal reason stays bound to its own exception: exactly
-                // what Android returned, null when it returned none. No class
-                // name substitution and no unrelated handle's text.
-                if (refusalMessage == null) refusalMessage = accountResult.exceptionOrNull()?.message
+                // what Android returned for the FIRST refusal, null when it
+                // returned none. "selected" is tracked separately from the
+                // nullable message so a later non-null refusal cannot replace
+                // an earlier null one.
+                val kept = firstRefusalMessage(refusalSelected, refusalMessage,
+                    accountResult.exceptionOrNull() as? SecurityException)
+                refusalSelected = kept.first
+                refusalMessage = kept.second
             }
             // Fail-closed on absent/unreadable metadata (#27 residual): the
             // subscription mapping above proves a voice subscription, but not
