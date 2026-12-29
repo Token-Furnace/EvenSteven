@@ -95,6 +95,11 @@
     <string name="route_err_sim_permission">SIM-puheluilta puuttuu CALL_PHONE-oikeus.</string>
     <string name="route_err_bluetooth_permission">Bluetooth-äänireitti evätty: BLUETOOTH_CONNECT-oikeus puuttuu.</string>
     <string name="route_err_bluetooth_not_connected">Bluetooth-äärireittiä ei käytetty (%1$s). Puhelu jatkuu ilman Bluetoothia.</string>
+    <!-- BT-FIX: proposed headset-notice wording (English fallback). -->
+    <string name="bt_headset_notice_connecting">Connecting headset. Sound is on the phone.</string>
+    <string name="bt_headset_notice_not_connected">Headset did not connect. Sound is on the phone.</string>
+    <string name="bt_headset_notice_lost">Headset audio lost. Sound is on the phone.</string>
+    <string name="bt_headset_try_headset">Try headset</string>
     <string name="route_err_sip_missing">Valittua SIP-tiliä ei enää ole. SIM-varareittiä ei käytetä.</string>
     <string name="route_err_sip_disabled">SIP-tili ”%1$s” on poistettu käytöstä. SIM-varareittiä ei käytetä.</string>
     <string name="route_err_sip_offline">SIP-tili ”%1$s” ei ole verkossa (%2$s). Puhelu peruttiin — EI vaihdu SIM-kortille.</string>

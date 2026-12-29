@@ -143,6 +143,7 @@ import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.sip.CallProblem
 import org.evensteven.phone.sip.CallQualitySummary
+import org.evensteven.phone.sip.BluetoothHeadsetNoticePolicy
 import org.evensteven.phone.ui.CallProblemLine
 import org.evensteven.phone.ui.CallQualityReportDialog
 import org.evensteven.phone.ui.CallQualityScore
@@ -266,6 +267,18 @@ internal fun PixelInCallScreen(
     showMicNotice: Boolean = false,
     /** #1221: allow the microphone (request, or App info when Android no longer asks). */
     onAllowMic: () -> Unit = {},
+    /**
+     * BT-FIX: the late/lost headset notice state (from the coordinator), or null
+     * when no notice is showing. Rendered in the existing notices slot with a
+     * "Try headset" button and a polite live region.
+     */
+    btHeadsetNotice: BluetoothHeadsetNoticePolicy.Notice? = null,
+    /** BT-FIX: exact Android status line for the failed/lost More-info (Shri GO 8134588359). */
+    btHeadsetStatus: String? = null,
+    /** BT-FIX: user tapped "Try headset" -> re-request the Bluetooth audio route. */
+    onTryHeadset: () -> Unit = {},
+    /** #1477 THREEOPEN fault 3: false on an emergency call hides the button. */
+    tryHeadsetAllowed: Boolean = true,
     /**
      * #827: answer/reject the SIM call waiting beside this live SIP call.
      * Defaulted so non-call hosts and tests stay unchanged; InCallActivity
@@ -647,6 +660,26 @@ internal fun PixelInCallScreen(
                         VideoFailureBanner(call.videoFailure, call.videoFailureDetail)
                     }
                     SecondaryCallBanner(secondary, onSwap)
+                    // #1477 Shri DECIDED: the headset notice covers the video
+                    // overlay too (it had route controls but no notice or Try headset).
+                    btHeadsetNotice?.let { notice ->
+                        BTHeadsetNoticeBanner(
+                            textResId = when (notice) {
+                                BluetoothHeadsetNoticePolicy.Notice.CONNECTING ->
+                                    R.string.bt_headset_notice_connecting
+                                BluetoothHeadsetNoticePolicy.Notice.NOT_CONNECTED ->
+                                    R.string.bt_headset_notice_not_connected
+                                BluetoothHeadsetNoticePolicy.Notice.LOST ->
+                                    R.string.bt_headset_notice_lost
+                                BluetoothHeadsetNoticePolicy.Notice.NONE -> R.string.bt_headset_notice_lost
+                            },
+                            showTryHeadset = notice != BluetoothHeadsetNoticePolicy.Notice.CONNECTING &&
+                                AudioRoute.BLUETOOTH in call.availableRoutes && tryHeadsetAllowed,
+                            onTryHeadset = onTryHeadset,
+                            eventsSink = eventsSink,
+                            statusLine = if (notice == BluetoothHeadsetNoticePolicy.Notice.CONNECTING) null else btHeadsetStatus
+                        )
+                    }
                 },
                 participants = { ConferenceParticipants(call, secondary, onEndParticipant) },
                 keypad = {
@@ -1186,6 +1219,30 @@ internal fun PixelInCallScreen(
                             }
                         }
                     }
+                }
+
+                // BT-FIX: late/lost headset notice in the existing notices slot.
+                // One line, "Try headset" re-requests the route; never the
+                // loudspeaker. ffbb5dba: both failed and lost carry Try headset,
+                // connecting does not. The one-shot alert is the coordinator's.
+                btHeadsetNotice?.let { notice ->
+                    Spacer(Modifier.height(10.dp))
+                    BTHeadsetNoticeBanner(
+                        textResId = when (notice) {
+                            BluetoothHeadsetNoticePolicy.Notice.CONNECTING ->
+                                R.string.bt_headset_notice_connecting
+                            BluetoothHeadsetNoticePolicy.Notice.NOT_CONNECTED ->
+                                R.string.bt_headset_notice_not_connected
+                            BluetoothHeadsetNoticePolicy.Notice.LOST ->
+                                R.string.bt_headset_notice_lost
+                            BluetoothHeadsetNoticePolicy.Notice.NONE -> R.string.bt_headset_notice_lost
+                        },
+                        showTryHeadset = notice != BluetoothHeadsetNoticePolicy.Notice.CONNECTING &&
+                            AudioRoute.BLUETOOTH in call.availableRoutes && tryHeadsetAllowed,
+                        onTryHeadset = onTryHeadset,
+                        eventsSink = eventsSink,
+                        statusLine = if (notice == BluetoothHeadsetNoticePolicy.Notice.CONNECTING) null else btHeadsetStatus
+                    )
                 }
 
                 // #1221 reopen Option B: granted mid-call but the capture reopen

@@ -3951,6 +3951,21 @@ class LinphoneEngine(
     }.getOrDefault(false)
 
     /**
+     * #1477 WATCHEXCLUDE: a wrist watch that can take calls must not count as
+     * the headset wanted for the notice; any other connected headset profile
+     * device does.
+     */
+    @SuppressLint("MissingPermission")
+    override fun connectedCallHeadsetNotWatch(): Boolean = runCatching {
+        if (!bluetoothConnectGrantedForReassert()) return false
+        val proxy = bluetoothHeadsetProxyOrNull() ?: return false
+        proxy.connectedDevices.any { device ->
+            runCatching { device.bluetoothClass?.deviceClass }.getOrDefault(0) !=
+                android.bluetooth.BluetoothClass.Device.WEARABLE_WRIST_WATCH
+        }
+    }.getOrDefault(false)
+
+    /**
      * #831: SCO/BLE availability for the playback-hold WANTED decision.
      * API 31+: the availableCommunicationDevices listing. Pre-API31 the
      * headset profile's connected devices are the honest wanted signal.
@@ -4995,6 +5010,77 @@ class LinphoneEngine(
         val call = key?.let { calls[it] } ?: core.currentCall ?: return null
         val type = toAudioDeviceKind(call.outputAudioDevice?.type ?: return null)
         return AudioRoute.entries.firstOrNull { type in typesOf(it) }
+    }
+
+    override fun headsetAudioUp(): Boolean? {
+        // Null when BLUETOOTH_CONNECT is missing: the coordinator must never guess.
+        if (!bluetoothConnectGrantedForReassert()) return null
+        // Reuse the existing profile-audio and BLE-comm-device probes;
+        // no new SCO routine is written here.
+        if (commDeviceIsBleHeadset()) return true
+        val up = bluetoothAudioConnectedNow()
+        // The profile proxy arrives late on the first call: unknown, not down.
+        return if (bluetoothHeadsetProxy == null) null else up
+    }
+
+    override fun retryHeadsetAudio(key: String) {
+        if (closedFlag || shutdownInProgress || labAudioKey != null || key in endedKeys) return
+        if (bluetoothLinkWait.pendingKey == key || pendingBluetoothRetry?.first == key) return
+        if (bluetoothAudioConnectedNow()) return // never reopen a working link
+        // Clears first when the headset is already chosen, so Android opens the link again.
+        reassertBluetoothCommunicationDevice()
+        setAudioRoute(key, AudioRoute.BLUETOOTH)
+    }
+
+    /**
+     * #1477 repair: the headset refused the voice link, so Android keeps the
+     * microphone on the refused SCO link and the other side hears nothing.
+     * Release the Bluetooth communication device, reselect the phone's own
+     * capture (and a dead Bluetooth playback) in the SDK, then rebuild the
+     * sound stream on the phone devices with the mic-reopen hold, so the
+     * microphone really opens on the phone again.
+     */
+    override fun restorePhoneMicrophone(key: String, allowHold: Boolean) {
+        if (closedFlag || shutdownInProgress || labAudioKey != null || key in endedKeys) return
+        val call = calls[key] ?: return
+        if (bluetoothAudioConnectedNow() || commDeviceIsBleHeadset()) return // never touch a working link
+        log("microphone restore: headset refused the voice link")
+        // #1477 TWOFAULTS fault 2: the retry's link wait (~6 s) and the pending
+        // Bluetooth retry would re-apply the dead link about a second after this
+        // recovery, and the recovery is already disarmed. Cancel both for this
+        // call and mark it off Bluetooth, exactly like leaving by hand, so the
+        // next Bluetooth request re-asserts SCO instead of trusting the old cycle.
+        cancelBluetoothRetry(key)
+        if (bluetoothLinkWait.pendingKey == key) bluetoothLinkWait.cancel()
+        setBluetoothCycle(key, BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH)
+        // Release Android's Bluetooth communication device first: while it
+        // stays Bluetooth, capture keeps targeting the refused SCO link.
+        val release = releaseBluetoothCommDeviceIfNeeded(AudioRoute.EARPIECE, key, clearFailedBefore = true)
+        // Reselect the phone's own devices in the SDK: the refused link left
+        // the capture (and possibly the playback) on the dead Bluetooth device.
+        val selection = selectAudioDevices(AudioRoute.EARPIECE, call.outputAudioDevice?.id)
+        val outputIsDeadBluetooth = outputIsBluetooth(call) && !bluetoothAudioConnectedNow() &&
+            !commDeviceIsBleHeadset()
+        if (outputIsDeadBluetooth) {
+            val phoneOutput = selection.output ?: listOfNotNull(
+                core.defaultOutputAudioDevice, core.outputAudioDevice
+            ).firstOrNull { toAudioDeviceKind(it.type) != AudioDeviceKind.BLUETOOTH }
+            phoneOutput?.let { call.outputAudioDevice = it }
+        }
+        val inputIsBluetooth = !commDeviceIsBleHeadset() &&
+            call.inputAudioDevice?.type?.let(::toAudioDeviceKind) == AudioDeviceKind.BLUETOOTH
+        if (inputIsBluetooth) {
+            selection.input?.let { call.inputAudioDevice = it }
+        }
+        if (BluetoothAudioRoutePolicy.shouldNotifyAudioRouteChanged(release)) {
+            runCatching { core.audioRouteChanged() }
+        }
+        // #1564/#1221: neither a device change nor audioRouteChanged() builds a
+        // new recorder; only the hold does. Reopen the microphone so the sound
+        // stream restarts on the phone devices. An emergency call never holds:
+        // the release and reselect above still free Android's microphone, and
+        // the next stream start opens the recorder wherever the call is.
+        if (allowHold) reopenMicCapture(key)
     }
 
     private fun handleCallState(call: Call, state: Call.State, message: String) {
