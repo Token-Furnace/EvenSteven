@@ -21,10 +21,15 @@ kotlin {
 
 dependencies {
     api(project(":feature-api"))
+    // Platform org.json at runtime (Android supplies it); compile-only
+    // here so :screening-core stays dependency-light, reference impl for tests.
+    compileOnly("org.json:json:20240303")
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
 }
 
 tasks.test {
+    inputs.file(rootProject.file("screening-core/testdata/country-identities.tsv"))
     val manifest = rootProject.layout.projectDirectory.file("app/src/main/AndroidManifest.xml")
     inputs.file(manifest)
     environment("EVENSTEVEN_MANIFEST", manifest.asFile.absolutePath)

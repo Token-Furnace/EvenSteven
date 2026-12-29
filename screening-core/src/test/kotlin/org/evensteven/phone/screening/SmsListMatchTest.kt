@@ -133,6 +133,122 @@ class SmsListMatchTest {
         }
     }
 
+    // ---------- #1392 allowed numbers ring with screening off too ----------
+
+    @Test
+    fun allowedNumber_screeningOff_listMoveToBlocked_deliversAndAnnounces() {
+        val off = SmsScreeningConfig(enabled = false, explicitAllow = setOf("+15550000123"))
+        val sms = IncomingSms("+15550000123", CallerPresentation.ALLOWED, CallerIdentity.Unsaved, "")
+        assertEquals(
+            ScreeningDecision.AllowRing,
+            ScreeningRules.decideSms(sms, off, TextsListAction.MoveToBlocked),
+        )
+        // Warn must not warn an allowed sender either: delivered, announced, no warning notice.
+        assertEquals(
+            ScreeningDecision.AllowRing,
+            ScreeningRules.decideSms(sms, off, TextsListAction.Warn),
+        )
+        // Control: the same listed number without the allow entry still moves to Blocked.
+        assertEquals(
+            ScreeningDecision.Reject(RejectReason.SPAM_LIST),
+            ScreeningRules.decideSms(sms, SmsScreeningConfig(enabled = false), TextsListAction.MoveToBlocked),
+        )
+        // Coordinator level: AllowRing delivers and announces (Allow), never Blocked.
+        assertEquals(
+            ScreeningOutcome.Allow,
+            SmsScreeningCoordinator(FakeSnapshots(), { off }, { 0L }, budgetMs = 500)
+                .onIncomingSms(sms, TextsListAction.MoveToBlocked),
+        )
+    }
+
+    @Test
+    fun allowedNumber_screeningOff_canonicalForms_deliver() {
+        // NANP-canonical matching exactly like the screening-on path: a
+        // 10-digit allow entry equates the 11-digit +1 trunk form and vice versa.
+        val off10 = SmsScreeningConfig(enabled = false, explicitAllow = setOf("5550000123"))
+        assertEquals(
+            ScreeningDecision.AllowRing,
+            ScreeningRules.decideSms(
+                IncomingSms("+15550000123", CallerPresentation.ALLOWED, CallerIdentity.Unsaved, ""),
+                off10,
+                TextsListAction.MoveToBlocked,
+            ),
+        )
+        val off11 = SmsScreeningConfig(enabled = false, explicitAllow = setOf("+15550000123"))
+        assertEquals(
+            ScreeningDecision.AllowRing,
+            ScreeningRules.decideSms(
+                IncomingSms("5550000123", CallerPresentation.ALLOWED, CallerIdentity.Unsaved, ""),
+                off11,
+                TextsListAction.MoveToBlocked,
+            ),
+        )
+        // A different number is not allowed: the list still moves it to Blocked.
+        assertEquals(
+            ScreeningDecision.Reject(RejectReason.SPAM_LIST),
+            ScreeningRules.decideSms(
+                IncomingSms("+15550000999", CallerPresentation.ALLOWED, CallerIdentity.Unsaved, ""),
+                off11,
+                TextsListAction.MoveToBlocked,
+            ),
+        )
+    }
+
+    @Test
+    fun allowedNumber_screeningOn_listMoveToBlocked_deliversAndAnnounces() {
+        val on = SmsScreeningConfig(enabled = true, explicitAllow = setOf("+15550000123"))
+        val sms = IncomingSms("+15550000123", CallerPresentation.ALLOWED, CallerIdentity.Unsaved, "")
+        assertEquals(
+            ScreeningDecision.AllowRing,
+            ScreeningRules.decideSms(sms, on, TextsListAction.MoveToBlocked),
+        )
+        assertEquals(
+            ScreeningDecision.AllowRing,
+            ScreeningRules.decideSms(sms, on, TextsListAction.Warn),
+        )
+        // An allowed sender is never keyword-rejected either (review HOLD #498),
+        // screening on.
+        val onKeyword = on.copy(keywordRules = setOf("hello|silent_reject"))
+        assertEquals(
+            ScreeningDecision.AllowRing,
+            ScreeningRules.decideSms(
+                IncomingSms("+15550000123", CallerPresentation.ALLOWED, CallerIdentity.Unsaved, "hello there"),
+                onKeyword,
+                TextsListAction.MoveToBlocked,
+            ),
+        )
+        assertEquals(
+            ScreeningOutcome.Allow,
+            SmsScreeningCoordinator(FakeSnapshots(), { on }, { 0L }, budgetMs = 500)
+                .onIncomingSms(sms, TextsListAction.MoveToBlocked),
+        )
+    }
+
+    @Test
+    fun emergencySender_screeningOff_bypassesListAction() {
+        val off = SmsScreeningConfig(enabled = false)
+        for (form in listOf("911", "+911", "0911", "+1911", "1911", "112", "999", "000")) {
+            assertEquals(
+                "emergency form $form must bypass the list action with screening off",
+                ScreeningDecision.AllowRing,
+                ScreeningRules.decideSms(
+                    IncomingSms(form, CallerPresentation.WITHHELD, CallerIdentity.Unsaved, "OTP 911 help"),
+                    off,
+                    TextsListAction.MoveToBlocked,
+                ),
+            )
+        }
+        // Control: a longer number that merely starts with a core is not emergency.
+        assertEquals(
+            ScreeningDecision.Reject(RejectReason.SPAM_LIST),
+            ScreeningRules.decideSms(
+                IncomingSms("9115550199", CallerPresentation.ALLOWED, CallerIdentity.Unsaved, ""),
+                off,
+                TextsListAction.MoveToBlocked,
+            ),
+        )
+    }
+
     // ---------- existing reject/silent-reject unchanged by list action ----------
 
     @Test

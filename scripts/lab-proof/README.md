@@ -36,11 +36,22 @@ adb tunnel is involved: the app registers to the local registrar and the
 registrar sends the INVITE back to the registration peer. `--transport tcp`
 uses `adb reverse` plus `adb forward` to the app's listeners instead.
 
-Live status (2026-12-21): REGISTER works on both transports; liblinphone
-answers 481 to an INVITE sent on the registration connection and has not yet
-been observed accepting an INVITE from this registrar on the UDP path, so the
-ring cases below are the harness's target, not yet a green run. A real
-PBX-registered account on the emulator is the known-good alternative.
+Live status (2026-12-28): REGISTER works on both transports. Until this date
+the INVITE had no empty line before its SDP, so the app never saw a complete
+request; with that corrected in a driver the app answered 100/180/200 on the
+UDP path (#1297 run). The ring cases below have not been rerun since, and the
+481 seen on the TCP registration connection predates the correction.
+
+## Media-loss calls (#1297)
+
+`invite(user, start_media=True)` sends valid PCMU RTP and RTCP to the ports in
+the app's answer and counts what comes back (`call.media.rtp_received`).
+`call.media.stop_rtp()` stops RTP while RTCP goes on, `stop_media(call)` stops
+both with the SIP dialog up, and `bye(call)` ends the call from the far side.
+On an emulator the answered address is usually not reachable from the host:
+add a console UDP redirection for the ports in `call.answer`, then
+`call.media.send_to("127.0.0.1", rtp, rtcp)`; offer a reachable address with
+`media_host=`.
 
 What it does:
 

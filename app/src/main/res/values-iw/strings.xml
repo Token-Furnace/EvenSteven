@@ -25,6 +25,11 @@
     <string name="default_dialer_subtitle">נדרש לשיחות GSM/SIM ולמסך השיחה בסגנון Pixel</string>
     <string name="set_default">הגדר</string>
     <string name="default_dialer_active">מוגדר כחייגן ברירת המחדל</string>
+    <string name="role_refused_title">EvenSteven לא הוגדרה כאפליקציית הטלפון המוגדרת כברירת מחדל</string>
+    <string name="role_refused_more_info">אם Android חסם זאת: בפרטי האפליקציה, הקש על תפריט שלוש הנקודות ואז על אישור הגדרות מוגבלות. לאחר מכן הקש שוב על הגדרה כברירת מחדל.</string>
+    <string name="role_refused_more_info_result">Android החזיר: %1$s</string>
+    <string name="role_refused_action_app_info">פתיחת פרטי האפליקציה</string>
+    <string name="role_refused_action_more_info">מידע נוסף</string>
 
     <string name="filter_all">הכל</string>
     <string name="filter_sim">SIM</string>
@@ -66,8 +71,12 @@
     <string name="section_sip_accounts">חשבונות SIP</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
-    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
-    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
+    <string name="sip_engine_baresip_unavailable_title">Help bring Baresip to EvenSteven</string>
+    <string name="sip_engine_baresip_unavailable_message">Baresip is another engine for internet calls. EvenSteven\'s code is built to work with it, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
+    <string name="sip_engine_baresip_unavailable_github">View on GitHub</string>
+    <string name="sip_engine_baresip_unavailable_close">Close</string>
+    <string name="sip_engine_baresip_unavailable_option">Looking for a contributor</string>
+    <string name="sip_engine_baresip_fallback_notice">Your calls are using Linphone. Baresip isn\'t available in this version.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">דרך %1$s</string>
     <string name="emergency_override_hint">מספר חירום — יחויג דרך הרשת הסלולרית</string>
@@ -94,6 +103,10 @@
     <string name="in_call_connection_lost">החיבור אבד</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">הרשאת המצלמה נדחתה - הווידאו לא התחיל</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -107,6 +120,8 @@
     <string name="call_failure_more_info">מידע נוסף</string>
     <string name="call_failure_network_said">תשובת הרשת: %1$s</string>
     <string name="call_failure_android_said">תשובת Android: %1$s</string>
+    <!-- #833 90s no-answer: approved English wording; translation owned by locales later -->
+    <string name="call_failure_app_ended_ringing">EvenSteven ended the call after %1$d seconds of ringing.</string>
     <string name="call_failure_server_said">תשובת השרת: %1$s</string>
     <string name="video_call_not_connected">שיחת הווידאו לא חוברה</string>
     <string name="video_call_not_connected_server_said">שיחת הווידאו לא חוברה. תשובת השרת: \"%1$s\"</string>
@@ -190,6 +205,8 @@
     <string name="appearance_section_title">מראה ושמע</string>
     <string name="dynamic_color_title">צבעים דינמיים Material You</string>
     <string name="dynamic_color_subtitle">שימוש בצבעי הטפט (Android 12+)</string>
+    <string name="dynamic_color_old_android_body">Colours from your wallpaper need Android 12 or newer.</string>
+    <string name="dynamic_color_why">Why wallpaper colours are not available</string>
 
     <string name="custom_ringback_title">צליל חיוג מותאם אישית</string>
     <string name="custom_ringback_subtitle">השמע קובץ שמע משלך בזמן החיוג</string>
@@ -213,6 +230,9 @@
     <string name="show_password">הצג סיסמה</string>
     <string name="hide_password">הסתר סיסמה</string>
     <string name="refresh_button">רענן</string>
+    <string name="group_repeat_calls_title">קיבוץ שיחות חוזרות</string>
+    <string name="group_repeat_calls_subtitle">הצגת שיחות חוזרות מאותו מספר כשורה אחת עם מונה</string>
+    <string name="recents_grouped_calls_title">שיחות בקבוצה זו</string>
     <string name="access_state_on">פעיל</string>
     <string name="access_state_off">לא פעיל</string>
     <string name="server_hint">שרת / IP</string>
@@ -316,6 +336,9 @@
     <string name="messages_empty_subtitle">שלח SIP MESSAGE לכל כתובת SIP URI או שלוחה במרכזייה</string>
     <string name="messages_no_sip_hint">הפעל ורשום חשבון SIP בהגדרות כדי לשלוח ולקבל הודעות</string>
     <string name="messages_new">הודעת SIP חדשה</string>
+    <string name="messages_all_caught_up">הכול נקרא</string>
+    <string name="messages_state_new">חדש</string>
+    <string name="messages_state_unread">לא נקרא</string>
     <string name="messages_from_account">שלח מחשבון SIP</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>
@@ -385,6 +408,11 @@
     <string name="msg_status_not_confirmed">לא אושר</string>
     <string name="notif_carrier_reply">השב</string>
     <string name="notif_carrier_not_sent">לא נשלח: %1$s</string>
+    <string name="notif_sms_role_lost_title">EvenSteven אינה אפליקציית ברירת המחדל שלך להודעות טקסט</string>
+    <string name="notif_sms_role_lost">הודעות SIM חדשות לא יופיעו כאן. כדי שהן יופיעו כאן שוב, הפוך את EvenSteven לאפליקציית ברירת המחדל להודעות טקסט.</string>
+    <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
+    <string name="notif_sms_not_saved">יש לך הודעה חדשה שלא ניתן היה לשמור. אתה יכול לקרוא אותה רק כאן</string>
+    <string name="notif_sms_receive_failed">יש לך הודעה חדשה שלא ניתן היה לקבל. לא ניתנה סיבה</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -489,6 +517,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">שיחות נכנסות אינן יכולות להשתמש במסך מלא</string>
     <string name="fsi_explainer_subtitle">אפשרו לשיחות נכנסות להשתמש במסך מלא כדי שמסך השיחה יוכל להופיע מעל מסך הנעילה. בלי אישור זה, ענו מההתראה.</string>
+    <string name="notifications_denied_title">ההתראות כבויות</string>
+    <string name="notifications_denied_subtitle">שיחות נכנסות עלולות שלא להופיע. הפעל התראות.</string>
     <string name="sip_log_copy">העתק יומן</string>
     <string name="sip_log_copied">יומן SIP הועתק</string>
     <plurals name="notif_connecting">
@@ -505,7 +535,41 @@
     </plurals>
     <string name="sip_log_toggle">הקלטת יומן</string>
     <string name="sip_log_clear">נקה</string>
+    <string name="quality_title">איכות השיחה</string>
+    <string name="quality_you_hear">מה שומעים אצלך</string>
+    <string name="quality_your_sound">הקול שלך</string>
+    <string name="quality_you_see">מה רואים אצלך</string>
+    <string name="quality_your_picture">התמונה שלך</string>
+    <string name="quality_good">טובה</string>
+    <string name="quality_fair">בינונית</string>
+    <string name="quality_poor">גרועה</string>
+    <string name="quality_unknown">לא ידוע</string>
+    <string name="quality_no_problems">לא נמצאו בעיות.</string>
+    <string name="quality_no_sound">לא מגיע קול מהצד השני.</string>
+    <string name="quality_mic_silent">המיקרופון שלך לא מעביר קול. ייתכן שלא שומעים אותך.</string>
+    <string name="quality_no_picture">התמונה מהצד השני לא הגיעה.</string>
+    <string name="quality_frozen">התמונה מהצד השני קפאה.</string>
+    <string name="quality_black">התמונה מהצד השני הייתה שחורה או חשוכה מאוד.</string>
+    <string name="quality_loss_in">חלק מהקול של הצד השני לא מגיע אליך.</string>
+    <string name="quality_loss_out">חלק מהקול שלך לא מגיע לצד השני.</string>
+    <string name="quality_delay">יש השהיה ארוכה ביניכם.</string>
+    <string name="quality_try_again">יש לנתק ולהתקשר שוב. אם זה חוזר, כדאי לעבור בין Wi-Fi לנתונים סלולריים.</string>
+    <string name="quality_try_mic">יש לבדוק שהגישה למיקרופון מופעלת ושאף אפליקציה אחרת לא משתמשת בו.</string>
+    <string name="quality_try_video">יש לכבות את הווידאו ולהפעיל אותו שוב. הקול יכול להמשיך בלעדיו.</string>
+    <string name="quality_try_camera">כדאי לבקש מהצד השני לחשוף את המצלמה או להדליק אור.</string>
+    <string name="quality_try_network">כדאי להתקרב ל-Wi-Fi או להשתמש ברשת אחרת. גם כיבוי הווידאו עוזר.</string>
+    <string name="quality_details">פרטים</string>
+    <string name="quality_share">שיתוף הדוח</string>
+    <string name="quality_lost_in">קול שאבד בדרך אליך</string>
+    <string name="quality_lost_out">קול שאבד בדרך לצד השני</string>
+    <string name="quality_round_trip">השהיה הלוך ושוב</string>
+    <string name="quality_silent_time">זמן ללא קול נכנס</string>
+    <string name="quality_frozen_time">זמן תמונה קפואה</string>
+    <string name="quality_black_time">זמן תמונה שחורה</string>
+    <string name="quality_seconds">%1$s שנ׳</string>
     <string name="call_stats_title">סטטיסטיקת שיחה</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">ממתין לזרם מדיה RTP&#8230;</string>
     <string name="call_stats_peer">הצד השני</string>
     <string name="call_stats_audio">שמע</string>
@@ -528,6 +592,7 @@
     <string name="messages_delete_failed">לא ניתן היה למחוק הכול. ייתכן שחלק מההודעות עדיין בטלפון הזה.</string>
     <string name="history_elsewhere">נענתה במכשיר אחר</string>
     <string name="history_voicemail">תא קולי</string>
+    <string name="history_emergency">שיחת חירום</string>
     <string name="history_unknown">לא ידוע</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
@@ -599,7 +664,20 @@
     <string name="screening_role_active">תפקיד סינון השיחות פעיל</string>
     <string name="screening_role_action">הגדר סינון</string>
     <string name="sms_role_title">הודעות טקסט עם EvenSteven</string>
-    <string name="sms_role_subtitle">אופציונלי. אפליקציית ההודעות המוגדרת כברירת מחדל נשארת ללא שינוי.</string>
+    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
+    <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
+    <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
+    <string name="role_consent_calls_title">Use EvenSteven for your calls?</string>
+    <string name="role_consent_calls_body">EvenSteven will read this phone\'s call history to show your recent calls and to recognize people you called. It deletes entries only when you choose to. Your call history stays on this phone.</string>
+    <string name="role_consent_agree">Agree</string>
+    <string name="role_consent_not_now">לא עכשיו</string>
+    <string name="role_way_out_title">Use another app instead?</string>
+    <string name="role_way_out_calls">EvenSteven is still your phone app. Calls work, but your mobile call history is not shown here. You can choose another phone app in Android settings.</string>
+    <string name="role_way_out_texts">EvenSteven is still your texting app. New texts still come to EvenSteven, but it does not show them until you agree. You can choose another texting app in Android settings.</string>
+    <string name="role_way_out_settings">Open Android settings</string>
+    <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
+    <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">תפקיד אפליקציית ה-SMS המוגדרת כברירת מחדל פעיל</string>
     <string name="sms_role_action">הגדרת הודעות טקסט</string>
     <string name="screening_section_title">סינון שיחות</string>
@@ -657,8 +735,6 @@
     <string name="screening_reason_number">ברשימת החסימה שלך</string>
     <string name="screening_reason_contacts">לא באנשי הקשר</string>
     <string name="spam_list_covers_callshield">‏CallShield של SysAdminDoc משלב תלונות FTC/FCC מהארצות הברית עם דיווחי קהילה. כולל מספרי חינם המשותפים לארצות הברית ולקנדה.</string>
-    <string name="spam_list_covers_colombia">‏OpenCallShield של jhonsu01 משתמש בהגשות מהקהילה</string>
-    <string name="spam_list_covers_chile">‏SpamChile של racuna (מאז 2024) מתמקד בשיחות ספאם צ׳יליאניות בעיקרן</string>
     <string name="spam_list_covers_paraguay">‏Lista Hũ של Marcelo Elizeche Landó אוסף דיווחי קהילה בפרגוואי</string>
     <string name="spam_lists_title">רשימות מספרי ספאם</string>
     <string name="spam_lists_intro">הטלפון מוריד את הרשימות שבחרת מהמפרסמים שלהן ובודק את המתקשרים בטלפון עצמו. אנשי קשר ומספרים מותרים תמיד מצלצלים.</string>
@@ -678,12 +754,16 @@
     <string name="spam_list_not_downloaded">עדיין לא הורד, ולכן אף מתקשר לא מזוהה. יש להקיש על \"עדכון עכשיו\"</string>
     <string name="spam_list_update">עדכון עכשיו</string>
     <string name="spam_list_remove">הסרה</string>
+    <string name="spam_list_texts_default">הודעות מ מספרים ברשימה: ברירת מחדל לכל הרשימות</string>
+    <string name="spam_list_texts_list">הודעות מ מספרים ברשימה</string>
+    <string name="spam_list_texts_warn">אזהרה</string>
+    <string name="spam_list_texts_move_blocked">העברה לחסומים</string>
     <string name="spam_list_error_download">ההורדה האחרונה נכשלה. אם יש עותק קודם, הוא עדיין בשימוש.</string>
     <string name="spam_list_error_large">הרשימה גדולה מדי. אם יש עותק קודם, הוא עדיין בשימוש.</string>
     <string name="spam_list_error_unreadable">הקובץ שהורד אינו רשימת מספרים קריאה. אם יש עותק קודם, הוא עדיין בשימוש.</string>
     <string name="spam_list_error_shrank">הרשימה החדשה קטנה מחצי מהגודל הקודם, ולכן העותק הקודם עדיין בשימוש. יש להקיש על \"עדכון עכשיו\" כדי לקבל אותה.</string>
     <string name="spam_list_error_grew">הרשימה החדשה גדולה בהרבה מהקודמת, ולכן העותק הקודם עדיין בשימוש. יש להקיש על \"עדכון עכשיו\" כדי לקבל אותה.</string>
-    <string name="spam_list_error_unsupported">ברשימה החדשה אין מספרים ממדינה נתמכת (US, CA, CL, CO, PY). העותק הקודם, אם קיים, עדיין בשימוש.</string>
+    <string name="spam_list_error_unsupported">ברשימה החדשה אין מספרים ממדינה נתמכת (%1$s). העותק הקודם, אם קיים, עדיין בשימוש.</string>
     <string name="spam_list_error_save">לא ניתן היה לשמור את הרשימה בטלפון הזה. בדקו את שטח האחסון הפנוי ונסו שוב.</string>
     <string name="screening_reason_spam_list">ברשימת ספאם</string>
     <string name="spam_warning">ייתכן ספאם: ברשימה %1$s</string>
@@ -708,6 +788,17 @@
         <item quantity="many">שורות לא קריאות שדולגו: %1$d</item>
         <item quantity="other">שורות לא קריאות שדולגו: %1$d</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock הוא מאגר ספאם קהילתי אופציונלי. צור חשבון PhoneBlock חינמי ולאחר מכן העתק את מפתח ה-API האישי שלך מהגדרות החשבון.</string>
+    <string name="phoneblock_attribution">משתמש בשירות PhoneBlock של phoneblock.net. EvenSteven אינו קשור ל-PhoneBlock.</string>
+    <string name="phoneblock_token_label">מפתח ה-API של PhoneBlock</string>
+    <string name="phoneblock_paste">הדבק מפתח</string>
+    <string name="phoneblock_open_settings">פתח את הגדרות PhoneBlock</string>
+    <string name="phoneblock_check">בדוק מפתח</string>
+    <string name="phoneblock_clear">נקה מפתח</string>
+    <string name="phoneblock_check_ok">מפתח PhoneBlock התקבל.</string>
+    <string name="phoneblock_check_invalid">מפתח PhoneBlock לא התקבל. בדוק את המפתח ונסה שוב.</string>
+    <string name="phoneblock_check_cleared">מפתח PhoneBlock נוקה.</string>
 
     <string name="sms_screening_section_title">סינון SMS</string>
     <string name="sms_screening_enable_title">סנן הודעות נכנסות</string>
@@ -826,6 +917,10 @@
     <string name="backup_saved_without_passwords">ההגדרות שלך נשמרו. הסיסמאות לא נכללו.</string>
     <string name="backup_failed">לא ניתן היה לשמור את הגיבוי. נסה מיקום אחר.</string>
     <string name="backup_problem_title">זה לא עבד</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">שחזור הגדרות</string>
     <string name="restore_passphrase_explain">הזן את ביטוי הסיסמה שבחרת כשיצרת את הגיבוי הזה.</string>
     <string name="restore_button">שחזור</string>
@@ -867,6 +962,7 @@
     <string name="captions_in_use_by_held_call">אין כתוביות בשיחה הזו בזמן ששיחה אחרת בהמתנה.</string>
     <string name="captions_none_this_call">אין כתוביות בשיחה הזו.</string>
     <string name="captions_download_progress">מוריד מודל דיבור: %1$d%% מתוך %2$d MB</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">ההורדה נעצרה: אין חיבור. נסו שוב כדי להמשיך מהמקום שבו נעצרה.</string>
     <string name="captions_download_failed_space">אין מספיק שטח אחסון פנוי למודל הדיבור.</string>
     <string name="captions_download_failed_file">לא ניתן היה לשמור את מודל הדיבור. נסו שוב.</string>
@@ -877,6 +973,7 @@
     <string name="captions_unavailable_subtitle">לא זמין בטלפון זה</string>
     <string name="captions_npu_title">נדרשת NPU</string>
     <string name="captions_npu_body">כתוביות חיות דורשות טלפון עם NPU נתמכת, שבב המיועד לדיבור ולעבודת AI. לטלפון זה אין כזו ש־EvenSteven תומך בה עדיין, אז הכתוביות נשארות כבויות.</string>
+    <string name="captions_old_android_body">Live captions need Android 12 or newer and a phone with a supported AI chip.</string>
     <string name="captions_npu_why">למה כתוביות לא זמינות</string>
     <string name="captions_old_model_title">מודל הדיבור הישן כבר לא בשימוש.</string>
     <string name="captions_old_model_size">%1$d מ״ב</string>
@@ -940,6 +1037,8 @@
     <string name="slow_captions_other">רק הצד השני</string>
     <string name="slow_captions_other_body">שום דבר לא מוקלט.</string>
     <string name="slow_captions_off">ללא כתוביות</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">אפשר לשנות זאת בהגדרות.</string>
     <string name="slow_captions_setting_title">אם הטלפון הזה איטי מדי לשני הצדדים</string>
     <string name="slow_captions_ask">לשאול אותי במהלך שיחה</string>
@@ -969,8 +1068,6 @@
     <string name="legacy_history_title">יומן השיחות הקודם לא הועבר</string>
     <string name="legacy_history_message">לא ניתן היה להעביר את יומן השיחות הקודם, המועדפים ותוויות המתקשרים לאחסון המוצפן החדש. דבר לא נמחק: העותק הישן עדיין נמצא בטלפון הזה. EvenSteven מנסה שוב בכל הפעלה.</string>
     <string name="spam_list_license_callshield">קוד MIT; כללי נתוני המקור משתנים לפי המקור — ראו את ה-README של המפרסם</string>
-    <string name="spam_list_license_opencallshield">פרויקט MIT; שמרו את ההודעה בעת שיתוף</string>
-    <string name="spam_list_license_spamchile">GPL-2.0 לרשימה; שמרו את ההודעות ושתפו שינויים תחת GPL</string>
     <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: ייחוס ל-Marcelo Elizeche Landó, שימוש לא מסחרי, שיתוף זהה</string>
     <string name="spam_list_freshness">עדכון מאומת לתאריך %1$s</string>
     <string name="spam_list_terms_govern">התנאים של המפרסם באתר שלו חלים על רשימה זו.</string>
@@ -980,7 +1077,7 @@
     <string name="spam_list_install_valid">התקנת מספרים תקינים בלבד</string>
     <string name="spam_list_dont_install">ללא התקנה</string>
     <string name="spam_list_zero_valid">לא נמצאו מספרים תקינים ברשימה זו, ולכן לא הותקן דבר.</string>
-    <string name="spam_list_unsupported_countries">לא נמצאו ברשימה זו מספרים ממדינה נתמכת, ולכן לא הותקן דבר. רק מספרים מ־US, CA, CL, CO, PY נתמכים.</string>
+    <string name="spam_list_unsupported_countries">לא נמצאו ברשימה זו מספרים ממדינה נתמכת, ולכן לא הותקן דבר. רק מספרים מ־%1$s נתמכים.</string>
     <string name="spam_list_add_failed">לא ניתן היה להוריד את הרשימה, ולכן לא הותקן דבר.</string>
     <string name="spam_list_add_too_large">הרשימה גדולה מדי, ולכן לא הותקן דבר.</string>
     <string name="spam_list_back">חזרה</string>
@@ -1045,6 +1142,9 @@
     <string name="notif_incoming_off_title">אי אפשר לקבל שיחות אינטרנט</string>
     <string name="notif_incoming_off_start_blocked">Android לא אפשר ל-EvenSteven להמשיך לפעול ברקע. כדי להתחבר מחדש, יש לפתוח את האפליקציה.</string>
     <string name="notif_incoming_off_time_limit">הגעת למגבלת הזמן של Android לפעולה ברקע. כדי להתחבר מחדש, יש לפתוח את האפליקציה.</string>
+    <string name="in_call_more">עוד</string>
+    <string name="video_self_view">הווידאו שלך</string>
+    <string name="video_move_self_view">הזזת הווידאו שלך</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>
@@ -1068,10 +1168,32 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">מתקדם</string>
     <string name="emergency_advanced_removed_line">הקו שנבחר קודם — אינו זמין עוד</string>
+    <string name="quality_score">ציון שמע משוער</string>
+    <string name="quality_score_value">%1$s מתוך 4.5</string>
+    <string name="quality_score_note">מחושב לפי מקודד, אובדן והשהיה. קו טלפון רגיל מגיע לכ-3.3.</string>
     <!-- Issue #987: texts and pictures in the backup -->
     <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
     <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
+    <string name="held_text_close">Close</string>
+    <string name="notif_sms_storage_full">יש לך הודעה חדשה שלא ניתן היה לקבל. אחסון הטלפון מלא</string>
+    <string name="sim_full_notice">כרטיס ה-SIM מלא. ייתכן שהודעות חדשות לא יישמרו</string>
+    <string name="notif_android_code">קוד Android %1$d</string>
+    <string name="held_error_name">Android לא נתן סיבה</string>
+    <string name="notif_more_info">מידע נוסף</string>
+    <string name="messages_mms_picture_too_large">התמונה גדולה מדי עבור כרטיס ה-SIM; שום דבר לא נשלח.</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
+    <string name="peer_caller_id_name">שם בשיחה המזוהה: %1$s</string>
+    <string name="peer_sender_name">שם השולח: %1$s</string>
 </resources>

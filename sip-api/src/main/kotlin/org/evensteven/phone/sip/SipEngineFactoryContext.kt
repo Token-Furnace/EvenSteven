@@ -54,4 +54,10 @@ data class SipEngineFactoryContext(
      * nothing and behave exactly as before.
      */
     val diagnostics: SipDiagnostics? = null,
+    /**
+     * #1241 case-split: true only when every enabled account is a tunnel line
+     * (watcher OFF at core creation). False keeps the SDK watcher exactly as
+     * main (case 1 / mixed fallback).
+     */
+    val monOff: Boolean = false,
 )

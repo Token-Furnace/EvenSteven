@@ -25,6 +25,11 @@
     <string name="default_dialer_subtitle">原生 GSM/SIM 通話與 Pixel 通話畫面所需</string>
     <string name="set_default">設為預設</string>
     <string name="default_dialer_active">已設為預設電話應用程式</string>
+    <string name="role_refused_title">EvenSteven 未設為預設電話應用程式</string>
+    <string name="role_refused_more_info">如果 Android 封鎖了此操作：在應用程式資訊中點選三點選單，然後點選允許受限制設定。之後再次點選設為預設。</string>
+    <string name="role_refused_more_info_result">Android 傳回：%1$s</string>
+    <string name="role_refused_action_app_info">開啟應用程式資訊</string>
+    <string name="role_refused_action_more_info">更多資訊</string>
 
     <string name="filter_all">全部</string>
     <string name="filter_sim">SIM</string>
@@ -66,8 +71,12 @@
     <string name="section_sip_accounts">SIP 帳號</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
-    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
-    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
+    <string name="sip_engine_baresip_unavailable_title">Help bring Baresip to EvenSteven</string>
+    <string name="sip_engine_baresip_unavailable_message">Baresip is another engine for internet calls. EvenSteven\'s code is built to work with it, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
+    <string name="sip_engine_baresip_unavailable_github">View on GitHub</string>
+    <string name="sip_engine_baresip_unavailable_close">Close</string>
+    <string name="sip_engine_baresip_unavailable_option">Looking for a contributor</string>
+    <string name="sip_engine_baresip_fallback_notice">Your calls are using Linphone. Baresip isn\'t available in this version.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">透過 %1$s</string>
     <string name="emergency_override_hint">緊急號碼 — 將透過行動網路撥打</string>
@@ -94,6 +103,10 @@
     <string name="in_call_connection_lost">連線已中斷</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">相機權限被拒絕 - 視訊未啟動</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -107,6 +120,8 @@
     <string name="call_failure_more_info">更多資訊</string>
     <string name="call_failure_network_said">網路回應：%1$s</string>
     <string name="call_failure_android_said">Android 回應：%1$s</string>
+    <!-- #833 90s no-answer: approved English wording; translation owned by locales later -->
+    <string name="call_failure_app_ended_ringing">EvenSteven ended the call after %1$d seconds of ringing.</string>
     <string name="call_failure_server_said">伺服器回應：%1$s</string>
     <string name="video_call_not_connected">視訊通話未接通</string>
     <string name="video_call_not_connected_server_said">視訊通話未接通。伺服器回應：“%1$s”</string>
@@ -187,6 +202,8 @@
     <string name="appearance_section_title">外觀與音訊</string>
     <string name="dynamic_color_title">Material You 動態色彩</string>
     <string name="dynamic_color_subtitle">採用桌布強調色（Android 12+）</string>
+    <string name="dynamic_color_old_android_body">Colours from your wallpaper need Android 12 or newer.</string>
+    <string name="dynamic_color_why">Why wallpaper colours are not available</string>
 
     <string name="custom_ringback_title">自訂等待鈴聲</string>
     <string name="custom_ringback_subtitle">撥號等待時播放自選音訊檔案</string>
@@ -210,6 +227,9 @@
     <string name="show_password">顯示密碼</string>
     <string name="hide_password">隱藏密碼</string>
     <string name="refresh_button">重新整理</string>
+    <string name="group_repeat_calls_title">將重複通話分組</string>
+    <string name="group_repeat_calls_subtitle">將同一號碼的重複通話顯示為一行並帶計數</string>
+    <string name="recents_grouped_calls_title">本組中的通話</string>
     <string name="access_state_on">開</string>
     <string name="access_state_off">關</string>
     <string name="server_hint">伺服器 / IP</string>
@@ -304,6 +324,9 @@
     <string name="messages_empty_subtitle">向任意 SIP URI 或 PBX 分機號碼傳送 SIP MESSAGE</string>
     <string name="messages_no_sip_hint">請在設定中啟用並註冊 SIP 帳號以收發 SIP 訊息</string>
     <string name="messages_new">新增 SIP 訊息</string>
+    <string name="messages_all_caught_up">全部已讀</string>
+    <string name="messages_state_new">新</string>
+    <string name="messages_state_unread">未讀</string>
     <string name="messages_from_account">透過 SIP 帳號傳送</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>
@@ -371,6 +394,11 @@
     <string name="msg_status_not_confirmed">未確認</string>
     <string name="notif_carrier_reply">回覆</string>
     <string name="notif_carrier_not_sent">未傳送: %1$s</string>
+    <string name="notif_sms_role_lost_title">EvenSteven 不是您的預設簡訊應用程式</string>
+    <string name="notif_sms_role_lost">新的 SIM 簡訊不會顯示在這裡。要讓它們再次顯示在這裡，請將 EvenSteven 設為預設簡訊應用程式。</string>
+    <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
+    <string name="notif_sms_not_saved">您有一則新簡訊無法儲存。只能在這裡閱讀</string>
+    <string name="notif_sms_receive_failed">您有一則新簡訊無法接收。未給出原因</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -471,6 +499,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">來電無法使用全屏顯示</string>
     <string name="fsi_explainer_subtitle">允許來電全屏顯示，讓通話畫面可以出現在鎖定畫面之上。否則請從通知接聽。</string>
+    <string name="notifications_denied_title">通知已關閉</string>
+    <string name="notifications_denied_subtitle">來電可能不會顯示。請開啟通知。</string>
     <string name="sip_log_copy">複製日誌</string>
     <string name="sip_log_copied">已複製 SIP 日誌</string>
     <plurals name="notif_connecting">
@@ -481,7 +511,41 @@
     </plurals>
     <string name="sip_log_toggle">記錄日誌</string>
     <string name="sip_log_clear">清除</string>
+    <string name="quality_title">通話品質</string>
+    <string name="quality_you_hear">您聽到的聲音</string>
+    <string name="quality_your_sound">您的聲音</string>
+    <string name="quality_you_see">您看到的畫面</string>
+    <string name="quality_your_picture">您的畫面</string>
+    <string name="quality_good">良好</string>
+    <string name="quality_fair">普通</string>
+    <string name="quality_poor">不佳</string>
+    <string name="quality_unknown">不明</string>
+    <string name="quality_no_problems">未發現問題。</string>
+    <string name="quality_no_sound">沒有收到對方的聲音。</string>
+    <string name="quality_mic_silent">您的麥克風沒有聲音，對方可能聽不到您。</string>
+    <string name="quality_no_picture">沒有收到對方的畫面。</string>
+    <string name="quality_frozen">對方的畫面停住了。</string>
+    <string name="quality_black">對方的畫面是黑的或非常暗。</string>
+    <string name="quality_loss_in">對方的部分聲音沒有傳到您這裡。</string>
+    <string name="quality_loss_out">您的部分聲音沒有傳到對方那裡。</string>
+    <string name="quality_delay">你們之間的延遲很長。</string>
+    <string name="quality_try_again">請掛斷後重新撥打。如果問題持續發生，請在 Wi-Fi 和行動數據之間切換。</string>
+    <string name="quality_try_mic">請檢查麥克風存取權是否已開啟，以及是否有其他應用程式正在使用麥克風。</string>
+    <string name="quality_try_video">請關閉視訊後重新開啟。沒有視訊時聲音仍可繼續。</string>
+    <string name="quality_try_camera">請對方不要遮住相機，或打開燈。</string>
+    <string name="quality_try_network">請靠近 Wi-Fi 或使用其他網路。關閉視訊也有幫助。</string>
+    <string name="quality_details">詳細資料</string>
+    <string name="quality_share">分享報告</string>
+    <string name="quality_lost_in">傳給您時遺失的聲音</string>
+    <string name="quality_lost_out">傳給對方時遺失的聲音</string>
+    <string name="quality_round_trip">往返延遲</string>
+    <string name="quality_silent_time">沒有收到聲音的時間</string>
+    <string name="quality_frozen_time">畫面停住的時間</string>
+    <string name="quality_black_time">黑畫面時間</string>
+    <string name="quality_seconds">%1$s 秒</string>
     <string name="call_stats_title">通話統計</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">正在等待 RTP 媒體串流&#8230;</string>
     <string name="call_stats_peer">對方</string>
     <string name="call_stats_audio">音訊</string>
@@ -504,6 +568,7 @@
     <string name="messages_delete_failed">無法全部刪除。部分訊息可能仍保留在這支手機上。</string>
     <string name="history_elsewhere">已在其他裝置接聽</string>
     <string name="history_voicemail">語音信箱</string>
+    <string name="history_emergency">緊急通話</string>
     <string name="history_unknown">未知</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
@@ -575,7 +640,20 @@
     <string name="screening_role_active">通話篩選角色已啟用</string>
     <string name="screening_role_action">設定篩選</string>
     <string name="sms_role_title">使用 EvenSteven 傳送簡訊</string>
-    <string name="sms_role_subtitle">可選。您的預設簡訊應用程式不會變更。</string>
+    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
+    <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
+    <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
+    <string name="role_consent_calls_title">Use EvenSteven for your calls?</string>
+    <string name="role_consent_calls_body">EvenSteven will read this phone\'s call history to show your recent calls and to recognize people you called. It deletes entries only when you choose to. Your call history stays on this phone.</string>
+    <string name="role_consent_agree">Agree</string>
+    <string name="role_consent_not_now">稍後再說</string>
+    <string name="role_way_out_title">Use another app instead?</string>
+    <string name="role_way_out_calls">EvenSteven is still your phone app. Calls work, but your mobile call history is not shown here. You can choose another phone app in Android settings.</string>
+    <string name="role_way_out_texts">EvenSteven is still your texting app. New texts still come to EvenSteven, but it does not show them until you agree. You can choose another texting app in Android settings.</string>
+    <string name="role_way_out_settings">Open Android settings</string>
+    <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
+    <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">預設簡訊應用程式角色已啟用</string>
     <string name="sms_role_action">設定簡訊</string>
     <string name="screening_section_title">通話篩選</string>
@@ -633,8 +711,6 @@
     <string name="screening_reason_number">在您的封鎖清單中</string>
     <string name="screening_reason_contacts">不在聯絡人中</string>
     <string name="spam_list_covers_callshield">SysAdminDoc 的 CallShield 結合美國 FTC/FCC 投訴與社群報告。也包含美國和加拿大共用的免付費電話號碼。</string>
-    <string name="spam_list_covers_colombia">jhonsu01 的 OpenCallShield 使用社群提交的資料</string>
-    <string name="spam_list_covers_chile">racuna 的 SpamChile（自 2024 年起）主要針對智利的垃圾來電</string>
     <string name="spam_list_covers_paraguay">Marcelo Elizeche Landó 的 Lista Hũ 收集巴拉圭的社群報告</string>
     <string name="spam_lists_title">騷擾號碼清單</string>
     <string name="spam_lists_intro">您的手機會從發布者下載您所選的清單，並在手機上核對來電者。聯絡人及允許的號碼一律會響鈴。</string>
@@ -654,12 +730,16 @@
     <string name="spam_list_not_downloaded">尚未下載，因此不會比對任何來電者。請輕觸「立即更新」</string>
     <string name="spam_list_update">立即更新</string>
     <string name="spam_list_remove">移除</string>
+    <string name="spam_list_texts_default">清單上號碼的短訊：所有清單的預設</string>
+    <string name="spam_list_texts_list">清單上號碼的短訊</string>
+    <string name="spam_list_texts_warn">警告</string>
+    <string name="spam_list_texts_move_blocked">移至封鎖</string>
     <string name="spam_list_error_download">上次下載失敗。如有先前的副本，會繼續使用。</string>
     <string name="spam_list_error_large">清單過大。如有先前的副本，會繼續使用。</string>
     <string name="spam_list_error_unreadable">下載內容並非可讀取的號碼清單。如有先前的副本，會繼續使用。</string>
     <string name="spam_list_error_shrank">新清單的大小不足原來的一半，因此仍使用先前的副本。輕觸「立即更新」即可接受新清單。</string>
     <string name="spam_list_error_grew">新清單比原來大得多，因此仍使用先前的副本。輕觸「立即更新」即可接受新清單。</string>
-    <string name="spam_list_error_unsupported">新清單中沒有受支援國家/地區（US, CA, CL, CO, PY）的號碼。如有先前的副本，仍繼續使用。</string>
+    <string name="spam_list_error_unsupported">新清單中沒有受支援國家/地區（%1$s）的號碼。如有先前的副本，仍繼續使用。</string>
     <string name="spam_list_error_save">無法在這支手機上儲存清單。請檢查可用儲存空間後再試一次。</string>
     <string name="screening_reason_spam_list">在騷擾號碼清單中</string>
     <string name="spam_warning">疑似騷擾來電：在清單 %1$s 中</string>
@@ -675,6 +755,17 @@
     <plurals name="spam_list_skipped">
         <item quantity="other">已略過 %1$d 行無法讀取的內容</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlock 是一個可選的社群騷擾號碼目錄。建立免費 PhoneBlock 帳號，然後從帳號設定中複製你的個人 API 金鑰。</string>
+    <string name="phoneblock_attribution">使用 phoneblock.net 的 PhoneBlock 服務。EvenSteven 與 PhoneBlock 沒有關聯。</string>
+    <string name="phoneblock_token_label">PhoneBlock API 金鑰</string>
+    <string name="phoneblock_paste">貼上金鑰</string>
+    <string name="phoneblock_open_settings">開啟 PhoneBlock 設定</string>
+    <string name="phoneblock_check">檢查金鑰</string>
+    <string name="phoneblock_clear">清除金鑰</string>
+    <string name="phoneblock_check_ok">PhoneBlock 金鑰已接受。</string>
+    <string name="phoneblock_check_invalid">PhoneBlock 金鑰未被接受。請檢查金鑰後再試一次。</string>
+    <string name="phoneblock_check_cleared">PhoneBlock 金鑰已清除。</string>
 
     <string name="sms_screening_section_title">簡訊篩選</string>
     <string name="sms_screening_enable_title">篩選收到的簡訊</string>
@@ -793,6 +884,10 @@
     <string name="backup_saved_without_passwords">你的設定已儲存。密碼未包含在內。</string>
     <string name="backup_failed">無法儲存備份。請嘗試其他位置。</string>
     <string name="backup_problem_title">操作未成功</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">還原設定</string>
     <string name="restore_passphrase_explain">請輸入建立此備份時選擇的密碼短語。</string>
     <string name="restore_button">還原</string>
@@ -834,6 +929,7 @@
     <string name="captions_in_use_by_held_call">此通話沒有字幕，而另一個通話正在保留中。</string>
     <string name="captions_none_this_call">此通話沒有字幕。</string>
     <string name="captions_download_progress">正在下載語音模型：%1$d%%，共 %2$d MB</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">下載已停止：沒有網路連線。請再試一次，從停止處繼續下載。</string>
     <string name="captions_download_failed_space">可用儲存空間不足，無法容納語音模型。</string>
     <string name="captions_download_failed_file">無法儲存語音模型。請再試一次。</string>
@@ -844,6 +940,7 @@
     <string name="captions_unavailable_subtitle">此手機上不可用</string>
     <string name="captions_npu_title">需要 NPU</string>
     <string name="captions_npu_body">即時字幕需要搭載受支援 NPU（用於語音和 AI 工作的晶片）的手機。此手機沒有 EvenSteven 目前支援的 NPU，因此字幕保持關閉。</string>
+    <string name="captions_old_android_body">Live captions need Android 12 or newer and a phone with a supported AI chip.</string>
     <string name="captions_npu_why">為什麼字幕不可用</string>
     <string name="captions_old_model_title">舊語音模型已不再使用。</string>
     <string name="captions_old_model_size">%1$d MB</string>
@@ -907,6 +1004,8 @@
     <string name="slow_captions_other">僅對方</string>
     <string name="slow_captions_other_body">不會錄音。</string>
     <string name="slow_captions_off">關閉字幕</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">您可以在設定中變更。</string>
     <string name="slow_captions_setting_title">如果這部手機速度太慢，無法處理雙方</string>
     <string name="slow_captions_ask">通話時詢問我</string>
@@ -936,8 +1035,6 @@
     <string name="legacy_history_title">未能移轉先前的通話記錄</string>
     <string name="legacy_history_message">無法將先前的通話記錄、我的最愛和來電者標籤移轉到新的加密儲存空間。沒有刪除任何內容：舊副本仍在這支手機上。EvenSteven 每次啟動時都會重試。</string>
     <string name="spam_list_license_callshield">程式碼採用 MIT；上游資料規則因來源而異 — 請參閱發布者的 README</string>
-    <string name="spam_list_license_opencallshield">專案採用 MIT；分享時請保留聲明</string>
-    <string name="spam_list_license_spamchile">清單採用 GPL-2.0；請保留聲明，並在 GPL 下分享修改</string>
     <string name="spam_list_license_listahu">CC BY-NC-SA 4.0：署名 Marcelo Elizeche Landó，非商業使用，相同方式分享</string>
     <string name="spam_list_freshness">截至 %1$s 的已驗證更新</string>
     <string name="spam_list_terms_govern">發布者網站上的條款適用於此清單。</string>
@@ -947,7 +1044,7 @@
     <string name="spam_list_install_valid">僅安裝有效號碼</string>
     <string name="spam_list_dont_install">不安裝</string>
     <string name="spam_list_zero_valid">此清單中找不到有效號碼，因此未安裝任何內容。</string>
-    <string name="spam_list_unsupported_countries">此清單中找不到受支援國家/地區的號碼，因此未安裝任何內容。僅支援 US, CA, CL, CO, PY 的號碼。</string>
+    <string name="spam_list_unsupported_countries">此清單中找不到受支援國家/地區的號碼，因此未安裝任何內容。僅支援 %1$s 的號碼。</string>
     <string name="spam_list_add_failed">無法下載清單，因此未安裝任何內容。</string>
     <string name="spam_list_add_too_large">清單過大，因此未安裝任何內容。</string>
     <string name="spam_list_back">返回</string>
@@ -1012,6 +1109,9 @@
     <string name="notif_incoming_off_title">你無法接聽網路電話</string>
     <string name="notif_incoming_off_start_blocked">Android 不允許 EvenSteven 繼續在背景執行。請開啟應用程式以重新連線。</string>
     <string name="notif_incoming_off_time_limit">已達到 Android 背景執行時間上限。請開啟應用程式以重新連線。</string>
+    <string name="in_call_more">更多</string>
+    <string name="video_self_view">你的視訊</string>
+    <string name="video_move_self_view">移動你的視訊</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>
@@ -1035,10 +1135,32 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">進階設定</string>
     <string name="emergency_advanced_removed_line">之前選擇的線路 — 已無法使用</string>
+    <string name="quality_score">預估音質分數</string>
+    <string name="quality_score_value">%1$s / 4.5</string>
+    <string name="quality_score_note">根據編解碼器、遺失和延遲估算。一般電話線路約為 3.3。</string>
     <!-- Issue #987: texts and pictures in the backup -->
     <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
     <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
+    <string name="held_text_close">Close</string>
+    <string name="notif_sms_storage_full">您有一則新簡訊無法接收。手機儲存已滿</string>
+    <string name="sim_full_notice">SIM 卡已滿。新簡訊可能無法儲存</string>
+    <string name="notif_android_code">Android 代碼 %1$d</string>
+    <string name="held_error_name">Android 沒有給出原因</string>
+    <string name="notif_more_info">更多資訊</string>
+    <string name="messages_mms_picture_too_large">圖片對 SIM 卡來說太大；沒有傳送任何內容。</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
+    <string name="peer_caller_id_name">來電顯示名稱：%1$s</string>
+    <string name="peer_sender_name">寄件者名稱：%1$s</string>
 </resources>

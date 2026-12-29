@@ -57,6 +57,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -126,7 +128,7 @@ fun DialpadSheet(
         filterKind: LineTransportKind?,
         withVideo: Boolean
     ) -> Unit = { _, _, _, _ -> },
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var number by rememberSaveable(initialNumber) { mutableStateOf(DialpadInput.seeded(initialNumber)) }
@@ -139,6 +141,10 @@ fun DialpadSheet(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val numberScrollState = rememberScrollState()
+    // #1190: the ABC-keyboard number field carries this hint as its own
+    // accessibility name (empty or filled); the decorative copy behind it is
+    // hidden from TalkBack so it is not read twice.
+    val numberHint = stringResource(R.string.enter_number_or_sip)
 
     // Keep soft keyboard strictly hidden in numeric keypad mode; only show it when user toggles ABC keyboard mode
     LaunchedEffect(keyboardMode) {
@@ -202,7 +208,7 @@ fun DialpadSheet(
         isEmergencyNumber = isEmergencyNumber,
         forceEmergencyViaSim = forceEmergencyViaSim,
         listTapBehavior = listTapBehavior,
-        sessionPickedLine = sessionPickedLine
+        sessionPickedLine = sessionPickedLine,
     )
     // The selected line a dual button dials directly; null while it would ask.
     val dialsSelected = listTapBehavior != ListTapBehavior.ALWAYS_ASK || sessionPickedLine
@@ -264,7 +270,7 @@ fun DialpadSheet(
         forceEmergencyViaSim = forceEmergencyViaSim,
         listTapBehavior = listTapBehavior,
         sessionPickedLine = sessionPickedLine,
-        quickMatches = quickMatches
+        quickMatches = quickMatches,
     )
 
     fun execute(action: DialAction) {
@@ -433,7 +439,7 @@ fun DialpadSheet(
                                     ) {
                                         if (number.isEmpty()) {
                                             Text(
-                                                text = stringResource(R.string.enter_number_or_sip),
+                                                text = numberHint,
                                                 style = MaterialTheme.typography.displaySmall.copy(
                                                     fontSize = 20.sp,
                                                     fontWeight = FontWeight.Normal,
@@ -444,7 +450,10 @@ fun DialpadSheet(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                                                 textAlign = TextAlign.Center,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                overflow = TextOverflow.Ellipsis,
+                                                // #1190: decorative duplicate of the field's
+                                                // own description — not a second TalkBack stop.
+                                                modifier = Modifier.clearAndSetSemantics { }
                                             )
                                         }
                                         Box(
@@ -459,6 +468,9 @@ fun DialpadSheet(
                                     .weight(1f)
                                     .focusRequester(focusRequester)
                                     .testTag(TAG_DIALPAD_NUMBER_FIELD)
+                                    // #1190: the field itself is named by the hint,
+                                    // empty or filled, so TalkBack says what it is for.
+                                    .semantics { contentDescription = numberHint }
                             )
                         } else {
                             Box(
@@ -617,7 +629,13 @@ fun DialpadSheet(
                     ),
                     onSimClick = { execute(decideDualSimCall(currentActionInput())) },
                     onSipAudioClick = { execute(decideDualSipCall(currentActionInput(), withVideo = false)) },
-                    onSipVideoClick = { execute(decideDualSipCall(currentActionInput(), withVideo = true)) }
+                    onSipVideoClick = { execute(decideDualSipCall(currentActionInput(), withVideo = true)) },
+                    showVideoButton = dialpadDualSipVideoAllowed(
+                        lines = lines,
+                        resolved = resolved,
+                        listTapBehavior = listTapBehavior,
+                        sessionPickedLine = sessionPickedLine,
+                                    )
                 )
             } else if (singleButtonState.showSipAudioVideoButtons) {
                 // An explicitly selected SIP account gets dedicated Audio and Video call buttons

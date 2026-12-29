@@ -55,6 +55,15 @@ class SettingsPushSettingsProvider(
     override fun removePushToken(distributorPackage: String) =
         settingsRepository.removePushToken(distributorPackage)
 
+    override fun tokenAdoptedFromLegacy(distributorPackage: String, token: String): Boolean =
+        settingsRepository.tokenAdoptedFromLegacy(distributorPackage, token)
+
+    override fun loadSwitchPending(): PushSettingsProvider.SwitchPendingState? =
+        settingsRepository.loadSwitchPending()
+
+    override fun saveSwitchPending(state: PushSettingsProvider.SwitchPendingState?) =
+        settingsRepository.saveSwitchPending(state)
+
     override fun getNtfyAuthToken(): String = sipAccountRepository.getNtfyAuthToken()
 
     override fun setNtfyAuthToken(token: String) = sipAccountRepository.setNtfyAuthToken(token)
@@ -93,6 +102,9 @@ class PushNotificationHost(
 
     override fun onMessage(payload: ByteArray) =
         manager.handleUnifiedPushMessage(payload)
+
+    override fun onMessage(token: String?, payload: ByteArray) =
+        manager.handleUnifiedPushMessage(payload, token)
 }
 
 /**
