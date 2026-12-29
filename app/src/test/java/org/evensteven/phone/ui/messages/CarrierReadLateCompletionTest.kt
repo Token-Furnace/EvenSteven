@@ -244,7 +244,7 @@ class CarrierReadLateCompletionTest {
         val reads = FakeReads().apply {
             quickRows = listOf(thread("quick-ok"))
             fullRows = listOf(thread("stale-full")) to emptyList()
-            fullDelayMs = 200
+            fullDelayMs = 20
         }
         var current = 1
         var captured: CarrierReadAttemptDecision? = null
@@ -263,14 +263,18 @@ class CarrierReadLateCompletionTest {
                     },
                     quickRead = { reads.quick() },
                     onQuickRows = { state.quickRowsPublished = it },
-                    fullRead = { reads.full() },
+                    fullRead = {
+                        // The retry arrives while this full read is in flight. Stamped here,
+                        // not after a fixed delay: on a busy machine the quick read could
+                        // start later than the delay and its rows were then rightly dropped.
+                        current = 2
+                        reads.full()
+                    },
                     holderAvailable = { reads.holderAvailable },
                     accessOff = false,
                     timeLimitMs = 60,
                 )
             }
-            delay(30)
-            current = 2 // superseded while the full read is in flight
             job.join()
         }
         assertTrue(captured is CarrierReadAttemptDecision.Discarded)

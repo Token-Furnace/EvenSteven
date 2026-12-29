@@ -102,6 +102,18 @@ jobs:
                 proven=true; run_id=$rid; proven_sha=$rsha; break
               fi
             done <<< "$ids"
+            # The queue merges as soon as the required checks pass. Its run can
+            # be listed as finished some seconds later, so the list above misses
+            # it and the whole suite would run twice. Ask again for exactly this
+            # commit, for about a minute, before building everything.
+            for try in 1 2 3 4; do
+              [ "$proven" = false ] || break
+              [ "$try" = 1 ] || sleep 15
+              latest=$(gh api "repos/${REPO}/actions/workflows/android-ci.yml/runs?event=merge_group&status=success&head_sha=${SHA}&per_page=1" --jq '.workflow_runs[] | select(.event == "merge_group" and .conclusion == "success") | "\(.id) \(.head_sha)"' 2>/dev/null) || latest=""
+              if [[ "$latest" =~ ^([0-9]+)[[:space:]]([0-9a-f]{40})$ ]] && [ "${BASH_REMATCH[2]}" = "$SHA" ] && [ "${BASH_REMATCH[1]}" != "$GITHUB_RUN_ID" ]; then
+                proven=true; run_id=${BASH_REMATCH[1]}; proven_sha=$SHA
+              fi
+            done
           fi
           echo "proven=${proven}" >> "$GITHUB_OUTPUT"
           echo "run_id=${run_id}" >> "$GITHUB_OUTPUT"
