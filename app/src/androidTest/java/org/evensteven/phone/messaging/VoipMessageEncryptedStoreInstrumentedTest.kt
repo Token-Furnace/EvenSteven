@@ -9,6 +9,10 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY
+import org.evensteven.phone.screening.IncomingSms
+import org.evensteven.phone.screening.SipCaller
+import org.evensteven.phone.screening.SmsScreeningConfig
 import org.evensteven.phone.data.MergedSeqKey
 import org.evensteven.phone.eventlog.KeyLoad
 import org.evensteven.phone.eventlog.messages.LegacyMessagesImport
@@ -661,6 +665,51 @@ class VoipMessageEncryptedStoreInstrumentedTest {
     private val spool get() = File(context.noBackupFilesDir, "sip_spool")
 
     private fun heldFiles() = spool.listFiles().orEmpty().filter { it.name.endsWith(".sip") }
+
+    private fun screeningRepository() = VoipMessageRepository(context) { address, body ->
+        internetTextDecision(
+            IncomingSms(SipCaller.phoneNumber(address), body = body, homeCountry = "CA"),
+            SmsScreeningConfig(enabled = false, explicitDeny = setOf("+12045550199")),
+            emptyList(),
+        )
+    }.also { opened.add(it) }
+
+    @Test
+    fun blockedSipAndMailboxRowsStayReadAndSeparateAcrossRestart() {
+        val repo = screeningRepository()
+        val blocked = listOf("2045550199", "+12045550199")
+        for ((index, number) in blocked.withIndex()) {
+            val text = sip("b$index", "private $index").copy(remoteAddress = "$number@pbx.example")
+            assertEquals(null, receive(repo, text))
+            assertEquals(SipTextKept.STORED, receive(repo, sip("u$index", "ordinary $index")))
+        }
+        val mailbox = sip("provider", "picture caption").copy(remoteAddress = blocked.last())
+        storeFromMailbox(repo, "provider-picture", mailbox)
+        repo.close()
+        val next = screeningRepository()
+        next.migrateThreadsForAccountDomain("acc", "pbx.example")
+        val folder = next.getMessagesForThread(BLOCKED_THREAD_KEY)
+        assertEquals(setOf("sip-in:acc:b0", "sip-in:acc:b1", "provider-picture"), folder.map { it.id }.toSet())
+        assertTrue(folder.all { it.isRead })
+        for (index in blocked.indices) {
+            val normal = next.getMessage("sip-in:acc:u$index")!!
+            assertFalse(normal.isRead)
+            assertFalse(normal.threadKey == BLOCKED_THREAD_KEY)
+        }
+    }
+
+    @Test
+    fun failedBlockedWriteAnnouncesAndReplaysNormallyAfterRestart() {
+        val repo = screeningRepository()
+        storeRow(repo, "before")
+        fillDisk(repo)
+        val text = sip("blocked-full", longText).copy(remoteAddress = "2045550199@pbx.example")
+        assertEquals(SipTextKept.HELD, receive(repo, text))
+        repo.close()
+        val saved = screeningRepository().getMessage("sip-in:acc:blocked-full")!!
+        assertEquals(longText, saved.body)
+        assertFalse(saved.threadKey == BLOCKED_THREAD_KEY)
+    }
 
     @Test
     fun aFullDiskHoldsAnIncomingTextOnDiskAndReplaysItOnce() {

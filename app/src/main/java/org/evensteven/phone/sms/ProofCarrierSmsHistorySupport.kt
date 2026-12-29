@@ -132,13 +132,15 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             return emptyList()
         }
         val rows = org.evensteven.phone.sms.eligibility.loadBlockedCarrierMessages(context)
+        val pictures = org.evensteven.phone.sms.eligibility.MmsLive.rows(context, blockedOnly = true)
+            .asReversed().map { CarrierSmsHistoryMapper.toMessage(it).copy(threadKey = CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY, isRead = true) }
         // #1509 post-read recheck: role or consent lost while the read was in
         // flight must discard the result, never cache stale blocked rows.
         if (!AndroidSmsRoleGate(context).isSmsRoleHeld() || !textsAgreed(context)) {
             blockedCache = null
             return emptyList()
         }
-        return blockedCache ?: keepLatestBlockedRows(rows).also { blockedCache = it }
+        return blockedCache ?: (keepLatestBlockedRows(rows) + pictures).also { blockedCache = it }
     }
 
     /**

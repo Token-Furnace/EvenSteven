@@ -46,6 +46,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
+import org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY
+import org.evensteven.phone.messaging.screenIncomingInternetText
+import org.evensteven.phone.screening.ScreeningOutcome
 import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.RingSettingsRepository
@@ -7861,6 +7864,7 @@ class UnifiedCallCoordinator(
      * the next text of the thread must not replace it.
      */
     fun announceIncomingMessage(saved: VoipMessage, unsaved: Boolean = false) {
+        if (saved.threadKey == BLOCKED_THREAD_KEY) return
         if (!unsaved && activeMessageThreadKey == saved.threadKey) {
             voipMessageRepository?.markThreadRead(saved.threadKey)
             // #1158: clear any existing notice for the thread the user is already reading.
@@ -7881,6 +7885,8 @@ class UnifiedCallCoordinator(
                     appContext.getString(R.string.messages_mms_picture_message)
                 }
             }
+            val warning = (screenIncomingInternetText(appContext, saved.remoteAddress, saved.body)
+                as? ScreeningOutcome.AllowWithWarn)?.listName?.let { appContext.getString(R.string.spam_warning, it) }
             SipForegroundService.showIncomingMessageNotification(
                 context = appContext,
                 lineLabel = lineLabel,
@@ -7888,6 +7894,7 @@ class UnifiedCallCoordinator(
                 address = saved.remoteAddress,
                 sentName = saved.remoteDisplayName.takeIf { saved.transport == VoipMessageTransport.SIP_SIMPLE },
                 body = body,
+                warning = warning,
                 threadKey = saved.threadKey,
                 accountKey = account?.let { RingAccountKeys.sip(it.id) },
                 tag = if (unsaved) saved.id else null

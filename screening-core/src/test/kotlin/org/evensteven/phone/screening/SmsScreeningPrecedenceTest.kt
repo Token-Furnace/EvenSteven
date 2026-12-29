@@ -41,14 +41,22 @@ class SmsScreeningPrecedenceTest {
 
     private fun coordinator(config: SmsScreeningConfig) = coordinator { config }
 
-    // ---------- Case 1: disabled → allow, no rule fires ----------
     @Test
-    fun disabled_sms_screening_allows_all() {
-        val cfg = enabled.copy(enabled = false, explicitDeny = setOf("+12045550199"))
-        assertEquals(
-            ScreeningOutcome.Allow,
-            coordinator(cfg).onIncomingSms(sms())
-        )
+    fun recentsBlockAppliesToSimTextsWithBothScreeningSwitchesOff() {
+        val blockedNumber = "+12045550199"
+        val callRules = ScreeningConfig(enabled = false, explicitDeny = setOf(blockedNumber))
+        val cfg = SmsScreeningConfig(enabled = false).withSharedCallScreeningLists(callRules)
+        val receiver = coordinator(cfg)
+        for (sender in listOf("(204) 555-0199", "+12045550199")) {
+            val text = sms(sender = sender, identity = CallerIdentity.Saved("Contact")).copy(homeCountry = "CA")
+            assertEquals(ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY), receiver.onIncomingSms(text))
+            assertEquals(ScreeningOutcome.Allow, receiver.onIncomingSms(text.copy(afterEmergencyCall = true)))
+        }
+        for (sender in listOf("2045550123", "+12045550123")) {
+            assertEquals(ScreeningOutcome.Allow, receiver.onIncomingSms(sms(sender = sender).copy(homeCountry = "CA")))
+        }
+        val afterUnblock = coordinator(SmsScreeningConfig(enabled = false))
+        assertEquals(ScreeningOutcome.Allow, afterUnblock.onIncomingSms(sms(sender = blockedNumber)))
     }
 
     // ---------- Case 2: NANP canonical matching (trunk vs carrier) ----------

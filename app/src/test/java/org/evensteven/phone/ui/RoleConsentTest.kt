@@ -169,7 +169,7 @@ class RoleConsentTest {
         assertTrue(runtime.indexOf("DurableSmsDelivery(") > flash)
         // #1513: the same while the app's own database is down.
         val databaseDown = runtime.substringAfter("private fun deliverWithoutPrivateDatabase(").substringBefore("\n}\n")
-        assertTrue(databaseDown.contains("if (flashText && !blocked && RoleConsentStore.isAgreed(context, RoleConsent.TEXTS) && FlashSms.showText("))
+        assertTrue(databaseDown.contains("if (flashText && RoleConsentStore.isAgreed(context, RoleConsent.TEXTS) && FlashSms.showText("))
     }
 
     @Test

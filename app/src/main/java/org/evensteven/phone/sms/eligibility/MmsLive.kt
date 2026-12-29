@@ -326,7 +326,7 @@ internal object MmsLive {
             if (known > 0) {
                 FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_KNOWN_RETRY, f = mapOf("transaction_id" to n.transactionId, "known" to known))
                 null
-            } else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 130, n.transactionId, n.location, n.from ?: MmsRules.UNKNOWN_SENDER, emptyList(), emptyList())
+            } else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 130, n.transactionId, n.location, n.from ?: MmsRules.UNKNOWN_SENDER, emptyList(), emptyList(), screening = MmsScreening.forSender(c, sub, n.from))
         }
         if (row == null) { retryKnown(c, n.transactionId); return }
         fetch(c, sub, n.location, row)
@@ -423,9 +423,10 @@ internal object MmsLive {
         else AndroidContactLookup(c.contentResolver, contactWorker, consent = { org.evensteven.phone.data.RoleConsentStore.contactsAccess(c) }, homeCountry = region).lookup(from)
 
     /** Same saved-senders-only rule as texts (#39); the stored row stays unread either way. */
-    private fun alert(c: Context, sub: Int, from: String, people: List<String>, body: String, failureNotice: Boolean = false) {
+    private fun alert(c: Context, sub: Int, from: String, people: List<String>, body: String, failureNotice: Boolean = false, screening: MmsScreening = MmsScreening.NORMAL) {
+        if (screening.blocked) return
         if (!decideInboundAlert(smsAlertModeFor(c), contactOf(c, from, homeCountry(c, sub)).toSenderContactOutcome())) return log("ALERT category=suppressed")
-        postCarrierAlert(c, sub, people.joinToString(";") { shown(c, it) }, shown(c, from), body, failureNotice)
+        postCarrierAlert(c, sub, people.joinToString(";") { shown(c, it) }, shown(c, from), body, failureNotice, spamListName = screening.warning)
     }
 
     /**
@@ -452,10 +453,12 @@ internal object MmsLive {
             alert(c, sub, MmsRules.UNKNOWN_SENDER, listOf(MmsRules.UNKNOWN_SENDER), c.getString(R.string.messages_mms_picture_not_downloaded), failureNotice = true)
             return true
         }
+        var screening = MmsScreening.NORMAL
         val env = object : DownloadFailedEnv {
             override fun queryRowType(row: Long): DownloadFailedRowType? =
-                c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("m_type"), null, null, null)?.use { q ->
+                c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("m_type", "tr_id"), null, null, null)?.use { q ->
                     val first = q.moveToFirst()
+                    if (first) screening = savedScreening(c, row, sub, q.getString(1))
                     DownloadFailedRowType(first, if (first) q.getInt(0) else -1)
                 }
             override fun markFailed(row: Long, permanent: Boolean): Int =
@@ -469,7 +472,7 @@ internal object MmsLive {
             override fun sender(row: Long): String? = people(c, row).from
             override fun failureText(resId: Int): String = c.getString(resId)
             override fun alert(sub: Int, from: String, body: String) =
-                alert(c, sub, from, listOf(from), body, failureNotice = true)
+                alert(c, sub, from, listOf(from), body, failureNotice = true, screening = screening)
         }
         return notifyDownloadFailedDecision(row, sub, permanent, env)
     }
@@ -636,19 +639,23 @@ internal object MmsLive {
                     return
                 }
                 keep = true // until the store has answered: a throwing store must not cost the picture
-                val from = r.from ?: MmsRules.UNKNOWN_SENDER
+                val originalSender = if (row >= 0) people(c, row).from else null
+                val from = r.from ?: originalSender ?: MmsRules.UNKNOWN_SENDER
                 val people = MmsRules.participants(from, r.to, r.cc, if (r.to.size + r.cc.size > 1) MmsRules.ownAmong(r.to + r.cc, ownNumbers(c, sub)) else null)
                 val loc = i.getStringExtra("loc").orEmpty()
                 // A download can finish twice (retried after a process death while
                 // the platform was still busy with the first one). The second
                 // copy is not stored; see MmsRules.isRepeat for what makes it one.
                 var waiting: String? = null; var repeated = false; var owed = true; var deleted = false
+                var screening = MmsScreening.NORMAL
                 val stored = synchronized(rowLock) {
                     var rowGone = false // stays false when the store does not answer: then nothing is dropped
                     waiting = c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("tr_id"), null, null, null)?.use { if (it.moveToFirst()) it.getString(0).orEmpty() else { rowGone = true; null } }
                     // Per SIM: a message to both our numbers has one Message-ID and must show on both.
-                    val have = c.contentResolver.query(MMS, arrayOf("tr_id", "m_id"), "m_type=132 AND sub_id=$sub AND ((ct_l=? AND ct_l<>'') OR (m_id=? AND m_id<>'' AND ct_l NOT LIKE '${MmsRules.INCOMPLETE}%'))", arrayOf(loc, r.messageId.orEmpty()), null)
-                        ?.use { q -> buildList { while (q.moveToNext()) add(MmsRules.Stored(q.getString(0).orEmpty(), q.getString(1)?.takeIf(String::isNotBlank))) } }
+                    val have = c.contentResolver.query(MMS, arrayOf("tr_id", "m_id", "_id"), "m_type=132 AND sub_id=$sub AND ((ct_l=? AND ct_l<>'') OR (m_id=? AND m_id<>'' AND ct_l NOT LIKE '${MmsRules.INCOMPLETE}%'))", arrayOf(loc, r.messageId.orEmpty()), null)
+                        ?.use { q -> buildList {
+                            while (q.moveToNext()) add(MmsRules.Stored(q.getString(0).orEmpty(), q.getString(1)?.takeIf(String::isNotBlank), q.getLong(2)))
+                        } }
                     // Android hides waiting rows from an app that is no longer the default SMS app:
                     // then a missing row proves no deletion. Asked after the queries it judges.
                     // Role-gated before provider writes (AUDIT Q7).
@@ -659,9 +666,23 @@ internal object MmsLive {
                     owed = !deleted && (!repeated || MmsRules.alertStillOwed(have.orEmpty(), waiting))
                     // What a killed process left half written is replaced now.
                     if (roleHeld && loc.isNotBlank()) c.contentResolver.delete(MMS, "m_type=132 AND ct_l=?", arrayOf(MmsRules.INCOMPLETE + loc))
-                    val made = if (repeated || deleted) 0L else if (!roleHeld) -1L else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 132, (waiting ?: r.transactionId).orEmpty(), loc.ifBlank { null }, from, r.to, r.parts.filter { it.type != "application/smil" }, r.cc, people, r.messageId)
+                    val transaction = (waiting ?: r.transactionId).orEmpty()
+                    val region = homeCountry(c, sub)
+                    val sameSender = originalSender != null && originalSender != MmsRules.UNKNOWN_SENDER &&
+                        CarrierSmsHistoryMapper.canonicalAddress(originalSender, region) == CarrierSmsHistoryMapper.canonicalAddress(from, region)
+                    screening = when {
+                        repeated -> have.orEmpty().firstOrNull { it.tid == waiting && MmsRules.isRepeat(listOf(it), waiting, r.messageId) }?.let {
+                            savedScreening(c, it.rowId, sub, it.tid)
+                        } ?: MmsScreening.NORMAL
+                        waiting != null && sameSender -> savedScreening(c, row, sub, waiting)
+                        else -> MmsScreening.forSender(c, sub, from)
+                    }
+                    val made = if (repeated || deleted) 0L else if (!roleHeld) -1L else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 132, transaction, loc.ifBlank { null }, from, r.to, r.parts.filter { it.type != "application/smil" }, r.cc, people, r.messageId, screening)
                     // Delete the placeholder row only when we still hold the role.
-                    if (made >= 0 && roleHeld) c.contentResolver.delete(ContentUris.withAppendedId(MMS, row), null, null)
+                    if (made > 0 && screening != MmsScreening.NORMAL) screening = savedScreening(c, made, sub, transaction)
+                    if (made >= 0 && roleHeld && c.contentResolver.delete(ContentUris.withAppendedId(MMS, row), null, null) > 0) {
+                        MmsScreeningStore.forget(c, listOf(row))
+                    }
                     made
                 }
                 val tid = waiting ?: r.transactionId
@@ -670,10 +691,22 @@ internal object MmsLive {
                 // content location is consumed, so acking a failed store loses the message.
                 // Also without a waiting row, and also when the role was lost just now (#1513).
                 // The picture is kept and stored at the next start; the user hears of it once.
-                if (stored < 0) { log("FETCH category=store_failed"); if (!kept) notifyDownloadFailed(c, row, sub); return }
+                if (stored < 0) {
+                    log("FETCH category=store_failed")
+                    if (screening.blocked && row >= 0) {
+                        // Keep the downloaded file for retry. Its waiting bubble and failure notice
+                        // must remain reachable in the ordinary inbox if Blocked cannot hold the picture.
+                        MmsScreeningStore.forget(c, listOf(row))
+                        runCatching {
+                            c.contentResolver.update(ContentUris.withAppendedId(MMS, row), ContentValues().apply { put("read", 0) }, "m_type=130", null)
+                        }
+                    }
+                    if (!kept) notifyDownloadFailed(c, row, sub)
+                    return
+                }
                 keep = false
                 val words = r.parts.mapNotNull { it.text }.joinToString("\n")
-                if (owed) alert(c, sub, from, people, words.ifBlank { c.getString(R.string.messages_mms_picture_message) })
+                if (owed) alert(c, sub, from, people, words.ifBlank { c.getString(R.string.messages_mms_picture_message) }, screening = screening)
                 if (tid != null) {
                     val ackOverride = ackSenderOverride
                     if (ackOverride != null) {
@@ -772,7 +805,7 @@ internal object MmsLive {
         }
     }
     private fun store(c: Context, sub: Int, box: Int, type: Int, tid: String, loc: String?, from: String?, to: List<String>, parts: List<MmsWire.Part>,
-        cc: List<String> = emptyList(), people: List<String> = if (from != null) listOf(from) else to, messageId: String? = null): Long {
+        cc: List<String> = emptyList(), people: List<String> = if (from != null) listOf(from) else to, messageId: String? = null, screening: MmsScreening = MmsScreening.NORMAL): Long {
       val refusal = storeRefusalOverride
       if (refusal != null) return refusal()
       var made = -1L
@@ -792,16 +825,27 @@ internal object MmsLive {
             val u = c.contentResolver.insert(Uri.parse("content://mms/$id/part"), ContentValues().apply { put("mid", id); put("seq", n); put("ct", p.type); put("name", p.name); put("cl", p.name); if (p.text != null) { put("text", p.text); put("chset", 106) } })!!
             if (p.text == null) c.contentResolver.openOutputStream(u)!!.use { it.write(p.data) }
         }
+        if (screening != MmsScreening.NORMAL && MmsScreeningStore.save(c, id, sub, tid, screening) && screening.blocked) {
+            val markedRead = runCatching {
+                c.contentResolver.update(ContentUris.withAppendedId(MMS, id), ContentValues().apply { put("read", 1) }, null, null) == 1
+            }.getOrDefault(false)
+            if (!markedRead) MmsScreeningStore.forget(c, listOf(id))
+        }
         // Last write: from here on the row counts as the complete message.
         if (type == 132 && loc != null) c.contentResolver.update(ContentUris.withAppendedId(MMS, id), ContentValues().apply { put("ct_l", loc) }, null, null)
         id
       }.getOrElse {
         log("STORE category=${it.javaClass.simpleName}")
         // Half a message must not pass for a stored one, nor block its retry.
-        if (made >= 0) runCatching { c.contentResolver.delete(ContentUris.withAppendedId(MMS, made), null, null) }
+        if (made >= 0) runCatching {
+            if (c.contentResolver.delete(ContentUris.withAppendedId(MMS, made), null, null) > 0) MmsScreeningStore.forget(c, listOf(made))
+        }
         -1
       }
     }
+
+    private fun savedScreening(c: Context, id: Long, sub: Int, tid: String?) =
+        MmsScreeningStore.entries(c, id)[id]?.forRow(sub, tid) ?: MmsScreening.NORMAL
 
     private fun peers(who: MmsRules.People, from: String?, own: String?) =
         if (from == null) MmsRules.sentTo(who.to, own) else MmsRules.participants(from, who.to, who.cc, own)
@@ -810,12 +854,17 @@ internal object MmsLive {
      * Thread key of every stored message, unlimited and with half-stored rows:
      * what deleting a thread must cover. Null when the store cannot be read.
      */
-    fun threadKeys(c: Context): Map<Long, String>? =
-        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "msg_box"), "m_type IN (128,130,132)", null, null)?.use { q ->
+    fun threadKeys(c: Context): Map<Long, String>? = synchronized(rowLock) {
+        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "msg_box", "tr_id"), "m_type IN (128,130,132)", null, null)?.use { q ->
             val numbers = mutableMapOf<Int, List<String>>()
+            val routes = MmsScreeningStore.entries(c)
             buildMap {
                 while (q.moveToNext()) {
                     val sub = q.getInt(1)
+                    if (routes[q.getLong(0)]?.forRow(sub, q.getString(3))?.blocked == true) {
+                        put(q.getLong(0), CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY)
+                        continue
+                    }
                     val who = people(c, q.getLong(0))
                     val own = if (who.to.size + who.cc.size > 1) MmsRules.ownAmong(who.to + who.cc, numbers.getOrPut(sub) { ownNumbers(c, sub) }) else null
                     val from = if (q.getInt(2) == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null
@@ -824,6 +873,7 @@ internal object MmsLive {
                 }
             }
         }
+    }
 
     /**
      * (SIM, transaction id) of the stored messages [ids], the key an in-memory
@@ -847,15 +897,20 @@ internal object MmsLive {
      * accepted deliberately so no conversation or history vanishes; no
      * silent cap raise.
      */
-    fun rows(c: Context, run: org.evensteven.phone.sms.MessageLoadDiagnostics.Run? = null): List<CarrierSmsHistoryMapper.CarrierSmsRow> = runCatching {
+    fun rows(c: Context, run: org.evensteven.phone.sms.MessageLoadDiagnostics.Run? = null, blockedOnly: Boolean = false): List<CarrierSmsHistoryMapper.CarrierSmsRow> = synchronized(rowLock) { readRows(c, run, blockedOnly) }
+
+    private fun readRows(c: Context, run: org.evensteven.phone.sms.MessageLoadDiagnostics.Run?, blockedOnly: Boolean): List<CarrierSmsHistoryMapper.CarrierSmsRow> = runCatching {
         // #609 follow-up: _id insert-order PRIMARY DESC keeps rows
         // arrival-newest under clock jumps; wall date stays display-only
         // (rows carry dateMs for display). #1110: uncapped, every row loads.
+        val routes = MmsScreeningStore.entries(c)
+        if (blockedOnly && routes.isEmpty()) return@runCatching emptyList()
         val base = "m_type IN (128,130,132) AND (ct_l IS NULL OR ct_l NOT LIKE '${MmsRules.INCOMPLETE}%')"
-        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS), base, null, "_id DESC")?.use { q -> val numbers = mutableMapOf<Int, List<String>>(); run?.mmsTotal = q.count; buildList {
+        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS, "tr_id"), base, null, "_id DESC")?.use { q -> val numbers = mutableMapOf<Int, List<String>>(); run?.mmsTotal = q.count; buildList {
             while (q.moveToNext()) {
                 run?.let { it.mmsRows = q.position + 1 }
                 val id = q.getLong(0); val box = q.getInt(3); val sub = q.getInt(1); var text = ""; var pic = 0L; var videoPic = 0L
+                if ((routes[id]?.forRow(sub, q.getString(7))?.blocked == true) != blockedOnly) continue
                 val who = people(c, id); val several = who.to.size + who.cc.size > 1
                 val own = if (several) MmsRules.ownAmong(who.to + who.cc, numbers.getOrPut(sub) { ownNumbers(c, sub) }) else null
                 val from = if (box == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null

@@ -9,7 +9,13 @@ import android.net.Uri
 import android.provider.Telephony
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.data.CarrierSmsHistoryMapper
+import org.evensteven.phone.data.screeningConfig
+import org.evensteven.phone.data.smsScreeningConfig
 import org.evensteven.phone.sms.AndroidSmsRoleGate
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -177,6 +183,59 @@ class MmsLive1513ProviderTest {
         assertEquals("exactly one carrier ACK for the fresh store", 1, ack.calls.size)
         assertEquals("tx-fresh-1513", ack.calls.single().tid)
         assertEquals(freshLoc, ack.calls.single().loc)
+    }
+
+    @Test
+    fun blockedPictureKeepsOriginalMediaAndNewPicturesArriveAfterUnblocking() {
+        val settings = EvenStevenApp.instance.settingsRepository
+        val oldCalls = settings.current.screeningConfig
+        val oldTexts = settings.current.smsScreeningConfig
+        val sender = "+15550001111"
+        fun receive(transaction: String): Long {
+            val location = "http://mmsc.example/mms/$transaction"
+            val waiting = insertRow(transaction, 130, location, null)
+            val ack = fetched(pdu(transaction, "$transaction@mmsc.example", location), waiting, location)
+            assertEquals(1, ack.calls.size)
+            return rowsByTrId(transaction).single().id
+        }
+        fun delivered(id: Long) {
+            val normal = MmsLive.rows(context).single { it.providerId == id }
+            assertFalse(normal.read)
+            assertTrue(MmsLive.rows(context, blockedOnly = true).none { it.providerId == id })
+        }
+        try {
+            settings.setSmsScreeningConfig(oldTexts.copy(enabled = false, explicitDeny = emptySet()))
+            settings.setScreeningConfig(oldCalls.copy(enabled = false, explicitDeny = emptySet()))
+            val before = receive("tx-before-1671")
+            settings.setScreeningConfig(settings.current.screeningConfig.copy(explicitDeny = setOf(sender)))
+            val blocked = receive("tx-blocked-1671")
+            delivered(before)
+            assertTrue(MmsLive.rows(context).none { it.providerId == blocked })
+            val archived = MmsLive.rows(context, blockedOnly = true).single { it.providerId == blocked }
+            assertTrue(archived.read)
+            assertEquals("hello 1513", archived.body)
+            val part = requireNotNull(archived.externalId).substringAfterLast(':').toLong()
+            val bytes = context.contentResolver.openInputStream(Uri.parse("content://mms/part/$part"))!!.use { it.readBytes() }
+            assertArrayEquals(jpegBytes, bytes)
+            assertEquals(CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY, MmsLive.threadKeys(context)?.get(blocked))
+
+            // Refuse the private membership write only. The MMS provider and its original photo stay available.
+            AndroidSmsProofDatabase(context).use { helper ->
+                val db = helper.writableDatabase
+                db.execSQL("CREATE TRIGGER refuse_test_mms_route BEFORE INSERT ON screened_mms WHEN NEW.tid = 'tx-failopen-1671' BEGIN SELECT RAISE(FAIL, 'refused'); END")
+                try {
+                    delivered(receive("tx-failopen-1671"))
+                } finally {
+                    db.execSQL("DROP TRIGGER refuse_test_mms_route")
+                }
+            }
+            settings.setScreeningConfig(settings.current.screeningConfig.copy(explicitDeny = emptySet()))
+            delivered(receive("tx-unblocked-1671"))
+            assertTrue(MmsLive.rows(context, blockedOnly = true).any { it.providerId == blocked })
+        } finally {
+            settings.setSmsScreeningConfig(oldTexts)
+            settings.setScreeningConfig(oldCalls)
+        }
     }
 
     // ---------------------------------------------------------------- helpers

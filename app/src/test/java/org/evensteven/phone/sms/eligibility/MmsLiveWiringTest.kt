@@ -56,7 +56,7 @@ class MmsLiveWiringTest {
     @Test
     fun aMessageWithoutSenderIsKept() {
         assertFalse(live.contains("category=no_sender"))
-        assertTrue(fetched.contains("r.from ?: MmsRules.UNKNOWN_SENDER"))
+        assertTrue(fetched.contains("r.from ?: originalSender ?: MmsRules.UNKNOWN_SENDER"))
         assertTrue(live.substringAfter("fun arrived(").contains("n.from ?: MmsRules.UNKNOWN_SENDER"))
     }
 
