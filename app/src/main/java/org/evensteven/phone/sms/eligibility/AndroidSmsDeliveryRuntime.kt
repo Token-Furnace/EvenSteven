@@ -603,7 +603,7 @@ internal fun safeErrorDetail(reason: String): String {
     val name = friendlyReason(reason) ?: return ""
     val message = reason.substringAfter(':').trim().removePrefix("verify ").removePrefix("lookup ")
     val error = SQLITE_ERRORS.firstOrNull { message.startsWith(it.wording) } ?: return name
-    // https://www.sqlite.org/rescode.html: the low 8 bits of an extended code are its primary code.
+    // SQLite "Result and Error Codes": the low 8 bits of an extended code are its primary code.
     val code = SQLITE_CODE.matchAt(message, error.wording.length)?.groupValues?.get(1)?.toInt()
         ?.takeIf { it and 0xff == error.code }
     return "$name: ${error.wording}" + (code?.let { " (code $it ${error.codeName})" } ?: "")
