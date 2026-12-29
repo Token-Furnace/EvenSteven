@@ -129,20 +129,46 @@ class UnifiedCallLogRepository(
     private val _callLogsReadError = MutableStateFlow<String?>(null)
     val callLogsReadError: StateFlow<String?> = _callLogsReadError.asStateFlow()
 
-    private val phoneNumberLike = Regex("(?:\\+?\\d[\\d\\s().-]{5,}\\d)")
-    private val emailLike = Regex("[\\w.+-]+@[\\w-]+\\.[\\w.-]+")
+    /**
+     * #1521: only the known-safe technical reasons may reach Recents; anything
+     * else — arbitrary exception prose, names, numbers — is omitted rather
+     * than shown. The whitelist holds the fixed keystore/quarantine strings
+     * this codebase writes itself and the failure-kind class names of the
+     * exceptions these read paths catch; exception messages are prose and
+     * never pass it.
+     */
+    private val knownSafeReadReasons = setOf(
+        "quarantined earlier; explicit reset required",
+        "database exists but the wrapped key is missing",
+        "wrapped key does not unwrap (keystore alias missing, key invalidated, or blob corrupt)",
+        "SQLiteAbortException",
+        "SQLiteAccessPermException",
+        "SQLiteBindOrColumnIndexOutOfRangeException",
+        "SQLiteBlobTooBigException",
+        "SQLiteCantOpenDatabaseException",
+        "SQLiteDatabaseLockedException",
+        "SQLiteDiskIOException",
+        "SQLiteException",
+        "SQLiteFullException",
+        "SQLiteMisuseException",
+        "SQLiteReadOnlyDatabaseException",
+        "SQLiteTableLockedException",
+        "IOException",
+        "KeyStoreException",
+        "NoSuchAlgorithmException",
+        "UnrecoverableKeyException",
+        "CertificateException"
+    )
 
     /**
-     * #1521: only expose a technical reason that cannot carry a phone number or
-     * e-mail address; the captured sources are keystore/DB errors, never call
-     * rows. Phone-number-like and address-like text is withheld rather than shown.
+     * #1521: only expose a technical reason from the known-safe set above.
+     * Unknown reasons are omitted: a name, a short number or arbitrary
+     * exception prose must never be shown behind See more info.
      */
     internal fun sanitisedReadError(reason: String?): String? {
         val text = reason?.trim().orEmpty()
         if (text.isEmpty()) return null
-        if (emailLike.containsMatchIn(text)) return null
-        if (phoneNumberLike.containsMatchIn(text)) return null
-        return text
+        return text.takeIf { knownSafeReadReasons.contains(text) }
     }
 
     /**
@@ -374,9 +400,6 @@ class UnifiedCallLogRepository(
                         if (sipLogs == null) sanitisedReadError(readError) else null
                     _callLogsReadState.value =
                         if (sipLogs == null) RecentsReadState.FAILED else RecentsReadState.LOADED
-                    if (sipLogs == null) {
-                        Log.w(TAG, "call history read failed: ${readError ?: "unknown"}")
-                    }
                 }
             }
             refreshFavorites()
@@ -1066,9 +1089,11 @@ class UnifiedCallLogRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // #1521: keep the technical message so Recents can offer it behind
-            // See more info; the UI filters it before exposing anything.
-            return null to (e.message ?: e.javaClass.simpleName)
+            // #1521: keep only the failure-kind class name so Recents can offer
+            // it behind See more info; exception messages are prose and are
+            // never captured here, and sanitisedReadError shows known-safe
+            // kinds only.
+            return null to e.javaClass.simpleName
         }
         return list to null
     }

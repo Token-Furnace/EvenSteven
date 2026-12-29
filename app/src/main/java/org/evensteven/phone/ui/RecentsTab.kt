@@ -272,10 +272,14 @@ internal fun RecentsTab(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        // #1521: a FAILED read with a captured, filtered
-                        // technical reason offers More info. With no reason there
-                        // is no See more info button and no More info at all.
-                        if (readState == RecentsReadState.FAILED && readErrorReason != null) {
+                        // #1521: the failed read actually displayed above offers
+                        // More info. Under another branch — the SIM consent note,
+                        // loading, the role note or the empty wording — neither
+                        // the See more info button nor More info may appear,
+                        // even when a reason was captured.
+                        if (readState == RecentsReadState.FAILED && readErrorReason != null &&
+                            explainSimCalls == null
+                        ) {
                             TextButton(
                                 onClick = { showReadErrorDetail = true },
                                 modifier = Modifier.testTag("recents_read_error_more")

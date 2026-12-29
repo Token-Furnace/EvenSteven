@@ -90,24 +90,42 @@ class RecentsThreeStatesShriTest {
         assertTrue(repository.contains("val callLogsReadError: StateFlow<String?>"))
         assertTrue(repository.contains("sanitisedReadError(readError)"))
         assertTrue(repository.contains("sanitisedReadError(store.loadReason)"))
-        assertTrue(repository.contains("phoneNumberLike"))
-        assertTrue(repository.contains("emailLike"))
-        assertTrue(repository.contains("return null to (e.message ?: e.javaClass.simpleName)"))
+        assertTrue(repository.contains("return null to e.javaClass.simpleName"))
+        assertFalse(repository.contains("e.message ?:"))
         assertTrue(store.contains("lastLoadReason"))
         assertTrue(store.contains("load.reason"))
+        // The raw exception never reaches the UI flow: only the filtered value is published,
+        // and the raw readError is never logged.
+        assertFalse(repository.contains("_callLogsReadError.value = readError"))
+        assertFalse(repository.contains("call history read failed"))
+    }
+
+    @Test
+    fun technicalReasonWhitelistRejectsNamesAndShortNumbers() {
+        // Only known-safe reasons pass the whitelist: fixed keystore strings
+        // and failure-kind class names. Arbitrary exception prose, a name or
+        // a short number is omitted instead of shown behind See more info.
+        assertTrue(repository.contains("knownSafeReadReasons.contains(text)"))
+        assertTrue(repository.contains("\"quarantined earlier; explicit reset required\""))
+        assertTrue(repository.contains("\"database exists but the wrapped key is missing\""))
         assertTrue(
             repository.contains(
-                "Log.w(TAG, \"call history read failed: \${readError ?: \"unknown\"}\")"
+                "\"wrapped key does not unwrap (keystore alias missing, key invalidated, or blob corrupt)\""
             )
         )
-        // The raw exception never reaches the UI flow: only the filtered value is published.
-        assertFalse(repository.contains("_callLogsReadError.value = readError"))
+        assertTrue(repository.contains("\"SQLiteException\""))
+        assertTrue(repository.contains("\"IOException\""))
+        assertFalse(repository.contains("phoneNumberLike"))
+        assertFalse(repository.contains("emailLike"))
+        assertFalse(repository.contains("containsMatchIn"))
+        assertFalse(repository.contains("\"John Smith\""))
+        assertFalse(repository.contains("\"12345\""))
     }
 
     @Test
     fun roleNoteIsPlainListTextWithApprovedWordingAndNoPopup() {
         assertEquals(
-            "This phone calls show here when EvenSteven is your default phone app",
+            "This phone\\'s calls show here when EvenSteven is your default phone app",
             regexValue(values, "recents_no_phone_app")
         )
         assertFalse(values.contains("Make EvenSteven your phone app"))
@@ -129,6 +147,25 @@ class RecentsThreeStatesShriTest {
         assertFalse("the role note must not be a button", Regex("onClick\\s*=").containsMatchIn(noteBranch))
         assertFalse("the role note must not open a dialog", noteBranch.contains("AlertDialog"))
         assertFalse("the role note must not post a notification", Regex("notify|Notification").containsMatchIn(noteBranch))
+    }
+
+    @Test
+    fun moreInfoOnlyUnderTheDisplayedFailedReadNeverUnderConsent() {
+        // The See more info affordance is tied to the FAILED branch actually
+        // displayed above it: the SIM consent note keeps it out even when a
+        // reason was captured, and the role-note branch carries none either.
+        val guard = tab.substringAfter("readState == RecentsReadState.FAILED && readErrorReason != null")
+        assertTrue("the guard must tie More info to the displayed failure", guard.contains("explainSimCalls == null"))
+        assertTrue(guard.contains("recents_read_error_more"))
+        assertTrue(guard.contains("recents_read_error_detail"))
+
+        val consentBranch = tab
+            .substringAfter("explainSimCalls != null -> SimCallsHiddenNote(explainSimCalls)")
+            .substringBefore("readState == RecentsReadState.LOADING -> RecentsStateLoading()")
+        assertFalse("no More info under the SIM consent note", consentBranch.contains("recents_read_error_more"))
+
+        val roleBranch = tab.substringAfter("callAccessNote != null -> Text(").substringBefore("else -> Text(")
+        assertFalse("no More info under the role note", roleBranch.contains("recents_read_error_more"))
     }
 
     @Test
