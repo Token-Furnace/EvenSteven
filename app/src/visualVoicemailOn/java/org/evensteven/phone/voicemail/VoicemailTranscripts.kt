@@ -54,7 +54,7 @@ class VoicemailTranscripts internal constructor(
     constructor(app: Context, store: VoicemailStore) : this(
         store.texts,
         recordings = { store.state.value.messages.mapNotNull { it.audioFile } },
-        engine = { if (LiveCaptionsSupport.supported() && NpuCaptionModel.mayLoad(app)) NpuCaptionModel.selected().id else null },
+        engine = { if (LiveCaptionsSupport.supported() && NpuCaptionModel.mayLoad(app)) NpuCaptionModel.selected().id + RECIPE else null },
         toWav = VoicemailAudio::toWav,
         transcribe = { wav -> transcribeFile(app, wav) { callActive(app) } },
     )
@@ -144,7 +144,7 @@ class VoicemailTranscripts internal constructor(
     }
 
     private fun words(answer: FileTranscript.Text): List<TimedWord> =
-        answer.words.ifEmpty { answer.text.split(Regex("\\s+")).filter(String::isNotEmpty).map { TimedWord(it, -1) } }
+        answer.words.map { it.copy(atMs = (it.atMs - VoicemailAudio.LEAD_MS).coerceAtLeast(0)) }.ifEmpty { answer.text.split(Regex("\\s+")).filter(String::isNotEmpty).map { TimedWord(it, -1) } }
 
     private fun show(file: String, transcript: VoicemailTranscript) = mutable.update { it + (file to transcript) }
 
@@ -169,6 +169,9 @@ class VoicemailTranscripts internal constructor(
 
     internal companion object {
         private const val TAG = "EsVoicemail"
+
+        /** Raise it when the same model gets better input: every message then gets its text once more. */
+        private const val RECIPE = "+2"
         private const val RETRY_S = 60L
         const val MAX_ATTEMPTS = 3
 

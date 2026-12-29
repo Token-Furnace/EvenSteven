@@ -17,7 +17,7 @@ class VoicemailTranscriptsTest {
     private var listed = listOf<String>()
     private var engine: String? = "model-1"
     private var asked = 0
-    private var answer: () -> FileTranscript = { FileTranscript.Text("hello there", listOf(TimedWord("hello", 100), TimedWord("there", 400))) }
+    private var answer: () -> FileTranscript = { FileTranscript.Text("hello there", listOf(TimedWord("hello", 1_100), TimedWord("there", 1_400))) }
 
     private fun app() = VoicemailTranscripts(
         TranscriptCache(dir), { listed }, { engine }, { from, to -> from.copyTo(to, overwrite = true) }, { asked++; answer() }, {},

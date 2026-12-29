@@ -11,9 +11,16 @@ import java.nio.ByteOrder
 
 /**
  * Decodes a carrier recording (AMR, AMR-WB or WAV) into a 16-bit PCM WAV file, the only form the
- * speech engine reads. Uses Android's own decoders; nothing leaves the phone.
+ * speech engine reads, with [LEAD_MS] of silence before it. Uses Android's own decoders; nothing leaves
+ * the phone.
  */
 internal object VoicemailAudio {
+    /**
+     * The speech engine needs a moment before the first word. Without it a message that begins to speak at
+     * once lost or bent it: "Repaper boats" for "Three paper boats" (22 real messages, 2026-12-29).
+     */
+    const val LEAD_MS = 1_000
+
     private const val WAIT_US = 10_000L
     private const val STALL_MS = 10_000L
 
@@ -83,6 +90,8 @@ internal object VoicemailAudio {
             } else if (slot >= 0) {
                 val bytes = ByteArray(info.size)
                 codec.getOutputBuffer(slot)!!.apply { position(info.offset) }.get(bytes)
+                // Only now is the real sample rate certain.
+                if (out.filePointer == HEADER_BYTES.toLong()) out.write(ByteArray(rate * LEAD_MS / 1000 * channels * 2))
                 out.write(bytes)
                 codec.releaseOutputBuffer(slot, false)
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return rate to channels
