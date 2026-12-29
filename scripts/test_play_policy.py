@@ -153,15 +153,20 @@ class PlayPolicy(unittest.TestCase):
         self.assertNotIn('_CALL_LOG', main[:start] + main[end:])
         repo = (SRC / 'data/UnifiedCallLogRepository.kt').read_text()
         # The call log is read only behind the one shared check, and that check
-        # needs the phone role, the user's agreement and the permission.
+        # needs the phone role and the permission. Holding the role is the user's
+        # choice (#1644); without it nothing is read, whatever the permission says.
         read = repo.split('private fun readSystemCellularLogs(', 1)[1]
         self.assertRegex(read, r'^[^\n]*\{\n\s*if \(!DefaultDialerHelper\.hasCallLogAccess\(appContext\)\) return emptyList\(\)')
         helper = (SRC / 'telecom/DefaultDialerHelper.kt').read_text()
         access = helper.split('fun hasCallLogAccess(context: Context): Boolean =', 1)[1].split('\n\n', 1)[0]
         self.assertEqual(
-            'isDefaultDialer(context) && RoleConsentStore.isAgreed(context, RoleConsent.CALLS) && '
-            'context.checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED',
+            'callLogAccessAllowed( phoneRoleHeld = isDefaultDialer(context), '
+            'readPermissionGranted = context.checkSelfPermission(Manifest.permission.READ_CALL_LOG) == '
+            'PackageManager.PERMISSION_GRANTED, )',
             ' '.join(access.split()))
+        self.assertIn(
+            'internal fun callLogAccessAllowed(phoneRoleHeld: Boolean, readPermissionGranted: Boolean): Boolean =\n'
+            '    phoneRoleHeld && readPermissionGranted\n', helper)
         self.assertIn('if (!DefaultDialerHelper.isDefaultDialer(appContext)) return@forEach', repo)
 
     def test_role_loss_invalidates_and_serializes_call_history(self):

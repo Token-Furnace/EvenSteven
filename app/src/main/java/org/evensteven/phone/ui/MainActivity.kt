@@ -562,10 +562,9 @@ private fun EvenStevenMainScreen(
         mutableStateOf(SmsRoleSupportHolder.actionFor(context))
     }
     var textsAgreed by remember { mutableStateOf(RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) }
-    var callsAgreed by remember { mutableStateOf(RoleConsentStore.isAgreed(context, RoleConsent.CALLS)) }
-    var roleWayOut by rememberSaveable { mutableStateOf<RoleConsent?>(null) }
-    /** Roles explained since this open, see [heldRoleToExplain]. */
-    var heldRolesAsked by rememberSaveable { mutableStateOf(emptyList<RoleConsent>()) }
+    /** The process in which the information pop-up opened; null = closed. */
+    var heldRoleNoticeOpenedIn by rememberSaveable { mutableStateOf<String?>(null) }
+    var heldRoleNoticeShown by remember { mutableStateOf(HeldRoleNoticeStore.shown(context)) }
 
     // #1509 four states: the carrier read lifecycle drives what the empty area
     // says instead of the old SIP empty text. [carrierReadGen] stamps each
@@ -1002,6 +1001,8 @@ private fun EvenStevenMainScreen(
         if (smsRoleAction == SmsRoleAction.ALREADY_HELD) {
             smsRoleLostNoticeDismissed = false
         }
+        textsAgreed = RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)
+        refreshContactsPermission()
         if (smsRoleAction == SmsRoleAction.ALREADY_HELD && contactsPermissionMissing()) {
             permissionsLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
         }
@@ -1114,8 +1115,7 @@ private fun EvenStevenMainScreen(
         if (incomingEvent != null) {
             applyNav(snapshotNav().applyIncomingEvent(incomingEvent))
             if (incomingEvent.openMessageThreadKey.isNotBlank()) {
-                // A tapped text notice explains again, also after "Not now".
-                heldRolesAsked = heldRolesAsked - RoleConsent.TEXTS
+                // Opening a text notice does not reset the one-time role notice.
                 app.voipMessageRepository.markThreadRead(incomingEvent.openMessageThreadKey)
                 SipForegroundService.cancelIncomingMessageNotification(context, incomingEvent.openMessageThreadKey)
             }
@@ -1157,6 +1157,7 @@ private fun EvenStevenMainScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 val prevNotDefault = carrierNotDefaultApp
                 isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
+                textsAgreed = RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)
                 screeningRoleAction =
                     decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
                 smsRoleAction = SmsRoleSupportHolder.actionFor(context)
@@ -1185,6 +1186,7 @@ private fun EvenStevenMainScreen(
     DisposableEffect(context) {
         val dialerChangedReceiver = DefaultDialerHelper.registerDefaultDialerChangedReceiver(context) {
             isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
+            refreshContactsPermission()
             app.callLogRepository.onRoleOrPermissionChanged()
         }
         onDispose {
@@ -1328,12 +1330,7 @@ private fun EvenStevenMainScreen(
     val roleConsentGate = remember(context) {
         RoleConsentGate(
             shownRoleConsent,
-            save = { consent, agreed ->
-                RoleConsentStore.setAgreed(context, consent, agreed)
-                refreshContactsPermission()
-                if (consent == RoleConsent.TEXTS) textsAgreed = agreed else callsAgreed = agreed
-                app.callLogRepository.onRoleOrPermissionChanged()
-            },
+            save = { consent, agreed -> RoleConsentStore.setAnswer(context, consent, agreed) },
         ) { agreed ->
             when (agreed) {
                 RoleConsent.CALLS -> launchDefaultDialerRequest()
@@ -1341,30 +1338,30 @@ private fun EvenStevenMainScreen(
             }
         }
     }
-    // A role given in Android's settings skipped the explanation: show it now.
-    // Never over a call, the setup wizard or a number about to be dialled; the data stays unused
-    // until the user agrees.
-    // #1605: an agreement from before contacts were disclosed (a build up to
-    // #1596) did not agree to contacts, so it counts only with contacts access
-    // too; the explanation then appears once after the update.
+    // #1644: a role chosen in Android is the yes to its use, so nothing waits for
+    // this pop-up. It only informs, once, about the roles held right now.
+    val heldRoles = buildSet {
+        if (isDefaultDialer) add(RoleConsent.CALLS)
+        if (smsRoleAction == SmsRoleAction.ALREADY_HELD) add(RoleConsent.TEXTS)
+    }
     val mayExplain = mayExplainHeldRole(
         callUp = callState.primaryCall != null,
         dialpadOpen = showDialpad,
         eventWaiting = incomingEvent != null,
-        wayOutOpen = roleWayOut != null,
-        setupOpen = setup.visible,
+        consentOpen = shownRoleConsent.value != null,
+        setupVisible = setup.visible,
+        setupOwed = setup.owed,
     )
-    LaunchedEffect(isDefaultDialer, smsRoleAction, mayExplain, shownRoleConsent.value, heldRolesAsked) {
-        if (!mayExplain || shownRoleConsent.value != null) return@LaunchedEffect
-        heldRoleToExplain(
-            phoneRoleHeld = isDefaultDialer,
-            textsRoleHeld = smsRoleAction == SmsRoleAction.ALREADY_HELD,
-            agreed = { RoleConsentStore.isAgreed(context, it) && RoleConsentStore.contactsAccess(context) },
-            asked = heldRolesAsked.toSet(),
-        )?.let {
-            heldRolesAsked = heldRolesAsked + it
-            roleConsentGate.request(it)
+    val heldRoleNoticeOpen = heldRoleNoticeOpen(heldRoleNoticeOpenedIn, HeldRoleNoticeStore.process)
+    LaunchedEffect(mayExplain, heldRoles, heldRoleNoticeShown, heldRoleNoticeOpen) {
+        if (heldRoleNoticeOpen) {
+            if (heldRoles.isEmpty()) heldRoleNoticeOpenedIn = null
+            return@LaunchedEffect
         }
+        val roles = heldRoleNotice(mayExplain, heldRoleNoticeShown, heldRoles) {
+            RoleConsentStore.agreedOnScreen(context, it)
+        }
+        if (roles.isNotEmpty()) heldRoleNoticeOpenedIn = HeldRoleNoticeStore.process
     }
     val requestDefaultDialer: () -> Unit = remember(roleConsentGate) {
         { roleConsentGate.request(RoleConsent.CALLS) }
@@ -1925,7 +1922,6 @@ private fun EvenStevenMainScreen(
                     hasVisibleSipLogs = hasVisibleSipLogs,
                     readState = callLogsReadState,
                     readErrorReason = callLogsReadError,
-                    onExplainSimCalls = requestDefaultDialer.takeIf { isDefaultDialer && !callsAgreed },
                     noCallAccessNote = if (!isDefaultDialer) R.string.recents_no_phone_app else null,
                     listState = recentsListState,
                     previousNewestKey = recentsPreviousNewestKey,
@@ -2859,26 +2855,18 @@ private fun EvenStevenMainScreen(
         RoleConsentDialog(
             consent,
             onAgree = roleConsentGate::agree,
-            onNotNow = {
-                roleConsentGate.notNow()
-                val held = when (consent) {
-                    RoleConsent.CALLS -> isDefaultDialer
-                    RoleConsent.TEXTS -> smsRoleAction == SmsRoleAction.ALREADY_HELD
-                }
-                if (held) roleWayOut = consent
-            },
+            onNotNow = roleConsentGate::notNow,
         )
     }
-    roleWayOut?.let { consent ->
-        RoleWayOutDialog(
-            consent,
-            onOpenSettings = {
-                roleWayOut = null
-                runCatching { context.startActivity(DefaultDialerHelper.createDefaultAppsSettingsIntent()) }
-                    .recoverCatching { context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
-            },
-            onClose = { roleWayOut = null },
-        )
+    // A call that comes in while it is open hides it; it is back when the call is over.
+    if (heldRoleNoticeOpen && mayExplain && heldRoles.isNotEmpty()) {
+        LaunchedEffect(Unit) {
+            // Recorded once a frame was drawn: only then was it really shown.
+            androidx.compose.runtime.withFrameNanos { }
+            HeldRoleNoticeStore.markShown(context)
+            heldRoleNoticeShown = true
+        }
+        HeldRoleInfoDialog(heldRoles) { heldRoleNoticeOpenedIn = null }
     }
 
     if (legacyHistoryStranded && !legacyNoticeClosed) {
