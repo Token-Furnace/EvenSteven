@@ -28,8 +28,13 @@ internal object HeldTextQueue {
         sql.execute(KEYS)
     }
 
+    /** The wire identity, else a digest: a discarded key is kept for good, sender and words are not. */
     fun keyOf(complete: IntakeOutcome.Complete): String = complete.wireIdentity?.takeIf { it.isNotEmpty() }
-        ?: with(complete.message) { "${key.subscriptionId}|${key.sender}|${key.reference}|$completedAt|${body.hashCode()}" }
+        ?: with(complete.message) {
+            val text = "${key.subscriptionId}|${key.sender}|${key.reference}|$completedAt|$body"
+            "unkeyed:" + java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }
 
     /** The row id of this delivery's text, new or already there; null when it could not be kept. */
     fun enqueue(

@@ -57,6 +57,28 @@ internal fun onHeldTextDiscarded(
     if (id < 0) hide(id) else deleteKept(id) { hide(id) }
 }
 
+/**
+ * A notice's intent outlives its text: Recents starts it again after a Discard
+ * or a retry, in a new process. So the popup opens only when [isKept] says the
+ * row is there. A failed read proves nothing: it is asked again, and after the
+ * last try the popup stays closed. The notice then still holds the text.
+ */
+internal fun openHeldTextIfKept(
+    id: Long,
+    isKept: (id: Long) -> Boolean,
+    waitBeforeRetry: () -> Unit,
+    show: () -> Unit,
+    gone: () -> Unit,
+) {
+    repeat(HELD_TEXT_READ_TRIES) { attempt ->
+        if (attempt > 0) waitBeforeRetry()
+        val kept = runCatching { isKept(id) }.getOrNull() ?: return@repeat
+        return if (kept) show() else gone()
+    }
+}
+
+internal const val HELD_TEXT_READ_TRIES = 5
+
 /** A retry stored the text: "not saved" is no longer true. */
 internal fun clearStoredHeldText(
     sql: org.evensteven.smspersistence.SqlDatabase,

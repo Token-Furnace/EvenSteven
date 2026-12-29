@@ -623,23 +623,24 @@ internal fun removeHeldTextRow(context: Context, id: Long, onGone: () -> Unit) {
     }.start()
 }
 
-/**
- * A notice's intent outlives its text: Recents starts it again after a Discard
- * or a retry, in a new process. [show] runs only while the row is there; when
- * that cannot be read it runs too, because the intent carries the text.
- */
+/** Runs [show] while the text of a tapped notice is still held; see [openHeldTextIfKept]. Reads off the caller's thread. */
 internal fun ifHeldTextStillKept(context: Context, id: Long, show: () -> Unit) {
     if (id < 0) return show() // no row to look up: the notice was the only copy
     val app = context.applicationContext
     Thread {
-        val kept = runCatching {
-            AndroidSmsProofDatabase(app).use { helper ->
-                val sql = SmsProofSqlDatabase(helper.writableDatabase)
-                HeldTextQueue.schema(sql)
-                HeldTextQueue.isKept(sql, id)
-            }
-        }.getOrDefault(true)
-        if (kept) show() else HeldTextPopup.clear(app, id)
+        openHeldTextIfKept(
+            id,
+            isKept = {
+                AndroidSmsProofDatabase(app).use { helper ->
+                    val sql = SmsProofSqlDatabase(helper.writableDatabase)
+                    HeldTextQueue.schema(sql)
+                    HeldTextQueue.isKept(sql, it)
+                }
+            },
+            waitBeforeRetry = { Thread.sleep(1_000) },
+            show = show,
+            gone = { HeldTextPopup.clear(app, id) },
+        )
     }.start()
 }
 

@@ -44,8 +44,8 @@ class HeldTextAlertTest {
     @After
     fun close() = connection.close()
 
-    private fun complete(identity: String, body: String) = IntakeOutcome.Complete(
-        message = AssembledMessage(key = MessageKey(1, "+15550100", 7), body = body, partCount = 1, completedAt = 100),
+    private fun complete(identity: String?, body: String, subscriptionId: Int = 1) = IntakeOutcome.Complete(
+        message = AssembledMessage(key = MessageKey(subscriptionId, "+15550100", 7), body = body, partCount = 1, completedAt = 100),
         contact = ContactResult.Found,
         wireIdentity = identity,
         alertAllowed = true,
@@ -68,7 +68,7 @@ class HeldTextAlertTest {
             show = { notices.add(it) },
         )
 
-    private fun receive(identity: String, body: String) = complete(identity, body).let { text ->
+    private fun receive(identity: String?, body: String, subscriptionId: Int = 1) = complete(identity, body, subscriptionId).let { text ->
         DurableSmsDelivery(
             SqliteSmsStore(sql), journal, gateway, SmsRoleGate { true },
             postStorageFailureAlert = { raise(text, it) },
@@ -177,6 +177,70 @@ class HeldTextAlertTest {
         assertTrue(HeldTextQueue.isKept(sql, id))
         discardHeldText(sql, id)
         assertTrue(!HeldTextQueue.isKept(sql, id))
+    }
+
+    @Test
+    fun aFailedReadIsNoProofThatADiscardedTextIsStillHeld() {
+        receive("w1", "hello")
+        val id = notices.single()
+        discardHeldText(sql, id)
+        var waits = 0
+        val seen = mutableListOf<String>()
+        fun open(failures: Int) {
+            waits = 0
+            seen.clear()
+            openHeldTextIfKept(
+                id, isKept = { check(waits >= failures) { "database locked" }; HeldTextQueue.isKept(sql, it) },
+                waitBeforeRetry = { waits++ }, show = { seen += "shown" }, gone = { seen += "gone" },
+            )
+        }
+
+        open(failures = 2)
+        assertEquals(listOf("gone"), seen)
+        open(failures = 99)
+        assertTrue(seen.isEmpty())
+        assertEquals(HELD_TEXT_READ_TRIES - 1, waits)
+    }
+
+    @Test
+    fun aHeldTextOpensOnceItsRowCanBeRead() {
+        receive("w1", "hello")
+        var waits = 0
+        val seen = mutableListOf<String>()
+        openHeldTextIfKept(
+            notices.single(), isKept = { check(waits >= 2) { "database locked" }; HeldTextQueue.isKept(sql, it) },
+            waitBeforeRetry = { waits++ }, show = { seen += "shown" }, gone = { seen += "gone" },
+        )
+        assertEquals(listOf("shown"), seen)
+    }
+
+    @Test
+    fun aDiscardedTextWithoutAUsableSimStaysDiscarded() {
+        receive("w1", "hello", subscriptionId = -1)
+        discardHeldText(sql, notices.single())
+
+        receive("w1", "hello", subscriptionId = -1)
+        assertTrue(rows().isEmpty())
+        assertEquals(1, notices.size)
+
+        receive("w2", "hello", subscriptionId = -1)
+        assertEquals(1, rows().size)
+    }
+
+    @Test
+    fun aDiscardedTextWithoutAWireIdentityStaysDiscarded() {
+        // "Aa" and "BB" have the same hashCode, and here also the same sender and time.
+        receive(null, "Aa")
+        receive(null, "BB")
+        assertEquals(listOf("Aa", "BB"), rows().map { it.body })
+        discardHeldText(sql, notices[0])
+
+        receive(null, "Aa")
+        assertEquals(listOf("BB"), rows().map { it.body })
+        assertEquals(2, notices.size)
+        // What is kept for good names neither the words nor the sender.
+        val kept = sql.query("SELECT wire_identity FROM sms_discarded_v1").single().getValue("wire_identity") as String
+        assertTrue("Aa" !in kept.substringAfter("unkeyed:") && "15550100" !in kept)
     }
 
     @Test

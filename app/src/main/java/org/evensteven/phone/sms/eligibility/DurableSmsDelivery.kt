@@ -295,6 +295,15 @@ internal class DurableSmsDelivery(
             FlightSmsRxRecorder.emitRoleGateExit(entryGate, SmsRxCode.EXIT_ROLE_LOST, "delivery", log = log)
             return roleLost(null)
         }
+        // The network repeats a text whose acknowledgment it missed. The user
+        // already discarded this one, so it is not noted, stored or shown again.
+        // The same words sent anew have another wire identity. If the decision
+        // cannot be read the text is stored: better twice than lost. Asked first:
+        // the refusals below also hold the text, under this same key.
+        if (runCatching { journal.isDiscarded(HeldTextQueue.keyOf(complete)) }.getOrDefault(false)) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_JOURNAL_DUPLICATE, f = mapOf("reason" to "discarded"))
+            return DurableDeliveryResult(DeliveryStatus.DUPLICATE)
+        }
         // Fail-closed validation of a Complete handed directly (spec B.5): an unusable
         // subscription or wire identity refuses before any store/provider write.
         val subscriptionId = complete.message.key.subscriptionId
@@ -324,14 +333,6 @@ internal class DurableSmsDelivery(
             // No copy exists anywhere yet: the notice must carry the text itself.
             alertStorageFailure(STORE_SAVE_FAILED)
             return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
-        }
-        // The network repeats a text whose acknowledgment it missed. The user
-        // already discarded this one, so it is not noted, stored or shown again.
-        // The same words sent anew have another wire identity. If the decision
-        // cannot be read the text is stored: better twice than lost.
-        if (runCatching { journal.isDiscarded(identity) }.getOrDefault(false)) {
-            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_JOURNAL_DUPLICATE, f = mapOf("reason" to "discarded"))
-            return DurableDeliveryResult(DeliveryStatus.DUPLICATE)
         }
         val assembled = complete.message
         val receipt = try {
