@@ -31,6 +31,20 @@ class SmsRoleRefusalFeedbackTest {
     }
 
     @Test
+    fun externalGrantThenLossDoesNotReviveAnOldRefusal() {
+        val offer = SmsRoleAction.REQUEST_SMS
+        val refused = smsRoleRefusalRequestReturned(offer, "RESULT_CANCELED (0)")
+        assertTrue(smsRoleRefusalIsVisible(refused.onRoleObserved(offer), offer))
+        for (old in listOf(refused, smsRoleRefusalDismissed(refused))) {
+            val lost = old.onRoleObserved(SmsRoleAction.ALREADY_HELD).onRoleObserved(offer)
+            assertFalse(smsRoleRefusalIsVisible(lost, offer))
+            assertEquals("", lost.returnedResult)
+        }
+        val next = smsRoleRefusalRequestReturned(offer, "RESULT_CANCELED (0)")
+        assertTrue(smsRoleRefusalIsVisible(next, offer))
+    }
+
+    @Test
     fun activeRoleAndUnavailableOfferAreNegativeControls() {
         val granted = smsRoleRefusalRequestReturned(SmsRoleAction.ALREADY_HELD, "RESULT_OK (-1)")
         assertFalse(smsRoleRefusalIsVisible(granted, SmsRoleAction.ALREADY_HELD))

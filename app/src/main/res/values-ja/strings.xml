@@ -664,8 +664,8 @@
     <string name="screening_role_subtitle">任意です。デフォルトの電話アプリは変わりません。</string>
     <string name="screening_role_active">通話選別ロールが有効</string>
     <string name="screening_role_action">選別を設定</string>
-    <string name="sms_role_title">EvenStevenでのテキストメッセージ</string>
-    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="sms_role_title">EvenStevenをデフォルトのSMSアプリに設定</string>
+    <string name="sms_role_subtitle">SIMでのSMSの送受信に必要です</string>
     <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
     <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
     <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
@@ -680,7 +680,7 @@
     <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
     <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">デフォルトのSMSアプリの役割が有効です</string>
-    <string name="sms_role_action">テキストメッセージを設定</string>
+    <string name="sms_role_action">デフォルトに設定</string>
     <string name="screening_section_title">通話選別</string>
     <string name="screening_enable_title">着信通話を選別</string>
     <string name="screening_enable_subtitle">どの着信を鳴らすかを判断します。</string>

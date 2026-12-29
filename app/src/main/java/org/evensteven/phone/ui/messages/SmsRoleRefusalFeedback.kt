@@ -7,7 +7,11 @@ data class SmsRoleRefusalFeedback(
     val visible: Boolean = false,
     val dismissed: Boolean = false,
     val returnedResult: String = "",
-)
+) {
+    /** An external grant ends the request, even if the role is later lost. */
+    fun onRoleObserved(action: SmsRoleAction): SmsRoleRefusalFeedback =
+        if (action == SmsRoleAction.ALREADY_HELD) SmsRoleRefusalFeedback() else this
+}
 
 /** A retry starts a fresh request and clears the previous help card. */
 fun smsRoleRefusalRequestStarted(): SmsRoleRefusalFeedback = SmsRoleRefusalFeedback()

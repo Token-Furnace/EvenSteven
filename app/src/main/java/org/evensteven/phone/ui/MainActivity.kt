@@ -782,6 +782,7 @@ private fun EvenStevenMainScreen(
     // #1103: a restored SMS role clears the notice dismiss, so the notice is
     // persistent across role losses instead of dismissable once forever.
     LaunchedEffect(smsRoleAction) {
+        smsRoleRefusalFeedback = smsRoleRefusalFeedback.onRoleObserved(smsRoleAction)
         if (smsRoleAction == org.evensteven.phone.ui.sms.SmsRoleAction.ALREADY_HELD) {
             smsRoleLostNoticeDismissed = false
         }
