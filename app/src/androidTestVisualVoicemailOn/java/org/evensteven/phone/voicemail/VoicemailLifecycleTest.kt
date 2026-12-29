@@ -1,5 +1,6 @@
 package org.evensteven.phone.voicemail
 
+import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.concurrent.CountDownLatch
@@ -9,6 +10,7 @@ import org.evensteven.voicemail.testkit.KnownBugRule
 import org.evensteven.voicemail.testkit.ScriptedMailbox.Reply
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.FixMethodOrder
@@ -43,7 +45,7 @@ class VoicemailLifecycleTest {
     @Test
     fun a1TurningOnWithoutBeingThePhoneAppSendsNothingAndEnablesNothing() {
         assumeTrue("already the phone app", !dialer)
-        rig.voicemail.turnOn()
+        rig.voicemail.turnOn(SubscriptionManager.INVALID_SUBSCRIPTION_ID)
         assertEquals(VoicemailPhase.OFF, rig.state.phase)
         assertEquals(VoicemailProblem.NOT_DEFAULT_DIALER, rig.state.problem)
         parts().forEach { assertFalse(it.simpleName, rig.enabled(it)) }
@@ -53,8 +55,9 @@ class VoicemailLifecycleTest {
     fun withoutASupportedSimNothingIsEnabled() {
         assumeTrue(becomeDialer())
         assumeTrue("a TELUS SIM is present", rig.voicemail.supportedSim() == null)
-        rig.voicemail.turnOn()
-        assertEquals(VoicemailProblem.SIM_NOT_FOUND, rig.state.problem)
+        rig.voicemail.turnOn(SubscriptionManager.INVALID_SUBSCRIPTION_ID)
+        assertNull(rig.state.problem)
+        assertEquals(VoicemailPhase.OFF, rig.state.phase)
         parts().forEach { assertFalse(it.simpleName, rig.enabled(it)) }
     }
 
@@ -64,7 +67,7 @@ class VoicemailLifecycleTest {
         val sim = rig.voicemail.supportedSim()
         assumeTrue("needs a TELUS SIM", sim != null)
         val before = System.currentTimeMillis()
-        rig.voicemail.turnOn()
+        rig.voicemail.turnOn(sim!!.first)
         assertEquals(VoicemailPhase.WAITING_FOR_CARRIER, rig.state.phase)
         assertEquals(sim!!.first, rig.state.subscriptionId)
         assertTrue(rig.state.requestedAtMs >= before)

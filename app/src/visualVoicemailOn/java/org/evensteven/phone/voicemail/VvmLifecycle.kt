@@ -62,3 +62,14 @@ internal fun retryActivation(
     activate(subId, sims.single().second)
     return null
 }
+
+/** The first setup, on the SIM the user reviewed or not at all; a second tap finds the phase changed. */
+internal fun firstActivation(
+    reviewed: Int,
+    phase: VoicemailPhase,
+    sims: List<Pair<Int, VoicemailCarrier>>,
+    activate: (Int, VoicemailCarrier) -> Unit,
+) {
+    if (phase != VoicemailPhase.OFF) return
+    sims.firstOrNull { it.first == reviewed }?.let { (subId, carrier) -> activate(subId, carrier) }
+}

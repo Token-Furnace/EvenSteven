@@ -2,6 +2,22 @@
 <resources>
     <string name="vvm_title">Visual voicemail</string>
     <string name="vvm_not_supported">Visual voicemail is not available for your SIM\'s carrier. You can still call your voicemail.</string>
+    <string name="vvm_choose_line">Choose the line to set up</string>
+    <string name="vvm_setup_guide">Setup guide</string>
+    <string name="vvm_guide_title">TELUS voicemail setup guide</string>
+    <string name="vvm_guide_samsung_present">Samsung Voicemail is installed on this phone. EvenSteven can\'t set up TELUS visual voicemail while Samsung Voicemail is present; turning it off isn\'t enough.</string>
+    <string name="vvm_guide_samsung_absent">Samsung Voicemail is not installed on this phone.</string>
+    <string name="vvm_guide_samsung_unknown">EvenSteven couldn\'t check whether Samsung Voicemail is installed.</string>
+    <string name="vvm_guide_open">Open Samsung Voicemail</string>
+    <string name="vvm_guide_call">Call voicemail</string>
+    <string name="vvm_guide_check">Check setup again</string>
+    <string name="vvm_guide_finish_title">How do I finish setup?</string>
+    <string name="vvm_guide_finish_line">1. Check the line shown on the setup screen. If it\'s wrong, go back without sending anything.</string>
+    <string name="vvm_guide_finish_notice">2. Read the notice about charges and changes to your mailbox. Tap “Accept and turn on” only when you\'re ready to send the setup text.</string>
+    <string name="vvm_guide_finish_encryption">3. If EvenSteven asks about an unencrypted connection, read the warning before you decide. You can stop here and call your voicemail instead.</string>
+    <string name="vvm_guide_finish_check">4. Look for a message you recognize. If your mailbox was empty, there may be nothing to list.</string>
+    <string name="vvm_guide_waiting_title">Still waiting after a minute?</string>
+    <string name="vvm_guide_waiting_text">If Samsung Voicemail is still installed, sending another text is unlikely to help. You can call your voicemail and come back later.</string>
     <string name="vvm_notice_text">Read your voicemail as a list and play messages in any order. Turning this on sends a text to %1$s and may change how your mailbox works. %1$s may charge for visual voicemail or for the text. Messages are downloaded and kept on this phone.</string>
     <string name="vvm_your_provider">Your phone provider</string>
     <string name="vvm_not_encrypted_title">Voicemail without encryption</string>

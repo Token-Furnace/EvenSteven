@@ -29,6 +29,25 @@ class VoicemailStatusTest {
     }
 
     @Test
+    fun samsungVoicemailStateIsThreeValued() {
+        // A confirmed installation of either package wins over a refusal for the other.
+        for (installed in listOf("com.samsung.vvm", "com.samsung.vvm.se")) {
+            assertEquals(
+                SamsungVoicemailState.INSTALLED,
+                samsungVoicemailState { name, flags ->
+                    assertEquals(PackageManager.MATCH_DISABLED_COMPONENTS, flags)
+                    if (name != installed) throw SecurityException()
+                    ApplicationInfo.FLAG_INSTALLED
+                },
+            )
+        }
+        // Neither package installed.
+        assertEquals(SamsungVoicemailState.ABSENT, samsungVoicemailState { _, _ -> 0 })
+        // Android refuses to say and nothing is confirmed installed.
+        assertEquals(SamsungVoicemailState.UNKNOWN, samsungVoicemailState { _, _ -> throw SecurityException() })
+    }
+
+    @Test
     fun onlyLateRepliesWithSamsungPresentGetTheSamsungExplanation() {
         assertEquals(R.string.vvm_waiting, waitingText(late = false, samsungApp = true))
         assertEquals(R.string.vvm_no_reply, waitingText(late = true, samsungApp = false))

@@ -32,6 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -56,6 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.AndroidViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -162,6 +164,8 @@ internal fun VoicemailScreen(
     var reviewing by remember(state) { mutableStateOf(false) }
     var retryIssue by remember(state) { mutableStateOf<RetryIssue?>(null) }
     var turningOff by remember { mutableStateOf(false) }
+    // The SIM the setup guide is open for.
+    var guideFor by rememberSaveable { mutableStateOf<Int?>(null) }
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
     val rows = state.messages.filter { it.uid !in state.pendingDelete || it.uid in state.undoWindows }
     val listed = rows.filter { it.uid !in state.undoWindows }
@@ -191,10 +195,15 @@ internal fun VoicemailScreen(
         VoicemailDetailScreen(
             listed, open, { player.stop(); openKey = it }, ::close, callers, transcripts, playback, actions, modifier,
         )
+    } else if (guideFor != null && state.phase != VoicemailPhase.READY) {
+        // Once the inbox is there, it is shown instead of the help.
+        BackHandler { guideFor = null }
+        SetupGuideScreen(voicemail, guideFor!!, onClose = { guideFor = null }, modifier)
     } else {
         VoicemailList(
             voicemail, state, rows, callers, transcripts, retryIssue, place, modifier,
             onOpen = { openKey = it }, onReview = { reviewing = true }, onTurnOff = { turningOff = true },
+            onShowGuide = { guideFor = it },
         )
     }
 
@@ -299,6 +308,7 @@ private fun VoicemailList(
     onOpen: (String) -> Unit,
     onReview: () -> Unit,
     onTurnOff: () -> Unit,
+    onShowGuide: (Int) -> Unit,
 ) {
     LazyColumn(modifier.padding(16.dp), place, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -329,12 +339,13 @@ private fun VoicemailList(
             }
         }
         when (state.phase) {
-            VoicemailPhase.OFF -> item { TurnOnNotice(voicemail, state.mobileDataOnly) }
+            VoicemailPhase.OFF -> item { TurnOnNotice(voicemail, state.mobileDataOnly, onShowGuide) }
             VoicemailPhase.WAITING_FOR_CARRIER -> item {
                 Waiting(
                     state, voicemail.samsungVoicemailAppPresent(),
                     onRetry = onReview,
                     onCancel = onTurnOff,
+                    onShowGuide = onShowGuide,
                 )
             }
             VoicemailPhase.READY -> {
@@ -396,20 +407,55 @@ private fun VoicemailList(
 }
 
 @Composable
-private fun TurnOnNotice(voicemail: VisualVoicemail, mobileDataOnly: Boolean) {
-    val sim = remember { voicemail.supportedSim() }
+private fun TurnOnNotice(voicemail: VisualVoicemail, mobileDataOnly: Boolean, onShowGuide: (Int) -> Unit) {
+    var sims by remember { mutableStateOf(voicemail.supportedSims()) }
+    LifecycleResumeEffect(Unit) {
+        sims = voicemail.supportedSims()
+        onPauseOrDispose {}
+    }
+    if (sims.isEmpty()) {
+        Text(stringResource(R.string.vvm_not_supported))
+        return
+    }
+    var chosen by rememberSaveable { mutableStateOf<Int?>(null) }
+    val (selected, selectedCarrier) = sims.find { it.first == chosen } ?: sims.first()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (sim == null) {
-            Text(stringResource(R.string.vvm_not_supported))
-            return@Column
+        if (sims.size > 1) {
+            Text(stringResource(R.string.vvm_choose_line), style = MaterialTheme.typography.labelSmall)
+            sims.forEach { (subId, _) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(
+                        selected = selected == subId,
+                        onClick = { chosen = subId },
+                        modifier = Modifier.testTag("vvm_sim_$subId"),
+                    )
+                    Column {
+                        Text(providerName(voicemail, subId))
+                        voicemail.simDisplayName(subId)?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
         }
-        Text(stringResource(R.string.vvm_notice_text, providerName(voicemail, sim.first)))
-        if (sim.second.warnBeforeActivation) {
+        Text(stringResource(R.string.vvm_notice_text, providerName(voicemail, selected)))
+        if (selectedCarrier.warnBeforeActivation) {
             Text(stringResource(R.string.vvm_not_encrypted_text))
             SwitchLine(R.string.vvm_mobile_only, mobileDataOnly, voicemail::useMobileDataOnly)
         }
-        Button(onClick = voicemail::turnOn, modifier = Modifier.testTag("vvm_turn_on")) {
+        Button(
+            onClick = {
+                voicemail.turnOn(selected)
+                sims = voicemail.supportedSims()
+            },
+            modifier = Modifier.testTag("vvm_turn_on"),
+        ) {
             Text(stringResource(R.string.vvm_turn_on))
+        }
+        if (remember { voicemail.samsungVoicemail() } != SamsungVoicemailState.ABSENT) {
+            TextButton(onClick = { onShowGuide(selected) }, modifier = Modifier.testTag("vvm_setup_guide")) {
+                Text(stringResource(R.string.vvm_setup_guide))
+            }
         }
     }
 }
@@ -441,7 +487,13 @@ internal fun waitingText(late: Boolean, samsungApp: Boolean): Int = when {
 }
 
 @Composable
-private fun Waiting(state: VoicemailState, samsungApp: Boolean, onRetry: () -> Unit, onCancel: () -> Unit) {
+private fun Waiting(
+    state: VoicemailState,
+    samsungApp: Boolean,
+    onRetry: () -> Unit,
+    onCancel: () -> Unit,
+    onShowGuide: (Int) -> Unit,
+) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(state.requestedAtMs) {
         while (true) {
@@ -456,6 +508,11 @@ private fun Waiting(state: VoicemailState, samsungApp: Boolean, onRetry: () -> U
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onRetry, modifier = Modifier.testTag("vvm_send_again")) { Text(stringResource(R.string.vvm_send_again)) }
                 OutlinedButton(onClick = onCancel, modifier = Modifier.testTag("vvm_cancel_setup")) { Text(stringResource(R.string.vvm_turn_off)) }
+            }
+        }
+        if (samsungApp) {
+            TextButton(onClick = { onShowGuide(state.subscriptionId) }, modifier = Modifier.testTag("vvm_setup_guide")) {
+                Text(stringResource(R.string.vvm_setup_guide))
             }
         }
     }

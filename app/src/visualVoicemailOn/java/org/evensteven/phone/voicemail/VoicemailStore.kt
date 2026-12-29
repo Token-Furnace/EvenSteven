@@ -240,7 +240,7 @@ class VoicemailStore(context: Context) {
 
     /** True when the app ended after voicemail was turned off and before [clear]. */
     fun hasLeftovers(): Boolean = state.value.phase == VoicemailPhase.OFF &&
-        (state.value.messages.isNotEmpty() || readLogin() != null || !audioDir.list().isNullOrEmpty())
+        (state.value.messages.isNotEmpty() || readLogin() != null || listOf(audioDir, sharedDir).any { !it.list().isNullOrEmpty() })
 
     /** Removes the login, the list and every audio file. */
     fun clear() {

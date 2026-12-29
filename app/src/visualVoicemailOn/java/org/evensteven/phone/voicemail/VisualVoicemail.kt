@@ -66,14 +66,16 @@ class VisualVoicemail private constructor(private val app: Context) {
     fun supportedSim(): Pair<Int, VoicemailCarrier>? = supportedSims().firstOrNull()
 
     @SuppressLint("MissingPermission")
-    private fun supportedSims(): List<Pair<Int, VoicemailCarrier>> = runCatching {
+    fun supportedSims(): List<Pair<Int, VoicemailCarrier>> = runCatching {
         app.getSystemService(SubscriptionManager::class.java).activeSubscriptionInfoList.orEmpty()
             .mapNotNull { sim ->
                 voicemailCarrierFor(phone(sim.subscriptionId).simCarrierId)?.let { sim.subscriptionId to it }
             }
     }.getOrDefault(emptyList())
 
-    fun samsungVoicemailAppPresent(): Boolean = hasSamsungVoicemail { name, flags ->
+    fun samsungVoicemailAppPresent(): Boolean = samsungVoicemail() == SamsungVoicemailState.INSTALLED
+
+    internal fun samsungVoicemail(): SamsungVoicemailState = samsungVoicemailState { name, flags ->
         app.packageManager.getApplicationInfo(name, flags).flags
     }
 
@@ -82,15 +84,27 @@ class VisualVoicemail private constructor(private val app: Context) {
         runCatching { phone(subId).simCarrierIdName ?: phone(subId).simOperatorName }.getOrNull()
             ?.toString()?.takeIf { it.isNotBlank() }
 
-    /** Sends the activation text. Call only after the user accepted the notice. */
-    fun turnOn() = cleanup.whenClean {
-        if (store.state.value.phase == VoicemailPhase.OFF) turnOnNow()
+    /**
+     * Sends the activation text on the SIM the user saw in the notice. When that SIM is gone nothing is
+     * sent and the notice shows what is there now.
+     */
+    fun turnOn(reviewed: Int) = cleanup.whenClean {
+        if (DefaultDialerHelper.isDefaultDialer(app)) {
+            firstActivation(reviewed, store.state.value.phase, supportedSims(), ::activate)
+        } else {
+            fail(VoicemailProblem.NOT_DEFAULT_DIALER)
+        }
     }
 
-    private fun turnOnNow() {
-        if (!DefaultDialerHelper.isDefaultDialer(app)) return fail(VoicemailProblem.NOT_DEFAULT_DIALER)
-        val (subId, carrier) = supportedSim() ?: return fail(VoicemailProblem.SIM_NOT_FOUND)
-        activate(subId, carrier)
+    /** The SIM's name as the user knows it, or null when Android does not say. */
+    @SuppressLint("MissingPermission")
+    fun simDisplayName(subId: Int): String? = runCatching {
+        app.getSystemService(SubscriptionManager::class.java).getActiveSubscriptionInfo(subId)?.displayName?.toString()
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+
+    /** Opens Samsung's voicemail app; null when it cannot be opened, for example because it is disabled. */
+    fun samsungVoicemailIntent(): Intent? = SAMSUNG_VOICEMAIL.firstNotNullOfOrNull {
+        runCatching { app.packageManager.getLaunchIntentForPackage(it) }.getOrNull()
     }
 
     /** Recheck the reviewed subscription at confirmation, before changing filters or saved state. */
@@ -811,18 +825,30 @@ class VisualVoicemail private constructor(private val app: Context) {
     }
 }
 
-/** Even a disabled package can receive voicemail texts. Only count this user's installations. */
-internal fun hasSamsungVoicemail(applicationFlags: (String, Int) -> Int): Boolean =
-    listOf("com.samsung.vvm", "com.samsung.vvm.se").any { name ->
+private val SAMSUNG_VOICEMAIL = listOf("com.samsung.vvm", "com.samsung.vvm.se")
+
+/** Samsung's voicemail apps for the current user: installed (also when disabled), absent, or
+ * unknown when Android refuses to say. A confirmed installation of either package wins over a
+ * refusal for the other. */
+internal enum class SamsungVoicemailState { INSTALLED, ABSENT, UNKNOWN }
+
+internal fun samsungVoicemailState(applicationFlags: (String, Int) -> Int): SamsungVoicemailState {
+    var refused = false
+    for (name in SAMSUNG_VOICEMAIL) {
         try {
             val flags = applicationFlags(name, PackageManager.MATCH_DISABLED_COMPONENTS)
-            flags and ApplicationInfo.FLAG_INSTALLED != 0
+            if (flags and ApplicationInfo.FLAG_INSTALLED != 0) return SamsungVoicemailState.INSTALLED
         } catch (_: PackageManager.NameNotFoundException) {
-            false
         } catch (_: SecurityException) {
-            false
+            refused = true
         }
     }
+    return if (refused) SamsungVoicemailState.UNKNOWN else SamsungVoicemailState.ABSENT
+}
+
+/** Even a disabled package can receive voicemail texts. Only count this user's installations. */
+internal fun hasSamsungVoicemail(applicationFlags: (String, Int) -> Int): Boolean =
+    samsungVoicemailState(applicationFlags) == SamsungVoicemailState.INSTALLED
 
 /**
  * The user agreed to this carrier's mailbox without encryption. That still holds for a new password and
