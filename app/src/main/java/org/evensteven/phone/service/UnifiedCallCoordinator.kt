@@ -86,6 +86,7 @@ import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageDirection
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
+import org.evensteven.phone.sms.eligibility.carrierSendProblem
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallLineId
@@ -7639,6 +7640,24 @@ class UnifiedCallCoordinator(
                 tag = if (unsaved) saved.id else null
             )
         }
+    }
+
+    /** #1624: notice for an internet text that was not sent, in the words of the SIM notice. */
+    fun announceUnsentMessage(message: VoipMessage, unconfirmed: Boolean) {
+        val account = sipAccountRepository.getAccount(message.accountId)
+        SipForegroundService.showUnsentMessageNotification(
+            context = appContext,
+            lineLabel = account?.effectiveLabel ?: "SIP",
+            address = message.remoteAddress,
+            problem = carrierSendProblem(
+                appContext,
+                message.body.ifBlank { appContext.getString(R.string.messages_mms_picture_message) },
+                VoipMessageSendResult.Failed("", mayHaveLeft = unconfirmed),
+            ),
+            threadKey = message.threadKey,
+            messageId = message.id,
+            accountKey = account?.let { RingAccountKeys.sip(it.id) },
+        )
     }
 
     /**
