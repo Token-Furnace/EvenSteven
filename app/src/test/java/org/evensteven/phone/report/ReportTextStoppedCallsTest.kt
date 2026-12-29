@@ -1,5 +1,6 @@
 package org.evensteven.phone.report
 
+import java.net.URLDecoder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,5 +52,25 @@ class ReportTextStoppedCallsTest {
             """.trimIndent(),
             text,
         )
+    }
+
+    @Test
+    fun accountLabelsInStoppedCallReasonsNeverReachTheGithubPrefill() {
+        val accountLabel = "LabAccountZXQ-7"
+        val report = ReportText.build(
+            ReportInput("SIP account: $accountLabel", "account=$accountLabel", "login: $accountLabel"),
+            environment,
+            null,
+            listOf(StoppedCall("+15550100", "app stopped; account: $accountLabel")),
+        )
+        val url = ReportDelivery.githubUrl(report.text)!!
+        val decodedBody = URLDecoder.decode(url.substringAfter("&body="), "UTF-8")
+
+        assertTrue(report.removedPrivateDetails)
+        assertFalse(decodedBody.contains(accountLabel))
+        assertTrue(decodedBody.contains("### Calls stopped during a call"))
+        assertTrue(decodedBody.contains("app stopped"))
+        assertTrue(decodedBody.contains("Call +*****100"))
+        assertTrue(decodedBody.contains("Android API: 36"))
     }
 }

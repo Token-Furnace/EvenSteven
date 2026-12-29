@@ -210,6 +210,8 @@ object SystemCallLogMapper {
      */
     fun mapSipRow(row: SipCallLogRow, lineLabel: String): UnifiedCallRecord {
         val snapshot = CallFailureJoin.decodeFailureSnapshot(row.cause)
+        val direction = runCatching { CallDirection.valueOf(row.storedDirection) }
+            .getOrDefault(CallDirection.UNKNOWN)
         return UnifiedCallRecord(
             uniqueKey = "sip_${row.id}",
             localDbId = row.id,
@@ -219,8 +221,17 @@ object SystemCallLogMapper {
             remoteNumber = row.remoteNumber,
             remoteName = row.remoteName.ifBlank { row.remoteNumber },
             nameSource = row.nameSource,
-            direction = runCatching { CallDirection.valueOf(row.storedDirection) }
-                .getOrDefault(CallDirection.UNKNOWN),
+            direction = direction,
+            // #1489: only a name that came from the far end. A dialled row
+            // stores our own name for the other side; older and screened
+            // incoming rows carry no name source.
+            sentName = row.remoteName.takeIf {
+                it.isNotBlank() && it != row.remoteNumber &&
+                    (row.nameSource == CallerNameSource.SIP_FROM ||
+                        row.nameSource == CallerNameSource.UNKNOWN &&
+                        direction != CallDirection.OUTGOING && direction != CallDirection.FAILED &&
+                        direction != CallDirection.UNKNOWN)
+            },
             timestampMs = row.timestampMs,
             durationSec = row.durationSec,
             // #833 cause carry only: decode the failure snapshot when present;

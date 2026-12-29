@@ -80,7 +80,12 @@ class PlayPolicy(unittest.TestCase):
         # the one carrier-config cap reader); anywhere else it must move there.
         main_java = APP / "src/main/java"
         allowed_prefixes = ("app/src/main/java/org/evensteven/phone/sms/",)
-        allowed_files = {"app/src/main/java/org/evensteven/phone/ui/messages/CarrierMessageSizeCapProof.kt"}
+        # The report surface reads only SMS role/permission state and aggregate
+        # provider row counts; it does not expose message content.
+        allowed_files = {
+            "app/src/main/java/org/evensteven/phone/ui/messages/CarrierMessageSizeCapProof.kt",
+            "app/src/main/java/org/evensteven/phone/report/MessageStateReport.kt",
+        }
         hits = {}
         for p in sorted(main_java.rglob("*")):
             if p.suffix not in (".kt", ".java"):
@@ -132,7 +137,16 @@ class PlayPolicy(unittest.TestCase):
         self.assertIn('if (missing.isNotEmpty() && DefaultDialerHelper.isDefaultDialer(context))', block)
         self.assertNotIn('_CALL_LOG', main[:start] + main[end:])
         repo = (SRC / 'data/UnifiedCallLogRepository.kt').read_text()
-        self.assertIn('if (!DefaultDialerHelper.isDefaultDialer(appContext) ||', repo)
+        # The call log is read only behind the one shared check, and that check
+        # needs the phone role, the user's agreement and the permission.
+        read = repo.split('private fun readSystemCellularLogs(', 1)[1]
+        self.assertRegex(read, r'^[^\n]*\{\n\s*if \(!DefaultDialerHelper\.hasCallLogAccess\(appContext\)\) return emptyList\(\)')
+        helper = (SRC / 'telecom/DefaultDialerHelper.kt').read_text()
+        access = helper.split('fun hasCallLogAccess(context: Context): Boolean =', 1)[1].split('\n\n', 1)[0]
+        self.assertEqual(
+            'isDefaultDialer(context) && RoleConsentStore.isAgreed(context, RoleConsent.CALLS) && '
+            'context.checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED',
+            ' '.join(access.split()))
         self.assertIn('if (!DefaultDialerHelper.isDefaultDialer(appContext)) return@forEach', repo)
 
     def test_role_loss_invalidates_and_serializes_call_history(self):
