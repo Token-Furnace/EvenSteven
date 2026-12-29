@@ -96,6 +96,34 @@ class CellularSelectPhoneAccountWiringTest {
     }
 
     @Test
+    fun lockedPhone_asksToUnlockWithoutShowingTheAppOverTheLockScreen() {
+        val activity = main("ui/MainActivity.kt")
+        listOf("override fun onNewIntent(", "override fun onResume(").forEach {
+            assertTrue("$it must ask to unlock for a waiting SIM question",
+                activity.substringAfter(it).substringBefore("\n    }").contains("lockedLinePickerUnlock.askIfNeeded()"))
+        }
+        assertTrue(activity.contains("requestDismissKeyguard(this"))
+        assertFalse("history and messages must stay behind the lock screen", activity.contains("setShowWhenLocked"))
+    }
+
+    @Test
+    fun pickerNamesTheNumberBeingCalled() {
+        assertTrue(source.contains("number = extractNumber(call)"))
+        val picker = main("ui/MainActivity.kt").substringAfter("selectPhoneAccountRequest?.let { req ->")
+            .substringBefore("onDismiss")
+        assertTrue(picker.contains("targetDisplay = req.number"))
+    }
+
+    @Test
+    fun callThatEndsByItselfTakesTheQuestionAway() {
+        assertTrue(section("private fun releaseCall(call: Call): Boolean {", "\n    }\n")
+            .contains("clearSelectPhoneAccountRequest(callKey)"))
+    }
+
+    private fun main(path: String): String = listOf("app/src", "src")
+        .map { File("$it/main/java/org/evensteven/phone/$path") }.first { it.exists() }.readText()
+
+    @Test
     fun mapPhase_handlesState11Explicitly() {
         val phaseSource = listOf(
             File("telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/TelecomCallPhase.kt"),

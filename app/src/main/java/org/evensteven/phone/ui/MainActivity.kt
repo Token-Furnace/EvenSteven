@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -301,6 +302,31 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         parseIntent(intent)
+        // Already open under the lock screen: there may be no new onResume.
+        lockedLinePickerUnlock.askIfNeeded()
+    }
+
+    // #895: a SIM question from a call another app placed, while the phone is locked.
+    private val lockedLinePickerUnlock by lazy {
+        val coordinator = EvenStevenApp.instance.callCoordinator
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        LockedLinePickerUnlock(
+            pending = { coordinator.selectPhoneAccountRequest.value },
+            isLocked = { keyguard.isKeyguardLocked },
+            setTurnScreenOn = ::setTurnScreenOn,
+            requestUnlock = { onEnded ->
+                keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() = onEnded(true)
+                    override fun onDismissCancelled() = onEnded(false)
+                    override fun onDismissError() = onEnded(false)
+                })
+            },
+            dismiss = { request ->
+                if (coordinator.selectPhoneAccountRequest.value === request) {
+                    coordinator.dismissSelectPhoneAccountRequest()
+                }
+            },
+        )
     }
 
     // Issue #755 REDIRECT: the 7.6 idle dimensions owned by the activity.
@@ -312,6 +338,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         SipForegroundService.onAppVisible(this)
+        lockedLinePickerUnlock.askIfNeeded()
     }
 
     // #833: while this screen is up it shows a failed call itself.
@@ -2486,7 +2513,7 @@ private fun EvenStevenMainScreen(
             sips = emptyList()
         )
         LinePickerDialog(
-            targetDisplay = stringResource(R.string.choose_line_title),
+            targetDisplay = req.number.ifBlank { stringResource(R.string.history_unknown) },
             lines = reqLines,
             filterKind = LineTransportKind.SIM,
             onSelectLine = { chosenLine ->

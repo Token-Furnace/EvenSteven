@@ -792,20 +792,26 @@ class UnifiedCallCoordinator(
     // answers the Telecom call, dismiss disconnects it (fail closed).
     data class SelectPhoneAccountRequest(
         val callId: String,
+        /** The number the waiting call is going to; blank when Telecom gives none. */
+        val number: String,
         val candidateHandleIds: List<String>,
         val onSelected: (String) -> Unit,
         val onDismiss: () -> Unit,
-    )
+    ) {
+        /** True once the person was asked to unlock for this request (main thread only). */
+        var unlockAsked = false
+    }
     private val _selectPhoneAccountRequest = MutableStateFlow<SelectPhoneAccountRequest?>(null)
     val selectPhoneAccountRequest: StateFlow<SelectPhoneAccountRequest?> = _selectPhoneAccountRequest.asStateFlow()
 
     fun requestSelectPhoneAccount(
         callId: String,
+        number: String,
         candidateHandleIds: List<String>,
         onSelected: (String) -> Unit,
         onDismiss: () -> Unit,
     ) {
-        _selectPhoneAccountRequest.value = SelectPhoneAccountRequest(callId, candidateHandleIds, onSelected, onDismiss)
+        _selectPhoneAccountRequest.value = SelectPhoneAccountRequest(callId, number, candidateHandleIds, onSelected, onDismiss)
     }
 
     fun resolveSelectPhoneAccountRequest(handleId: String) {
@@ -818,6 +824,11 @@ class UnifiedCallCoordinator(
         val req = _selectPhoneAccountRequest.value ?: return
         _selectPhoneAccountRequest.value = null
         req.onDismiss()
+    }
+
+    /** The waiting call ended by itself: take its question away, nothing to answer. */
+    fun clearSelectPhoneAccountRequest(callId: String) {
+        if (_selectPhoneAccountRequest.value?.callId == callId) _selectPhoneAccountRequest.value = null
     }
 
 
