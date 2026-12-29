@@ -54,7 +54,7 @@ class CounterJoinSenderTest {
         assertEquals(1, sent.size)
         advance(1)
         assertEquals(2, sent.size)
-        assertEquals(CounterJoinProgress.InProgress(1, 3, false), last())
+        assertEquals(CounterJoinProgress.InProgress(1, 3, true), last())
         s.ok("id2")
         advance(5_000)
         assertEquals(CounterJoinProgress.InProgress(2, 3, true), last())
@@ -109,11 +109,11 @@ class CounterJoinSenderTest {
     }
 
     @Test
-    fun `unanswered middle piece fails, unanswered last piece is only not confirmed`() {
+    fun `an unanswered piece is only not confirmed, first or last`() {
         val s = sender()
         s.start(request("r1", "bob"), listOf("a (1/2)", "b (2/2)"))
         advance(90_000)
-        assertEquals(CounterJoinProgress.Failed(0, 2, CounterJoinSequencer.StopReason.Unanswered, ""), last("r1"))
+        assertEquals(CounterJoinProgress.NotConfirmed(0, 2), last("r1"))
 
         s.start(request("r2", "eve"), listOf("a (1/2)", "b (2/2)"))
         s.ok("id2")
@@ -147,10 +147,7 @@ class CounterJoinSenderTest {
         engine = { if (sent.size == 1) error("native") else "id${sent.size}" }
         val s = sender()
         s.start(request("r1"), listOf("a (1/2)", "b (2/2)"))
-        assertEquals(
-            CounterJoinProgress.Failed(0, 2, CounterJoinSequencer.StopReason.Unanswered, "IllegalStateException"),
-            last("r1"),
-        )
+        assertEquals(CounterJoinProgress.NotConfirmed(0, 2), last("r1"))
         s.start(request("r2"), listOf("c (1/2)", "d (2/2)"))
         assertEquals("r2" to "c (1/2)", sent.last())
         s.ok("id2")
@@ -209,7 +206,7 @@ class CounterJoinSenderTest {
         advance(5_000)
         s.ok("id2")
         assertEquals(CounterJoinProgress.Sent(2), last())
-        assertEquals("2 sends, 3 reports", 5, probed)
+        assertEquals("2 sends, 4 reports", 6, probed)
     }
 
     @Test

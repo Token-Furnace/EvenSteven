@@ -72,7 +72,9 @@ import org.evensteven.phone.messaging.NanpNumber
 import org.evensteven.phone.messaging.ProviderMedia
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.ProviderSendPolicy
+import org.evensteven.phone.messaging.ProviderSendAttempts
 import org.evensteven.phone.messaging.SipMessageOutcomePolicy
+import org.evensteven.phone.messaging.counterJoinRow
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.messaging.VoipMsRecipientGuard
@@ -193,7 +195,6 @@ import org.evensteven.counterjoin.CounterJoinPacer
 import org.evensteven.counterjoin.CounterJoinProgress
 import org.evensteven.counterjoin.CounterJoinRequest
 import org.evensteven.counterjoin.CounterJoinSender
-import org.evensteven.counterjoin.CounterJoinSequencer
 import org.evensteven.counterjoin.CounterJoinSplitSeam
 import org.evensteven.counterjoin.Plan
 import java.time.LocalTime
@@ -2909,8 +2910,13 @@ class UnifiedCallCoordinator(
                 transport = VoipMessageTransport.SIP_SIMPLE
             ) ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_store_unavailable))
         }
+        // #864: only a text that never reached the engine is "Not sent, no network". Nothing
+        // is queued for later: no SIP request exists (RFC 3428 section 4 creates it at send).
+        if (row != null && voipMessageRepository?.isOfflineConfirmed() == true) {
+            voipMessageRepository.settleSipSend(row.id, VoipMessageStatus.FAILED, ProviderSendAttempts.OFFLINE)
+            return VoipMessageSendResult.Dispatched(row.id, canonicalThreadKey)
+        }
         row?.let { armSipMessageDeadline(it.id) }
-        row?.let { voipMessageRepository?.markSipAttemptHandedOff(it.id) }
         val msgId = eng.sendSipMessage(accountId, cleanTarget, cleanBody)
         return if (msgId != null) {
             row?.let { voipMessageRepository?.linkEngineId(msgId, it.id) }
@@ -2948,7 +2954,6 @@ class UnifiedCallCoordinator(
                 }
             },
             sendPiece = { request, piece ->
-                voipMessageRepository?.markSipAttemptHandedOff(request.rowId)
                 runCatching { ensureEngine()?.sendSipMessage(request.accountId, request.target, piece) }
                     .onFailure { Log.w(TAG, "SIP MESSAGE piece: engine threw ${it.javaClass.simpleName}") }
                     .getOrThrow()
@@ -2956,7 +2961,8 @@ class UnifiedCallCoordinator(
             report = ::recordCounterJoinProgress,
             unclaimedStatus = { id, status, detail ->
                 settleSipMessage(id, VoipMessageStatus.valueOf(status.name), detail)
-            }
+            },
+            offline = { voipMessageRepository?.isOfflineConfirmed() == true }
         )
     }
 
@@ -2992,26 +2998,13 @@ class UnifiedCallCoordinator(
 
     private fun recordCounterJoinProgress(rowId: String, progress: CounterJoinProgress) {
         val kOfM = appContext.getString(R.string.counterjoin_sent_k_of_m, progress.kSent, progress.m)
-        val (status, detail) = when (progress) {
-            // QUEUED = some pieces were never handed to the engine; SENDING =
-            // the last one was. After a process death this decides between
-            // FAILED and UNKNOWN (SipMessageOutcomePolicy.afterRestart).
-            is CounterJoinProgress.InProgress ->
-                (if (progress.lastPieceLeaving) VoipMessageStatus.SENDING else VoipMessageStatus.QUEUED) to kOfM
-            is CounterJoinProgress.Sent -> VoipMessageStatus.SENT to ""
-            is CounterJoinProgress.NotConfirmed -> VoipMessageStatus.UNKNOWN to kOfM
-            is CounterJoinProgress.Failed -> {
-                val reason = when (progress.reason) {
-                    CounterJoinSequencer.StopReason.PacerRefused -> appContext.getString(R.string.counterjoin_pacer_refused)
-                    CounterJoinSequencer.StopReason.EngineRefused ->
-                        appContext.getString(R.string.msg_err_engine_refused, "").trim()
-                    CounterJoinSequencer.StopReason.Unanswered -> appContext.getString(R.string.msg_status_not_confirmed)
-                    CounterJoinSequencer.StopReason.PieceFailed -> progress.detail
-                }
-                VoipMessageStatus.FAILED to listOf(kOfM, reason).filter { it.isNotBlank() }.joinToString(" — ")
-            }
-        }
-        voipMessageRepository?.settleSipSend(rowId, status, detail, piecesSent = progress.kSent)
+        val (status, detail) = counterJoinRow(
+            progress,
+            kOfM,
+            pacerRefused = { appContext.getString(R.string.counterjoin_pacer_refused) },
+            engineRefused = { appContext.getString(R.string.msg_err_engine_refused, "").trim() },
+        )
+        voipMessageRepository?.settleSipSend(rowId, status, detail)
     }
 
     /**
@@ -7487,6 +7480,9 @@ class UnifiedCallCoordinator(
         status: VoipMessageStatus,
         errorDetail: String
     ) {
+        // A timeout is no answer (RFC 3261 section 8.1.3.1): it must not read as a refusal.
+        @Suppress("NAME_SHADOWING")
+        val status = SipMessageOutcomePolicy.engineVerdict(status, errorDetail)
         // #747: a piece has no row of its own; its verdict moves the whole text.
         val pieceStatus = runCatching { CjStatus.valueOf(status.name) }.getOrDefault(CjStatus.UNKNOWN)
         if (counterJoinSender.onStatus(messageId, pieceStatus, errorDetail)) return

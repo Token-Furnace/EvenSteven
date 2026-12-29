@@ -1,7 +1,6 @@
 package org.evensteven.phone.messaging
 
 import org.evensteven.phone.model.VoipMessageStatus
-import org.evensteven.phone.messaging.ProviderSendAttempts
 
 /**
  * Honest outcome rules for an outgoing SIP MESSAGE.
@@ -47,38 +46,22 @@ object SipMessageOutcomePolicy {
         decideCore(current, outcome)
 
     /**
-     * #864 offline case. Two facts: [offlineAtHandoff], captured when this try was
-     * given to the engine, and [offlineNow], read when its result arrives.
-     * "Not sent, no network" needs both. Online at hand-off and offline now means
-     * the server may have the text (408 is made by the phone's own transaction
-     * timer, RFC 3261 section 17.1.2.2 and 8.1.3.1), so the outcome is UNKNOWN and
-     * no resend is offered. An answer from the server always keeps its words.
+     * What an engine result really says; apply it to every engine event first.
+     * A timeout or a broken connection is not an answer: the phone makes the 408
+     * or 503 itself (RFC 3261 section 8.1.3.1; timer F, section 17.1.2.2), and the
+     * server may already have the MESSAGE (RFC 3428 section 7 sends one over an
+     * ordinary non-INVITE transaction), so it is UNKNOWN and no resend is offered.
+     * FAILED from an engine means no SIP code at all. A real final response stays
+     * REJECTED with its words; a 408 cannot be told from the phone's own one.
      */
-    fun decideOffline(
-        current: VoipMessageStatus,
-        outcome: Outcome,
-        offlineAtHandoff: Boolean,
-        offlineNow: Boolean,
-    ): Update? {
-        val unanswered = when (outcome) {
-            is Outcome.Failed -> outcome.detail
-            is Outcome.Refused -> outcome.detail.takeIf(NO_ANSWER::containsMatchIn)
-            else -> null
-        }
-        if (!offlineNow || unanswered == null || current !in PENDING) return decideCore(current, outcome)
-        return if (offlineAtHandoff) Update(VoipMessageStatus.FAILED, offlineDetail(unanswered))
-        else decideCore(current, Outcome.NotConfirmed)
+    fun engineVerdict(status: VoipMessageStatus, detail: String): VoipMessageStatus = when {
+        status == VoipMessageStatus.FAILED -> VoipMessageStatus.UNKNOWN
+        status == VoipMessageStatus.REJECTED && NO_ANSWER.containsMatchIn(detail) -> VoipMessageStatus.UNKNOWN
+        else -> status
     }
-
-    private val PENDING = setOf(VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING, VoipMessageStatus.UNKNOWN)
 
     /** A code or phrase the phone made itself: transaction timeout or a broken connection. */
     private val NO_ANSWER = Regex("""^(?:SIP(?:/2\.0)?\s+)?408(?:\s|$)|\bio error\b""", RegexOption.IGNORE_CASE)
-
-    private fun offlineDetail(detail: String): String =
-        if (SIP_408_IN_TEXT.containsMatchIn(detail)) ProviderSendAttempts.OFFLINE_408 else ProviderSendAttempts.OFFLINE
-
-    private val SIP_408_IN_TEXT = Regex("""(?:^|[\s—])(?:SIP(?:/2\.0)?\s+)?408(?:\s|$)""", RegexOption.IGNORE_CASE)
 
     private fun decideCore(current: VoipMessageStatus, outcome: Outcome): Update? =
         when (outcome) {
@@ -122,35 +105,30 @@ object SipMessageOutcomePolicy {
     const val PIECES_ROW_PREFIX = "cj:"
 
     /**
-     * Progress of a pieces row. QUEUED (pieces left to send) and SENDING (last
-     * piece handed over) may move on; UNKNOWN only to a real verdict; a settled
+     * Progress of a pieces row. QUEUED (between pieces) and SENDING (a piece is
+     * handed over) may move on; UNKNOWN only to a real verdict; a settled
      * row never changes.
      */
     fun decidePieces(
         current: VoipMessageStatus,
         next: VoipMessageStatus,
         detail: String,
-        offlineConfirmed: Boolean = false,
-        piecesSent: Int? = null,
-    ): Update? {
-        if (offlineConfirmed && piecesSent == 0 && current in PENDING && next == VoipMessageStatus.FAILED) {
-            return Update(VoipMessageStatus.FAILED, offlineDetail(detail))
-        }
-        return when (current) {
-            VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING -> Update(next, detail)
-            VoipMessageStatus.UNKNOWN ->
-                if (next == VoipMessageStatus.SENT || next == VoipMessageStatus.FAILED) Update(next, detail) else null
-            // Owner ruling (#757): a refusal after accepted turns the pieces row Rejected with words.
-            VoipMessageStatus.SENT -> if (next == VoipMessageStatus.REJECTED && detail.isNotBlank()) Update(VoipMessageStatus.REJECTED, detail) else null
-            // A settled blank REJECTED pieces row still takes the provider's words (#757).
-            VoipMessageStatus.REJECTED -> if (next == VoipMessageStatus.REJECTED && detail.isNotBlank()) Update(VoipMessageStatus.REJECTED, detail) else null
+    ): Update? = when (current) {
+        VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING -> Update(next, detail)
+        VoipMessageStatus.UNKNOWN -> when (next) {
+            VoipMessageStatus.SENT, VoipMessageStatus.FAILED, VoipMessageStatus.REJECTED -> Update(next, detail)
             else -> null
         }
+        // Owner ruling (#757): a refusal after accepted turns the pieces row Rejected with words.
+        VoipMessageStatus.SENT -> if (next == VoipMessageStatus.REJECTED && detail.isNotBlank()) Update(VoipMessageStatus.REJECTED, detail) else null
+        // A settled blank REJECTED pieces row still takes the provider's words (#757).
+        VoipMessageStatus.REJECTED -> if (next == VoipMessageStatus.REJECTED && detail.isNotBlank()) Update(VoipMessageStatus.REJECTED, detail) else null
+        else -> null
     }
 
     /**
-     * An unfinished row at process start. A pieces row still QUEUED certainly
-     * has unsent pieces: FAILED with its "k of m sent". Everything else may
+     * An unfinished row at process start. A pieces row still QUEUED (no piece
+     * in flight) certainly has unsent pieces: FAILED with its "k of m sent". Everything else may
      * have reached the server: UNKNOWN.
      */
     fun afterRestart(id: String, current: VoipMessageStatus, detail: String): Update? {

@@ -13,8 +13,8 @@ sealed interface CounterJoinProgress {
     val kSent: Int
     val m: Int
 
-    /** Still going. [lastPieceLeaving] is reported BEFORE the last piece is handed to the engine. */
-    data class InProgress(override val kSent: Int, override val m: Int, val lastPieceLeaving: Boolean) :
+    /** Still going. [pieceLeaving] is reported BEFORE each piece is handed to the engine. */
+    data class InProgress(override val kSent: Int, override val m: Int, val pieceLeaving: Boolean) :
         CounterJoinProgress
 
     data class Sent(override val m: Int) : CounterJoinProgress {
@@ -29,7 +29,7 @@ sealed interface CounterJoinProgress {
         val detail: String,
     ) : CounterJoinProgress
 
-    /** Every piece left, the last one has no answer: the text may be complete. Never resend it. */
+    /** A piece that left has no answer: the server may have it. Never resend it. */
     data class NotConfirmed(override val kSent: Int, override val m: Int) : CounterJoinProgress
 }
 
@@ -56,10 +56,13 @@ class CounterJoinSender(
     private val report: (rowId: String, CounterJoinProgress) -> Unit,
     /** A verdict held during a dispatch that turned out not to be for one of our pieces. */
     private val unclaimedStatus: (messageId: String, CjStatus, detail: String) -> Unit,
+    /** True only when the phone certainly has no network; then nothing is handed to the engine. */
+    private val offline: () -> Boolean = { false },
 ) {
     private class Run(val request: CounterJoinRequest, val pieces: List<String>, val sequencer: CounterJoinSequencer) {
         val key = request.accountId to request.recipient
-        var notConfirmedLastId: String? = null
+        /** The piece with no answer yet, and how many were accepted before it. */
+        var unanswered: Pair<String, Int>? = null
     }
 
     private val lock = Any()
@@ -103,11 +106,15 @@ class CounterJoinSender(
     private fun dispatch(run: Run, piece: Int) {
         val m = run.pieces.size
         val kSent = run.sequencer.stoppedKOfM().first
+        if (offline()) {
+            stopped(run, run.sequencer.offlineBeforePiece(), "", null)
+            return
+        }
         if (pacer.tryConsume(run.request.accountId, run.request.recipient) is CounterJoinPacer.Verdict.Refused) {
             stopped(run, run.sequencer.pacerRefused(kSent), "", null)
             return
         }
-        if (piece == m) report(run.request.rowId, CounterJoinProgress.InProgress(kSent, m, lastPieceLeaving = true))
+        report(run.request.rowId, CounterJoinProgress.InProgress(kSent, m, pieceLeaving = true))
         synchronized(lock) { dispatching++ }
         var id: String? = null
         var thrown: Exception? = null
@@ -157,19 +164,22 @@ class CounterJoinSender(
     private fun settle(run: Run, messageId: String, status: CjStatus, detail: String) {
         if (!status.isFinal) return
         val m = run.pieces.size
-        val lateForLast = synchronized(lock) {
-            (run.notConfirmedLastId == messageId && status != CjStatus.UNKNOWN)
-                .also { if (it) run.notConfirmedLastId = null }
+        // A late real answer to a piece that was given up on still counts (RFC 3428 section 7).
+        val late = synchronized(lock) {
+            run.unanswered?.takeIf { it.first == messageId && status != CjStatus.UNKNOWN }
+                ?.also { run.unanswered = null }
         }
-        if (lateForLast) {
-            report(
-                run.request.rowId,
-                if (status == CjStatus.FAILED) {
-                    CounterJoinProgress.Failed(m - 1, m, CounterJoinSequencer.StopReason.PieceFailed, detail)
-                } else {
-                    CounterJoinProgress.Sent(m)
-                },
-            )
+        if (late != null) {
+            val kSent = late.second
+            val progress = when (status) {
+                CjStatus.REJECTED ->
+                    CounterJoinProgress.Failed(kSent, m, CounterJoinSequencer.StopReason.PieceRefused, detail)
+                CjStatus.FAILED ->
+                    CounterJoinProgress.Failed(kSent, m, CounterJoinSequencer.StopReason.PieceFailed, detail)
+                // Accepted late: complete only if it was the last piece; else the rest never left.
+                else -> if (kSent == m - 1) CounterJoinProgress.Sent(m) else null
+            }
+            if (progress != null) report(run.request.rowId, progress)
             return
         }
         val wasComplete = run.sequencer.isComplete()
@@ -197,9 +207,9 @@ class CounterJoinSender(
 
     private fun stopped(run: Run, step: CounterJoinSequencer.Step, detail: String, messageId: String?) {
         if (step !is CounterJoinSequencer.Step.Stopped) return
-        val lastUnanswered = step.reason == CounterJoinSequencer.StopReason.Unanswered && step.kSent == step.m - 1
-        if (lastUnanswered) {
-            synchronized(lock) { run.notConfirmedLastId = messageId }
+        // No answer is not "not sent", for any piece: the server may have it (RFC 3261 section 8.1.3.1).
+        if (step.reason == CounterJoinSequencer.StopReason.Unanswered) {
+            synchronized(lock) { run.unanswered = messageId?.let { it to step.kSent } }
             finish(run, CounterJoinProgress.NotConfirmed(step.kSent, step.m))
         } else {
             finish(run, CounterJoinProgress.Failed(step.kSent, step.m, step.reason, detail))
@@ -219,7 +229,7 @@ class CounterJoinSender(
     }
 
     private val CjStatus.isFinal: Boolean
-        get() = this == CjStatus.SENT || this == CjStatus.DELIVERED || this == CjStatus.FAILED || this == CjStatus.UNKNOWN
+        get() = this == CjStatus.SENT || this == CjStatus.DELIVERED || this == CjStatus.FAILED || this == CjStatus.UNKNOWN || this == CjStatus.REJECTED
 
     private companion object {
         const val MAX_KNOWN_PIECES = 512
