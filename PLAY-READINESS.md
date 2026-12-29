@@ -120,10 +120,15 @@ issues, CI, prompts and release records.
    python3 scripts/check_play_manifest.py app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
    ```
 
-   The 34 permissions in `scripts/play-permissions.txt` describe the
+   The 35 permissions in `scripts/play-permissions.txt` describe the
    existing build. They do not establish Play approval. Review each change
    against current policy, purpose, role, runtime tests and disclosures before
    editing that list. Review scoped permissions explicitly in the checker.
+   `CHANGE_NETWORK_STATE` lets the optional carrier voicemail client request the
+   selected SIM’s mobile network when “Use mobile data only” is on. This adds
+   no runtime permission dialog. Verify that failed requests never send mailbox
+   traffic over Wi-Fi. Review the carrier login, message downloads and local
+   storage in the privacy notice and Data safety answers before Play submission.
    `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`: declare in Play Console under the
    calling/UVoIP category for apps that cannot use FCM (third-party SIP
    registration); it is used only for the user-confirmed battery-exemption
