@@ -628,7 +628,8 @@ class SpamListStoreTest {
         val failures = mapOf<SpamListError, () -> SpamListResponse>(
             SpamListError.TOO_LARGE to { throw TooLargeException() },
             SpamListError.NOT_A_LIST to { ok("<html>sign in</html>") },
-            SpamListError.UNSUPPORTED_COUNTRY to { ok("+64211234567\n") },
+            // NZ has a generalDesc plan now (#958); a range outside VALIDATED_COUNTRIES is still unsupported.
+            SpamListError.UNSUPPORTED_COUNTRY to { ok("+6421*\n") },
             SpamListError.INCOMPLETE to { ok("[\"$number\",") },
         )
         for ((error, response) in failures) {

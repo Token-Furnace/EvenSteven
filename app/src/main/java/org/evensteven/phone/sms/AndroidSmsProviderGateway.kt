@@ -37,6 +37,12 @@ internal enum class InsertFailureKind {
     DETERMINISTIC,
 }
 
+/**
+ * Android returned a row id, but the row reads back differently (a store that
+ * rewrites values). The text is there; inserting it again would only add a copy.
+ */
+internal const val UNVERIFIED_INBOX_ROW = "inserted inbox row could not be verified"
+
 /** Pure retry-once decision: only after an empty lookup, only for null-URI/exception failures. */
 internal object InsertRetryLogic {
     enum class Lookup { EMPTY, FOUND, UNAVAILABLE }
@@ -129,7 +135,7 @@ class AndroidSmsProviderGateway(
             return InsertAttempt.Failed(e.javaClass.simpleName + ": verify " + (e.message?.take(120) ?: "no message"))
         }
         if (verified != id) {
-            InsertAttempt.Failed("inserted inbox row could not be verified")
+            InsertAttempt.Failed(UNVERIFIED_INBOX_ROW)
         } else {
             InsertAttempt.Inserted(id)
         }

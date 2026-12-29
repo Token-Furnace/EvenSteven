@@ -1,0 +1,68 @@
+package org.evensteven.phone.ui.incall
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.evensteven.phone.R
+import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.PeerIdentity
+import org.evensteven.phone.model.SecondaryCallInfo
+import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.peer
+import org.evensteven.phone.telecom.ContactNames
+
+/** Saved name of a SIP leg, looked up off the main thread and again when contacts change (#1489). */
+@Composable
+private fun contactNameOf(transport: CallTransportType, number: String): String? {
+    if (transport != CallTransportType.SIP) return null
+    val context = LocalContext.current
+    val changes by ContactNames.changes.collectAsState()
+    val found by produceState(number to ContactNames.cached(number, context), number, changes) {
+        value = number to withContext(Dispatchers.IO) { ContactNames.nameFor(context, number) }
+    }
+    return found.second.takeIf { found.first == number }
+}
+
+@Composable
+internal fun rememberPeer(call: UnifiedCallInfo): PeerIdentity =
+    call.peer(contactNameOf(call.transportType, call.remoteNumber))
+
+@Composable
+internal fun rememberPeer(leg: SecondaryCallInfo): PeerIdentity =
+    leg.peer(contactNameOf(leg.transportType, leg.remoteNumber))
+
+@Composable
+internal fun PeerIdentity.titleOrUnknown(): String = title ?: stringResource(R.string.history_unknown)
+
+/** The labelled name the far end sent, only when it differs from what is shown. */
+@Composable
+internal fun SentNameLine(peer: PeerIdentity, color: Color = Color.Unspecified) {
+    val name = peer.sentName ?: return
+    Text(
+        text = stringResource(R.string.peer_caller_id_name, name),
+        style = MaterialTheme.typography.bodySmall,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+/** Conference rows are named like every other screen: saved name, else number. */
+@Composable
+internal fun peerConferenceControls(
+    call: UnifiedCallInfo,
+    secondary: SecondaryCallInfo?,
+): List<ConferenceParticipantControl> = conferenceParticipantControls(
+    call.copy(remoteName = rememberPeer(call).title.orEmpty()),
+    secondary?.let { it.copy(remoteName = rememberPeer(it).title.orEmpty()) },
+)

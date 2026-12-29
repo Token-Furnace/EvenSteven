@@ -1,6 +1,7 @@
 package org.evensteven.phone.data
 
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.screening.CountryPhoneReader
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
@@ -9,12 +10,19 @@ import org.evensteven.phone.model.UnifiedCallRecord
 /**
  * Normalizes a phone number or SIP URI for favorite deduplication and contact name lookup.
  */
-fun canonicalFavoriteNumber(raw: String): String {
+fun canonicalFavoriteNumber(raw: String, regionIso: String? = null): String {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return ""
     val lower = trimmed.lowercase()
     if (lower.startsWith("sip:") || lower.startsWith("sips:") || lower.contains('@')) {
         return lower.removePrefix("sip:").removePrefix("sips:").trim()
+    }
+    if (regionIso != null) {
+        val read = CountryPhoneReader.internationalDigits(trimmed, regionIso)
+        if (read != null) return read
+        // Keep an unattributed national address out of the international key space.
+        val local = CountryPhoneReader.phoneText(trimmed) ?: return lower
+        if (local.length >= 7) return "local:$local"
     }
     val digits = trimmed.filter { it in '0'..'9' }
     return if (digits.isNotEmpty()) digits else lower
@@ -60,6 +68,20 @@ fun applyPersonalLabel(
     return if (!label.isNullOrBlank()) record.copy(personalLabel = label) else record
 }
 
+// Favorites and personal labels have persisted keys. Contact lookup instead
+// requires a complete phone address or a SIP identity including its host.
+private fun contactKey(address: String, regionIso: String?): String? {
+    if ('@' !in address && CountryPhoneReader.phoneText(address) == null) return null
+    return canonicalFavoriteNumber(address, regionIso)
+}
+
+/** An unscoped contact may have a different international reading on each SIM. */
+fun ambiguousContact(number: String, regions: Set<String?>): Boolean {
+    if (regions.size < 2 || number.trimStart().startsWith("+")) return false
+    return regions.mapNotNull { iso -> iso?.let { CountryPhoneReader.internationalDigits(number, it) } }
+        .distinct().size > 1
+}
+
 /**
  * Contact-name join for a history row (issue #37 step 1; deletion
  * contract corrected per #517 review HOLD).
@@ -83,13 +105,11 @@ fun applyPersonalLabel(
  */
 fun applyContactName(
     record: UnifiedCallRecord,
-    contactLookup: Map<String, String>
+    contactLookup: Map<String, String>,
+    regionIso: String? = null
 ): UnifiedCallRecord {
-    if (contactLookup.isEmpty() || record.remoteNumber.isBlank()) return record
-    val exactKey = canonicalFavoriteNumber(record.remoteNumber)
-    val digits = record.remoteNumber.filter { it in '0'..'9' }
-    val resolved = contactLookup[exactKey]
-        ?: if (digits.length >= 7) contactLookup["s:${digits.takeLast(9)}"] else null
+    if (contactLookup.isEmpty() || !SystemCallLogMapper.isEligibleLabelNumber(record.remoteNumber)) return record
+    val resolved = contactKey(record.remoteNumber, regionIso)?.let(contactLookup::get)
     return when {
         !resolved.isNullOrBlank() ->
             record.copy(remoteName = resolved, nameSource = CallerNameSource.CONTACT)
@@ -101,6 +121,21 @@ fun applyContactName(
         else -> record
     }
 }
+
+/**
+ * #1489: once contacts have answered and none matched, a SIP row is titled by
+ * its address, never by the name the far end sent (RFC 3261 section 20.20,
+ * From display-name, is chosen by the sender). That name stays in
+ * [UnifiedCallRecord.sentName] to be drawn with a label. Run after
+ * [applyContactName]; publication only, the stored row is not touched.
+ */
+fun applySentNameRule(record: UnifiedCallRecord): UnifiedCallRecord =
+    if (record.transportType != CallTransportType.SIP ||
+        record.nameSource == CallerNameSource.CONTACT ||
+        record.nameSource == CallerNameSource.CONFERENCE ||
+        record.remoteNumber.isBlank() && record.sentName == null
+    ) record
+    else record.copy(remoteName = record.remoteNumber, nameSource = CallerNameSource.NUMBER)
 
 /** A built-in caller-name rule is scoped to one line and one canonical number. */
 data class BuiltInNumberNameKey(val lineId: CallLineId?, val number: String)
@@ -132,28 +167,32 @@ fun applyBuiltInName(
  *
  * First hit wins per key (`putIfAbsent`): duplicate provider rows
  * for one canonical number resolve deterministically to the first
- * name seen. Blank numbers/names are skipped. An `s:<last9digits>`
- * alias is also registered for numbers with at least 7 digits,
- * matching [applyContactName]'s fallback key.
+ * name seen. Blank numbers/names are skipped. Never store suffix aliases:
+ * two different people can share the last nine digits even within a country.
  */
 fun buildContactNameLookup(
-    rows: Sequence<Pair<String, String>>
+    rows: Sequence<Pair<String, String>>,
+    regionIso: String? = null
 ): Map<String, String> {
     val map = HashMap<String, String>()
     for ((rawNumber, rawName) in rows) {
         val number = rawNumber.trim()
         val name = rawName.trim()
         if (number.isBlank() || name.isBlank()) continue
-        val key = canonicalFavoriteNumber(number)
-        if (key.isNotEmpty()) {
-            map.putIfAbsent(key, name)
-        }
-        val digits = number.filter { it in '0'..'9' }
-        if (digits.length >= 7) {
-            map.putIfAbsent("s:${digits.takeLast(9)}", name)
-        }
+        val key = contactKey(number, regionIso) ?: continue
+        map.putIfAbsent(key, name)
     }
     return map
+}
+
+/** Resolve ambiguous contacts once per inventory, before indexing by line. */
+fun contactNamesByRegion(
+    rows: List<Pair<String, String>>,
+    regions: Set<String?>,
+): Map<String?, Map<String, String>> {
+    val eligible = if (regions.count { it != null } < 2) rows
+        else rows.filterNot { (number, _) -> ambiguousContact(number, regions) }
+    return regions.associateWith { buildContactNameLookup(eligible.asSequence(), it) }
 }
 
 fun cellularCallDirection(type: Int): CallDirection =

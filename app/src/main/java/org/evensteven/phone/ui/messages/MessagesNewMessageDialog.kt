@@ -69,7 +69,9 @@ fun NewMessageDialogUi(
     gifStillNotice: String? = null,
     videoTooLargeNotice: String? = null,
     /** #1143 recovery picker (SIM lines offered beside the options row) also makes a SIM choosable. */
-    simRecoveryPickerOffered: Boolean = false
+    simRecoveryPickerOffered: Boolean = false,
+    /** Saved name of the typed recipient (#1489); the field keeps what was typed. */
+    targetContactName: String? = null
 ) {
     val wording = newMessageWindowWording(
         simLineChoosable = simLineChoosable(accountOptions) || simRecoveryPickerOffered
@@ -135,6 +137,7 @@ fun NewMessageDialogUi(
                         value = state.target,
                         onValueChange = { onEvent(NewMessageUiEvent.TargetChanged(it)) },
                         label = { Text(stringResource(R.string.messages_to_hint)) },
+                        supportingText = targetContactName?.let { name -> { Text(name) } },
                         singleLine = true,
                         enabled = !state.sending,
                         modifier = Modifier.fillMaxWidth().testTag("messages_new_target")

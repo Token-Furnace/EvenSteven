@@ -72,7 +72,7 @@ class UnsavedTextNoticeTest {
         )
         assertTrue(
             "held heads-up never auto-cancels away and opens the dialog",
-            popup.contains("setAutoCancel(false)") && popup.contains("EXTRA_OPEN_HELD_TEXT"),
+            popup.contains("setAutoCancel(false)") && popup.contains("heldTextIntent(context, rowId)"),
         )
         assertTrue(
             "no full-screen intent (Play policy)",

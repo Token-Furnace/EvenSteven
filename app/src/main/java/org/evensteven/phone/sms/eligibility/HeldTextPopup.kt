@@ -5,11 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.os.Build
 import org.evensteven.phone.R
+import org.evensteven.phone.messaging.TextNoticeNames
 import org.evensteven.phone.ui.HeldTextRow
-import org.evensteven.phone.ui.MainActivity
+import org.evensteven.phone.ui.heldTextIntent
 
 /**
  * Heads-up notice for held texts when the app is closed (owner spec SHRI27 update 2):
@@ -30,31 +29,22 @@ internal object HeldTextPopup {
                     CHANNEL_ID,
                     context.getString(R.string.tab_messages),
                     NotificationManager.IMPORTANCE_HIGH,
-                ).apply {
-                    enableVibration(true)
-                },
+                ).apply { enableVibration(true) },
             )
         }
     }
 
-    /**
-     * Shows (or replaces) a held-text notification for one message.
-     * Each notification opens its own message via [org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_HELD_TEXT].
-     */
+    /** Shows or replaces a held-text notice for one row; each row opens independently. */
     fun show(context: Context, sender: String, body: String, reason: String, rowId: Long): Boolean = runCatching {
         ensureChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         if (!manager.areNotificationsEnabled()) return false
-        // Unique per-row requestCode so FLAG_UPDATE_CURRENT does not replace
-        // a different row's notification. Uses rowId.hashCode() following the
-        // baseTag.hashCode() pattern from postCarrierStorageFailureAlert.
-        val requestCode = ("sms_held:" + rowId).hashCode()
+        val tag = "sms_held:" + rowId
+        val requestCode = tag.hashCode()
         val open = PendingIntent.getActivity(
             context,
             requestCode,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(MainActivity.EXTRA_OPEN_HELD_TEXT, true)
+            heldTextIntent(context, rowId).apply {
                 putExtra(HeldTextRow.EXTRA_SENDER, sender)
                 putExtra(HeldTextRow.EXTRA_BODY, body)
                 putExtra(HeldTextRow.EXTRA_REASON, reason)
@@ -63,9 +53,8 @@ internal object HeldTextPopup {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        // Warning title per Shri spec; body = sender + first line of text.
         val bodyPreview = body.take(120)
-        val notification = Notification.Builder(context, CHANNEL_ID)
+        val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(context.getString(R.string.held_text_notif_title))
             .setContentText(sender + ": " + bodyPreview)
@@ -75,14 +64,22 @@ internal object HeldTextPopup {
             .setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setCategory(Notification.CATEGORY_MESSAGE)
-            .build()
-        manager.notify("sms_held:" + rowId, requestCode, notification)
+        manager.notify(tag, requestCode, builder.build())
+        TextNoticeNames.update(context, tag, requestCode, listOf(sender)) { contactOf ->
+            val displaySender = contactOf(sender) ?: sender
+            builder
+                .setContentText(displaySender + ": " + bodyPreview)
+                .setStyle(Notification.BigTextStyle().bigText(displaySender + ": " + body))
+                .setOnlyAlertOnce(true)
+                .build()
+        }
         true
     }.getOrDefault(false)
 
     /** Clears the held-text notification for one row once the popup has been acted on. */
     fun clear(context: Context, rowId: Long) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        manager.cancel("sms_held:" + rowId, ("sms_held:" + rowId).hashCode())
+        val tag = "sms_held:" + rowId
+        manager.cancel(tag, tag.hashCode())
     }
 }

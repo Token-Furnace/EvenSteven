@@ -22,6 +22,7 @@ import org.evensteven.smsprovider.OutgoingSmsPartState
 import org.evensteven.smsprovider.OutgoingSmsSnapshotCodec
 import org.evensteven.smsprovider.OutgoingSmsState
 import org.evensteven.smsprovider.SmsSendResult
+import org.evensteven.phone.telecom.homeCountry
 
 /** Failure reason of a send without any answer from the radio: it may have gone out. */
 internal const val CARRIER_SEND_UNKNOWN = "carrier_send_has_unknown"
@@ -263,7 +264,7 @@ internal object SmsReports {
             )?.use {
                 if (!it.moveToFirst()) return@use
                 val address = it.getString(0).orEmpty()
-                val threadKey = CarrierSmsHistoryMapper.carrierThreadKey(it.getInt(2), address)
+                val threadKey = CarrierSmsHistoryMapper.carrierThreadKey(it.getInt(2), address, homeCountry(c, it.getInt(2)))
                 postCarrierSendResult(
                     c, threadKey, threadKey.hashCode(), address, it.getString(1).orEmpty(),
                     VoipMessageSendResult.Failed("late_report"),

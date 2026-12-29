@@ -1092,8 +1092,11 @@ type sipRelayInstance struct {
 	// recently; orphan deliveries go to it (single-current-conn rule).
 	currentAuthed net.Conn
 	orphanWriteMu sync.Mutex
-	dupDelivered  map[string]bool
-	dupLogged     map[string]bool
+	// rerouteHits counts inbound-pump write-before-mark reroutes into the
+	// orphan window (test observability only; carries no behavior).
+	rerouteHits  atomic.Int64
+	dupDelivered map[string]bool
+	dupLogged    map[string]bool
 	// Route-hiding state (#53 Slice B): per-dialog upstream Contact /
 	// Record-Route sets and REGISTER 200 OK Service-Route URIs, hidden
 	// from the local engine and restored on outbound frames. Guarded by mu.
@@ -3922,6 +3925,31 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				continue
 			}
 			if err := sess.writeClient(rewritten); err != nil {
+				// #1385-family orphan-transition race: the engine conn ended
+				// between the orphaned check above and this write (the orphan
+				// mark closed it, or its EOF/RST landed first). The kept remote
+				// leg must fall into the orphan window instead of being torn
+				// down here: when the mark has not landed yet the outbound pump
+				// owns it on the conn's EOF, so wait briefly for it, then re-route
+				// the frame through the orphan path below, fail-closed included.
+				if !sess.orphanedFlag() && sess.activeClientConn() == sess.initialClient {
+					markDeadline := time.Now().Add(100 * time.Millisecond)
+					for time.Now().Before(markDeadline) && !sess.orphanedFlag() {
+						time.Sleep(2 * time.Millisecond)
+					}
+				}
+				if sess.orphanedFlag() {
+					s.rerouteHits.Add(1)
+					if !s.orphanDeliverable(sess, frame) {
+						emitLog("SIP relay orphan-dropped-response remote=" + remoteAddrString(sess.remoteConn))
+						continue
+					}
+					sess.noteInboundCallEnd(frame)
+					if !s.orphanDeliverOrHold(sess, rewritten, frame) {
+						return
+					}
+					continue
+				}
 				sess.close()
 				return
 			}

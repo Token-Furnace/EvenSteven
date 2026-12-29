@@ -5,6 +5,7 @@ import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageDirection
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
+import org.evensteven.phone.screening.CountryPhoneReader
 
 /**
  * Pure mapping from system telephony-provider SMS rows to the unified
@@ -67,8 +68,12 @@ object CarrierSmsHistoryMapper {
     /** Thread key of the pseudo-thread presenting the blocked folder (#448). */
     const val BLOCKED_THREAD_KEY = "carrier:blocked"
 
-    /** Canonical grouping digits: NANP 11-digit forms fold to 10 digits. */
-    fun canonicalAddressDigits(address: String): String {
+    /** Canonical grouping digits: NANP 11-digit forms fold to 10 digits; country-aware via the shared reader when [regionIso] is known (#1458). */
+    fun canonicalAddressDigits(address: String, regionIso: String? = null): String {
+        if (regionIso != null) {
+            val text = CountryPhoneReader.phoneText(address) ?: return ""
+            if (text.length >= 7) return org.evensteven.phone.screening.ScreeningRules.canonicalNumber(text, regionIso)
+        }
         val digits = address.filter { it in '0'..'9' }
         return if (digits.length == 11 && digits.startsWith("1")) {
             digits.substring(1)
@@ -89,17 +94,17 @@ object CarrierSmsHistoryMapper {
         addressesOf(address).distinctBy(::canonicalAddress)
 
     /** Identity of one person: digits, or the text itself for e-mail and name senders. */
-    fun canonicalAddress(address: String): String =
-        if ('@' in address) address.trim().lowercase() else canonicalAddressDigits(address).ifEmpty { address.trim().lowercase() }
+    fun canonicalAddress(address: String, regionIso: String? = null): String =
+        if ('@' in address) address.trim().lowercase() else canonicalAddressDigits(address, regionIso).ifEmpty { address.trim().lowercase() }
 
     /** A group has one key whatever the order of its members (#42); each name or e-mail sender has its own. */
-    fun carrierThreadKey(subscriptionId: Int, address: String): String {
-        val people = addressesOf(address)
-        val who = if (people.size > 1) {
-            people.map(::canonicalAddress).distinct().sorted().joinToString(";")
-        } else {
-            canonicalAddress(people.firstOrNull().orEmpty())
-        }
+    fun carrierThreadKey(subscriptionId: Int, address: String, regionIso: String? = null): String {
+        // A retired subscription still has name senders and private markers.
+        // Keep them distinct from phone numbers without changing MMS recipients.
+        val who = addressesOf(address).map { person ->
+            if (CountryPhoneReader.phoneText(person) == null) person.lowercase()
+            else canonicalAddress(person, regionIso)
+        }.distinct().sorted().joinToString(";")
         return "${carrierAccountId(subscriptionId)}|$who"
     }
 
@@ -121,9 +126,9 @@ object CarrierSmsHistoryMapper {
             VoipMessageDirection.OUTGOING
         }
 
-    fun toMessage(row: CarrierSmsRow): VoipMessage = VoipMessage(
+    fun toMessage(row: CarrierSmsRow, regionIso: String? = null): VoipMessage = VoipMessage(
         id = row.externalId ?: carrierMessageId(row.providerId),
-        threadKey = carrierThreadKey(row.subscriptionId, row.address),
+        threadKey = carrierThreadKey(row.subscriptionId, row.address, regionIso),
         accountId = carrierAccountId(row.subscriptionId),
         remoteAddress = row.address,
         remoteDisplayName = row.address,
@@ -177,15 +182,21 @@ object CarrierSmsHistoryMapper {
      */
     fun mapHistory(
         rows: List<CarrierSmsRow>,
+        regionIso: String? = null,
+        regionForSubscription: (Int) -> String? = { regionIso },
     ): Pair<List<VoipConversation>, Map<String, List<VoipMessage>>> {
         val keys = orderKeys(rows)
-        val rowsByIndexThread = rows.indices.groupBy { carrierThreadKey(rows[it].subscriptionId, rows[it].address) }
+        val regions = rows.map { it.subscriptionId }.distinct().associateWith(regionForSubscription)
+        val rowsByIndexThread = rows.indices.groupBy { index ->
+            val row = rows[index]
+            carrierThreadKey(row.subscriptionId, row.address, regions[row.subscriptionId])
+        }
         val rowsByThread = rowsByIndexThread.mapValues { (_, indexes) ->
             indexes.sortedBy { keys[it] }.map { rows[it] }
         }
         val lastKeyByThread = rowsByIndexThread.mapValues { (_, indexes) -> indexes.maxOf { keys[it] } }
         val byThread = rowsByThread.mapValues { (_, threadRows) ->
-            threadRows.map(::toMessage)
+            threadRows.map { toMessage(it, regions[it.subscriptionId]) }
         }
         val conversations = byThread.map { (threadKey, messages) ->
             val last = messages.last()
@@ -232,8 +243,8 @@ object CarrierSmsHistoryMapper {
      * read needs this any more; the helper stays (pure, tested) for
      * id-only scans that must pick one row per thread.
      */
-    fun latestProviderIdPerThread(skeleton: List<ThreadSkeletonRow>): Map<String, Long> =
-        skeleton.groupBy { carrierThreadKey(it.subscriptionId, it.address) }
+    fun latestProviderIdPerThread(skeleton: List<ThreadSkeletonRow>, regionIso: String? = null): Map<String, Long> =
+        skeleton.groupBy { carrierThreadKey(it.subscriptionId, it.address, regionIso) }
             .mapValues { (_, threadRows) -> threadRows.maxOf { it.providerId } }
 
     /** Provider ids to backfill: each missing thread's latest row, oldest thread first by id. */

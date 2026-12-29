@@ -126,6 +126,10 @@ class EngineBinding(
         if (isCurrent()) delegate.onSipLocalHoldChanged(callKey, onHold)
     }
 
+    override fun onSipHoldNotEnded(callKey: String) {
+        if (isCurrent()) delegate.onSipHoldNotEnded(callKey)
+    }
+
     override fun onCallEncryptionChanged(
         callKey: String,
         encryption: SipMediaEncryption,

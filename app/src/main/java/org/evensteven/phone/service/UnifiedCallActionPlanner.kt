@@ -165,6 +165,15 @@ object UnifiedCallActionPlanner {
         fun resumeSipAfterCellularEnd(cellularEnded: Boolean, sipIsOnHold: Boolean): Boolean =
             cellularEnded && sipIsOnHold
 
+        /**
+         * #1056: a waiting resume of a SIP leg is dropped while a SIM call talks or
+         * is being placed, so the two never talk at once. A SIM call that only
+         * rings leaves SIP live (#827).
+         */
+        fun simCallBlocksSipResume(cellularPhase: CallPhase?): Boolean =
+            cellularPhase == CallPhase.DIALING || cellularPhase == CallPhase.CONNECTING ||
+                cellularPhase == CallPhase.ACTIVE
+
         fun resumeCellularAfterSipEnd(sipEnded: Boolean, cellularPhase: CallPhase?): Boolean =
             sipEnded && cellularPhase == CallPhase.ON_HOLD
     }
