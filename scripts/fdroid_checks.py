@@ -7,7 +7,9 @@ in a checkout tree. Verdict READY iff no FAIL checks; `disable:` is a WARN."""
 
 import json
 import re
+import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 
@@ -95,7 +97,50 @@ def build_field(text, field):
     return m.group(1) if m else None
 
 
-def validate(root, tailscale=None):
+def _source_version(gradle):
+    name = re.search(r'versionName\s*=\s*"([^"]+)"', gradle)
+    code = re.search(r"versionCode\s*=\s*(\d+)", gradle)
+    return (name.group(1) if name else None, int(code.group(1)) if code else None)
+
+
+def _git_text(root, ref, path):
+    result = subprocess.run(
+        ["git", "-C", str(root), "show", f"{ref}:{path}"],
+        capture_output=True, text=True,
+    )
+    return result.stdout if result.returncode == 0 else None
+
+
+def _release_baseline(root, base_ref):
+    base = _git_text(root, base_ref, "app/build.gradle.kts")
+    if base is None:
+        return None, None, f"cannot read {base_ref}:app/build.gradle.kts"
+    base_name, base_code = _source_version(base)
+    if base_code is None:
+        return None, None, f"cannot read versionCode at {base_ref}"
+    tags = subprocess.run(
+        ["git", "-C", str(root), "tag", "--list", "v*"],
+        capture_output=True, text=True,
+    )
+    if tags.returncode != 0:
+        return None, None, "cannot list release tags"
+    finals = []
+    for tag in tags.stdout.splitlines():
+        if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+            finals.append((tuple(map(int, tag[1:].split("."))), tag))
+    last_tag = max(finals)[1] if finals else None
+    tag_code = None
+    if last_tag:
+        tagged = _git_text(root, last_tag, "app/build.gradle.kts")
+        if tagged is None:
+            return None, None, f"cannot read {last_tag}:app/build.gradle.kts"
+        _name, tag_code = _source_version(tagged)
+        if tag_code is None:
+            return None, None, f"cannot read versionCode at {last_tag}"
+    return (base_name, base_code), tag_code, last_tag or "no final tag"
+
+
+def validate(root, tailscale=None, release_check=False, base_ref="origin/main"):
     if tailscale not in (None, "bundled", "aarless"):
         raise ValueError(f"tailscale must be bundled|aarless|None, got {tailscale!r}")
     root = Path(root)
@@ -118,7 +163,13 @@ def validate(root, tailscale=None):
     if not all(c["ok"] for c in checks):
         return {"verdict": "FAIL", "checks": checks, "warnings": warns}
     recipe = recipe_p.read_text()
+    # fdroid rewritemeta folds long shell commands onto continuation lines.
+    # Use the same command text for semantic checks without changing the
+    # canonical YAML bytes that the fork CI verifies.
+    folded_recipe = re.sub(r"\n        (?=\S)", " ", recipe)
     gradle = gradle_p.read_text()
+    catalog_p = root / "gradle/libs.versions.toml"
+    go_mod_p = root / "tailscale-bridge/go.mod"
     module_gradle_p = root / "engine-linphone/build.gradle.kts"
     module_gradle = module_gradle_p.read_text() if module_gradle_p.is_file() else ""
     ci = ci_p.read_text()
@@ -138,6 +189,41 @@ def validate(root, tailscale=None):
     gv_name = re.search(r'versionName\s*=\s*"([^"]+)"', gradle)
     gradle_code = gv_code.group(1) if gv_code else None
     gradle_name = gv_name.group(1) if gv_name else None
+    ok("exists:gradle/libs.versions.toml", catalog_p.is_file())
+    ok("exists:tailscale-bridge/go.mod", go_mod_p.is_file())
+    catalog = tomllib.loads(catalog_p.read_text()) if catalog_p.is_file() else {}
+    linphone_version = catalog.get("versions", {}).get("linphone")
+    go_mod = go_mod_p.read_text() if go_mod_p.is_file() else ""
+    go_match = re.search(r"(?m)^go ([0-9]+\.[0-9]+(?:\.[0-9]+)?)$", go_mod)
+    go_version = go_match.group(1) if go_match else None
+    linphone_refs = re.findall(r"(?m)^\s+- linphone-sdk@([^\s]+)$", recipe)
+    aar_path_versions = re.findall(r"linphone-sdk-android/([0-9]+\.[0-9]+\.[0-9]+)", recipe)
+    aar_file_versions = re.findall(r"linphone-sdk-android-([0-9]+\.[0-9]+\.[0-9]+)\.aar", recipe)
+    ok(
+        "linphone_build_pin_matches_catalog",
+        linphone_version is not None
+        and linphone_refs == [linphone_version]
+        and aar_path_versions == [linphone_version]
+        and aar_file_versions == [linphone_version]
+        and "libs.versions.linphone.get()" in gradle,
+        f"catalog={linphone_version} srclib={linphone_refs} aar_dir={aar_path_versions} aar={aar_file_versions}",
+    )
+    go_refs = re.findall(r"(?m)^\s+- go@go([^\s]+)$", recipe)
+    ok(
+        "go_build_pin_matches_module",
+        go_version is not None and go_refs == [go_version]
+        and f'head -n 1 ../VERSION)" = go{go_version}' in recipe,
+        f"go.mod={go_version} srclib={go_refs}",
+    )
+    ndk_pin = build_field(recipe, "ndk")
+    ok(
+        "ndk_build_pin_matches_source_selection",
+        ndk_pin == "27.2.12479018"
+        and 'export ANDROID_NDK_HOME="$$NDK$$"' in recipe
+        and 'it.startsWith("Pkg.Revision")' in gradle
+        and "ndkVersion = revision" in gradle,
+        f"recipe ndk={ndk_pin}",
+    )
     # first (defaultConfig) occurrence only: recipe build entries
     entries = re.findall(r"versionName:\s*(\S+)\s*\n\s*versionCode:\s*(\d+)", recipe)
     ok("single_build_entry", len(entries) == 1, str(entries))
@@ -156,6 +242,19 @@ def validate(root, tailscale=None):
         (cur_name, cur_code) == (gradle_name, gradle_code),
         f"{cur_name}/{cur_code}",
     )
+    if release_check:
+        baseline, tag_code, tag_name = _release_baseline(root, base_ref)
+        ok("release_baseline_readable", baseline is not None, str(tag_name))
+        if baseline is not None and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", gradle_name or ""):
+            if gradle_name != baseline[0]:
+                floor = max(base for base in (baseline[1], tag_code) if base is not None)
+                ok(
+                    "release_version_code_bumped",
+                    gradle_code is not None and int(gradle_code) > floor,
+                    f"candidate={gradle_code} base={baseline[1]} last_final={tag_name}:{tag_code}",
+                )
+                changelog = root / f"fastlane/metadata/android/en-US/changelogs/{gradle_code}.txt"
+                ok("release_changelog_present", changelog.is_file(), str(changelog.relative_to(root)))
     commit_val = build_field(recipe, "commit")
     ok(
         "recipe_commit_immutable_sha",
@@ -165,7 +264,8 @@ def validate(root, tailscale=None):
     ok(
         "autoupdate_version_tags",
         top_scalar(recipe, "AutoUpdateMode") == "Version"
-        and top_scalar(recipe, "UpdateCheckMode") == "Tags",
+        and top_scalar(recipe, "UpdateCheckMode")
+        == r"Tags ^(v[0-9]+\.[0-9]+\.[0-9]+|v1\.2\.0-alpha\.1)$",
     )
     # UpdateCheckData actually extracts the current values from gradle
     ucd = top_scalar(recipe, "UpdateCheckData") or ""
@@ -197,16 +297,16 @@ def validate(root, tailscale=None):
     )
     repo = top_scalar(recipe, "Repo") or ""
     ok(
-        "repo_is_git_wikisteven",
+        "repo_is_git_token_furnace",
         top_scalar(recipe, "RepoType") == "git"
-        and repo == "https://github.com/WikiSteve/EvenSteven.git",
+        and repo == "https://github.com/Token-Furnace/EvenSteven.git",
         repo,
     )
     for k in ("SourceCode", "IssueTracker", "Changelog"):
         ok(
             f"{k.lower()}_same_owner",
             (top_scalar(recipe, k) or "").startswith(
-                "https://github.com/WikiSteve/EvenSteven"
+                "https://github.com/Token-Furnace/EvenSteven"
             ),
             top_scalar(recipe, k) or "",
         )
@@ -216,10 +316,44 @@ def validate(root, tailscale=None):
     ok("amr_removed_in_prebuild", rm_pos >= 0)
     ok("fdroid_property_set_in_prebuild", echo_pos >= 0)
     ok("amr_removal_before_property", 0 <= rm_pos < echo_pos)
+    ok(
+        "fdroid_version_suffix_off",
+        recipe.count("echo versionSuffix=off >> ../gradle.properties") == 1,
+        "the normal F-Droid APK must use the declared versionName",
+    )
+    ndk_path_line = "            ndkPath = ndkHome"
+    ndk_recipe_needles = [
+        'grep -Fxc \'            ndkPath = ndkHome\' build.gradle.kts)" = 1',
+        "sed -i '/^            ndkPath = ndkHome$/d' build.gradle.kts",
+        'grep -Fxc \'            ndkPath = ndkHome\' build.gradle.kts)" = 0',
+    ]
+    ok(
+        "fdroid_clears_ndk_path_conflict",
+        all(needle in recipe for needle in ndk_recipe_needles)
+        and gradle.count(ndk_path_line) == 1,
+        f"guard/removal/postcondition present; source ndkPath count={gradle.count(ndk_path_line)}",
+    )
     # G.729: the prebuilt plugin goes, the source-built SDK carries the codec.
     ok(
         "g729_built_from_source",
         "rm -f src/main/jniLibs/*/libmsbcg729.so" in recipe and "-DENABLE_G729=ON" in recipe,
+    )
+    guard = root / "linphone-patch/msbcg729/g729-payload-guard.patch"
+    guard_text = guard.read_text() if guard.is_file() else ""
+    submodules = recipe.find("git submodule update --init --recursive --jobs 4")
+    guard_hash = recipe.find(
+        "8e5af2679daef4cff32a4b23bd0826464ce36f15221a92aa6c6a870d0fa808a5  "
+        "mediastreamer2/src/audiofilters/g729.c'"
+    )
+    guard_verify = recipe.find("| sha256sum -c -", guard_hash)
+    guard_patch = recipe.find('patch --batch --forward --no-backup-if-mismatch -p1 < "$g729_guard"')
+    sdk_build = recipe.find("cmake --preset=android-sdk")
+    ok(
+        "g729_payload_guard_applied",
+        "g729_guard=$PWD/../linphone-patch/msbcg729/g729-payload-guard.patch" in recipe
+        and 0 <= submodules < guard_hash < guard_verify < guard_patch < sdk_build
+        and "MSBCG729Dec: dropping malformed payload" in guard_text,
+        "guard the pinned decoder source before compiling the SDK",
     )
     ok(
         "gradle_reads_fdroid_property",
@@ -244,7 +378,7 @@ def validate(root, tailscale=None):
         "liblinphone/wrappers/java/classes/org/linphone/core/tools/PushNotificationUtils.java",
         "sed -i '/com.google.firebase/d' cmake/Android/gradle/build.gradle.cmake",
     ]
-    firebase_missing = [n for n in firebase_needles if n not in recipe]
+    firebase_missing = [n for n in firebase_needles if n not in folded_recipe]
     ok(
         "recipe_firebase_stripped",
         not firebase_missing,
@@ -258,9 +392,9 @@ def validate(root, tailscale=None):
         "../settings.gradle.kts",
         "s|^        maven {\\n            url = uri("
         '"https://download[.]linphone[.]org/maven_repository/")$|'
-        "        mavenLocal() {|",
+        "        mavenLocal {|",
     ]
-    maven_recipe_missing = [n for n in maven_recipe_needles if n not in recipe]
+    maven_recipe_missing = [n for n in maven_recipe_needles if n not in folded_recipe]
     maven_url_count = settings.count(maven_url)
     ok(
         "recipe_maven_redirect",
@@ -339,6 +473,14 @@ def validate(root, tailscale=None):
         "40a0da77344ad3a25e2d71dd72154239ba4cb4fe" in recipe
         and "git rev-parse HEAD" in recipe,
     )
+    log_command = re.search(
+        r"(?m)^      - (cmake --build build-android --parallel 6 > "
+        r"build-android/compile\.log 2>&1)\n"
+        r"        (\|\| \{ (?P<status>[A-Za-z_][A-Za-z0-9_]*)=\$\?; tail -n 100 "
+        r'build-android/compile\.log; exit "\$(?P=status)"; \})$',
+        recipe,
+    )
+    ok("linphone_build_logs_bounded_on_failure", log_command is not None)
     # gomobile and gobind pins identical across recipe, CI, bridge script;
     # the two tools must stay on the same pseudo-version or the bridge
     # bind is built from mismatched halves.
@@ -386,6 +528,7 @@ def validate(root, tailscale=None):
         f"enginefree bare={enginefree_block.count(linphone_bare)} abi={enginefree_block.count(linphone_abi)}",
     )
     ok("ci_fdroid_step_removes_amr", "rm -f app/src/main/jniLibs/*/libmsamr.so" in ci)
+    ok("ci_fdroid_checks_enforced", "python3 scripts/fdroid_checks.py . --release-check" in ci)
     ok(
         "ci_fdroid_step_sets_property",
         "-PfdroidWithoutAmr=true" in ci and "verifyRelease16kNativeInputs" in ci,
@@ -409,6 +552,8 @@ def validate(root, tailscale=None):
 if __name__ == "__main__":
     argv = sys.argv[1:]
     tailscale = None
+    release_check = False
+    base_ref = "origin/main"
     positional = []
     i = 0
     while i < len(argv):
@@ -421,12 +566,20 @@ if __name__ == "__main__":
             tailscale = a.split("=", 1)[1]
             i += 1
             continue
+        if a == "--release-check":
+            release_check = True
+            i += 1
+            continue
+        if a == "--base-ref" and i + 1 < len(argv):
+            base_ref = argv[i + 1]
+            i += 2
+            continue
         positional.append(a)
         i += 1
     if tailscale not in (None, "bundled", "aarless"):
         print(f"error: --tailscale must be bundled|aarless, got {tailscale!r}", file=sys.stderr)
         sys.exit(2)
     root = positional[0] if positional else "."
-    r = validate(root, tailscale=tailscale)
+    r = validate(root, tailscale=tailscale, release_check=release_check, base_ref=base_ref)
     print(json.dumps(r, indent=1, sort_keys=True))
     sys.exit(0 if r["verdict"] == "READY" else 1)

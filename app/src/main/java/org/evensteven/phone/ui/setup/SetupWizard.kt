@@ -102,15 +102,14 @@ private fun readSnapshot(context: Context, hasSipAccount: Boolean = false): Setu
     )
 }
 
-private fun autoShowNow(context: Context): Boolean {
-    if (SetupStore.seen(context)) return false
+private fun initialWizardStep(context: Context): SetupStep? {
+    if (SetupStore.seen(context)) return null
     val info = context.packageManager.getPackageInfo(context.packageName, 0)
-    return SetupDecisions.shouldAutoShow(
+    return SetupDecisions.initialWizardStep(
         seen = false,
-        unfinished = SetupStore.step(context) != null,
+        saved = SetupStore.step(context),
         freshInstall = SetupDecisions.isFreshInstall(info.firstInstallTime, info.lastUpdateTime),
         labEnabled = LabControl.isEnabled(context.filesDir),
-        snapshot = readSnapshot(context),
     )
 }
 
@@ -118,6 +117,7 @@ private fun autoShowNow(context: Context): Boolean {
 @Stable
 class SetupController internal constructor(
     val wizard: Boolean,
+    internal val initialStep: SetupStep?,
     private val page: Boolean,
     /** The wizard is still to be closed, also while it stands aside for something pending. */
     val owed: Boolean,
@@ -136,7 +136,9 @@ class SetupController internal constructor(
 @Composable
 fun rememberSetupController(pending: Set<String>): SetupController {
     val context = LocalContext.current
-    var auto by rememberSaveable { mutableStateOf(autoShowNow(context)) }
+    // Recheck install times on recreation. SetupStore already persists the current step.
+    var initialStep by remember(context) { mutableStateOf(initialWizardStep(context)) }
+    val auto = initialStep != null
     var deferred by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(false) }
     var pendingAtOpen by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -148,6 +150,7 @@ fun rememberSetupController(pending: Set<String>): SetupController {
     val wizard = SetupDecisions.wizardShows(auto, deferred, pending)
     return SetupController(
         wizard = wizard,
+        initialStep = initialStep,
         page = page && pageStays,
         owed = auto,
         onOpenPage = {
@@ -157,7 +160,7 @@ fun rememberSetupController(pending: Set<String>): SetupController {
         onClose = {
             if (wizard) {
                 SetupStore.markSeen(context)
-                auto = false
+                initialStep = null
             }
             page = false
         },
@@ -214,7 +217,7 @@ fun SetupHost(
     val snapshot = key(tick) { readSnapshot(context, hasSipAccount) }
 
     var current by remember {
-        mutableStateOf(SetupStore.step(context) ?: SetupStep.WELCOME)
+        mutableStateOf(controller.initialStep ?: SetupStep.SETUP)
     }
     val wizard = controller.wizard
     val shown = if (wizard) SetupDecisions.shownStep(current, snapshot) else SetupStep.SETUP
@@ -266,8 +269,8 @@ fun SetupHost(
                     )
                     SetupStep.PERMISSIONS -> PermissionsStep(
                         rows = SetupDecisions.rows(snapshot),
-                        onAllow = { request(SetupDecisions.missingPermissions(snapshot)) },
-                        onSkip = { goTo(SetupDecisions.nextStep(shown, snapshot)) },
+                        onAllow = { SetupDecisions.answerPermissions(true, snapshot, request, goTo) },
+                        onSkip = { SetupDecisions.answerPermissions(false, snapshot, request, goTo) },
                     )
                     SetupStep.TEXTS -> TextsStep(
                         textingApp = snapshot.textingAppLabel.orEmpty(),

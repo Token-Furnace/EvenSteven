@@ -23,14 +23,6 @@ class SetupDecisionsTest {
 
     private val all = SetupDecisions.wizardPermissions(34).toSet()
 
-    private fun autoShow(
-        seen: Boolean = false,
-        unfinished: Boolean = false,
-        fresh: Boolean = true,
-        lab: Boolean = false,
-        state: SetupSnapshot = snapshot(),
-    ) = SetupDecisions.shouldAutoShow(seen, unfinished, fresh, lab, state)
-
     @Test
     fun rowsFollowTheAndroidVersion() {
         // #1596: READ_CONTACTS is not a startup ask any more (no contacts
@@ -173,33 +165,68 @@ class SetupDecisionsTest {
     }
 
     @Test
-    fun freshInstallWithSomethingOffShowsTheWizard() {
-        assertTrue(autoShow())
-        assertTrue(autoShow(state = snapshot(roleHeld = true)))
-        assertTrue(autoShow(state = snapshot(granted = all)))
-        assertFalse(autoShow(state = snapshot(roleHeld = true, granted = all)))
+    fun freshInstallStartsAtWelcomeEvenWithRolesAndPermissions() {
+        val done = snapshot(roleHeld = true, granted = all, smsHeld = true)
+        val step = SetupDecisions.initialWizardStep(false, true, false, null)
+        assertEquals(SetupStep.WELCOME, SetupDecisions.shownStep(requireNotNull(step), done))
     }
 
     @Test
-    fun updatersNeverGetTheWizardByItself() {
-        assertTrue(SetupDecisions.isFreshInstall(1000L, 1000L))
-        assertFalse(SetupDecisions.isFreshInstall(1000L, 2000L))
-        assertFalse(autoShow(fresh = false))
-        assertFalse(autoShow(fresh = false, state = snapshot(roleHeld = true)))
+    fun updatesNeverShowAndOnlyUnseenFreshInstallsResume() {
+        val fresh = SetupDecisions.isFreshInstall(1000L, 1000L)
+        val updated = SetupDecisions.isFreshInstall(1000L, 2000L)
+        for (saved in SetupStep.entries + null) {
+            assertNull(SetupDecisions.initialWizardStep(false, updated, false, saved))
+            assertNull(SetupDecisions.initialWizardStep(true, fresh, false, saved))
+            assertNull(SetupDecisions.initialWizardStep(false, fresh, true, saved))
+            assertEquals(saved ?: SetupStep.WELCOME, SetupDecisions.initialWizardStep(false, fresh, false, saved))
+        }
     }
 
     @Test
-    fun unfinishedWizardComesBackEvenAfterAnUpdate() {
-        assertTrue(autoShow(unfinished = true, fresh = false))
-        assertTrue(autoShow(unfinished = true, state = snapshot(roleHeld = true, granted = all)))
+    fun dialerResultRequestsOnlyMissingHistoryUntilContinueAndNeverContactsOnSkip() {
+        val history = listOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG)
+        val contacts = Manifest.permission.READ_CONTACTS
+        val state = snapshot(roleHeld = true, granted = all).copy(contactsAgreed = true)
+        for (grants in listOf(history, history.take(1), history.takeLast(1), emptyList())) {
+            for (allow in listOf(true, false)) {
+                val requests = mutableListOf<List<String>>()
+                SetupDecisions.requestAfterDialer(
+                    fromWizard = true, isDefaultDialer = true, hasPermission = { it in grants },
+                    contactsPermissionMissing = { true }, stillDefault = { true },
+                    launch = { requests.add(it.toList()) },
+                )
+                val before = listOf(history - grants.toSet()).filter { it.isNotEmpty() }
+                assertEquals(before, requests)
+                var next: SetupStep? = null
+                SetupDecisions.answerPermissions(allow, state, { requests.add(it) }, { next = it })
+                if (allow) {
+                    assertEquals(before + listOf(listOf(contacts)), requests)
+                    assertNull(next)
+                } else {
+                    assertEquals(before, requests)
+                    assertEquals(SetupStep.TEXTS, next)
+                }
+            }
+        }
     }
 
     @Test
-    fun seenOrLabNeverShows() {
-        assertFalse(autoShow(seen = true))
-        assertFalse(autoShow(seen = true, unfinished = true))
-        assertFalse(autoShow(lab = true))
-        assertFalse(autoShow(lab = true, unfinished = true))
+    fun ordinaryRoleResultStillRequestsContactsAndRechecksTheRole() {
+        val history = listOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG)
+        fun capture(granted: List<String>, held: Boolean = true, stillHeld: Boolean = true): List<List<String>> {
+            val requests = mutableListOf<List<String>>()
+            SetupDecisions.requestAfterDialer(
+                fromWizard = false, isDefaultDialer = held, hasPermission = { it in granted },
+                contactsPermissionMissing = { true }, stillDefault = { stillHeld },
+                launch = { requests.add(it.toList()) },
+            )
+            return requests
+        }
+        assertEquals(listOf(history + Manifest.permission.READ_CONTACTS), capture(emptyList()))
+        assertEquals(listOf(listOf(Manifest.permission.READ_CONTACTS)), capture(history))
+        assertTrue(capture(emptyList(), held = false).isEmpty())
+        assertTrue(capture(emptyList(), stillHeld = false).isEmpty())
     }
 
     /** No Android question before a tap, for new and updating users alike. */

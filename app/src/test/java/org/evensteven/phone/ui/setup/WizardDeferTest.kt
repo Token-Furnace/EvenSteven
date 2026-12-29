@@ -5,6 +5,7 @@ import org.evensteven.phone.ui.IncomingIntentEvent
 import org.evensteven.phone.ui.ShareRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -72,34 +73,12 @@ class WizardDeferTest {
     }
 
     @Test
-    fun anUnfinishedWizardIsOwedEvenWhenNothingNeedsAStep() {
+    fun interruptedGuideResumesAtTheSavedStepOnlyWithinTheSameInstall() {
+        val saved = SetupDecisions.storedStep("PERMISSIONS")
+        val next = SetupDecisions.initialWizardStep(false, true, false, saved)
+        assertEquals(SetupStep.PERMISSIONS, SetupDecisions.shownStep(requireNotNull(next), snapshot()))
         val done = snapshot(roleHeld = true, granted = all, smsHeld = true)
-        assertTrue(
-            SetupDecisions.shouldAutoShow(
-                seen = false,
-                unfinished = true,
-                freshInstall = false,
-                labEnabled = false,
-                snapshot = done,
-            )
-        )
-        assertFalse(
-            SetupDecisions.shouldAutoShow(
-                seen = true,
-                unfinished = true,
-                freshInstall = true,
-                labEnabled = false,
-                snapshot = done,
-            )
-        )
-        assertFalse(
-            SetupDecisions.shouldAutoShow(
-                seen = false,
-                unfinished = true,
-                freshInstall = false,
-                labEnabled = true,
-                snapshot = done,
-            )
-        )
+        assertEquals(SetupStep.SETUP, SetupDecisions.shownStep(next, done))
+        assertNull(SetupDecisions.initialWizardStep(false, false, false, saved))
     }
 }

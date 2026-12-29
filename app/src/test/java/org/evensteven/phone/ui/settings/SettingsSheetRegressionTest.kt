@@ -528,6 +528,116 @@ class SettingsSheetRegressionTest {
     }
 
     @Test
+    fun contributorGate_rule1_storedOffOrNewLine_blocksTurningOn() {
+        // Rule 1 (#52/#53/#1634): stored value off (or a new line) — turning the
+        // proxy on, or choosing Prefer relay / Relay only, shows the popup and
+        // leaves the setting off. No fields appear because the value stays off.
+        assertFalse(contributorSettingChangeAllowed(stored = false, requested = true, off = false))
+        assertTrue(contributorSettingChangeAllowed(stored = false, requested = false, off = false))
+
+        assertFalse(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.OFF,
+                requested = MediaRelayPolicy.RELAY_PREFERRED,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+        assertFalse(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.OFF,
+                requested = MediaRelayPolicy.RELAY_ONLY,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+        assertTrue(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.OFF,
+                requested = MediaRelayPolicy.OFF,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+    }
+
+    @Test
+    fun contributorGate_rule2_storedOn_allowsOffAndStoredOnly() {
+        // Rule 2: stored value on — setting/fields show and save as today.
+        // Person may turn it off. Going back to the stored value before Save is
+        // allowed without popup. Any other relay choice than off or the stored
+        // one shows the popup and changes nothing.
+        assertTrue(contributorSettingChangeAllowed(stored = true, requested = false, off = false))
+        assertTrue(contributorSettingChangeAllowed(stored = true, requested = true, off = false))
+
+        assertTrue(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.RELAY_ONLY,
+                requested = MediaRelayPolicy.OFF,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+        assertTrue(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.RELAY_ONLY,
+                requested = MediaRelayPolicy.RELAY_ONLY,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+        assertFalse(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.RELAY_ONLY,
+                requested = MediaRelayPolicy.RELAY_PREFERRED,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+
+        assertTrue(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.RELAY_PREFERRED,
+                requested = MediaRelayPolicy.OFF,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+        assertTrue(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.RELAY_PREFERRED,
+                requested = MediaRelayPolicy.RELAY_PREFERRED,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+        assertFalse(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.RELAY_PREFERRED,
+                requested = MediaRelayPolicy.RELAY_ONLY,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+    }
+
+    @Test
+    fun contributorGate_rule3_untouchedSaveKeepsEveryCombination() {
+        // Rule 3: opening a line and pressing Save without touching these
+        // settings changes nothing in them, for every combination of proxy
+        // on/off and relay off/prefer/only.
+        listOf(false, true).forEach { storedProxy ->
+            assertTrue(
+                contributorSettingChangeAllowed(stored = storedProxy, requested = storedProxy, off = false)
+            )
+            // Save mapping preserves the stored choice verbatim.
+            val expectedType = if (storedProxy) SignalingProxyType.SOCKS5 else SignalingProxyType.NONE
+            assertEquals(expectedType, signalingProxyTypeForSave(storedProxy))
+        }
+        MediaRelayPolicy.entries.forEach { storedRelay ->
+            assertTrue(
+                contributorSettingChangeAllowed(
+                    stored = storedRelay,
+                    requested = storedRelay,
+                    off = MediaRelayPolicy.OFF
+                )
+            )
+            assertEquals(storedRelay, mediaRelayPolicyForSave(storedRelay))
+        }
+    }
+
+    @Test
     fun isValidCallerIdName_rules() {
         // Issue #516/#557: empty valid (no display name), printable ASCII only,
         // <=15 chars (hard cap), no quotes/backslashes/control characters.

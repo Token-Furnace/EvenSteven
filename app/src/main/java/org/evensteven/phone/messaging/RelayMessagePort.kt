@@ -202,7 +202,7 @@ internal object RelayMessageJson {
 
     fun outgoing(message: ProviderOutgoing): String = JSONObject()
         .put("ref", message.clientRef)
-        .put("to", message.peer)
+        .put("to", NanpNumber.digits(message.peer) ?: message.peer)
         .put("text", message.text)
         .apply { if (message.retry) put("retry", true) }
         .put(

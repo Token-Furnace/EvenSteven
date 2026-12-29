@@ -121,8 +121,6 @@ untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/Settings
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:Switch( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:IconButton( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:IconButton( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:TextButton(onClick={context.openBaresipIssue()}){ # #1300 github button; tag per ui-catalog.json id settings_sip_engine_baresip_popup_dialog, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:TextButton(onClick={showBaresipUnavailableDialog=false}){ # #1300 close button; tag per ui-catalog.json id settings_sip_engine_baresip_popup_dialog, then delete entry
 
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:TextButton( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:TextButton( # #489 slice A baseline split per site one entry per finding
@@ -172,6 +170,7 @@ untagged-interactive incall_video_end_call EndCallButton|mod:clickable|onInterac
 untagged-interactive incall_video_panel MoreRow|mod:clickable|enabled=enabled sites=1 # param-tagged row of the video More panel
 untagged-interactive incall_local_video_pip SelfView|mod:clickable|onClickLabel=stringResource(R.string.switch_c sites=1 # literal-tagged incall_local_video_pip own-picture flip; catalog id incall_local_video_pip
 untagged-interactive incall_mic_notice_allow PixelInCallScreen|call:TextButton|onClick={onAllowMic()} sites=1 # #1221 const-tagged (InCallTags.MIC_NOTICE_ALLOW) allow button expr; expr-tag presence match, catalog id incall_mic_notice_allow
+untagged-interactive incall_mic_notice_more PixelInCallScreen|call:TextButton|onClick={showMicDeadReasonDialog=true} sites=1 # #1249mic words const-tagged (InCallTags.MIC_NOTICE_MORE) More info button expr; expr-tag presence match, catalog id incall_mic_notice_more
 untagged-interactive incall_call_waiting_decline_button PixelInCallScreen|call:TextButton|onClick={eventsSink.press(InCallTags.CALL} sites=1 # #827 const-tagged (InCallTags.CALL_WAITING_DECLINE) waiting-card reject button; expr-tag presence match, catalog id incall_call_waiting_decline_button
 untagged-interactive incall_call_waiting_answer_button PixelInCallScreen|call:TextButton|onClick={eventsSink.press(InCallTags.CALL} sites=1 # #827 const-tagged (InCallTags.CALL_WAITING_ANSWER) waiting-card answer button; expr-tag presence match, catalog id incall_call_waiting_answer_button
 untagged-interactive settings_recording_delete_confirm RecordingsSettingsSection|call:TextButton|onClick={onDeleteRecording(entry.name)} sites=1 # baseline from integration drift: recordings delete-confirm; tag per catalog id

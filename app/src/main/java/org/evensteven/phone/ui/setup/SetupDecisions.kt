@@ -130,22 +130,41 @@ object SetupDecisions {
 
     fun storedStep(name: String?): SetupStep? = SetupStep.entries.firstOrNull { it.name == name }
 
-    /**
-     * Whether the wizard opens by itself at this start. Someone who updates
-     * never gets it: only a fresh install, or a wizard left unfinished.
-     * A pending call, number, share or message is decided by the caller.
-     */
-    fun shouldAutoShow(
+    /** An update also retires any unfinished guide from the older version. */
+    fun initialWizardStep(
         seen: Boolean,
-        unfinished: Boolean,
         freshInstall: Boolean,
         labEnabled: Boolean,
+        saved: SetupStep?,
+    ): SetupStep? = if (freshInstall && !seen && !labEnabled) saved ?: SetupStep.WELCOME else null
+
+    /** During setup only Continue on the permission page may ask for Contacts. */
+    fun requestAfterDialer(
+        fromWizard: Boolean,
+        isDefaultDialer: Boolean,
+        hasPermission: (String) -> Boolean,
+        contactsPermissionMissing: () -> Boolean,
+        stillDefault: () -> Boolean,
+        launch: (Array<String>) -> Unit,
+    ) {
+        if (!isDefaultDialer) return
+        val granted = listOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG)
+            .filter(hasPermission).toSet()
+        val missing = MainPermissionDecisions.callLogPermissionsToRequestAfterDefaultDialer(
+            isDefaultDialer, granted
+        ).toMutableList()
+        if (!fromWizard && contactsPermissionMissing()) missing += Manifest.permission.READ_CONTACTS
+        if (missing.isNotEmpty() && stillDefault()) launch(missing.toTypedArray())
+    }
+
+    fun answerPermissions(
+        allow: Boolean,
         snapshot: SetupSnapshot,
-    ): Boolean {
-        if (seen || labEnabled) return false
-        if (unfinished) return true
-        return freshInstall &&
-            (needsStep(SetupStep.PHONE_APP, snapshot) || needsStep(SetupStep.PERMISSIONS, snapshot))
+        request: (List<String>) -> Unit,
+        goTo: (SetupStep) -> Unit,
+    ) {
+        if (allow) request(missingPermissions(snapshot))
+        else goTo(nextStep(SetupStep.PERMISSIONS, snapshot))
     }
 
     fun isFreshInstall(firstInstallTime: Long, lastUpdateTime: Long): Boolean =
