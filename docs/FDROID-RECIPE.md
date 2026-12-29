@@ -1,24 +1,32 @@
 # F-Droid recipe — pinning, toolchain and rehearsal checklist (issue #6)
 
 Status at the pin recorded below: **draft and disabled**
-(`disable: Awaiting first EvenSteven release` in
+(`disable: Awaiting clean F-Droid buildserver rehearsal` in
 `fdroid/org.evensteven.phone.yml`). `scripts/fdroid_checks.py` verdict
 `READY` means "the texts in this tree are mutually consistent with the
 recipe's stated intentions" — it does **not** mean submittable. The full
 source build in F-Droid's build environment is still unproven (see
 README), and the recipe must not lose its `disable:` field until the
 rehearsal in §3 has actually been run and its receipts recorded in §4.
-Lint and scanner were executed 2026-12-19 (fdroidserver 2.4.6; see §3
-items 1–2) — the remaining unproven step is the clean buildserver build.
+Lint and scanner receipts from 2026-12-19 apply to the previous source pin
+only. They do not verify this pin or its corrected repository URLs; rerun
+§3 items 1–2 for the current recipe. The clean buildserver build and the
+remaining §3 evidence are still unproven.
 
 ## 1. The pin
 
-- `commit:` in the recipe is an immutable 40-hex EvenSteven revision:
-  `c266ecae7431416f1d52123d28fe2e7364b8737b` (main at the time of the
-  pinning PR), with `versionName: 1.1.9-dev` / `versionCode: 12`
-  matching `app/build.gradle.kts` `defaultConfig` at that revision.
+- `commit:` in the recipe is the immutable source commit
+  `f4fede8abdbce483244217522501f1629cb10256`, verified as tag
+  `v1.2.0-alpha.1`. Its normal `defaultConfig` declares
+  `versionName: 1.1.9-dev` / `versionCode: 15`; the recipe fields match
+  those values. The published alpha APK is a different variant: its
+  `-Peveryday=1.2.0-alpha.1` build uses application ID suffix `.alpha`
+  and an `everydayCode`. F-Droid must build the normal
+  `org.evensteven.phone` package, so the alpha APK version and identity
+  must not be copied into this recipe without an app-source change.
 - Bumping the pin is a release act, not churn: bump `versionCode` /
-  `versionName`, tag the release upstream, pin the tagged commit,
+  `versionName` in the normal app source, tag the release upstream, pin
+  the tagged commit,
   update every mention of the old SHA (`fdroid_checks.py` cannot see
   doc mentions), re-run §3, and only then remove `disable:`.
   `AutoUpdateMode: Version` / `UpdateCheckMode: Tags` expect that tag
@@ -36,7 +44,7 @@ items 1–2) — the remaining unproven step is the clean buildserver build.
 
 | Component | Pin | Verified by |
 |---|---|---|
-| EvenSteven source | recipe `commit:` (above) | `recipe_commit_immutable_sha` (format only) + this rehearsal for existence |
+| EvenSteven source | recipe `commit:` / `v1.2.0-alpha.1` (above) | Git tag resolves to the commit; `recipe_commit_immutable_sha` checks format only |
 | NDK | `ndk: 27.2.12479018` | recipe text; bridge script fail-closes NDK < 27 |
 | Go (built) | srclib `go@go1.27.4`; `VERSION` + `GOVERSION` tests in recipe. Host bootstrap `go` comes from unpinned `golang-go` apt package or the buildserver image `go` on PATH, with only an executable check | recipe build steps; built Go is pinned, bootstrap Go is not |
 | Linphone SDK | srclib `linphone-sdk@5.5.52` + HEAD test `40a0da77…` | recipe prebuild |
@@ -54,12 +62,12 @@ both assumptions on the target buildserver image size.
 
 ## 3. Rehearsal checklist (all steps required before `disable:` goes)
 
-1. **Metadata lint** — `bash scripts/lint-fdroid.sh` with
-   fdroidserver 2.4.6 (as CI does); record output.
-2. **Source scanner** — **executed 2026-12-19** (fdroidserver 2.4.6,
-   local venv; evidence in release lane record): raw scan of the pinned
-   tree flags 5 problems (both `libmsamr.so` as shared libraries, the
-   Linphone Maven URL, and 2 false positives in `.github/ci/*.gradle`
+1. **Metadata lint** — rerun `bash scripts/lint-fdroid.sh` with
+   fdroidserver 2.4.6 (as CI does); record output for this recipe.
+2. **Source scanner** — the 2026-12-19 result is historical and predates
+   this source pin and URL correction; rerun against the current recipe.
+   The prior raw scan flagged 5 problems (both `libmsamr.so` as shared
+   libraries, the Linphone Maven URL, and 2 false positives in `.github/ci/*.gradle`
    init scripts where the URL regex captures `new` from `new File(`).
    In the real `fdroid scanner --force` flow, `prepare_source()` runs
    the recipe prebuild **before** scanning: the `rm` of `libmsamr.so`
@@ -72,9 +80,13 @@ both assumptions on the target buildserver image size.
    as part of the app scan. Re-run after any recipe change:
    `fdroid scanner --force --verbose org.evensteven.phone` in a tree
    with `srclibs/go.yml` + `srclibs/linphone-sdk.yml` from fdroiddata.
+   The recipe's prebuild removes `src/main/jniLibs/*/libmsamr.so` for
+   both ABIs and replaces the Linphone Maven repository with a filtered
+   `mavenLocal { ... }` block;
+   verify those exact scanner findings are gone after `prepare_source()`.
 3. **Clean buildserver build** — build the recipe end-to-end in an
    F-Droid buildserver image from the pinned commit: Linphone SDK
-   cmake build for `arm64,armv7`, the `mavenLocal()` redirect, the
+   cmake build for `arm64,armv7`, the `mavenLocal { ... }` redirect, the
    Firebase strips in the external srclib, Go bootstrap build, both
    gomobile installs, `scripts/build-tailscale-bridge.sh`. CI smoke
    does **not** cover this (it reuses the prebuilt Maven SDK on a

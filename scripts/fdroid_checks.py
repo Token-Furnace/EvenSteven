@@ -197,16 +197,16 @@ def validate(root, tailscale=None):
     )
     repo = top_scalar(recipe, "Repo") or ""
     ok(
-        "repo_is_git_wikisteven",
+        "repo_is_git_token_furnace",
         top_scalar(recipe, "RepoType") == "git"
-        and repo == "https://github.com/WikiSteve/EvenSteven.git",
+        and repo == "https://github.com/Token-Furnace/EvenSteven.git",
         repo,
     )
     for k in ("SourceCode", "IssueTracker", "Changelog"):
         ok(
             f"{k.lower()}_same_owner",
             (top_scalar(recipe, k) or "").startswith(
-                "https://github.com/WikiSteve/EvenSteven"
+                "https://github.com/Token-Furnace/EvenSteven"
             ),
             top_scalar(recipe, k) or "",
         )
@@ -258,7 +258,7 @@ def validate(root, tailscale=None):
         "../settings.gradle.kts",
         "s|^        maven {\\n            url = uri("
         '"https://download[.]linphone[.]org/maven_repository/")$|'
-        "        mavenLocal() {|",
+        "        mavenLocal {|",
     ]
     maven_recipe_missing = [n for n in maven_recipe_needles if n not in recipe]
     maven_url_count = settings.count(maven_url)

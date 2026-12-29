@@ -7,20 +7,20 @@ Categories:
   - Phone & SMS
 License: GPL-3.0-only
 AuthorName: WikiSteve
-SourceCode: https://github.com/WikiSteve/EvenSteven
-IssueTracker: https://github.com/WikiSteve/EvenSteven/issues
-Changelog: https://github.com/WikiSteve/EvenSteven/releases
+SourceCode: https://github.com/Token-Furnace/EvenSteven
+IssueTracker: https://github.com/Token-Furnace/EvenSteven/issues
+Changelog: https://github.com/Token-Furnace/EvenSteven/releases
 
 AutoName: EvenSteven
 
 RepoType: git
-Repo: https://github.com/WikiSteve/EvenSteven.git
+Repo: https://github.com/Token-Furnace/EvenSteven.git
 
 Builds:
   - versionName: 1.1.9-dev
     versionCode: 15
-    disable: Awaiting first EvenSteven release
-    commit: c266ecae7431416f1d52123d28fe2e7364b8737b
+    disable: Awaiting clean F-Droid buildserver rehearsal
+    commit: f4fede8abdbce483244217522501f1629cb10256
     subdir: app
     # JDK: not pinned; F-Droid buildserver default assumed
     # (build-tailscale-bridge.sh only names JAVA_HOME / JDK 17 in a comment).
@@ -55,7 +55,7 @@ Builds:
       - sed -i "s/project.files(android.getBootClasspath().join(File.pathSeparator))/project.files({ android.getBootClasspath() })/" cmake/Android/gradle/build.gradle.cmake
       - popd
       - grep -Fq 'https://download.linphone.org/maven_repository/' ../settings.gradle.kts
-      - sed -i '/^        maven {$/ { N; s|^        maven {\n            url = uri("https://download[.]linphone[.]org/maven_repository/")$|        mavenLocal() {|; }' ../settings.gradle.kts
+      - sed -i '/^        maven {$/ { N; s|^        maven {\n            url = uri("https://download[.]linphone[.]org/maven_repository/")$|        mavenLocal {|; }' ../settings.gradle.kts
     build:
       - pushd $$linphone-sdk$$
       - cmake --preset=android-sdk -B build-android -DLINPHONESDK_ANDROID_ARCHS=arm64,armv7 -DENABLE_GPL_THIRD_PARTIES=ON -DENABLE_G729=ON

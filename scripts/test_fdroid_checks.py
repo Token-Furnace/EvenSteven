@@ -100,6 +100,38 @@ class PositiveTests(Case):
         self.assertEqual(ok.returncode, 0, ok.stderr)
         json.loads(ok.stdout)
 
+    def test_recipe_maven_redirect_keeps_group_filter(self):
+        recipe = (REAL / "fdroid/org.evensteven.phone.yml").read_text()
+        command = next(
+            line.strip()[2:]
+            for line in recipe.splitlines()
+            if line.startswith("      - sed -i '/^        maven {$/")
+        )
+        prefix = "sed -i '"
+        suffix = "' ../settings.gradle.kts"
+        self.assertTrue(command.startswith(prefix) and command.endswith(suffix), command)
+        expression = command[len(prefix) : -len(suffix)]
+        original = (REAL / "settings.gradle.kts").read_text()
+
+        def transformed(sed_expression):
+            result = subprocess.run(
+                ["sed", "-e", sed_expression],
+                input=original,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            return result.stdout
+
+        actual = transformed(expression)
+        self.assertIn("        mavenLocal {\n            content {", actual)
+        self.assertIn('includeGroupByRegex("org\\\\.linphone.*")', actual)
+        self.assertNotIn("download.linphone.org/maven_repository/", actual)
+
+        malformed = transformed(expression.replace("mavenLocal {", "mavenLocal()"))
+        self.assertNotEqual(malformed, actual)
+        self.assertNotIn("        mavenLocal {\n            content {", malformed)
+
 
 class MutationTests(Case):
     def test_gradle_version_bump_breaks_recipe_match(self):
@@ -252,10 +284,10 @@ class MutationTests(Case):
     def test_repo_owner_forge(self):
         self.mutate(
             "fdroid/org.evensteven.phone.yml",
-            "Repo: https://github.com/WikiSteve/EvenSteven.git",
+            "Repo: https://github.com/Token-Furnace/EvenSteven.git",
             "Repo: https://github.com/EvilCorp/EvenSteven.git",
         )
-        self.fails("repo_is_git_wikisteven")
+        self.fails("repo_is_git_token_furnace")
 
     def test_license_forge(self):
         self.mutate(
@@ -420,7 +452,7 @@ class MutationTests(Case):
     def test_disable_removed_still_ready_no_warning(self):
         self.mutate(
             "fdroid/org.evensteven.phone.yml",
-            "    disable: Awaiting first EvenSteven release\n",
+            "    disable: Awaiting clean F-Droid buildserver rehearsal\n",
             "",
         )
         r = validate(self.root)
