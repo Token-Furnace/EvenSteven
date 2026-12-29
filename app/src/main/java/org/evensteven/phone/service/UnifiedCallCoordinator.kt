@@ -5804,6 +5804,11 @@ class UnifiedCallCoordinator(
 
     /** #1460: "Try headset" on the notice. */
     fun tryBluetoothHeadset() {
+        // #1477 SMALL: on an emergency call "Try headset" has the same silent end
+        // and the no-hold recovery may leave the microphone silent, so it is not
+        // offered there at all.
+        val emergencyInfo = _sipActiveCall.value ?: return
+        if (!mayAppEndCall(emergencyInfo)) return
         selectAudioRoute(AudioRoute.BLUETOOTH)
         bluetoothMicRecoveryArmed = true
         _sipActiveCall.value?.let { engine?.retryHeadsetAudio(it.callId) }
