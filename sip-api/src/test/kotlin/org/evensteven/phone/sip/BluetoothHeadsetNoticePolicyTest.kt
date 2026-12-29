@@ -73,12 +73,27 @@ class BluetoothHeadsetNoticePolicyTest {
         assertEquals(0, retries)
     }
 
-    @Test fun refusedFromStartCountsWantedEvenWhenTelecomReportsThePhone() {
-        state = BluetoothHeadsetNoticePolicy.userPicked(state, bluetooth = true)
+    @Test fun bluetoothSentThenPhoneBeforeFirstCheckStillNotices() {
+        state = BluetoothHeadsetNoticePolicy.markBluetoothRequested(state)
         run(9_000, false, route = AudioRoute.EARPIECE)
         assertEquals(Notice.NOT_CONNECTED, run(20_000, false, route = AudioRoute.EARPIECE))
         assertTrue(seen.contains(Notice.CONNECTING))
         assertEquals(1, retries)
+    }
+
+    @Test fun neverSentToBluetoothSaysNothingEvenWithARouteOrProfile() {
+        state = State()
+        run(20_000, false, route = AudioRoute.EARPIECE)
+        assertEquals(Notice.NONE, seen.lastOrNull() ?: Notice.NONE)
+        assertEquals(0, retries)
+    }
+
+    @Test fun pickingThePhoneClearsTheBluetoothSentMemory() {
+        state = BluetoothHeadsetNoticePolicy.markBluetoothRequested(state)
+        state = BluetoothHeadsetNoticePolicy.userPicked(state, bluetooth = false)
+        run(20_000, false, route = AudioRoute.EARPIECE)
+        assertEquals(Notice.NONE, seen.lastOrNull() ?: Notice.NONE)
+        assertEquals(0, retries)
     }
 
     @Test fun tryHeadsetStartsTheWaitAgainWithoutASecondRetry() {

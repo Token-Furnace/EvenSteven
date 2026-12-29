@@ -413,11 +413,10 @@ interface SipEngine {
     fun restorePhoneMicrophone(key: String, allowHold: Boolean = true) = Unit
 
     /**
-     * #1477 TWOREPAIRS fault 1: whether a Bluetooth headset profile is
-     * connected right now, regardless of its audio link. Default false; the
-     * notice policy uses it to count a headset as wanted before its first check.
+     * #1477 WATCHEXCLUDE: whether at least one connected headset profile device
+     * can carry a call and is not a wrist watch. Default false.
      */
-    fun bluetoothHeadsetProfileConnected(): Boolean = false
+    fun connectedCallHeadsetNotWatch(): Boolean = false
 
     /** #834: false = this phone never does video (no hardware codec); grey the video buttons. */
     fun canUseVideo(): Boolean = false

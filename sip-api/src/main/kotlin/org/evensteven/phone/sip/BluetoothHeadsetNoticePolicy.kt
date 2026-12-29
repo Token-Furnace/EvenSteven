@@ -25,7 +25,14 @@ object BluetoothHeadsetNoticePolicy {
         val everUp: Boolean = false,
         val downSinceMs: Long? = null,
         /** One retry per call. */
-        val retryDone: Boolean = false
+        val retryDone: Boolean = false,
+        /**
+         * #1477 TWOREPAIRS correction: Android or the app sent this call to
+         * Bluetooth (requestedAudioRoute BLUETOOTH). Remembered per call at the
+         * moment it happens, so the first check counts the headset as wanted
+         * even when the route already says phone again.
+         */
+        val bluetoothSent: Boolean = false
     )
 
     const val CONNECTING_AFTER_MS: Long = 1_500L
@@ -36,7 +43,17 @@ object BluetoothHeadsetNoticePolicy {
 
     /** The user's own tap on an output. A new headset pick starts the wait again. */
     fun userPicked(state: State, bluetooth: Boolean): State =
-        State(wanted = bluetooth, userLeft = !bluetooth, retryDone = state.retryDone)
+        State(
+            wanted = bluetooth, userLeft = !bluetooth, retryDone = state.retryDone,
+            // A pick of Phone or Speaker ends the Bluetooth-sent memory too.
+            bluetoothSent = bluetooth
+        )
+
+    /**
+     * #1477 TWOREPAIRS correction: remember that Android or the app sent this
+     * call to Bluetooth, at the moment requestedAudioRoute says BLUETOOTH.
+     */
+    fun markBluetoothRequested(state: State): State = state.copy(bluetoothSent = true)
 
     /**
      * @param headsetUp headset audio link is up; null = cannot tell (say nothing)
@@ -51,7 +68,8 @@ object BluetoothHeadsetNoticePolicy {
         callActive: Boolean
     ): Pair<Result, State> {
         val elsewhere = route == AudioRoute.SPEAKER || route == AudioRoute.WIRED_HEADSET
-        val wanted = !elsewhere && (state.wanted || (route == AudioRoute.BLUETOOTH && !state.userLeft))
+        val wanted = !elsewhere && (state.wanted || state.bluetoothSent ||
+            (route == AudioRoute.BLUETOOTH && !state.userLeft))
         val quiet = Result(Notice.NONE)
         if (!callActive) {
             return quiet to state.copy(wanted = wanted, everUp = false, downSinceMs = null)

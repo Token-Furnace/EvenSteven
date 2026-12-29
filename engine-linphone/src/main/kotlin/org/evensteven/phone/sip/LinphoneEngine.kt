@@ -3856,10 +3856,25 @@ class LinphoneEngine(
      * would arm a pointless hold on headset-less API 30 devices.
      */
     @SuppressLint("MissingPermission")
-    override fun bluetoothHeadsetProfileConnected(): Boolean = runCatching {
+    private fun bluetoothHeadsetProfileConnected(): Boolean = runCatching {
         if (!bluetoothConnectGrantedForReassert()) return false
         val proxy = bluetoothHeadsetProxyOrNull() ?: return false
         proxy.connectedDevices.isNotEmpty()
+    }.getOrDefault(false)
+
+    /**
+     * #1477 WATCHEXCLUDE: a wrist watch that can take calls must not count as
+     * the headset wanted for the notice; any other connected headset profile
+     * device does.
+     */
+    @SuppressLint("MissingPermission")
+    override fun connectedCallHeadsetNotWatch(): Boolean = runCatching {
+        if (!bluetoothConnectGrantedForReassert()) return false
+        val proxy = bluetoothHeadsetProxyOrNull() ?: return false
+        proxy.connectedDevices.any { device ->
+            runCatching { device.bluetoothClass?.deviceClass }.getOrDefault(0) !=
+                android.bluetooth.BluetoothClass.Device.WEARABLE_WRIST_WATCH
+        }
     }.getOrDefault(false)
 
     /**

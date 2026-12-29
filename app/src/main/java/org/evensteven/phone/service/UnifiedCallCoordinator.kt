@@ -5670,19 +5670,6 @@ class UnifiedCallCoordinator(
             _bluetoothHeadsetStatus.value = null
             bluetoothMicRecoveryArmed = false
         }
-        // #1477 TWOREPAIRS fault 1: when the headset refuses from the start,
-        // Telecom can report the phone before the first 0.5 s check, so the
-        // headset never counts as wanted and the notice is missing (3 of 5).
-        // A connected headset profile with no user pick of the phone counts as
-        // wanted from the start; the user's own pick still ends it.
-        if (!bluetoothHeadsetNoticeState.wanted &&
-            engine?.bluetoothHeadsetProfileConnected() == true &&
-            _sipActiveCall.value?.audioRouteChosenByUser != true
-        ) {
-            bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.userPicked(
-                bluetoothHeadsetNoticeState, bluetooth = true
-            )
-        }
         return bluetoothHeadsetNoticeState
     }
 
@@ -5913,6 +5900,14 @@ class UnifiedCallCoordinator(
         if (fresh?.callId == info.callId) {
             SipCallTransitions.audioRouteRequested(fresh, route)?.let { _sipActiveCall.value = it }
         }
+        // #1477 WANTEDLATCH: remember per call that Android or the app sent it
+        // to Bluetooth, at the moment requestedAudioRoute says BLUETOOTH; a
+        // watch-only headset never counts (WATCHEXCLUDE).
+        if (route == AudioRoute.BLUETOOTH && engine?.connectedCallHeadsetNotWatch() == true) {
+            bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.markBluetoothRequested(
+                headsetNoticeStateFor(info.callId)
+            )
+        }
         val eng = engine
         if (route == AudioRoute.BLUETOOTH) {
             // #56 slice 7 defense in depth on the engine apply: a platform
@@ -6118,6 +6113,14 @@ class UnifiedCallCoordinator(
         val fresh = _sipActiveCall.value
         if (fresh?.callId == info.callId) {
             SipCallTransitions.audioRouteRequested(fresh, current)?.let { _sipActiveCall.value = it }
+        }
+        // #1477 WANTEDLATCH: remember per call that Android or the app sent it
+        // to Bluetooth, at the moment requestedAudioRoute says BLUETOOTH; a
+        // watch-only headset never counts (WATCHEXCLUDE).
+        if (current == AudioRoute.BLUETOOTH && engine?.connectedCallHeadsetNotWatch() == true) {
+            bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.markBluetoothRequested(
+                headsetNoticeStateFor(info.callId)
+            )
         }
         // #831 D2: the framework route update is dispatched to the engine below,
         // so stamp it as the newest request dispatch.
@@ -7740,6 +7743,18 @@ class UnifiedCallCoordinator(
         // secondary call, not the primary (same dispatch as other transitions).
         val isSecondary = _sipSecondaryLeg.value?.callId == callKey
         val target = if (isSecondary) _sipSecondaryLeg.value else _sipActiveCall.value
+        // #1477 MARKWANTED: the engine's own headset request reaches here as
+        // requested BLUETOOTH about 10 ms before Android reports the earpiece,
+        // so remember it before the early return below; a watch-only headset
+        // never counts (WATCHEXCLUDE).
+        if (requested == AudioRoute.BLUETOOTH && !isSecondary &&
+            _sipActiveCall.value?.callId == callKey &&
+            engine?.connectedCallHeadsetNotWatch() == true
+        ) {
+            bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.markBluetoothRequested(
+                headsetNoticeStateFor(callKey)
+            )
+        }
         val updated = SipCallTransitions.audioRouteReported(
             target, callKey, requested, playback, capture
         ) ?: return

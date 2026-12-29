@@ -64,6 +64,12 @@ class BluetoothMicRecoveryWiringTest {
     }
 
     @Test
+    fun `every wanted mark excludes a watch-only headset`() {
+        val marks = source.split("engine?.connectedCallHeadsetNotWatch() == true").size - 1
+        assertTrue("expected >= 3 mark sites guarded, found $marks", marks >= 3)
+    }
+
+    @Test
     fun `a new call starts with the recovery disarmed`() {
         val reset = source.substringAfter("_bluetoothHeadsetStatus.value = null")
             .substringBefore("return bluetoothHeadsetNoticeState")

@@ -35,7 +35,7 @@ class RealInterfaceConformanceTest {
         "headsetAudioUp", // #1477 late/lost headset notice link probe; Baresip keeps the default null (unknown)
         "retryHeadsetAudio", // #1477 one retry re-requests the link; Baresip keeps the default no-op
         "restorePhoneMicrophone", // #1477 headset refused the voice link; Baresip keeps the default no-op (no Bluetooth retry)
-        "bluetoothHeadsetProfileConnected", // #1477 refused-from-start notice wanted latch; Baresip keeps the default false
+        "connectedCallHeadsetNotWatch", // #1477 watch exclusion; Baresip keeps the default false
     )
 
     private val callbacks = setOf(
@@ -84,7 +84,7 @@ class RealInterfaceConformanceTest {
         // plus headsetAudioUp/retryHeadsetAudio (#1477) = 50,
         // plus reopenMicCapture (#1564) = 51,
         // plus restorePhoneMicrophone (#1477 refused-link repair) = 52,
-        // plus bluetoothHeadsetProfileConnected (#1477 TWOREPAIRS) = 53.
+        // plus connectedCallHeadsetNotWatch (#1477 WATCHEXCLUDE) = 53.
         //
         // onDnsServers is the one operation #1241 added to SipEngine (base..head
         // interface diff: exactly `fun onDnsServers(dns: List<String>) {}`, nothing
