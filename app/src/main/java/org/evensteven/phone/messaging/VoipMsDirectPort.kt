@@ -264,6 +264,13 @@ class VoipMsDirectPort(
  */
 object VoipMsRecipientGuard {
 
+    /** Preserve an explicit country through storage and retries. A bare number still needs line context. */
+    internal fun providerPeer(address: String): String? {
+        val digits = NanpNumber.digits(address) ?: return null
+        val user = VoipMessageThreading.normalizeRemoteAddress(address).substringBefore('@')
+        return if (explicitPlusOneNorthAmerica(user)) "+1$digits" else digits
+    }
+
     /** Null: allowed. A fixed category: refuse before any request leaves. */
     fun refusal(recipient: String, lineDidNorthAmerican: Boolean = true): String? {
         val user = VoipMessageThreading.normalizeRemoteAddress(recipient).substringBefore('@')

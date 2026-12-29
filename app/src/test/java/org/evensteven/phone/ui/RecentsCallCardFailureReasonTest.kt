@@ -33,7 +33,7 @@ class RecentsCallCardFailureReasonTest {
     private val cardSource = source("src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt")
     private val contactSource = source("src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt")
 
-    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found", "The line is busy")
 
     /** Mirror of the row wiring (RecentsTab RecentRowItem): lines from the captured cause chain. */
     private fun rowLines(fields: CallFailureFields?, transport: CallTransportType): CallFailureDisplay.Lines? =
@@ -44,7 +44,7 @@ class RecentsCallCardFailureReasonTest {
         // Synthetic failed-call fakes: SIP 486 Busy Here, exactly the measured shape.
         val fields = CallFailureFields(sipStatus = 486, sipPhrase = "Busy Here")
         val lines = rowLines(fields, CallTransportType.SIP)
-        assertEquals("Busy Here", lines?.main)
+        assertEquals("The line is busy", lines?.main)
         assertEquals("SIP 486", lines?.small)
 
         // The card must derive the pair from the row's own source, never re-word it.
@@ -80,9 +80,18 @@ class RecentsCallCardFailureReasonTest {
     }
 
     @Test
+    fun failedSip486NoPhrase_cardShowsCallNotConnected_sip486Small() {
+        // Code-only end (486, no reason phrase): the vague main line per main control, small is "SIP 486".
+        val fields = CallFailureFields(sipStatus = 486)
+        val lines = rowLines(fields, CallTransportType.SIP)
+        assertEquals("Call not connected", lines?.main)
+        assertEquals("SIP 486", lines?.small)
+    }
+
+    @Test
     fun failedSipCodeOnly_codeRenderedOnceNoDuplicatedMain() {
-        // Code-only end (486, no reason phrase): the pair is the vague main line
-        // with the code underneath, code exactly once.
+        // Code-only end (486, no reason phrase): vague main per main control,
+        // small is "SIP 486", code exactly once.
         val fields = CallFailureFields(sipStatus = 486)
         val lines = rowLines(fields, CallTransportType.SIP)
         assertEquals("Call not connected", lines?.main)

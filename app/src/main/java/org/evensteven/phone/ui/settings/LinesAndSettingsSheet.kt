@@ -86,6 +86,8 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.ui.MainPermissionDecisions
 import org.evensteven.phone.ui.RoleRefusedCard
+import org.evensteven.phone.ui.messages.SmsRoleRefusalFeedback
+import org.evensteven.phone.ui.messages.smsRoleRefusalIsVisible
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.network.EmbeddedTailscaleStatus
 import org.evensteven.phone.network.TailscaleStatus
@@ -166,6 +168,8 @@ fun LinesAndSettingsSheet(
     screeningRoleAction: ScreeningRoleAction,
     onRequestScreeningRole: () -> Unit,
     smsRoleAction: SmsRoleAction,
+    smsRoleRefusalFeedback: SmsRoleRefusalFeedback = SmsRoleRefusalFeedback(),
+    onDismissSmsRoleRefusal: () -> Unit = {},
     onRequestSmsRole: () -> Unit,
     onSetScreeningEnabled: (Boolean) -> Unit,
     onSetScreeningRejectUnknown: (Boolean) -> Unit,
@@ -394,6 +398,15 @@ fun LinesAndSettingsSheet(
                     action = smsRoleAction,
                     onRequestSmsRole = onRequestSmsRole
                 )
+                if (smsRoleRefusalIsVisible(smsRoleRefusalFeedback, smsRoleAction)) {
+                    Spacer(Modifier.height(8.dp))
+                    RoleRefusedCard(
+                        context = context,
+                        returnedResult = smsRoleRefusalFeedback.returnedResult,
+                        onDismiss = onDismissSmsRoleRefusal,
+                        titleRes = R.string.sms_role_refused_title,
+                    )
+                }
             }
 
             if (sipAccounts.any { it.enabled } && !notificationsEnabled) {
@@ -1058,6 +1071,7 @@ private fun openFullScreenIntentSettings(context: Context) {
     ) {
         return
     }
+    org.evensteven.phone.ui.MicGrantLeaveWatch.arm()
     runCatching {
         context.startActivity(
             Intent(

@@ -54,7 +54,7 @@ class EmergencyFallbackActivity : ComponentActivity() {
                     EmergencyFallbackDialog(
                         fallback = fb,
                         onOpenDialer = {
-                            if (openSystemDialer(fb.number)) {
+                            if (openSystemDialer(fb)) {
                                 coordinator.consumeEmergencyFallback()
                                 finish()
                             }
@@ -70,11 +70,10 @@ class EmergencyFallbackActivity : ComponentActivity() {
     }
 
     /**
-     * Opens the system dialer on [phoneNumber]. Returns false (and toasts)
+     * Opens the system dialer for [fallback]. Returns false (and toasts)
      * when no dialer can be opened, leaving this dialog up. Never ACTION_CALL.
      */
-    private fun openSystemDialer(phoneNumber: String): Boolean {
-        val uri = Uri.fromParts("tel", phoneNumber, null)
+    private fun openSystemDialer(fallback: EmergencyFallbackUi): Boolean {
         val systemDialerPackage: String? =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 runCatching { getSystemService(TelecomManager::class.java)?.systemDialerPackage }
@@ -82,23 +81,32 @@ class EmergencyFallbackActivity : ComponentActivity() {
             } else {
                 null
             }
-        val targeted = Intent(Intent.ACTION_DIAL, uri).apply {
-            if (!systemDialerPackage.isNullOrBlank()) setPackage(systemDialerPackage)
+        val opened = fallback.openDialer(systemDialerPackage) { action, number, target ->
+            val intent = Intent(action, Uri.fromParts("tel", number, null))
+            if (target != null) intent.setPackage(target)
+            try {
+                startActivity(intent)
+                true
+            } catch (e: ActivityNotFoundException) {
+                false
+            }
         }
-        try {
-            startActivity(targeted)
-            return true
-        } catch (e: ActivityNotFoundException) {
-            // No (working) targeted dialer: plain ACTION_DIAL as fallback.
-        }
-        return try {
-            startActivity(Intent(Intent.ACTION_DIAL, uri))
-            true
-        } catch (e: ActivityNotFoundException) {
+        if (!opened) {
             Toast.makeText(this, R.string.emergency_fallback_toast_failed, Toast.LENGTH_LONG).show()
-            false
         }
+        return opened
     }
+}
+
+/** Only a tap requests the dialer. The user still chooses whether to call there. */
+internal fun EmergencyFallbackUi.openDialer(
+    systemDialerPackage: String?,
+    launch: (action: String, number: String, target: String?) -> Boolean
+): Boolean {
+    if (!systemDialerPackage.isNullOrBlank() && launch(Intent.ACTION_DIAL, number, systemDialerPackage)) {
+        return true
+    }
+    return launch(Intent.ACTION_DIAL, number, null)
 }
 
 @Composable

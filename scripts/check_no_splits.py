@@ -70,6 +70,8 @@ ALLOWED = {
     "remoteControl": "owner rule: remoteControl switch off by default",
     # Owner rule allowed difference: what F-Droid rules force.
     "fdroid": "owner rule: what F-Droid rules force",
+    "fdroidSourceBuiltLinphone": "F-Droid source-built Linphone SDK instead of the prebuilt Maven AAR",
+    "fdroidSourceBuiltLinphoneSha256": "F-Droid verification of its source-built Linphone AAR",
     # Owner rule: one build per lane keeps the release abi-split leg.
     "abiSplits": "owner rule allowed-differences sentence (release leg)",
     # Build identity, not a split: overridable commit sha/epoch/suffix.

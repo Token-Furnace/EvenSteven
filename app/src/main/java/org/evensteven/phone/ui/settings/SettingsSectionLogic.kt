@@ -501,6 +501,18 @@ fun parseTurnRelayPort(portText: String): Int? = portText.trim().toIntOrNull()
  */
 fun mediaRelayPolicyForSave(selected: MediaRelayPolicy): MediaRelayPolicy = selected
 
+/**
+ * Gate for a contributor-owned setting (SOCKS5 proxy #52, TURN relay #53,
+ * contributor issue #1634).
+ *
+ * [stored] is the account's persisted value (the "off" value for a new line).
+ * Allowed: select [off], or go back to [stored] before Save. Any other choice
+ * is blocked so the caller can show the contributor popup and leave the
+ * setting unchanged.
+ */
+fun <T> contributorSettingChangeAllowed(stored: T, requested: T, off: T): Boolean =
+    requested == off || requested == stored
+
 // ---------------------------------------------------------------------------------------------
 // Push
 // ---------------------------------------------------------------------------------------------

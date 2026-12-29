@@ -78,7 +78,7 @@ class ContactCardSheetCauseSectionTest {
     private fun sectionVisible(contact: DeviceContact): Boolean =
         contact.sourceCall?.failureFields != null
 
-    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found", "The line is busy")
 
     private fun sectionMainReason(fields: CallFailureFields?, transport: CallTransportType): String =
         // Shri correction 13:32Z + vague list (Steve OK 13:59Z) mirror of
