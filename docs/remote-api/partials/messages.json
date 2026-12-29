@@ -158,14 +158,15 @@
         "contentDescriptionText": null
       },
       "states": [
-        "visible_with_enabled_sip",
-        "absent_without_enabled_sip"
+        "visible_with_enabled_sip_when_not_sim_empty",
+        "absent_without_enabled_sip_when_not_sim_empty",
+        "absent_when_sim_empty"
       ],
       "actions": [
         "tap: open new SIP message dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState|call:Button|onClick=onComposeNew~2`",
       "dataSource": "hasEnabledSip boolean",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesMapping.kt#`hasEnabledSipAccount`",
       "enginePaths": {
@@ -173,11 +174,38 @@
         "linphone": "Opens the dialog; sending uses the Linphone chat-room path.",
         "parity": "engine-neutral"
       },
-      "conditions": "Rendered only when hasEnabledSip; onClick = onComposeNew (sets showNewMessageDialog in MainActivity).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`",
-      "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState|call:Button|onClick=onComposeNew`"
-      ]
+      "conditions": "Rendered when hasEnabledSip and simEmpty is false; the earlier simEmpty branch takes precedence. onClick = onComposeNew (sets showNewMessageDialog in MainActivity).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`"
+    },
+    {
+      "id": "messages_empty_compose_button_any_line",
+      "parent": "messages_empty_state",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_new_any_line",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_sim_line_available_without_sip_line_online",
+        "absent_otherwise"
+      ],
+      "actions": [
+        "tap: open new-message dialog for choosing a line"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState|call:Button|onClick=onComposeNew~1`",
+      "dataSource": "simEmpty = simLinesAvailable && !sipLineOnline",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`MessagesTab`",
+      "enginePaths": {
+        "baresip": "Opens the generic compose dialog only; SIM messaging does not invoke the SIP engine.",
+        "linphone": "Opens the generic compose dialog only; SIM messaging does not invoke the SIP engine.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Rendered when a SIM line is available and no enabled SIP line is registered; it replaces the SIP setup text with a neutral new-message button. onClick = onComposeNew.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`"
     },
     {
       "id": "messages_loading_state",

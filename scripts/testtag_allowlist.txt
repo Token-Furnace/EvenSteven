@@ -34,7 +34,8 @@ untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/Messages
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:.clickable{onDelete(item)} # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:TextButton(onClick=onDismiss){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:TextButton(onClick=onDismiss){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:Button(onClick=onComposeNew){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
+untagged-interactive messages_empty_compose_button_any_line MessagesEmptyState|call:Button|onClick=onComposeNew # #1572: map the SIM-empty any-line compose branch to its catalog entry
+untagged-interactive messages_empty_compose_button MessagesEmptyState|call:Button|onClick=onComposeNew # #489 slice A baseline: tag the enabled-SIP compose branch with its ui-catalog.json id
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MmsMessageCard.kt:Button(onClick=onDownload){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MmsMessageCard.kt:Button(onClick=onRetry){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MmsMessageCard.kt:OutlinedButton(onClick=onCancel){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
