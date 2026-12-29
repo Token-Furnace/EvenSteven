@@ -288,11 +288,20 @@ class SipForegroundService : Service() {
         wifiLock = null
     }
 
-    /** #1241: true when no network with INTERNET is left — the phone knows its own network is gone. */
+    /**
+     * #1241 VPN gate: true when no network of the phone's own is left — no
+     * network with INTERNET that is not a VPN. A separate VPN app keeps its VPN
+     * network up with INTERNET while the network under it is gone, and counting
+     * it hid the loss so the ~30 s own-network wait never started (S20 finding).
+     * The VPN network must not count as network back either, so arming (onLost)
+     * and cancelling (onAvailable) share this one selection and always agree.
+     */
     private fun ownNetworkGone(): Boolean = runCatching {
         val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         cm.allNetworks.none { net ->
-            cm.getNetworkCapabilities(net)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            val caps = cm.getNetworkCapabilities(net) ?: return@none false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
         }
     }.getOrDefault(false)
 
@@ -309,8 +318,9 @@ class SipForegroundService : Service() {
                         return
                     }
                     scheduleNetworkRefresh(delayMs = 1200L)
-                    // #1241: network with INTERNET is back: cancel the pending
+                    // #1241: a network of the phone's own is back: cancel the pending
                     // own-network-loss end (stale timer); only a new loss re-arms.
+                    // VPN networks count as neither gone nor back (ownNetworkGone).
                     if (!ownNetworkGone()) EvenStevenApp.instance.callCoordinator.onOwnNetworkBack()
                 }
 
@@ -323,9 +333,10 @@ class SipForegroundService : Service() {
                     // Refresh at once; the runnable is debounced via pendingNetworkRefresh.
                     scheduleNetworkRefresh(delayMs = 0L)
                     // #1241: the phone knows its own network is gone when no network
-                    // with INTERNET is left. Arms the single ~30 s grace timer from
-                    // the loss; duplicate losses while armed neither restart nor
-                    // extend it.
+                    // of its own (INTERNET, not a VPN) is left - a separate VPN app's
+                    // network without the network under it must not count. Arms the
+                    // single ~30 s grace timer from the loss; duplicate losses while
+                    // armed neither restart nor extend it.
                     if (ownNetworkGone()) EvenStevenApp.instance.callCoordinator.onOwnNetworkLost()
                 }
                 override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
