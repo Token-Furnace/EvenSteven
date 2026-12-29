@@ -192,7 +192,7 @@ internal fun Call.Details.toIncomingCall(
             number.isNullOrBlank() -> CallerIdentity.ContactsUnavailable
             // The block list alone needs no contacts, so no lookup delays the call.
             !EvenStevenApp.instance.settingsRepository.current.screeningEnabled -> CallerIdentity.ContactsUnavailable
-            else -> lookups.within(CallerIdentity.LookupError) { screeningIdentity(context, number) }
+            else -> lookups.within(CallerIdentity.LookupError) { screeningIdentity(context, number, region) }
         },
         homeCountry = region,
         afterEmergencyCall = afterEmergencyCall,

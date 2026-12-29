@@ -69,7 +69,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
+import org.evensteven.phone.data.homeCountryOn
 import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.model.CallerNameSource
@@ -162,8 +164,13 @@ fun RecentsCallCardSheet(
     // #1489: asked again when contacts change, so one added a moment ago by
     // another app is known before the contacts list and history reload.
     val contactsVersion by ContactNames.changes.collectAsState()
-    val lookedUpName by produceState<String?>(null, record.remoteNumber, contactsVersion) {
-        value = withContext(Dispatchers.IO) { ContactNames.nameFor(context, record.remoteNumber) }
+    val recordRegion = remember(record) {
+        runCatching {
+            record.homeCountryOn(EvenStevenApp.instance.simRepository.inventory.value.lines)
+        }.getOrNull()
+    }
+    val lookedUpName by produceState<String?>(null, record.remoteNumber, recordRegion, contactsVersion) {
+        value = withContext(Dispatchers.IO) { ContactNames.nameFor(context, record.remoteNumber, recordRegion) }
     }
     val savedName = existingContact?.name?.takeIf { it.isNotBlank() } ?: lookedUpName
     val contactName = savedName?.takeIf { it != record.remoteName }

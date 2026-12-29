@@ -622,7 +622,10 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
         val notice = builder(text)
         if (runCatching { manager.notify(tag, 0, notice.build()) }.isSuccess) {
             postedTags += tag
-            TextNoticeNames.update(context, tag, 0, listOf(display)) { contactOf ->
+            TextNoticeNames.update(
+                context, tag, 0, listOf(display),
+                homeCountry = homeCountry(context, complete.message.key.subscriptionId),
+            ) { contactOf ->
                 notice.setContentTitle(contactOf(display) ?: display).setOnlyAlertOnce(true).build()
             }
         }
@@ -907,7 +910,10 @@ internal fun postCarrierAlert(
         .setVisibility(Notification.VISIBILITY_PRIVATE)
         .addAction(replyAction)
     manager.notify(threadKey, notifId, builder.build())
-    TextNoticeNames.update(context, threadKey, notifId, listOf(from)) { contactOf ->
+    TextNoticeNames.update(
+        context, threadKey, notifId, listOf(from),
+        homeCountry = homeCountry(context, subscriptionId),
+    ) { contactOf ->
         builder.setContentTitle(contactOf(from) ?: from).setOnlyAlertOnce(true).build()
     }
     return true
@@ -982,7 +988,8 @@ internal fun postRefusedSmsAlert(context: Context, intent: android.content.Inten
         }
     manager.notify(notifTag, notifId, builder.build())
     if (sender != null) {
-        TextNoticeNames.update(context, notifTag, notifId, listOf(sender)) { contactOf ->
+        val region = subscriptionId.takeIf { it >= 0 }?.let { homeCountry(context, it) }
+        TextNoticeNames.update(context, notifTag, notifId, listOf(sender), homeCountry = region) { contactOf ->
             builder.setContentTitle(contactOf(sender) ?: sender).build()
         }
     }
@@ -1170,7 +1177,7 @@ internal fun decodeRefusedText(context: Context, intent: android.content.Intent)
             partCount = parts.size,
             completedAt = now,
         ),
-        contact = MmsLive.contactOf(context, sender),
+        contact = MmsLive.contactOf(context, sender, homeCountry(context, subscriptionId)),
         wireIdentity = refusedTextIdentity(intent, subscriptionId) ?: return null,
         alertAllowed = true, // the alert mode is applied once, by DurableSmsDelivery
     )
