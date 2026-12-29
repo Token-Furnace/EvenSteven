@@ -41,6 +41,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.delay
@@ -98,7 +99,9 @@ internal fun RecentsTab(
     /** Set while SIM calls are hidden because the user has not agreed; opens the explanation. */
     onExplainSimCalls: (() -> Unit)? = null,
     /** #1521 permission case: no call-log access (not the phone app) and no rows to show. */
-    noCallAccessNote: Int? = null
+    noCallAccessNote: Int? = null,
+    /** #1521: filtered technical reason behind a FAILED read; null = no See more info. */
+    readErrorReason: String? = null
 ) {
     val inSelectionMode = selectedKeys.isNotEmpty()
     val explainSimCalls = onExplainSimCalls?.takeIf { filter != RecentsFilter.SIP }
@@ -239,30 +242,66 @@ internal fun RecentsTab(
         }
 
         if (logs.isEmpty()) {
+            var showReadErrorDetail by rememberSaveable(readErrorReason) { mutableStateOf(false) }
             Column(Modifier.fillMaxSize()) {
                 Box(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    when {
-                        explainSimCalls != null -> SimCallsHiddenNote(explainSimCalls)
-                        readState == RecentsReadState.LOADING -> RecentsStateLoading()
-                        readState == RecentsReadState.FAILED -> Text(
-                            text = stringResource(R.string.recents_read_error),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        callAccessNote != null -> Text(
-                            text = stringResource(callAccessNote),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                        else -> Text(
-                            text = stringResource(R.string.recents_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        when {
+                            explainSimCalls != null -> SimCallsHiddenNote(explainSimCalls)
+                            readState == RecentsReadState.LOADING -> RecentsStateLoading()
+                            readState == RecentsReadState.FAILED -> Text(
+                                text = stringResource(R.string.recents_read_error),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            callAccessNote != null -> Text(
+                                text = stringResource(callAccessNote),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            else -> Text(
+                                text = stringResource(R.string.recents_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        // #1521: a FAILED read with a captured, filtered
+                        // technical reason offers More info. With no reason there
+                        // is no See more info button and no More info at all.
+                        if (readState == RecentsReadState.FAILED && readErrorReason != null) {
+                            TextButton(
+                                onClick = { showReadErrorDetail = true },
+                                modifier = Modifier.testTag("recents_read_error_more")
+                            ) {
+                                Text(stringResource(R.string.recents_read_error_more))
+                            }
+                            if (showReadErrorDetail) {
+                                Column(
+                                    Modifier
+                                        .testTag("recents_read_error_detail")
+                                        .padding(top = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.call_failure_more_info),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
+                                    Text(
+                                        text = readErrorReason,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 // #1296: the hint survives a filter that hides every row.

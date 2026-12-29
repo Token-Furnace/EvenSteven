@@ -34,9 +34,10 @@
     <string name="remove">Видалити</string>
     <string name="favorites_empty">Додайте часті номери або внутрішні номери АТС\nдля виклику в один дотик</string>
     <string name="recents_empty">Історія дзвінків порожня</string>
-    <string name="recents_no_phone_app">Зробіть EvenSteven вашим телефонним додатком, щоб бачити дзвінки цього телефону.</string>
+    <string name="recents_no_phone_app">Дзвінки цього телефону відображаються тут, коли EvenSteven є вашим додатком за замовчуванням для телефону.</string>
     <string name="recents_loading_title">Завантаження історії дзвінків…</string>
     <string name="recents_read_error">Не вдалося прочитати історію дзвінків</string>
+    <string name="recents_read_error_more">Детальніше</string>
     <string name="recents_truncated_footer">Показано лише найновіші %1$s дзвінкі — старіші дзвінки все ще збережені</string>
     <string name="clear_sip_logs">Очистити SIP</string>
     <string name="add_to_favorites">До вибраного</string>

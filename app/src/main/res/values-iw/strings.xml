@@ -34,9 +34,10 @@
     <string name="remove">הסר</string>
     <string name="favorites_empty">הוסף מספרים תכופים או שלוחות PBX\nלחיוג בנגיעה אחת</string>
     <string name="recents_empty">היסטוריית השיחות ריקה</string>
-    <string name="recents_no_phone_app">הפוך את EvenSteven לאפליקציית הטלפון שלך כדי לראות את השיחות של הטלפון הזה.</string>
+    <string name="recents_no_phone_app">השיחות של הטלפון הזה מוצגות כאן כאשר EvenSteven הוא האפליקציה הבטוחה של הטלפון.</string>
     <string name="recents_loading_title">טוען היסטוריית שיחות</string>
     <string name="recents_read_error">לא ניתן היה לקרוא את היסטוריית השיחות</string>
+    <string name="recents_read_error_more">עוד מידע</string>
     <string name="recents_truncated_footer">מוצגות רק %1$s השיחות החדשות ביותר — שיחות ישנות יותר עדיין שמורות</string>
     <string name="clear_sip_logs">נקה SIP</string>
     <string name="add_to_favorites">הוסף למועדפים</string>

@@ -465,6 +465,7 @@ private fun EvenStevenMainScreen(
     val selectPhoneAccountRequest by app.callCoordinator.selectPhoneAccountRequest.collectAsState()
     val callLogs by app.callLogRepository.callLogs.collectAsState()
     val callLogsReadState by app.callLogRepository.callLogsReadState.collectAsState()
+    val callLogsReadError by app.callLogRepository.callLogsReadError.collectAsState()
     val callLogsTruncated by app.callLogRepository.callLogsTruncated.collectAsState()
     val favorites by app.callLogRepository.favorites.collectAsState()
     val legacyHistoryStranded by app.callLogRepository.legacyHistoryStranded.collectAsState()
@@ -1735,6 +1736,7 @@ private fun EvenStevenMainScreen(
                     logs = filteredLogs,
                     hasVisibleSipLogs = hasVisibleSipLogs,
                     readState = callLogsReadState,
+                    readErrorReason = callLogsReadError,
                     onExplainSimCalls = requestDefaultDialer.takeIf { isDefaultDialer && !callsAgreed },
                     noCallAccessNote = if (!isDefaultDialer) R.string.recents_no_phone_app else null,
                     listState = recentsListState,

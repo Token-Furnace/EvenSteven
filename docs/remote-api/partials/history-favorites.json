@@ -521,9 +521,43 @@
         "parity": "identical",
         "parityNote": "identical; no engine-specific branch"
       },
-      "conditions": "read failure replaces the empty wording until a successful read",
+      "conditions": "read failure replaces the empty wording until a successful read; See more info appears only with a filtered technical reason"
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab`",
       "stringRef": "app/src/main/res/values/strings.xml#`remove` (recents_read_error)"
+    },
+    {
+      "id": "recents_read_error_more_button",
+      "parent": "recents_read_error_state",
+      "kind": "button",
+      "role": "text_button",
+      "label": {
+        "text": null,
+        "stringResource": "recents_read_error_more",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown only when the read failed and a filtered technical reason is available"
+      ],
+      "actions": [
+        "tap -> show the exact filtered technical read error inline under the error text (More info); no technical reason means no button and no More info"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab|call:TextButton|onClick={showReadErrorDetail=true}`",
+      "dataSource": "readErrorReason != null (sanitised technical reason from callLogsReadError)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "identical",
+        "parityNote": "identical; no engine-specific branch"
+      },
+      "conditions": "readState FAILED and readErrorReason != null",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab|call:TextButton|onClick={showReadErrorDetail=true}`",
+      "stringRef": "app/src/main/res/values/strings.xml#`remove` (recents_read_error_more)",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab|call:TextButton|onClick={showReadErrorDetail=true}`"
+      ]
     },
     {
       "id": "recents_no_phone_app_state",

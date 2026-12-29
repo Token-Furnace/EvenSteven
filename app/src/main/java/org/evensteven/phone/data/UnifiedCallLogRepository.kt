@@ -122,6 +122,30 @@ class UnifiedCallLogRepository(
     val callLogsReadState: StateFlow<RecentsReadState> = _callLogsReadState.asStateFlow()
 
     /**
+     * #1521: the technical reason behind the last FAILED read, already filtered
+     * so it can never carry a name, number or call detail. Null means no usable
+     * reason: Recents shows the error alone, with no See more info / More info.
+     */
+    private val _callLogsReadError = MutableStateFlow<String?>(null)
+    val callLogsReadError: StateFlow<String?> = _callLogsReadError.asStateFlow()
+
+    private val phoneNumberLike = Regex("(?:\\+?\\d[\\d\\s().-]{5,}\\d)")
+    private val emailLike = Regex("[\\w.+-]+@[\\w-]+\\.[\\w.-]+")
+
+    /**
+     * #1521: only expose a technical reason that cannot carry a phone number or
+     * e-mail address; the captured sources are keystore/DB errors, never call
+     * rows. Phone-number-like and address-like text is withheld rather than shown.
+     */
+    internal fun sanitisedReadError(reason: String?): String? {
+        val text = reason?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        if (emailLike.containsMatchIn(text)) return null
+        if (phoneNumberLike.containsMatchIn(text)) return null
+        return text
+    }
+
+    /**
      * #1296: true when a history source hit its cap in the last refresh, so
      * Recents can say that older calls are not shown. Published with
      * [callLogs]; a failed local SIP read keeps the previous value (same
@@ -198,8 +222,10 @@ class UnifiedCallLogRepository(
             if (store.isReady) runCatching { store.readableDatabase }
             _legacyHistoryStranded.value = store.legacyHistoryStranded
             // Quarantined/unavailable store: reads are empty, nothing to refresh.
-            // #1521: the read cannot proceed, so the empty wording must not stand for it.
+            // #1521: the read cannot proceed, so the empty wording must not stand for it;
+            // the technical reason is exposed behind See more info when there is one.
             if (!store.isReady) {
+                _callLogsReadError.value = sanitisedReadError(store.loadReason)
                 _callLogsReadState.value = RecentsReadState.FAILED
                 return@launch
             }
@@ -224,7 +250,8 @@ class UnifiedCallLogRepository(
                 // display-only secondary, so a backward clock jump between two
                 // calls cannot reorder Recents. SQL already returns insert
                 // order; this comparator keeps publication aligned with it.
-                val sipLogs = readLocalSipLogs()
+                val (rawSipLogs, readError) = readLocalSipLogs()
+                val sipLogs = rawSipLogs
                     ?.sortedWith(
                         compareByDescending<UnifiedCallRecord> { it.localDbId ?: 0L }
                             .thenByDescending(UnifiedCallRecord::timestampMs)
@@ -341,9 +368,15 @@ class UnifiedCallLogRepository(
                     }
                     // #1521: this publication landed, so the read is no longer
                     // in flight; a failed local SIP read retains the previous
-                    // rows (warm) but is never an authoritative empty.
+                    // rows (warm) but is never an authoritative empty. The
+                    // technical reason is filtered before it can reach Recents.
+                    _callLogsReadError.value =
+                        if (sipLogs == null) sanitisedReadError(readError) else null
                     _callLogsReadState.value =
                         if (sipLogs == null) RecentsReadState.FAILED else RecentsReadState.LOADED
+                    if (sipLogs == null) {
+                        Log.w(TAG, "call history read failed: ${readError ?: "unknown"}")
+                    }
                 }
             }
             refreshFavorites()
@@ -977,7 +1010,7 @@ class UnifiedCallLogRepository(
      * permission filter): a row whose account was deleted keeps its stored
      * label and stays visible.
      */
-    private fun readLocalSipLogs(): List<UnifiedCallRecord>? {
+    private fun readLocalSipLogs(): Pair<List<UnifiedCallRecord>?, String?> {
         val list = mutableListOf<UnifiedCallRecord>()
         try {
             readableDatabase.rawQuery(
@@ -1033,9 +1066,11 @@ class UnifiedCallLogRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return null
+            // #1521: keep the technical message so Recents can offer it behind
+            // See more info; the UI filters it before exposing anything.
+            return null to (e.message ?: e.javaClass.simpleName)
         }
-        return list
+        return list to null
     }
 
     private fun readSystemCellularLogs(gen: Long): List<UnifiedCallRecord> {

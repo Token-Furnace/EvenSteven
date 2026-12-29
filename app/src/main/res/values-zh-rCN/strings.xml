@@ -34,9 +34,10 @@
     <string name="remove">移除</string>
     <string name="favorites_empty">添加常用号码或内线分机\n一键快速拨号</string>
     <string name="recents_empty">通话记录为空</string>
-    <string name="recents_no_phone_app">将 EvenSteven 设为您的电话应用，即可查看这部手机的通话。</string>
+    <string name="recents_no_phone_app">当 EvenSteven 成为您的默认电话应用时，这部手机的通话会显示在这里。</string>
     <string name="recents_loading_title">正在加载通话记录</string>
     <string name="recents_read_error">无法读取通话记录</string>
+    <string name="recents_read_error_more">更多信息</string>
     <string name="recents_truncated_footer">仅显示最新的 %1$s 个通话 — 更早的通话仍会保存</string>
     <string name="clear_sip_logs">清除 SIP</string>
     <string name="add_to_favorites">添加到收藏</string>
