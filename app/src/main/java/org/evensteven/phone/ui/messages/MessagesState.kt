@@ -114,7 +114,9 @@ data class ThreadListItemUi(
     /** True when the blank preview is a text-less SIP placeholder (#1114), not a picture message. */
     val previewIsCannotShow: Boolean = false,
     /** The name the far end sent, only when it differs from [title] (#1489); drawn labelled. */
-    val sentName: String? = null
+    val sentName: String? = null,
+    /** Failed, rejected or unconfirmed send on the previewed row. */
+    val lastMessageStatusKind: MessageStatusKind? = null
 ) {
     /** LazyColumn key — identical to [threadKey], as in the original. */
     val key: String get() = threadKey

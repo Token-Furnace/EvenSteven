@@ -32,6 +32,8 @@ data class ConversationProjection(
     @ColumnInfo(name = "transport") val transport: String,
     @ColumnInfo(name = "unread_cnt") val unreadCount: Int,
     @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "status") val status: String,
+    @ColumnInfo(name = "direction") val direction: String,
 )
 
 /**
@@ -167,7 +169,7 @@ interface VoipMessageDao {
         SELECT m.thread_key, m.account_id, m.remote_address, m.remote_display_name,
                m.body, m.timestamp_ms, m.transport,
                latest.unread_cnt AS unread_cnt,
-               m.id
+               m.id, m.status, m.direction
         FROM voip_messages m
         INNER JOIN (
             SELECT thread_key, MAX(rowid) AS max_rowid, SUM(is_read = 0) AS unread_cnt

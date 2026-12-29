@@ -106,13 +106,14 @@ class VoipMessageDaoSqlMirrorTest {
         status: String = "RECEIVED",
         transport: String = "SIP_SIMPLE",
         isRead: Int = 0,
+        direction: String = "INCOMING",
         body: String = "fixture $id",
         account: String = "acc-1",
     ) {
         conn().createStatement().use { st ->
             st.execute(
                 "INSERT INTO voip_messages VALUES ('$id','$thread','$account','100@pbx.example'," +
-                    "'Peer','$body','INCOMING','$status','$transport',$timestampMs,$isRead,'',0,NULL)"
+                    "'Peer','$body','$direction','$status','$transport',$timestampMs,$isRead,'',0,NULL)"
             )
         }
     }
@@ -145,6 +146,24 @@ class VoipMessageDaoSqlMirrorTest {
         assertEquals("fixture second", t1[4] as String)
         assertEquals(1, (t1[7] as Number).toInt())
         assertEquals(1, (rows.first { it[0] == "t2" }[7] as Number).toInt())
+    }
+
+    @Test
+    fun conversationPreviewCarriesStatusAndDirectionOfLatestInsertedRow() {
+        insert("old-failed", "t1", 2000, status = "FAILED", direction = "OUTGOING")
+        insert("latest-incoming", "t1", 1000, status = "RECEIVED", direction = "INCOMING")
+        insert("old-incoming", "t2", 3000, status = "RECEIVED", direction = "INCOMING")
+        insert("latest-rejected", "t2", 500, status = "REJECTED", direction = "OUTGOING")
+
+        val rows = execute(sqlOf("conversations"))
+        val t1 = rows.single { it[0] == "t1" }
+        val t2 = rows.single { it[0] == "t2" }
+        assertEquals("latest-incoming", t1[8])
+        assertEquals("RECEIVED", t1[9])
+        assertEquals("INCOMING", t1[10])
+        assertEquals("latest-rejected", t2[8])
+        assertEquals("REJECTED", t2[9])
+        assertEquals("OUTGOING", t2[10])
     }
 
     /** Through the thread index every text costs a page read and decrypt; a long history then blocks the store. */

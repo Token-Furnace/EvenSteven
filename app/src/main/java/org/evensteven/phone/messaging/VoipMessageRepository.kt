@@ -1186,6 +1186,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         var unreadTotal = 0
         val list = rows.map { row ->
             unreadTotal += row.unreadCount
+            val status = runCatching { VoipMessageStatus.valueOf(row.status) }.getOrDefault(VoipMessageStatus.UNKNOWN)
+            val direction = runCatching { VoipMessageDirection.valueOf(row.direction) }.getOrDefault(VoipMessageDirection.INCOMING)
             VoipConversation(
                 threadKey = row.threadKey,
                 accountId = row.accountId,
@@ -1197,7 +1199,9 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 transport = runCatching {
                     VoipMessageTransport.valueOf(row.transport)
                 }.getOrDefault(VoipMessageTransport.SIP_SIMPLE),
-                lastMessageId = row.id
+                lastMessageId = row.id,
+                lastMessageStatus = status,
+                lastMessageDirection = direction,
             )
         }
         val previewed = list.map { conversation ->
