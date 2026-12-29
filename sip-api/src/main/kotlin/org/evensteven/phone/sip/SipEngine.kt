@@ -153,6 +153,11 @@ interface VoipEngineListener {
      * [onRemoteHoldChanged]; implementations must never route one into the other.
      */
     fun onSipLocalHoldChanged(callKey: String, onHold: Boolean) = Unit
+    /**
+     * The engine put [callKey] on hold for a moment by itself (see [SipEngine.reopenMicCapture]) and
+     * could not end that hold. The call is really on hold now and has to show it (#1564).
+     */
+    fun onSipHoldNotEnded(callKey: String) = Unit
     fun onCallEncryptionChanged(
         callKey: String,
         encryption: SipMediaEncryption,
@@ -342,14 +347,11 @@ interface SipEngine {
     fun getCallStats(key: String): SipCallStatsSnapshot?
     fun setMute(muted: Boolean)
     /**
-     * #1221 reopen: re-initialize the microphone capture on the RUNNING call
-     * [key] after RECORD_AUDIO was granted mid-call (answered mic-less).
-     * Engine-neutral contract: [Invoked] = the engine accepted and performed
-     * the reopen request; [Refused] = nothing was reopened (unsupported engine,
-     * unknown/ended call, SDK error) and the host must keep the honest
-     * persisted notice state instead of clearing on grant. Engines without a
-     * capture-reopen seam keep the default refusal; per-engine decision
-     * (linphone re-applies, baresip refuses) is documented in FIX-1221reopen.
+     * #1221/#1564: reopen capture on a call answered while RECORD_AUDIO was unavailable.
+     * [MicReopenResult.Invoked] means the engine accepted the request; packet counts
+     * establish whether sound later flows. [MicReopenResult.Refused] means no reopen
+     * was accepted, so the host keeps the honest persisted notice state. Engines without
+     * a supported capture-reopen seam keep the default refusal.
      */
     fun reopenMicCapture(key: String): MicReopenResult = MicReopenResult.Refused(MicReopenRefusal.UNSUPPORTED)
     /** Returns true only when the native hold command was accepted for the live call. */

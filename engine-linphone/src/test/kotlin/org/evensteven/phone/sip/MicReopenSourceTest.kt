@@ -4,44 +4,41 @@ import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * #1221 reopen failing-first pins for the Linphone engine's capture reopen:
- * the override must exist, re-apply via the exposed SDK seam the tree already
- * uses to restart mic/player mid-call, refuse unknown/ended/closed calls, and
- * count pre-stream signalling states as invoked-noop (capture opens with the
- * grant at stream start). RED on base -> GREEN with the fix.
- */
+/** #1221: pin the real engine's refusal, no-op, and asynchronous reopen wiring. */
 class MicReopenSourceTest {
 
     private val engine: String = File("src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt").readText()
 
-    @Test
-    fun reopenOverrideReappliesCaptureThroughExposedSdkSeam() {
-        val reopen = engine.substringAfter("override fun reopenMicCapture(key: String)")
-        assertTrue(reopen.contains("core.reloadSoundDevices()"))
-        assertTrue(reopen.contains("core.audioRouteChanged()"))
-        assertTrue(
-            "the rebuild pair runs inside the lever",
-            reopen.contains("rebuildCaptureByHoldResume(call, key, st)")
-        )
+    private fun reopen(): String {
+        val start = engine.indexOf("override fun reopenMicCapture(key: String)")
+        assertTrue("production reopen override exists", start >= 0)
+        val end = engine.indexOf("\n    private fun resumeAfterMicReopen", start)
+        assertTrue("production reopen method has a following boundary", end > start)
+        return engine.substring(start, end)
     }
 
     @Test
-    fun reopenRefusesUnknownEndedClosedCall() {
-        val reopen = engine.substringAfter("override fun reopenMicCapture(key: String)")
-        assertTrue(reopen.contains("MicReopenRefusal.UNKNOWN_CALL"))
-        assertTrue(reopen.contains("MicReopenRefusal.CALL_ENDED"))
-        assertTrue(reopen.contains("MicReopenRefusal.ENGINE_CLOSED"))
-        assertTrue(reopen.contains("MicReopenRefusal.SDK_ERROR"))
+    fun reopenRefusesUnknownEndedClosedAndSdkFailure() {
+        val body = reopen()
+        assertTrue(body.contains("MicReopenRefusal.ENGINE_CLOSED"))
+        assertTrue(body.contains("MicReopenRefusal.CALL_ENDED"))
+        assertTrue(body.contains("MicReopenRefusal.UNKNOWN_CALL"))
+        assertTrue(body.contains("MicReopenRefusal.SDK_ERROR"))
     }
 
     @Test
-    fun reopenOnlyReappliesWhileMediaStreaming() {
-        val reopen = engine.substringAfter("override fun reopenMicCapture(key: String)")
-        assertTrue(reopen.contains("Call.State.StreamsRunning"))
-        assertTrue(
-            "pre-stream states count as invoked-noop",
-            reopen.contains("if (!streaming) return MicReopenResult.Invoked")
-        )
+    fun preStreamGrantIsAcceptedWithoutStartingAnUnneededHold() {
+        val body = reopen()
+        assertTrue(body.contains("state != Call.State.StreamsRunning || labAudioKey != null"))
+        assertTrue(body.contains("return MicReopenResult.Invoked"))
+        assertTrue(body.indexOf("return MicReopenResult.Invoked") < body.indexOf("micReopen.start(key)"))
+    }
+
+    @Test
+    fun streamingGrantArmsTheProductionStateMachineBeforePause() {
+        val body = reopen()
+        assertTrue(body.indexOf("micReopen.start(key)") < body.indexOf("call.pause()"))
+        assertTrue(body.contains("micReopen.finish(key)"))
+        assertTrue(body.contains("localPauseMarker.onHoldAccepted(key)"))
     }
 }

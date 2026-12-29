@@ -28,6 +28,12 @@
     <string name="default_dialer_subtitle">Required for native GSM/SIM calls and the Pixel call screen</string>
     <string name="set_default">Set default</string>
     <string name="default_dialer_active">Default phone app is active</string>
+    <!-- #1503 Shri approved 27 Dec evening (comment 8132493966) -->
+    <string name="role_refused_title">EvenSteven was not set as the default phone app</string>
+    <string name="role_refused_more_info">If Android blocked it: in App info, tap the three-dot menu, then Allow restricted settings. Then tap Set default again.</string>
+    <string name="role_refused_more_info_result">Android returned: %1$s</string>
+    <string name="role_refused_action_app_info">Open App info</string>
+    <string name="role_refused_action_more_info">More info</string>
 
     <!-- Filters & Lists -->
     <string name="filter_all">All</string>
@@ -97,6 +103,8 @@
     <string name="call_failure_more_info">More info</string>
     <string name="call_failure_network_said">Network said: %1$s</string>
     <string name="call_failure_android_said">Android said: %1$s</string>
+    <!-- #833 90s no-answer (Shri 27 Dec, approved wording): the app itself ended the unanswered internet call after its ringing limit; the number follows the real time limit (RINGBACK_TIMER_MILLIS_INT / 1000). Shown ONLY for the app-ended unanswered internet call, never when the network ended first. -->
+    <string name="call_failure_app_ended_ringing">EvenSteven ended the call after %1$d seconds of ringing.</string>
     <string name="call_failure_server_said">Server said: %1$s</string>
     <string name="video_call_not_connected">Video call not connected</string>
     <string name="video_call_not_connected_server_said">Video call not connected. Server said: \"%1$s\"</string>
@@ -686,11 +694,11 @@
     <string name="screening_role_action">Set up screening</string>
     <string name="sms_role_title">Text messages with EvenSteven</string>
     <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
-    <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
-    <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
+    <string name="role_consent_texts_title">Use EvenSteven for your texts</string>
+    <string name="role_consent_texts_body">Needed for texts on your SIM.\n\nEvenSteven will\n• Receive and send texts and pictures\n• Read the texts on this phone to show your conversations\n• Read contacts to show names\n\nTexts go through your carrier, not through us. They are deleted only if you delete them.</string>
     <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
-    <string name="role_consent_calls_title">Use EvenSteven for your calls?</string>
-    <string name="role_consent_calls_body">EvenSteven will read this phone\'s call history to show your recent calls and to recognize people you called. It deletes entries only when you choose to. Your call history stays on this phone.</string>
+    <string name="role_consent_calls_title">Use EvenSteven for your calls</string>
+    <string name="role_consent_calls_body">Needed for calls on your SIM.\n\nEvenSteven will read\n• Contacts to show names\n• Call history to show recent calls and let return-calls through\n\nBoth stay on this phone. Calls are deleted only if you delete them.</string>
     <string name="role_consent_agree">Agree</string>
     <string name="role_consent_not_now">Not now</string>
     <string name="role_way_out_title">Use another app instead?</string>
@@ -948,6 +956,10 @@
     <string name="backup_saved_without_passwords">Your settings are saved. Passwords were left out.</string>
     <string name="backup_failed">The backup could not be saved. Try another location.</string>
     <string name="backup_problem_title">That did not work</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">Restore settings</string>
     <string name="restore_passphrase_explain">Enter the passphrase you chose when you made this backup.</string>
     <string name="restore_button">Restore</string>

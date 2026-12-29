@@ -29,6 +29,7 @@ dependencies {
 }
 
 tasks.test {
+    inputs.file(rootProject.file("screening-core/testdata/country-identities.tsv"))
     val manifest = rootProject.layout.projectDirectory.file("app/src/main/AndroidManifest.xml")
     inputs.file(manifest)
     environment("EVENSTEVEN_MANIFEST", manifest.asFile.absolutePath)

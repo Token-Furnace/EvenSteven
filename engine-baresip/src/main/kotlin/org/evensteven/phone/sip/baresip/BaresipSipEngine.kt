@@ -34,6 +34,8 @@ import org.evensteven.phone.sip.TransportLivenessPolicy
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.sip.PcmTapSink
 import org.evensteven.phone.sip.sendDtmfOnce
+import org.evensteven.phone.sip.classifyTransportFailure
+import org.evensteven.phone.sip.TransportCloseSource
 
 /**
  * baresip-backed [SipEngine] for EvenSteven.
@@ -175,6 +177,11 @@ class BaresipSipEngine(
         // establishing REGISTERED event clears it — checker E1 follow-up).
         var lastTrafficAtMs: Long = 0,
         var deadReported: Boolean = false,
+        // Issue #755 acceptance 2: an explicit transport failure (failed
+        // write/keepalive, socket error) is sticky until the next establishing
+        // REGISTERED success, so the liveness verdict is DEAD at any traffic
+        // recency instead of waiting for the stale window or registration expiry.
+        var explicitFailure: TransportLivenessPolicy.TransportFailure? = null,
     ) {
         val isSocksTurnPlugin: Boolean get() = socksTurnRoute != null && socksTurnSpec != null
     }
@@ -746,6 +753,17 @@ class BaresipSipEngine(
         if (result !is BaresipNativePort.Result.Ok) {
             entry.attemptId = null
             reportRegistrationFailure(id, result)
+            // Issue #755 acceptance 2: a synchronous register failure that is
+            // a transport error (not a missing feature) is sticky until the
+            // next establishing REGISTERED success.
+            if (result is BaresipNativePort.Result.Error) {
+                val signal = transportFailureSignalOf(result.message, result.code)
+                // Review #1501: a failure seam never resets a live sticky
+                // failure; only an establishing REGISTERED success clears it.
+                if (signal != null || entry.explicitFailure == null) {
+                    entry.explicitFailure = signal
+                }
+            }
             // Only a synchronous non-Ok port result can strand the account:
             // a REGISTER that actually launched is retried forever by native
             // sipreg (never scheduled from Registration events below).
@@ -991,8 +1009,14 @@ class BaresipSipEngine(
             // registration/recovery paths; the keepalive chain only
             // maintains established transports.
             if (last <= 0L) continue
-            val liveness = TransportLivenessPolicy.liveness(last, now)
-            if (liveness == TransportLivenessPolicy.Liveness.DEAD && !entry.deadReported) {
+            // Issue #755 acceptance 2: an explicit failure (failed write/
+            // keepalive, socket error) forces the DEAD verdict at any
+            // recency — the policy's failure-forces-DEAD capability, now
+            // wired from the seams where failures actually surface.
+            val liveness = TransportLivenessPolicy.liveness(last, now, entry.explicitFailure)
+            val failureJustPublished =
+                liveness == TransportLivenessPolicy.Liveness.DEAD && !entry.deadReported
+            if (failureJustPublished) {
                 entry.deadReported = true
                 val honest = TransportLivenessPolicy.honestRegistrationState(
                     RegistrationState.REGISTERED,
@@ -1004,11 +1028,48 @@ class BaresipSipEngine(
             }
             // One retry owner: while a retry rung is queued it sends the next
             // REGISTER; the tick keeps only the dead verdict/honest publish.
+            // A failure verdict publishes before the interval boundary too:
+            // prompt re-register (acceptance 2) instead of waiting for expiry.
             if (!registrationRetrySlots.containsKey(id) &&
-                TransportLivenessPolicy.keepaliveDue(last, now)
+                (failureJustPublished || TransportLivenessPolicy.keepaliveDue(last, now))
             ) {
                 register(id, refresh = true, announce = false)
             }
+        }
+    }
+
+    /**
+     * Issue #755 acceptance 2: map one failure detail to the policy's explicit
+     * transport-failure signal. A socket/server close is SOCKET_ERROR; a bare
+     * SIP status means the server answered (provider refusal — registration/
+     * server cause, never transport-dead); anything else with evidence is a
+     * failed keepalive/write; no evidence stays null (never promoted).
+     */
+    private fun transportFailureSignalOf(detail: String, code: Int = 0): TransportLivenessPolicy.TransportFailure? {
+        val verdict = classifyTransportFailure(detail)
+        val socketClass =
+            verdict.source == TransportCloseSource.SOCKET_ERROR ||
+                verdict.source == TransportCloseSource.SERVER_CLOSED
+        val text = detail.lowercase()
+        // Trust an explicit SIP status first. A reference or extension in the
+        // reason phrase of another response must not override that response.
+        val status = code.takeIf { it in 300..699 }
+            ?: Regex("""(?<![\w.])([3-6]\d\d)(?![\w.])""").find(text)?.groupValues?.get(1)?.toInt()
+        if (status == 408) {
+            return TransportLivenessPolicy.TransportFailure.REGISTER_TIMEOUT
+        }
+        // A final SIP status means the server answered: provider refusal,
+        // registration or server cause — never transport-dead on its own (the
+        // ACK-vs-registration-vs-server split), unless the detail itself names
+        // a socket/server close (e.g. "503 io error" is the transport).
+        if (code in 300..699 && !socketClass) return null
+        if (Regex("""(^|\D)([3-6]\d\d)(\D|$)""").containsMatchIn(text) && !socketClass) return null
+        if (detail.isBlank()) return null
+        return when {
+            socketClass && (text.contains("timed out") || text.contains("timeout")) ->
+                TransportLivenessPolicy.TransportFailure.REGISTER_TIMEOUT
+            socketClass -> TransportLivenessPolicy.TransportFailure.SOCKET_ERROR
+            else -> TransportLivenessPolicy.TransportFailure.KEEPALIVE_FAILURE
         }
     }
 
@@ -1218,6 +1279,21 @@ class BaresipSipEngine(
             }
             is BaresipNativePort.Result.Error -> {
                 listener.onSipLog("evensteven: SIP message failed: ${result.code}")
+                // Issue #755 acceptance 2: a failed write/transaction on this
+                // account's transport is an explicit failure sticky until the
+                // next establishing REGISTERED success, so liveness turns DEAD
+                // at any recency (honest state + prompt re-register) instead
+                // of waiting for staleness or registration expiry. A bare SIP
+                // status in the port detail means the server answered and is
+                // deliberately NOT a transport failure (provider refusal).
+                accounts[accountId]?.let { entry ->
+                    val signal = transportFailureSignalOf(result.message, result.code)
+                    // Review #1501: a failure seam never resets a live sticky
+                    // failure; only an establishing REGISTERED success clears it.
+                    if (signal != null || entry.explicitFailure == null) {
+                        entry.explicitFailure = signal
+                    }
+                }
                 null
             }
         }
@@ -1914,6 +1990,10 @@ class BaresipSipEngine(
                     if (event.state == RegistrationState.REGISTERED) {
                         it.deadReported = false
                         it.lastTrafficAtMs = monotonicNowMs()
+                        // Issue #755 acceptance 2: an establishing success is
+                        // the only thing that clears an explicit failure; the
+                        // failure verdict stays honest until proven otherwise.
+                        it.explicitFailure = null
                         // Establishing success owns recovery: drop any queued
                         // retry rung and reset the ladder counter.
                         cancelRegistrationRetry(event.accountId)
@@ -1924,6 +2004,27 @@ class BaresipSipEngine(
                         // including existing JVM tests — free of scheduled
                         // work).
                         scheduleKeepaliveTick()
+                    }
+                }
+                entry?.let { it ->
+                    if (event.state == RegistrationState.ERROR) {
+                        // Issue #755 acceptance 2: a registration failure whose
+                        // detail names a socket/server close is an explicit
+                        // transport failure sticky until the next success; a
+                        // bare SIP status means the server answered (provider
+                        // refusal — never a transport-dead signal, the
+                        // ACK-vs-registration-vs-server distinction). The
+                        // ERROR publish itself already reports the episode, so
+                        // the dead-episode suppression starts here: the tick
+                        // must not duplicate the publish or overwrite the
+                        // server's own detail with "connection lost".
+                        val signal = transportFailureSignalOf(event.detail)
+                        // Review #1501: a failure seam never resets a live sticky
+                        // failure; only an establishing REGISTERED success clears it.
+                        if (signal != null || it.explicitFailure == null) {
+                            it.explicitFailure = signal
+                        }
+                        if (signal != null) it.deadReported = true
                     }
                 }
                 // Issue #755: engine-neutral records at the same seam the UI sees.

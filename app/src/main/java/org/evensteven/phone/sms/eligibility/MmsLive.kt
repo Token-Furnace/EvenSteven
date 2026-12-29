@@ -17,6 +17,7 @@ import android.telephony.SmsManager
 import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 import org.evensteven.phone.R
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
@@ -35,6 +36,19 @@ internal object MmsLive {
     val MMS: Uri = Uri.parse("content://mms")
     /** One arrival, one stored row, one alert: check-and-store is atomic. */
     private val rowLock = Any()
+    /**
+     * Test seam for the instrumented provider proof: when set, the carrier ACK
+     * is recorded here instead of handed to SmsManager. Null (production)
+     * keeps the real sendMultimediaMessage path unchanged.
+     */
+    internal var ackSenderOverride: ((Context, Int, String, String) -> Unit)? = null
+    /**
+     * Test seam for the instrumented double-failure proof: when set, the store
+     * lambda is consulted instead of the provider insert; returning -1 stands
+     * for a provider insert refusal after the negative waiting-row URI query
+     * (row=-1). Production default null keeps the real store path unchanged.
+     */
+    internal var storeRefusalOverride: (() -> Long)? = null
     /** Shares [rowLock]: every state change of a sent row goes through it. */
     private val outbox = MmsOutbox(rowLock, SystemClock::elapsedRealtime, ::log)
     private val fetching = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
@@ -122,6 +136,12 @@ internal object MmsLive {
     }
 
     private fun newTid() = "T" + System.currentTimeMillis().toString(16) + UUID.randomUUID().toString().take(4)
+
+    /** Stable id for an announcement the wire cannot parse: digest of the raw PDU. */
+    private fun unparsedId(d: ByteArray): String = runCatching {
+        val md = MessageDigest.getInstance("SHA-256")
+        "U" + md.digest(d).joinToString("") { "%02x".format(it) }
+    }.getOrDefault("U" + d.contentHashCode().toString(16))
 
     /**
      * Whether the SEND_SMS app op allows handing a message to the radio.
@@ -235,7 +255,7 @@ internal object MmsLive {
         val peers = peers(who, from, own)
         if (peers.isEmpty()) return
         val address = peers.joinToString(";") { shown(c, it) }
-        postMmsSendFailure(c, CarrierSmsHistoryMapper.carrierThreadKey(sub, address, homeCountry(c)), row, address, unconfirmed)
+        postMmsSendFailure(c, CarrierSmsHistoryMapper.carrierThreadKey(sub, address, homeCountry(c, sub)), row, address, unconfirmed)
         log("NOTIFY category=${if (unconfirmed) "unconfirmed" else "failed"}")
     }
 
@@ -287,7 +307,10 @@ internal object MmsLive {
                 org.evensteven.flightrecorder.MmsRxCode.EXIT_UNPARSED,
                 f = FlightSmsRxRecorder.exceptionFields(e).plus("type" to d.getOrNull(1)?.toInt()?.and(255)),
             )
-            return log("PUSH category=unparsed type=${d.getOrNull(1)?.toInt()?.and(255)} ${e.message}")
+            log("PUSH category=unparsed type=${d.getOrNull(1)?.toInt()?.and(255)} ${e.message}")
+            // Delivery and read reports come the same way and announce no message.
+            if (!MmsWire.isOtherPdu(d)) unreadableNotice(c, sub, d)
+            return
         }
         val row = synchronized(rowLock) {
             // Same transaction AND same place: a reused id with a new location is a new message.
@@ -308,13 +331,32 @@ internal object MmsLive {
         if (row == null) { retryKnown(c, n.transactionId); return }
         fetch(c, sub, n.location, row)
     }
+
+    /**
+     * An announcement we cannot read (#1513): nothing can be downloaded, but
+     * the user must learn that a message came. It gets a waiting row marked as
+     * not available, so no retry asks for it, and the usual notice. The same
+     * push again adds nothing: the row carries the digest of the raw PDU.
+     */
+    private fun unreadableNotice(c: Context, sub: Int, d: ByteArray) {
+        val tid = unparsedId(d)
+        val row = synchronized(rowLock) {
+            val known = c.contentResolver.query(MMS, arrayOf("_id"), "m_type=130 AND sub_id=? AND tr_id=?", arrayOf(sub.toString(), tid), null)?.use { it.count } ?: 0
+            if (known > 0) return log("PUSH category=unparsed known=$known")
+            store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 130, tid, MmsRules.UNREADABLE + tid, MmsRules.UNKNOWN_SENDER, emptyList(), emptyList())
+        }
+        log("PUSH category=unparsed stored=${row >= 0}")
+        notifyDownloadFailed(c, row, sub, permanent = true)
+    }
+
     // Rows tried again on our own initiative: a failure there is not news for the owner.
     private val quiet = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
     private fun fetch(c: Context, sub: Int, loc: String, row: Long, silent: Boolean = false): Boolean {
         // Acquire the in-flight slot BEFORE touching quiet: a tap during a silent
         // auto-retry must not clear the silent mark of the attempt still running.
-        if (!fetching.add(row)) {
+        // Without a waiting row (-1) there is nothing to tell two downloads apart: neither may block the other.
+        if (!fetching.add(row)) if (row >= 0) {
             log("FETCH category=in_flight row=$row")
             FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_FETCH_IN_FLIGHT, f = mapOf("row" to row))
             return false
@@ -373,11 +415,16 @@ internal object MmsLive {
 
     private val contactWorker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
 
+    internal fun contactOf(c: Context, from: String): ContactResult =
+        // Play submission: consent-gated reads nothing; the distinct outcome
+        // keeps saved-senders-only alerts working (InboundAlertPolicy).
+        if (!org.evensteven.phone.data.RoleConsentStore.contactsAccess(c)) ContactResult.ConsentGated
+        else if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) ContactResult.AccessRevoked
+        else AndroidContactLookup(c.contentResolver, contactWorker, consent = { org.evensteven.phone.data.RoleConsentStore.contactsAccess(c) }).lookup(from)
+
     /** Same saved-senders-only rule as texts (#39); the stored row stays unread either way. */
     private fun alert(c: Context, sub: Int, from: String, people: List<String>, body: String, failureNotice: Boolean = false) {
-        val contact = if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) ContactResult.AccessRevoked
-            else AndroidContactLookup(c.contentResolver, contactWorker).lookup(from)
-        if (!decideInboundAlert(smsAlertModeFor(c), contact.toSenderContactOutcome())) return log("ALERT category=suppressed")
+        if (!decideInboundAlert(smsAlertModeFor(c), contactOf(c, from).toSenderContactOutcome())) return log("ALERT category=suppressed")
         postCarrierAlert(c, sub, people.joinToString(";") { shown(c, it) }, shown(c, from), body, failureNotice)
     }
 
@@ -399,6 +446,12 @@ internal object MmsLive {
 
     /** Owner-visible failure alert for a pending (m_type=130) download row. Returns true if alert was shown, false if row invalid/missing. */
     private fun notifyDownloadFailed(c: Context, row: Long, sub: Int, permanent: Boolean = false): Boolean {
+        // Its waiting row could not be written on arrival: no row to mark or to
+        // name a sender, but the user must still hear that a message came (#1513).
+        if (row < 0) {
+            alert(c, sub, MmsRules.UNKNOWN_SENDER, listOf(MmsRules.UNKNOWN_SENDER), c.getString(R.string.messages_mms_picture_not_downloaded), failureNotice = true)
+            return true
+        }
         val env = object : DownloadFailedEnv {
             override fun queryRowType(row: Long): DownloadFailedRowType? =
                 c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("m_type"), null, null, null)?.use { q ->
@@ -453,7 +506,7 @@ internal object MmsLive {
                 if (q.moveToFirst() && q.getInt(2) == 130) {
                     val loc = q.getString(1).orEmpty()
                     // Tap = explicit retry: fetch() still refuses while a download is in flight.
-                    if (loc.isNotBlank()) started = fetch(c, q.getInt(0), loc, row)
+                    if (loc.isNotBlank() && !loc.startsWith(MmsRules.UNREADABLE)) started = fetch(c, q.getInt(0), loc, row)
                 }
             }
         }.onFailure {
@@ -481,6 +534,8 @@ internal object MmsLive {
                         val respSt = if (q.isNull(4)) null else q.getInt(4)
                         // Permanent carrier-unavailable (#1394): do not auto-retry.
                         if (respSt == MmsRules.DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP) continue
+                        // #1513: an unreadable announcement has no address to download from.
+                        if (q.getString(2).orEmpty().startsWith(MmsRules.UNREADABLE)) continue
                         add(MmsRetryPolicy.Pending(q.getLong(0), q.getInt(1), q.getString(2).orEmpty(), q.getLong(3)))
                     }
                 }
@@ -509,7 +564,8 @@ internal object MmsLive {
     }
 
     fun result(c: Context, i: Intent, code: Int) {
-        val f = File(File(c.cacheDir, "mms"), File(i.getStringExtra("file") ?: return).name); val row = i.getLongExtra("row", -1); val sub = i.getIntExtra("sub", -1)
+        val kept = i.getBooleanExtra("kept", false) // a picture finished later, see keepPicture
+        val f = File(if (kept) keptPictures(c) else File(c.cacheDir, "mms"), File(i.getStringExtra("file") ?: return).name); var keep = false; var away = i.getBooleanExtra("away", false); val row = i.getLongExtra("row", -1); val sub = i.getIntExtra("sub", -1)
         val http = i.getIntExtra("android.telephony.extra.MMS_HTTP_STATUS", 0); val ok = code == Activity.RESULT_OK
         try { when (i.action) {
             "org.evensteven.phone.MMS_SENT" -> {
@@ -544,23 +600,25 @@ internal object MmsLive {
             "org.evensteven.phone.MMS_FETCHED" -> {
                 fetching.remove(row)
                 // Another app may have become the texting app during the download:
-                // then nothing is parsed, read or acknowledged. The waiting row was stored
-                // before the download and stays in Android's shared store, so it can still
-                // be fetched; the notice names no sender and quotes nothing.
+                // then nothing is parsed, read or acknowledged, and Android refuses our
+                // write. The waiting row stays in Android's shared store for the new app;
+                // the picture itself stays closed on disk until the role is back (#1513).
+                // The notice names no sender and quotes nothing.
                 if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
                     log("FETCH category=role_lost")
-                    if (row !in quiet) postNoticeWithoutContent(c, c.getString(R.string.messages_mms_picture_not_downloaded))
+                    keep = ok || kept; away = true
+                    if (!kept && row !in quiet) postNoticeWithoutContent(c, c.getString(R.string.messages_mms_picture_not_downloaded))
                     return
                 }
-                if (!ok) { log("FETCH category=failed code=$code http=$http"); if (row >= 0) notifyDownloadFailed(c, row, sub); return }
+                if (!ok) { log("FETCH category=failed code=$code http=$http"); notifyDownloadFailed(c, row, sub); return }
                 val pdu = MmsWire.readBoundedFile(f, MmsWire.MAX_RECEIVED_BYTES)
-                val r = try { MmsWire.received(pdu ?: throw MmsWire.Bad(0, -5)) } catch (e: MmsWire.Bad) { log("FETCH category=unparsed bytes=${f.length()} ${e.message}"); if (row >= 0) notifyDownloadFailed(c, row, sub); return }
+                val r = try { MmsWire.received(pdu ?: throw MmsWire.Bad(0, -5)) } catch (e: MmsWire.Bad) { log("FETCH category=unparsed bytes=${f.length()} ${e.message}"); notifyDownloadFailed(c, row, sub); return }
                 if (MmsWire.isRetrieveFailure(r.retrieveStatus)) {
                     val transient = MmsWire.isTransientRetrieveFailure(r.retrieveStatus)
                     log("FETCH category=retrieve_failed status=${r.retrieveStatus} transient=$transient")
                     if (!transient) {
                         // Permanent: keep waiting row, mark unavailable, ack so MMSC stops resending.
-                        if (row >= 0) notifyDownloadFailed(c, row, sub, permanent = true)
+                        notifyDownloadFailed(c, row, sub, permanent = true)
                         val tid = r.transactionId
                         if (tid != null) {
                             val a = file(c)
@@ -573,10 +631,11 @@ internal object MmsLive {
                     } else {
                         // Temporary: mark as failed (retryable) so UI shows download failed and auto/tap retry still work.
                         // Do NOT ack: acknowledging may consume the content location on the MMSC.
-                        if (row >= 0) notifyDownloadFailed(c, row, sub, permanent = false)
+                        notifyDownloadFailed(c, row, sub, permanent = false)
                     }
                     return
                 }
+                keep = true // until the store has answered: a throwing store must not cost the picture
                 val from = r.from ?: MmsRules.UNKNOWN_SENDER
                 val people = MmsRules.participants(from, r.to, r.cc, if (r.to.size + r.cc.size > 1) MmsRules.ownAmong(r.to + r.cc, ownNumbers(c, sub)) else null)
                 val loc = i.getStringExtra("loc").orEmpty()
@@ -594,7 +653,8 @@ internal object MmsLive {
                     // then a missing row proves no deletion. Asked after the queries it judges.
                     // Role-gated before provider writes (AUDIT Q7).
                     val roleHeld = AndroidSmsRoleGate(c).isSmsRoleHeld()
-                    deleted = roleHeld && MmsRules.deletedMeanwhile(row, rowGone, have, r.messageId)
+                    // While another app was the texting app, a missing row says nothing about the user either.
+                    deleted = roleHeld && !away && MmsRules.deletedMeanwhile(row, rowGone, have, r.messageId)
                     repeated = MmsRules.isRepeat(have.orEmpty(), waiting, r.messageId)
                     owed = !deleted && (!repeated || MmsRules.alertStillOwed(have.orEmpty(), waiting))
                     // What a killed process left half written is replaced now.
@@ -608,29 +668,74 @@ internal object MmsLive {
                 log("FETCH category=${if (deleted) "deleted" else if (repeated) "repeated" else "received"} parts=${r.parts.map { it.type }} bytes=${r.parts.sumOf { it.data.size }} to=${r.to.size} cc=${r.cc.size} stored=${stored >= 0}")
                 // Only ack + alert once stored: a retrieved ack tells the MMSC the
                 // content location is consumed, so acking a failed store loses the message.
-                if (stored < 0 && row >= 0 && AndroidSmsRoleGate(c).isSmsRoleHeld()) { log("FETCH category=store_failed"); notifyDownloadFailed(c, row, sub); return }
+                // Also without a waiting row, and also when the role was lost just now (#1513).
+                // The picture is kept and stored at the next start; the user hears of it once.
+                if (stored < 0) { log("FETCH category=store_failed"); if (!kept) notifyDownloadFailed(c, row, sub); return }
+                keep = false
                 val words = r.parts.mapNotNull { it.text }.joinToString("\n")
                 if (owed) alert(c, sub, from, people, words.ifBlank { c.getString(R.string.messages_mms_picture_message) })
                 if (tid != null) {
-                    val a = file(c)
-                    try {
-                        a.writeBytes(MmsWire.retrieved(tid))
-                        // Role-gated before handing the download ack to the network
-                        // (AUDIT Q7).
-                        val ackManager = if (AndroidSmsRoleGate(c).isSmsRoleHeld()) AndroidSmsSender.smsManagerFor(c, sub) else null
-                        if (ackManager == null) {
-                            a.delete()
-                        } else {
-                            ackManager.sendMultimediaMessage(c, uri(c, a), i.getStringExtra("loc"), null, pending(c, "ACKED", a, -1, sub))
-                            // Success: the pending ACKED result's finally deletes a.
+                    val ackOverride = ackSenderOverride
+                    if (ackOverride != null) {
+                        ackOverride(c, sub, tid, loc)
+                    } else {
+                        val a = file(c)
+                        try {
+                            a.writeBytes(MmsWire.retrieved(tid))
+                            // Role-gated before handing the download ack to the network
+                            // (AUDIT Q7).
+                            val ackManager = if (AndroidSmsRoleGate(c).isSmsRoleHeld()) AndroidSmsSender.smsManagerFor(c, sub) else null
+                            if (ackManager == null) {
+                                a.delete()
+                            } else {
+                                ackManager.sendMultimediaMessage(c, uri(c, a), i.getStringExtra("loc"), null, pending(c, "ACKED", a, -1, sub))
+                                // Success: the pending ACKED result's finally deletes a.
+                            }
+                        } catch (e: Exception) {
+                            a.delete(); throw e
                         }
-                    } catch (e: Exception) {
-                        a.delete(); throw e
                     }
                 }
             }
             else -> log("ACK category=${if (ok) "sent" else "failed"} code=$code http=$http")
-        } } finally { f.delete(); quiet.remove(row) }
+        } } finally { if (keep) { if (!kept || away) keepPicture(c, f, row, sub, away, i.getStringExtra("loc").orEmpty()) } else { f.delete(); if (kept) File(f.path + KEPT_INFO).delete() }; quiet.remove(row) }
+    }
+
+    /** App-private and never backed up. Not the cache: Android may empty that at any time. */
+    private fun keptPictures(c: Context) = File(c.noBackupFilesDir, "mms-kept").apply { mkdirs() }
+    private const val KEPT_INFO = ".info"
+
+    /**
+     * Keeps a downloaded picture that could not be stored, unread, with what
+     * [result] needs to finish it. The picture is moved last: a kill before
+     * that leaves only a note, which [finishKept] removes.
+     */
+    private fun keepPicture(c: Context, f: File, row: Long, sub: Int, away: Boolean, loc: String) = runCatching {
+        val target = File(keptPictures(c), f.name)
+        File(target.path + KEPT_INFO).writeText("$row\n$sub\n$away\n$loc")
+        if (f != target) java.nio.file.Files.move(f.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        log("KEPT category=saved")
+    }.onFailure { log("KEPT category=${it.javaClass.simpleName}") }
+
+    /**
+     * Stores the pictures of [keepPicture] once EvenSteven is the texting app
+     * again (role back, app start, history load). [result] decides as for a new
+     * download: one that another app has stored meanwhile is not stored twice.
+     * After a role loss a missing waiting row does not count as deleted: the
+     * other app may have removed it, and a picture too many beats a lost one.
+     */
+    @Synchronized
+    fun finishKept(c: Context) {
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) return
+        val files = keptPictures(c).listFiles().orEmpty()
+        files.filter { it.name.endsWith(KEPT_INFO) && !File(it.path.removeSuffix(KEPT_INFO)).exists() }.forEach { it.delete() }
+        files.filter { !it.name.endsWith(KEPT_INFO) }.forEach { picture ->
+            runCatching {
+                val (row, sub, away, loc) = File(picture.path + KEPT_INFO).readText().split("\n", limit = 4)
+                result(c, Intent("org.evensteven.phone.MMS_FETCHED").putExtra("kept", true).putExtra("file", picture.name)
+                    .putExtra("row", row.toLong()).putExtra("sub", sub.toInt()).putExtra("away", away.toBoolean()).putExtra("loc", loc), Activity.RESULT_OK)
+            }.onFailure { log("KEPT category=${it.javaClass.simpleName}") }
+        }
     }
 
     private fun settle(c: Context, row: Long, b: Int, respSt: Int? = null) = outbox.settle(sentRows(c), row, b, respSt)
@@ -668,6 +773,8 @@ internal object MmsLive {
     }
     private fun store(c: Context, sub: Int, box: Int, type: Int, tid: String, loc: String?, from: String?, to: List<String>, parts: List<MmsWire.Part>,
         cc: List<String> = emptyList(), people: List<String> = if (from != null) listOf(from) else to, messageId: String? = null): Long {
+      val refusal = storeRefusalOverride
+      if (refusal != null) return refusal()
       var made = -1L
       return runCatching {
         val peers = people.toSet()
@@ -675,6 +782,8 @@ internal object MmsLive {
             put("thread_id", Telephony.Threads.getOrCreateThreadId(c, peers)); put("msg_box", box); put("m_type", type); put("v", 18); put("date", System.currentTimeMillis() / 1000)
             put("sub_id", sub); put("tr_id", tid); if (messageId != null) put("m_id", messageId); put("ct_l", if (type == 132 && loc != null) MmsRules.INCOMPLETE + loc else loc); put("ct_t", "application/vnd.wap.multipart.related"); put("read", if (from == null) 1 else 0); put("seen", 1)
         })!!)
+        // Android answers a write it refused with row 0.
+        require(id > 0) { "no row" }
         made = id
         if (type == 130 && id >= 0) firstSeenMono[id] = SystemClock.elapsedRealtime()
         fun addr(a: String, t: Int) = c.contentResolver.insert(Uri.parse("content://mms/$id/addr"), ContentValues().apply { put("address", a); put("type", t); put("charset", 106) })
@@ -711,7 +820,7 @@ internal object MmsLive {
                     val own = if (who.to.size + who.cc.size > 1) MmsRules.ownAmong(who.to + who.cc, numbers.getOrPut(sub) { ownNumbers(c, sub) }) else null
                     val from = if (q.getInt(2) == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null
                     val address = peers(who, from, own).joinToString(";") { shown(c, it) }
-                    put(q.getLong(0), CarrierSmsHistoryMapper.carrierThreadKey(sub, address, homeCountry(c)))
+                    put(q.getLong(0), CarrierSmsHistoryMapper.carrierThreadKey(sub, address, homeCountry(c, sub)))
                 }
             }
         }

@@ -30,7 +30,7 @@ class RealInterfaceConformanceTest {
         "setHangUpOnSilence", // off during an emergency call; Baresip never ends a silent call itself
         "canUseVideo", // #834 whether video can run on hardware here
         "makeEmergencyCall", // emergency call with the user's unencrypted/path-skip choices
-        "reopenMicCapture", // #1221 mid-call grant capture reopen (baresip keeps the default refusal)
+        "reopenMicCapture", // #1221/#1564 mid-call grant capture reopen (Baresip keeps the default refusal)
         "onDnsServers", // #1241 DNS-servers push; Baresip decision below
     )
 
@@ -44,6 +44,7 @@ class RealInterfaceConformanceTest {
         "onSipCameraNotWorking", "onSipVideoDisplayError", // media item (b)
         "onSipVideoUnavailable", // #834 audio only, with the reason
         "onIncomingCallRefusedBeforeNotify", // #1371 refused-before-notify report
+        "onSipHoldNotEnded", // #1564 the engine's own short hold could not be ended
         "onIncomingCallSuppressed", // #1371 suppressed second call kept as missed
     )
 
@@ -75,7 +76,8 @@ class RealInterfaceConformanceTest {
         // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53)
         // + canNativeRelay (#53) + setPcmTapSink/setPcmTapEnabled (#834 captions G1+G2)
         // + movePlayerOffBluetooth (#831) + setHangUpOnSilence + canUseVideo (#834)
-        // + makeEmergencyCall = 47, + reopenMicCapture (#1221) + onDnsServers (#1241) = 49.
+        // + makeEmergencyCall = 47, + onDnsServers (#1241) = 48,
+        // + reopenMicCapture (#1221/#1564) = 49.
         //
         // onDnsServers is the one operation #1241 added to SipEngine (base..head
         // interface diff: exactly `fun onDnsServers(dns: List<String>) {}`, nothing
@@ -97,15 +99,15 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realListenerSurfaceIsExactlyThe21Callbacks() {
+    fun realListenerSurfaceIsExactlyThe22Callbacks() {
         // 14 original callbacks + onIncomingRejected (#49)
         // + onSipVideoUpgradeRejected (#532)
         // + onSipCameraNotWorking/onSipVideoDisplayError (media item b)
         // + onSipVideoUnavailable (#834) + onIncomingCallRefusedBeforeNotify (#1371)
-        // + onIncomingCallSuppressed (#1371) = 21.
+        // + onIncomingCallSuppressed (#1371) = 21, + onSipHoldNotEnded (#1564) = 22.
         // Both new callbacks default no-op: DefaultImpls coverage keeps the
         // forwarding/default behavior exercised (names() derives defaults).
-        assertEquals(21, callbacks.size)
+        assertEquals(22, callbacks.size)
         assertEquals(callbacks, names(VoipEngineListener::class.java))
     }
 }
