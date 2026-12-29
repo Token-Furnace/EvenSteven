@@ -4,8 +4,12 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.KeyguardManager
+import android.bluetooth.BluetoothHeadset
+import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -138,7 +142,9 @@ import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.RouteResult
 import org.evensteven.phone.routing.TapSource
 import org.evensteven.phone.sip.BluetoothAudioRoutePolicy
+import org.evensteven.phone.sip.BluetoothHeadsetNoticePolicy
 import org.evensteven.phone.sip.BluetoothQuickReturn
+import org.evensteven.phone.sip.HeadsetStatusRecorder
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.CaptionSink
@@ -283,6 +289,8 @@ internal const val RINGBACK_TIMER_MILLIS_INT = 90_000L
  * Central coordinator uniting Cellular (GSM/VoLTE/VoWiFi/CDMA via InCallService)
  * and SIP (SipEngine + Self-Managed ConnectionService) behind strict fail-closed routing.
  */
+private const val BLUETOOTH_HEADSET_TICK_MS = 500L
+
 class UnifiedCallCoordinator(
     private val context: Context,
     private val simRepository: SimRepository,
@@ -2412,6 +2420,10 @@ class UnifiedCallCoordinator(
                     if (sip.callId == primary.callId && !sip.audioRouteChosenByUser) {
                         _sipActiveCall.value = sip.copy(audioRouteChosenByUser = true)
                     }
+                    bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.userPicked(
+                        headsetNoticeStateFor(sip.callId), route == AudioRoute.BLUETOOTH
+                    )
+                    _bluetoothHeadsetNotice.value = null
                 }
                 selectSipAudioRoute(route)
             }
@@ -5644,6 +5656,194 @@ class UnifiedCallCoordinator(
     private val bluetoothQuickReturn = BluetoothQuickReturn()
     private var bluetoothRepeatJob: Job? = null
 
+    // #1460: the late/lost headset notice and its one retry.
+    private val _bluetoothHeadsetNotice =
+        MutableStateFlow<BluetoothHeadsetNoticePolicy.Notice?>(null)
+    val bluetoothHeadsetNotice = _bluetoothHeadsetNotice.asStateFlow()
+    /** #1477 Shri GO: exact Android status line for the failed/lost More-info. */
+    private val _bluetoothHeadsetStatus = MutableStateFlow<String?>(null)
+    val bluetoothHeadsetStatus: StateFlow<String?> = _bluetoothHeadsetStatus.asStateFlow()
+    private var bluetoothHeadsetNoticeJob: Job? = null
+    private var bluetoothHeadsetNoticeCallId: String? = null
+    private var bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.State()
+    /** The notice the user last saw on this call; null after a clear. */
+    private var bluetoothHeadsetNoticeShown: BluetoothHeadsetNoticePolicy.Notice? = null
+    /** Elapsed realtime when this call's notice window started (fresh per call). */
+    private var bluetoothHeadsetNoticeSinceMs: Long? = null
+    private var bluetoothHeadsetStatusReceiver: BroadcastReceiver? = null
+    /**
+     * #1477 repair: a Bluetooth attempt is waiting for its failed-link
+     * microphone recovery; armed by the attempt, disarmed by the recovery.
+     */
+    private var bluetoothMicRecoveryArmed = false
+
+    /** The policy state of [callId]; a different call starts fresh. */
+    private fun headsetNoticeStateFor(callId: String): BluetoothHeadsetNoticePolicy.State {
+        if (bluetoothHeadsetNoticeCallId != callId) {
+            bluetoothHeadsetNoticeCallId = callId
+            bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.State()
+            bluetoothHeadsetNoticeShown = null
+            HeadsetStatusRecorder.reset()
+            bluetoothHeadsetNoticeSinceMs = SystemClock.elapsedRealtime()
+            _bluetoothHeadsetStatus.value = null
+            bluetoothMicRecoveryArmed = false
+        }
+        return bluetoothHeadsetNoticeState
+    }
+
+    /** Runs while a SIP call lives, following whichever call is the active one. */
+    private fun startBluetoothHeadsetNoticeTick() {
+        if (bluetoothHeadsetNoticeJob?.isActive == true) return
+        registerBluetoothHeadsetStatusReceiver()
+        bluetoothHeadsetNoticeJob = scope.launch {
+            try {
+                while (true) {
+                    delay(BLUETOOTH_HEADSET_TICK_MS)
+                    val info = _sipActiveCall.value ?: break
+                    val noticeState = headsetNoticeStateFor(info.callId)
+                    val (result, next) = BluetoothHeadsetNoticePolicy.tick(
+                        nowMs = SystemClock.elapsedRealtime(),
+                        state = noticeState,
+                        headsetUp = engine?.headsetAudioUp(),
+                        route = info.requestedAudioRoute,
+                        callActive = info.phase == CallPhase.ACTIVE && !info.isOnHold,
+                        // Asked again at every check until it counts: the first
+                        // answer after the app starts comes before the list is loaded.
+                        headsetConnected = !noticeState.wanted &&
+                            (noticeState.bluetoothSent || info.requestedAudioRoute == AudioRoute.BLUETOOTH) &&
+                            engine?.connectedCallHeadsetNotWatch() == true
+                    )
+                    bluetoothHeadsetNoticeState = next
+                    val notice = result.notice.takeIf { it != BluetoothHeadsetNoticePolicy.Notice.NONE }
+                    // #1477 Shri DECIDED: failed/lost alerts once (tone + vibration,
+                    // silent vibrates only); clear on recovery is silent. A notice that
+                    // stays the same never alerts again; re-entry after a clear does.
+                    if (notice in listOf(
+                            BluetoothHeadsetNoticePolicy.Notice.NOT_CONNECTED,
+                            BluetoothHeadsetNoticePolicy.Notice.LOST
+                        ) && bluetoothHeadsetNoticeShown != notice
+                    ) {
+                        HeadsetNoticeAlert.playWarning(context)
+                        // Shri: the failed/lost notice replaces the older Bluetooth
+                        // route-error banner instead of showing beside it.
+                        if (_lastCallError.value?.message?.contains("Bluetooth") == true) consumeCallError()
+                    }
+                    bluetoothHeadsetNoticeShown = notice
+                    _bluetoothHeadsetNotice.value = notice
+                    // #1477 repair: the headset refused the voice link (never
+                    // connected, or refused again after the retry/Try), so the
+                    // microphone stayed on the refused SCO link and the other
+                    // side hears nothing. Give it back to the phone once per
+                    // failed attempt; armed by every Bluetooth attempt below,
+                    // the run disarms. An emergency call never holds: the
+                    // recovery releases the link without the hold/resume the
+                    // other side would see (TWOFAULTS fault 1).
+                    if (notice == BluetoothHeadsetNoticePolicy.Notice.NOT_CONNECTED &&
+                        bluetoothMicRecoveryArmed &&
+                        HeadsetStatusRecorder.refusedVoiceLink()
+                    ) {
+                        bluetoothMicRecoveryArmed = false
+                        engine?.restorePhoneMicrophone(info.callId, allowHold = mayAppEndCall(info))
+                    }
+                    // #1477 Shri GO: More-info status line on failed/lost only, never
+                    // while connecting; only fields Android delivered for this call.
+                    _bluetoothHeadsetStatus.value = when (notice) {
+                        BluetoothHeadsetNoticePolicy.Notice.NOT_CONNECTED,
+                        BluetoothHeadsetNoticePolicy.Notice.LOST ->
+                            bluetoothHeadsetNoticeSinceMs?.let { HeadsetStatusRecorder.statusLine(it) }
+                                ?.takeIf { it.isNotEmpty() } ?: null
+                        else -> null
+                    }
+                    // #1477 TWOFAULTS fault 1: the automatic retry must never run on an
+                    // emergency call — it can silence the caller there, and the failed-link
+                    // recovery is skipped (mayAppEndCall false, never held). "Try headset"
+                    // stays manual; the emergency recovery releases the link without the hold.
+                    if (result.retry && mayAppEndCall(info)) {
+                        bluetoothMicRecoveryArmed = true
+                        engine?.retryHeadsetAudio(info.callId)
+                    }
+                }
+            } finally {
+                _bluetoothHeadsetNotice.value = null
+                bluetoothHeadsetNoticeShown = null
+                unregisterBluetoothHeadsetStatusReceiver()
+            }
+        }
+    }
+
+    /** #1477 Shri GO: small extra receiver, reads and records the last status only. */
+    private fun registerBluetoothHeadsetStatusReceiver() {
+        if (bluetoothHeadsetStatusReceiver != null) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val now = SystemClock.elapsedRealtime()
+                when (intent.action) {
+                    BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED ->
+                        HeadsetStatusRecorder.recordAudio(
+                            intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1).takeIf { it != -1 },
+                            intent.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1).takeIf { it != -1 },
+                            now
+                        )
+                    BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED ->
+                        HeadsetStatusRecorder.recordConnection(
+                            intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1).takeIf { it != -1 },
+                            now
+                        )
+                    AudioManager.ACTION_SCO_AUDIO_STATE_CHANGED,
+                    AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED ->
+                        HeadsetStatusRecorder.recordSco(
+                            intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -2).takeIf { it != -2 },
+                            now
+                        )
+                }
+            }
+        }
+        val filter = IntentFilter(BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED).apply {
+            addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(AudioManager.ACTION_SCO_AUDIO_STATE_CHANGED)
+            addAction(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
+        }
+        // #1477 Astra DISAGREE a707f170 answer: RECEIVER_NOT_EXPORTED excludes the
+        // Bluetooth system app's privileged broadcasts, so the profile events never
+        // reached HeadsetStatusRecorder; a working SCO event proved nothing about
+        // them. Exported with the BLUETOOTH sender permission: trusted platform
+        // senders only, separate delivery requirements accounted (same receiver,
+        // same thread, all four actions recorded last-wins).
+        ContextCompat.registerReceiver(
+            context, receiver, filter,
+            Manifest.permission.BLUETOOTH, null,
+            ContextCompat.RECEIVER_EXPORTED
+        )
+        bluetoothHeadsetStatusReceiver = receiver
+    }
+
+    private fun unregisterBluetoothHeadsetStatusReceiver() {
+        val r = bluetoothHeadsetStatusReceiver ?: return
+        runCatching { context.unregisterReceiver(r) }
+        bluetoothHeadsetStatusReceiver = null
+    }
+
+    /** #1477 THREEOPEN fault 3: whether "Try headset" may be offered at all. */
+    fun bluetoothHeadsetTryAllowed(): Boolean {
+        val info = _sipActiveCall.value ?: return false
+        return mayAppEndCall(info)
+    }
+
+    /** #1460: "Try headset" on the notice. */
+    fun tryBluetoothHeadset() {
+        // #1477 SMALL: on an emergency call "Try headset" has the same silent end
+        // and the no-hold recovery may leave the microphone silent, so it is not
+        // offered there at all.
+        val emergencyInfo = _sipActiveCall.value ?: return
+        if (!mayAppEndCall(emergencyInfo)) return
+        selectAudioRoute(AudioRoute.BLUETOOTH)
+        bluetoothMicRecoveryArmed = true
+        _sipActiveCall.value?.let { engine?.retryHeadsetAudio(it.callId) }
+    }
+
     /**
      * #831: on the way off Bluetooth the player moves first, and the headset is
      * released (Telecom, communication device) shortly after. See
@@ -5724,6 +5924,14 @@ class UnifiedCallCoordinator(
         if (fresh?.callId == info.callId) {
             SipCallTransitions.audioRouteRequested(fresh, route)?.let { _sipActiveCall.value = it }
         }
+        // #1477 WANTEDLATCH: remember per call that Android or the app sent it
+        // to Bluetooth, at the moment requestedAudioRoute says BLUETOOTH. The
+        // tick leaves a watch out: the headset list can still be loading here.
+        if (route == AudioRoute.BLUETOOTH) {
+            bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.markBluetoothRequested(
+                headsetNoticeStateFor(info.callId)
+            )
+        }
         val eng = engine
         if (route == AudioRoute.BLUETOOTH) {
             // #56 slice 7 defense in depth on the engine apply: a platform
@@ -5754,6 +5962,11 @@ class UnifiedCallCoordinator(
         // actually dispatched: no Telecom connection and no engine means
         // nothing was asked for, and sample() is an inactive-safe no-op that
         // can neither register nor resurrect routes after stop().
+        // #1477 repair: a Bluetooth attempt arms its failed-link microphone
+        // recovery. A non-Bluetooth dispatch never disarms it: Telecom echoes
+        // the fallback route while the headset is still wanted, and the wanted
+        // latch in the notice policy already keeps the recovery off otherwise.
+        if (route == AudioRoute.BLUETOOTH) bluetoothMicRecoveryArmed = true
         if (sipConnections.containsKey(info.callId) || eng != null) actualRouteProvider.sample()
     }
 
@@ -5925,11 +6138,24 @@ class UnifiedCallCoordinator(
         if (fresh?.callId == info.callId) {
             SipCallTransitions.audioRouteRequested(fresh, current)?.let { _sipActiveCall.value = it }
         }
+        // #1477 WANTEDLATCH: remember per call that Android or the app sent it
+        // to Bluetooth, at the moment requestedAudioRoute says BLUETOOTH. The
+        // tick leaves a watch out: the headset list can still be loading here.
+        if (current == AudioRoute.BLUETOOTH) {
+            bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.markBluetoothRequested(
+                headsetNoticeStateFor(info.callId)
+            )
+        }
         // #831 D2: the framework route update is dispatched to the engine below,
         // so stamp it as the newest request dispatch.
         audioRouteRequestedAtElapsedMs = SystemClock.elapsedRealtime()
         // #599: a route dispatch is an artefact-causing event for the
         // mute re-delivery that follows it; stamp before dispatching.
+        // #1477 WikiSteve check 1: a later Telecom echo of the still-wanted
+        // Bluetooth route re-applies the dead link without a tap, so it arms the
+        // failed-link microphone recovery again; the recovery keeps the capture
+        // on the phone until the link really comes up.
+        if (current == AudioRoute.BLUETOOTH) bluetoothMicRecoveryArmed = true
         markTelecomMuteArtefactEvent()
         engine?.setAudioRoute(info.callId, current)
         val engRoutes = engine?.availableRoutes().orEmpty()
@@ -6762,6 +6988,7 @@ class UnifiedCallCoordinator(
                 // hold and on every non-ACTIVE phase.
                 startMediaWatchdog(callKey)
             }
+            startBluetoothHeadsetNoticeTick()
         }
     }
 
@@ -7563,6 +7790,16 @@ class UnifiedCallCoordinator(
         // secondary call, not the primary (same dispatch as other transitions).
         val isSecondary = _sipSecondaryLeg.value?.callId == callKey
         val target = if (isSecondary) _sipSecondaryLeg.value else _sipActiveCall.value
+        // #1477 MARKWANTED: the engine's own headset request reaches here as
+        // requested BLUETOOTH about 10 ms before Android reports the earpiece,
+        // so remember it before the early return below.
+        if (requested == AudioRoute.BLUETOOTH && !isSecondary &&
+            _sipActiveCall.value?.callId == callKey
+        ) {
+            bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.markBluetoothRequested(
+                headsetNoticeStateFor(callKey)
+            )
+        }
         val updated = SipCallTransitions.audioRouteReported(
             target, callKey, requested, playback, capture
         ) ?: return

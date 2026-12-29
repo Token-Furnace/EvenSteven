@@ -347,4 +347,27 @@ class BluetoothAudioRoutePolicyTest {
         assertFalse(wait(false, true, false))
         assertFalse(wait(true, false, false))
     }
+
+    @Test
+    fun recoveryMarkedLeftBluetoothReassertsOnTheNextRequest() {
+        // #1477 TWOFAULTS fault 2: the refused-link recovery marks the call off
+        // Bluetooth (LEFT_BLUETOOTH) even when the release read NOT_NEEDED, so a
+        // later "Try headset" re-asserts SCO instead of trusting the old cycle.
+        assertTrue(
+            BluetoothAudioRoutePolicy.shouldReassertCommunicationDevice(
+                AudioRoute.BLUETOOTH, BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH
+            )
+        )
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldReassertCommunicationDevice(
+                AudioRoute.BLUETOOTH, BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH
+            )
+        )
+        assertEquals(
+            BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH,
+            BluetoothAudioRoutePolicy.settledCycle(
+                BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH, appliedIsBluetooth = false, reassertAccepted = false
+            )
+        )
+    }
 }
