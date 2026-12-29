@@ -458,6 +458,11 @@ fun isValidCallerIdName(raw: String): Boolean =
     raw.length <= org.evensteven.phone.model.CALLER_ID_NAME_MAX_LENGTH &&
         raw.all { it.code in 0x20..0x7E && it != '"' && it != '\\' }
 
+internal fun sipServerForSave(input: String): String = input.trim().replace(" ", "")
+
+internal fun SipAccount.withSipLogin(username: String, password: String, server: String): SipAccount =
+    copy(username = username, password = password, domain = sipServerForSave(server))
+
 /** The editor's Save button is enabled only when both username and domain are non-blank. */
 fun isValidSipAccountForm(username: String, domain: String): Boolean =
     username.isNotBlank() && domain.isNotBlank()
