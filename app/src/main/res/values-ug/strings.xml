@@ -25,6 +25,11 @@
     <string name="default_dialer_subtitle">GSM/SIM تېلېفونلىرى ۋە Pixel كۆرۈنمە يۈزى ئۈچۈن زۆرۈر</string>
     <string name="set_default">تەڭشەش</string>
     <string name="default_dialer_active">سۈكۈتتىكى تېلېفون ئاكتىپ</string>
+    <string name="role_refused_title">EvenSteven كۆڭۈلدىكى تېلېفون دېتالى قىلىپ تەڭشەلمىدى</string>
+    <string name="role_refused_more_info">ئەگەر Android بۇنى توسقان بولسا: دېتال ئۇچۇرىدا ئۈچ چېكىتلىك تىزىملىكنى، ئاندىن چەكلىك تەڭشەكلەرگە يول قويۇشنى چېكىڭ. ئۇنىڭدىن كېيىن كۆڭۈلدىكى قىلىپ تەڭشەشنى قايتا چېكىڭ.</string>
+    <string name="role_refused_more_info_result">Android قايتۇرغان نەتىجە: %1$s</string>
+    <string name="role_refused_action_app_info">دېتال ئۇچۇرىنى ئېچىش</string>
+    <string name="role_refused_action_more_info">تېخىمۇ كۆپ ئۇچۇر</string>
 
     <string name="filter_all">ھەممىسى</string>
     <string name="filter_sim">SIM</string>
@@ -908,6 +913,10 @@
     <string name="backup_saved_without_passwords">تەڭشەكلىرىڭىز ساقلاندى. پاروللار كىرگۈزۈلمىدى.</string>
     <string name="backup_failed">زاپاسنى ساقلىغىلى بولمىدى. باشقا ئورۇننى سىناپ بېقىڭ.</string>
     <string name="backup_problem_title">بۇ بولمىدى</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">تەڭشەكلەرنى ئەسلىگە قايتۇرۇش</string>
     <string name="restore_passphrase_explain">بۇ زاپاسنى ياسىغاندا تاللىغان پارول ئىبارىڭىزنى كىرگۈزۈڭ.</string>
     <string name="restore_button">ئەسلىگە قايتۇرۇش</string>

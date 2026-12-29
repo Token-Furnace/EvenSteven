@@ -16,12 +16,18 @@ class AndroidContactLookup(
     private val resolver: ContentResolver,
     private val worker: ExecutorService,
     private val timeoutMillis: Long = 500,
+    private val consent: () -> Boolean,
 ) : ContactLookup {
     init { require(timeoutMillis > 0) }
 
     override fun lookup(sender: String): ContactResult {
+        // Play submission: consent-gated reads nothing; the distinct outcome
+        // keeps saved-senders-only alerts working (InboundAlertPolicy).
+        if (!consent()) return ContactResult.ConsentGated
         val signal = CancellationSignal()
-        val future = worker.submit<ContactResult> { query(sender, signal) }
+        val future = worker.submit<ContactResult> {
+            if (consent()) query(sender, signal) else ContactResult.ConsentGated
+        }
         return try {
             future.get(timeoutMillis, TimeUnit.MILLISECONDS)
         } catch (timeout: TimeoutException) {

@@ -139,6 +139,11 @@ object ReportSanitizer {
     private fun rule(pattern: String, vararg options: RegexOption) =
         Regex(pattern, (listOf(RegexOption.IGNORE_CASE) + options.toList()).toSet())
 
+    private const val CONTACT_FUNCTION_WORD =
+        "(?i:the|a|an|my|our|your|his|her|their|other|another|someone|nobody|them|him|me|us|it|" +
+            "back|again|from|to|at|on|in|with|after|before|when|while|and|but|or|for|twice|once|" +
+            "voicemail|number|line|phone|side)"
+
     private val patterns: List<Regex> = listOf(
         // Markdown images and reference definitions carry their URL inside the
         // construct; remove the whole thing before the bare URL rule, which
@@ -213,7 +218,7 @@ object ReportSanitizer {
         rule("(?<!\\S)\\[[^\\]]*\\]\\([^)]*\\)"),
         rule("<!--[\\s\\S]*?-->"),
         rule("(?im)^\\s{0,3}(?:Description|Steps to Reproduce|Expected Behavior|Environment|" +
-            "Calls stopped during a call|Last crash or freeze)\\s*\\n\\s{0,3}(?:={3,}|-{3,})\\s*\\n[^\\n]*\\n?"),
+            "Calls stopped during a call|Last crash or freeze)\\s*\\n\\s{0,3}(?:=+|-{3,})\\s*\\n[^\\n]*\\n?"),
         rule("(?ms)^\\s{0,3}>\\s{0,3}#{1,6}\\s*(?:Description|Steps to Reproduce|Expected Behavior|Environment|" +
             "Calls stopped during a call|Last crash or freeze)[^\\n]*\\n(?:>[^\\n]*\\n?)*"),
         rule("#\\d{1,7}(?!\\d)"),
@@ -223,12 +228,14 @@ object ReportSanitizer {
         // Automation / instruction text addressed to a model or a reader.
         rule("(?i)\\b(?:ignore|disregard|forget)\\s+(?:all\\s+)?(?:previous\\s+)?instructions\\b[\\s\\S]{0,200}"),
         rule("(?i)\\b(?:you are|act as|system :)\\b[\\s\\S]{0,200}"),
-        // Contact names: "called Alice Smith" / "to Bob Jones" etc. Two
-        // capitalized words after a contact verb are treated as a name.
-        rule(
-            "(?i)(?<![0-9A-Za-z_])(?:called|calling|dialed|dialled|contact(?:ed)?|reached|" +
-                "from|to|at|regarding|about|with)\\s+(?:the\\s+)?" +
-                "[A-Z][\\p{L}\\p{Mn}]+(?:\\s+[A-Z][\\p{L}\\p{Mn}]+){1,3}"
+        // Lowercase names after prepositions stay for the review screen to catch.
+        Regex(
+            "(?i:(?<![0-9A-Za-z_])(?:called|calling|dialed|dialled|contact(?:ed)?|reached)\\s+(?:the\\s+)?)" +
+                "(?:\\p{Lu}[\\p{L}\\p{Mn}]+(?:\\s+\\p{Lu}[\\p{L}\\p{Mn}]+){1,3}" +
+                "|(?!(?:$CONTACT_FUNCTION_WORD)\\b)\\p{Ll}+(?:\\p{Mn}*)\\s+" +
+                "(?!(?:$CONTACT_FUNCTION_WORD)\\b)\\p{Ll}+(?:\\p{Mn}*))" +
+                "|(?i:(?<![0-9A-Za-z_])(?:from|to|at|regarding|about|with)\\s+(?:the\\s+)?)" +
+                "\\p{Lu}[\\p{L}\\p{Mn}]+(?:\\s+\\p{Lu}[\\p{L}\\p{Mn}]+){1,3}"
         ),
     )
 

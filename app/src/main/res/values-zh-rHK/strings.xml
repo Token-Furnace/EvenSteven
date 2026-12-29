@@ -25,6 +25,11 @@
     <string name="default_dialer_subtitle">原生 GSM/SIM 通話及 Pixel 通話畫面所需</string>
     <string name="set_default">設為預設</string>
     <string name="default_dialer_active">已設為預設電話程式</string>
+    <string name="role_refused_title">EvenSteven 未有設為預設電話應用程式</string>
+    <string name="role_refused_more_info">如果 Android 封鎖了此操作：在應用程式資訊中點按三點選單，然後點按允許受限制設定。之後再次點按設為預設。</string>
+    <string name="role_refused_more_info_result">Android 傳回：%1$s</string>
+    <string name="role_refused_action_app_info">開啟應用程式資訊</string>
+    <string name="role_refused_action_more_info">更多資訊</string>
 
     <string name="filter_all">全部</string>
     <string name="filter_sim">SIM</string>
@@ -896,6 +901,10 @@
     <string name="backup_saved_without_passwords">你的設定已儲存。密碼未有包含在內。</string>
     <string name="backup_failed">無法儲存備份。請嘗試其他位置。</string>
     <string name="backup_problem_title">操作未成功</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">恢復設定</string>
     <string name="restore_passphrase_explain">請輸入建立此備份時選擇的密碼短語。</string>
     <string name="restore_button">恢復</string>

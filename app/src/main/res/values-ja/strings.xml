@@ -25,6 +25,11 @@
     <string name="default_dialer_subtitle">SIM通話およびPixelスタイルの通話画面に必要です</string>
     <string name="set_default">設定する</string>
     <string name="default_dialer_active">デフォルトの電話アプリとして有効</string>
+    <string name="role_refused_title">EvenSteven はデフォルトの電話アプリに設定されませんでした</string>
+    <string name="role_refused_more_info">Android にブロックされた場合: アプリ情報で 3 点メニューをタップし、[制限付き設定を許可] を選びます。その後、もう一度 [デフォルトに設定] をタップしてください。</string>
+    <string name="role_refused_more_info_result">Android の戻り値: %1$s</string>
+    <string name="role_refused_action_app_info">アプリ情報を開く</string>
+    <string name="role_refused_action_more_info">詳細情報</string>
 
     <string name="filter_all">すべて</string>
     <string name="filter_sim">SIM</string>
@@ -896,6 +901,10 @@
     <string name="backup_saved_without_passwords">設定を保存しました。パスワードは含まれていません。</string>
     <string name="backup_failed">バックアップを保存できませんでした。別の場所をお試しください。</string>
     <string name="backup_problem_title">うまくいきませんでした</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">設定を復元</string>
     <string name="restore_passphrase_explain">このバックアップを作成したときに選んだパスフレーズを入力してください。</string>
     <string name="restore_button">復元</string>

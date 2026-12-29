@@ -1,7 +1,6 @@
 package org.evensteven.phone.ui.settings
 
-import android.Manifest
-import android.content.pm.PackageManager
+import org.evensteven.phone.data.RoleConsentStore
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
@@ -133,8 +132,7 @@ internal fun SpamListsSettings(canAdd: Boolean, spamLists: SpamListsSeam) {
     val addRefusal by spamLists.addRefusal.collectAsState()
     val saveFailed by spamLists.saveFailed.collectAsState()
     // Read again on resume: access may have been given or taken in system settings.
-    fun contactsAccess() =
-        context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+    fun contactsAccess() = RoleConsentStore.canReadContacts(context)
     var canReadContacts by remember { mutableStateOf(contactsAccess()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {

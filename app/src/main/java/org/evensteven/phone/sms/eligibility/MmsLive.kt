@@ -255,7 +255,7 @@ internal object MmsLive {
         val peers = peers(who, from, own)
         if (peers.isEmpty()) return
         val address = peers.joinToString(";") { shown(c, it) }
-        postMmsSendFailure(c, CarrierSmsHistoryMapper.carrierThreadKey(sub, address, homeCountry(c)), row, address, unconfirmed)
+        postMmsSendFailure(c, CarrierSmsHistoryMapper.carrierThreadKey(sub, address, homeCountry(c, sub)), row, address, unconfirmed)
         log("NOTIFY category=${if (unconfirmed) "unconfirmed" else "failed"}")
     }
 
@@ -416,8 +416,11 @@ internal object MmsLive {
     private val contactWorker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
 
     internal fun contactOf(c: Context, from: String): ContactResult =
-        if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) ContactResult.AccessRevoked
-        else AndroidContactLookup(c.contentResolver, contactWorker).lookup(from)
+        // Play submission: consent-gated reads nothing; the distinct outcome
+        // keeps saved-senders-only alerts working (InboundAlertPolicy).
+        if (!org.evensteven.phone.data.RoleConsentStore.contactsAccess(c)) ContactResult.ConsentGated
+        else if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) ContactResult.AccessRevoked
+        else AndroidContactLookup(c.contentResolver, contactWorker, consent = { org.evensteven.phone.data.RoleConsentStore.contactsAccess(c) }).lookup(from)
 
     /** Same saved-senders-only rule as texts (#39); the stored row stays unread either way. */
     private fun alert(c: Context, sub: Int, from: String, people: List<String>, body: String, failureNotice: Boolean = false) {
@@ -817,7 +820,7 @@ internal object MmsLive {
                     val own = if (who.to.size + who.cc.size > 1) MmsRules.ownAmong(who.to + who.cc, numbers.getOrPut(sub) { ownNumbers(c, sub) }) else null
                     val from = if (q.getInt(2) == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null
                     val address = peers(who, from, own).joinToString(";") { shown(c, it) }
-                    put(q.getLong(0), CarrierSmsHistoryMapper.carrierThreadKey(sub, address, homeCountry(c)))
+                    put(q.getLong(0), CarrierSmsHistoryMapper.carrierThreadKey(sub, address, homeCountry(c, sub)))
                 }
             }
         }

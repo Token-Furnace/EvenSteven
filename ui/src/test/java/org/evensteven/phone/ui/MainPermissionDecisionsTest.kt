@@ -8,11 +8,13 @@ import org.junit.Test
 /**
  * regression tests for permission decisions, derived from the original
  * MainActivity permission code:
- *  - startup launchers: READ_CONTACTS, READ_PHONE_STATE, CALL_PHONE,
+ *  - startup launchers: READ_PHONE_STATE, CALL_PHONE,
  *    ANSWER_PHONE_CALLS, then POST_NOTIFICATIONS on SDK >= 33 (Tiramisu), then
  *    BLUETOOTH_CONNECT on SDK >= 31 (S) — in that append order. #1105 removed
  *    RECORD_AUDIO from the startup ask (it is a first-need permission now,
- *    needsMicrophonePermissionForCall at call placement);
+ *    needsMicrophonePermissionForCall at call placement); the Play submission
+ *    moved READ_CONTACTS out of the startup ask as well — it is asked after
+ *    the user Agrees to the calls explanation, only when still missing;
  *  - after becoming default dialer: READ_CALL_LOG then WRITE_CALL_LOG, gated on
  *    actually being the default dialer;
  *  - contacts tab requests READ_CONTACTS + READ_PHONE_STATE + CALL_PHONE, shows
@@ -41,7 +43,7 @@ class MainPermissionDecisionsTest {
         const val WRITE_CALL_LOG = "android.permission.WRITE_CALL_LOG"
         const val CAMERA = "android.permission.CAMERA"
 
-        val BASE = listOf(READ_CONTACTS, READ_PHONE_STATE, CALL_PHONE, ANSWER_PHONE_CALLS)
+        val BASE = listOf(READ_PHONE_STATE, CALL_PHONE, ANSWER_PHONE_CALLS)
     }
 
     // ---------- startupPermissions(sdkInt) boundaries & order ----------
