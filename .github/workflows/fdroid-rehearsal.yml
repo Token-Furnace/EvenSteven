@@ -164,7 +164,10 @@ jobs:
           import json
           import sys
           import time
+          from datetime import datetime, timezone
+          from email.utils import parsedate_to_datetime
           import urllib.parse
+          from urllib.error import HTTPError
           import urllib.request
 
           commit = sys.argv[1]
@@ -172,11 +175,47 @@ jobs:
           base_url = __import__("os").environ.get("GITLAB_API_BASE", "https://gitlab.com/api/v4").rstrip("/")
           base = f"{base_url}/projects/{project}/pipelines"
           deadline = time.monotonic() + 345 * 60
+
+          def retry_after_seconds(value):
+              if value is not None:
+                  try:
+                      return max(0.0, float(value))
+                  except ValueError:
+                      try:
+                          when = parsedate_to_datetime(value)
+                          if when.tzinfo is None:
+                              when = when.replace(tzinfo=timezone.utc)
+                          return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+                      except (TypeError, ValueError, OverflowError):
+                          pass
+              return None
+
+          def get_json(url):
+              attempt = 0
+              while True:
+                  remaining = deadline - time.monotonic()
+                  if remaining <= 0:
+                      raise SystemExit("Timed out retrying GitLab pipeline API request")
+                  try:
+                      with urllib.request.urlopen(url, timeout=min(20.0, remaining)) as response:
+                          return json.load(response)
+                  except HTTPError as error:
+                      if error.code != 429 and not 500 <= error.code <= 599:
+                          raise
+                      retry_after = retry_after_seconds(error.headers.get("Retry-After"))
+                      delay = retry_after if retry_after is not None else min(60.0, 2.0 ** attempt)
+                      attempt += 1
+                      remaining = deadline - time.monotonic()
+                      if remaining <= 0:
+                          raise SystemExit("Timed out retrying GitLab pipeline API request")
+                      delay = min(delay, remaining)
+                      print(f"GitLab API returned HTTP {error.code}; retrying in {delay:.1f}s")
+                      time.sleep(delay)
+
           pipeline = None
           while time.monotonic() < deadline:
               query = urllib.parse.urlencode({"ref": "org.evensteven.phone", "sha": commit, "per_page": 20})
-              with urllib.request.urlopen(f"{base}?{query}", timeout=20) as response:
-                  rows = json.load(response)
+              rows = get_json(f"{base}?{query}")
               matches = [row for row in rows if row.get("sha") == commit and row.get("ref") == "org.evensteven.phone"]
               if matches:
                   pipeline = matches[0]
@@ -187,8 +226,7 @@ jobs:
 
           pipeline_id = pipeline["id"]
           while time.monotonic() < deadline:
-              with urllib.request.urlopen(f"{base}/{pipeline_id}", timeout=20) as response:
-                  pipeline = json.load(response)
+              pipeline = get_json(f"{base}/{pipeline_id}")
               status = pipeline.get("status")
               print(f"GitLab pipeline {pipeline_id}: {status}")
               if status == "success":
