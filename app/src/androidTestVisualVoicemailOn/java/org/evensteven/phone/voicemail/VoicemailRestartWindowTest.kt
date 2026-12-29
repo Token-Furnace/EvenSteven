@@ -61,6 +61,7 @@ class VoicemailRestartWindowTest {
     private fun newProcess(context: Context): VisualVoicemail =
         VisualVoicemail::class.java.getDeclaredConstructor(Context::class.java)
             .apply { isAccessible = true }.newInstance(context)
+            .also { it.line = rig.line }
 
     private fun drain(voicemail: VisualVoicemail) {
         val worker = VisualVoicemail::class.java.getDeclaredField("worker").apply { isAccessible = true }
