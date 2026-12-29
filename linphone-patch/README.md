@@ -74,8 +74,9 @@ mediastreamer2; both fit EvenSteven's GPL-3.0. Patents: the bcg729 README states
 that those covering the 1996 specification have expired.
 
 The F-Droid recipe deletes the prebuilt plugin and builds the SDK with
-`-DENABLE_G729=ON` instead. The x86_64 file is for emulators; packaging excludes
-that ABI from releases.
+`-DENABLE_G729=ON` instead. It applies the same malformed-payload guard to
+the pinned SDK decoder source before compiling. The x86_64 file is for
+emulators; packaging excludes that ABI from releases.
 
 To update: change the bcg729 commit in the script, create the new manifest in
 `scripts/pins/`, run the script with `--install`.

@@ -25,6 +25,7 @@ def make_tree(dst):
         ("tailscale-bridge", REAL / "tailscale-bridge/go.mod"),
         (".github/workflows", REAL / ".github/workflows/android-ci.yml"),
         ("scripts", REAL / "scripts/build-tailscale-bridge.sh"),
+        ("linphone-patch/msbcg729", REAL / "linphone-patch/msbcg729/g729-payload-guard.patch"),
     ]:
         (dst / sub).mkdir(parents=True, exist_ok=True)
         shutil.copy(src, dst / sub / src.name)
@@ -353,6 +354,22 @@ class MutationTests(Case):
     def test_g729_not_built_into_sdk(self):
         self.mutate("fdroid/org.evensteven.phone.yml", "-DENABLE_G729=ON", "-DENABLE_G729=OFF")
         self.fails("g729_built_from_source")
+
+    def test_g729_payload_guard_not_applied(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            'patch --batch --forward --no-backup-if-mismatch -p1 < "$g729_guard"',
+            "true",
+        )
+        self.fails("g729_payload_guard_applied")
+
+    def test_version_suffix_not_disabled(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "echo versionSuffix=off >> ../gradle.properties",
+            "echo versionSuffix=on >> ../gradle.properties",
+        )
+        self.fails("fdroid_version_suffix_off")
 
     def test_property_name_typo_in_gradle(self):
         self.mutate(

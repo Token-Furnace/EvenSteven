@@ -57,12 +57,16 @@ remaining §3 evidence are still unproven.
 | NDK | `ndk: 27.2.12479018` | F-Droid supplies `ndk.dir`; guarded prebuild removes only Gradle's `ndkPath` assignment and leaves `ndkVersion` detection intact; bridge script fail-closes NDK < 27 |
 | Go (built) | srclib `go@go1.27.4`; `VERSION` + `GOVERSION` tests in recipe. Host bootstrap `go` comes from unpinned `golang-go` apt package or the buildserver image `go` on PATH, with only an executable check | recipe build steps; built Go is pinned, bootstrap Go is not |
 | Linphone SDK | srclib `linphone-sdk@5.5.52` + HEAD test `40a0da77…` | recipe prebuild |
+| G.729 decoder guard | pinned `g729.c` SHA-256 `8e5af267…`, then `g729-payload-guard.patch` before SDK build | recipe prebuild and APK native marker check |
 | gomobile / gobind | identical pseudo-version in recipe, CI and bridge script | `gomobile_pin_consistent` in `fdroid_checks.py` |
 | Gradle / AGP / Kotlin | wrapper + catalog pins with `distributionSha256Sum` | repo files |
 | fdroidserver (lint) | `fdroidserver==2.4.6` in CI | `.github/workflows/android-ci.yml` |
 | JDK | **not pinned** — F-Droid buildserver default assumed; `build-tailscale-bridge.sh` only comments `JAVA_HOME (JDK 17)` and neither script nor recipe checks Java | record `java -version`, `javac -version` and the buildserver image identifier in the rehearsal receipt; do not claim a JDK pin |
 | apt bootstrap (`make`, `golang-go` from `trixie-backports`; `build-essential`, `cmake`, `doxygen`, `meson`, `nasm`, `pkgconf`, `python3-pystache`, `python3-six`, `yasm` from the default suite) | **unpinned** — unversioned `apt-get install` resolves at build time | record actual package versions and log from a rehearsal as observations only; this is not a pin, snapshot, or proof of reproducibility |
 | Module downloads | Gradle `google()`/`mavenCentral()` and Go proxy fetches are version-pinned, not content-hash-pinned; no cache directory is declared | record fetch behaviour in rehearsal |
+
+The recipe writes `versionSuffix=off` to Gradle properties so the APK uses
+the declared `versionName` without a local commit or dirty suffix.
 
 Caches: the recipe assumes a clean `$HOME` (it creates
 `$HOME/.m2/repository` for the locally built Linphone artifacts) and
