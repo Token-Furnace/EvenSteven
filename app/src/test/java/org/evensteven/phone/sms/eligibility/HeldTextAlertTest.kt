@@ -369,6 +369,32 @@ class HeldTextAlertTest {
     }
 
     @Test
+    fun moreInfoNamesTheSlotAndNeverTheWordsOrANumber() {
+        val sender = "+1 555 010-0111"
+        val body = "Meet me at the 'old' mill, it's late"
+        val full = "SQLiteFullException: database or disk is full (code 13 SQLITE_FULL)"
+        assertEquals(full, privateFree(full, sender, body))
+        assertEquals("IOException: can't open file", privateFree("IOException: can't open file", sender, body))
+        assertEquals("provider returned no row URI", privateFree("provider returned no row URI", sender, body))
+        for (leak in listOf(
+            "SQLiteException: bad value $body for $sender",
+            "SQLiteException: bad value ${body.take(20)}", // the stored reason is cut off
+            "SQLiteException: near '${body.replace("'", "''")}'",
+            "SQLiteException: address=15550100111",
+        )) {
+            val shown = privateFree(leak, sender, body)
+            assertTrue(shown, shown.startsWith("SQLiteException: "))
+            for (secret in listOf("Meet", "mill", "late", "0100", "010-0")) assertTrue(shown, secret !in shown)
+        }
+        // A fresh text and one shown again at start both go through show().
+        val show = File("src/main/java/org/evensteven/phone/sms/eligibility/HeldTextPopup.kt").readText()
+        assertTrue(show.contains("reason = privateFree(reason, sender, body)"))
+        assertTrue(show.contains("simSlotName(it.slotIndex)") && !show.contains("it.label"))
+        assertEquals("SIM 1", simSlotName(0))
+        assertNull(simSlotName(-1))
+    }
+
+    @Test
     fun theLiveAlertGoesThroughTheQueueAndTheApprovedNotice() {
         val live = File("src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt").readText()
             .substringAfter("internal fun postCarrierStorageFailureAlert(").substringBefore("private fun queueHeldText(")

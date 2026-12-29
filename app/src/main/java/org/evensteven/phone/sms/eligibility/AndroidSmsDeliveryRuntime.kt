@@ -587,6 +587,32 @@ private val ANDROID_ERROR_NAME = Regex("[A-Za-z0-9_$]*(Exception|Error)")
 internal fun heldTextDetails(timeLabel: String, time: String, simLabel: String, sim: String?, reason: String): String =
     listOfNotNull("$timeLabel: $time", sim?.let { "$simLabel: $it" }, reason.takeIf { it.isNotBlank() }).joinToString("\n")
 
+/** "SIM 1" by slot. The SIM's own name can be a phone number, so it is never used here. */
+internal fun simSlotName(slotIndex: Int): String? = slotIndex.takeIf { it >= 0 }?.let { "SIM ${it + 1}" }
+
+/**
+ * [reason] without anything private. An error of Android can repeat what it was
+ * given: quoted values, the sender, the words (also cut off at the end, because the
+ * stored reason is) and long numbers go. "database or disk is full (code 13)" stays.
+ */
+internal fun privateFree(reason: String, sender: String, body: String): String {
+    var safe = reason
+    for (value in listOf(body, sender)) {
+        if (value.isBlank()) continue
+        safe = safe.replace(
+            Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(value) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE), HIDDEN,
+        )
+        val cut = (minOf(value.length, safe.length) downTo MIN_CUT_OFF).firstOrNull { safe.endsWith(value.take(it), ignoreCase = true) }
+        if (cut != null) safe = safe.dropLast(cut) + HIDDEN
+    }
+    return safe.replace(QUOTED, HIDDEN).replace(LONG_NUMBER, HIDDEN)
+}
+
+private const val HIDDEN = "[hidden]"
+private const val MIN_CUT_OFF = 4
+private val QUOTED = Regex("(?<![\\p{L}\\p{N}])'(?:[^']|'')*(?:'|$)|\"[^\"]*(?:\"|$)")
+private val LONG_NUMBER = Regex("\\+?\\d(?:[ ().-]{0,2}\\d){6,}")
+
 /**
  * Surface the held-text queue at app start: every queued text gets its notice
  * again, under the same tag, and the popup. Only Discard removes the row.

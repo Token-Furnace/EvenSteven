@@ -59,7 +59,7 @@ internal object HeldTextPopup {
             ),
             simLabel = context.getString(R.string.sim_badge),
             sim = simName(context, subscriptionId),
-            reason = reason,
+            reason = privateFree(reason, sender, body),
         )
         HeldTextLive.add(HeldTextRow(sender, body, small, trace, rowId))
         ensureChannel(context)
@@ -103,10 +103,10 @@ internal object HeldTextPopup {
         true
     }.getOrDefault(false)
 
-    /** The name Android gives the SIM, else its slot; null when Android does not tell. */
+    /** The SIM's slot; null when Android does not tell. */
     private fun simName(context: Context, subscriptionId: Int): String? =
         activeTextSubscriptions(context)?.firstOrNull { it.subscriptionId == subscriptionId }
-            ?.let { it.label.ifBlank { "SIM " + (it.slotIndex + 1) } }
+            ?.let { simSlotName(it.slotIndex) }
 
     /** Clears the held-text notification for one row once the popup has been acted on. */
     fun clear(context: Context, rowId: Long) {
