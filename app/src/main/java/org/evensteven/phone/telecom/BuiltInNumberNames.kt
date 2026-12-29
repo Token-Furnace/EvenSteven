@@ -3,16 +3,18 @@ package org.evensteven.phone.telecom
 import android.annotation.SuppressLint
 import android.content.ContentResolver
 import android.content.Context
+import android.os.Build
 import android.provider.SimPhonebookContract
 import android.telecom.TelecomManager
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import org.evensteven.phone.R
 import org.evensteven.phone.data.canonicalFavoriteNumber
+import org.evensteven.phone.data.BuiltInNumberNameKey
+import org.evensteven.phone.data.builtInNumberNameKey
 import org.evensteven.phone.data.lineId
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.routing.AndroidEmergencyDetector
-import org.evensteven.phone.routing.EmergencyNumberDetector
 
 /**
  * Built-in caller-name source for cellular lines (issue #1381 slice 1),
@@ -34,11 +36,63 @@ import org.evensteven.phone.routing.EmergencyNumberDetector
  * off the main thread (the history refresh runs its lookups on IO, and the
  * live-call lookup runs on the lookup scope).
  */
-internal class BuiltInNumberNames(private val context: Context) {
+internal class BuiltInNumberNames internal constructor(
+    private val context: Context,
+    private val emergencyDetectorOverride: AndroidEmergencyDetector? = null,
+    private val activeSubscriptionIdsOverride: (() -> List<Int?>)? = null,
+) {
+
+    /** Immutable per-refresh view. Live callers continue to use [nameFor] directly. */
+    internal inner class LookupContext internal constructor(
+        private val byLine: Map<CallLineId, LineSnapshot>,
+        private val emergencyNumbers: Set<String>?,
+    ) {
+        fun resolveAll(rows: Sequence<Pair<String?, CallLineId?>>): Map<BuiltInNumberNameKey, String> {
+            val keys = rows.mapNotNull { (number, line) ->
+                number?.takeIf { it.isNotBlank() }?.let { builtInNumberNameKey(line, it) }
+            }.distinct().toList()
+            val numbers = keys.map { it.number }.distinct()
+            val platformAnswers = numbers.associateWith(emergencyDetector::platformEmergencyAnswer)
+            val verdicts = numbers.associateWith { number ->
+                emergencyDetector.isEmergencyNumberFromSnapshot(number, emergencyNumbers, platformAnswers[number])
+            }
+            val resolved = LinkedHashMap<BuiltInNumberNameKey, String>()
+            val lineMissed = mutableListOf<BuiltInNumberNameKey>()
+            for (key in keys) {
+                val entry = if (key.lineId == null) null else byLine[key.lineId]
+                if (entry == null) {
+                    lineMissed += key
+                    continue
+                }
+                val wording = resolveFromLine(key.number, entry, verdicts[key.number] == true)
+                if (wording != null) resolved[key] = wording else lineMissed += key
+            }
+            // Emergency fallback for exactly the rows whose own (line, number)
+            // lookup produced no result. A hit on another line of the same
+            // number must NOT suppress it (review defect): an unmapped-line row
+            // keeps its emergency label, and null-line rows get their own.
+            if (lineMissed.isNotEmpty()) {
+                val name = runCatching { resources?.getString(R.string.history_emergency) }.getOrNull()
+                if (name != null) {
+                    for (key in lineMissed) {
+                        if (verdicts[key.number] == true) resolved[key] = name
+                    }
+                }
+            }
+            return resolved
+        }
+    }
+
+    /** Read platform subscription state once, then resolve any number of history rows. */
+    fun snapshot(): LookupContext {
+        synchronized(lock) { refreshIfNeeded() }
+        val byLine = lineIdToSubId.mapNotNull { (line, subId) -> snapshot[subId]?.let { line to it } }.toMap()
+        return LookupContext(byLine, emergencyDetector.emergencyNumbersSnapshot())
+    }
 
     private val appContext = context.applicationContext
-    private val resolver: ContentResolver = appContext.contentResolver
-    private val resources = appContext.resources
+    private val resolver: ContentResolver? = runCatching { appContext.contentResolver }.getOrNull()
+    private val resources = runCatching { appContext.resources }.getOrNull()
     private val telecom: TelecomManager? =
         runCatching { appContext.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager }
             .getOrNull()
@@ -49,7 +103,7 @@ internal class BuiltInNumberNames(private val context: Context) {
         runCatching {
             appContext.getSystemService(SubscriptionManager::class.java) as? SubscriptionManager
         }.getOrNull()
-    private val emergencyDetector: EmergencyNumberDetector = AndroidEmergencyDetector(appContext)
+    private val emergencyDetector: AndroidEmergencyDetector = emergencyDetectorOverride ?: AndroidEmergencyDetector(appContext)
 
     private val lock = Any()
 
@@ -60,7 +114,7 @@ internal class BuiltInNumberNames(private val context: Context) {
     private var lineIdToSubId: Map<CallLineId, Int> = emptyMap()
 
     /** One subscription's built-in name sources. */
-    private data class LineSnapshot(
+    internal data class LineSnapshot(
         val subId: Int,
         val voiceMailNumber: String?,
         val voiceMailAlphaTag: String?,
@@ -89,7 +143,7 @@ internal class BuiltInNumberNames(private val context: Context) {
         // subscriptionless leak). The blank-number guard is above.
         if (lineId == null) {
             return@runCatching if (emergencyDetector.isEmergencyNumber(number)) {
-                resources.getString(R.string.history_emergency)
+                resources?.getString(R.string.history_emergency)
             } else {
                 null
             }
@@ -98,6 +152,14 @@ internal class BuiltInNumberNames(private val context: Context) {
         synchronized(lock) { refreshIfNeeded() }
         val subId = lineIdToSubId[lineId] ?: return@runCatching null
         val entry = snapshot[subId] ?: return@runCatching null
+        resolveFromLine(number, entry)
+    }.getOrNull()
+
+    private fun resolveFromLine(
+        number: String,
+        entry: LineSnapshot,
+        emergencyVerdict: Boolean? = null,
+    ): String? = runCatching {
         val key = canonicalFavoriteNumber(number)
 
         // (1) SIM / SDN entry name for this subscription.
@@ -113,13 +175,13 @@ internal class BuiltInNumberNames(private val context: Context) {
                 voiceMail.filter { it in '0'..'9' } == inputDigits
             if (exact || digits) {
                 val tag = entry.voiceMailAlphaTag?.trim().orEmpty()
-                return@runCatching if (tag.isNotBlank()) tag else resources.getString(R.string.history_voicemail)
+                return@runCatching if (tag.isNotBlank()) tag else resources?.getString(R.string.history_voicemail)
             }
         }
 
         // (3) Emergency number (platform predicate, no hard-coded list here).
-        if (emergencyDetector.isEmergencyNumber(number)) {
-            return@runCatching resources.getString(R.string.history_emergency)
+        if (emergencyVerdict ?: emergencyDetector.isEmergencyNumber(number)) {
+            return@runCatching resources?.getString(R.string.history_emergency)
         }
 
         return@runCatching null
@@ -129,9 +191,9 @@ internal class BuiltInNumberNames(private val context: Context) {
     @SuppressLint("MissingPermission")
     private fun refreshIfNeeded() {
         val current = runCatching {
-            subscriptions?.activeSubscriptionInfoList
-                ?.mapNotNull { it?.subscriptionId }
-                ?.toSet() ?: emptySet()
+            activeSubscriptionIdsOverride?.invoke()?.filterNotNull()?.toSet()
+                ?: subscriptions?.activeSubscriptionInfoList?.mapNotNull { it?.subscriptionId }?.toSet()
+                ?: emptySet()
         }.getOrDefault(emptySet())
         if (current == activeSubIds) return
         val newLineIdToSubId = buildLineIdToSubId()
@@ -173,11 +235,16 @@ internal class BuiltInNumberNames(private val context: Context) {
     /** Reads name-bearing SIM elementary files for one subscription into a number -> name map. */
     @SuppressLint("MissingPermission")
     private fun readSimEntries(subId: Int): Map<String, String> {
+        // The SIM phonebook provider (SimPhonebookContract) ships with API 31+; on API 30 it is
+        // unavailable, so skip its query path entirely there (newer-only feature greyed out on
+        // Android 11). Voicemail (createForSubscriptionId / getVoiceMailNumber /
+        // getVoiceMailAlphaTag) and the emergency checks stay live on API 30, untouched.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return emptyMap()
         val map = LinkedHashMap<String, String>()
         for (efType in SIM_NAME_EF_TYPES) {
             runCatching {
                 val uri = SimPhonebookContract.SimRecords.getContentUri(subId, efType)
-                resolver.query(
+                resolver?.query(
                     uri,
                     arrayOf(
                         SimPhonebookContract.SimRecords.NAME,

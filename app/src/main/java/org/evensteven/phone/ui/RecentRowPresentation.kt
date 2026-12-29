@@ -3,6 +3,8 @@ package org.evensteven.phone.ui
 import org.evensteven.phone.data.SystemCallLogMapper
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallOutcome
+import org.evensteven.phone.model.CallerNameSource
+import org.evensteven.phone.model.PeerIdentity
 import org.evensteven.phone.model.UnifiedCallRecord
 
 /**
@@ -56,17 +58,31 @@ fun openCallCardRecord(selected: UnifiedCallRecord, current: List<UnifiedCallRec
  * remote number when the row shows a real name different from the number
  * and the number is non-blank. Independent of [UnifiedCallRecord.nameSource]
  * so a contact-sourced name still exposes its number. Null otherwise.
+ * Different capitals do not make the pair different (#1376).
  */
 fun recentNumberBeneathName(record: UnifiedCallRecord): String? =
     if (
         record.remoteName.isNotBlank() &&
         record.remoteNumber.isNotBlank() &&
-        record.remoteName != record.remoteNumber
+        !record.remoteName.equals(record.remoteNumber, ignoreCase = true)
     ) {
         record.remoteNumber
     } else {
         null
     }
+
+/**
+ * The far end's name to draw with its "Caller ID name" label (#1489), or null:
+ * none was sent, it says the same as the contact name or number, or the title
+ * already is that name (contacts not readable).
+ */
+fun recentSentName(record: UnifiedCallRecord, savedName: String? = null): String? {
+    val sent = record.sentName ?: return null
+    val contact = savedName
+        ?: record.remoteName.takeIf { record.nameSource == CallerNameSource.CONTACT }
+    if (contact == null && record.remoteName.trim() == sent.trim()) return null
+    return PeerIdentity.of(contact, sent, record.remoteNumber).sentName
+}
 
 /**
  * TalkBack description for a Recents row: name/number, direction, result and

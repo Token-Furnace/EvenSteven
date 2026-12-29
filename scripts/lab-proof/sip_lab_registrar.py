@@ -11,10 +11,11 @@ proof driver then asks this server to send a real INVITE to one registered
 account, observes the app's ring decision in logcat, and cancels the call.
 
 Scope and honesty:
-- REGISTER, OPTIONS, CANCEL, ACK and responses to our INVITE are handled;
+- REGISTER, OPTIONS, CANCEL, BYE, ACK and responses to our INVITE are handled;
   anything else is answered 405.
-- It is a test double, not a PBX: no authentication, no media, no SDP
-  negotiation beyond a syntactically valid offer.
+- It is a test double, not a PBX: no authentication, no SDP negotiation beyond
+  a syntactically valid offer. Media is off unless a call asks for it, and is
+  then PCMU silence with RTCP reports (#1297 media-loss proofs).
 - It only ever talks to a loopback fixture account in a debug lab build. It
   carries no real credentials and must never be pointed at a production SIP
   account.
@@ -27,6 +28,7 @@ import random
 import re
 import socket
 import string
+import struct
 import sys
 import threading
 import time
@@ -149,6 +151,155 @@ class _UdpConnection:
         self.closed = True
 
 
+def _answer_media(sdp: str) -> tuple[str, int, int] | None:
+    """(host, RTP port, RTCP port) from an SDP answer; None without usable audio.
+
+    RFC 3264 section 6: media goes to the address and port in the *answer*, and
+    port 0 means the stream was rejected. RFC 4566 section 5.7: a media-level
+    c= line overrides the session-level one. RFC 3605 section 2.1: a=rtcp names
+    the RTCP port; without it RTCP uses the next higher port (RFC 3550
+    section 11).
+    """
+    session, *sections = re.split(r"(?m)^(?=m=)", sdp)
+    audio = next((part for part in sections if part.startswith("m=audio ")), "")
+    port = re.match(r"m=audio (\d+)", audio)
+    host = (re.search(r"(?m)^c=IN IP4 ([^\s/]+)", audio)
+            or re.search(r"(?m)^c=IN IP4 ([^\s/]+)", session))
+    if not port or not host or int(port.group(1)) == 0:
+        return None
+    rtp_port = int(port.group(1))
+    rtcp = re.search(r"(?m)^a=rtcp:(\d+)", audio)
+    return host.group(1), rtp_port, int(rtcp.group(1)) if rtcp else rtp_port + 1
+
+
+class MediaSender:
+    """PCMU silence plus RTCP reports for one call, and a count of what arrives.
+
+    The sockets are bound when the offer goes out, because the offer promises
+    that port. Sending starts with :meth:`send_to`, once the answer is known.
+    Stopping media never touches the SIP dialog: no BYE, no CANCEL.
+    """
+
+    PACKET_SECONDS = 0.02           # RFC 3551 section 4.2: 20 ms default packet
+    SAMPLES = 160                   # 20 ms at 8000 Hz
+    SILENCE = b"\xff" * SAMPLES     # G.711 mu-law zero is 0xFF, not 0x00
+    NTP_EPOCH = 2208988800          # seconds from 1900 (NTP) to 1970 (Unix)
+
+    def __init__(self, rtp_port: int, log=None, rtcp_interval: float = 5.0):
+        self._log = log or (lambda *_args: None)
+        self.rtcp_interval = rtcp_interval
+        self.ssrc = random.getrandbits(32)
+        self.rtp_sent = self.rtcp_sent = self.rtp_received = self.rtcp_received = 0
+        self.target: tuple[str, int, int] | None = None
+        self._sequence = random.getrandbits(16)
+        self._timestamp = random.getrandbits(32)
+        self._stop = threading.Event()
+        self._rtp_stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        # All interfaces: with an emulator the peer is not on the SIP loopback.
+        self._rtp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self._rtcp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            self._rtp.bind(("", rtp_port))
+            self._rtcp.bind(("", rtp_port + 1))
+        except OSError:
+            self._rtp.close()
+            self._rtcp.close()
+            raise
+        self._rtp.setblocking(False)
+        self._rtcp.setblocking(False)
+
+    def rtp_packet(self) -> bytes:
+        """RFC 3550 section 5.1 fixed header: V=2, no CSRC, PT 0 (PCMU).
+
+        A payload without this header reads as version 0; the app does not
+        count it as media (#1297 proof run 400-intellect-1798441841).
+        """
+        packet = struct.pack("!BBHII", 0x80, 0, self._sequence, self._timestamp,
+                             self.ssrc) + self.SILENCE
+        self._sequence = (self._sequence + 1) & 0xFFFF
+        self._timestamp = (self._timestamp + self.SAMPLES) & 0xFFFFFFFF
+        return packet
+
+    def rtcp_packet(self) -> bytes:
+        """RFC 3550 section 6.1: a compound packet, report first, then SDES CNAME."""
+        now = time.time() + self.NTP_EPOCH
+        # Section 6.4.1 sender report, no report blocks: 7 words, so length 6.
+        report = struct.pack("!BBHIIIIII", 0x80, 200, 6, self.ssrc, int(now),
+                             int((now % 1) * 2 ** 32), self._timestamp, self.rtp_sent,
+                             (self.rtp_sent * self.SAMPLES) & 0xFFFFFFFF)
+        # Section 6.5: one chunk, CNAME item, null-terminated and padded to 32 bits.
+        cname = b"lab-proof"
+        chunk = struct.pack("!IBB", self.ssrc, 1, len(cname)) + cname + b"\0"
+        chunk += b"\0" * (-len(chunk) % 4)
+        return report + struct.pack("!BBH", 0x81, 202, len(chunk) // 4) + chunk
+
+    def send_to(self, host: str, rtp_port: int, rtcp_port: int) -> None:
+        """Start sending, or redirect a running sender (emulator port redirection)."""
+        self.target = (host, rtp_port, rtcp_port)
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._run, daemon=True)
+            self._thread.start()
+        self._log("media to %s rtp=%d rtcp=%d" % self.target)
+
+    def stop_rtp(self) -> None:
+        """Stop RTP only; RTCP continues ("no sound", not "connection lost")."""
+        self._rtp_stop.set()
+        self._log("media: RTP stopped, RTCP continues")
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=5)
+        self._rtp.close()
+        self._rtcp.close()
+        self._log("media stopped: sent rtp=%d rtcp=%d, received rtp=%d rtcp=%d" % (
+            self.rtp_sent, self.rtcp_sent, self.rtp_received, self.rtcp_received))
+
+    def _run(self) -> None:
+        next_rtp = next_rtcp = time.monotonic()
+        while not self._stop.is_set():
+            now = time.monotonic()
+            host, rtp_port, rtcp_port = self.target
+            if now >= next_rtp:
+                next_rtp = max(next_rtp + self.PACKET_SECONDS, now)
+                if not self._rtp_stop.is_set() and self._send(
+                        self._rtp, self.rtp_packet(), (host, rtp_port)):
+                    self.rtp_sent += 1
+            if now >= next_rtcp:
+                next_rtcp = now + self.rtcp_interval
+                if self._send(self._rtcp, self.rtcp_packet(), (host, rtcp_port)):
+                    self.rtcp_sent += 1
+            self._receive()
+            self._stop.wait(max(0.0, next_rtp - time.monotonic()))
+
+    def _send(self, sock: socket.socket, data: bytes, address) -> bool:
+        try:
+            sock.sendto(data, address)
+            return True
+        except OSError as error:    # e.g. the peer's port is closed: keep trying
+            self._log("media send to %s:%d failed: %s" % (*address, error))
+            return False
+
+    def _receive(self) -> None:
+        for sock in (self._rtp, self._rtcp):
+            while True:
+                try:
+                    data = sock.recv(2048)
+                except BlockingIOError:
+                    break
+                except OSError:     # ICMP port unreachable from an earlier send
+                    continue
+                if len(data) < 2 or data[0] >> 6 != 2:
+                    continue
+                # RFC 5761 section 4: RTCP may share the RTP port; its packet
+                # types occupy 192-223 of the second byte.
+                if 192 <= data[1] <= 223:
+                    self.rtcp_received += 1
+                else:
+                    self.rtp_received += 1
+
+
 class _Account:
     def __init__(self, user: str, contact: str, conn, local_port: int | None = None,
                  domain: str = ""):
@@ -171,6 +322,9 @@ class _Call:
         self.to_uri = to_uri
         self.conn = conn
         self.cseq = cseq
+        self.media: MediaSender | None = None
+        # Where the app wants media, from its 200 OK; None until answered.
+        self.answer: tuple[str, int, int] | None = None
 
 
 class SipLabRegistrar:
@@ -199,6 +353,7 @@ class SipLabRegistrar:
         self._stop = threading.Event()
         self._accept_thread: threading.Thread | None = None
         self._udp_conns: dict = {}
+        self._calls: dict[str, _Call] = {}
 
     # -- lifecycle -------------------------------------------------------
 
@@ -225,6 +380,8 @@ class SipLabRegistrar:
                 self._sock.close()
             except OSError:
                 pass
+        for call in list(self._calls.values()):
+            self.stop_media(call)
         with self._cond:
             for account in list(self._accounts.values()):
                 account.conn.close()
@@ -301,6 +458,10 @@ class SipLabRegistrar:
     def _handle(self, conn: _Connection, msg: SipMessage) -> None:
         if msg.is_response:
             call_id = msg.header("Call-ID") or ""
+            call = self._calls.get(call_id)
+            if (call is not None and call.media is not None and msg.status_code == 200
+                    and (msg.header("CSeq") or "").upper().endswith("INVITE")):
+                self._on_answer(call, msg)
             with self._cond:
                 self._responses.setdefault(call_id, []).append(
                     (msg.status_code, time.time(), msg))
@@ -314,13 +475,28 @@ class SipLabRegistrar:
             self._on_register(conn, msg)
         elif method == "OPTIONS":
             conn.send(self._response(msg, 200, "OK"))
-        elif method == "CANCEL":
+        elif method in ("CANCEL", "BYE"):
+            self._log("request %s answered 200" % method)
             conn.send(self._response(msg, 200, "OK"))
         elif method == "ACK":
             self._log("ACK")
         else:
             self._log("request %s answered 405" % method)
             conn.send(self._response(msg, 405, "Method Not Allowed"))
+
+    def _on_answer(self, call: _Call, msg: SipMessage) -> None:
+        """ACK a 200 to an INVITE with media, and send media where it asks.
+
+        RFC 3261 section 13.2.2.4: every 200, retransmissions included, gets an
+        ACK. Calls without media keep the old flow, where cancel() sends it.
+        """
+        self._ack(call, msg.header("To") or "<%s>" % call.to_uri, "ACK")
+        if call.answer is None:
+            call.answer = _answer_media(msg.body)
+            if call.answer is None:
+                self._log("answer has no usable audio, media not started")
+            else:
+                call.media.send_to(*call.answer)
 
     def _on_register(self, conn: _Connection, msg: SipMessage) -> None:
         user = msg.uri_user()
@@ -379,7 +555,11 @@ class SipLabRegistrar:
             account = self._accounts.get(user)
         return account.local_port if account else None
 
-    def invite(self, user: str, sdp_port: int = 40000, target_port: int | None = None) -> _Call:
+    def invite(self, user: str, sdp_port: int = 40000, target_port: int | None = None,
+               start_media: bool = False, media_host: str | None = None) -> _Call:
+        """Send an INVITE. ``start_media``: real RTP/RTCP from ``sdp_port`` (RTCP on
+        the next port) as soon as the app answers. ``media_host``: address offered
+        for media when it is not the SIP host."""
         with self._cond:
             account = self._accounts.get(user)
         if account is None or account.conn.closed:
@@ -399,11 +579,15 @@ class SipLabRegistrar:
         to_uri = "sip:%s@%s" % (user, account.domain) if account.domain else (
             account.uri or "sip:%s@%s:%d" % (user, self.host, self.port))
         call = _Call(user, call_id, branch, from_tag, to_uri, conn)
+        if start_media:
+            call.media = MediaSender(sdp_port, self._log)
+        self._calls[call_id] = call
+        media_host = media_host or self.host
         sdp = CRLF.join([
             "v=0",
-            "o=- 1 1 IN IP4 %s" % self.host,
+            "o=- 1 1 IN IP4 %s" % media_host,
             "s=EvenSteven lab proof",
-            "c=IN IP4 %s" % self.host,
+            "c=IN IP4 %s" % media_host,
             "t=0 0",
             "m=audio %d RTP/AVP 0" % sdp_port,
             "a=rtpmap:0 PCMU/8000",
@@ -421,11 +605,39 @@ class SipLabRegistrar:
             "Allow: INVITE, ACK, CANCEL, OPTIONS, BYE",
             "Content-Type: application/sdp",
             "Content-Length: %d" % len(sdp.encode()),
+            # RFC 3261 section 7: "The empty line MUST be present even if the
+            # message-body is not." It ends the headers; without it "v=0" reads
+            # as one more header line and the app never sees a complete INVITE.
+            "",
         ]) + CRLF + sdp
         conn.send(message.encode())
         self._log("INVITE sent user=%s call-id=%s target=%s" % (
             user, call_id[:16], "forward:%d" % target_port if target_port else "registration-connection"))
         return call
+
+    def stop_media(self, call: _Call) -> None:
+        """Stop RTP and RTCP of ``call``; the SIP dialog and registration stay up."""
+        media, call.media = call.media, None
+        if media is not None:
+            media.stop()
+
+    def bye(self, call: _Call, timeout: float = 10.0) -> int | None:
+        """End an answered call from the far side; the final response code, or None.
+
+        Media is left alone, so the app's badge is whatever its watchdog last
+        showed when the BYE arrived (#1297 engine-first end).
+        """
+        self._bye(call, self._to_header(call))
+        # The INVITE's own 200 has the same Call-ID: match the response by CSeq.
+        deadline = time.time() + timeout
+        with self._cond:
+            while True:
+                for code, _ts, msg in self._responses.get(call.call_id, []):
+                    if code >= 200 and (msg.header("CSeq") or "").upper().endswith("BYE"):
+                        return code
+                if time.time() >= deadline:
+                    return None
+                self._cond.wait(min(0.5, max(0.0, deadline - time.time())))
 
     def responses(self, call_id: str) -> list[int]:
         with self._cond:
@@ -443,29 +655,10 @@ class SipLabRegistrar:
 
     def cancel(self, call: _Call) -> None:
         """CANCEL the INVITE, then complete the transaction (ACK 487, or BYE a 200)."""
-        to_header = "<%s>" % call.to_uri
-        codes = self.responses(call.call_id)
-        with self._cond:
-            for code, _ts, msg in self._responses.get(call.call_id, []):
-                if code > 100 and msg.header("To"):
-                    to_header = msg.header("To") or to_header
-                    break
-        if 200 in codes:
+        to_header = self._to_header(call)
+        if 200 in self.responses(call.call_id):
             self._ack(call, to_header, "ACK")
-            bye = CRLF.join([
-                "BYE %s SIP/2.0" % call.to_uri,
-                "Via: SIP/2.0/%s %s:%d;branch=z9hG4bK-%s" % (self.transport, self.advertise, self.port, _token(12)),
-                "Max-Forwards: 70",
-                'From: "Lab proof caller" <sip:caller@%s>;tag=%s' % (CALLER_DOMAIN, call.from_tag),
-                "To: %s" % to_header,
-                "Call-ID: %s" % call.call_id,
-                "CSeq: 2 BYE",
-                "Content-Length: 0",
-            ]) + CRLF + CRLF
-            try:
-                call.conn.send(bye.encode())
-            except OSError:
-                pass
+            self._bye(call, to_header)
             return
         cancel = CRLF.join([
             "CANCEL %s SIP/2.0" % call.to_uri,
@@ -484,6 +677,30 @@ class SipLabRegistrar:
         self.wait_response(call.call_id, (487,), timeout=5.0)
         self._ack(call, to_header, "ACK")
         self._log("CANCEL sent user=%s call-id=%s" % (call.user, call.call_id[:16]))
+
+    def _to_header(self, call: _Call) -> str:
+        """To with the app's tag, once a response carried one."""
+        with self._cond:
+            for code, _ts, msg in self._responses.get(call.call_id, []):
+                if code > 100 and msg.header("To"):
+                    return msg.header("To") or ""
+        return "<%s>" % call.to_uri
+
+    def _bye(self, call: _Call, to_header: str) -> None:
+        bye = CRLF.join([
+            "BYE %s SIP/2.0" % call.to_uri,
+            "Via: SIP/2.0/%s %s:%d;branch=z9hG4bK-%s" % (self.transport, self.advertise, self.port, _token(12)),
+            "Max-Forwards: 70",
+            'From: "Lab proof caller" <sip:caller@%s>;tag=%s' % (CALLER_DOMAIN, call.from_tag),
+            "To: %s" % to_header,
+            "Call-ID: %s" % call.call_id,
+            "CSeq: 2 BYE",
+            "Content-Length: 0",
+        ]) + CRLF + CRLF
+        try:
+            call.conn.send(bye.encode())
+        except OSError:
+            pass
 
     def _ack(self, call: _Call, to_header: str, method: str) -> None:
         ack = CRLF.join([

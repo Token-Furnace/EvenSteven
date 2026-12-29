@@ -50,12 +50,13 @@ class OfflineEndBye1330WiringTest {
         File(repoRoot, "app/src/main/java/org/evensteven/phone/service/PendingBye.kt").readText()
     }
 
-    /** Substring from [start] to the next [end]; null when [start] is absent (guard missing). */
+    /** Substring bounded by [start] and [end]; null when either delimiter is absent or out of order. */
     private fun sectionOrNull(src: String, start: String, end: String): String? {
         val from = src.indexOf(start)
         if (from < 0) return null
-        val to = src.indexOf(end, from)
-        return if (to > from) src.substring(from, to) else src.substring(from)
+        val to = src.indexOf(end, from + start.length)
+        if (to < 0) return null
+        return src.substring(from, to)
     }
 
     private fun mustSection(src: String, start: String, end: String, redMessage: String): String {
@@ -216,8 +217,13 @@ class OfflineEndBye1330WiringTest {
             req.contains("sipEnds.request("))
         assertTrue("normal send must decline REJECTED and hangup otherwise",
             req.contains("if (cause == DisconnectCause.REJECTED) owner.decline(callId) else owner.hangup(callId)"))
+        val finish = sectionOrNull(req, "finish = {", "reasonText = reasonText,")
+        assertTrue("normal path must still provide a finish callback", finish != null)
+        finish!!
+        assertTrue("confirmed local finish must clear its ringing-limit marker",
+            finish.contains("firedRingingLimitKeys.remove(callId)"))
         assertTrue("normal path must still finish locally via finishSipEndLocally",
-            req.contains("finish = { finishSipEndLocally(callId, cause, reasonText) }"))
+            finish.contains("finishSipEndLocally(callId, cause, reasonText)"))
     }
 
     // ---- Pin: after reconnect + REGISTER, exactly one BYE, single-shot, far leg clears; REJECTED retries decline ----

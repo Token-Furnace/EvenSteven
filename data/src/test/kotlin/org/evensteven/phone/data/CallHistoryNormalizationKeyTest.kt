@@ -12,7 +12,7 @@ import org.junit.Test
 /**
  * Pure-JVM regression suite for `:data`/`:core-model` number-key normalization:
  * canonical favorite keys, caller-label keys, contact-name lookup (exact +
- * last-nine suffix fallback), personal-label annotation, and sentinel handling.
+ * no suffix borrowing), personal-label annotation, and sentinel handling.
  *
  * Module provenance: this file references `:data` top-level functions in this
  * package plus `:core-model` [UnifiedCallRecord]/enums and JUnit4. It references
@@ -83,7 +83,7 @@ class CallHistoryNormalizationKeyTest {
         assertEquals("", callerLabelKey("   "))
     }
 
-    // --- applyContactName: exact key and last-nine suffix fallback ---
+    // --- applyContactName: exact key and no suffix borrowing ---
 
     @Test
     fun applyContactName_formattedVariantMatchesAndUpgradesSourcePreservingNumber() {
@@ -119,16 +119,16 @@ class CallHistoryNormalizationKeyTest {
     }
 
     @Test
-    fun applyContactName_suffixFallbackUsesLastNineDigits_andGuardsShortNumbers() {
-        // Exact key wins over the suffix fallback.
+    fun applyContactName_suffixAloneCannotAssignAContact() {
+        // An exact key still wins.
         assertEquals(
             "Exact",
             applyContactName(record("15551234567"), mapOf("15551234567" to "Exact")).remoteName,
         )
-        // 11-digit E.164 falls back to the last 9 digits ("s:<last9>").
+        // A partial identity is ambiguous, even when a legacy lookup offers it.
         val suffixed = applyContactName(record("+1 (555) 123-4567"), mapOf("s:551234567" to "Bob"))
-        assertEquals("Bob", suffixed.remoteName)
-        assertEquals(CallerNameSource.CONTACT, suffixed.nameSource)
+        assertEquals("+1 (555) 123-4567", suffixed.remoteName)
+        assertEquals(CallerNameSource.NUMBER, suffixed.nameSource)
         // 6-digit numbers do NOT use the 9-digit suffix fallback (length guard).
         val short = applyContactName(record("123456"), mapOf("s:123456" to "Six"))
         assertEquals("123456", short.remoteName)

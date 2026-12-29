@@ -36,8 +36,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import org.evensteven.phone.messaging.TextNoticeNames
+import org.evensteven.phone.messaging.TextPeer
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.PeerIdentity
+import org.evensteven.phone.telecom.CallPeers
+import org.evensteven.phone.telecom.callerIdLine
 import org.evensteven.phone.ui.ring.NoticeAlert
 import org.evensteven.phone.ui.ring.NoticeChannelPolicy
 import org.evensteven.phone.sip.SipDiagMarker
@@ -269,10 +274,7 @@ class SipForegroundService : Service() {
     private fun acquireWifiLock() {
         runCatching {
             val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            // minSdk 33 (#851): the API 29+ low-latency mode is the only one left;
-            // WIFI_MODE_FULL_HIGH_PERF (deprecated at 29) is gone.
-            val mode = WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-            wifiLock = wm.createWifiLock(mode, "EvenSteven:SipWifiLock").apply {
+            wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "EvenSteven:SipWifiLock").apply {
                 setReferenceCounted(false)
                 acquire()
             }
@@ -598,15 +600,65 @@ class SipForegroundService : Service() {
             }
         }
 
-        fun showIncomingCallNotification(context: Context, call: UnifiedCallInfo) {
+        /** The call whose notice is up, so a late contact name only redraws a notice that exists. */
+        private var noticeCallId: String? = null
+
+        /** Redraws the posted notice of [call] after its contact name changed (#1489). */
+        fun refreshCallNotification(context: Context, call: UnifiedCallInfo) {
+            if (noticeCallId != call.callId || call.phase == CallPhase.ENDED) return
+            if (call.isIncoming && call.phase == CallPhase.INCOMING) {
+                showIncomingCallNotification(context, call, update = true)
+            } else {
+                showOngoingCallNotification(context, call)
+            }
+        }
+
+        /**
+         * An "Answer" button for exactly the SIP call [callId]. Both forms end in
+         * answerCurrentOrById, which answers a ringing call only once. The per-call data URI
+         * makes the PendingIntent identity call-specific.
+         */
+        private fun answerPendingIntent(
+            context: Context,
+            requestCode: Int,
+            answerAction: String,
+            callId: String,
+            opensCallScreen: Boolean
+        ): PendingIntent {
+            val intent = if (opensCallScreen) {
+                Intent(context, InCallActivity::class.java)
+                    .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            } else {
+                Intent(context, CallActionReceiver::class.java)
+            }
+            intent.action = answerAction
+            intent.data = Uri.parse(sipActionUri(callId))
+            intent.putExtra(CallActionReceiver.EXTRA_CALL_ID, callId)
+            intent.putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            return if (opensCallScreen) {
+                PendingIntent.getActivity(context, requestCode, intent, flags)
+            } else {
+                PendingIntent.getBroadcast(context, requestCode, intent, flags)
+            }
+        }
+
+        fun showIncomingCallNotification(context: Context, call: UnifiedCallInfo, update: Boolean = false) {
+            noticeCallId = call.callId
+            val peer = CallPeers.cached(call, context)
+            val callerTitle = peer.title ?: context.getString(R.string.history_unknown)
+            val callerId = context.callerIdLine(peer)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val canFsi = canUseFullScreenIntentCompat(context)
             val isKeyguardLocked =
                 (context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
             Log.w(TAG, "showIncomingCallNotification: canUseFullScreenIntent=$canFsi isKeyguardLocked=$isKeyguardLocked")
             // A call that screening silenced waits in the shade: no banner, no full screen.
-            val fullScreen = !call.ringsQuietly &&
-                incomingPresentation(canFsi, isKeyguardLocked) == IncomingPresentation.FULL_SCREEN
+            // #3: ask also when the user has switched full-screen access off. Android then drops
+            // the request and opens nothing, but it accepts a CallStyle notice only with one.
+            // Without it the plain notice was posted, and Android stacked that one with the
+            // app's other notices, which hides Answer and Decline.
+            val requestFullScreen = !call.ringsQuietly
             val channelId = if (call.ringsQuietly) CHANNEL_ONGOING_CALL else CHANNEL_INCOMING_CALL
             val warning = listOfNotNull(
                 context.screeningNotice(call),
@@ -622,21 +674,12 @@ class SipForegroundService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            // Broadcast answer, mirroring decline: CallActionReceiver routes
-            // to answerCurrentOrById, whose SIP transition (exact id +
-            // INCOMING phase) is once-only, and answerSipCall launches the
-            // in-call UI after a successful transition. The per-call data
-            // URI makes PendingIntent identity call-specific.
-            val answerIntent = PendingIntent.getBroadcast(
-                context,
-                1,
-                Intent(context, CallActionReceiver::class.java).apply {
-                    action = CallActionReceiver.ACTION_ANSWER
-                    data = Uri.parse(sipActionUri(call.callId))
-                    putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
-                    putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
-                },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            // #1569: from a broadcast the app is in the background, and Android refuses
+            // to let it open the call screen. On an unlocked phone the button therefore
+            // opens InCallActivity itself, which answers this exact call.
+            val answerOpensScreen = answerOpensCallScreen(isKeyguardLocked)
+            val answerIntent = answerPendingIntent(
+                context, 1, CallActionReceiver.ACTION_ANSWER, call.callId, answerOpensScreen
             )
 
             val declineIntent = PendingIntent.getBroadcast(
@@ -672,16 +715,8 @@ class SipForegroundService : Service() {
                     (call.pinnedAudioOnlyProvider ?: domainAudioOnly) != true
             val answerVideoIntent = if (call.incomingVideoOffer) {
                 if (lineCanDoVideo) {
-                    PendingIntent.getBroadcast(
-                        context,
-                        4,
-                        Intent(context, CallActionReceiver::class.java).apply {
-                            action = CallActionReceiver.ACTION_ANSWER_WITH_VIDEO
-                            data = Uri.parse(sipActionUri(call.callId))
-                            putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
-                            putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
-                        },
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    answerPendingIntent(
+                        context, 4, CallActionReceiver.ACTION_ANSWER_WITH_VIDEO, call.callId, answerOpensScreen
                     )
                 } else {
                     null
@@ -690,55 +725,58 @@ class SipForegroundService : Service() {
                 null
             }
 
-            val caller = Person.Builder()
-                .setName(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
-                .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
-                .setImportant(true)
-                .build()
-            // Lockscreen defense-in-depth (issue #29 D2): generic public
-            // version with no number/name; answer/decline and
-            // contentIntent stay on the main notification only.
-            val publicVersion = Notification.Builder(context, channelId)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(context.getString(R.string.history_unknown))
-                .build()
-            val notif = Notification.Builder(context, channelId)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
-                .setContentText(
-                    withScreeningNotice(
-                        warning,
-                        if (call.remoteNumber.isNotBlank()) {
-                            context.getString(
-                                R.string.incoming_call_sip_line_number,
-                                call.lineLabel,
-                                call.remoteNumber
-                            )
-                        } else {
-                            context.getString(R.string.incoming_call_sip_line, call.lineLabel)
-                        }
-                    )
-                )
-                .setStyle(Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent))
-                .setContentIntent(fullScreenIntent)
-                .setPublicVersion(publicVersion)
-                .apply { if (fullScreen) setFullScreenIntent(fullScreenIntent, true) }
-                .setCategory(Notification.CATEGORY_CALL)
-                .setOngoing(true)
-                .apply {
-                    // CallStyle.forIncomingCall only accepts answer/decline intents.
-                    // Video answer must be added via addAction() with visibility that
-                    // may be OEM-dependent (often less prominent on lock screen).
-                    answerVideoIntent?.let {
-                        addAction(
-                            R.drawable.ic_launcher_foreground,
-                            context.getString(R.string.answer_with_video),
-                            it
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val caller = Person.Builder()
+                    .setName(callerTitle)
+                    .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
+                    .setImportant(true)
+                    .build()
+                // Lockscreen defense-in-depth (issue #29 D2): generic public
+                // version with no number/name; answer/decline and
+                // contentIntent stay on the main notification only.
+                val publicVersion = Notification.Builder(context, channelId)
+                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setContentTitle(context.getString(R.string.history_unknown))
+                    .build()
+                val notif = Notification.Builder(context, channelId)
+                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setContentTitle(callerTitle)
+                    .setContentText(
+                        withScreeningNotice(
+                            listOfNotNull(warning, callerId).joinToString(" · ").ifEmpty { null },
+                            if (call.remoteNumber.isNotBlank()) {
+                                context.getString(
+                                    R.string.incoming_call_sip_line_number,
+                                    call.lineLabel,
+                                    call.remoteNumber
+                                )
+                            } else {
+                                context.getString(R.string.incoming_call_sip_line, call.lineLabel)
+                            }
                         )
+                    )
+                    .setStyle(Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent))
+                    .setContentIntent(fullScreenIntent)
+                    .setPublicVersion(publicVersion)
+                    .setOnlyAlertOnce(update)
+                    .apply { if (requestFullScreen) setFullScreenIntent(fullScreenIntent, true) }
+                    .setCategory(Notification.CATEGORY_CALL)
+                    .setOngoing(true)
+                    .apply {
+                        // CallStyle.forIncomingCall only accepts answer/decline intents.
+                        // Video answer must be added via addAction() with visibility that
+                        // may be OEM-dependent (often less prominent on lock screen).
+                        answerVideoIntent?.let {
+                            addAction(
+                                R.drawable.ic_launcher_foreground,
+                                context.getString(R.string.answer_with_video),
+                                it
+                            )
+                        }
                     }
-                }
-                .build()
-            if (runCatching { nm.notify(CALL_NOTIFICATION_ID, notif) }.isSuccess) return
+                    .build()
+                if (runCatching { nm.notify(CALL_NOTIFICATION_ID, notif) }.isSuccess) return
+            }
 
             // Lockscreen defense-in-depth (issue #29 D2): generic public
             // version, no identity and no actions; main builder keeps its
@@ -749,17 +787,22 @@ class SipForegroundService : Service() {
                 .build()
             val fallback = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
+                .setContentTitle(callerTitle)
                 .setContentText(
                     withScreeningNotice(
-                        warning, context.getString(R.string.incoming_call_sip_line, call.lineLabel)
+                        listOfNotNull(warning, callerId).joinToString(" · ").ifEmpty { null },
+                        // The number is in the title unless a saved name took it.
+                        peer.number?.let {
+                            context.getString(R.string.incoming_call_sip_line_number, call.lineLabel, it)
+                        } ?: context.getString(R.string.incoming_call_sip_line, call.lineLabel)
                     )
                 )
                 .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setOnlyAlertOnce(update)
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setContentIntent(fullScreenIntent)
                 .setPublicVersion(publicFallbackVersion)
-                .apply { if (fullScreen) setFullScreenIntent(fullScreenIntent, true) }
+                .apply { if (requestFullScreen) setFullScreenIntent(fullScreenIntent, true) }
                 .addAction(0, context.getString(R.string.notif_answer), answerIntent)
                 .addAction(0, context.getString(R.string.notif_decline), declineIntent)
                 .apply {
@@ -805,6 +848,9 @@ class SipForegroundService : Service() {
             // A call that still rings has its own notification with Answer and Decline.
             // A captions or recording change must not add "Ongoing call" beside it (#957).
             if (call.isIncoming && call.phase == CallPhase.INCOMING) return
+            noticeCallId = call.callId
+            val peer = CallPeers.cached(call, context)
+            val callerTitle = peer.title ?: context.getString(R.string.history_unknown)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(CALL_NOTIFICATION_ID)
 
@@ -847,15 +893,20 @@ class SipForegroundService : Service() {
             val markerSuffix = markerTexts.joinToString(
                 context.getString(R.string.display_separator_bullet)
             )
-            val displayName = call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) }
+            val displayName = callerTitle
+            // Under a saved name, its number and the caller ID name the far end sent (#1489).
+            val identityText = listOfNotNull(context.callerIdLine(peer), peer.number)
+                .joinToString(context.getString(R.string.display_separator_bullet))
+            val detailText = listOf(identityText, markerSuffix).filter { it.isNotEmpty() }
+                .joinToString(context.getString(R.string.display_separator_bullet))
             val displayTitle = if (markerSuffix.isEmpty()) {
                 displayName
             } else {
                 context.getString(R.string.call_notification_title_with_markers, displayName, markerSuffix)
             }
-            if (service != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && service != null) {
                 val caller = Person.Builder()
-                    .setName(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
+                    .setName(callerTitle)
                     .setImportant(true)
                     .build()
                 val callStyleNotif = Notification.Builder(context, CHANNEL_ONGOING_CALL)
@@ -864,7 +915,7 @@ class SipForegroundService : Service() {
                     // place of the title and no subtext, so the markers go in
                     // the content text; without them it says "Ongoing call".
                     .setContentTitle(displayTitle)
-                    .apply { if (markerSuffix.isNotEmpty()) setContentText(markerSuffix) }
+                    .apply { if (detailText.isNotEmpty()) setContentText(detailText) }
                     .setContentIntent(openIntent)
                     .setStyle(Notification.CallStyle.forOngoingCall(caller, hangupIntent))
                     .setUsesChronometer(call.connectedAtMs > 0L)
@@ -948,13 +999,17 @@ class SipForegroundService : Service() {
 
             val fallback = NotificationCompat.Builder(context, CHANNEL_ONGOING_CALL)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber }.ifBlank { context.getString(R.string.history_unknown) })
+                .setContentTitle(callerTitle)
                 .setContentText(
-                    context.getString(
-                        R.string.line_status_format,
-                        context.getString(R.string.phase_active),
-                        call.lineLabel
-                    )
+                    listOf(
+                        identityText,
+                        context.getString(
+                            R.string.line_status_format,
+                            context.getString(R.string.phase_active),
+                            call.lineLabel
+                        )
+                    ).filter { it.isNotEmpty() }
+                        .joinToString(context.getString(R.string.display_separator_bullet))
                 )
                 .setContentIntent(openIntent)
                 .setUsesChronometer(true)
@@ -986,17 +1041,18 @@ class SipForegroundService : Service() {
          * several missed calls stay visible instead of replacing each other
          * in one fixed slot. [callerNumber] is the caller's number (not the
          * display name) so repeat calls from one caller update their own
-         * notice. The legacy single-slot notice is cancelled once so an
+         * notice. [sentName] is the name the caller sent; the notice names the
+         * saved contact, else the number, and labels [sentName] (#1489). The legacy single-slot notice is cancelled once so an
          * upgrade does not leave a stale collapsed notice beside the new ones.
          */
         fun showMissedCallNotification(
             context: Context,
             lineLabel: String,
-            caller: String,
+            callerNumber: String,
+            sentName: String? = null,
             accountKey: String? = null,
             quiet: Boolean = false,
-            duringCall: Boolean = false,
-            callerNumber: String = caller
+            duringCall: Boolean = false
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val identity = MissedCallNotificationIdentity.of(accountKey, callerNumber)
@@ -1006,28 +1062,45 @@ class SipForegroundService : Service() {
                 Intent(context, MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val notif = NotificationCompat.Builder(
-                context, if (quiet) CHANNEL_ESSENTIAL_MISSED_SILENT else missedChannelId(accountKey)
-            )
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(context.getString(R.string.app_name))
-                .setContentText(
+            CallPeers.postFollowing(
+                context,
+                "missed:${identity.tag}:${identity.id}",
+                callerNumber,
+                stillShown = {
+                    runCatching {
+                        nm.activeNotifications.any { it.tag == identity.tag && it.id == identity.id }
+                    }.getOrDefault(false)
+                },
+            ) { contactName, update ->
+                val peer = PeerIdentity.of(contactName, sentName, callerNumber)
+                val text = listOfNotNull(
                     context.getString(
                         R.string.notif_missed_call,
                         lineLabel,
-                        caller.ifBlank { context.getString(R.string.history_unknown) }
-                    )
+                        peer.title ?: context.getString(R.string.history_unknown)
+                    ),
+                    peer.number,
+                    context.callerIdLine(peer)
+                ).joinToString(context.getString(R.string.display_separator_bullet))
+                val notif = NotificationCompat.Builder(
+                    context, if (quiet) CHANNEL_ESSENTIAL_MISSED_SILENT else missedChannelId(accountKey)
                 )
-                .setContentIntent(openMain)
-                .setAutoCancel(true)
-                .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
-                .setSilent(duringCall)
-                .build()
-            // #1380: per-caller slot (tag, id); one fixed id replaced the
-            // previous caller's notice. The legacy untagged slot is retired so
-            // an upgrade does not leave a stale collapsed notice beside it.
-            runCatching { nm.cancel(null, MissedCallNotificationIdentity.legacyId()) }
-            runCatching { nm.notify(identity.tag, identity.id, notif) }
+                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setContentTitle(context.getString(R.string.app_name))
+                    .setContentText(text)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                    .setContentIntent(openMain)
+                    .setAutoCancel(true)
+                    .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
+                    .setSilent(duringCall)
+                    .setOnlyAlertOnce(update)
+                    .build()
+                // #1380: per-caller slot (tag, id); one fixed id replaced the
+                // previous caller's notice. The legacy untagged slot is retired so
+                // an upgrade does not leave a stale collapsed notice beside it.
+                runCatching { nm.cancel(null, MissedCallNotificationIdentity.legacyId()) }
+                runCatching { nm.notify(identity.tag, identity.id, notif) }
+            }
         }
 
         /**
@@ -1044,7 +1117,9 @@ class SipForegroundService : Service() {
             body: String,
             threadKey: String,
             accountKey: String? = null,
-            tag: String? = null
+            tag: String? = null,
+            address: String = "",
+            sentName: String? = null
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val identity = SipMessageNotificationIdentity.of(threadKey)
@@ -1057,16 +1132,22 @@ class SipForegroundService : Service() {
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val notif = NotificationCompat.Builder(context, messageChannelId(accountKey))
+            // #1489: saved name or number as the title, the sent name only labelled.
+            fun NotificationCompat.Builder.named(contactOf: (String) -> String?) = apply {
+                val peer = TextPeer.of(contactOf, address, sentName)
+                setContentTitle("${peer.title ?: senderName} ($lineLabel)")
+                setSubText(peer.sentName?.let { context.getString(R.string.peer_sender_name, it) })
+            }
+            val builder = NotificationCompat.Builder(context, messageChannelId(accountKey))
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle("$senderName ($lineLabel)")
+                .named { null }
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setContentIntent(openThread)
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .build()
+            val notif = builder.build()
             // #1155: an unsaved text is not in its thread, so the caller tags it
             // with the message id and the next text must not replace it. #1158:
             // saved texts use the thread-key identity instead (tag + full-hash
@@ -1079,6 +1160,11 @@ class SipForegroundService : Service() {
                 runCatching { nm.cancel(null, SipMessageNotificationIdentity.legacyId(threadKey)) }
             }
             runCatching { nm.notify(effectiveTag, identity.id, notif) }
+            if (address.isNotBlank()) {
+                TextNoticeNames.update(context, effectiveTag, identity.id, listOf(address)) { contactOf ->
+                    builder.named(contactOf).setOnlyAlertOnce(true).build()
+                }
+            }
         }
 
         /**
