@@ -288,6 +288,14 @@ class SipForegroundService : Service() {
         wifiLock = null
     }
 
+    /** #1241: true when no network with INTERNET is left — the phone knows its own network is gone. */
+    private fun ownNetworkGone(): Boolean = runCatching {
+        val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        cm.allNetworks.none { net ->
+            cm.getNetworkCapabilities(net)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        }
+    }.getOrDefault(false)
+
     private fun registerNetworkRecoveryCallback() {
         runCatching {
             val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -301,6 +309,9 @@ class SipForegroundService : Service() {
                         return
                     }
                     scheduleNetworkRefresh(delayMs = 1200L)
+                    // #1241: network with INTERNET is back: cancel the pending
+                    // own-network-loss end (stale timer); only a new loss re-arms.
+                    if (!ownNetworkGone()) EvenStevenApp.instance.callCoordinator.onOwnNetworkBack()
                 }
 
                 override fun onLost(network: Network) {
@@ -311,6 +322,11 @@ class SipForegroundService : Service() {
                     // line stays "Online" until registration expiry/timeout (~71-77s).
                     // Refresh at once; the runnable is debounced via pendingNetworkRefresh.
                     scheduleNetworkRefresh(delayMs = 0L)
+                    // #1241: the phone knows its own network is gone when no network
+                    // with INTERNET is left. Arms the single ~30 s grace timer from
+                    // the loss; duplicate losses while armed neither restart nor
+                    // extend it.
+                    if (ownNetworkGone()) EvenStevenApp.instance.callCoordinator.onOwnNetworkLost()
                 }
                 override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
                     // #1241: with Linphone's own watcher off, the app passes DNS
