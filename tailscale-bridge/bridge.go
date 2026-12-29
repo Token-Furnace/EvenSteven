@@ -1945,6 +1945,12 @@ func (r *sipRelayInstance) failOrphanListen(sess *inboundFramedSession) {
 		// INVITE transaction (#1282 ringing contract).
 		return
 	}
+	// #1241 second cause: this flow is retired for registration purposes even
+	// when its remote leg keeps listening (orphan window): no line may treat
+	// it as the live registration flow again.
+	sess.mu.Lock()
+	sess.regDead = true
+	sess.mu.Unlock()
 	r.orphanInboundSession(sess)
 }
 
