@@ -69,9 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
-import org.evensteven.phone.data.homeCountryOn
 import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.model.CallerNameSource
@@ -121,6 +119,8 @@ fun RecentsCallCardSheet(
     groupedCalls: List<UnifiedCallRecord> = emptyList(),
     /** How good the call was; null when it was not measured. */
     quality: CallQualitySummary? = null,
+    /** Home country of the call's own line, from the host (SIP: null). */
+    homeCountry: String? = null,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -164,13 +164,8 @@ fun RecentsCallCardSheet(
     // #1489: asked again when contacts change, so one added a moment ago by
     // another app is known before the contacts list and history reload.
     val contactsVersion by ContactNames.changes.collectAsState()
-    val recordRegion = remember(record) {
-        runCatching {
-            record.homeCountryOn(EvenStevenApp.instance.simRepository.inventory.value.lines)
-        }.getOrNull()
-    }
-    val lookedUpName by produceState<String?>(null, record.remoteNumber, recordRegion, contactsVersion) {
-        value = withContext(Dispatchers.IO) { ContactNames.nameFor(context, record.remoteNumber, recordRegion) }
+    val lookedUpName by produceState<String?>(null, record.remoteNumber, homeCountry, contactsVersion) {
+        value = withContext(Dispatchers.IO) { ContactNames.nameFor(context, record.remoteNumber, homeCountry) }
     }
     val savedName = existingContact?.name?.takeIf { it.isNotBlank() } ?: lookedUpName
     val contactName = savedName?.takeIf { it != record.remoteName }

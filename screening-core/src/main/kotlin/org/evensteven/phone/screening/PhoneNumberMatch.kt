@@ -27,21 +27,18 @@ object PhoneNumberMatch {
 
         val first = CountryPhoneReader.internationalDigits(a, regionIso)
         val second = CountryPhoneReader.internationalDigits(b, regionIso)
-        // Conflicting complete readings always win over a superficial digit match.
-        if (first != null && second != null) {
-            return if (first == second) NumberRelation.SAME else NumberRelation.DIFFERENT
-        }
-
-        // A bare number the home plan could not read may still be a complete
-        // North American caller (the legacy reader folded it). On a home plan
-        // whose own reading is null, use that only to prove conflict, never
-        // to fold a bare number into a home-country match.
-        if (first == null || second == null) {
-            val firstNanp = first ?: bareNanpReading(a, regionIso)
-            val secondNanp = second ?: bareNanpReading(b, regionIso)
-            if (firstNanp != null && secondNanp != null && firstNanp != secondNanp) {
-                return NumberRelation.DIFFERENT
-            }
+        // A bare ten/eleven digit number may also be read as a complete North
+        // American number. Keep both possible complete readings of each side:
+        // only disjoint reading sets prove the numbers different (#1458).
+        val firstNanp = bareNanpReading(a, regionIso)
+        val secondNanp = bareNanpReading(b, regionIso)
+        if (first != null && second != null && first == second) return NumberRelation.SAME
+        val readingsA = listOfNotNull(first, firstNanp).toSet()
+        val readingsB = listOfNotNull(second, secondNanp).toSet()
+        if (readingsA.isNotEmpty() && readingsB.isNotEmpty() &&
+            readingsA.none { it in readingsB }
+        ) {
+            return NumberRelation.DIFFERENT
         }
 
         val aDigits = a.removePrefix("+")
@@ -113,6 +110,11 @@ object PhoneNumberMatch {
         val bare = if (a.startsWith("+")) b else a
         if (bare.startsWith("+") || bare.startsWith("0")) return false
         if (a.removePrefix("+") == b.removePrefix("+")) return false
+        // Russia/Kazakhstan write a national trunk 8 (+7 country code): the
+        // same subscriber without a region is ambiguous, not proven different.
+        if (bare.startsWith("8") && global.startsWith("7") && bare.length == global.length) {
+            return bare.drop(1) != global.drop(1)
+        }
         return bare.length >= global.length
     }
 }

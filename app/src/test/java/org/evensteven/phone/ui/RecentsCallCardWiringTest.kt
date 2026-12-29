@@ -167,6 +167,19 @@ class RecentsCallCardWiringTest {
             callCardSource.contains("val phoneNumber = SipCaller.phoneNumber(rec.remoteNumber)") &&
                 callCardSource.contains("blocked = phoneNumber?.let { isNumberBlocked(settings.screeningExplicitDeny, it, region) }")
         )
+        assertTrue(
+            "call card gets the call's own SIM country from the host screen boundary",
+            callCardSource.contains("homeCountry = region,")
+        )
+        assertTrue(
+            "call card name lookup uses the passed country and relooks when it changes",
+            cardSource.contains("ContactNames.nameFor(context, record.remoteNumber, homeCountry)") &&
+                cardSource.contains("produceState<String?>(null, record.remoteNumber, homeCountry, contactsVersion)")
+        )
+        assertTrue(
+            "migrated call card screen does not reach EvenStevenApp directly",
+            !cardSource.contains("EvenStevenApp")
+        )
     }
 
     @Test

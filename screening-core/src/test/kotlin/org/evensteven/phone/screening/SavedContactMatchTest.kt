@@ -2,6 +2,7 @@ package org.evensteven.phone.screening
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** #1458: saved contacts from another country are not this caller. */
@@ -43,6 +44,26 @@ class SavedContactMatchTest {
         for ((saved, caller) in same) {
             assertEquals("$saved <- $caller", NumberRelation.SAME, PhoneNumberMatch.relation(caller, saved, null))
             assertEquals("$saved <- $caller", 0, PhoneNumberMatch.chooseAnswer(caller, null, listOf(saved)))
+        }
+    }
+
+    @Test
+    fun `kept pairs stay kept on known home countries`() {
+        // Home plans such as BR/MX can also read a bare NANP-shaped number as
+        // a national number; it is ambiguous, never provably another number.
+        for (region in listOf(null, "GB", "US", "CA", "IN", "DE", "BR", "CN", "CO", "IT", "MX", "SG")) {
+            for ((saved, caller) in same) {
+                assertEquals(
+                    "$saved <- $caller ($region)",
+                    false,
+                    PhoneNumberMatch.relation(caller, saved, region) == NumberRelation.DIFFERENT,
+                )
+                assertEquals(
+                    "$saved <- $caller ($region)",
+                    true,
+                    PhoneNumberMatch.chooseAnswer(caller, region, listOf(saved)) != null,
+                )
+            }
         }
     }
 
@@ -104,6 +125,32 @@ class SavedContactMatchTest {
             ScreeningDecision.AllowRing,
             ScreeningRules.decideSms(IncomingSms("442079460127", homeCountry = home), allow),
         )
+    }
+
+    @Test
+    fun `trunk 8 without region is ambiguous and a different subscriber is another number`() {
+        val saved = "+79161234567"
+        val sameSubscriber = "89161234567"
+        assertTrue(
+            PhoneNumberMatch.relation(sameSubscriber, saved, null) != NumberRelation.DIFFERENT,
+        )
+        assertEquals(0, PhoneNumberMatch.chooseAnswer(sameSubscriber, null, listOf(saved)))
+        // Screening must refuse to equate the ambiguous identity.
+        val deny = ScreeningConfig(enabled = true, explicitDeny = setOf(saved))
+        assertEquals(
+            ScreeningDecision.AllowRing,
+            ScreeningRules.decide(IncomingCall(sameSubscriber, homeCountry = null), deny),
+        )
+        // A different contact/subscriber control is provably another number.
+        assertEquals(
+            NumberRelation.DIFFERENT,
+            PhoneNumberMatch.relation("89161234568", saved, null),
+        )
+        assertEquals(
+            NumberRelation.DIFFERENT,
+            PhoneNumberMatch.relation(sameSubscriber, "+79161234568", null),
+        )
+        assertEquals(null, PhoneNumberMatch.chooseAnswer("89161234568", null, listOf(saved)))
     }
 
     @Test
