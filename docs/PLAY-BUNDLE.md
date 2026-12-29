@@ -31,7 +31,8 @@ twice, so raise `B` between uploads.
 
 `scripts/check_play_manifest.py --mode sms` compares the merged manifest with
 the exact permission list and the exact SMS entry points.
-Without `--mode` it still refuses every SMS permission and entry point.
+Always pass `--mode sms`: every build now has the SMS entry points, and
+without it the check refuses them.
 
 CI builds the bundle, runs the release unit tests on that same build, checks
 the merged manifest, dumps the version code, rebuilds arm64 splits from the
