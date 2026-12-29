@@ -349,9 +349,9 @@
     <string name="msg_err_invalid_target">ئىناۋەتلىك SIP URI ياكى نومۇر كىرگۈزۈڭ</string>
     <string name="msg_err_empty_body">ئۇچۇر بوش بولسا بولمايدۇ</string>
     <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
-    <string name="msg_err_offline_no_network">Not sent. This phone has no network connection.</string>
+    <string name="msg_err_offline_no_network">ئەۋەتىلمىدى. بۇ تېلېفوننىڭ تور ئۇلىنىشى يوق.</string>
     <string name="msg_err_offline_code">SIP %1$d</string>
-    <string name="msg_err_offline_408_meaning">The server did not answer in time. Request timeout</string>
+    <string name="msg_err_offline_408_meaning">سېرۋېر ۋاقتىدا جاۋاب بەرمىدى. تەلەپنىڭ ۋاقتى توشتى.</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -1186,7 +1186,7 @@
     <string name="sip_signin_meaning_404">SIP 404: بۇ ھېسابات سېرۋېردا مەۋجۇت ئەمەس، ياكى سېرۋېر ئۇنىڭ دائىرىسىنى باشقۇرمايدۇ.</string>
     <string name="sip_signin_meaning_503">SIP 503: سېرۋېر ۋاقتىنچە ئىشلەمەيدۇ.</string>
     <string name="sip_signin_no_answer">كىرمىدىڭىز. سېرۋېر جاۋاب بەرمىدى</string>
-    <string name="sip_signin_no_internet">ئىنتېرنېت يوق</string>
+    <string name="sip_signin_no_internet">تور ئۇلىنىشى يوق</string>
     <string name="peer_caller_id_name">چاقىرغۇچى كىملىكى ئىسمى: %1$s</string>
     <string name="peer_sender_name">يوللىغۇچى ئىسمى: %1$s</string>
 </resources>

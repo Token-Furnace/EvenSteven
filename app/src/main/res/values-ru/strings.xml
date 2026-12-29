@@ -372,9 +372,9 @@
     <string name="msg_err_invalid_target">Введите корректный SIP URI или номер</string>
     <string name="msg_err_empty_body">Сообщение не может быть пустым</string>
     <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
-    <string name="msg_err_offline_no_network">Not sent. This phone has no network connection.</string>
+    <string name="msg_err_offline_no_network">Не отправлено. У этого телефона нет сетевого подключения.</string>
     <string name="msg_err_offline_code">SIP %1$d</string>
-    <string name="msg_err_offline_408_meaning">The server did not answer in time. Request timeout</string>
+    <string name="msg_err_offline_408_meaning">Сервер не ответил вовремя. Время ожидания запроса истекло.</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -1223,7 +1223,7 @@
     <string name="sip_signin_meaning_404">SIP 404: этой учётной записи нет на сервере, или сервер не обслуживает её домен.</string>
     <string name="sip_signin_meaning_503">SIP 503: сервер временно недоступен.</string>
     <string name="sip_signin_no_answer">Не выполнен вход. Сервер не ответил</string>
-    <string name="sip_signin_no_internet">Нет интернета</string>
+    <string name="sip_signin_no_internet">Нет сетевого подключения</string>
     <string name="peer_caller_id_name">Имя звонящего: %1$s</string>
     <string name="peer_sender_name">Имя отправителя: %1$s</string>
 </resources>

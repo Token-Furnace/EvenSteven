@@ -349,9 +349,9 @@
     <string name="msg_err_invalid_target">Sisesta kehtiv SIP URI või number</string>
     <string name="msg_err_empty_body">Sõnum ei tohi olla tühi</string>
     <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
-    <string name="msg_err_offline_no_network">Not sent. This phone has no network connection.</string>
+    <string name="msg_err_offline_no_network">Ei saadetud. Sellel telefonil puudub võrguühendus.</string>
     <string name="msg_err_offline_code">SIP %1$d</string>
-    <string name="msg_err_offline_408_meaning">The server did not answer in time. Request timeout</string>
+    <string name="msg_err_offline_408_meaning">Server ei vastanud õigeaegselt. Päringu ajalõpp.</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -1186,7 +1186,7 @@
     <string name="sip_signin_meaning_404">SIP 404: Seda kontot serveril pole või server ei tegele selle domeeniga.</string>
     <string name="sip_signin_meaning_503">SIP 503: Server on ajutiselt kättesaamatu.</string>
     <string name="sip_signin_no_answer">Pole sisse logitud. Server ei vastanud</string>
-    <string name="sip_signin_no_internet">Internetti pole</string>
+    <string name="sip_signin_no_internet">Võrguühendus puudub</string>
     <string name="peer_caller_id_name">Helistaja ID nimi: %1$s</string>
     <string name="peer_sender_name">Saatja nimi: %1$s</string>
 </resources>

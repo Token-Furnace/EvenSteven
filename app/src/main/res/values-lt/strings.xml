@@ -359,9 +359,9 @@
     <string name="msg_err_invalid_target">Įveskite tinkamą SIP URI arba numerį</string>
     <string name="msg_err_empty_body">Žinutė negali būti tuščia</string>
     <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
-    <string name="msg_err_offline_no_network">Not sent. This phone has no network connection.</string>
+    <string name="msg_err_offline_no_network">Neišsiųsta. Šis telefonas neturi tinklo ryšio.</string>
     <string name="msg_err_offline_code">SIP %1$d</string>
-    <string name="msg_err_offline_408_meaning">The server did not answer in time. Request timeout</string>
+    <string name="msg_err_offline_408_meaning">Serveris neatsakė laiku. Užklausos skirtasis laikas baigėsi.</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -1210,7 +1210,7 @@
     <string name="sip_signin_meaning_404">SIP 404: Ši paskyra serveryje neegzistuoja arba serveris netvarko jos domeno.</string>
     <string name="sip_signin_meaning_503">SIP 503: Serveris laikinai nepasiekiamas.</string>
     <string name="sip_signin_no_answer">Neprisijungta. Serveris neatsakė</string>
-    <string name="sip_signin_no_internet">Nėra interneto</string>
+    <string name="sip_signin_no_internet">Nėra tinklo ryšio</string>
     <string name="peer_caller_id_name">Skambintojo ID vardas: %1$s</string>
     <string name="peer_sender_name">Siuntėjo vardas: %1$s</string>
 </resources>

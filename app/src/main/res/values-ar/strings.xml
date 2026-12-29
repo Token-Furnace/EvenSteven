@@ -369,9 +369,9 @@
     <string name="msg_err_invalid_target">أدخل عنوان SIP URI أو رقماً صالحاً</string>
     <string name="msg_err_empty_body">لا يمكن أن تكون الرسالة فارغة</string>
     <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
-    <string name="msg_err_offline_no_network">Not sent. This phone has no network connection.</string>
+    <string name="msg_err_offline_no_network">لم تُرسل. لا يوجد اتصال بالشبكة على هذا الهاتف.</string>
     <string name="msg_err_offline_code">SIP %1$d</string>
-    <string name="msg_err_offline_408_meaning">The server did not answer in time. Request timeout</string>
+    <string name="msg_err_offline_408_meaning">لم يستجب الخادم في الوقت المحدد. انتهت مهلة الطلب.</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -1234,7 +1234,7 @@
     <string name="sip_signin_meaning_404">SIP 404: هذا الحساب غير موجود على الخادم، أو الخادم لا يتعامل مع نطاقه.</string>
     <string name="sip_signin_meaning_503">SIP 503: الخادم غير متاح مؤقتًا.</string>
     <string name="sip_signin_no_answer">لم يتم تسجيل الدخول. لم يجب الخادم</string>
-    <string name="sip_signin_no_internet">لا يوجد إنترنت</string>
+    <string name="sip_signin_no_internet">لا يوجد اتصال بالشبكة</string>
     <string name="peer_caller_id_name">اسم معرّف المتصل: %1$s</string>
     <string name="peer_sender_name">اسم المرسل: %1$s</string>
 </resources>
