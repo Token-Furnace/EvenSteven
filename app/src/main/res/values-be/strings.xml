@@ -115,7 +115,6 @@
     <string name="call_line_is_busy">Лінія занята</string>
     <string name="call_failure_more_info">Падрабязней</string>
     <string name="call_failure_network_said">Адказ сеткі: %1$s</string>
-    <string name="call_failure_486_explained">486 Busy Here азначае, што абанент заняты і не можа прыняць выклік.</string>
     <string name="call_failure_android_said">Адказ Android: %1$s</string>
     <!-- #833 90s no-answer: approved English wording; translation owned by locales later -->
     <string name="call_failure_app_ended_ringing">EvenSteven ended the call after %1$d seconds of ringing.</string>

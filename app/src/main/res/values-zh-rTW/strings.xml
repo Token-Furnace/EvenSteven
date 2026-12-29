@@ -115,7 +115,6 @@
     <string name="call_line_is_busy">線路忙碌</string>
     <string name="call_failure_more_info">更多資訊</string>
     <string name="call_failure_network_said">網路回應：%1$s</string>
-    <string name="call_failure_486_explained">486 Busy Here 意味著對方忙碌，無法接聽來電。</string>
     <string name="call_failure_android_said">Android 回應：%1$s</string>
     <!-- #833 90s no-answer: approved English wording; translation owned by locales later -->
     <string name="call_failure_app_ended_ringing">EvenSteven ended the call after %1$d seconds of ringing.</string>

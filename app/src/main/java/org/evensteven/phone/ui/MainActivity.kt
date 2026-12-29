@@ -2640,8 +2640,8 @@ private fun EvenStevenMainScreen(
                 appEndedRingingLine = callFailureAppEndedRingingLine(context),
             )
         // #815 SIP 486: "The line is busy" main + "SIP 486" small line; More info
-        // carries the 486 explanation first, then the received safe phrase once
-        // when it is a plain observed reason phrase, then facts.
+        // carries the received phrase once, when it is a plain observed reason
+        // phrase, then the facts.
         val observedPhrase = chain.sipStatus?.takeIf { it == 486 }?.let {
             val label = chain.telecomLabel?.takeIf { it.isNotBlank() }
             val desc = chain.telecomDescription?.takeIf { it.isNotBlank() }
@@ -2649,10 +2649,7 @@ private fun EvenStevenMainScreen(
             desc?.takeIf { d -> (label == null || d != label) && d != codeLine }
         }
         val safePhraseLines = observedPhrase?.let { listOf(context.getString(R.string.call_failure_network_said, it)) }
-        val fullDetails = if (chain.sipStatus == 486) {
-            listOfNotNull(context.getString(R.string.call_failure_486_explained)) +
-                (safePhraseLines ?: emptyList()) + baseDetails
-        } else baseDetails
+        val fullDetails = (safePhraseLines ?: emptyList()) + baseDetails
         val verdict = composed.copy(details = fullDetails)
         // #851 interim emit via the existing category-only log seam (codes only,
         // never raw text/numbers per capture privacy rule); #851 in-app event log

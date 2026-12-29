@@ -115,7 +115,6 @@
     <string name="call_line_is_busy">Die Leitung ist besetzt</string>
     <string name="call_failure_more_info">Mehr Infos</string>
     <string name="call_failure_network_said">Netz meldet: %1$s</string>
-    <string name="call_failure_486_explained">486 Busy Here bedeutet, dass die Gegenstelle besetzt ist und den Anruf nicht entgegennehmen kann.</string>
     <string name="call_failure_android_said">Android meldet: %1$s</string>
     <!-- #833 90s no-answer: approved English wording; translation owned by locales later -->
     <string name="call_failure_app_ended_ringing">EvenSteven ended the call after %1$d seconds of ringing.</string>
