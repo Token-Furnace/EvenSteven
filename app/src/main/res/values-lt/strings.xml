@@ -22,7 +22,7 @@
     <string name="return_to_call">Grįžti</string>
 
     <string name="default_dialer_title">Nustatyti EvenSteven kaip numatytąją telefono programėlę</string>
-    <string name="default_dialer_subtitle">Būtina GSM/SIM skambučiams ir Pixel skambučio ekranui</string>
+    <string name="default_dialer_subtitle">Būtina skambučiams su jūsų SIM kortele</string>
     <string name="set_default">Nustatyti</string>
     <string name="default_dialer_active">Numatytoji telefono programėlė aktyvi</string>
     <string name="role_refused_title">„EvenSteven“ nenustatyta kaip numatytoji telefono programa</string>
@@ -177,6 +177,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">Išjungta</string>
 
     <string name="provider_local_name">Vietinė PBX / LAN</string>

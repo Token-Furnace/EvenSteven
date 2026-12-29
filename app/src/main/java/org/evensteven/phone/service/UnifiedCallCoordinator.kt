@@ -1822,7 +1822,12 @@ class UnifiedCallCoordinator(
                     sipLastUnmuteApplyAtMs[leg.callId]?.let { now - it > AnswerFlipCooldown.WINDOW_MS } == true
             // Guarded re-assert arms, scoped to this leg's own arms keyed by
             // callId (snapshot/latch/stamp) or its live mute state.
-            val armed = leg.isMuted || flipBlessed || leg.callId in snapshot || leg.callId in latch
+            val armed = SipCallTransitions.muteReassertArmed(
+                isMuted = leg.isMuted,
+                flipBlessed = flipBlessed,
+                everUnmuted = leg.callId in sipLastUnmuteApplyAtMs,
+                mutedDuringSimRing = leg.callId in snapshot || leg.callId in latch
+            )
             if (!armed || userUnmutedLongBefore) continue
             // #1230 D1: while a SIM call is answered/active the re-assert push
             // is service-wide through the bound InCallService and would mute

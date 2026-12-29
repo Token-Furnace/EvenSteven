@@ -236,6 +236,9 @@ import org.evensteven.phone.ui.settings.rejectingOnAllLines
 import org.evensteven.phone.ui.settings.withCountries
 import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
 import org.evensteven.phone.ui.settings.ReportProblemDialog
+import org.evensteven.phone.ui.settings.TsGapIssue
+import org.evensteven.phone.ui.settings.TsGapPopupDialog
+import org.evensteven.phone.ui.settings.openTsGapIssue
 import org.evensteven.phone.report.CrashPromptState
 import org.evensteven.phone.ui.settings.isNumberBlocked
 import org.evensteven.phone.ui.settings.withScreenedNumber
@@ -459,6 +462,27 @@ private fun EvenStevenMainScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val app = EvenStevenApp.instance
+    // Known security gap: turning built-in Tailscale on first shows the popup
+    // while the local-relay token issue is open (TsGapIssue.OPEN); flip OPEN to
+    // false with the fix and delete this gate with the dialog.
+    var tsGapPopupOpen by remember { mutableStateOf(false) }
+    var tsGapTurnOnArmed by remember { mutableStateOf(false) }
+    val toggleEmbeddedTailscaleGated: (Boolean) -> Unit = { enable ->
+        if (
+            enable && TsGapIssue.OPEN && !tsGapTurnOnArmed &&
+            !org.evensteven.phone.BuildConfig.WITHOUT_EMBEDDED_TAILSCALE
+        ) {
+            tsGapPopupOpen = true
+        } else {
+            if (enable) {
+                SipForegroundService.start(context)
+                app.embeddedTailscaleManager.enable()
+            } else {
+                app.embeddedTailscaleManager.disable()
+            }
+            tsGapTurnOnArmed = false
+        }
+    }
 
     // Note: sipLogsFlow is intentionally NOT collected here so background SIP logs never recompose scrolling lists.
     val settings by app.settingsRepository.settings.collectAsState()
@@ -2131,14 +2155,7 @@ private fun EvenStevenMainScreen(
             currentTailscaleAuthKey = app.sipAccountRepository.getTailscaleAuthKey(),
             onRefreshTailscale = { app.tailscaleMonitor.refresh(notifyIfChanged = true) },
             onOpenTailscale = { TailscaleMonitor.launchTailscaleApp(context) },
-            onToggleEmbeddedTailscale = { enable ->
-                if (enable) {
-                    SipForegroundService.start(context)
-                    app.embeddedTailscaleManager.enable()
-                } else {
-                    app.embeddedTailscaleManager.disable()
-                }
-            },
+            onToggleEmbeddedTailscale = toggleEmbeddedTailscaleGated,
             onOpenEmbeddedTailscaleLogin = { app.embeddedTailscaleManager.openLoginUrl(context) },
             onAskNewSignInAddress = { app.embeddedTailscaleManager.askNewSignInAddress() },
             onConfigureEmbeddedTailscale = { hostname, authKey, controlUrl ->
@@ -2330,6 +2347,19 @@ private fun EvenStevenMainScreen(
             callCoordinatorSeam = AppSeamCallCoordinator,
             spamListsSeam = AppSeamSpamLists,
             backupSeam = AppSeamBackup
+        )
+    }
+
+    if (tsGapPopupOpen) {
+        TsGapPopupDialog(
+            onView = { context.openTsGapIssue() },
+            // Cancel (also back/outside dismiss) leaves built-in Tailscale off.
+            onCancel = { tsGapPopupOpen = false },
+            onTurnOn = {
+                tsGapPopupOpen = false
+                tsGapTurnOnArmed = true
+                toggleEmbeddedTailscaleGated(true)
+            }
         )
     }
 
