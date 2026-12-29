@@ -171,7 +171,7 @@ class VoicemailTranscripts internal constructor(
         private const val TAG = "EsVoicemail"
 
         /** Raise it when the same model gets better input: every message then gets its text once more. */
-        private const val RECIPE = "+2"
+        private const val RECIPE = "+3"
         private const val RETRY_S = 60L
         const val MAX_ATTEMPTS = 3
 

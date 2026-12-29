@@ -22,6 +22,23 @@ class SpokenNumbersTest {
         }
     }
 
+    /** As the S25 wrote them down on 2026-12-29. */
+    @Test
+    fun tensAndHundredsArePartOfANumber() {
+        assertEquals(listOf("9025550134"), digits("nine oh two five fifty five zero one three four thanks bye"))
+        assertEquals(listOf("9025550130"), digits("nine oh two five fifty five zero one thirty"))
+        assertEquals(listOf("8005550112"), digits("eight hundred five five five zero one twelve"))
+        assertEquals(emptyList<String>(), digits("three hundred forty two dollars eighteen cents"))
+        assertEquals(emptyList<String>(), digits("at two thirty on the twenty first"))
+    }
+
+    @Test
+    fun aNumberWithAMissingDigitIsNotOffered() {
+        assertEquals(emptyList<String>(), digits("five oh six five five zero one eight eight"))
+        assertEquals(emptyList<String>(), digits("one five five five zero one nine nine"))
+        assertEquals(listOf("+442079460958"), digits("+44 20 7946 0958"))
+    }
+
     @Test
     fun twoNumbersInTwoSentencesStayApart() =
         assertEquals(listOf("5550199", "5550123"), digits("Home is 555-0199. Work is 555-0123."))
