@@ -5,10 +5,9 @@ import android.app.AppOpsManager
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Process
-import android.provider.Telephony
 import org.evensteven.phone.sms.MessageLoadDiagnostics
+import org.evensteven.phone.sms.SmsStoreCounts
 
 /**
  * Issue #1509: the "Messages" part of a problem report. Fixed words, counts and
@@ -18,7 +17,7 @@ object MessageStateReport {
 
     /** Cheap and never touches the message store, so it cannot hang with it. */
     fun state(context: Context): String = buildList {
-        add("Default SMS app: ${role(context, RoleManager.ROLE_SMS)}, phone app: ${role(context, RoleManager.ROLE_DIALER)}")
+        add("Default SMS app: ${SmsStoreCounts.role(context)}, phone app: ${role(context, RoleManager.ROLE_DIALER)}")
         add("Permissions: " + listOf(
             "READ_SMS" to Manifest.permission.READ_SMS,
             "RECEIVE_SMS" to Manifest.permission.RECEIVE_SMS,
@@ -34,15 +33,7 @@ object MessageStateReport {
     }.joinToString("\n")
 
     /** Row counts asked for separately from the app's own load. Call off the main thread. */
-    fun storeCounts(context: Context): String =
-        "Store: SMS ${count(context, Telephony.Sms.CONTENT_URI)}, MMS ${count(context, Telephony.Mms.CONTENT_URI)}"
-
-    private fun count(context: Context, uri: Uri): String = try {
-        context.contentResolver.query(uri, arrayOf("_id"), null, null, null)?.use { "${it.count} rows" }
-            ?: "null_cursor"
-    } catch (e: Exception) {
-        e.javaClass.simpleName
-    }
+    fun storeCounts(context: Context): String = SmsStoreCounts.storeCounts(context)
 
     private fun role(context: Context, role: String): String = runCatching {
         if (context.getSystemService(RoleManager::class.java).isRoleHeld(role)) "yes" else "no"
