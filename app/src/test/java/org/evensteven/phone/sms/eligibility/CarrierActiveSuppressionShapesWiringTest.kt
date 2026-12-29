@@ -117,13 +117,14 @@ class CarrierActiveSuppressionShapesWiringTest {
         val mmsLive = source(
             "main/java/org/evensteven/phone/sms/eligibility/MmsLive.kt"
         )
-        val fetched = mmsLive
-            .substringAfter("\"org.evensteven.phone.MMS_FETCHED\" ->")
-            .substringBefore("if (tid != null) {\n                    val a = file(c)")
+        val start = mmsLive.indexOf("\"org.evensteven.phone.MMS_FETCHED\" ->")
+        val end = mmsLive.indexOf("val ackOverride = ackSenderOverride", start)
+        assertTrue("missing fetched-message branch or acknowledgement", start >= 0 && end > start)
+        val fetched = mmsLive.substring(start, end)
         assertTrue(
             "MMS picture arrival must alert with the default failureNotice=false",
             fetched.contains(
-                "alert(c, sub, from, people, words.ifBlank { c.getString(R.string.messages_mms_picture_message) })"
+                "alert(c, sub, from, people, words.ifBlank { c.getString(R.string.messages_mms_picture_message) }, screening = screening)"
             )
         )
         assertFalse(
@@ -147,7 +148,7 @@ class CarrierActiveSuppressionShapesWiringTest {
         assertTrue(
             "MmsLive.alert failureNotice must default to false",
             mmsLive.contains(
-                "private fun alert(c: Context, sub: Int, from: String, people: List<String>, body: String, failureNotice: Boolean = false)"
+                "private fun alert(c: Context, sub: Int, from: String, people: List<String>, body: String, failureNotice: Boolean = false, screening: MmsScreening = MmsScreening.NORMAL)"
             )
         )
     }

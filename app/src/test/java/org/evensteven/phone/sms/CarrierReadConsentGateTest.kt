@@ -88,7 +88,7 @@ class CarrierReadConsentGateTest {
         assertTrue("blocked read present", ls >= 0)
         val post = blocked.substring(ls)
         assertTrue(post.contains("!textsAgreed(context)"))
-        val keep = post.indexOf("keepLatestBlockedRows(rows)")
+        val keep = post.indexOf("blockedHistory(rows, pictures)")
         assertTrue("keep after recheck", keep > post.indexOf("textsAgreed(context)"))
     }
 }

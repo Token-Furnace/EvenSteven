@@ -486,7 +486,7 @@ fun MessageThreadSheet(
     // path in the blocked store); don't offer those affordances (#448).
     val blockedKey = org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY
     val isBlockedThread = conversation.threadKey == blockedKey || conversation.accountId == blockedKey
-    val online = isCarrier || isOnline(account, accountStatus)
+    val online = isBlockedThread || isCarrier || isOnline(account, accountStatus)
     var threadState by rememberSaveable(
         conversation.threadKey,
         stateSaver = Saver(
@@ -624,7 +624,7 @@ fun MessageThreadSheet(
         }
         TextPeer.of(
             contactNames::get,
-            if (received == null) conversation else conversation.copy(
+            if (isBlockedThread || received == null) conversation else conversation.copy(
                 remoteDisplayName = received.remoteDisplayName,
                 transport = VoipMessageTransport.SIP_SIMPLE,
             ),
@@ -724,7 +724,7 @@ fun MessageThreadSheet(
                 ),
                 registrationKind = regState.toRegistrationKind(),
                 bannerText = if (online) null else offlineBanner,
-                canCall = effectiveState.canCall && !isCarrier,
+                canCall = effectiveState.canCall && !isCarrier && !isBlockedThread,
                 items = messageItems,
                 rearranging = joinStages.isNotEmpty(),
                 listState = listState,
@@ -824,7 +824,7 @@ fun MessageThreadSheet(
 
             val simPictures = conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS &&
                 !isBlockedThread
-            val linePictures = !simPictures && conversation.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS &&
+            val linePictures = !isBlockedThread && !simPictures && conversation.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS &&
                 app.providerMessages.isReady(conversation.accountId)
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             // #974: picking only attaches; the picture leaves on Send.

@@ -1159,7 +1159,8 @@ class SipForegroundService : Service() {
             accountKey: String? = null,
             tag: String? = null,
             address: String = "",
-            sentName: String? = null
+            sentName: String? = null,
+            warning: String? = null
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val identity = SipMessageNotificationIdentity.of(threadKey)
@@ -1181,8 +1182,8 @@ class SipForegroundService : Service() {
             val builder = NotificationCompat.Builder(context, messageChannelId(accountKey))
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .named { null }
-                .setContentText(body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setContentText(warning ?: body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(if (warning == null) body else "$warning\n\n$body"))
                 .setContentIntent(openThread)
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)

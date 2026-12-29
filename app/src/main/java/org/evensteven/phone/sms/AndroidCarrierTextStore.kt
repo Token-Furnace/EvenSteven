@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.Telephony
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
+import org.evensteven.phone.sms.eligibility.MmsScreeningStore
 import org.evensteven.phone.sms.eligibility.MmsLive
 import org.evensteven.phone.sms.eligibility.ProofMmsRuntime
 import org.evensteven.phone.sms.eligibility.deletePrivateBlockedCopies
@@ -39,7 +40,8 @@ internal class AndroidCarrierTextStore(private val context: Context) : CarrierTe
         val uri: Uri = if (mms) MmsLive.MMS else Telephony.Sms.CONTENT_URI
         ids.chunked(CHUNK).forEach { chunk ->
             runCatching {
-                context.contentResolver.delete(uri, "_id IN (${chunk.joinToString(",")})", null)
+                val deleted = context.contentResolver.delete(uri, "_id IN (${chunk.joinToString(",")})", null)
+                if (mms && deleted == chunk.size) MmsScreeningStore.forget(context, chunk)
             }.onFailure { smsRoleLogger("SMS_DELETE category=delete_failed error=${it.javaClass.simpleName}") }
         }
     }
@@ -78,7 +80,19 @@ internal class AndroidCarrierTextStore(private val context: Context) : CarrierTe
 
     override fun deleteMmsCards(threadKey: String): Boolean = ProofMmsRuntime.forgetThread(threadKey)
 
-    override fun deleteBlocked(id: Long?): Boolean = runCatching { deletePrivateBlockedCopies(context, id) }
+    override fun deleteBlocked(id: Long?): Boolean = runCatching {
+        if (id == null) {
+            val pictures = rows(mms = true)?.filterValues { it == CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY }?.keys
+                ?: error("mms unreadable")
+            if (pictures.isNotEmpty()) {
+                check(forgetMmsCards(pictures))
+                delete(mms = true, pictures)
+                val remaining = rows(mms = true) ?: error("mms unreadable")
+                check(pictures.none { it in remaining })
+            }
+        }
+        deletePrivateBlockedCopies(context, id)
+    }
         .onFailure { smsRoleLogger("SMS_DELETE category=blocked_failed error=${it.javaClass.simpleName}") }.isSuccess
 
     private companion object {

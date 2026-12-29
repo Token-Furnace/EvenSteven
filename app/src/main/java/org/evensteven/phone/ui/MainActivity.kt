@@ -166,6 +166,9 @@ import org.evensteven.phone.data.homeCountryOn
 import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.smsScreeningConfig
 import org.evensteven.phone.data.sortMergedConversations
+import org.evensteven.phone.ui.messages.blockedCarrierRowsForDisplay
+import org.evensteven.phone.messaging.mergeBlockedMessages
+import org.evensteven.phone.ui.messages.withSingleBlockedFolder
 import org.evensteven.phone.R
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
@@ -676,6 +679,11 @@ private fun EvenStevenMainScreen(
         )
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
+    val visibleBlockedCarrierMessages = blockedCarrierRowsForDisplay(
+        blockedCarrierMessages,
+        roleHeld = smsRoleAction == SmsRoleAction.ALREADY_HELD && carrierNotDefaultApp == null,
+        textsAgreed = textsAgreed,
+    )
     val blockedLabel = stringResource(R.string.history_blocked)
     // #609 merged ordering: sort by persisted unified seq keyed on each
     // conversation's last-message identity (VoIP DB `merged_conv_seq`),
@@ -683,11 +691,11 @@ private fun EvenStevenMainScreen(
     // IO per republication (encounter: SIP, carrier, blocked folder);
     // empty seqs (first frame / failure) degrade to wall for that frame.
     var conversationSeqs by remember { mutableStateOf<Map<MergedSeqKey, Long>>(emptyMap()) }
-    LaunchedEffect(sipConversations, carrierConversations, blockedCarrierMessages) {
+    LaunchedEffect(sipConversations, carrierConversations, visibleBlockedCarrierMessages) {
         val encounterKeys = sipConversations.map(MergedSeqOrdering::conversationKey) +
             carrierConversations.map(MergedSeqOrdering::conversationKey) +
             listOfNotNull(
-                blockedCarrierMessages.lastOrNull()
+                visibleBlockedCarrierMessages.lastOrNull()
                     ?.let { MergedSeqOrdering.blockedFolderKey(it.id) }
             )
         conversationSeqs = withContext(Dispatchers.IO) {
@@ -695,17 +703,14 @@ private fun EvenStevenMainScreen(
                 .getOrDefault(emptyMap())
         }
     }
-    val conversations = remember(sipConversations, carrierConversations, blockedCarrierMessages, blockedLabel, conversationSeqs) {
-        val blockedFolder = blockedCarrierMessages.lastOrNull()?.let { last ->
+    val conversations = remember(sipConversations, carrierConversations, visibleBlockedCarrierMessages, blockedLabel, conversationSeqs) {
+        val blockedFolder = visibleBlockedCarrierMessages.lastOrNull()?.let { last ->
             org.evensteven.phone.model.VoipConversation(
                 threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY,
                 accountId = "carrier:blocked",
                 remoteAddress = last.remoteAddress,
                 remoteDisplayName = blockedLabel,
-                lastMessagePreview = buildString {
-                    append(last.remoteAddress)
-                    if (last.body.isNotBlank()) append(" · ").append(last.body)
-                }.take(100),
+                lastMessagePreview = last.body,
                 lastTimestampMs = last.timestampMs,
                 unreadCount = 0,
                 transport = org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS,
@@ -715,7 +720,7 @@ private fun EvenStevenMainScreen(
         sortMergedConversations(
             sipConversations + carrierConversations + listOfNotNull(blockedFolder),
             conversationSeqs,
-        )
+        ).withSingleBlockedFolder(blockedLabel)
     }
     // #9: enums need an explicit saver; name()/valueOf mirrors the persisted
     // settings pattern (SettingsSnapshotMapper.enum). Unknown names fall back
@@ -2632,8 +2637,10 @@ private fun EvenStevenMainScreen(
         if (shellPlan.showMessageThread && conv != null) {
             val isCarrier = conv.transport ==
                 org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS
-            val threadMessages = remember(threadKey, messagesVersion, carrierVersion) {
-                if (isCarrier) {
+            val threadMessages = remember(threadKey, messagesVersion, carrierVersion, visibleBlockedCarrierMessages) {
+                if (threadKey == org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY) {
+                    mergeBlockedMessages(visibleBlockedCarrierMessages, app.voipMessageRepository.getMessagesForThread(threadKey))
+                } else if (isCarrier) {
                     org.evensteven.phone.sms.CarrierSmsHistoryHolder.messages(app, threadKey)
                 } else {
                     app.voipMessageRepository.getMessagesForThread(threadKey)
