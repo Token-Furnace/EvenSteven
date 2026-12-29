@@ -276,15 +276,17 @@ class MainActivity : ComponentActivity() {
                     EvenStevenMainScreen(
                         incomingEvent = pendingEvent,
                         sharePending = shareRequest.collectAsState().value,
-                        heldRow = heldTextRow.collectAsState().value,
+                        heldRow = HeldTextLive.state.collectAsState().value
+                            .popup(heldTextRow.collectAsState().value),
                         heldDismiss = {
-                            val id = heldTextRow.value?.id ?: -1L
+                            val id = HeldTextLive.state.value.popup(heldTextRow.value)?.id ?: -1L
+                            HeldTextLive.remove(id)
                             heldTextRow.value = null
                             showHeldTextDialog.value = false
                             if (id >= 0) {
                                 org.evensteven.phone.sms.eligibility.removeHeldTextRow(this@MainActivity, id)
-                                org.evensteven.phone.sms.eligibility.HeldTextPopup.clear(this@MainActivity, id)
                             }
+                            org.evensteven.phone.sms.eligibility.HeldTextPopup.clear(this@MainActivity, id)
                         },
                         onReportHeld = { showReportProblemHeld.value = true },
                         showReportHeld = showReportProblemHeld.collectAsState().value,
@@ -2832,7 +2834,7 @@ private fun EvenStevenMainScreen(
     }
 
     heldRow?.let { held ->
-        HeldTextDialog(
+        androidx.compose.runtime.key(held.id) { HeldTextDialog(
             sender = org.evensteven.phone.ui.messages.rememberContactNames(listOf(held.sender))[held.sender]
                 ?: held.sender,
             body = held.body,
@@ -2844,7 +2846,7 @@ private fun EvenStevenMainScreen(
                 cm?.setPrimaryClip(android.content.ClipData.newPlainText(held.sender, held.body))
             },
             onDiscard = heldDismiss,
-        )
+        ) }
     }
     if (showReportHeld) {
         ReportProblemDialog(

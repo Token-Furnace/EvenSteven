@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import org.evensteven.phone.R
 import org.evensteven.phone.messaging.TextNoticeNames
+import org.evensteven.phone.ui.HeldTextLive
 import org.evensteven.phone.ui.HeldTextRow
 import org.evensteven.phone.ui.heldTextIntent
 
@@ -34,11 +35,26 @@ internal object HeldTextPopup {
         }
     }
 
-    /** Shows or replaces a held-text notice for one row; each row opens independently. */
-    fun show(context: Context, sender: String, body: String, reason: String, rowId: Long): Boolean = runCatching {
+    /**
+     * Shows or replaces a held-text notice for one row; each row opens independently.
+     * An open app gets the popup by itself, also when the notice cannot be posted.
+     */
+    fun show(
+        context: Context,
+        sender: String,
+        body: String,
+        reason: String,
+        rowId: Long,
+        receivedAt: Long,
+        homeCountry: String? = null,
+    ): Boolean = runCatching {
+        val small = friendlyReason(reason).orEmpty()
+        val trace = reason + "\n" + java.text.SimpleDateFormat.getDateTimeInstance().format(java.util.Date(receivedAt))
+        HeldTextLive.add(HeldTextRow(sender, body, small, trace, rowId))
         ensureChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         if (!manager.areNotificationsEnabled()) return false
+        if (manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE) return false
         val tag = "sms_held:" + rowId
         val requestCode = tag.hashCode()
         val open = PendingIntent.getActivity(
@@ -47,8 +63,8 @@ internal object HeldTextPopup {
             heldTextIntent(context, rowId).apply {
                 putExtra(HeldTextRow.EXTRA_SENDER, sender)
                 putExtra(HeldTextRow.EXTRA_BODY, body)
-                putExtra(HeldTextRow.EXTRA_REASON, reason)
-                putExtra(HeldTextRow.EXTRA_TRACE, reason)
+                putExtra(HeldTextRow.EXTRA_REASON, small)
+                putExtra(HeldTextRow.EXTRA_TRACE, trace)
                 putExtra(HeldTextRow.EXTRA_ROW_ID, rowId)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -64,13 +80,13 @@ internal object HeldTextPopup {
             .setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setCategory(Notification.CATEGORY_MESSAGE)
+            .setOnlyAlertOnce(true)
         manager.notify(tag, requestCode, builder.build())
-        TextNoticeNames.update(context, tag, requestCode, listOf(sender)) { contactOf ->
+        TextNoticeNames.update(context, tag, requestCode, listOf(sender), homeCountry) { contactOf ->
             val displaySender = contactOf(sender) ?: sender
             builder
                 .setContentText(displaySender + ": " + bodyPreview)
                 .setStyle(Notification.BigTextStyle().bigText(displaySender + ": " + body))
-                .setOnlyAlertOnce(true)
                 .build()
         }
         true

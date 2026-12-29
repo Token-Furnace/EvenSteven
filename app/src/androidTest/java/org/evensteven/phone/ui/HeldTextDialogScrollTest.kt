@@ -41,4 +41,23 @@ class HeldTextDialogScrollTest {
         composeRule.onNodeWithTag("held_text_discard").assertIsDisplayed().performClick()
         composeRule.runOnIdle { assertEquals(1, discarded) }
     }
+
+    @Test
+    fun refusedTextRepeatsItsNoticeAndClaimsNothingElse() {
+        composeRule.setContent {
+            MaterialTheme {
+                HeldTextDialog(
+                    sender = "", body = "", reason = "Phone storage is full\nAndroid code 3", trace = "time",
+                    onReport = {}, onCopyText = {}, onDiscard = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Phone storage is full").assertIsDisplayed()
+        composeRule.onNodeWithText("Android code 3").assertIsDisplayed()
+        composeRule.onNodeWithText("Close").assertIsDisplayed()
+        composeRule.onNodeWithText("From:", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Android gave no reason").assertDoesNotExist()
+        composeRule.onNodeWithTag("held_text_copy_text").assertDoesNotExist()
+    }
 }

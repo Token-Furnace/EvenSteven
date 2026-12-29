@@ -33,6 +33,7 @@ import org.evensteven.phone.R
  * Discard replaces Close: removes message and notification, no confirmation popup, no retry.
  * Leaving the app or tapping outside does not dismiss; notification stays until Discard.
  * "Report a problem" sits under More info.
+ * A text Android refused has no sender and no words here: the popup then repeats its notice, with Close.
  */
 @Composable
 fun HeldTextDialog(
@@ -46,18 +47,22 @@ fun HeldTextDialog(
 ) {
     var showMoreInfo by remember { mutableStateOf(false) }
     val bodyLines = remember(body) { body.split('\n') }
+    val refused = sender.isEmpty() && body.isEmpty() && reason.isNotEmpty()
 
     AlertDialog(
         onDismissRequest = { /* tapping outside does not dismiss */ },
         title = {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = androidx.compose.ui.Alignment.Start) {
-                Text(
+                if (refused) Text(
+                    text = reason.substringBefore('\n'),
+                    style = MaterialTheme.typography.titleMedium,
+                ) else Text(
                     text = stringResource(R.string.held_text_warning_top),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.error,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 )
-                Text(
+                if (!refused) Text(
                     text = stringResource(R.string.held_text_warning_second),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
@@ -67,13 +72,13 @@ fun HeldTextDialog(
         text = {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = androidx.compose.ui.Alignment.Start) {
                 // From: sender line
-                Text(
+                if (!refused) Text(
                     text = stringResource(R.string.held_text_from_label) + " " + sender,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 )
                 // Keep the warning, sender, reason, and actions fixed while long text scrolls.
-                Column(
+                if (!refused) Column(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(max = 240.dp)
@@ -89,7 +94,8 @@ fun HeldTextDialog(
                 }
                 // Small line: error name or "Android gave no reason"
                 Text(
-                    text = reason.takeIf { it.isNotEmpty() } ?: stringResource(R.string.held_text_android_no_reason),
+                    text = if (refused) reason.substringAfter('\n', "")
+                    else reason.ifEmpty { stringResource(R.string.held_text_android_no_reason) },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -112,7 +118,7 @@ fun HeldTextDialog(
                 onClick = onDiscard,
                 modifier = Modifier.testTag("held_text_discard"),
             ) {
-                Text(stringResource(R.string.held_text_discard))
+                Text(stringResource(if (refused) R.string.held_text_close else R.string.held_text_discard))
             }
         },
         dismissButton = {
@@ -126,7 +132,7 @@ fun HeldTextDialog(
                 ) {
                     Text(stringResource(R.string.notif_more_info))
                 }
-                TextButton(
+                if (!refused) TextButton(
                     onClick = onCopyText,
                     modifier = Modifier.testTag("held_text_copy_text"),
                 ) {

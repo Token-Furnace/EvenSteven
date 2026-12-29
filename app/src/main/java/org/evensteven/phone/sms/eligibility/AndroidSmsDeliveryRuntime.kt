@@ -537,119 +537,32 @@ private fun postCarrierSmsAlert(
 }
 
 /**
- * Alerts the user when a received text could not be stored in the system inbox
- * (AUDIT Q9). With [STORE_SAVE_FAILED] no copy exists anywhere, so the notice
- * shows the text itself. Otherwise EvenSteven has it. No message body is logged.
+ * A received text Android's store did not take (AUDIT Q9): queued first, then
+ * the "not saved" notice for that row. No message body is logged.
  */
-internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOutcome.Complete, reason: String): AlertOutcome {
-    // Kept-copy notices are suppressed without the role (the role-loss notice
-    // covers that path, as in main's postRefusedSmsAlert): the text is safe in
-    // the app's own store. The carrying-the-text notice is never gated: with
-    // no copy anywhere, suppressing it would lose the text itself.
-    if (reason != STORE_SAVE_FAILED) {
-        val held = runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }
-        if (held.isFailure) return AlertOutcome.Suppressed("gate_exception")
-        if (!held.getOrDefault(false)) return AlertOutcome.Suppressed("role_lost")
-    }
-    if (Build.VERSION.SDK_INT >= 33 &&
-        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-        PackageManager.PERMISSION_GRANTED
-    ) {
-        queueHeldText(context, complete, reason + ":no_permission")
-        return AlertOutcome.Suppressed("notification_permission_off_or_channel_blocked")
-    }
-    val manager = context.getSystemService(NotificationManager::class.java)
-        ?: run {
-            queueHeldText(context, complete, reason + ":no_manager")
-            return AlertOutcome.Suppressed("no_notification_manager")
-        }
-    if (!manager.areNotificationsEnabled()) {
-        queueHeldText(context, complete, reason + ":notifications_off")
-        return AlertOutcome.Suppressed("notification_permission_off_or_channel_blocked")
-    }
-    val channel = "sms_carrier"
-    manager.createNotificationChannel(
-        NotificationChannel(
-            channel,
-            context.getString(R.string.tab_messages),
-            NotificationManager.IMPORTANCE_DEFAULT,
-        ),
-    )
-    if (manager.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE) {
-        queueHeldText(context, complete, reason + ":channel_blocked")
-        return AlertOutcome.Suppressed("notification_permission_off_or_channel_blocked")
-    }
-    val sender = complete.message.key.sender
-    val display = complete.message.displayName?.takeIf { it.isNotBlank() } ?: sender
-    // Unique per event: a second failure must never replace the notice of the
-    // first while the user has not seen it.
-    val baseTag = "sms_storage_failed:" + System.nanoTime()
-    val open = android.app.PendingIntent.getActivity(
-        context,
-        baseTag.hashCode(),
-        android.content.Intent(context, org.evensteven.phone.ui.MainActivity::class.java).apply {
-            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
-        },
-        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
-    )
-    fun builder(text: String) = Notification.Builder(context, channel)
-        .setSmallIcon(android.R.drawable.stat_notify_chat)
-        .setContentTitle(display)
-        .setContentText(text)
-        .setStyle(Notification.BigTextStyle().bigText(text))
-        .setContentIntent(open)
-        // Every held notice carries the text, and the kept copy in our own
-        // store is not rendered by any screen: this notice may be the only
-        // visible copy, so it must not auto-cancel away on tap either.
-        .setAutoCancel(false)
-        .setOngoing(true)
-        .setVisibility(Notification.VISIBILITY_PRIVATE)
-    // Both kinds carry the whole text, chunked so a long text is never cut
-    // off inside a single notification (Shri-approved wording: arrived but
-    // not saved -> notif_sms_not_saved + sender and text; small error name;
-    // More info = error details + time). The old kept-copy sentence claiming
-    // "saved in EvenSteven" was NOT approved: the kept copy is rendered by no
-    // screen, so the notice says the text can only be read here.
-    val header = context.getString(R.string.notif_sms_not_saved) + "\n" + display
-    val small = friendlyReason(reason) ?: context.getString(R.string.held_error_name)
-    val moreInfo = small + "\n" +
-        java.text.SimpleDateFormat.getDateTimeInstance().format(java.util.Date())
-    val parts = UnsavedTextNotice.chunks(complete.message.body)
-    val postedTags = mutableListOf<String>()
-    parts.forEachIndexed { index, chunk ->
-        val text = UnsavedTextNotice.noticeText(header + "\n" + small, chunk, index, parts.size) + "\n" + moreInfo
-        val tag = baseTag + ":" + index
-        val notice = builder(text)
-        if (runCatching { manager.notify(tag, 0, notice.build()) }.isSuccess) {
-            postedTags += tag
-            TextNoticeNames.update(
-                context, tag, 0, listOf(display),
+internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOutcome.Complete, reason: String): AlertOutcome =
+    HeldTextAlert.raise(
+        reason,
+        roleHeld = { AndroidSmsRoleGate(context).isSmsRoleHeld() },
+        consented = { RoleConsentStore.isAgreed(context, RoleConsent.TEXTS) },
+        enqueue = { queueHeldText(context, complete, reason) },
+        show = { rowId ->
+            HeldTextPopup.show(
+                context, complete.message.key.sender, complete.message.body, reason, rowId,
+                receivedAt = complete.message.completedAt,
                 homeCountry = homeCountry(context, complete.message.key.subscriptionId),
-            ) { contactOf ->
-                notice.setContentTitle(contactOf(display) ?: display).setOnlyAlertOnce(true).build()
-            }
-        }
-    }
-    if (postedTags.size == parts.size) return AlertOutcome.Posted
-    // A partial set would leave orphan ongoing fragments and a lying
-    // record: withdraw what did post before reporting suppression.
-    postedTags.forEach { runCatching { manager.cancel(it, 0) } }
-    queueHeldText(context, complete, reason)
-    return AlertOutcome.Suppressed("alert_post_failed")
-}
+            )
+        },
+    )
 
-/**
- * Durable fallback when a carrying notice cannot be posted at all
- * (notifications denied/disabled, no manager, channel blocked, or the
- * posting failed): queue the text in the reserved held-text queue so it is
- * surfaced in the app at next start instead of silently discarded.
- */
-private fun queueHeldText(context: Context, complete: IntakeOutcome.Complete, reason: String) {
+/** The held row for this text, the same one when it is raised again. */
+private fun queueHeldText(context: Context, complete: IntakeOutcome.Complete, reason: String): Long? =
     AndroidSmsProofDatabase(context).use { helper ->
         val sql = SmsProofSqlDatabase(helper.writableDatabase)
-        runCatching { HeldTextQueue.schema(sql) }
+        HeldTextQueue.schema(sql)
         HeldTextQueue.enqueue(
             sql,
+            key = HeldTextQueue.keyOf(complete),
             subscriptionId = complete.message.key.subscriptionId,
             sender = complete.message.key.sender,
             reference = complete.message.key.reference,
@@ -658,51 +571,52 @@ private fun queueHeldText(context: Context, complete: IntakeOutcome.Complete, re
             reason = reason,
         )
     }
-}
 
 /** Map internal reason to a fixed small line: exception reasons become the
  * exception class name only (message stripped); snake_case categories stay as
  * the category itself; anything else falls back to null (Android gave no
  * reason). Never raw exception text in the user notice. */
-private fun friendlyReason(reason: String): String? {
-    if (reason.isBlank() || reason == STORE_SAVE_FAILED) return null
+internal fun friendlyReason(reason: String): String? {
+    if (reason.isBlank() || reason == STORE_SAVE_FAILED || reason == HELD_AT_START) return null
     val head = reason.substringBefore(':').takeIf { it.isNotBlank() } ?: return null
     return head.take(60)
 }
 
 /**
- * App-start duty for held texts: deliveries whose provider insert failed
- * (journal attempted, no provider row, no storage notice recorded yet) are
- * re-noticed with their text, because the kept copy in our own store is not
- * rendered by any screen. A posted notice marks the journal row announced,
- * so the next start does not re-alert for the same text. Category-only
- * logging; bodies stay in the notices, never in logs.
- */
-/**
- * Surface the held-text queue at app start: every queued text (its notice
- * could not be posted) gets a heads-up notice whose tap opens the held-text
- * dialog with sender, text, reason and row id; Close in the dialog removes
- * the queue row (see MainActivity.heldDismiss).
+ * Surface the held-text queue at app start: every queued text gets its notice
+ * again, under the same tag, and the popup. Only Discard removes the row.
  */
 internal fun surfaceHeldQueue(context: Context) {
     if (!mayShowHeldTexts(context)) return
     AndroidSmsProofDatabase(context).use { helper ->
         val sql = SmsProofSqlDatabase(helper.writableDatabase)
         runCatching { HeldTextQueue.schema(sql) }
-        val rows = runCatching { HeldTextQueue.rows(sql) }.getOrDefault(emptyList())
-        for (row in rows) {
-            runCatching {
-                HeldTextPopup.show(context, row.sender, row.body, row.reason, row.id)
+        synchronized(providerInsertLock) {
+            val rows = runCatching { HeldTextQueue.rows(sql) }.getOrDefault(emptyList())
+            for (row in rows) {
+                runCatching {
+                    HeldTextPopup.show(
+                        context, row.sender, row.body, row.reason, row.id,
+                        receivedAt = row.receivedAt,
+                        homeCountry = homeCountry(context, row.subscriptionId),
+                    )
+                }
             }
         }
     }
 }
 
+/** Discard. Off the caller's thread: a delivery or a retry pass may hold the lock. */
 internal fun removeHeldTextRow(context: Context, id: Long) {
-    AndroidSmsProofDatabase(context).use { helper ->
-        val sql = SmsProofSqlDatabase(helper.writableDatabase)
-        runCatching { HeldTextQueue.remove(sql, id) }
-    }
+    val app = context.applicationContext
+    Thread {
+        runCatching {
+            AndroidSmsProofDatabase(app).use { helper ->
+                val sql = SmsProofSqlDatabase(helper.writableDatabase)
+                synchronized(providerInsertLock) { discardHeldText(sql, id) }
+            }
+        }
+    }.start()
 }
 
 /**
@@ -718,6 +632,7 @@ internal fun notifyHeldTexts(context: Context) {
     AndroidSmsProofDatabase(context).use { helper ->
         val sql = SmsProofSqlDatabase(helper.writableDatabase)
         val journal = SqliteDeliveryJournal(sql)
+        synchronized(providerInsertLock) {
         val held = runCatching { journal.unacknowledgedHeld() }.getOrDefault(emptyList())
         for (ref in held) {
             val row = runCatching {
@@ -744,16 +659,17 @@ internal fun notifyHeldTexts(context: Context) {
                 alertAllowed = true,
             )
             val outcome = runCatching {
-                postCarrierStorageFailureAlert(context, complete, "held_at_start")
+                postCarrierStorageFailureAlert(context, complete, HELD_AT_START)
             }.getOrDefault(AlertOutcome.Suppressed("alert_post_failed"))
             if (outcome is AlertOutcome.Posted) {
                 runCatching { journal.markAlertAnnounced(ref.wireIdentity) }
-            } else {
-                queueHeldText(context, complete, "held_at_start:" + (outcome as? AlertOutcome.Suppressed)?.reason)
             }
+        }
         }
     }
 }
+
+private const val HELD_AT_START = "held_at_start"
 
 private const val NO_CONTENT_TAG = "sms_no_content"
 
@@ -1250,7 +1166,14 @@ internal fun retryFailedProviderInserts(context: Context): Int {
     val role = AndroidSmsRoleGate(context)
     if (!role.isSmsRoleHeld()) return 0
     return AndroidSmsProofDatabase(context).use { helper ->
-        SqliteDeliveryJournal(SmsProofSqlDatabase(helper.writableDatabase))
-            .retryProviderInserts(AndroidSmsProviderGateway(context.contentResolver, role), smsRoleLogger)
+        val sql = SmsProofSqlDatabase(helper.writableDatabase)
+        SqliteDeliveryJournal(sql).retryProviderInserts(
+            AndroidSmsProviderGateway(context.contentResolver, role), smsRoleLogger,
+        ) { wireIdentity ->
+            clearStoredHeldText(sql, wireIdentity) { id ->
+                org.evensteven.phone.ui.HeldTextLive.remove(id)
+                HeldTextPopup.clear(context, id)
+            }
+        }
     }
 }

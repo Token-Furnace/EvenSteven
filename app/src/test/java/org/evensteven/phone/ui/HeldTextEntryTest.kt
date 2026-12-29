@@ -36,7 +36,7 @@ class HeldTextEntryTest {
         )
         assertTrue(
             source("java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt")
-                .contains("heldTextIntent(context)"),
+                .contains("heldTextIntent(context, rowId)"),
         )
     }
 

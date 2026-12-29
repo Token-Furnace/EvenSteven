@@ -217,7 +217,11 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
      * up first, so a kill after the insert adds no copy, and an older identical
      * text is not taken for this one.
      */
-    fun retryProviderInserts(gateway: SmsProviderGateway, log: (String) -> Unit = {}): Int =
+    fun retryProviderInserts(
+        gateway: SmsProviderGateway,
+        log: (String) -> Unit = {},
+        onStored: (wireIdentity: String) -> Unit = {},
+    ): Int =
         synchronized(providerInsertLock) {
             pendingRetries().count { ref ->
                 runCatching {
@@ -229,6 +233,7 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
                         // A text saved by the degraded path has no journal row to acknowledge.
                         val id = (inserted as? ProviderInsert.Inserted)?.providerId
                         if (id != null) runCatching { acknowledge(ref.wireIdentity, id) }
+                        runCatching { onStored(ref.wireIdentity) }
                     }
                     stored
                 }.getOrElse { log.logSafely("INSERT_RETRY category=error error=${it.javaClass.simpleName}"); false }
@@ -242,7 +247,7 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
  * Held for a whole delivery. A text can start the app: the start-up retry must
  * not insert the text that is being delivered at that moment.
  */
-private val providerInsertLock = Any()
+internal val providerInsertLock = Any()
 
 /** True when the text has a row in Android's store, also when that row reads back differently. */
 internal fun ProviderInsert.isInAndroidStore(): Boolean = when (this) {
