@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.telecom.DefaultDialerHelper
 import org.evensteven.voicemail.omtp.ActivationReply
 import org.evensteven.voicemail.omtp.OmtpConstants
@@ -199,6 +200,7 @@ class VisualVoicemail private constructor(private val app: Context) {
             TAG,
             "carrier text $event keys=${fields.keys} st=${fields["st"]} rc=${fields["rc"]} ev=${fields["ev"]}",
         )
+        if (BuildConfig.DEBUG) Log.i(TAG, "text values: ${VvmWireLog.fields(fields)}")
         fun belongsToMailbox() = store.state.value.let {
             it.phase != VoicemailPhase.OFF && receivedSubId >= 0 && it.subscriptionId == receivedSubId
         }
@@ -241,9 +243,10 @@ class VisualVoicemail private constructor(private val app: Context) {
                 val old = store.readLogin()
                 Log.i(TAG, "login saved: first=${old == null} changed=${old != null && old != reply}")
                 // Telus changes the password with every new message, which needs no new consent.
-                // Another server does.
-                val serverChanged = needsNewConsent(old, reply)
-                if (!store.saveProvisioning(reply, serverChanged)) {
+                // It also moves the mailbox between its own servers (#1590). Another carrier's server
+                // or another port does need one.
+                val serverChanged = old != null && (old.host != reply.host || old.port != reply.port)
+                if (!store.saveProvisioning(reply, needsNewConsent(old, reply))) {
                     return fail(VoicemailProblem.INCOMPLETE_REPLY)
                 }
                 if (serverChanged) {
@@ -691,7 +694,7 @@ class VisualVoicemail private constructor(private val app: Context) {
                     } else {
                         VvmImapClient.TlsPolicy.REQUIRE_TLS
                     },
-                    null, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, null, null,
+                    null, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, null, if (BuildConfig.DEBUG) VvmWireLog::wire else null,
                 )
                 VvmImapClient(config) { host, port, timeout ->
                     open(host, port, timeout).also { it.soTimeout = READ_TIMEOUT_MS }
@@ -837,9 +840,24 @@ internal fun hasSamsungVoicemail(applicationFlags: (String, Int) -> Int): Boolea
         }
     }
 
-/** A new password alone is not a new server: the user's agreement to it still holds. */
+/**
+ * The user agreed to this carrier's mailbox without encryption. That still holds for a new password
+ * and for a sister server such as vvmveast.mobility.ca after vvmvwest.mobility.ca: only the carrier's
+ * own number can name it, and TELUS changes it with every new message.
+ */
 internal fun needsNewConsent(old: ActivationReply.Ready?, new: ActivationReply.Ready) =
-    old != null && (old.host != new.host || old.port != new.port)
+    old != null && (old.port != new.port || (!old.host.equals(new.host, true) && carrierDomain(old.host) != carrierDomain(new.host)))
+
+/** The name without its first part when what is left belongs to one owner, otherwise the whole name. */
+private fun carrierDomain(host: String): String {
+    val name = host.lowercase(Locale.ROOT).trimEnd('.')
+    val parent = name.substringAfter('.', "")
+    val labels = parent.split('.')
+    // An address, "example.ca" itself, or a shared ending such as "co.uk" names no single carrier.
+    if (labels.size < 2 || labels.last().any(Char::isDigit) || ':' in name) return name
+    if (labels.size == 2 && labels[1].length == 2 && labels[0].length <= 3) return name
+    return parent
+}
 
 /** RFC 3501 section 9, `date-time`, for example ` 7-Dec-2026 13:15:50 -0400`. */
 internal fun parseInternalDate(text: String): Long? = runCatching {

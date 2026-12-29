@@ -27,8 +27,20 @@ class VoicemailSimAndReauthTest {
     }
 
     @Test
+    fun aSisterServerOfTheSameCarrierNeedsNoNewConsent() {
+        val west = login.copy(host = "vvmvwest.mobility.ca")
+        assertFalse(needsNewConsent(west, west.copy(host = "vvmveast.mobility.ca", password = "second")))
+        for (other in listOf("mobility.ca", "vvm.mobility.ca.example.invalid", "vvmveast.immobility.ca", "192.0.2.7")) {
+            assertTrue(other, needsNewConsent(west, west.copy(host = other)))
+        }
+        assertTrue(needsNewConsent(west.copy(host = "a.co.uk"), west.copy(host = "b.co.uk")))
+        assertTrue(needsNewConsent(west.copy(host = "192.0.2.7"), west.copy(host = "198.0.2.7")))
+        assertTrue(needsNewConsent(west, west.copy(port = 993)))
+    }
+
+    @Test
     fun anotherServerOrPortNeedsNewConsent() {
-        assertTrue(needsNewConsent(login, login.copy(host = "other.example.invalid")))
+        assertTrue(needsNewConsent(login, login.copy(host = "imap.other.invalid")))
         assertTrue(needsNewConsent(login, login.copy(port = 993)))
     }
 }
