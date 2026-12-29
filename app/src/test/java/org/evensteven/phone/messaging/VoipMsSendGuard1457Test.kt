@@ -2,6 +2,8 @@ package org.evensteven.phone.messaging
 
 import org.json.JSONObject
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.VoipMessageStatus
+import org.evensteven.phone.model.VoipMessageTransport
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,6 +92,79 @@ class VoipMsSendGuard1457Test {
         assertTrue("reason must be actionable and non-empty", outcome.reason.isNotBlank())
         assertTrue("direct sink must stay empty", sink.requests.isEmpty())
         assertTrue("relay sink must stay empty", other.requests.isEmpty())
+    }
+
+    private fun storedRow(target: String, history: List<String>, text: String) =
+        VoipMessageFactory.outgoing(
+            accountId = "line",
+            remoteAddress = providerThreadAddress(target, "example.test", history),
+            remoteDisplayName = "",
+            body = text,
+            transport = VoipMessageTransport.VOIP_SMS_GATEWAY,
+            timestampMs = 1L,
+            newId = { "test-row" },
+        )
+
+    @Test
+    fun `older explicit conversation cannot authorize a bare ambiguous destination`() {
+        direct.start(); relay.start()
+        direct.body = accepted.toByteArray()
+        relay.body = relayAccepted.toByteArray()
+        val history = listOf("+19123456789@example.test")
+        val photo = storedRow("9123456789", history, "picture")
+        val text = storedRow("9123456789", history, longText())
+        assertRefused(dualPort().send(providerRequest(photo, listOf(picture()))), direct, relay)
+        assertRefused(relayPort().send(providerRequest(text, emptyList())), direct, relay)
+        assertEquals("9123456789@example.test", photo.remoteAddress)
+        assertEquals(photo.remoteAddress, text.remoteAddress)
+        assertNotEquals("line|" + history.single(), text.threadKey)
+    }
+
+    @Test
+    fun `older bare conversation cannot strip explicit country from pictures or long text`() {
+        direct.start(); relay.start()
+        direct.body = accepted.toByteArray()
+        relay.body = relayAccepted.toByteArray()
+        val history = listOf("9123456789@example.test")
+        val photo = storedRow("+19123456789", history, "picture")
+        val text = storedRow("+19123456789", history, longText())
+        val pictureResult = dualPort().send(providerRequest(photo, listOf(picture())))
+        val textResult = relayPort().send(providerRequest(text, emptyList()))
+        assertEquals(ProviderStatus.ACCEPTED, (pictureResult as ProviderSendOutcome.Answered).status)
+        assertEquals(ProviderStatus.ACCEPTED, (textResult as ProviderSendOutcome.Answered).status)
+        assertEquals("+19123456789@example.test", photo.remoteAddress)
+        assertEquals(photo.remoteAddress, text.remoteAddress)
+        for (sink in listOf(direct, relay)) {
+            assertEquals("+19123456789", JSONObject(sink.requests.single().substringAfter("\r\n\r\n")).getString("to"))
+        }
+    }
+
+    @Test
+    fun `stored explicit recipient survives request construction for first retry and pending rows`() {
+        relay.start()
+        relay.body = relayAccepted.toByteArray()
+        val row = storedRow("+12265550100", emptyList(), longText())
+        for (did in listOf("555", "2265550100")) {
+            val states = listOf(VoipMessageStatus.SENDING, VoipMessageStatus.FAILED, VoipMessageStatus.SENDING)
+            for (status in states) {
+                val request = providerRequest(row.copy(status = status), emptyList())
+                assertEquals(status == VoipMessageStatus.FAILED, request.retry)
+                val before = relay.requests.size
+                val result = lineRelayPort(did).send(request)
+                assertEquals(ProviderStatus.ACCEPTED, (result as ProviderSendOutcome.Answered).status)
+                assertEquals(before + 1, relay.requests.size)
+                val json = JSONObject(relay.requests.last().substringAfter("\r\n\r\n"))
+                assertEquals("+12265550100", json.getString("to"))
+            }
+        }
+        assertTrue(direct.requests.isEmpty())
+    }
+
+    @Test
+    fun `formatted recipients still use an equivalent conversation on the line`() {
+        val history = listOf("2265550100@example.test", "+12265550100@example.test")
+        assertEquals(history.first(), providerThreadAddress("(226) 555-0100", "example.test", history))
+        assertEquals(history.last(), providerThreadAddress("(+1) 226-555-0100", "example.test", history))
     }
 
     // ── MUST-CASE 1: ambiguous foreign shapes never leave through any route ──

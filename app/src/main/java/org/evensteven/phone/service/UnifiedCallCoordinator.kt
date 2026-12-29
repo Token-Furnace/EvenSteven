@@ -68,7 +68,7 @@ import org.evensteven.phone.messaging.IncomingSipText
 import org.evensteven.phone.messaging.SipTextKept
 import org.evensteven.phone.model.PeerIdentity
 import org.evensteven.phone.service.LiveCaptionsSupport
-import org.evensteven.phone.messaging.NanpNumber
+import org.evensteven.phone.messaging.providerThreadAddress
 import org.evensteven.phone.messaging.ProviderMedia
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.ProviderSendPolicy
@@ -2984,9 +2984,8 @@ class UnifiedCallCoordinator(
         if (voipMessageRepository?.isWritable == false) {
             return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_store_unavailable))
         }
-        val remote = NanpNumber.sameContact(
-            VoipMessageRepository.canonicalizeRemoteAddress(target, account.domain),
-            voipMessageRepository?.remoteAddresses(account.id).orEmpty()
+        val remote = providerThreadAddress(
+            target, account.domain, voipMessageRepository?.remoteAddresses(account.id).orEmpty()
         )
         val label = displayName.trim().ifBlank { remote.substringBefore('@') }
         val stored = providerMessages!!.send(account.id, remote, label, body, pictures)
