@@ -1,8 +1,0 @@
-RECEIPT — mission 6 app-side ScamCallCheck lookup package (#958 Cursor mission 6)
-
-VERDICT: PASS (same as RESULT.md)
-
-Command: es-ship run -- ./gradlew :app:testDebugUnitTest --offline --console=plain --rerun-tasks --tests "org.evensteven.phone.scamcallcheck.*"
-Counts: tests=37 failures=0 errors=0 skipped=0; BUILD SUCCESSFUL; es-ship run exit 0 (final rerun exit 0 after 250 s; earlier full run exit 0 after 805 s, same 37/0/0/0).
-
-Delivered: app/src/main/java/org/evensteven/phone/scamcallcheck/{ScamCallCheckHttpTransport,ScamCallCheckLineConsent,ScamCallCheckLookups}.kt + 8 test files under app/src/test/java/org/evensteven/phone/scamcallcheck/ (37 tests). Patch /var/tmp/opencode/spam958/work/spam958-mission6-lookup.patch. Prerequisites restored in shared tree (screening-core scamcallcheck + neutral emergency + org.json dep lines) noted in RESULT.md. HOLD files untouched.

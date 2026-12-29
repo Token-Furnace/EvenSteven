@@ -767,13 +767,6 @@
     <string name="spam_list_error_save">この端末にリストを保存できませんでした。空き容量を確認して、もう一度お試しください。</string>
     <string name="screening_reason_spam_list">迷惑電話リストの番号</string>
     <string name="spam_warning">迷惑電話の可能性: リスト「%1$s」に掲載</string>
-    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip keys, English base; locales HOLD-LEAD. -->
-    <string name="spam_chip_headline">Potential spam</string>
-    <string name="spam_chip_attribution">Powered by ScamCallCheck</string>
-    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip reports plural; locales HOLD-LEAD. -->
-    <plurals name="spam_chip_reports">
-        <item quantity="other">%1$d community reports</item>
-    </plurals>
     <string name="spam_list_duplicate">このリストは追加済みです。</string>
     <string name="spam_list_full">リスト数が上限（%1$d）に達しました。追加するにはいずれかを削除してください。</string>
     <string name="channel_spam_warnings">迷惑電話の警告</string>

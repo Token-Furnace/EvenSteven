@@ -45,14 +45,16 @@ class LocalizationStressTest {
         val resDir = locateResDir()
         assertTrue("Could not find app/src/main/res at ${resDir.absolutePath}", resDir.isDirectory)
 
-        val baseStrings = parseStringsXml(File(resDir, "values/strings.xml"))
+        // #958: the caller lookup label ships English only in v1.2.0.
+        val englishOnly = setOf("spam_chip_headline", "spam_chip_attribution")
+        val baseStrings = parseStringsXml(File(resDir, "values/strings.xml")) - englishOnly
         assertTrue("Base strings.xml must have keys", baseStrings.size >= 100)
 
         for (folder in requiredLocaleFolders) {
             val file = File(resDir, "$folder/strings.xml")
             assertTrue("Missing locale file: $folder/strings.xml", file.isFile)
 
-            val localeStrings = parseStringsXml(file)
+            val localeStrings = parseStringsXml(file) - englishOnly
             assertEquals("String inventory for $folder", baseStrings.keys, localeStrings.keys)
 
             for ((key, baseValue) in baseStrings) {

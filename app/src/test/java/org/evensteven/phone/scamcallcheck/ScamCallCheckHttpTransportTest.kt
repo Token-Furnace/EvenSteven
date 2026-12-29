@@ -110,6 +110,11 @@ class ScamCallCheckHttpTransportTest {
                     name.equals("X-API-Key", ignoreCase = true)
             }
             assertTrue("custom auth headers sent: $bad", bad.isEmpty())
+            // Android's default User-Agent would name the phone model.
+            assertEquals(
+                listOf("EvenSteven (Android)"),
+                srv.headerLines.filter { it.startsWith("User-Agent:", ignoreCase = true) }.map { it.substringAfter(':').trim() }
+            )
         } finally {
             srv.stop()
         }

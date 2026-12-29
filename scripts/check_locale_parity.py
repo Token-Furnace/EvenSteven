@@ -153,6 +153,15 @@ def add(findings, path, line, rule, severity, message):
 
 # ---------------------------------------------------------------- allowlist
 
+# These texts ship English only in v1.2.0. Keep this list minimal.
+ENGLISH_ONLY_KEYS = {
+    # #958: caller lookup label on the ringing screen
+    "spam_chip_headline",
+    "spam_chip_attribution",
+    "spam_chip_reports",
+}
+
+
 class AllowlistEntry:
     def __init__(self, path, literal, reason, raw, line):
         self.path = path
@@ -586,7 +595,7 @@ def check_parity(root, res_dirs, strict, findings, stats):
             vdir = res_dir / qual
             xmls = sorted(vdir.glob("*.xml")) if vdir.is_dir() else []
             anchor = rel_posix(root, xmls[0]) if xmls else rel_posix(root, vdir)
-            for key in sorted(base_keys - keys):
+            for key in sorted(base_keys - keys - ENGLISH_ONLY_KEYS):
                 add(
                     findings, anchor, 1, "parity-missing", "fail",
                     f"missing string key '{key}' present in base values "
@@ -631,7 +640,7 @@ def check_parity(root, res_dirs, strict, findings, stats):
             loc_plurals_by_name = {}
             for e in qinfo["plurals"]:
                 loc_plurals_by_name.setdefault(e["name"], {})[e["quantity"]] = e
-            for pname in sorted(base_plurals_by_name):
+            for pname in sorted(base_plurals_by_name.keys() - ENGLISH_ONLY_KEYS):
                 bq = base_plurals_by_name[pname]
                 lq = loc_plurals_by_name.get(pname, {})
                 if "other" not in lq:

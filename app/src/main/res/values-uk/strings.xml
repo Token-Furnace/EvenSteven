@@ -794,13 +794,6 @@
     <string name="spam_list_error_save">Не вдалося зберегти список на цьому телефоні. Перевірте вільне місце та повторіть спробу.</string>
     <string name="screening_reason_spam_list">у спам-списку</string>
     <string name="spam_warning">Можливий спам: у списку %1$s</string>
-    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip keys, English base; locales HOLD-LEAD. -->
-    <string name="spam_chip_headline">Potential spam</string>
-    <string name="spam_chip_attribution">Powered by ScamCallCheck</string>
-    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip reports plural; locales HOLD-LEAD. -->
-    <plurals name="spam_chip_reports">
-        <item quantity="other">%1$d community reports</item>
-    </plurals>
     <string name="spam_list_duplicate">Цей список уже додано.</string>
     <string name="spam_list_full">Досягнуто ліміту списків (%1$d). Вилучіть один, щоб додати інший.</string>
     <string name="channel_spam_warnings">Попередження про спам</string>

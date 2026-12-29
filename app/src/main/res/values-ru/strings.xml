@@ -807,13 +807,6 @@
     <string name="spam_list_error_save">Не удалось сохранить список на этом телефоне. Проверьте свободное место и повторите попытку.</string>
     <string name="screening_reason_spam_list">в спам-списке</string>
     <string name="spam_warning">Возможный спам: в списке %1$s</string>
-    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip keys, English base; locales HOLD-LEAD. -->
-    <string name="spam_chip_headline">Potential spam</string>
-    <string name="spam_chip_attribution">Powered by ScamCallCheck</string>
-    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip reports plural; locales HOLD-LEAD. -->
-    <plurals name="spam_chip_reports">
-        <item quantity="other">%1$d community reports</item>
-    </plurals>
     <string name="spam_list_duplicate">Этот список уже добавлен.</string>
     <string name="spam_list_full">Достигнут лимит списков (%1$d). Удалите один, чтобы добавить другой.</string>
     <string name="channel_spam_warnings">Предупреждения о спаме</string>

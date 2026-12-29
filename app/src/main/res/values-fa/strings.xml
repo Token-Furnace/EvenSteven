@@ -776,13 +776,6 @@
     <string name="spam_list_error_save">این تلفن نتوانست فهرست را ذخیره کند. فضای خالی را بررسی کنید و دوباره تلاش کنید.</string>
     <string name="screening_reason_spam_list">در فهرست هرزتماس</string>
     <string name="spam_warning">احتمال هرزتماس: در فهرست %1$s</string>
-    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip keys, English base; locales HOLD-LEAD. -->
-    <string name="spam_chip_headline">Potential spam</string>
-    <string name="spam_chip_attribution">Powered by ScamCallCheck</string>
-    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip reports plural; locales HOLD-LEAD. -->
-    <plurals name="spam_chip_reports">
-        <item quantity="other">%1$d community reports</item>
-    </plurals>
     <string name="spam_list_duplicate">این فهرست قبلاً اضافه شده است.</string>
     <string name="spam_list_full">به سقف تعداد فهرست‌ها رسیده‌اید (%1$d). برای افزودن فهرست دیگر، یکی را حذف کنید.</string>
     <string name="channel_spam_warnings">هشدارهای هرزتماس</string>

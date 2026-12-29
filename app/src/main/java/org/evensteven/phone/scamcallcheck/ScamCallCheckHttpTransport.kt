@@ -11,8 +11,8 @@ import java.util.concurrent.Executors
  *
  * Exactly what is sent: one GET https://scamcallcheck.com/api/number/{digits}
  * with the canonical E.164 digits only in the path - no query, no other
- * fields, no custom headers beyond HttpURLConnection defaults, no body, no
- * external writes. Redirects are NOT followed (instanceFollowRedirects=false):
+ * fields, no body, no external writes. The User-Agent is a fixed app name:
+ * Android's default one would also tell the service the phone model and build. Redirects are NOT followed (instanceFollowRedirects=false):
  * a non-200 is simply unavailable. connect/read timeouts 2_000 ms each.
  */
 class ScamCallCheckHttpTransport(
@@ -46,6 +46,7 @@ class ScamCallCheckHttpTransport(
             connection.connectTimeout = 2_000
             connection.readTimeout = 2_000
             connection.instanceFollowRedirects = false
+            connection.setRequestProperty("User-Agent", "EvenSteven (Android)")
             val code = connection.responseCode
             if (code != HttpURLConnection.HTTP_OK) return code to null
             val stream = connection.inputStream ?: return -1 to null

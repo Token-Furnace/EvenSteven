@@ -767,13 +767,6 @@
     <string name="spam_list_error_save">无法在此手机上保存列表。请检查可用存储空间后重试。</string>
     <string name="screening_reason_spam_list">在骚扰号码列表中</string>
     <string name="spam_warning">疑似骚扰电话：在列表 %1$s 中</string>
-    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip keys, English base; locales HOLD-LEAD. -->
-    <string name="spam_chip_headline">Potential spam</string>
-    <string name="spam_chip_attribution">Powered by ScamCallCheck</string>
-    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip reports plural; locales HOLD-LEAD. -->
-    <plurals name="spam_chip_reports">
-        <item quantity="other">%1$d community reports</item>
-    </plurals>
     <string name="spam_list_duplicate">此列表已添加。</string>
     <string name="spam_list_full">列表数量已达上限（%1$d）。请先移除一个再添加。</string>
     <string name="channel_spam_warnings">骚扰电话警告</string>

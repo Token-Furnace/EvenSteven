@@ -788,13 +788,6 @@
     <string name="spam_list_error_save">Šajā tālrunī sarakstu neizdevās saglabāt. Pārbaudiet brīvo vietu un mēģiniet vēlreiz.</string>
     <string name="screening_reason_spam_list">surogātzvanu sarakstā</string>
     <string name="spam_warning">Iespējams surogātzvans: sarakstā %1$s</string>
-    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip keys, English base; locales HOLD-LEAD. -->
-    <string name="spam_chip_headline">Potential spam</string>
-    <string name="spam_chip_attribution">Powered by ScamCallCheck</string>
-    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip reports plural; locales HOLD-LEAD. -->
-    <plurals name="spam_chip_reports">
-        <item quantity="other">%1$d community reports</item>
-    </plurals>
     <string name="spam_list_duplicate">Šis saraksts jau ir pievienots.</string>
     <string name="spam_list_full">Sasniegts sarakstu ierobežojums (%1$d). Noņemiet kādu, lai pievienotu citu.</string>
     <string name="channel_spam_warnings">Brīdinājumi par surogātzvaniem</string>

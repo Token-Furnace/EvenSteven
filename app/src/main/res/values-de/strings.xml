@@ -779,13 +779,6 @@
     <string name="spam_list_error_save">Die Liste konnte auf diesem Telefon nicht gespeichert werden. Prüfe den freien Speicherplatz und versuche es erneut.</string>
     <string name="screening_reason_spam_list">auf einer Spam-Liste</string>
     <string name="spam_warning">Möglicher Spam: auf der Liste %1$s</string>
-    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip keys, English base; locales HOLD-LEAD. -->
-    <string name="spam_chip_headline">Potential spam</string>
-    <string name="spam_chip_attribution">Powered by ScamCallCheck</string>
-    <!-- HOLD-LEAD (sms-1098 shared file): ScamCallCheck ringing-chip reports plural; locales HOLD-LEAD. -->
-    <plurals name="spam_chip_reports">
-        <item quantity="other">%1$d community reports</item>
-    </plurals>
     <string name="spam_list_duplicate">Diese Liste ist bereits hinzugefügt.</string>
     <string name="spam_list_full">Höchstzahl an Listen erreicht (%1$d). Entfernen Sie eine, um eine andere hinzuzufügen.</string>
     <string name="channel_spam_warnings">Spam-Warnungen</string>
