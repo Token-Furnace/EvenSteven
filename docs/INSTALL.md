@@ -10,7 +10,7 @@ EvenSteven is a phone app for Android. Use it for ordinary calls, then tell us w
 
 This version is shared before our full testing is finished. Expect to run into problems, and tell us about anything that goes wrong, even if you think we know.
 
-Known security gaps are listed on the project front page; built-in Tailscale asks before it turns on, and only trust the apps you have installed on a phone that uses it.
+Known security gaps are listed on the project front page. EvenSteven asks before built-in Tailscale turns on; use it only if you trust the apps you have installed.
 
 **A good fit**
 
