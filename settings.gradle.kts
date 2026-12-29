@@ -1,4 +1,9 @@
 pluginManagement {
+    // AGP 8.13.2 bundles an R8 that cannot read our Kotlin metadata (#1606).
+    buildscript {
+        repositories { google() }
+        dependencies { classpath("com.android.tools:r8:9.4.38") }
+    }
     repositories {
         google {
             content {
@@ -39,6 +44,11 @@ include(":shell", ":shell-ui", ":shell-settings", ":core-model")
 // feature-api modules, which the standalone shell must not configure (#20 slice 3).
 include(":core-routing")
 include(":core-messaging")
+when (providers.gradleProperty("visualVoicemail").orNull) {
+    "true" -> include(":voicemail-omtp")
+    null, "false" -> Unit
+    else -> error("Use -PvisualVoicemail=true or false")
+}
 include(":feature-push")
 
 // Optional Google (FCM) push transport switch (#708): value semantics,

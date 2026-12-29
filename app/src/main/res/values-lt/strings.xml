@@ -22,9 +22,10 @@
     <string name="return_to_call">Grįžti</string>
 
     <string name="default_dialer_title">Nustatyti EvenSteven kaip numatytąją telefono programėlę</string>
-    <string name="default_dialer_subtitle">Būtina GSM/SIM skambučiams ir Pixel skambučio ekranui</string>
+    <string name="default_dialer_subtitle">Būtina skambučiams su jūsų SIM kortele</string>
     <string name="set_default">Nustatyti</string>
     <string name="default_dialer_active">Numatytoji telefono programėlė aktyvi</string>
+    <string name="sms_role_refused_title">EvenSteven nėra numatytoji tekstinių žinučių programa</string>
     <string name="role_refused_title">„EvenSteven“ nenustatyta kaip numatytoji telefono programa</string>
     <string name="role_refused_more_info">Jei „Android“ tai užblokavo: programos informacijoje palieskite trijų taškų meniu, tada „Leisti ribotus nustatymus“. Tuomet dar kartą palieskite „Nustatyti kaip numatytąją“.</string>
     <string name="role_refused_more_info_result">„Android“ grąžino: %1$s</string>
@@ -39,6 +40,10 @@
     <string name="remove">Pašalinti</string>
     <string name="favorites_empty">Pridėkite dažnus numerius ar vidinius PBX numerius\ngreitam skambučiui</string>
     <string name="recents_empty">Skambučių istorija tuščia</string>
+    <string name="recents_no_phone_app">Šio telefono skambučiai rodomi čia, kai EvenSteven yra jūsų numatytoji telefono programa.</string>
+    <string name="recents_loading_title">Įkeliamas skambučių istorija</string>
+    <string name="recents_read_error">Nepavyko perskaityti skambučių istorijos</string>
+    <string name="recents_read_error_more">Daugiau informacijos</string>
     <string name="recents_truncated_footer">Rodomi tik naujausi %1$s skambučiai — senesni skambučiai vis dar išsaugoti</string>
     <string name="clear_sip_logs">Valyti SIP</string>
     <string name="add_to_favorites">Į mėgstamus</string>
@@ -73,6 +78,8 @@
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
     <string name="sip_engine_baresip_unavailable_title">Help bring Baresip to EvenSteven</string>
     <string name="sip_engine_baresip_unavailable_message">Baresip is another engine for internet calls. EvenSteven\'s code is built to work with it, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
+    <string name="sip_proxy_relay_unavailable_title">Help bring proxy and relay to EvenSteven</string>
+    <string name="sip_proxy_relay_unavailable_message">Proxy (SOCKS5) and relay (TURN) are other ways to connect internet calls. EvenSteven\'s code is built to work with them, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
     <string name="sip_engine_baresip_unavailable_github">View on GitHub</string>
     <string name="sip_engine_baresip_unavailable_close">Close</string>
     <string name="sip_engine_baresip_unavailable_option">Looking for a contributor</string>
@@ -88,6 +95,11 @@
     <string name="route_err_sim_permission">Trūksta CALL_PHONE leidimo SIM skambučiams.</string>
     <string name="route_err_bluetooth_permission">Bluetooth garso maršrutas atmestas: trūksta BLUETOOTH_CONNECT leidimo.</string>
     <string name="route_err_bluetooth_not_connected">„Bluetooth“ garso maršrutas nebuvo pritaikytas (%1$s). Skambutis tęsiamas be „Bluetooth“.</string>
+    <!-- BT-FIX: proposed headset-notice wording (English fallback). -->
+    <string name="bt_headset_notice_connecting">Connecting headset. Sound is on the phone.</string>
+    <string name="bt_headset_notice_not_connected">Headset did not connect. Sound is on the phone.</string>
+    <string name="bt_headset_notice_lost">Headset audio lost. Sound is on the phone.</string>
+    <string name="bt_headset_try_headset">Try headset</string>
     <string name="route_err_sip_missing">Pasirinkta SIP paskyra nebeegzistuoja. Perjungimas į SIM draudžiamas.</string>
     <string name="route_err_sip_disabled">SIP paskyra „%1$s“ išjungta. Perjungimas į SIM draudžiamas.</string>
     <string name="route_err_sip_offline">SIP paskyra „%1$s“ neprisijungusi (%2$s). Skambutis atšauktas — NEPERJUNGIAMA į SIM.</string>
@@ -108,15 +120,21 @@
     <string name="incall_rotate_yes">Yes</string>
     <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Kameros leidimas atmestas – vaizdo įrašas nepradėtas</string>
-    <string name="mic_missing_notice_title">Microphone off</string>
-    <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
+    <string name="mic_missing_notice_title">Microphone permission is off</string>
+    <string name="mic_missing_notice_body">The other person can\'t hear you</string>
     <string name="mic_missing_notice_allow">Allow microphone</string>
+    <string name="mic_missing_notice_reason">RECORD_AUDIO · PERMISSION_DENIED</string>
+    <string name="mic_allowed_dead_title">Microphone is not working in this call</string>
+    <string name="mic_allowed_dead_body">The other person can\'t hear you</string>
+    <string name="mic_allowed_dead_reason_nosound">No sound was sent</string>
+    <string name="mic_allowed_dead_more">More info</string>
     <string name="sip_call_rejected">Skambutis atmestas: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Skambutis iš %1$s atmestas: šiai linijai būtinas šifravimas, o skambinantysis jo nepasiūlė.</string>
     <string name="route_err_cellular_failed">Nepavyko atlikti SIM skambučio per Android Telecom.</string>
     <string name="call_not_connected">Skambutis nesujungtas</string>
     <string name="call_declined">Skambutis atmestas</string>
     <string name="call_number_not_found">Numeris nerastas</string>
+    <string name="call_line_is_busy">Linija užimta</string>
     <string name="call_failure_more_info">Daugiau informacijos</string>
     <string name="call_failure_network_said">Tinklas pranešė: %1$s</string>
     <string name="call_failure_android_said">„Android“ pranešė: %1$s</string>
@@ -177,6 +195,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">Išjungta</string>
 
     <string name="provider_local_name">Vietinė PBX / LAN</string>
@@ -189,6 +212,9 @@
     <string name="sim_none_detected">Nėra aktyvių SIM linijų</string>
     <string name="sim_permission_required">Leiskite pasiekti telefoną, kad rastumėte SIM linijas</string>
     <string name="sim_discovery_unavailable">SIM linijos laikinai nepasiekiamos</string>
+    <string name="sim_not_default_phone_app">SIM kortelės nerodomos. „EvenSteven“ nėra numatytoji telefono programa</string>
+    <string name="sim_set_default">Nustatyti kaip numatytąją</string>
+    <string name="sim_more_info">Daugiau informacijos</string>
     <string name="rename">Pervadinti</string>
 
     <string name="routing_section_title">Griežtas skambučių maršrutizavimas</string>
@@ -332,9 +358,17 @@
     <string name="channel_sip_messages">SIP žinutės</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">SIP žinučių dar nėra</string>
-    <string name="messages_empty_subtitle">Siųskite SIP MESSAGE bet kuriam SIP URI ar PBX numeriui</string>
     <string name="messages_no_sip_hint">Įjunkite ir užregistruokite SIP paskyrą Nustatymuose</string>
+    <string name="messages_loading_title">Kraunami pranešimai</string>
+    <string name="messages_empty_evensteven">EvenSteven dar nėra pranešimų</string>
+    <string name="messages_state2_zero_texts">Android grąžino 0 tekstų. Kitų programų pokalbiai čia gali būti nerodomi.</string>
+    <string name="messages_state3_title">SIM tekstai nerodomi. EvenSteven nėra numatytoji tekstinių žinučių programa</string>
+    <string name="messages_state3_default_app">Numatytoji tekstinių žinučių programa: %s</string>
+    <string name="messages_state4_title">SIM tekstų nepavyko įkelti</string>
+    <string name="messages_state4_access_off">Prieiga prie tekstų išjungta</string>
+    <string name="messages_state4_too_long">Įkėlimas užtruko per ilgai</string>
+    <string name="messages_state4_no_reason">Android nenurodė priežasties</string>
+    <string name="messages_try_again">Bandyti dar kartą</string>
     <string name="messages_new">Nauja SIP žinutė</string>
     <string name="messages_all_caught_up">Viskas perskaityta</string>
     <string name="messages_state_new">Nauja</string>
@@ -415,7 +449,7 @@
     <string name="notif_sms_not_saved">Jūs turite naują žinutę, kurios nepavyko išsaugoti. Ją galite perskaityti tik čia.</string>
     <string name="notif_sms_receive_failed">Jūs turite naują žinutę, kurios nepavyko gauti. Priežastis nenurodyta.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -598,6 +632,7 @@
     <string name="messages_delete_failed">Nepavyko ištrinti visko. Kai kurie pranešimai gali būti likę šiame telefone.</string>
     <string name="history_elsewhere">Atsiliepta kitur</string>
     <string name="history_voicemail">Balso paštas</string>
+    <string name="recents_waiting_voicemail">Naujas balso paštas · %1$s</string>
     <string name="history_emergency">Skubios pagalbos skambutis</string>
     <string name="history_unknown">Nežinoma</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
@@ -669,8 +704,8 @@
     <string name="screening_role_subtitle">Neprivaloma. Numatytoji telefono programa nesikeičia.</string>
     <string name="screening_role_active">Skambučių filtravimo vaidmuo aktyvus</string>
     <string name="screening_role_action">Nustatyti filtravimą</string>
-    <string name="sms_role_title">Tekstiniai pranešimai su EvenSteven</string>
-    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="sms_role_title">Nustatyti EvenSteven kaip numatytąją žinučių programėlę</string>
+    <string name="sms_role_subtitle">Būtina teksto žinutėms per jūsų SIM kortelę</string>
     <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
     <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
     <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
@@ -685,7 +720,7 @@
     <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
     <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">Numatytojo SMS programos vaidmuo aktyvus</string>
-    <string name="sms_role_action">Nustatyti žinutes</string>
+    <string name="sms_role_action">Nustatyti kaip numatytąją</string>
     <string name="screening_section_title">Skambučių filtravimas</string>
     <string name="screening_enable_title">Filtruoti gaunamus skambučius</string>
     <string name="screening_enable_subtitle">Padeda nuspręsti, kurie gaunami skambučiai skamba.</string>

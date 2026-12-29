@@ -358,6 +358,47 @@ class MessagesRegressionTest {
     // ------------------------------------------------------------ empty states
 
     @Test
+    fun carrierInitialReadMovesFromPendingToLoadingToSuccessfulEmpty() {
+        val initialPending = initialCarrierReadIsPending(
+            messagesSelected = true,
+            readGeneration = 0,
+            providerAvailable = true,
+        )
+        assertTrue(initialPending)
+        assertEquals(
+            EmptyThreadListPresentation.LOADING,
+            emptyThreadListPresentation(null, carrierLoading = initialPending, carrierReadCompleted = false),
+        )
+
+        // MainActivity starts the read and stamps its generation before exposing completion.
+        assertFalse(initialCarrierReadIsPending(true, readGeneration = 1, providerAvailable = true))
+        assertEquals(
+            EmptyThreadListPresentation.LOADING,
+            emptyThreadListPresentation(null, carrierLoading = true, carrierReadCompleted = false),
+        )
+        assertEquals(
+            EmptyThreadListPresentation.EMPTY,
+            emptyThreadListPresentation(null, carrierLoading = false, carrierReadCompleted = true),
+        )
+    }
+
+    @Test
+    fun carrierFailureAndKnownStatesNeverBecomeFalseEmpty() {
+        assertEquals(
+            EmptyThreadListPresentation.STATE_CARD,
+            emptyThreadListPresentation(CarrierListState.Failed("read failed"), false, false),
+        )
+        assertEquals(
+            EmptyThreadListPresentation.STATE_CARD,
+            emptyThreadListPresentation(CarrierListState.NotDefault("Other app"), true, false),
+        )
+        assertEquals(
+            EmptyThreadListPresentation.LOADING,
+            emptyThreadListPresentation(null, false, false),
+        )
+    }
+
+    @Test
     fun hasEnabledSipAccountTrueWhenAnyEnabledAccountExists() {
         assertTrue(hasEnabledSipAccount(listOf(account(enabled = false), account(id = "acc-2", enabled = true))))
         assertTrue(hasEnabledSipAccount(listOf(account(enabled = true))))
@@ -496,6 +537,118 @@ class MessagesRegressionTest {
             option("home", RegistrationKind.REGISTERING),
         )
         assertEquals("home", composerSenderId("home", options, defaultId = "business"))
+    }
+
+    // ------------------------------------------------------------ #1572 SIM default, no SIP line online
+
+    @Test
+    fun composerDefaultIsSimWhenNoSipLineOnlineAndSimChoosable() {
+        val accounts = listOf(account(id = "sip-offline"))
+        val statuses = statuses(status("sip-offline", RegistrationState.ERROR))
+        val options = listOf(
+            option("sip-offline", RegistrationKind.ERROR),
+            option("carrier:2"),
+        )
+        assertEquals("carrier:2", composerDefaultSenderId(accounts, statuses, options))
+    }
+
+    @Test
+    fun composerDefaultStaysSipWhenSipLineOnline() {
+        val accounts = listOf(account(id = "sip-on"), account(id = "sip-off"))
+        val statuses = statuses(
+            status("sip-on", RegistrationState.REGISTERED),
+            status("sip-off", RegistrationState.UNREGISTERED),
+        )
+        val options = listOf(
+            option("sip-off", RegistrationKind.UNREGISTERED),
+            option("sip-on"),
+            option("carrier:2"),
+        )
+        assertEquals("sip-on", composerDefaultSenderId(accounts, statuses, options))
+    }
+
+    @Test
+    fun composerDefaultPrefersEnabledRegisteringSipOverOfflineSipAndSim() {
+        val accounts = listOf(
+            account(id = "sip-offline"),
+            account(id = "sip-connecting"),
+        )
+        val statuses = statuses(
+            status("sip-offline", RegistrationState.ERROR),
+            status("sip-connecting", RegistrationState.REGISTERING),
+        )
+        val options = listOf(
+            option("sip-offline", RegistrationKind.ERROR),
+            option("sip-connecting", RegistrationKind.REGISTERING),
+            option("carrier:2"),
+        )
+        assertEquals("sip-connecting", composerDefaultSenderId(accounts, statuses, options))
+    }
+
+    @Test
+    fun composerDefaultUsesFirstEnabledRegisteringSipAndIgnoresDisabledAndMissingStatus() {
+        val accounts = listOf(
+            account(id = "sip-missing"),
+            account(id = "sip-connecting-first"),
+            account(id = "sip-connecting-next"),
+            account(id = "sip-disabled", enabled = false),
+        )
+        val statuses = statuses(
+            status("sip-connecting-first", RegistrationState.REGISTERING),
+            status("sip-connecting-next", RegistrationState.REGISTERING),
+            status("sip-disabled", RegistrationState.REGISTERING),
+        )
+        val options = listOf(
+            option("sip-missing", RegistrationKind.UNREGISTERED),
+            option("sip-connecting-first", RegistrationKind.REGISTERING),
+            option("sip-connecting-next", RegistrationKind.REGISTERING),
+            option("carrier:2"),
+        )
+        assertEquals("sip-connecting-first", composerDefaultSenderId(accounts, statuses, options))
+    }
+
+    @Test
+    fun registeringDefaultKeepsLastUsedConnectingLineButNotOfflineSip() {
+        val options = listOf(
+            option("sip-connecting-first", RegistrationKind.REGISTERING),
+            option("sip-connecting-last", RegistrationKind.REGISTERING),
+            option("sip-offline", RegistrationKind.ERROR),
+            option("carrier:2"),
+        )
+        assertEquals("sip-connecting-last", composerSenderId("sip-connecting-last", options, "sip-connecting-first"))
+        assertEquals("sip-connecting-first", composerSenderId("sip-offline", options, "sip-connecting-first"))
+    }
+
+    @Test
+    fun simDefaultStillWinsWhenEnabledSipLinesAreOfflineOrMissing() {
+        val unavailableStates = listOf(RegistrationState.UNREGISTERED, RegistrationState.ERROR)
+        unavailableStates.forEach { state ->
+            val accountId = "sip-${state.name.lowercase()}"
+            val accounts = listOf(account(id = accountId))
+            val options = listOf(option(accountId, state.toRegistrationKind()), option("carrier:2"))
+            assertEquals("carrier:2", composerDefaultSenderId(accounts, statuses(status(accountId, state)), options))
+        }
+        val missingOptions = listOf(option("sip-missing", RegistrationKind.UNREGISTERED), option("carrier:2"))
+        assertEquals("carrier:2", composerDefaultSenderId(listOf(account(id = "sip-missing")), emptyMap(), missingOptions))
+    }
+
+    @Test
+    fun composerDefaultStaysSipWithoutSimOption() {
+        val accounts = listOf(account(id = "sip-offline"))
+        val statuses = statuses(status("sip-offline", RegistrationState.UNREGISTERED))
+        val options = listOf(option("sip-offline", RegistrationKind.UNREGISTERED))
+        assertEquals("sip-offline", composerDefaultSenderId(accounts, statuses, options))
+    }
+
+    @Test
+    fun composerDefaultSimWinsOverOfflineLastUsedSender() {
+        val accounts = listOf(account(id = "sip-offline"))
+        val statuses = statuses(status("sip-offline", RegistrationState.UNREGISTERED))
+        val options = listOf(
+            option("sip-offline", RegistrationKind.UNREGISTERED),
+            option("carrier:2"),
+        )
+        assertEquals("carrier:2", composerSenderId("sip-offline", options, composerDefaultSenderId(accounts, statuses, options)))
     }
 
     @Test

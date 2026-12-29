@@ -95,6 +95,7 @@ class SipForegroundService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var initialNetworkSeen = false
+    private var networkChangeNotice: NetworkChangeNotice? = null
     private var pendingNetworkRefresh: Runnable? = null
 
     // Greppable device-proof surface (issue #2): the last mask this service
@@ -288,22 +289,51 @@ class SipForegroundService : Service() {
         wifiLock = null
     }
 
+    /**
+     * #1241/#1488-follow-up: true when no non-VPN network with INTERNET is left —
+     * the phone knows its own network is gone. A VPN network (NET_CAPABILITY_NOT_VPN
+     * cleared, e.g. a separate VPN app) never counts as the phone's own network:
+     * with only the VPN left the loss wait must still start, and a VPN coming back
+     * must not cancel it. The app's own built-in tsnet tunnel uses no VpnService
+     * slot, so it never appears as a VPN network and own-tunnel lines are unaffected.
+     */
+    private fun ownNetworkGone(): Boolean = runCatching {
+        val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        cm.allNetworks.none { net ->
+            val caps = cm.getNetworkCapabilities(net) ?: return@none false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+        }
+    }.getOrDefault(false)
+
     private fun registerNetworkRecoveryCallback() {
         runCatching {
             val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             val req = NetworkRequest.Builder()
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .build()
+            val notice = NetworkChangeNotice(applicationContext, mainHandler).also { it.start() }
+            networkChangeNotice = notice
             val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                    notice.onNetworkEvent()
+                }
+
                 override fun onAvailable(network: Network) {
+                    notice.onNetworkEvent()
                     if (!initialNetworkSeen) {
                         initialNetworkSeen = true
                         return
                     }
                     scheduleNetworkRefresh(delayMs = 1200L)
+                    // #1241: non-VPN network with INTERNET is back: cancel the pending
+                    // own-network-loss end (stale timer); only a new loss re-arms. A VPN
+                    // network coming back alone never cancels it.
+                    if (!ownNetworkGone()) EvenStevenApp.instance.callCoordinator.onOwnNetworkBack()
                 }
 
                 override fun onLost(network: Network) {
+                    notice.onNetworkEvent()
                     if (!initialNetworkSeen) return
                     // #755: Wi-Fi/lower transport loss must trigger refresh even when a
                     // separate VPN app keeps its VPN network up (it can still report
@@ -311,6 +341,13 @@ class SipForegroundService : Service() {
                     // line stays "Online" until registration expiry/timeout (~71-77s).
                     // Refresh at once; the runnable is debounced via pendingNetworkRefresh.
                     scheduleNetworkRefresh(delayMs = 0L)
+                    // #1241: the phone knows its own network is gone when no
+                    // non-VPN network with INTERNET is left (#1488-follow-up: a
+                    // separate VPN app's network, INTERNET with NOT_VPN cleared,
+                    // never counts). Arms the single ~30 s grace timer from
+                    // the loss; duplicate losses while armed neither restart nor
+                    // extend it.
+                    if (ownNetworkGone()) EvenStevenApp.instance.callCoordinator.onOwnNetworkLost()
                 }
                 override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
                     // #1241: with Linphone's own watcher off, the app passes DNS
@@ -388,6 +425,8 @@ class SipForegroundService : Service() {
             }
         }
         networkCallback = null
+        networkChangeNotice?.stop()
+        networkChangeNotice = null
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

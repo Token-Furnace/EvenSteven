@@ -114,7 +114,9 @@ data class ThreadListItemUi(
     /** True when the blank preview is a text-less SIP placeholder (#1114), not a picture message. */
     val previewIsCannotShow: Boolean = false,
     /** The name the far end sent, only when it differs from [title] (#1489); drawn labelled. */
-    val sentName: String? = null
+    val sentName: String? = null,
+    /** Independent of the preview, which can be an incoming text. */
+    val sendMark: SendMark? = null,
 ) {
     /** LazyColumn key — identical to [threadKey], as in the original. */
     val key: String get() = threadKey
@@ -122,6 +124,11 @@ data class ThreadListItemUi(
     val hasUnread: Boolean get() = unreadCount > 0
     val isRegistered: Boolean get() = registrationKind.isRegistered
 }
+
+data class SendMark(
+    val messageId: String,
+    val status: MessageStatusKind,
+)
 
 /**
  * Classifies one thread from its existing unread count (SIP `is_read`
@@ -622,8 +629,15 @@ fun composerSenderId(
     defaultId: String
 ): String {
     val lastUsed = options.firstOrNull { it.id == lastUsedId } ?: return defaultId
-    val defaultCanSend = options.any { it.id == defaultId && it.isRegistered }
-    return if (lastUsed.isRegistered || !defaultCanSend) lastUsed.id else defaultId
+    val default = options.firstOrNull { it.id == defaultId }
+    val defaultCanSend = default?.isRegistered == true
+    return when {
+        lastUsed.isRegistered -> lastUsed.id
+        default?.registrationKind == RegistrationKind.REGISTERING ->
+            if (lastUsed.registrationKind == RegistrationKind.REGISTERING) lastUsed.id else defaultId
+        !defaultCanSend -> lastUsed.id
+        else -> defaultId
+    }
 }
 
 /**

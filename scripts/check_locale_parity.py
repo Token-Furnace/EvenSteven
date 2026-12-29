@@ -153,6 +153,14 @@ def add(findings, path, line, rule, severity, message):
 
 # ---------------------------------------------------------------- allowlist
 
+# Shri's decision (#1654): these texts ship English only. Keep this list minimal.
+ENGLISH_ONLY_KEYS = {
+    "channel_network_change",
+    "notif_network_change_title",
+    "notif_network_change_text",
+}
+
+
 class AllowlistEntry:
     def __init__(self, path, literal, reason, raw, line):
         self.path = path
@@ -230,7 +238,7 @@ def discover(root):
         d = Path(dirpath)
         if (
             d.name == "res"
-            and d.parent.name == "main"
+            and d.parent.name in ("main", "visualVoicemailOn")
             and d.parent.parent.name == "src"
         ):
             res_dirs.append(d)
@@ -239,7 +247,7 @@ def discover(root):
             parts = f.parts
             # under .../src/main/... ?
             in_main = any(
-                parts[i] == "src" and i + 1 < len(parts) and parts[i + 1] == "main"
+                parts[i] == "src" and i + 1 < len(parts) and parts[i + 1] in ("main", "visualVoicemailOn")
                 for i in range(len(parts) - 1)
             )
             if not in_main:
@@ -586,7 +594,7 @@ def check_parity(root, res_dirs, strict, findings, stats):
             vdir = res_dir / qual
             xmls = sorted(vdir.glob("*.xml")) if vdir.is_dir() else []
             anchor = rel_posix(root, xmls[0]) if xmls else rel_posix(root, vdir)
-            for key in sorted(base_keys - keys):
+            for key in sorted(base_keys - keys - ENGLISH_ONLY_KEYS):
                 add(
                     findings, anchor, 1, "parity-missing", "fail",
                     f"missing string key '{key}' present in base values "

@@ -81,6 +81,9 @@ internal class SipEndRequests(private val scheduleCheck: (() -> Unit) -> Unit) {
     @Synchronized
     fun ended(id: String): Ended? = pending.remove(id)?.let { Ended(it.cause, it.reasonText, it.platformEnd) }
 
+    /** #1488: read the pending end without consuming it (the end callback still owns it). */
+    fun peek(id: String): Ended? = pending[id]?.let { Ended(it.cause, it.reasonText, it.platformEnd) }
+
     /** #833 R2: true while an end request is in flight (used to tell an app hangup from a platform disconnect). */
     @Synchronized
     fun hasPending(id: String): Boolean = pending[id] != null

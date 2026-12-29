@@ -79,6 +79,23 @@ fun defaultAccountId(
         ?: ""
 }
 
+/**
+ * An untouched composer prefers a registered SIP line, then one that is
+ * registering, then an available SIM. If neither transport is available,
+ * retain the existing enabled-SIP fallback and its offline warning.
+ */
+fun composerDefaultSenderId(
+    sipAccounts: List<SipAccount>,
+    sipStatuses: Map<String, AccountStatus>,
+    options: List<AccountOptionUi>
+): String {
+    val enabled = enabledSipAccounts(sipAccounts)
+    val registered = enabled.firstOrNull { sipStatuses[it.id]?.state == RegistrationState.REGISTERED }
+    val registering = enabled.firstOrNull { sipStatuses[it.id]?.state == RegistrationState.REGISTERING }
+    val simOption = options.firstOrNull { it.id.startsWith("carrier:") }
+    return registered?.id ?: registering?.id ?: simOption?.id ?: enabled.firstOrNull()?.id.orEmpty()
+}
+
 /** `account != null && account.enabled && state == REGISTERED`, missing status = UNREGISTERED. */
 fun isOnline(account: SipAccount?, accountStatus: AccountStatus?): Boolean =
     isOnline(
@@ -119,11 +136,28 @@ fun VoipConversation.toThreadListItemUi(
         lastMessageId = lastMessageId?.takeIf { it.isNotEmpty() } ?: threadKey,
         seenLastMessageIdByThread = seenLastMessageIdByThread,
     ),
+    sendMark = sendMark(),
     // #1114: a blank preview on a plain SIP thread is a text-less arrival
     // stored as a placeholder row, never a picture message.
     previewIsCannotShow = lastMessagePreview.isBlank() &&
         transport == org.evensteven.phone.model.VoipMessageTransport.SIP_SIMPLE
 ) }
+
+private fun VoipConversation.sendMark(): SendMark? {
+    if (transport == VoipMessageTransport.CARRIER_SMS) return null
+    val send = unresolvedSend()
+    if (send == null && lastMessageDirection != VoipMessageDirection.OUTGOING) return null
+    val id = send?.id ?: lastMessageId ?: return null
+    val status = presentedStatus(
+        send?.status ?: lastMessageStatus,
+        VoipMessageDirection.OUTGOING,
+        send?.transport ?: transport,
+    )
+    return when (status) {
+        MessageStatusKind.FAILED, MessageStatusKind.REJECTED, MessageStatusKind.UNKNOWN -> SendMark(id, status)
+        else -> null
+    }
+}
 
 /** Group and blocked-folder previews name a member; they read as the saved name too. */
 private fun VoipConversation.previewFor(contactOf: (String) -> String?): String {
@@ -173,7 +207,7 @@ fun VoipMessage.toMessageItemUi(stableKey: String): MessageItemUi = MessageItemU
     remoteAddress = remoteAddress,
     body = body,
     isOutgoing = direction == VoipMessageDirection.OUTGOING,
-    status = presentedStatus(),
+    status = presentedStatus(status, direction, transport),
     errorDetail = errorDetail,
     timestampMs = timestampMs
 )
@@ -185,12 +219,16 @@ fun VoipMessage.toMessageItemUi(stableKey: String): MessageItemUi = MessageItemU
  * proves the SIP server accepted it, and the server's own routing can still
  * fail afterwards (PBX-MSG21 evidence: 202 Accepted, then the message
  * dialplan died and the recipient never got it). The stored row keeps SENT -
- * that is the transport truth - but the bubble must not claim more than
+ * that is the transport truth - but neither the bubble nor the list may claim more than
  * "not confirmed": [MessageStatusKind.UNKNOWN] renders the neutral
  * "Not confirmed" state, is never retryable (the message may already have
  * reached the server), and is localized in every shipped locale.
  */
-private fun VoipMessage.presentedStatus(): MessageStatusKind {
+private fun presentedStatus(
+    status: VoipMessageStatus,
+    direction: VoipMessageDirection,
+    transport: VoipMessageTransport,
+): MessageStatusKind {
     val kind = status.toMessageStatusKind()
     return if (direction == VoipMessageDirection.OUTGOING &&
         transport == VoipMessageTransport.SIP_SIMPLE &&

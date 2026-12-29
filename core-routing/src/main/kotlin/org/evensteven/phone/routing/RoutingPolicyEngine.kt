@@ -57,19 +57,28 @@ object RoutingPolicyEngine {
         val emergencyCandidate = DialStringNormalizer.extractEmergencyCandidate(cleaned)
         val isEmergency = emergencyCandidate.isNotEmpty() && isEmergencyNumber(emergencyCandidate)
 
-        // Rule 0: Emergency via fallback line when no cellular available (if emergencyNoSimLine is set).
-        if (isEmergency && policy.emergencyNoSimLine != null && policy.emergencyNoSimLine != RoutingLineRef.None
-            && !lines.hasUsableCellular
-        ) {
-            return when (val picked = policy.emergencyNoSimLine) {
+        // Rule 0 applies only to the first attempt. The single retry is bound
+        // to its own explicit choice, even if the inventory changed meanwhile.
+        val picked = when {
+            !isEmergency -> null
+            policy.isEmergencyRetry -> requestedLine
+            !lines.hasUsableCellular -> policy.emergencyNoSimLine?.takeUnless { it == RoutingLineRef.None }
+            else -> null
+        }
+        if (picked != null) {
+            return when (picked) {
                 is RoutingLineRef.SipRef -> routeViaSip(cleaned, picked, lines, isEmergencyLike = true)
                 is RoutingLineRef.SimRef -> {
                     val exact = lines.findSim(picked.storageKey)
-                    if (exact == null || !lines.simUsable(exact.serviceState)) {
+                    // No normal service does not rule out emergency access.
+                    // Let Android decide, but only for this exact, present line.
+                    if (exact == null || exact.serviceState == RoutingSimServiceState.SIM_ABSENT ||
+                        exact.serviceState == RoutingSimServiceState.AIRPLANE_MODE
+                    ) {
                         RoutingOutcome.Rejected(RoutingRejection.SimUnavailable(picked.handleId))
                     } else RoutingOutcome.Cellular(sim = exact, number = emergencyCandidate, isEmergency = true)
                 }
-                else -> RoutingOutcome.Rejected(RoutingRejection.NoLineSelected)
+                RoutingLineRef.None -> RoutingOutcome.Rejected(RoutingRejection.NoLineSelected)
             }
         }
 

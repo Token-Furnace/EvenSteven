@@ -34,6 +34,10 @@ class RealInterfaceConformanceTest {
         "reopenMicCapture", // #1564 microphone refused at the answer; Baresip keeps the default (unsupported)
         "onDnsServers", // #1241 DNS-servers push; Baresip decision below
         "refreshGate", // #1314 refresh gate - the only new public operation before #1330's marker pair; callUpdateOpen/hasReallyBrokenRegistrations stay private Linphone-engine internals behind it (Baresip keeps the default true)
+        "headsetAudioUp", // #1477 late/lost headset notice link probe; Baresip keeps the default null (unknown)
+        "retryHeadsetAudio", // #1477 one retry re-requests the link; Baresip keeps the default no-op
+        "restorePhoneMicrophone", // #1477 headset refused the voice link; Baresip keeps the default no-op (no Bluetooth retry)
+        "connectedCallHeadsetNotWatch", // #1477 watch exclusion; Baresip keeps the default false
     )
 
     private val callbacks = setOf(
@@ -74,12 +78,34 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realEngineSurfaceIsExactlyThe52Operations() {
-        // The union includes #1314 refreshGate, #1330 owed-hangup markers,
-        // #1241 onDnsServers, and #1564 reopenMicCapture: 52 operations.
-        // Baresip keeps the default refresh gate and marker behavior; Linphone
-        // owns the call-update guard and repair marker storage.
-        assertEquals(52, operations.size)
+    fun realEngineSurfaceIsExactlyThe56Operations() {
+        // 34 original operations + isLiveIncomingCall (#55) + canHold (#57) + canConference (#59)
+        // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53)
+        // + canNativeRelay (#53) + setPcmTapSink/setPcmTapEnabled (#834 captions G1+G2)
+        // + movePlayerOffBluetooth (#831) + setHangUpOnSilence + canUseVideo (#834)
+        // + makeEmergencyCall = 47, plus onDnsServers (#1241) = 48,
+        // plus headsetAudioUp/retryHeadsetAudio (#1477) = 50,
+        // plus reopenMicCapture (#1564) = 51,
+        // plus restorePhoneMicrophone (#1477 refused-link repair) = 52,
+        // plus connectedCallHeadsetNotWatch (#1477 WATCHEXCLUDE) = 53,
+        // plus refreshGate (#1314) and owesHangup/noteOwedHangup (#1330) = 56.
+        //
+        // onDnsServers is the one operation #1241 added to SipEngine (base..head
+        // interface diff: exactly `fun onDnsServers(dns: List<String>) {}`, nothing
+        // else added or removed). Linphone implements it for real via
+        // Core.setDnsServersApp (gated monOff, empty list keeps the previous set).
+        //
+        // Baresip decision: explicit unsupported no-op in BaresipSipEngine, on
+        // purpose — no DNS-servers API exists on its adapter surface (no
+        // BaresipNativePort operation, no JNI-bridge external symbol, no pinned
+        // shim JNI export) to pass servers through natively, and baresip DNS
+        // already rides the Android system resolver (shim forces
+        // net.use_getaddrinfo=true, libre A/AAAA -> query_getaddrinfo) which link
+        // changes update themselves; libre's empty nameserver list on Android is
+        // only consulted by SRV/NAPTR for port-less accounts, which always carry
+        // explicit ports here. The override documents "not supported" instead of
+        // silently inheriting the interface default.
+        assertEquals(56, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 

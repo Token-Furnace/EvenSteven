@@ -413,6 +413,22 @@ object SipCallTransitions {
     }
 
     /**
+     * Whether a SIM answer may re-assert the mute of one live SIP leg (#1230).
+     *
+     * #1581: Telecom reports mute=false when any call is answered, also when
+     * nothing was muted. That report ([flipBlessed]) alone therefore does not
+     * say that this leg was muted. It counts only for a leg that was muted at
+     * some point ([everUnmuted]: an unmute was applied to it), because a leg
+     * whose mute was never lifted still reads [isMuted].
+     */
+    fun muteReassertArmed(
+        isMuted: Boolean,
+        flipBlessed: Boolean,
+        everUnmuted: Boolean,
+        mutedDuringSimRing: Boolean
+    ): Boolean = isMuted || mutedDuringSimRing || (flipBlessed && everUnmuted)
+
+    /**
      * #599: window (ms) after an artefact-causing event (hold/resume, dial,
      * second-call accept, answer, route change) during which a Telecom
      * false re-delivery is dropped as an artefact. Matches the answer
@@ -459,6 +475,13 @@ object SipCallTransitions {
             else -> null
         }
     }
+
+    /**
+     * #1580: whether the engine has confirmed the hold that Telecom now asks for.
+     * A pending or uncertain hold is not enough: it can still be refused.
+     */
+    fun telecomHoldAlreadySatisfied(localHold: LocalHoldState): Boolean =
+        localHold == LocalHoldState.HELD
 
     /** Publishes a confirmed local hold/resume. Remote hold is preserved. */
     fun confirmedLocalHold(
@@ -1559,6 +1582,21 @@ object SipCallTransitions {
     /** Freshness window for [transportCountsAlive]: 120 s. */
     const val REGISTRATION_FRESH_MS: Long = 120_000L
 
+    /**
+     * #1295: an engine/PBX-first end that arrives while the watchdog badge
+     * is showing (MEDIA_INTERRUPTED on the watched call) with NO pending
+     * local end (a user hang-up always records one) keeps the media-lost
+     * reason instead of classifying as a plain outgoing end. Established
+     * and recovery states do not qualify; neither do secondary legs (the
+     * watchdog only ever watches the primary).
+     */
+    fun endedWhileInterrupted(
+        hasPendingLocalEnd: Boolean,
+        shownLabel: String?,
+        connectionLostLabel: String,
+    ): Boolean =
+        !hasPendingLocalEnd && shownLabel == connectionLostLabel
+
     fun mediaInterrupted(current: UnifiedCallInfo?, callKey: String, label: String): UnifiedCallInfo? {
         if (current == null || current.callId != callKey) return null
         if (current.phase != CallPhase.ACTIVE) return null
@@ -1756,6 +1794,9 @@ internal class MediaInterruptedBadgeSlot {
 
     /** True while [id]'s interrupted badge is believed on screen. */
     fun isShownFor(id: String): Boolean = callId == id && badgeShown != null
+
+    /** The exact badge text currently shown for [id], or null. */
+    fun shownLabel(id: String): String? = if (callId == id) badgeShown else null
 
     /**
      * Record [label] as shown on call [id] (whose current badge is

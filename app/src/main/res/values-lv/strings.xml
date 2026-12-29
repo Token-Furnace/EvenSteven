@@ -22,9 +22,10 @@
     <string name="return_to_call">Atgriezties</string>
 
     <string name="default_dialer_title">Iestatīt EvenSteven kā noklusējuma tālruni</string>
-    <string name="default_dialer_subtitle">Nepieciešams GSM/SIM zvaniem un Pixel zvana ekrānam</string>
+    <string name="default_dialer_subtitle">Nepieciešams zvaniem, izmantojot jūsu SIM karti</string>
     <string name="set_default">Iestatīt</string>
     <string name="default_dialer_active">Noklusējuma tālruņa lietotne aktīva</string>
+    <string name="sms_role_refused_title">EvenSteven nav noklusējuma īsziņu lietotne</string>
     <string name="role_refused_title">EvenSteven netika iestatīta kā noklusējuma tālruņa lietotne</string>
     <string name="role_refused_more_info">Ja Android to bloķēja: lietotnes informācijā pieskarieties trīs punktu izvēlnei un pēc tam Atļaut ierobežotos iestatījumus. Tad vēlreiz pieskarieties Iestatīt kā noklusējuma.</string>
     <string name="role_refused_more_info_result">Android atgrieza: %1$s</string>
@@ -39,6 +40,10 @@
     <string name="remove">Noņemt</string>
     <string name="favorites_empty">Pievienojiet biežus numurus vai PBX iekšējos numurus\nātrai zvanīšanai</string>
     <string name="recents_empty">Zvanu vēsture ir tukša</string>
+    <string name="recents_no_phone_app">Šī tālruņa zvani rādīties šeit, kad EvenSteven ir jūsu iepriekšnoteiktais tālruņa lietotnis.</string>
+    <string name="recents_loading_title">Ielādē zvanu vēsturi</string>
+    <string name="recents_read_error">Nevarēja nolasīt zvanu vēsturi</string>
+    <string name="recents_read_error_more">Vairāk informācijas</string>
     <string name="recents_truncated_footer">Tiek rādīti tikai jaunākie %1$s zvani — vecākie zvani joprojām ir saglabāti</string>
     <string name="clear_sip_logs">Notīrīt SIP</string>
     <string name="add_to_favorites">Pievienot izlasei</string>
@@ -73,6 +78,8 @@
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
     <string name="sip_engine_baresip_unavailable_title">Help bring Baresip to EvenSteven</string>
     <string name="sip_engine_baresip_unavailable_message">Baresip is another engine for internet calls. EvenSteven\'s code is built to work with it, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
+    <string name="sip_proxy_relay_unavailable_title">Help bring proxy and relay to EvenSteven</string>
+    <string name="sip_proxy_relay_unavailable_message">Proxy (SOCKS5) and relay (TURN) are other ways to connect internet calls. EvenSteven\'s code is built to work with them, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
     <string name="sip_engine_baresip_unavailable_github">View on GitHub</string>
     <string name="sip_engine_baresip_unavailable_close">Close</string>
     <string name="sip_engine_baresip_unavailable_option">Looking for a contributor</string>
@@ -88,6 +95,11 @@
     <string name="route_err_sim_permission">Trūkst CALL_PHONE atļaujas SIM zvaniem.</string>
     <string name="route_err_bluetooth_permission">Bluetooth audio maršruts liegts: trūkst BLUETOOTH_CONNECT atļaujas.</string>
     <string name="route_err_bluetooth_not_connected">Bluetooth audio maršruts netika piemērots (%1$s). Zvans turpinās bez Bluetooth.</string>
+    <!-- BT-FIX: proposed headset-notice wording (English fallback). -->
+    <string name="bt_headset_notice_connecting">Connecting headset. Sound is on the phone.</string>
+    <string name="bt_headset_notice_not_connected">Headset did not connect. Sound is on the phone.</string>
+    <string name="bt_headset_notice_lost">Headset audio lost. Sound is on the phone.</string>
+    <string name="bt_headset_try_headset">Try headset</string>
     <string name="route_err_sip_missing">Izvēlētais SIP konts vairs neeksistē. Pārslēgšanās uz SIM ir bloķēta.</string>
     <string name="route_err_sip_disabled">SIP konts «%1$s» ir atspējots. Pārslēgšanās uz SIM ir bloķēta.</string>
     <string name="route_err_sip_offline">SIP konts «%1$s» ir bezsaistē (%2$s). Zvans atcelts — NETIKS izmantota SIM.</string>
@@ -108,15 +120,21 @@
     <string name="incall_rotate_yes">Yes</string>
     <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Kameras atļauja noraidīta - video netika sākts</string>
-    <string name="mic_missing_notice_title">Microphone off</string>
-    <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
+    <string name="mic_missing_notice_title">Microphone permission is off</string>
+    <string name="mic_missing_notice_body">The other person can\'t hear you</string>
     <string name="mic_missing_notice_allow">Allow microphone</string>
+    <string name="mic_missing_notice_reason">RECORD_AUDIO · PERMISSION_DENIED</string>
+    <string name="mic_allowed_dead_title">Microphone is not working in this call</string>
+    <string name="mic_allowed_dead_body">The other person can\'t hear you</string>
+    <string name="mic_allowed_dead_reason_nosound">No sound was sent</string>
+    <string name="mic_allowed_dead_more">More info</string>
     <string name="sip_call_rejected">Zvans noraidīts: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Zvans no %1$s noraidīts: šai līnijai nepieciešama šifrēšana, bet zvanītājs to nepiedāvāja.</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>
     <string name="call_not_connected">Zvans nav savienots</string>
     <string name="call_declined">Zvans noraidīts</string>
     <string name="call_number_not_found">Numurs nav atrasts</string>
+    <string name="call_line_is_busy">Līnija ir pietiekusi</string>
     <string name="call_failure_more_info">Plašāka informācija</string>
     <string name="call_failure_network_said">Tīkls ziņoja: %1$s</string>
     <string name="call_failure_android_said">Android ziņoja: %1$s</string>
@@ -176,6 +194,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">Izslēgts</string>
 
     <string name="provider_local_name">Vietējā PBX / LAN</string>
@@ -188,6 +211,9 @@
     <string name="sim_none_detected">Nav aktīvu SIM līniju</string>
     <string name="sim_permission_required">Atļaujiet piekļuvi tālrunim, lai atrastu SIM līnijas</string>
     <string name="sim_discovery_unavailable">SIM līnijas laiku nav pieejamas</string>
+    <string name="sim_not_default_phone_app">SIM kartes netiek rādītas. EvenSteven nav noklusējuma tālruņa lietotne</string>
+    <string name="sim_set_default">Iestatīt kā noklusējuma</string>
+    <string name="sim_more_info">Vairāk informācijas</string>
     <string name="rename">Pārdēvēt</string>
 
     <string name="routing_section_title">Stingrā zvanu maršrutēšana</string>
@@ -328,9 +354,17 @@
     <string name="channel_sip_messages">SIP ziņas</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">Vēl nav SIP ziņu</string>
-    <string name="messages_empty_subtitle">Nosūtiet SIP MESSAGE uz jebkuru SIP URI vai PBX numuru</string>
     <string name="messages_no_sip_hint">Iespējojiet un reģistrējiet SIP kontu Iestatījumos</string>
+    <string name="messages_loading_title">Ielādē ziņas</string>
+    <string name="messages_empty_evensteven">EvenSteven vēl nav ziņu</string>
+    <string name="messages_state2_zero_texts">Android atgrieza 0 tekstus. Citu lietotņu tērzēšanas šeit var netikt rādītas.</string>
+    <string name="messages_state3_title">SIM teksti netiek rādīti. EvenSteven nav noklusējuma īsziņu lietotne</string>
+    <string name="messages_state3_default_app">Noklusējuma īsziņu lietotne: %s</string>
+    <string name="messages_state4_title">SIM tekstus nevarēja ielādēt</string>
+    <string name="messages_state4_access_off">Piekļuve tekstiem ir izslēgta</string>
+    <string name="messages_state4_too_long">Ielāde ilga pārāk ilgi</string>
+    <string name="messages_state4_no_reason">Android nesniedza iemeslu</string>
+    <string name="messages_try_again">Mēģināt vēlreiz</string>
     <string name="messages_new">Jauna SIP ziņa</string>
     <string name="messages_all_caught_up">Viss izlasīts</string>
     <string name="messages_state_new">Jauns</string>
@@ -410,7 +444,7 @@
     <string name="notif_sms_not_saved">Jums ir jauns ziņojums, kuru nevarēja saglabāt. To varat lasīt tikai šeit.</string>
     <string name="notif_sms_receive_failed">Jums ir jauns ziņojums, kuru nevarēja saņemt. Iemesls nav norādīts.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -589,6 +623,7 @@
     <string name="messages_delete_failed">Ne visu izdevās izdzēst. Dažas ziņas, iespējams, joprojām ir šajā tālrunī.</string>
     <string name="history_elsewhere">Atbildēts citur</string>
     <string name="history_voicemail">Balss pasts</string>
+    <string name="recents_waiting_voicemail">Jauns balss pasts · %1$s</string>
     <string name="history_emergency">Ārkārtas zvans</string>
     <string name="history_unknown">Nezināms</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
@@ -660,8 +695,8 @@
     <string name="screening_role_subtitle">Neobligāti. Noklusējuma tālruņa lietotne netiek mainīta.</string>
     <string name="screening_role_active">Zvanu filtrēšanas loma ir aktīva</string>
     <string name="screening_role_action">Iestatīt filtrēšanu</string>
-    <string name="sms_role_title">Teksta īsziņas ar EvenSteven</string>
-    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="sms_role_title">Iestatīt EvenSteven kā noklusējuma īsziņu lietotni</string>
+    <string name="sms_role_subtitle">Nepieciešams īsziņām, izmantojot jūsu SIM karti</string>
     <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
     <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
     <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
@@ -676,7 +711,7 @@
     <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
     <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">Noklusējuma SMS lietotnes loma ir aktīva</string>
-    <string name="sms_role_action">Iestatīt īsziņas</string>
+    <string name="sms_role_action">Iestatīt kā noklusējuma</string>
     <string name="screening_section_title">Zvanu filtrēšana</string>
     <string name="screening_enable_title">Filtrēt ienākošos zvanus</string>
     <string name="screening_enable_subtitle">Palīdz izlemt, kuri ienākošie zvani zvana.</string>

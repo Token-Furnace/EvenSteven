@@ -106,13 +106,14 @@ class VoipMessageDaoSqlMirrorTest {
         status: String = "RECEIVED",
         transport: String = "SIP_SIMPLE",
         isRead: Int = 0,
+        direction: String = "INCOMING",
         body: String = "fixture $id",
         account: String = "acc-1",
     ) {
         conn().createStatement().use { st ->
             st.execute(
                 "INSERT INTO voip_messages VALUES ('$id','$thread','$account','100@pbx.example'," +
-                    "'Peer','$body','INCOMING','$status','$transport',$timestampMs,$isRead,'',0,NULL)"
+                    "'Peer','$body','$direction','$status','$transport',$timestampMs,$isRead,'',0,NULL)"
             )
         }
     }
@@ -145,6 +146,105 @@ class VoipMessageDaoSqlMirrorTest {
         assertEquals("fixture second", t1[4] as String)
         assertEquals(1, (t1[7] as Number).toInt())
         assertEquals(1, (rows.first { it[0] == "t2" }[7] as Number).toInt())
+    }
+
+    @Test
+    fun conversationPreviewCarriesStatusAndDirectionOfLatestInsertedRow() {
+        insert("old-failed", "t1", 2000, status = "FAILED", direction = "OUTGOING")
+        insert("latest-incoming", "t1", 1000, status = "RECEIVED", direction = "INCOMING")
+        insert("old-incoming", "t2", 3000, status = "RECEIVED", direction = "INCOMING")
+        insert("latest-rejected", "t2", 500, status = "REJECTED", direction = "OUTGOING")
+
+        val rows = execute(sqlOf("conversations"))
+        val t1 = rows.single { it[0] == "t1" }
+        val t2 = rows.single { it[0] == "t2" }
+        assertEquals("latest-incoming", t1[8])
+        assertEquals("RECEIVED", t1[9])
+        assertEquals("INCOMING", t1[10])
+        assertEquals("latest-rejected", t2[8])
+        assertEquals("REJECTED", t2[9])
+        assertEquals("OUTGOING", t2[10])
+    }
+
+    @Test
+    fun incomingPreviewCannotHideASendWhetherItSettlesBeforeOrAfterTheReply() {
+        for (transport in listOf("SIP_SIMPLE", "VOIP_SMS_GATEWAY")) {
+            for (status in listOf("FAILED", "REJECTED", "UNKNOWN")) {
+                checkSendAndReply(transport, status, replyFirst = true)
+                checkSendAndReply(transport, status, replyFirst = false)
+            }
+        }
+    }
+
+    private fun checkSendAndReply(transport: String, status: String, replyFirst: Boolean) {
+        val thread = "thread-$transport-$status-$replyFirst"
+        val send = "send-$thread"
+        val reply = "reply-$thread"
+        fun snapshot() = execute(sqlOf("conversations")).single { it[0] == thread }
+        fun receive() = insert(reply, thread, 100, transport = transport, body = "reply")
+        insert(send, thread, 200, "SENDING", transport, isRead = 1, direction = "OUTGOING")
+        if (replyFirst) receive()
+        val params = mapOf("id" to "'$send'", "status" to "'$status'", "errorDetail" to "''")
+        assertEquals(1, update(bind(sqlOf("updateStatus"), params)))
+        if (!replyFirst) receive()
+
+        val beforeRead = snapshot()
+        assertEquals("reply", beforeRead[4])
+        assertEquals(listOf(1, reply, "RECEIVED", "INCOMING"), beforeRead.subList(7, 11))
+        assertEquals(listOf(send, status, transport, 1), beforeRead.drop(11))
+        assertEquals(1, update(bind(sqlOf("markThreadRead"), mapOf("threadKey" to "'$thread'"))))
+        val read = snapshot()
+        assertEquals(0, read[7])
+        assertEquals(beforeRead.drop(8), read.drop(8))
+        assertEquals(1, update(bind(sqlOf("deleteById"), mapOf("id" to "'$send'"))))
+        val afterDelete = snapshot()
+        assertEquals(read.take(11), afterDelete.take(11))
+        assertEquals(listOf(null, null, null, 0), afterDelete.drop(11))
+    }
+
+    @Test
+    fun resolvingAnOlderFailureClearsItWithoutDisplacingThePreview() {
+        insert("send", "t", 1, status = "FAILED", direction = "OUTGOING", isRead = 1)
+        insert("success", "t", 2, status = "DELIVERED", direction = "OUTGOING", isRead = 1)
+        insert("reply", "t", 3)
+        fun row() = execute(sqlOf("conversations")).single()
+        assertEquals(listOf("send", "FAILED", "SIP_SIMPLE", 1), row().drop(11))
+        val params = mapOf("id" to "'send'", "status" to "'DELIVERED'", "errorDetail" to "''")
+        assertEquals(1, update(bind(sqlOf("updateStatus"), params)))
+        val settled = row()
+        assertEquals("reply", settled[8])
+        assertEquals(listOf(null, null, null, 0), settled.drop(11))
+    }
+
+    @Test
+    fun sipAcceptanceDoesNotPutNotConfirmedUnderAReply() {
+        insert("send", "t", 100, status = "SENT", direction = "OUTGOING", isRead = 1)
+        fun row() = execute(sqlOf("conversations")).single()
+        assertEquals(listOf("send", "SENT", "OUTGOING"), row().subList(8, 11))
+        insert("reply", "t", 200)
+        val afterReply = row()
+        assertEquals(listOf(1, "reply", "RECEIVED", "INCOMING"), afterReply.subList(7, 11))
+        assertEquals(listOf(null, null, null, 0), afterReply.drop(11))
+    }
+
+    @Test
+    fun retryClearsOnlyItsOwnOutcomeAndAnotherFailureRemains() {
+        insert("first", "t", 10, status = "FAILED", direction = "OUTGOING", isRead = 1)
+        insert("retry", "t", 20, status = "REJECTED", direction = "OUTGOING", isRead = 1)
+        insert("reply", "t", 30)
+        fun failures() = ids(execute(bind(sqlOf("unresolvedSends"), mapOf("threadKey" to "'t'"))))
+        fun settle(status: String) {
+            val params = mapOf("id" to "'retry'", "status" to "'$status'", "errorDetail" to "''")
+            assertEquals(1, update(bind(sqlOf("updateStatus"), params)))
+        }
+        assertEquals(listOf("retry", "first"), failures())
+        settle("SENDING")
+        assertEquals(listOf("first"), failures())
+        settle("REJECTED")
+        assertEquals(listOf("retry", "first"), failures())
+        settle("DELIVERED")
+        assertEquals(listOf("first"), failures())
+        assertEquals("first", execute(sqlOf("conversations")).single()[11])
     }
 
     /** Through the thread index every text costs a page read and decrypt; a long history then blocks the store. */

@@ -21,7 +21,7 @@ data class ThreadAddressRow(
     @ColumnInfo(name = "thread_key") val threadKey: String,
 )
 
-/** One conversation-list row; the SQL is the legacy preview query, unchanged. */
+/** The preview and unread count are independent of an earlier send that needs attention. */
 data class ConversationProjection(
     @ColumnInfo(name = "thread_key") val threadKey: String,
     @ColumnInfo(name = "account_id") val accountId: String,
@@ -32,7 +32,15 @@ data class ConversationProjection(
     @ColumnInfo(name = "transport") val transport: String,
     @ColumnInfo(name = "unread_cnt") val unreadCount: Int,
     @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "status") val status: String,
+    @ColumnInfo(name = "direction") val direction: String,
+    @ColumnInfo(name = "earlier_id") val earlierId: String?,
+    @ColumnInfo(name = "earlier_status") val earlierStatus: String?,
+    @ColumnInfo(name = "earlier_transport") val earlierTransport: String?,
+    @ColumnInfo(name = "send_count") val sendCount: Int,
 )
+
+data class UnresolvedSendRow(val id: String, val status: String, val transport: String)
 
 /**
  * Storage access for the encrypted VoIP message database. This is the
@@ -158,8 +166,9 @@ interface VoipMessageDao {
     fun updateThreadIdentity(accountId: String, oldAddress: String, oldKey: String, newAddress: String, newKey: String)
 
     /**
-     * Conversation snapshot; same result as the legacy refresh query. One pass over the
-     * table in file order (NOT INDEXED): counting the unread texts through the thread index
+     * Keep the last insert as preview even when an older send fails later (#1624).
+     * Only explicit problems can outlive the preview. SIP server acceptance
+     * (SENT) is not one. Counting unread texts through the thread index
      * reads, and decrypts, a page per text, and a long history then blocks the store for long.
      */
     @Query(
@@ -167,17 +176,35 @@ interface VoipMessageDao {
         SELECT m.thread_key, m.account_id, m.remote_address, m.remote_display_name,
                m.body, m.timestamp_ms, m.transport,
                latest.unread_cnt AS unread_cnt,
-               m.id
+               m.id, m.status, m.direction,
+               earlier.id AS earlier_id, earlier.status AS earlier_status,
+               earlier.transport AS earlier_transport, latest.send_count AS send_count
         FROM voip_messages m
         INNER JOIN (
-            SELECT thread_key, MAX(rowid) AS max_rowid, SUM(is_read = 0) AS unread_cnt
+            SELECT thread_key, MAX(rowid) AS max_rowid, SUM(is_read = 0) AS unread_cnt,
+                   MAX(CASE WHEN direction = 'OUTGOING' AND status IN ('FAILED', 'REJECTED', 'UNKNOWN')
+                            THEN rowid END) AS send_rowid,
+                   SUM(direction = 'OUTGOING' AND status IN ('FAILED', 'REJECTED', 'UNKNOWN')) AS send_count
             FROM voip_messages NOT INDEXED
             GROUP BY thread_key
         ) latest ON m.rowid = latest.max_rowid
+        LEFT JOIN voip_messages earlier ON earlier.rowid = latest.send_rowid
+            AND latest.send_rowid <> latest.max_rowid
         ORDER BY m.rowid DESC
         """
     )
     fun conversations(): List<ConversationProjection>
+
+    /** Only needed if the newest failure was seen and another could still be unseen. */
+    @Query(
+        """
+        SELECT id, status, transport FROM voip_messages
+        WHERE thread_key = :threadKey AND direction = 'OUTGOING'
+          AND status IN ('FAILED', 'REJECTED', 'UNKNOWN')
+        ORDER BY rowid DESC
+        """
+    )
+    fun unresolvedSends(threadKey: String): List<UnresolvedSendRow>
 
     @Query("SELECT source, source_id, seq FROM merged_conv_seq")
     fun conversationSeqs(): List<ConversationSeqRow>

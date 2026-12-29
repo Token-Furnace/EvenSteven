@@ -22,9 +22,10 @@
     <string name="return_to_call">חזרה לשיחה</string>
 
     <string name="default_dialer_title">הגדר את EvenSteven כחייגן ברירת המחדל</string>
-    <string name="default_dialer_subtitle">נדרש לשיחות GSM/SIM ולמסך השיחה בסגנון Pixel</string>
+    <string name="default_dialer_subtitle">נדרש לשיחות באמצעות כרטיס ה-SIM שלך</string>
     <string name="set_default">הגדר</string>
     <string name="default_dialer_active">מוגדר כחייגן ברירת המחדל</string>
+    <string name="sms_role_refused_title">EvenSteven אינו אפליקציית ההודעות המוגדרת כברירת מחדל</string>
     <string name="role_refused_title">EvenSteven לא הוגדרה כאפליקציית הטלפון המוגדרת כברירת מחדל</string>
     <string name="role_refused_more_info">אם Android חסם זאת: בפרטי האפליקציה, הקש על תפריט שלוש הנקודות ואז על אישור הגדרות מוגבלות. לאחר מכן הקש שוב על הגדרה כברירת מחדל.</string>
     <string name="role_refused_more_info_result">Android החזיר: %1$s</string>
@@ -39,6 +40,10 @@
     <string name="remove">הסר</string>
     <string name="favorites_empty">הוסף מספרים תכופים או שלוחות PBX\nלחיוג בנגיעה אחת</string>
     <string name="recents_empty">היסטוריית השיחות ריקה</string>
+    <string name="recents_no_phone_app">השיחות של הטלפון הזה מוצגות כאן כאשר EvenSteven היא אפליקציית הטלפון המוגדרת כברירת מחדל</string>
+    <string name="recents_loading_title">טוען היסטוריית שיחות</string>
+    <string name="recents_read_error">לא ניתן היה לקרוא את היסטוריית השיחות</string>
+    <string name="recents_read_error_more">עוד מידע</string>
     <string name="recents_truncated_footer">מוצגות רק %1$s השיחות החדשות ביותר — שיחות ישנות יותר עדיין שמורות</string>
     <string name="clear_sip_logs">נקה SIP</string>
     <string name="add_to_favorites">הוסף למועדפים</string>
@@ -73,6 +78,8 @@
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
     <string name="sip_engine_baresip_unavailable_title">Help bring Baresip to EvenSteven</string>
     <string name="sip_engine_baresip_unavailable_message">Baresip is another engine for internet calls. EvenSteven\'s code is built to work with it, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
+    <string name="sip_proxy_relay_unavailable_title">Help bring proxy and relay to EvenSteven</string>
+    <string name="sip_proxy_relay_unavailable_message">Proxy (SOCKS5) and relay (TURN) are other ways to connect internet calls. EvenSteven\'s code is built to work with them, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
     <string name="sip_engine_baresip_unavailable_github">View on GitHub</string>
     <string name="sip_engine_baresip_unavailable_close">Close</string>
     <string name="sip_engine_baresip_unavailable_option">Looking for a contributor</string>
@@ -88,6 +95,11 @@
     <string name="route_err_sim_permission">חסרה הרשאת CALL_PHONE לשיחות SIM.</string>
     <string name="route_err_bluetooth_permission">נתב השמע Bluetooth נדחה: חסרה הרשאת BLUETOOTH_CONNECT.</string>
     <string name="route_err_bluetooth_not_connected">נתיב שמע Bluetooth לא הוחל (%1$s). השיחה ממשיכה ללא Bluetooth.</string>
+    <!-- BT-FIX: proposed headset-notice wording (English fallback). -->
+    <string name="bt_headset_notice_connecting">Connecting headset. Sound is on the phone.</string>
+    <string name="bt_headset_notice_not_connected">Headset did not connect. Sound is on the phone.</string>
+    <string name="bt_headset_notice_lost">Headset audio lost. Sound is on the phone.</string>
+    <string name="bt_headset_try_headset">Try headset</string>
     <string name="route_err_sip_missing">חשבון ה-SIP שנבחר אינו קיים עוד. לא יתבצע מעבר ל-SIM.</string>
     <string name="route_err_sip_disabled">חשבון ה-SIP ”%1$s“ מושבת. לא יתבצע מעבר ל-SIM.</string>
     <string name="route_err_sip_offline">חשבון ה-SIP ”%1$s“ אינו מחובר (%2$s). השיחה בוטלה ולא תעבור ל-SIM.</string>
@@ -108,15 +120,21 @@
     <string name="incall_rotate_yes">Yes</string>
     <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">הרשאת המצלמה נדחתה - הווידאו לא התחיל</string>
-    <string name="mic_missing_notice_title">Microphone off</string>
-    <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
+    <string name="mic_missing_notice_title">Microphone permission is off</string>
+    <string name="mic_missing_notice_body">The other person can\'t hear you</string>
     <string name="mic_missing_notice_allow">Allow microphone</string>
+    <string name="mic_missing_notice_reason">RECORD_AUDIO · PERMISSION_DENIED</string>
+    <string name="mic_allowed_dead_title">Microphone is not working in this call</string>
+    <string name="mic_allowed_dead_body">The other person can\'t hear you</string>
+    <string name="mic_allowed_dead_reason_nosound">No sound was sent</string>
+    <string name="mic_allowed_dead_more">More info</string>
     <string name="sip_call_rejected">השיחה נדחתה: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">השיחה מ-%1$s נדחתה: קו זה מחייב הצפנה והמתקשר לא הציע אותה.</string>
     <string name="route_err_cellular_failed">הוצאת שיחת SIM דרך Android Telecom נכשלה.</string>
     <string name="call_not_connected">השיחה לא חוברה</string>
     <string name="call_declined">השיחה נדחתה</string>
     <string name="call_number_not_found">המספר לא נמצא</string>
+    <string name="call_line_is_busy">הקו תפוס</string>
     <string name="call_failure_more_info">מידע נוסף</string>
     <string name="call_failure_network_said">תשובת הרשת: %1$s</string>
     <string name="call_failure_android_said">תשובת Android: %1$s</string>
@@ -177,6 +195,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">מושבת</string>
 
     <string name="provider_local_name">מרכזיה מקומית / LAN</string>
@@ -189,6 +212,9 @@
     <string name="sim_none_detected">אין קווי SIM פעילים</string>
     <string name="sim_permission_required">אפשרו גישה לטלפון כדי למצוא קווי SIM</string>
     <string name="sim_discovery_unavailable">קווי SIM אינם זמינים באופן זמני</string>
+    <string name="sim_not_default_phone_app">כרטיסי SIM אינם מוצגים. EvenSteven אינה אפליקציית הטלפון המוגדרת כברירת מחדל</string>
+    <string name="sim_set_default">הגדרה כברירת מחדל</string>
+    <string name="sim_more_info">עוד מידע</string>
     <string name="rename">שנה שם</string>
 
     <string name="routing_section_title">ניתוב שיחות קפדני</string>
@@ -332,9 +358,17 @@
     <string name="channel_sip_messages">הודעות SIP</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">אין עדיין הודעות SIP</string>
-    <string name="messages_empty_subtitle">שלח SIP MESSAGE לכל כתובת SIP URI או שלוחה במרכזייה</string>
     <string name="messages_no_sip_hint">הפעל ורשום חשבון SIP בהגדרות כדי לשלוח ולקבל הודעות</string>
+    <string name="messages_loading_title">טוען הודעות</string>
+    <string name="messages_empty_evensteven">אין הודעות ב-EvenSteven עדיין</string>
+    <string name="messages_state2_zero_texts">Android החזיר 0 טקסטים. ייתכן שצ\'אטים של אפליקציות אחרות לא יוצגו כאן.</string>
+    <string name="messages_state3_title">הודעות SIM לא מוצגות. EvenSteven אינו אפליקציית ההודעות המוגדרת כברירת מחדל</string>
+    <string name="messages_state3_default_app">אפליקציית ההודעות המוגדרת כברירת מחדל: %s</string>
+    <string name="messages_state4_title">לא ניתן היה לטעון הודעות SIM</string>
+    <string name="messages_state4_access_off">הגישה לטקסטים כבויה</string>
+    <string name="messages_state4_too_long">הטעינה ארכה זמן רב מדי</string>
+    <string name="messages_state4_no_reason">Android לא סיפק סיבה</string>
+    <string name="messages_try_again">נסה שוב</string>
     <string name="messages_new">הודעת SIP חדשה</string>
     <string name="messages_all_caught_up">הכול נקרא</string>
     <string name="messages_state_new">חדש</string>
@@ -414,7 +448,7 @@
     <string name="notif_sms_not_saved">יש לך הודעה חדשה שלא ניתן היה לשמור. אתה יכול לקרוא אותה רק כאן</string>
     <string name="notif_sms_receive_failed">יש לך הודעה חדשה שלא ניתן היה לקבל. לא ניתנה סיבה</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -592,6 +626,7 @@
     <string name="messages_delete_failed">לא ניתן היה למחוק הכול. ייתכן שחלק מההודעות עדיין בטלפון הזה.</string>
     <string name="history_elsewhere">נענתה במכשיר אחר</string>
     <string name="history_voicemail">תא קולי</string>
+    <string name="recents_waiting_voicemail">תא קולי חדש · %1$s</string>
     <string name="history_emergency">שיחת חירום</string>
     <string name="history_unknown">לא ידוע</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
@@ -663,8 +698,8 @@
     <string name="screening_role_subtitle">אופציונלי. אפליקציית הטלפון המוגדרת כברירת מחדל לא תשתנה.</string>
     <string name="screening_role_active">תפקיד סינון השיחות פעיל</string>
     <string name="screening_role_action">הגדר סינון</string>
-    <string name="sms_role_title">הודעות טקסט עם EvenSteven</string>
-    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="sms_role_title">הגדר את EvenSteven כאפליקציית ברירת המחדל להודעות טקסט</string>
+    <string name="sms_role_subtitle">נדרש להודעות טקסט באמצעות כרטיס ה-SIM שלך</string>
     <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
     <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
     <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
@@ -679,7 +714,7 @@
     <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
     <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">תפקיד אפליקציית ה-SMS המוגדרת כברירת מחדל פעיל</string>
-    <string name="sms_role_action">הגדרת הודעות טקסט</string>
+    <string name="sms_role_action">הגדרה כברירת מחדל</string>
     <string name="screening_section_title">סינון שיחות</string>
     <string name="screening_enable_title">סינון שיחות נכנסות</string>
     <string name="screening_enable_subtitle">עוזר להחליט אילו שיחות נכנסות יצלצלו.</string>

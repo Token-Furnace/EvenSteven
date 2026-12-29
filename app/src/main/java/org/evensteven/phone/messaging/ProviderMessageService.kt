@@ -235,14 +235,7 @@ class ProviderMessageService(
         ProviderMessageSync(port, Store(message.accountId, port.cursorScope), sendAttemptLog).deliver(request, handOver)
     }
 
-    private fun outgoing(message: VoipMessage) = ProviderOutgoing(
-        clientRef = message.id,
-        peer = NanpNumber.digits(message.remoteAddress).orEmpty(),
-        text = message.body,
-        media = media.outgoing(message.id),
-        // retry() hands over the row as it was read: still failed.
-        retry = message.status == VoipMessageStatus.FAILED || message.status == VoipMessageStatus.REJECTED,
-    )
+    private fun outgoing(message: VoipMessage) = providerRequest(message, media.outgoing(message.id))
 
     /**
      * Rows still SENDING on a line that has no source any more (removed, or the
@@ -395,3 +388,20 @@ class ProviderMessageService(
         private fun incomingId(accountId: String, providerId: String) = "$INCOMING$accountId:$providerId"
     }
 }
+
+/** A saved spelling can group formatting variants, never supply or erase a country code. */
+internal fun providerThreadAddress(target: String, domain: String, known: List<String>): String {
+    val address = VoipMessageRepository.canonicalizeRemoteAddress(target, domain)
+    val peer = VoipMsRecipientGuard.providerPeer(address) ?: return address
+    return known.firstOrNull { VoipMsRecipientGuard.providerPeer(it) == peer } ?: address
+}
+
+internal fun providerRequest(message: VoipMessage, pictures: List<ProviderMedia>) =
+    ProviderOutgoing(
+        clientRef = message.id,
+        peer = VoipMsRecipientGuard.providerPeer(message.remoteAddress).orEmpty(),
+        text = message.body,
+        media = pictures,
+        // retry() hands over the row as it was read: still failed.
+        retry = message.status == VoipMessageStatus.FAILED || message.status == VoipMessageStatus.REJECTED,
+    )
