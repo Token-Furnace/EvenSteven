@@ -3,12 +3,15 @@ package org.evensteven.phone.ui
 import org.evensteven.phone.data.RoleConsent
 import org.evensteven.phone.data.RoleConsent.CALLS
 import org.evensteven.phone.data.RoleConsent.TEXTS
+import org.evensteven.phone.sms.eligibility.checkHeldTexts
 import org.evensteven.phone.ui.setup.SetupDecisions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 
 /** #1644: one information pop-up for roles chosen in Android, after the guide and once ever. */
 class HeldRoleNoticeTest {
@@ -25,13 +28,18 @@ class HeldRoleNoticeTest {
         var dialpad = false
         var event = false
         var consent = false
+        var textsChecked: () -> Boolean = { true }
+        var heldText: () -> HeldTextRow? = { null }
+        var report = false
 
         val guideShows get() = SetupDecisions.wizardShows(guideOwed, guideDeferred, if (call) setOf("call") else emptySet())
 
         /** The names on the pop-up that is on screen now; empty = none. */
         fun look(): Set<RoleConsent> {
             if (call) guideDeferred = true
-            val may = mayExplainHeldRole(call, dialpad, event, consent, guideShows || page, guideOwed)
+            val may = mayExplainHeldRole(
+                call, dialpad, event || report || heldText() != null, consent, guideShows || page, guideOwed, textsChecked(),
+            )
             if (!heldRoleNoticeOpen(openedIn, "$process") &&
                 heldRoleNotice(may, recorded, held) { it in agreed }.isNotEmpty()
             ) openedIn = "$process"
@@ -48,6 +56,8 @@ class HeldRoleNoticeTest {
     }
 
     private val none = emptySet<RoleConsent>()
+
+    private companion object { const val ROLE_HELD = "role held" }
 
     @Test
     fun a_afterTheGuideIsClosedThePopUpComesInTheSameStart() {
@@ -161,6 +171,86 @@ class HeldRoleNoticeTest {
         }
     }
 
+    /** A start with the texting role; the search for held texts runs on its own thread, held back by [release]. */
+    private fun startWithSlowSearch(
+        release: CountDownLatch,
+        queue: () -> Unit = {},
+        journal: () -> Unit = {},
+        phone: Phone = Phone(setOf(TEXTS)),
+    ): Pair<Phone, Thread> {
+        val check = HeldTextCheck()
+        val ended = check.begin(ROLE_HELD)
+        phone.textsChecked = { check.isDone(ROLE_HELD) }
+        val search = thread { checkHeldTexts({ release.await(); queue() }, journal, ended) }
+        return phone to search
+    }
+
+    @Test
+    fun f_aStoredTextThatIsReadLateStillComesBeforeThePopUp() {
+        for (fromJournal in listOf(false, true)) {
+            var state = HeldTextLive.State()
+            val found = { state = state.copy(waiting = listOf(HeldTextRow("5550100", "text", "", "", id = 1))) }
+            val release = CountDownLatch(1)
+            val (phone, search) = startWithSlowSearch(
+                release, queue = { if (!fromJournal) found() }, journal = { if (fromJournal) found() },
+            )
+            phone.heldText = { state.popup(null) }
+            repeat(10) { assertEquals("frame $it, the search still runs", none, phone.look()) }
+            release.countDown()
+            search.join()
+            repeat(3) { assertEquals("the text is on screen", none, phone.look()) }
+            phone.report = true
+            state = HeldTextLive.State()
+            assertEquals("its report is open", none, phone.look())
+            assertFalse("never shown, so not recorded", phone.recorded)
+            phone.report = false
+            assertEquals(setOf(TEXTS), phone.look())
+            assertTrue(phone.recorded)
+            phone.close()
+            assertEquals("exactly once", none, phone.look())
+        }
+    }
+
+    @Test
+    fun f_anEmptyOrFailedSearchLetsThePopUpComeNormally() {
+        val outcomes = listOf<() -> Unit>({}, { error("database is locked") })
+        for (queue in outcomes) for (journal in outcomes) {
+            val release = CountDownLatch(1)
+            val (phone, search) = startWithSlowSearch(release, queue, journal)
+            assertEquals(none, phone.look())
+            release.countDown()
+            search.join()
+            assertEquals(setOf(TEXTS), phone.look())
+        }
+    }
+
+    @Test
+    fun f_onlyTheNewestSearchForTheRoleHeldNowCounts() {
+        val check = HeldTextCheck()
+        val withoutRole = check.begin("no role")
+        withoutRole()
+        assertTrue("no role: nothing to find, the pop-up may name the phone role", check.isDone("no role"))
+        // The texting role arrives: the old answer says nothing about it, also when repeated late.
+        assertFalse(check.isDone(ROLE_HELD))
+        val withRole = check.begin(ROLE_HELD)
+        withoutRole()
+        assertFalse(check.isDone(ROLE_HELD))
+        withRole()
+        assertTrue(check.isDone(ROLE_HELD))
+        withoutRole()
+        assertTrue("a late old answer does not undo it", check.isDone(ROLE_HELD))
+    }
+
+    @Test
+    fun f_aBuildWithoutSimTextsDoesNotWait() {
+        val holder = source("src/main/java/org/evensteven/phone/sms/CarrierSmsHistorySupport.kt")
+        assertTrue(holder.contains("if (support == null) onHeldTextsChecked()"))
+        val main = source("src/main/java/org/evensteven/phone/ui/MainActivity.kt")
+        val effect = main.substringAfter("DisposableEffect(textsAgreed, smsRoleAction) {").substringBefore("onDispose")
+        assertTrue(effect.contains("heldTextCheck.begin(textsAgreed to smsRoleAction)"))
+        assertTrue(effect.contains("execute(checked)"))
+    }
+
     private fun source(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }.readText()
 
     @Test
@@ -170,7 +260,9 @@ class HeldRoleNoticeTest {
         listOf(
             "callUp = callState.primaryCall != null,",
             "dialpadOpen = showDialpad,",
-            "eventWaiting = incomingEvent != null || heldRow != null || showReportHeld,",
+            "eventWaiting = incomingEvent != null || heldRow != null || showReportHeld ||",
+            "HeldTextLive.state.value.waiting.isNotEmpty(),",
+            "heldTextsChecked = heldTextCheck.isDone(textsAgreed to smsRoleAction),",
             "consentOpen = shownRoleConsent.value != null,",
             "setupVisible = setup.visible,",
             "setupOwed = setup.owed,",

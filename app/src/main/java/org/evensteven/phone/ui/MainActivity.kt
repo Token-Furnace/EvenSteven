@@ -651,9 +651,13 @@ private fun EvenStevenMainScreen(
     // Restarted when the user agrees: texts held until then are shown now.
     // #1573: the role is a key too, so the observer re-arms (and registers the
     // provider observers) as soon as EvenSteven becomes the texting app.
+    val heldTextCheck = remember { HeldTextCheck() }
     DisposableEffect(textsAgreed, smsRoleAction) {
-        val handle = org.evensteven.phone.sms.CarrierSmsHistoryHolder
-            .startObserving(app) { carrierVersion++ }
+        val checked = heldTextCheck.begin(textsAgreed to smsRoleAction)
+        val handle = org.evensteven.phone.sms.CarrierSmsHistoryHolder.startObserving(
+            app,
+            onHeldTextsChecked = { androidx.core.content.ContextCompat.getMainExecutor(app).execute(checked) },
+        ) { carrierVersion++ }
         onDispose { handle?.close() }
     }
     // #1509 role gain or loss while Messages stays open: reload whenever the
@@ -1375,10 +1379,13 @@ private fun EvenStevenMainScreen(
         callUp = callState.primaryCall != null,
         dialpadOpen = showDialpad,
         // A text that was not saved opens its own pop-up at the start; that one comes first.
-        eventWaiting = incomingEvent != null || heldRow != null || showReportHeld,
+        // [heldRow] can arrive a frame after the search ended, so the source is asked too.
+        eventWaiting = incomingEvent != null || heldRow != null || showReportHeld ||
+            HeldTextLive.state.value.waiting.isNotEmpty(),
         consentOpen = shownRoleConsent.value != null,
         setupVisible = setup.visible,
         setupOwed = setup.owed,
+        heldTextsChecked = heldTextCheck.isDone(textsAgreed to smsRoleAction),
     )
     val heldRoleNoticeOpen = heldRoleNoticeOpen(heldRoleNoticeOpenedIn, HeldRoleNoticeStore.process)
     LaunchedEffect(mayExplain, heldRoles, heldRoleNoticeShown, heldRoleNoticeOpen) {

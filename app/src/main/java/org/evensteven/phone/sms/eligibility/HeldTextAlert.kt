@@ -117,3 +117,13 @@ internal fun isStillHeld(sql: org.evensteven.smspersistence.SqlDatabase, id: Lon
 }
 
 internal const val HELD_TEXT_TRIES = 5
+
+/** Shows the texts still held at the start. [checked] runs last, also when nothing is held or a step fails. */
+internal fun checkHeldTexts(queue: () -> Unit, journal: () -> Unit, checked: () -> Unit) {
+    try {
+        runCatching(queue)
+        runCatching(journal)
+    } finally {
+        checked()
+    }
+}

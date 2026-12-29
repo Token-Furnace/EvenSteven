@@ -86,7 +86,8 @@ fun heldRoleNoticeOpen(openedIn: String?, process: String): Boolean = openedIn =
  * screen or the setup guide
  * and its page. A guide that stood aside for a call is still owed: it returns at
  * the next start and the pop-up comes after it. Otherwise the pop-up appears as
- * soon as these are gone, in the same start.
+ * soon as these are gone, in the same start. It also waits for the search for
+ * texts that were not saved ([heldTextsChecked]), because they come first.
  */
 fun mayExplainHeldRole(
     callUp: Boolean,
@@ -95,7 +96,9 @@ fun mayExplainHeldRole(
     consentOpen: Boolean,
     setupVisible: Boolean,
     setupOwed: Boolean,
-): Boolean = !callUp && !dialpadOpen && !eventWaiting && !consentOpen && !setupVisible && !setupOwed
+    heldTextsChecked: Boolean,
+): Boolean = heldTextsChecked &&
+    !callUp && !dialpadOpen && !eventWaiting && !consentOpen && !setupVisible && !setupOwed
 
 /** For a role chosen in Android: the choice was the yes, so Close decides nothing. */
 @Composable

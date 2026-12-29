@@ -468,6 +468,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
 
     override fun startObserving(
         context: Context,
+        onHeldTextsChecked: () -> Unit,
         onChange: () -> Unit,
     ): AutoCloseable {
         // Registration starts a fresh observation window: drop any cache
@@ -477,12 +478,11 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // kept copies are invisible in history). Background, like the
         // pending-download retry in loadHistory.
         fun surfaceHeldTexts() = Thread {
-            runCatching {
-                org.evensteven.phone.sms.eligibility.surfaceHeldQueue(context.applicationContext)
-            }
-            runCatching {
-                org.evensteven.phone.sms.eligibility.notifyHeldTexts(context.applicationContext)
-            }
+            org.evensteven.phone.sms.eligibility.checkHeldTexts(
+                queue = { org.evensteven.phone.sms.eligibility.surfaceHeldQueue(context.applicationContext) },
+                journal = { org.evensteven.phone.sms.eligibility.notifyHeldTexts(context.applicationContext) },
+                checked = onHeldTextsChecked,
+            )
         }.start()
         surfaceHeldTexts()
         val state = ProofObservingState(context, onChange)

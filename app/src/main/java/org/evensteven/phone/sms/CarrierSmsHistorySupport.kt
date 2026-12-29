@@ -108,7 +108,11 @@ interface CarrierSmsHistorySupport {
     fun retryPictureSend(context: Context, messageId: String): VoipMessageSendResult =
         VoipMessageSendResult.Failed("picture_not_sent")
 
-    fun startObserving(context: Context, onChange: () -> Unit): AutoCloseable? = null
+    /** [onHeldTextsChecked] runs, on any thread, when the check for texts that were not saved has ended, whatever it found. */
+    fun startObserving(context: Context, onHeldTextsChecked: () -> Unit, onChange: () -> Unit): AutoCloseable? {
+        onHeldTextsChecked()
+        return null
+    }
 
     /**
      * Inbound MMS records of one `mms:` thread key, in registration order.
@@ -221,8 +225,11 @@ object CarrierSmsHistoryHolder {
     fun retryPictureDownload(context: Context, messageId: String): Boolean =
         impl?.retryPictureDownload(context, messageId) ?: false
 
-    fun startObserving(context: Context, onChange: () -> Unit): AutoCloseable? =
-        impl?.startObserving(context, onChange)
+    fun startObserving(context: Context, onHeldTextsChecked: () -> Unit, onChange: () -> Unit): AutoCloseable? {
+        val support = impl
+        if (support == null) onHeldTextsChecked() // no SIM texts in this build, so none can be waiting
+        return support?.startObserving(context, onHeldTextsChecked, onChange)
+    }
 
     fun mmsThreadRecords(context: Context, threadKey: String): List<InboundMmsRecord> =
         impl?.mmsThreadRecords(context, threadKey).orEmpty()
