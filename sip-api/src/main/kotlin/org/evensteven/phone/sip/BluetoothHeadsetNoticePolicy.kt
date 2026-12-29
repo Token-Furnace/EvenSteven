@@ -51,24 +51,29 @@ object BluetoothHeadsetNoticePolicy {
 
     /**
      * #1477 TWOREPAIRS correction: remember that Android or the app sent this
-     * call to Bluetooth, at the moment requestedAudioRoute says BLUETOOTH.
+     * call to Bluetooth, at the moment requestedAudioRoute says BLUETOOTH. A late
+     * report after the user picked Phone or Speaker does not count.
      */
-    fun markBluetoothRequested(state: State): State = state.copy(bluetoothSent = true)
+    fun markBluetoothRequested(state: State): State =
+        if (state.userLeft) state else state.copy(bluetoothSent = true)
 
     /**
      * @param headsetUp headset audio link is up; null = cannot tell (say nothing)
      * @param route the call's requested route
      * @param callActive answered and not held
+     * @param headsetConnected a call headset that is not a watch is connected; only
+     *   asked for a call that was sent to Bluetooth and does not count as wanted yet
      */
     fun tick(
         nowMs: Long,
         state: State,
         headsetUp: Boolean?,
         route: AudioRoute?,
-        callActive: Boolean
+        callActive: Boolean,
+        headsetConnected: Boolean = false
     ): Pair<Result, State> {
         val elsewhere = route == AudioRoute.SPEAKER || route == AudioRoute.WIRED_HEADSET
-        val wanted = !elsewhere && (state.wanted || state.bluetoothSent ||
+        val wanted = !elsewhere && (state.wanted || (state.bluetoothSent && headsetConnected) ||
             (route == AudioRoute.BLUETOOTH && !state.userLeft))
         val quiet = Result(Notice.NONE)
         if (!callActive) {

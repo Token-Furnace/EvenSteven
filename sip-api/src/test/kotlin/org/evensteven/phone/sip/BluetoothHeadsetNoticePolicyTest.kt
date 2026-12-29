@@ -15,10 +15,13 @@ class BluetoothHeadsetNoticePolicyTest {
     private val seen = mutableListOf<Notice>()
 
     /** Ticks every 500 ms for [ms]; returns the last notice. */
-    private fun run(ms: Long, up: Boolean?, route: AudioRoute = AudioRoute.BLUETOOTH, active: Boolean = true): Notice {
+    private fun run(
+        ms: Long, up: Boolean?, route: AudioRoute = AudioRoute.BLUETOOTH, active: Boolean = true,
+        headset: Boolean = false
+    ): Notice {
         var last = Notice.NONE
         repeat((ms / 500).toInt()) {
-            val (result, next) = BluetoothHeadsetNoticePolicy.tick(now, state, up, route, active)
+            val (result, next) = BluetoothHeadsetNoticePolicy.tick(now, state, up, route, active, headset)
             state = next
             if (result.retry) retries++
             last = result.notice
@@ -75,15 +78,36 @@ class BluetoothHeadsetNoticePolicyTest {
 
     @Test fun bluetoothSentThenPhoneBeforeFirstCheckStillNotices() {
         state = BluetoothHeadsetNoticePolicy.markBluetoothRequested(state)
-        run(9_000, false, route = AudioRoute.EARPIECE)
-        assertEquals(Notice.NOT_CONNECTED, run(20_000, false, route = AudioRoute.EARPIECE))
+        assertEquals(Notice.NOT_CONNECTED, run(5_500, false, route = AudioRoute.EARPIECE, headset = true))
         assertTrue(seen.contains(Notice.CONNECTING))
         assertEquals(1, retries)
     }
 
+    @Test fun headsetListThatLoadsLateStillNotices() {
+        state = BluetoothHeadsetNoticePolicy.markBluetoothRequested(state)
+        run(500, false, route = AudioRoute.EARPIECE, headset = false)
+        assertEquals(Notice.NOT_CONNECTED, run(5_500, false, route = AudioRoute.EARPIECE, headset = true))
+        assertEquals(1, retries)
+    }
+
+    @Test fun onlyAWatchConnectedSaysNothingAndNeverRetries() {
+        state = BluetoothHeadsetNoticePolicy.markBluetoothRequested(state)
+        run(20_000, false, route = AudioRoute.EARPIECE, headset = false)
+        assertTrue(seen.all { it == Notice.NONE })
+        assertEquals(0, retries)
+    }
+
+    @Test fun lateBluetoothReportAfterPickingThePhoneSaysNothingAndNeverRetries() {
+        state = BluetoothHeadsetNoticePolicy.userPicked(state, bluetooth = false)
+        state = BluetoothHeadsetNoticePolicy.markBluetoothRequested(state)
+        run(20_000, false, route = AudioRoute.EARPIECE, headset = true)
+        assertTrue(seen.all { it == Notice.NONE })
+        assertEquals(0, retries)
+    }
+
     @Test fun neverSentToBluetoothSaysNothingEvenWithARouteOrProfile() {
         state = State()
-        run(20_000, false, route = AudioRoute.EARPIECE)
+        run(20_000, false, route = AudioRoute.EARPIECE, headset = true)
         assertEquals(Notice.NONE, seen.lastOrNull() ?: Notice.NONE)
         assertEquals(0, retries)
     }
@@ -91,7 +115,7 @@ class BluetoothHeadsetNoticePolicyTest {
     @Test fun pickingThePhoneClearsTheBluetoothSentMemory() {
         state = BluetoothHeadsetNoticePolicy.markBluetoothRequested(state)
         state = BluetoothHeadsetNoticePolicy.userPicked(state, bluetooth = false)
-        run(20_000, false, route = AudioRoute.EARPIECE)
+        run(20_000, false, route = AudioRoute.EARPIECE, headset = true)
         assertEquals(Notice.NONE, seen.lastOrNull() ?: Notice.NONE)
         assertEquals(0, retries)
     }

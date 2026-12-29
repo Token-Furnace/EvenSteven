@@ -1,6 +1,7 @@
 package org.evensteven.phone.service
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,9 +65,10 @@ class BluetoothMicRecoveryWiringTest {
     }
 
     @Test
-    fun `every wanted mark excludes a watch-only headset`() {
-        val marks = source.split("engine?.connectedCallHeadsetNotWatch() == true").size - 1
-        assertTrue("expected >= 3 mark sites guarded, found $marks", marks >= 3)
+    fun `the bluetooth request is marked at all three places and the tick leaves a watch out`() {
+        val marks = source.split("BluetoothHeadsetNoticePolicy.markBluetoothRequested(").size - 1
+        assertEquals(3, marks)
+        assertTrue(source.contains("engine?.connectedCallHeadsetNotWatch() == true"))
     }
 
     @Test

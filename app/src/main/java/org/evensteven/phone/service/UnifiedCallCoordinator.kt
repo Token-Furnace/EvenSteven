@@ -5682,12 +5682,17 @@ class UnifiedCallCoordinator(
                 while (true) {
                     delay(BLUETOOTH_HEADSET_TICK_MS)
                     val info = _sipActiveCall.value ?: break
+                    val noticeState = headsetNoticeStateFor(info.callId)
                     val (result, next) = BluetoothHeadsetNoticePolicy.tick(
                         nowMs = SystemClock.elapsedRealtime(),
-                        state = headsetNoticeStateFor(info.callId),
+                        state = noticeState,
                         headsetUp = engine?.headsetAudioUp(),
                         route = info.requestedAudioRoute,
-                        callActive = info.phase == CallPhase.ACTIVE && !info.isOnHold
+                        callActive = info.phase == CallPhase.ACTIVE && !info.isOnHold,
+                        // Asked again at every check until it counts: the first
+                        // answer after the app starts comes before the list is loaded.
+                        headsetConnected = noticeState.bluetoothSent && !noticeState.wanted &&
+                            engine?.connectedCallHeadsetNotWatch() == true
                     )
                     bluetoothHeadsetNoticeState = next
                     val notice = result.notice.takeIf { it != BluetoothHeadsetNoticePolicy.Notice.NONE }
@@ -5901,9 +5906,9 @@ class UnifiedCallCoordinator(
             SipCallTransitions.audioRouteRequested(fresh, route)?.let { _sipActiveCall.value = it }
         }
         // #1477 WANTEDLATCH: remember per call that Android or the app sent it
-        // to Bluetooth, at the moment requestedAudioRoute says BLUETOOTH; a
-        // watch-only headset never counts (WATCHEXCLUDE).
-        if (route == AudioRoute.BLUETOOTH && engine?.connectedCallHeadsetNotWatch() == true) {
+        // to Bluetooth, at the moment requestedAudioRoute says BLUETOOTH. The
+        // tick leaves a watch out: the headset list can still be loading here.
+        if (route == AudioRoute.BLUETOOTH) {
             bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.markBluetoothRequested(
                 headsetNoticeStateFor(info.callId)
             )
@@ -6115,9 +6120,9 @@ class UnifiedCallCoordinator(
             SipCallTransitions.audioRouteRequested(fresh, current)?.let { _sipActiveCall.value = it }
         }
         // #1477 WANTEDLATCH: remember per call that Android or the app sent it
-        // to Bluetooth, at the moment requestedAudioRoute says BLUETOOTH; a
-        // watch-only headset never counts (WATCHEXCLUDE).
-        if (current == AudioRoute.BLUETOOTH && engine?.connectedCallHeadsetNotWatch() == true) {
+        // to Bluetooth, at the moment requestedAudioRoute says BLUETOOTH. The
+        // tick leaves a watch out: the headset list can still be loading here.
+        if (current == AudioRoute.BLUETOOTH) {
             bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.markBluetoothRequested(
                 headsetNoticeStateFor(info.callId)
             )
@@ -7745,11 +7750,9 @@ class UnifiedCallCoordinator(
         val target = if (isSecondary) _sipSecondaryLeg.value else _sipActiveCall.value
         // #1477 MARKWANTED: the engine's own headset request reaches here as
         // requested BLUETOOTH about 10 ms before Android reports the earpiece,
-        // so remember it before the early return below; a watch-only headset
-        // never counts (WATCHEXCLUDE).
+        // so remember it before the early return below.
         if (requested == AudioRoute.BLUETOOTH && !isSecondary &&
-            _sipActiveCall.value?.callId == callKey &&
-            engine?.connectedCallHeadsetNotWatch() == true
+            _sipActiveCall.value?.callId == callKey
         ) {
             bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.markBluetoothRequested(
                 headsetNoticeStateFor(callKey)
