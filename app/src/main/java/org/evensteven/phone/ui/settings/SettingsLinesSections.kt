@@ -653,12 +653,18 @@ internal fun ContributorUnavailableDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("settings_contributor_close")
+            ) {
                 Text(stringResource(R.string.sip_engine_baresip_unavailable_close))
             }
         },
         dismissButton = {
-            TextButton(onClick = { context.openGithubIssue(issueUrl) }) {
+            TextButton(
+                onClick = { context.openGithubIssue(issueUrl) },
+                modifier = Modifier.testTag("settings_contributor_github")
+            ) {
                 Text(stringResource(R.string.sip_engine_baresip_unavailable_github))
             }
         },
