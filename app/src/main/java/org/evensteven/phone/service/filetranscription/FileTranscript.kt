@@ -44,20 +44,24 @@ data class TimedWord(val text: String, val atMs: Int)
 
 /**
  * Joins the engine's word pieces into words. A piece that begins a word starts with a space
- * (or the SentencePiece mark U+2581); punctuation and word endings follow without one.
+ * (or the SentencePiece mark U+2581), which may also come as a piece of its own; punctuation and
+ * word endings follow without one.
  */
 internal fun timedWords(tokens: List<String>, seconds: List<Float>): List<TimedWord> {
     if (tokens.isEmpty() || tokens.size != seconds.size) return emptyList()
     val words = mutableListOf<TimedWord>()
+    var newWord = true
     tokens.forEachIndexed { i, raw ->
         val piece = raw.replace('\u2581', ' ')
         val text = piece.trim()
+        if (piece.startsWith(' ')) newWord = true
         if (text.isEmpty()) return@forEachIndexed
-        if (words.isEmpty() || piece.startsWith(' ')) {
+        if (newWord) {
             words += TimedWord(text, (seconds[i] * 1000).toInt())
         } else {
             words[words.lastIndex] = words.last().let { it.copy(text = it.text + text) }
         }
+        newWord = piece.endsWith(' ')
     }
     return words
 }

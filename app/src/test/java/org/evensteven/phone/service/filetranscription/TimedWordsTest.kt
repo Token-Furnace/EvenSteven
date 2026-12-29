@@ -16,5 +16,11 @@ class TimedWordsTest {
     )
 
     @Test
+    fun aSpaceOfItsOwnBeginsANewWord() = assertEquals(
+        listOf(TimedWord("the", 0), TimedWord("river", 200)),
+        timedWords(listOf(" the", " ", "riv", "er"), listOf(0f, .1f, .2f, .3f)),
+    )
+
+    @Test
     fun piecesWithoutAsManyTimesGiveNothing() = assertEquals(emptyList<TimedWord>(), timedWords(listOf("Hi"), emptyList()))
 }
