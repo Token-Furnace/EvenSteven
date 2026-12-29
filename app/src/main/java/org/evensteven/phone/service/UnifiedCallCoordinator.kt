@@ -6100,12 +6100,12 @@ class UnifiedCallCoordinator(
         audioRouteRequestedAtElapsedMs = SystemClock.elapsedRealtime()
         // #599: a route dispatch is an artefact-causing event for the
         // mute re-delivery that follows it; stamp before dispatching.
-        markTelecomMuteArtefactEvent()
         // #1477 WikiSteve check 1: a later Telecom echo of the still-wanted
         // Bluetooth route re-applies the dead link without a tap, so it arms the
         // failed-link microphone recovery again; the recovery keeps the capture
         // on the phone until the link really comes up.
         if (current == AudioRoute.BLUETOOTH) bluetoothMicRecoveryArmed = true
+        markTelecomMuteArtefactEvent()
         engine?.setAudioRoute(info.callId, current)
         val engRoutes = engine?.availableRoutes().orEmpty()
         val after = _sipActiveCall.value
