@@ -71,6 +71,7 @@ import org.evensteven.phone.service.shouldLaunchDirectActivity
 import org.evensteven.phone.service.CustomRingbackManager
 import org.evensteven.phone.service.IncomingRingController
 import org.evensteven.phone.service.NothingGlyphManager
+import org.evensteven.phone.model.incomingSpamText
 import org.evensteven.phone.model.screeningNotice
 import org.evensteven.phone.model.withScreeningNotice
 import org.evensteven.phone.data.ringAccountKey
@@ -2041,7 +2042,7 @@ class CellularCallManager(
         }
     }
 
-    private fun ensureNotificationChannels() {
+    internal fun ensureNotificationChannels() {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(
             NotificationChannel(
@@ -2078,7 +2079,7 @@ class CellularCallManager(
         quietNotified = info
     }
 
-    private fun postCellularNotification(
+    internal fun postCellularNotification(
         info: UnifiedCallInfo,
         notificationId: Int = CELLULAR_NOTIFICATION_ID,
         update: Boolean = false,
@@ -2106,8 +2107,14 @@ class CellularCallManager(
         val keepQuiet = quietIncoming && (isKeyguardLocked || pm?.isInteractive == false)
         val headsUp = !keepQuiet && !info.ringsQuietly &&
             useHeadsUpCallChannel(isIncoming, IncomingCallUiVisibility.visible.value)
-        val channelId = if (headsUp) CHANNEL_CELL_INCOMING else CHANNEL_CELL_ONGOING
-        if (notificationId == CELLULAR_NOTIFICATION_ID) {
+        // A late lookup edits the existing notice in place. Only a visibility
+        // change may cancel and move it between the shade and heads-up channels.
+        val channelId = when {
+            update -> postedChannelId ?: return
+            headsUp -> CHANNEL_CELL_INCOMING
+            else -> CHANNEL_CELL_ONGOING
+        }
+        if (!update && notificationId == CELLULAR_NOTIFICATION_ID) {
             // A silenced call must not keep the next, ordinary call quiet.
             quietIncoming = isIncoming && !headsUp && !info.ringsQuietly
             // #967: a banner already on screen only goes away when the notification
@@ -2151,11 +2158,10 @@ class CellularCallManager(
             lineLabel = info.lineLabel,
             unknownLabel = context.getString(R.string.history_unknown),
         )
-        val spamWarning = info.spamListName?.let { context.getString(R.string.spam_warning, it) }
         val body = withScreeningNotice(
-            context.screeningNotice(info),
+            context.incomingSpamText(info),
             withScreeningNotice(
-                spamWarning,
+                context.screeningNotice(info),
                 withScreeningNotice(context.callerDetails(peer), identity.body)
             )
         )
@@ -2170,6 +2176,7 @@ class CellularCallManager(
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(identity.title)
                 .setContentText(body)
+                .setOnlyAlertOnce(update)
                 .setContentIntent(openIntent)
                 .setCategory(Notification.CATEGORY_CALL)
                 .setOngoing(true)
@@ -2204,6 +2211,7 @@ class CellularCallManager(
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(identity.title)
             .setContentText(body)
+            .setOnlyAlertOnce(update)
             .setContentIntent(openIntent)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setOngoing(true)
@@ -2251,7 +2259,7 @@ class CellularCallManager(
         // the call-scoped verdict from the map while it still rings.
         val updated = primary.copy(scamVerdict = verdict)
         _snapshot.value = _snapshot.value.copy(primary = updated)
-        postCellularNotification(updated)
+        postCellularNotification(updated, update = true)
         return true
     }
 

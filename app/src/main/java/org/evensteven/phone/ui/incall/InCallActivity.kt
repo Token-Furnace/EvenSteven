@@ -1,6 +1,8 @@
 package org.evensteven.phone.ui.incall
 
 import android.Manifest
+import android.app.KeyguardManager
+import android.net.Uri
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -58,6 +60,8 @@ import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.IncomingSpamWarning
+import org.evensteven.phone.model.incomingSpamWarning
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
@@ -441,6 +445,9 @@ class InCallActivity : ComponentActivity() {
                     val videoTileAllowed = primary.localVideoEnabled || pinnedCanVideo
                     PixelInCallScreen(
                         call = primary,
+                        onOpenSpamPage = { page ->
+                            openSpamPage(primary, page) { app.callCoordinator.callState.value.primaryCall }
+                        },
                         videoTileAllowed = videoTileAllowed,
                         answerVideoAllowed = pinnedCanVideo,
                         upgradeAcceptAllowed = pinnedCanVideo,
@@ -821,6 +828,33 @@ class InCallActivity : ComponentActivity() {
                     }
                 )
             }
+        }
+    }
+
+    /** A browser launch belongs to the original ringing call, even after an unlock prompt. */
+    private fun openSpamPage(call: UnifiedCallInfo, page: String, current: () -> UnifiedCallInfo?) {
+        fun openIfRinging() {
+            if (isFinishing || isDestroyed) return
+            val live = current() ?: return
+            if (live.callId != call.callId || live.transportType != call.transportType) return
+            if ((live.incomingSpamWarning() as? IncomingSpamWarning.Online)?.page != page) return
+            // No new task or finish: Back returns to this call. A missing browser
+            // must leave the call and its controls alone.
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)).addCategory(Intent.CATEGORY_BROWSABLE))
+            } catch (_: android.content.ActivityNotFoundException) {
+                return
+            } catch (_: SecurityException) {
+                return
+            }
+        }
+        val lock = getSystemService(KeyguardManager::class.java)
+        if (lock?.isKeyguardLocked == true) {
+            lock.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() = openIfRinging()
+            })
+        } else {
+            openIfRinging()
         }
     }
 

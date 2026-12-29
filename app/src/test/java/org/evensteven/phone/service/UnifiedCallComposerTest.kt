@@ -7,6 +7,7 @@ import org.evensteven.phone.model.CallProtection
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.ScamCallCheckVerdict
 import org.evensteven.phone.model.ScreeningNote
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SimLineDescriptor
@@ -96,6 +97,22 @@ class UnifiedCallComposerTest {
     // =========================================================================
     // UnifiedCallComposer.compose
     // =========================================================================
+
+    @Test
+    fun waitingSimCarriesOnlyItsOwnWarning() {
+        val live = sipCall()
+        val waiting = cellCall(phase = CallPhase.INCOMING, isIncoming = true)
+        val online = ScamCallCheckVerdict("suspicious", 27)
+        fun warns(call: UnifiedCallInfo): Boolean {
+            val state = UnifiedCallComposer.compose(call, null, live)
+            assertEquals(live, state.primaryCall)
+            return checkNotNull(state.secondaryCall).possibleSpam
+        }
+        assertFalse(warns(waiting))
+        assertTrue(warns(waiting.copy(scamVerdict = online)))
+        assertTrue(warns(waiting.copy(spamListName = "Example")))
+        assertFalse(warns(waiting.copy(callId = "replacement")))
+    }
 
     @Test
     fun compose_cellOnly_keepsCellSecondary() {

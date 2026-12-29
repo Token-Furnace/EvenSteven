@@ -107,8 +107,14 @@ object ScamCallCheckParse {
 
     private const val MAX_DEPTH = 32
 
-    /** Fixed attribution template built from the verified digits only. */
+    /** Number pages per https://scamcallcheck.com/llms.txt, never the API or a supplied redirect. */
     private const val CANONICAL_TEMPLATE = "https://scamcallcheck.com/number/"
+
+    fun isNumberPage(url: String): Boolean {
+        if (!url.startsWith(CANONICAL_TEMPLATE)) return false
+        val digits = url.removePrefix(CANONICAL_TEMPLATE)
+        return digits.length in 8..15 && digits.all { it in '0'..'9' }
+    }
 
     private fun reportCountOf(community: JSONObject?): Int {
         if (community == null) return 0

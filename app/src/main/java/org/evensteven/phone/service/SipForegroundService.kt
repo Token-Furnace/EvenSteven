@@ -53,6 +53,7 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.incomingSpamText
 import org.evensteven.phone.model.screeningNotice
 import org.evensteven.phone.model.withScreeningNotice
 import org.evensteven.phone.ui.MainActivity
@@ -643,7 +644,7 @@ class SipForegroundService : Service() {
         /** The call whose notice is up, so a late contact name only redraws a notice that exists. */
         private var noticeCallId: String? = null
 
-        /** Redraws the posted notice of [call] after its contact name changed (#1489). */
+        /** Redraws the posted notice of [call] after its contact name or spam warning changed. */
         fun refreshCallNotification(context: Context, call: UnifiedCallInfo) {
             if (noticeCallId != call.callId || call.phase == CallPhase.ENDED) return
             if (call.isIncoming && call.phase == CallPhase.INCOMING) {
@@ -701,8 +702,8 @@ class SipForegroundService : Service() {
             val requestFullScreen = !call.ringsQuietly
             val channelId = if (call.ringsQuietly) CHANNEL_ONGOING_CALL else CHANNEL_INCOMING_CALL
             val warning = listOfNotNull(
+                context.incomingSpamText(call),
                 context.screeningNotice(call),
-                call.spamListName?.let { context.getString(R.string.spam_warning, it) }
             ).joinToString(" · ").ifEmpty { null }
 
             val fullScreenIntent = PendingIntent.getActivity(
@@ -1301,6 +1302,7 @@ class SipForegroundService : Service() {
         }
 
         fun clearCallNotification(context: Context) {
+            noticeCallId = null
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(CALL_NOTIFICATION_ID)
             val service = activeInstance

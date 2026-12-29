@@ -269,6 +269,61 @@ class ScamCallCheckSimHookTimingTest {
         exec.shutdownNow()
     }
 
+    private fun arm(
+        exec: java.util.concurrent.ExecutorService,
+        lists: List<CallRule> = emptyList(),
+        resolveIdentity: () -> CallerIdentity,
+    ) {
+        var token = 0L
+        scheduleSimScamCheckLookup(
+            id = callId,
+            sccNumber = number,
+            sccLineKey = lineKey,
+            sccConsented = true,
+            capturedHandleId = "h1",
+            presentation = CallerPresentation.ALLOWED,
+            homeCountry = "US",
+            afterEmergencyCall = false,
+            config = warnAll(),
+            executor = exec,
+            identityFutures = ConcurrentHashMap(),
+            captureGenerations = ConcurrentHashMap(),
+            nextCaptureToken = { ++token },
+            memoKey = memoKey,
+            resolveIdentity = resolveIdentity,
+            spamLists = lists,
+            isStillRingingNow = { true },
+            currentBinding = { binding() },
+            consentStillForCurrentLine = { true },
+            stillRinging = { true },
+        )
+    }
+
+    @Test
+    fun `a listed caller never reaches the online transport`() {
+        for (listed in listOf(false, true)) {
+            val transport = RecheckingTransport()
+            install(transport, { warnAll() }, Capture())
+            val exec = Executors.newSingleThreadExecutor()
+            try {
+                val lists = if (listed) listOf(CallRule.spamList("sample")) else emptyList()
+                val resolved = AtomicBoolean(false)
+                arm(exec, lists = lists) {
+                    resolved.set(true)
+                    CallerIdentity.Unsaved
+                }
+                // Drain capture, then its completion on this same FIFO executor.
+                repeat(2) { exec.submit {}.get(5, TimeUnit.SECONDS) }
+                assertTrue(resolved.get())
+                val expected = if (listed) 0 else 1
+                assertEquals("queued, listed=$listed", expected, transport.asked.get())
+                assertEquals("sent, listed=$listed", expected, transport.sent.get())
+            } finally {
+                exec.shutdownNow()
+            }
+        }
+    }
+
     @Test
     fun `sim caller saved while the lookup is queued is not sent`() {
         for (savedMeanwhile in listOf(false, true)) {
