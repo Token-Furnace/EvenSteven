@@ -60,6 +60,7 @@ class PhoneHeat(context: Context) {
          * The status is the worst of all sensors, and some measure no heat: a OnePlus on Android 11 kept
          * saying "severe" for the charge of an earlier empty battery. A hot status is put aside only when
          * the skin, the processor and the battery all say cool; one that is unknown or warm keeps it.
+         * "Critical" and above always counts.
          */
         fun tooHot(
             thermalStatus: Int?,
@@ -68,7 +69,7 @@ class PhoneHeat(context: Context) {
             batteryTenthsC: () -> Int?,
         ): Boolean =
             if (thermalStatus != null) {
-                thermalStatus >= PowerManager.THERMAL_STATUS_MODERATE && !(
+                thermalStatus >= PowerManager.THERMAL_STATUS_CRITICAL || thermalStatus >= PowerManager.THERMAL_STATUS_MODERATE && !(
                     skinHeadroom().let { it != null && it < COOL_SKIN_HEADROOM } &&
                         processorSlowed() == false &&
                         batteryTenthsC().let { it != null && it < COOL_BATTERY_TENTHS_C }

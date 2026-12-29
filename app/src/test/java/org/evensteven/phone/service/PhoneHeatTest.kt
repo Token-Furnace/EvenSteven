@@ -31,6 +31,10 @@ class PhoneHeatTest {
         assertTrue("no skin sensor", hot(null, false, 206))
         assertTrue("processor unreadable", hot(0.47f, null, 206))
         assertTrue("no battery reading", hot(0.47f, false, null))
+        for (status in PowerManager.THERMAL_STATUS_CRITICAL..PowerManager.THERMAL_STATUS_SHUTDOWN) {
+            assertTrue("status $status always counts", hot(0.47f, false, 206, status))
+        }
+        assertFalse("moderate", hot(0.47f, false, 206, PowerManager.THERMAL_STATUS_MODERATE))
         assertFalse("a cool status needs no second opinion", hot(null, null, null, PowerManager.THERMAL_STATUS_NONE))
     }
 }
