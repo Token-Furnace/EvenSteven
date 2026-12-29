@@ -380,11 +380,11 @@
     <string name="msg_store_start_fresh">Start fresh, keep the old file</string>
     <string name="msg_store_restart_hint">If Retry does not help, restart your phone and try again.</string>
     <string name="msg_store_fresh_warning">The app starts with an empty message list. Your old texts are kept on this phone in a separate file, but nobody can read them if their key is really gone.</string>
-    <string name="msg_err_account_missing">Text not sent. The SIP account no longer exists.\n%1$s</string>
-    <string name="msg_err_account_disabled">Text not sent. SIP account “%1$s” is disabled.\n%2$s</string>
-    <string name="msg_err_account_offline">Text not sent. SIP account “%1$s” is not online.\n%2$s</string>
-    <string name="msg_err_engine_unavailable">Text not sent. The SIP engine could not start.\n%1$s</string>
-    <string name="msg_err_engine_refused">Text not sent. The SIP engine refused it and gave no reason.\n%1$s</string>
+    <string name="msg_err_account_missing">Message not sent. The SIP account no longer exists.\n%1$s</string>
+    <string name="msg_err_account_disabled">Message not sent. SIP account “%1$s” is disabled.\n%2$s</string>
+    <string name="msg_err_account_offline">Message not sent. SIP account “%1$s” is not online.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Message not sent. The SIP engine could not start.\n%1$s</string>
+    <string name="msg_err_engine_refused">Message not sent. The SIP engine refused it and gave no reason.\n%1$s</string>
     <string name="msg_account_offline">SIP account “%1$s” is not online. Texts cannot be sent.\n%2$s</string>
     <string name="msgserver_title">Pictures and long texts</string>
     <string name="msgserver_off">Off: this line only gets short texts</string>
@@ -417,7 +417,7 @@
     <string name="msg_status_rejected">Rejected</string>
     <string name="msg_status_not_confirmed">Not confirmed</string>
     <string name="notif_carrier_reply">Reply</string>
-    <string name="notif_carrier_not_sent">Not sent: %1$s</string>
+    <string name="notif_carrier_not_sent">Message not sent: %1$s</string>
     <string name="notif_sms_role_lost_title">EvenSteven is not your default texting app</string>
     <string name="notif_sms_role_lost">New SIM texts will not show here. To get them here again, make EvenSteven the default texting app.</string>
     <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
@@ -426,7 +426,7 @@
     <string name="notif_sms_not_saved">This text could not be saved. It is only in this notice. Free some storage. The text:</string>
     <string name="notif_sms_receive_failed">The phone could not receive a text. Its storage or SIM card may be full. Free some space and ask the sender to send it again.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
