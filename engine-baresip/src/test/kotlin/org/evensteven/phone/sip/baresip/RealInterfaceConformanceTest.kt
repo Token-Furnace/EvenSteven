@@ -35,6 +35,7 @@ class RealInterfaceConformanceTest {
         "headsetAudioUp", // #1477 late/lost headset notice link probe; Baresip keeps the default null (unknown)
         "retryHeadsetAudio", // #1477 one retry re-requests the link; Baresip keeps the default no-op
         "restorePhoneMicrophone", // #1477 headset refused the voice link; Baresip keeps the default no-op (no Bluetooth retry)
+        "bluetoothHeadsetProfileConnected", // #1477 refused-from-start notice wanted latch; Baresip keeps the default false
     )
 
     private val callbacks = setOf(
@@ -74,7 +75,7 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realEngineSurfaceIsExactlyThe52Operations() {
+    fun realEngineSurfaceIsExactlyThe53Operations() {
         // 34 original operations + isLiveIncomingCall (#55) + canHold (#57) + canConference (#59)
         // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53)
         // + canNativeRelay (#53) + setPcmTapSink/setPcmTapEnabled (#834 captions G1+G2)
@@ -82,7 +83,8 @@ class RealInterfaceConformanceTest {
         // + makeEmergencyCall = 47, plus onDnsServers (#1241) = 48,
         // plus headsetAudioUp/retryHeadsetAudio (#1477) = 50,
         // plus reopenMicCapture (#1564) = 51,
-        // plus restorePhoneMicrophone (#1477 refused-link repair) = 52.
+        // plus restorePhoneMicrophone (#1477 refused-link repair) = 52,
+        // plus bluetoothHeadsetProfileConnected (#1477 TWOREPAIRS) = 53.
         //
         // onDnsServers is the one operation #1241 added to SipEngine (base..head
         // interface diff: exactly `fun onDnsServers(dns: List<String>) {}`, nothing
@@ -99,7 +101,7 @@ class RealInterfaceConformanceTest {
         // only consulted by SRV/NAPTR for port-less accounts, which always carry
         // explicit ports here. The override documents "not supported" instead of
         // silently inheriting the interface default.
-        assertEquals(52, operations.size)
+        assertEquals(53, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 

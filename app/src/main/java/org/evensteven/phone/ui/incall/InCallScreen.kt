@@ -277,6 +277,8 @@ internal fun PixelInCallScreen(
     btHeadsetStatus: String? = null,
     /** BT-FIX: user tapped "Try headset" -> re-request the Bluetooth audio route. */
     onTryHeadset: () -> Unit = {},
+    /** #1477 THREEOPEN fault 3: false on an emergency call hides the button. */
+    tryHeadsetAllowed: Boolean = true,
     /**
      * #827: answer/reject the SIM call waiting beside this live SIP call.
      * Defaulted so non-call hosts and tests stay unchanged; InCallActivity
@@ -672,7 +674,7 @@ internal fun PixelInCallScreen(
                                 BluetoothHeadsetNoticePolicy.Notice.NONE -> R.string.bt_headset_notice_lost
                             },
                             showTryHeadset = notice != BluetoothHeadsetNoticePolicy.Notice.CONNECTING &&
-                                AudioRoute.BLUETOOTH in call.availableRoutes,
+                                AudioRoute.BLUETOOTH in call.availableRoutes && tryHeadsetAllowed,
                             onTryHeadset = onTryHeadset,
                             eventsSink = eventsSink,
                             statusLine = if (notice == BluetoothHeadsetNoticePolicy.Notice.CONNECTING) null else btHeadsetStatus
@@ -1236,7 +1238,7 @@ internal fun PixelInCallScreen(
                             BluetoothHeadsetNoticePolicy.Notice.NONE -> R.string.bt_headset_notice_lost
                         },
                         showTryHeadset = notice != BluetoothHeadsetNoticePolicy.Notice.CONNECTING &&
-                            AudioRoute.BLUETOOTH in call.availableRoutes,
+                            AudioRoute.BLUETOOTH in call.availableRoutes && tryHeadsetAllowed,
                         onTryHeadset = onTryHeadset,
                         eventsSink = eventsSink,
                         statusLine = if (notice == BluetoothHeadsetNoticePolicy.Notice.CONNECTING) null else btHeadsetStatus

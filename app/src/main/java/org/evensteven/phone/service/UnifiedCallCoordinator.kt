@@ -5670,6 +5670,19 @@ class UnifiedCallCoordinator(
             _bluetoothHeadsetStatus.value = null
             bluetoothMicRecoveryArmed = false
         }
+        // #1477 TWOREPAIRS fault 1: when the headset refuses from the start,
+        // Telecom can report the phone before the first 0.5 s check, so the
+        // headset never counts as wanted and the notice is missing (3 of 5).
+        // A connected headset profile with no user pick of the phone counts as
+        // wanted from the start; the user's own pick still ends it.
+        if (!bluetoothHeadsetNoticeState.wanted &&
+            engine?.bluetoothHeadsetProfileConnected() == true &&
+            _sipActiveCall.value?.audioRouteChosenByUser != true
+        ) {
+            bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.userPicked(
+                bluetoothHeadsetNoticeState, bluetooth = true
+            )
+        }
         return bluetoothHeadsetNoticeState
     }
 
@@ -5800,6 +5813,12 @@ class UnifiedCallCoordinator(
         val r = bluetoothHeadsetStatusReceiver ?: return
         runCatching { context.unregisterReceiver(r) }
         bluetoothHeadsetStatusReceiver = null
+    }
+
+    /** #1477 THREEOPEN fault 3: whether "Try headset" may be offered at all. */
+    fun bluetoothHeadsetTryAllowed(): Boolean {
+        val info = _sipActiveCall.value ?: return false
+        return mayAppEndCall(info)
     }
 
     /** #1460: "Try headset" on the notice. */

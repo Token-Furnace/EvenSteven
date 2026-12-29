@@ -715,6 +715,7 @@ class InCallActivity : ComponentActivity() {
                         },
                         btHeadsetNotice = btHeadsetNotice,
                         btHeadsetStatus = btHeadsetStatus,
+                        tryHeadsetAllowed = app.callCoordinator.bluetoothHeadsetTryAllowed(),
                         onTryHeadset = {
                             val current = currentPrimary
                             if (current != null &&

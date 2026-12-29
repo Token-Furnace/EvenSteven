@@ -3856,7 +3856,7 @@ class LinphoneEngine(
      * would arm a pointless hold on headset-less API 30 devices.
      */
     @SuppressLint("MissingPermission")
-    private fun bluetoothHeadsetProfileConnected(): Boolean = runCatching {
+    override fun bluetoothHeadsetProfileConnected(): Boolean = runCatching {
         if (!bluetoothConnectGrantedForReassert()) return false
         val proxy = bluetoothHeadsetProxyOrNull() ?: return false
         proxy.connectedDevices.isNotEmpty()
