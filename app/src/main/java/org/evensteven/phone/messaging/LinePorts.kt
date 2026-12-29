@@ -36,10 +36,11 @@ class LinePorts(
         val token = tokens()[id]
         val relay = relays()[id]?.takeIf { it.isUsable }
         val did = didOf(id)
+        val lineDidNorthAmerican = NanpNumber.digits(did) != null
         if (relay != null) {
-            if (token == null) return RelayMessagePort(relay)
+            if (token == null) return RelayMessagePort(relay, lineDidNorthAmerican)
             val config = VoipMsDirectConfig(token, from = did)
-            return VoipMsDualPort(config, VoipMsDirectPort(config), RelayMessagePort(relay))
+            return VoipMsDualPort(config, VoipMsDirectPort(config), RelayMessagePort(relay, lineDidNorthAmerican))
         }
         val mailbox = mailboxOf(account)
         val tokenPort = token?.let { VoipMsDirectPort(VoipMsDirectConfig(it, from = did)) } ?: return mailbox

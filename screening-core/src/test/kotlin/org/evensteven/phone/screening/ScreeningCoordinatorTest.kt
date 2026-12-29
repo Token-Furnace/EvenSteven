@@ -329,7 +329,10 @@ class ScreeningCoordinatorTest {
             service.getAttributeNS(android, "permission"),
         )
         assertEquals("platform binds an exported service", "true", service.getAttributeNS(android, "exported"))
-        assertEquals("screening reuses the app label", "@string/app_name", service.getAttributeNS(android, "label"))
+        val application = document.getElementsByTagName("application").item(0) as org.w3c.dom.Element
+        val appLabel = application.getAttributeNS(android, "label")
+        assertEquals("app uses the build-specific label", "\${appLabel}", appLabel)
+        assertEquals("screening reuses the app label", appLabel, service.getAttributeNS(android, "label"))
     }
 
     private class FakeRoleGateway(

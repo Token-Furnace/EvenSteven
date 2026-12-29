@@ -145,7 +145,10 @@ internal fun SimSectionHeader(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (roleReadFailure == SimRoleReadFailure.DEFAULT_DIALER_REQUIRED) TextButton(onClick = onSetDefaultDialer) {
+            if (roleReadFailure == SimRoleReadFailure.DEFAULT_DIALER_REQUIRED) TextButton(
+                onClick = onSetDefaultDialer,
+                modifier = Modifier.testTag("settings_sim_set_default")
+            ) {
                 Text(stringResource(R.string.sim_set_default))
             }
         }

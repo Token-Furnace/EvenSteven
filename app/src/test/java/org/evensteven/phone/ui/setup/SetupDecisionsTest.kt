@@ -33,20 +33,31 @@ class SetupDecisionsTest {
 
     @Test
     fun rowsFollowTheAndroidVersion() {
+        // #1596: READ_CONTACTS is not a startup ask any more (no contacts
+        // question before any consent), so the contacts row never appears in
+        // the wizard rows; contacts are asked after the consent gate agree
+        // path, only when still missing.
         assertEquals(
-            listOf(SetupPermissionRow.CONTACTS, SetupPermissionRow.PHONE, SetupPermissionRow.MICROPHONE),
+            listOf(SetupPermissionRow.PHONE, SetupPermissionRow.MICROPHONE),
             SetupDecisions.rows(30),
         )
         assertEquals(
             listOf(
-                SetupPermissionRow.CONTACTS,
                 SetupPermissionRow.PHONE,
                 SetupPermissionRow.MICROPHONE,
                 SetupPermissionRow.NEARBY,
             ),
             SetupDecisions.rows(31),
         )
-        assertEquals(SetupPermissionRow.entries.toList(), SetupDecisions.rows(33))
+        assertEquals(
+            listOf(
+                SetupPermissionRow.PHONE,
+                SetupPermissionRow.NOTIFICATIONS,
+                SetupPermissionRow.MICROPHONE,
+                SetupPermissionRow.NEARBY,
+            ),
+            SetupDecisions.rows(33),
+        )
     }
 
     @Test

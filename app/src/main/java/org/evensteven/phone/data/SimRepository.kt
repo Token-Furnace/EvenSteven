@@ -23,6 +23,7 @@ data class SimInventory(
     val androidRefusedRead: Boolean = false,
 ) {
     val lines = bindings.map { it.descriptor }
+    val countries = bindings.subscriptionCountries()
 }
 
 class SimRepository(context: Context) {

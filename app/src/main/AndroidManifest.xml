@@ -90,6 +90,11 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.APP_CONTACTS" />
         </intent>
+        <!-- #1509 state3: see the default texting app through SENDTO smsto. -->
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="vnd.android.cursor.dir/contact" />
@@ -106,7 +111,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="@string/app_name"
+        android:label="${appLabel}"
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.EvenSteven">
@@ -156,6 +161,11 @@
                 <data android:mimeType="vnd.android.cursor.dir/calls" />
             </intent-filter>
         </activity>
+        <!-- Held-text notices open the main screen through this internal name. -->
+        <activity-alias
+            android:name=".ui.HeldTextEntry"
+            android:exported="false"
+            android:targetActivity=".ui.MainActivity" />
 
         <!-- Handles ACTION_CALL intents with strict routing checks. Only callers that hold
              CALL_PHONE may start it; a start without the permission is denied. -->
@@ -188,7 +198,7 @@
             android:screenOrientation="fullUser"
             android:showOnLockScreen="true"
             android:showWhenLocked="true"
-            android:taskAffinity="org.evensteven.phone.incall"
+            android:taskAffinity="${applicationId}.incall"
             android:turnScreenOn="true" />
 
         <!-- Default Phone App InCallService (GSM / VoLTE / VoWiFi / CDMA) -->
@@ -234,7 +244,7 @@
         <service
             android:name=".telecom.ScreeningCallScreeningService"
             android:exported="true"
-            android:label="@string/app_name"
+            android:label="${appLabel}"
             android:permission="android.permission.BIND_SCREENING_SERVICE">
             <intent-filter>
                 <action android:name="android.telecom.CallScreeningService" />

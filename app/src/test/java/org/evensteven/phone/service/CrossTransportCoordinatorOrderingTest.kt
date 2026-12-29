@@ -1,6 +1,9 @@
 package org.evensteven.phone.service
 
 import java.io.File
+import org.evensteven.phone.model.CallPhase
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,6 +32,13 @@ class CrossTransportCoordinatorOrderingTest {
 
     private fun section(start: String, end: String): String =
         source.substringAfter(start).substringBefore(end)
+
+    private fun resumeSipBranch(): String = section(
+        "private fun executeCrossTransportActions",
+        "private fun scheduleCrossTransportTimeout"
+    )
+        .substringAfter("CrossTransportHoldTracker.ActionKind.RESUME_SIP ->")
+        .substringBefore("CrossTransportHoldTracker.ActionKind.ROLLBACK_CELLULAR_DIAL")
 
     private fun assertBefore(container: String, first: String, second: String, label: String) {
         val firstAt = container.indexOf(first)
@@ -185,6 +195,60 @@ class CrossTransportCoordinatorOrderingTest {
             toggle.indexOf("cellularCallManager.toggleHold()") >
                 toggle.indexOf("current?.callId == action.cellularCallId")
         )
+    }
+
+    @Test
+    fun waitingSipResume_checksForASimCallFirst() {
+        val resume = resumeSipBranch()
+        assertBefore(resume, "simCallEngaged()", "setSipHold(it, false)", "resume executor")
+        // #1551 polarity pin: source order alone passes an inverted condition, so
+        // the skip log must sit inside the guarded branch before the else and the
+        // resume only after it, and the tracked-calls seam must not be negated.
+        val skipAt = resume.indexOf("cross_transport_resume_skipped")
+        val elseAt = resume.indexOf("else")
+        val resumeAt = resume.indexOf("setSipHold(it, false)")
+        assertTrue("skip log missing", skipAt >= 0)
+        assertTrue("else missing", elseAt >= 0)
+        assertTrue("resume missing", resumeAt >= 0)
+        assertTrue("skip log must precede the else", skipAt < elseAt)
+        assertTrue("resume must follow the else", resumeAt > elseAt)
+        assertFalse("tracked-calls seam must not be negated", resume.contains("!simCallEngaged()"))
+    }
+
+    @Test
+    fun waitingSipResume_consultsTrackedSimCallsNotSnapshotPrimaryOnly() {
+        val resume = resumeSipBranch()
+        // #1551 review blocker: an engaged SIM call hidden by a ringing primary
+        // (call-waiting secondary) or screened out completely (quiet/hidden) must
+        // still block the waiting resume, so the guard consults the tracked-calls
+        // seam over raw calls, not snapshot primary only.
+        assertTrue(
+            "tracked-calls seam must gate the resume",
+            resume.contains("cellularCallManager.simCallEngaged()")
+        )
+        assertBefore(
+            resume,
+            "cellularCallManager.simCallEngaged()",
+            "setSipHold(it, false)",
+            "tracked-calls seam before resume"
+        )
+        assertTrue(
+            "skip must be logged when the resume is dropped",
+            resume.contains("cross_transport_resume_skipped")
+        )
+    }
+
+    @Test
+    fun onlyATalkingOrDialledSimCallBlocksASipResume() {
+        val blocking = setOf(CallPhase.DIALING, CallPhase.CONNECTING, CallPhase.ACTIVE)
+        for (phase in CallPhase.values()) {
+            assertEquals(
+                "$phase",
+                phase in blocking,
+                UnifiedCallActionPlanner.CrossTransportSwapPolicy.simCallBlocksSipResume(phase)
+            )
+        }
+        assertFalse(UnifiedCallActionPlanner.CrossTransportSwapPolicy.simCallBlocksSipResume(null))
     }
 
     @Test

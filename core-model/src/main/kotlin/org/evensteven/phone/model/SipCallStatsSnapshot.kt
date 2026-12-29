@@ -127,6 +127,9 @@ data class SipCallStatsSnapshot(
      */
     val micSilenced: Boolean? = null,
 
+    /** Like [packetsSent], but null while the engine has no sound figures, instead of 0 (#1564). */
+    val soundPacketsSent: Long? = null,
+
     /** Figures of the video stream; null without video. */
     val videoStream: VideoStreamStats? = null,
 

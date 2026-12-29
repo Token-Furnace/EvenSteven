@@ -120,10 +120,32 @@ class CallFailureSurfaceWiringTest {
             Regex("""shellPlan\.showCallFailure""").containsMatchIn(main))
         assertTrue("block callFailure?.let chain",
             Regex("""callFailure\?\.let \{ chain ->""").containsMatchIn(main))
-        assertTrue("verdict interim composition wired",
-            main.contains("chainToFailureVerdict(chain, callFailureWords(LocalContext.current))"))
+        assertTrue("verdict interim composition wired chain+words",
+            Regex("""chainToFailureVerdict\(\s*chain,\s*callFailureWords\(LocalContext\.current\)""").containsMatchIn(main))
+        assertTrue("verdict interim composition wired third app-ended arg",
+            Regex("""chain,\s*callFailureWords\(LocalContext\.current\),\s*callFailureAppEndedRingingLine\(LocalContext\.current\)""").containsMatchIn(main))
+        assertTrue("network-ends-first keeps the received code without the app-ended More info line",
+            Regex("""appEndedRingingLimit == true && chain\.neverConnected""").containsMatchIn(main) &&
+                Regex("""farSideRangNoAnswer -> chain\.sipStatus\?\.takeIf \{ it == 480 \|\| it == 408 \}""").containsMatchIn(main))
         assertTrue("dismiss consumes svc-e slot once",
             main.contains("consumeLastCallFailure()"))
+    }
+
+    @Test
+    fun mainActivity_moreInfoAssembly_keepsFactsAndApprovedLineOnceWatchdogOnly() {
+        val main = read("app/src/main/java/org/evensteven/phone/ui/MainActivity.kt")
+        // #833 repair (job 400 L1): the dialog's More info must not replace the
+        // verdict details (the approved app-ended line) with the facts alone.
+        assertTrue("facts still assembled for More info",
+            Regex("""callFailureDetails\(context, app\.callCoordinator\.failedCallFactsOf\(chain\), chain\.endedAtMs\)""").containsMatchIn(main))
+        assertTrue("approved app-ended line still composed",
+            Regex("""callFailureAppEndedRingingLine\(context\)""").containsMatchIn(main))
+        assertTrue("assembly helper wired",
+            Regex("""assembleMoreInfoDetails\(""").containsMatchIn(main))
+        assertTrue("details no longer replaced by facts alone (overwrite pinned out)",
+            !Regex("""\.copy\(details = callFailureDetails\(""").containsMatchIn(main))
+        assertTrue("assembly takes the composed verdict's details",
+            Regex("""assembleMoreInfoDetails\([\s\S]{0,400}?verdict""").containsMatchIn(main))
     }
 
     @Test
