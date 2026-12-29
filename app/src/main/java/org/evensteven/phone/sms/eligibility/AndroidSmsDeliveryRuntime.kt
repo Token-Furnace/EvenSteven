@@ -36,6 +36,7 @@ import org.evensteven.smsprovider.ContactResult
 import org.evensteven.smsinbound.InboundAlertMode
 import org.evensteven.smsinbound.decideInboundAlert
 import org.evensteven.smsinbound.toSenderContactOutcome
+import org.evensteven.phone.telecom.carrierCountries
 import org.evensteven.phone.telecom.homeCountry
 
 private const val SMS_ROLE_LOG_TAG = "SmsRoleProof"
@@ -276,6 +277,7 @@ private fun screenIncomingSms(
 
     val message = complete.message
     val sender = message.key.sender
+    val region = homeCountry(context, message.key.subscriptionId)
     val settings = EvenStevenApp.instance.settingsRepository
 
     // Fill the emergency-callback window and recently-dialled flags the same
@@ -283,7 +285,7 @@ private fun screenIncomingSms(
     // A failed read fails open (false) — never invents a second window.
     val afterEmergencyCall = runCatching { settings.isAfterEmergencyCall() }.getOrDefault(false)
     val recentlyDialled =
-        runCatching { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(sender, region = homeCountry(context)) }
+        runCatching { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(sender, region = region) }
             .getOrDefault(false)
 
     // SMS-role membership gate: if ROLE_SMS is not held, fail open (no list
@@ -291,7 +293,7 @@ private fun screenIncomingSms(
     // lost; this guard makes the list scan itself role-gated as required.)
     val roleHeld = runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }.getOrDefault(false)
     val matchingLists = if (roleHeld) {
-        val homeCountryCode = CallerCountry.callingCode(homeCountry(context))
+        val homeCountryCode = CallerCountry.callingCode(region)
         EvenStevenApp.instance.spamLists.find(sender, homeCountryCode)
     } else {
         emptyList()
@@ -321,7 +323,7 @@ private fun screenIncomingSms(
             body = message.body,
             afterEmergencyCall = afterEmergencyCall,
             recentlyDialled = recentlyDialled,
-            homeCountry = homeCountry(context),
+            homeCountry = region,
         ),
         textsListAction = textsAction,
     )
@@ -338,11 +340,14 @@ private fun screenIncomingSms(
  * contact's display name today; the decision branches on the identity
  * only, so the display name (when assembly carried one) is passed through.
  */
-private fun ContactResult.toScreeningIdentity(displayName: String?): CallerIdentity = when (this) {
+internal fun ContactResult.toScreeningIdentity(displayName: String?): CallerIdentity = when (this) {
     is ContactResult.Found -> CallerIdentity.Saved(displayName.orEmpty())
     ContactResult.Missing -> CallerIdentity.Unsaved
     ContactResult.TimedOut -> CallerIdentity.LookupError
     ContactResult.AccessRevoked -> CallerIdentity.ContactsUnavailable
+    // The lookup was deliberately skipped. A saved sender must not be
+    // blocked by rejectUnknown while agreement is pending.
+    ContactResult.ConsentGated -> CallerIdentity.ContactsUnavailable
 }
 
 /**
@@ -435,7 +440,7 @@ internal fun deletePrivateInboundCopies(
     // Both create their tables on a phone that never received a text.
     SqliteSmsStore(sql)
     SqliteDeliveryJournal(sql)
-    org.evensteven.phone.sms.PrivateInboundCopies(sql).remove(threadKey, smsIds, texts, homeCountry(context))
+    org.evensteven.phone.sms.PrivateInboundCopies(sql).remove(threadKey, smsIds, texts, carrierCountries(context))
 }
 
 /** Deletes one blocked text, or with a null [id] the whole blocked folder. */
@@ -820,7 +825,7 @@ internal fun postCarrierAlert(
     ) return false
 
     val threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper
-        .carrierThreadKey(subscriptionId, sender, homeCountry(context))
+        .carrierThreadKey(subscriptionId, sender, homeCountry(context, subscriptionId))
     val notifId = threadKey.hashCode()
 
     // #1159: a SIM text for the conversation that is on screen is read, not
@@ -943,7 +948,7 @@ internal fun postRefusedSmsAlert(context: Context, intent: android.content.Inten
     // subscription would deep-link to a thread that does not exist.
     val subscriptionId = runCatching { intent.getIntExtra("subscription", -1) }.getOrDefault(-1)
     val threadKey = if (sender != null && subscriptionId >= 0) {
-        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, sender, homeCountry(context))
+        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, sender, homeCountry(context, subscriptionId))
     } else {
         null
     }

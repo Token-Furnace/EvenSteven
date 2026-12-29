@@ -11,8 +11,6 @@ class RecentlyDialledTest {
             "902-555-0100" to "+19025550100",
             "5550100" to "+19025550100",
             "*67 902 555 0100" to "9025550100",
-            "020 7946 0000" to "+442079460000",
-            "011442079460000" to "+442079460000",
             "9025550100,,123#" to "+19025550100",
             "201" to "201",
         )) assertTrue("$dialled $caller", RecentlyDialled.contains(listOf(dialled), caller))
@@ -27,6 +25,7 @@ class RecentlyDialledTest {
             "000" to "0",
         )) assertFalse("$dialled $caller", RecentlyDialled.contains(listOf(dialled), caller))
         assertFalse(RecentlyDialled.contains(listOf("9025550100"), null))
+        assertTrue(RecentlyDialled.contains(listOf("5550100"), "+19025550100", "CA"))
     }
 
     @Test fun `somebody the user just called rings unless blocked by number`() {
@@ -104,11 +103,14 @@ class RecentlyDialledTest {
         assertFalse(RecentlyDialled.contains(listOf("8 912 345-67-89"), "+79123456789"))
     }
 
-    @Test fun `null region legacy suffix join preserved both ways`() {
-        // Legacy endsWith join after trimStart still joins without region (confirmed behaviour).
-        assertTrue(RecentlyDialled.contains(listOf("02079460000"), "+332079460000"))
-        assertTrue(RecentlyDialled.contains(listOf("020 7946 0000"), "+442079460000"))
-        // With the trusted region the same-suffix foreign caller stays separate.
+    @Test fun `a suffix without an origin does not establish a callback`() {
+        // #1458: the old suffix rule let a French caller bypass a strict rule
+        // after dialling a British number. A known origin still joins both forms.
+        for (caller in listOf("+332079460000", "+442079460000")) {
+            assertFalse(RecentlyDialled.contains(listOf("020 7946 0000"), caller))
+        }
         assertFalse(RecentlyDialled.contains(listOf("020 7946 0000"), "+332079460000", "GB"))
+        assertTrue(RecentlyDialled.contains(listOf("020 7946 0000"), "+442079460000", "GB"))
+        assertTrue(RecentlyDialled.contains(listOf("011442079460000"), "+442079460000", "CA"))
     }
 }

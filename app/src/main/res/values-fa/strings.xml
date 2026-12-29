@@ -25,6 +25,11 @@
     <string name="default_dialer_subtitle">برای تماس‌ها با سیم‌کارت شما لازم است</string>
     <string name="set_default">تنظیم</string>
     <string name="default_dialer_active">تلفن پیش‌فرض فعال است</string>
+    <string name="role_refused_title">EvenSteven به‌عنوان برنامهٔ پیش‌فرض تلفن تنظیم نشد</string>
+    <string name="role_refused_more_info">اگر Android آن را مسدود کرده است: در اطلاعات برنامه، روی منوی سه‌نقطه و سپس اجازهٔ تنظیمات محدودشده بزنید. سپس دوباره روی تنظیم به‌عنوان پیش‌فرض بزنید.</string>
+    <string name="role_refused_more_info_result">Android برگرداند: %1$s</string>
+    <string name="role_refused_action_app_info">باز کردن اطلاعات برنامه</string>
+    <string name="role_refused_action_more_info">اطلاعات بیشتر</string>
 
     <string name="filter_all">همه</string>
     <string name="filter_sim">SIM</string>
@@ -400,7 +405,7 @@
     <string name="notif_sms_not_saved">شما پیام جدیدی دارید که ذخیره نشد. فقط می‌توانید آن را اینجا بخوانید.</string>
     <string name="notif_sms_receive_failed">شما پیام جدیدی دارید که دریافت نشد. دلیلی اعلام نشده است.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -572,6 +577,7 @@
     <string name="messages_delete_failed">همه‌چیز حذف نشد. ممکن است برخی پیام‌ها هنوز در این تلفن باشند.</string>
     <string name="history_elsewhere">پاسخ در دستگاه دیگر</string>
     <string name="history_voicemail">پست صوتی</string>
+    <string name="recents_waiting_voicemail">پست صوتی جدید · %1$s</string>
     <string name="history_emergency">اضطراری</string>
     <string name="history_unknown">نامشخص</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
@@ -899,6 +905,10 @@
     <string name="backup_saved_without_passwords">تنظیمات شما ذخیره شد. گذرواژه‌ها کنار گذاشته شدند.</string>
     <string name="backup_failed">پشتیبان ذخیره نشد. جای دیگری را امتحان کنید.</string>
     <string name="backup_problem_title">این کار نشد</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">بازیابی تنظیمات</string>
     <string name="restore_passphrase_explain">عبارت عبوری را وارد کنید که هنگام ساخت این پشتیبان انتخاب کردید.</string>
     <string name="restore_button">بازیابی</string>

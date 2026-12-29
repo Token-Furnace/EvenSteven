@@ -252,7 +252,7 @@ class ContactDeletionRegressionTest {
             ),
         )
         assertEquals("Alice", firstWins["1555000101"])
-        assertEquals("Alice", firstWins["s:555000101"])
+        assertEquals(null, firstWins["s:555000101"]) // #1458 no suffix-only contact alias
 
         val record = record("1555000101")
         assertEquals("Alice", applyContactName(record, firstWins).remoteName)

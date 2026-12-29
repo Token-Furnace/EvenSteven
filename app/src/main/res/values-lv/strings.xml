@@ -25,6 +25,11 @@
     <string name="default_dialer_subtitle">Nepieciešams zvaniem, izmantojot jūsu SIM karti</string>
     <string name="set_default">Iestatīt</string>
     <string name="default_dialer_active">Noklusējuma tālruņa lietotne aktīva</string>
+    <string name="role_refused_title">EvenSteven netika iestatīta kā noklusējuma tālruņa lietotne</string>
+    <string name="role_refused_more_info">Ja Android to bloķēja: lietotnes informācijā pieskarieties trīs punktu izvēlnei un pēc tam Atļaut ierobežotos iestatījumus. Tad vēlreiz pieskarieties Iestatīt kā noklusējuma.</string>
+    <string name="role_refused_more_info_result">Android atgrieza: %1$s</string>
+    <string name="role_refused_action_app_info">Atvērt lietotnes informāciju</string>
+    <string name="role_refused_action_more_info">Plašāka informācija</string>
 
     <string name="filter_all">Visi</string>
     <string name="filter_sim">SIM</string>
@@ -405,7 +410,7 @@
     <string name="notif_sms_not_saved">Jums ir jauns ziņojums, kuru nevarēja saglabāt. To varat lasīt tikai šeit.</string>
     <string name="notif_sms_receive_failed">Jums ir jauns ziņojums, kuru nevarēja saņemt. Iemesls nav norādīts.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -584,6 +589,7 @@
     <string name="messages_delete_failed">Ne visu izdevās izdzēst. Dažas ziņas, iespējams, joprojām ir šajā tālrunī.</string>
     <string name="history_elsewhere">Atbildēts citur</string>
     <string name="history_voicemail">Balss pasts</string>
+    <string name="recents_waiting_voicemail">Jauns balss pasts · %1$s</string>
     <string name="history_emergency">Ārkārtas zvans</string>
     <string name="history_unknown">Nezināms</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
@@ -906,6 +912,10 @@
     <string name="backup_saved_without_passwords">Jūsu iestatījumi ir saglabāti. Paroles netika iekļautas.</string>
     <string name="backup_failed">Dublējumu nevarēja saglabāt. Mēģiniet citā vietā.</string>
     <string name="backup_problem_title">Tas nesanāca</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">Atjaunot iestatījumus</string>
     <string name="restore_passphrase_explain">Ievadiet parolfrāzi, ko izvēlējāties, veidojot šo dublējumu.</string>
     <string name="restore_button">Atjaunot</string>
