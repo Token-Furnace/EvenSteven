@@ -798,8 +798,10 @@ class UnifiedCallCoordinator(
         val onSelected: (String) -> Unit,
         val onDismiss: () -> Unit,
     ) {
-        /** True once the person was asked to unlock for this request (main thread only). */
+        /** True while the person was asked to unlock for this request (main thread only). */
         var unlockAsked = false
+        /** True once that ended without an answer; then only a lit screen is asked again. */
+        var leftWaiting = false
     }
     private val _selectPhoneAccountRequest = MutableStateFlow<SelectPhoneAccountRequest?>(null)
     val selectPhoneAccountRequest: StateFlow<SelectPhoneAccountRequest?> = _selectPhoneAccountRequest.asStateFlow()
@@ -817,18 +819,23 @@ class UnifiedCallCoordinator(
     fun resolveSelectPhoneAccountRequest(handleId: String) {
         val req = _selectPhoneAccountRequest.value ?: return
         _selectPhoneAccountRequest.value = null
+        Log.i("SimQuestion", "ended: SIM chosen")
         req.onSelected(handleId)
     }
 
-    fun dismissSelectPhoneAccountRequest() {
+    /** Ends the waiting call. [reason] goes to the log: no number, no name. */
+    fun dismissSelectPhoneAccountRequest(reason: String) {
         val req = _selectPhoneAccountRequest.value ?: return
         _selectPhoneAccountRequest.value = null
+        Log.i("SimQuestion", "ended: $reason")
         req.onDismiss()
     }
 
     /** The waiting call ended by itself: take its question away, nothing to answer. */
     fun clearSelectPhoneAccountRequest(callId: String) {
-        if (_selectPhoneAccountRequest.value?.callId == callId) _selectPhoneAccountRequest.value = null
+        if (_selectPhoneAccountRequest.value?.callId != callId) return
+        _selectPhoneAccountRequest.value = null
+        Log.i("SimQuestion", "ended: call ended by itself")
     }
 
 

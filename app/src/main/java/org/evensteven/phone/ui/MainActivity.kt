@@ -1,7 +1,6 @@
 package org.evensteven.phone.ui
 
 import android.Manifest
-import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -137,6 +136,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -263,6 +263,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         parseIntent(intent)
+        // #895: once the SIM question is gone, stop keeping the screen on for it.
+        lifecycleScope.launch {
+            EvenStevenApp.instance.callCoordinator.selectPhoneAccountRequest
+                .collect { lockedLinePickerUnlock.onRequestChanged() }
+        }
 
         setContent {
             val app = EvenStevenApp.instance
@@ -308,25 +313,7 @@ class MainActivity : ComponentActivity() {
 
     // #895: a SIM question from a call another app placed, while the phone is locked.
     private val lockedLinePickerUnlock by lazy {
-        val coordinator = EvenStevenApp.instance.callCoordinator
-        val keyguard = getSystemService(KeyguardManager::class.java)
-        LockedLinePickerUnlock(
-            pending = { coordinator.selectPhoneAccountRequest.value },
-            isLocked = { keyguard.isKeyguardLocked },
-            setTurnScreenOn = ::setTurnScreenOn,
-            requestUnlock = { onEnded ->
-                keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-                    override fun onDismissSucceeded() = onEnded(true)
-                    override fun onDismissCancelled() = onEnded(false)
-                    override fun onDismissError() = onEnded(false)
-                })
-            },
-            dismiss = { request ->
-                if (coordinator.selectPhoneAccountRequest.value === request) {
-                    coordinator.dismissSelectPhoneAccountRequest()
-                }
-            },
-        )
+        lockedLinePickerUnlock(this, EvenStevenApp.instance.callCoordinator)
     }
 
     // Issue #755 REDIRECT: the 7.6 idle dimensions owned by the activity.
@@ -2522,10 +2509,10 @@ private fun EvenStevenMainScreen(
                 if (handleId != null) {
                     app.callCoordinator.resolveSelectPhoneAccountRequest(handleId)
                 } else {
-                    app.callCoordinator.dismissSelectPhoneAccountRequest()
+                    app.callCoordinator.dismissSelectPhoneAccountRequest("error, chosen SIM not found")
                 }
             },
-            onDismiss = { app.callCoordinator.dismissSelectPhoneAccountRequest() }
+            onDismiss = { app.callCoordinator.dismissSelectPhoneAccountRequest("person closed the question") }
         )
     }
 

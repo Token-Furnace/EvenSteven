@@ -102,8 +102,10 @@ class CellularSelectPhoneAccountWiringTest {
             assertTrue("$it must ask to unlock for a waiting SIM question",
                 activity.substringAfter(it).substringBefore("\n    }").contains("lockedLinePickerUnlock.askIfNeeded()"))
         }
-        assertTrue(activity.contains("requestDismissKeyguard(this"))
-        assertFalse("history and messages must stay behind the lock screen", activity.contains("setShowWhenLocked"))
+        (activity + main("ui/LockedLinePickerUnlock.kt")).let {
+            assertTrue(it.contains("requestDismissKeyguard(activity"))
+            assertFalse("history and messages must stay behind the lock screen", it.contains("setShowWhenLocked"))
+        }
     }
 
     @Test
