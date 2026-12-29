@@ -294,7 +294,7 @@ private fun screenIncomingSms(
     val roleHeld = runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }.getOrDefault(false)
     val matchingLists = if (roleHeld) {
         val homeCountryCode = CallerCountry.callingCode(region)
-        EvenStevenApp.instance.spamLists.find(sender, homeCountryCode)
+        EvenStevenApp.instance.spamLists.find(sender, homeCountryCode, homeCountry(context))
     } else {
         emptyList()
     }

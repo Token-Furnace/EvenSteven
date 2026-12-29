@@ -126,8 +126,8 @@ class ScreeningCoordinator(
         ScreeningRules.decide(match, configProvider().actions, listOf(line))
 
     /** Decides about a SIP call. The app answers SIP itself, so Android's screening role plays no part. */
-    fun decideSip(call: IncomingCall, line: String): ScreeningDecision =
-        ScreeningRules.decide(call, configProvider(), listOf(line))
+    fun decideSip(call: IncomingCall, line: String, phoneCountry: String? = null): ScreeningDecision =
+        ScreeningRules.decide(call, configProvider(), listOf(line), phoneCountry)
 
     companion object {
         const val DEFAULT_SNAPSHOT_TTL_MS: Long = 5_000L
