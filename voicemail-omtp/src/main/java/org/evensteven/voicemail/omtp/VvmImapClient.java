@@ -138,8 +138,9 @@ public final class VvmImapClient implements Closeable {
         }
     }
 
+    // RFC 3501 section 9 allows 32 bits (nz-number); one TELUS server sends eleven digits.
     private static final Pattern UID_VALIDITY =
-            Pattern.compile("\\[UIDVALIDITY (\\d{1,10})\\]", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("\\[UIDVALIDITY (\\d{1,18})\\]", Pattern.CASE_INSENSITIVE);
     private static final Pattern FETCH_UID =
             Pattern.compile("^\\* \\d+ FETCH \\(.*?\\bUID (\\d{1,10})\\b", Pattern.CASE_INSENSITIVE);
 

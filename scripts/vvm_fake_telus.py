@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """A stand-in for the TELUS visual voicemail service: setup texts and mailbox, without a phone (#1471).
 
-Answers are copied from captures of the real service (Courier-IMAP, 27 to 29 December 2026): the same
-lines in the same order, the same flags, the same delays. Two server names serve one mailbox with
-different message numbers, as TELUS does, and any new message may move the mailbox to the other one.
+Byte for byte what the real service sent in a packet capture of 29 December 2026 (setup, listing, playing,
+a new message, deletion, refusals, both servers, all folders), checked by replaying the captured sessions
+against this program. Only numbers, login and recordings differ. Two server names serve one mailbox with
+different message numbers, as TELUS does, and a new message may move the mailbox to the other one.
 
     vvm_fake_telus.py serve [--pack DIR] [--port 143] [--serial emulator-5554]
         Runs the mailbox. With --serial it also plays the text side on that emulator: it sees the
@@ -21,11 +22,12 @@ different message numbers, as TELUS does, and any new message may move the mailb
         renumber                                        new UIDVALIDITY and message numbers
         state | wire                                    JSON of the mailbox | the last session's lines
 
-A pack is a directory with mailbox.json ({"messages": [{"file", "caller", "secs", "at", "flags"}]}) and
-its .amr files. Without one, made-up messages with silent audio are used. Login and numbers are made up.
+A pack is a directory with mailbox.json, the .amr recordings and eml/NAME.west.eml and .east.eml, the messages
+as each server sent them. Without one, made-up messages with silent audio are used. Login and numbers are made up.
 """
 import argparse
 import base64
+import calendar
 import hashlib
 import json
 import os
@@ -37,9 +39,15 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 
 HOSTS = ("vvmvwest.mobility.ca", "vvmveast.mobility.ca")
-USER = "5550100101@vvm.lab.tst"[:21]
+SHORT = {HOSTS[0]: "west", HOSTS[1]: "east"}
+RTT = {HOSTS[0]: 75, HOSTS[1]: 47}
+NUMBER = "5550100101"
+USER = NUMBER + "/omtp/0/amr"
+# What the server itself needs on top of the round trip, in ms (medians of the capture).
+WORK = {"GETQUOTAROOT": 12, "UID STORE": 9, "UID EXPUNGE": 47, "BODY": 72}
 CAPS = "IMAP4rev1 UIDPLUS CHILDREN NAMESPACE THREAD=ORDEREDSUBJECT THREAD=REFERENCES SORT QUOTA IDLE "
 ORDER = ["\\Draft", "\\Answered", "\\Flagged", "\\Seen", "\\Deleted", "\\Recent", "\\UNHEARD"]
 CONTROL = ("127.0.0.1", 7723)
@@ -75,34 +83,57 @@ def made_up_pack():
                                                  (14, 86400, ["\\Seen"]), (15, 3600, ["\\UNHEARD"])])]
 
 
+def seconds_of(date):
+    return calendar.timegm(time.strptime(date[:20], "%d-%b-%Y %H:%M:%S"))
+
+
 class Telus:
-    def __init__(self, pack=None, rtt=75, serial=None):
+    def __init__(self, pack=None, rtt=None, serial=None):
         self.lock = threading.RLock()
-        if pack:
-            messages = json.load(open(os.path.join(pack, "mailbox.json")))["messages"]
-            for m in messages:
-                m["audio"] = open(os.path.join(pack, os.path.basename(m["file"])), "rb").read()
-        else:
-            messages = made_up_pack()
         self.pack, self.rtt, self.serial = pack, rtt, serial
-        self.messages = sorted(messages, key=lambda m: m["at"])
-        self.validity = {HOSTS[0]: 1700000001, HOSTS[1]: 1700000977}
-        self.next_uid = {HOSTS[0]: 2, HOSTS[1]: 9}
-        for m in self.messages:
-            self.number(m)
+        self.folders = {"INBOX": [], "Trash": [], "Greetings": []}
+        self.validity = {h: {box: 1700000000 + 977 * i for i, box in enumerate(self.folders)} for h in HOSTS}
+        # The real eastern server's number has eleven digits, more than RFC 3501 allows.
+        self.validity[HOSTS[1]]["INBOX"] = 16518535333
+        if pack:
+            data = json.load(open(os.path.join(pack, "mailbox.json")))
+            self.validity = {h: data["validity"][SHORT[h]] for h in HOSTS}
+            for box, messages in data["folders"].items():
+                for m in messages:
+                    for key in ("uid", "date", "size"):
+                        m[key] = {h: m[key][SHORT[h]] for h in HOSTS}
+                    m["at"] = seconds_of(m["date"][HOSTS[0]])
+                    m["audio"] = self.read(m["file"])
+                    m["mail"] = {h: self.read(f"eml/{m['file'][:-4]}.{SHORT[h]}.eml") for h in HOSTS}
+                self.folders[box] = messages
+        self.messages = self.folders["INBOX"]
+        self.next_uid = {h: max([m["uid"][h] for m in self.messages], default=first) + 1 for h, first in zip(HOSTS, (1, 8))}
+        if not pack:
+            for m in made_up_pack():
+                self.messages.append(self.stored(m))
         self.host, self.password, self.limit = HOSTS[0], self.new_password(), 25
-        self.faults, self.wire, self.port, self.active, self.sms_id = {}, [], 143, False, 100
+        self.faults, self.wire, self.port, self.active = {}, [], 143, False
         self.phone = None
+
+    def read(self, name):
+        with open(name if os.path.isabs(name) else os.path.join(self.pack or ".", name), "rb") as f:
+            return f.read()
 
     @staticmethod
     def new_password():
-        return "".join(secrets.choice("23456789") for _ in range(8))
+        return "Lab" + "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz") for _ in range(4)) + secrets.choice("23456789")
 
-    def number(self, m):
+    def stored(self, m):
+        """Gives a message its number, date and headers on both servers."""
         m["uid"] = {}
         for h in HOSTS:
             m["uid"][h] = self.next_uid[h]
             self.next_uid[h] += 1
+        m.setdefault("id", str(uuid.uuid4()))
+        # The mailbox dates a message at its end, the message itself at its start.
+        m["date"] = dict.fromkeys(HOSTS, time.strftime("%d-%b-%Y %H:%M:%S +0000", time.gmtime(m["at"] + m["secs"] + 1)))
+        m["size"] = dict.fromkeys(HOSTS, 1836)
+        return m
 
     def fault(self, name):
         return self.faults.get(name)
@@ -113,12 +144,12 @@ class Telus:
                 f"pw={self.password};pw_len=4-99")
 
     def sync_text(self, message=None):
-        self.sms_id += 1
         if message is None:
-            return f"//VVM:SYNC:ev=MBU;id={1000000000 + self.sms_id};c=0"
+            return f"//VVM:SYNC:ev=MBU;id={NUMBER};c=0"
         when = time.strftime("%d/%m/%Y %H:%M +0000", time.gmtime(message["at"]))
         unheard = sum("\\UNHEARD" in m["flags"] for m in self.messages)
-        return f"//VVM:SYNC:ev=NM;id={self.sms_id % 100};c={unheard};t=v;s={message['caller']};dt={when};l={message['secs']}"
+        return (f"//VVM:SYNC:ev=NM;id={message['uid'][self.host]};c={unheard};t=v;s={message['caller']};"
+                f"dt={when};l={message['secs']}")
 
     def send(self, *texts):
         """Each text with the pause before it, in order, off the caller's thread."""
@@ -133,8 +164,8 @@ class Telus:
         print("app sent", kind, flush=True)
         if kind == "Activate":
             self.active = True
-            # Seen in both orders on the real line; the second STATUS is not always there.
-            self.send((0.7, self.status_text), (0.5, self.status_text), (0.3, self.sync_text))
+            # Usually this order; the other one, and STATUS twice, were seen too.
+            self.send((1.2, self.status_text), (0.5, self.sync_text))
         elif kind == "Status":
             self.send((0.8, self.status_text))
         elif kind == "Deactivate":
@@ -147,18 +178,18 @@ class Telus:
             if len(self.messages) >= self.limit:
                 return "mailbox full: the caller hears that and no message is stored"
             if file:
-                audio = open(file if os.path.isabs(file) else os.path.join(self.pack or ".", file), "rb").read()
+                audio = self.read(file)
                 seconds = int(secs or max(1, (len(audio) - 6) // 1600))
             else:
                 seconds = int(secs or 5)
                 audio = silent_amr(seconds)
-            m = {"caller": caller, "secs": seconds, "at": int(time.time()), "flags": ["\\UNHEARD", "\\Recent"], "audio": audio}
-            self.number(m)
+            m = {"caller": caller, "secs": seconds, "at": int(time.time()) - seconds, "flags": ["\\UNHEARD"], "audio": audio}
+            self.stored(m)
             m["listed"] = time.time() + float(self.fault("late") or 0)
             self.messages.append(m)
             if move == "move":
                 self.move()
-                self.send((0.5, self.status_text), (0.4, self.status_text), (0.5, lambda: self.sync_text(m)))
+                self.send((0.5, self.status_text), (6, lambda: self.sync_text(m)))
             else:
                 self.send((1, lambda: self.sync_text(m)))
             return json.dumps(m["uid"])
@@ -169,10 +200,12 @@ class Telus:
 
     def renumber(self):
         for h in HOSTS:
-            self.validity[h] += 1000
+            self.validity[h]["INBOX"] += 1000
             self.next_uid[h] += 40
         for m in self.messages:
-            self.number(m)
+            for h in HOSTS:
+                m["uid"][h] = self.next_uid[h]
+                self.next_uid[h] += 1
 
     def by_uid(self, uid):
         return next(m for m in self.messages if m["uid"][self.host] == int(uid))
@@ -212,28 +245,81 @@ class Telus:
             elif name != "state":
                 return __doc__
             return json.dumps({"host": self.host, "active": self.active, "limit": self.limit, "faults": self.faults, "messages": [
-                {k: v for k, v in m.items() if k != "audio"} for m in self.messages]}, indent=1)
+                {k: v for k, v in m.items() if k not in ("audio", "mail")} for m in self.messages]}, indent=1)
 
-    def mail(self, m):
+    def mail(self, m, host):
         """The message as the carrier's mailbox stores it."""
-        date = time.strftime("%a, %d %b %Y %H:%M:%S +0000", time.gmtime(m["at"]))
+        altered = any(self.fault(f) for f in ("garbage", "wav", "noaudio"))
+        if "mail" in m and not altered:
+            return m["mail"][host]
         audio = b"not a recording" if self.fault("garbage") else m["audio"]
-        body = base64.encodebytes(audio).decode().replace("\n", "\r\n")
+        body = base64.encodebytes(audio).decode().rstrip("\n").replace("\n", "\r\n")
         kind = "audio/wav" if self.fault("wav") else "audio/amr"
-        bound = "NextPart_movius_multipart_voice_message"
-        head = (f"Date: {date}\nFrom: {m['caller']}@domain.com\nTo: 5550100101\nMessage-ID: <{m['at']}@example.invalid>\n"
-                f"Subject: Voice Message From {m['caller']}\nMime-Version: 1.0\nContent-Type: multipart/mixed;\n boundary={bound};\n"
-                " charset=UTF-8\nContent-Transfer-Encoding: 7bit\nSensitivity: normal\nImportance: normal\nX-IPMsgType: 1\n"
-                f"X-MCPDuration: {m['secs']}\nX-MCPRestricted: 0\nX-AppleVM-Message-Version: 1.0\nX-MCPTimeZone: Canada/Eastern\n\n"
-                "This is a MIME-formatted message. If you see this text it means that your\nE-mail software does not support "
-                f"MIME-formatted messages.\n--{bound}\nContent-Type: text/plain;\n charset=UTF-8\nContent-Transfer-Encoding: base64\n\n\n")
-        part = (f"--{bound}\nContent-Type: {kind};\n charset=UTF-8\nContent-Transfer-Encoding: base64\nContent-Disposition: attachment;\n"
-                f" filename=vm_{m['caller']}_{time.strftime('%Y%m%d_%H%M', time.gmtime(m['at']))}.amr\nContent-Description: Voice-message\n"
-                f"Content-Duration: {m['secs']}\nX-AppleVM-Message-Version: 1.0\nX-AppleVM-Duration: {m['secs']}\n\n")
-        text = head.replace("\n", "\r\n")
-        if not self.fault("noaudio"):
-            text += part.replace("\n", "\r\n") + body
-        return (text + f"\r\n--{bound}--\r\n").encode()
+        text = MAIL.format(number=NUMBER, caller=m["caller"], secs=m["secs"], kind=kind, uid=m["uid"][host], id=m.get("id", uuid.UUID(int=m["at"])),
+                           access=m.get("access", "5550100173"), gateway=m.get("gateway", "100.123.164.199"), session=m.get("session", uuid.UUID(int=m["at"] + 1)),
+                           media=m.get("media", {}).get(host, "/1/54/60/10"), stamp=m.get("stamp", m["at"] + 15), bytes=m.get("bytes", 116125),
+                           # The server's own clock in the file name: Eastern standard time.
+                           local=time.strftime("%Y%m%d_%H%M", time.gmtime(m["at"] - 5 * 3600)),
+                           date=time.strftime("%a, %d %b %Y %H:%M:%S +0000", time.gmtime(m["at"]))).replace("\n", "\r\n")
+        head, part = text.split("@AUDIO@")
+        return (head + ("" if self.fault("noaudio") else part + body + "\r\n\r\n\r\n") + "--NextPart_movius_multipart_voice_message--\r\n").encode()
+
+
+# Every header line as the server has it; the numbers in braces are the message's own.
+MAIL = """Date: {date}
+From: {caller}@domain.com
+To: {number}
+Message-ID: <{id}>
+Subject: Voice Message From {caller}
+Mime-Version: 1.0
+Content-Type: multipart/mixed;
+ boundary=NextPart_movius_multipart_voice_message;
+ charset=UTF-8
+Content-Transfer-Encoding: 7bit
+Sensitivity: normal
+Importance: normal
+X-MCPAdminContact: 0
+X-IPMsgType: 1
+X-IPMsgSubType: 0
+X-MCPDuration: {secs}
+X-AppId: 1
+X-AppCat: 0
+X-MCPUserHost: 100.123.159.45
+X-MCPMailbox: {number}
+X-MCPExtension: {number}
+X-MCPOrgId: 48
+X-MCPCalledURI: sip:{access}@{gateway};user=phone
+X-MCPFrom: {caller}
+X-MCPSessionID: {session}
+X-MCPRestricted: 0
+X-MCPNtfyEnabled: 1
+X-AppleVM-Message-Version: 1.0
+X-MCPTimeZone: Canada/Eastern
+X-MCPMediaDir: {media}
+X-MCPMailDir: /0/48/5c/85/63/{number}
+X-MCPMimeFname: {stamp}.{id}__VOICE_MAIL__,S={bytes}:2,U
+X-MCPImapUid: {uid}
+
+This is a MIME-formatted message. If you see this text it means that your
+E-mail software does not support MIME-formatted messages.
+--NextPart_movius_multipart_voice_message
+Content-Type: text/plain;
+ charset=UTF-8
+Content-Transfer-Encoding: base64
+
+
+@AUDIO@--NextPart_movius_multipart_voice_message
+Content-Type: {kind};
+ charset=UTF-8
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment;
+ filename=vm_{caller}_{local}.amr
+Content-Description: Voice-message
+Content-Duration: {secs}
+X-AppleVM-Message-Version: 1.0
+X-AppleVM-Duration: {secs}
+
+"""
 
 
 def hear(m):
@@ -259,8 +345,12 @@ class Session(socketserver.StreamRequestHandler):
         raw = self.rfile.readline()
         if not raw:
             raise ConnectionError
-        time.sleep(self.telus.rtt / 1000)
+        self.wait()
         return raw.decode("latin-1").rstrip("\r\n")
+
+    def wait(self, more=0):
+        t = self.telus
+        time.sleep(((RTT[self.host] if t.rtt is None else t.rtt) + (more if t.rtt != 0 else 0)) / 1000)
 
     def handle(self):
         self.telus = t = self.server.telus
@@ -269,7 +359,7 @@ class Session(socketserver.StreamRequestHandler):
         try:
             if t.fault("refuse"):
                 return
-            time.sleep(t.rtt / 1000)
+            self.wait()
             if t.fault("busy"):
                 return self.say("* BYE Too many connections, try again later.")
             self.say(f"* OK [CAPABILITY {CAPS}] Courier-IMAP ready. Copyright 1998-2010 Double Precision, Inc.  See COPYING for distribution information.")
@@ -282,6 +372,8 @@ class Session(socketserver.StreamRequestHandler):
         t = self.telus
         tag, _, command = raw.partition(" ")
         t.wire.append("C: " + raw)
+        if t.rtt != 0:
+            time.sleep(next((ms for name, ms in WORK.items() if command.upper().startswith(name)), 0) / 1000)
         upper = command.upper()
         for name in ("drop", "stall", "no"):
             start = t.fault(name)
@@ -312,25 +404,36 @@ class Session(socketserver.StreamRequestHandler):
         elif self.uids is None:
             self.say(f"{tag} NO Error in IMAP command received by server.")
         elif upper == "NAMESPACE":
+            self.after_login()
             self.say('* NAMESPACE (("" ".")) NIL (("#shared." ".")("shared." "."))')
             self.say(f"{tag} OK NAMESPACE completed.")
         elif upper.startswith("LIST "):
-            for flags, box in (("", "Greetings"), ("", "Trash"), ("\\Marked ", "INBOX")):
-                self.say(f'* LIST ({flags}\\HasNoChildren) "." "{box}"')
+            self.say('* LIST (\\HasNoChildren) "." "Greetings"')
+            self.say('* LIST (\\HasNoChildren) "." "Trash"')
+            self.say('* LIST (\\Unmarked \\HasNoChildren) "." "INBOX"')
             self.say(f"{tag} OK LIST completed")
+        elif upper.startswith("LSUB "):
+            self.say(f"{tag} OK LSUB completed")
         elif upper.startswith("GETQUOTAROOT "):
             self.say('* QUOTAROOT "INBOX" "ROOT"')
             self.say(f'* QUOTA "ROOT" (MESSAGE {len(t.messages)} {t.limit})')
             self.say(f"{tag} OK GETQUOTAROOT Ok.")
-        elif re.fullmatch(r'(SELECT|EXAMINE) "?INBOX"?', upper):
-            self.select(tag, upper.startswith("EXAMINE"))
+        elif re.fullmatch(r'(SELECT|EXAMINE) \S+', upper):
+            name = command.split(" ")[1].strip('"')
+            box = "INBOX" if name.upper() == "INBOX" else name
+            if box not in t.folders:
+                self.say(f"{tag} NO Mailbox does not exist, or must be subscribed to.")
+            else:
+                self.select(tag, box, upper.startswith("EXAMINE"))
+        elif upper.startswith("GETMETADATA "):
+            self.say(f"{tag} NO not supported")
         elif upper.startswith("UID SEARCH "):
             wanted = re.search(r" UID ([\d:*,]+)$", upper)
             self.say("* SEARCH " + " ".join(str(u) for _, u, _ in self.listed(wanted[1] if wanted else "1:*")))
             self.say(f"{tag} OK SEARCH done.")
         elif upper.startswith("UID FETCH "):
             return self.fetch(tag, *command.split(" ", 3)[2:])
-        elif upper.startswith("UID STORE ") and not self.read_only:
+        elif upper.startswith("UID STORE "):
             self.store(tag, upper)
         elif (upper == "EXPUNGE" or upper.startswith("UID EXPUNGE ")) and not self.read_only:
             self.expunge(tag, upper[12:] if upper.startswith("UID") else "1:*")
@@ -341,8 +444,8 @@ class Session(socketserver.StreamRequestHandler):
     def login(self, tag):
         """RFC 2831 DIGEST-MD5 with algorithm md5-sess and an empty realm, as the real server offers it."""
         t = self.telus
-        nonce = secrets.token_hex(16)
-        self.say("+ " + base64.b64encode(f'realm="",nonce="{nonce}",algorithm=md5-sess,qop="auth",charset=utf-8'.encode()).decode())
+        nonce = base64.b64encode(secrets.token_hex(16).upper().encode()).decode()
+        self.say("+ " + base64.b64encode(f'realm="",nonce="{nonce}",qop="auth",charset=utf-8,algorithm=md5-sess'.encode()).decode())
         self.wfile.flush()
         sent = dict((k, a or b) for k, a, b in re.findall(r'([\w-]+)=(?:"([^"]*)"|([^,]*))', base64.b64decode(self.line()).decode()))
         # The server name in the answer says which of the two servers the app believes it talks to.
@@ -354,6 +457,8 @@ class Session(socketserver.StreamRequestHandler):
             return md5(f"{md5(a1).hex()}:{nonce}:{sent.get('nc')}:{sent.get('cnonce')}:auth:{a2}".encode()).hex()
 
         if t.fault("login") or sent.get("username") != USER or sent.get("response") != response("AUTHENTICATE"):
+            # It thinks about a wrong password for five seconds, against guessing.
+            time.sleep(0 if t.rtt == 0 else 5)
             return self.say(f"{tag} NO Login failed.")
         self.say("+ " + base64.b64encode(("rspauth=" + response("")).encode()).decode())
         self.wfile.flush()
@@ -363,18 +468,23 @@ class Session(socketserver.StreamRequestHandler):
         # The real server sends this stray line with the first answer after the login.
         self.stray = True
 
-    def select(self, tag, read_only):
-        t = self.telus
-        self.read_only = read_only
-        self.uids = [m for m in t.messages if m.get("listed", 0) <= time.time()]
+    def after_login(self):
         if self.__dict__.pop("stray", False):
             self.say("* NO Error in IMAP command received by server.")
+            self.wfile.flush()
+
+    def select(self, tag, box, read_only):
+        t = self.telus
+        self.read_only, self.box = read_only, box
+        self.uids = [m for m in t.folders[box] if m.get("listed", 0) <= time.time()]
+        self.after_login()
+        recent = sum("\\Recent" in self.flag_list(m) for m in self.uids)
         self.say("* FLAGS (\\Draft \\Answered \\Flagged \\Deleted \\Seen \\Recent)")
         self.say("* OK [PERMANENTFLAGS ()] No permanent flags permitted" if read_only
                  else "* OK [PERMANENTFLAGS (\\Draft \\Answered \\Flagged \\Deleted \\Seen)] Limited")
         self.say(f"* {len(self.uids)} EXISTS")
-        self.say(f"* {sum('\\Recent' in m['flags'] for m in self.uids)} RECENT")
-        self.say(f"* OK [UIDVALIDITY {t.validity[self.host]}] Ok")
+        self.say(f"* {recent} RECENT")
+        self.say(f"* OK [UIDVALIDITY {t.validity[self.host][box]}] Ok")
         self.say('* OK [MYRIGHTS "acdilrsw"] ACL')
         self.say(f"{tag} OK [READ-{'ONLY' if read_only else 'WRITE'}] Ok")
 
@@ -389,23 +499,37 @@ class Session(socketserver.StreamRequestHandler):
             found += [r for r in rows if min(low, high) <= r[1] <= max(low, high) and r not in found]
         return found
 
-    @staticmethod
-    def flags(m):
-        return "FLAGS (" + " ".join(f for f in ORDER if f in m["flags"]) + ")"
+    def flag_list(self, m):
+        return (m.get("flags_east") or m["flags"]) if self.host == HOSTS[1] else m["flags"]
+
+    def flags(self, m):
+        have = self.flag_list(m)
+        return "FLAGS (" + " ".join([f for f in ORDER if f in have] + [f for f in have if f not in ORDER]) + ")"
 
     def fetch(self, tag, uid_set, items):
         t = self.telus
+        if not re.fullmatch(r"[\d*:,]+", uid_set):
+            self.say(f"{tag} NO Error in IMAP command received by server.")
+            return True
+        if "[]" in items and t.rtt != 0:
+            time.sleep(WORK["BODY"] / 1000)
         for sequence, uid, m in self.listed(uid_set):
             out, literal = [f"UID {uid}"], None
             for item in re.findall(r"BODY(?:\.PEEK)?\[[^\]]*\]|[A-Z0-9.]+", items.upper().strip("()")):
                 if item == "FLAGS":
                     out.append(self.flags(m))
                 elif item == "INTERNALDATE":
-                    out.append('INTERNALDATE "' + time.strftime("%d-%b-%Y %H:%M:%S +0000", time.gmtime(m["at"])) + '"')
+                    out.append(f'INTERNALDATE "{m["date"][self.host]}"')
                 elif item == "RFC822.SIZE":
-                    out.append("RFC822.SIZE 1836")  # Wrong on the real server too.
+                    out.append(f"RFC822.SIZE {m['size'][self.host]}")  # Far too small on the real server too.
+                elif item == "BODYSTRUCTURE":
+                    # It calls the recording a small WAV, which is not what it sends.
+                    name = re.search(rb"filename=(\S+)\.amr", t.mail(m, self.host))[1].decode()
+                    out.append('BODYSTRUCTURE (("text" "plain" ("charset" "utf-8") NIL NIL "base64" 0 0 NIL NIL NIL)("audio" "wav" ("charset" "utf-8") '
+                               f'NIL "Voice-message" "base64" 224 NIL ("attachment" ("filename" "{name}.wav")) NIL) "mixed" '
+                               '("boundary" "NextPart_movius_multipart_voice_message" "charset" "utf-8") NIL NIL)')
                 elif item.startswith("BODY"):
-                    mail = t.mail(m)
+                    mail = t.mail(m, self.host)
                     names = re.search(r"HEADER\.FIELDS \(([^)]*)\)", item)
                     if names:
                         wanted = names[1].split()
@@ -436,7 +560,8 @@ class Session(socketserver.StreamRequestHandler):
         parts = re.match(r"UID STORE (\S+) ([+-]?)FLAGS(\.SILENT)? \(([^)]*)\)", upper)
         known = {f.upper(): f for f in ORDER}
         for sequence, uid, m in self.listed(parts[1]):
-            for flag in (known.get(f, f) for f in parts[4].split()):
+            # A mailbox opened read-only says "completed" too, and changes nothing.
+            for flag in () if self.read_only else (known.get(f, f) for f in parts[4].split()):
                 if parts[2] == "-":
                     m["flags"] = [f for f in m["flags"] if f != flag]
                 elif flag == "\\Seen":
@@ -451,8 +576,8 @@ class Session(socketserver.StreamRequestHandler):
         gone = [r for r in self.listed(uid_set) if "\\Deleted" in r[2]["flags"]]
         for sequence, _, m in reversed(gone):
             self.uids.remove(m)
-            if m in self.telus.messages:
-                self.telus.messages.remove(m)
+            if m in self.telus.folders[self.box]:
+                self.telus.folders[self.box].remove(m)
             self.say(f"* {sequence} EXPUNGE")
         if gone:
             self.say(f"* {len(self.uids)} EXISTS")
@@ -553,7 +678,7 @@ def main():
     s.add_argument("--pack")
     s.add_argument("--port", type=int, default=143)
     s.add_argument("--bind", default="127.0.0.1")
-    s.add_argument("--rtt", type=int, default=75, help="round trip in ms, 75 on the real line")
+    s.add_argument("--rtt", type=int, help="round trip in ms; default as captured: 75 west, 47 east; 0 for no delays at all")
     s.add_argument("--serial")
     r = sub.add_parser("prepare")
     r.add_argument("--serial", default="emulator-5554")

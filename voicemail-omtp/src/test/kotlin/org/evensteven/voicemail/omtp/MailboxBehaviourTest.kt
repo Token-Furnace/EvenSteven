@@ -154,6 +154,10 @@ class MailboxBehaviourTest {
         server.uidValidity = 4_294_967_295
         assertEquals(4_294_967_295, session { it.selectInbox() })
         assertEquals(4_294_967_295, session { it.examineInbox() })
+        // One TELUS server goes past the 32 bits of RFC 3501.
+        server.uidValidity = 16_518_535_333
+        assertEquals(16_518_535_333, session { it.selectInbox() })
+        assertEquals(16_518_535_333, session { it.examineInbox() })
         server.uidValidity = null
         assertEquals(VvmImapClient.UID_VALIDITY_UNKNOWN, session { it.selectInbox() })
         assertEquals(VvmImapClient.UID_VALIDITY_UNKNOWN, session { it.examineInbox() })
