@@ -210,7 +210,7 @@
    "role": "ListItem",
    "label": {
     "text": null,
-    "stringResource": null,
+    "stringResource": "R.string.msg_status_failed; R.string.msg_status_rejected; R.string.msg_status_not_confirmed",
     "contentDescriptionResource": null,
     "contentDescriptionText": null,
     "stateNewResource": "messages_state_new",
@@ -219,7 +219,8 @@
    "states": [
     "new",
     "unread",
-    "read"
+    "read",
+    "latest outgoing internet message failed, rejected or unconfirmed"
    ],
    "actions": [
     "tap: open thread sheet and mark thread read",
@@ -227,7 +228,7 @@
    ],
    "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
    "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`ThreadRow|mod:clickable|onOpen()`",
-   "dataSource": "ThreadListItemUi (threadKey, title, preview, initial, unreadCount, timestampMs, accountLabel, registrationKind, lastMessageId, readState). unreadCount is the existing SIP is_read count or, for SIM threads, the provider read-flag count; readState NEW/UNREAD/READ is classified against the last-message ids recorded as seen in the list at the previous visit.",
+   "dataSource": "ThreadListItemUi (threadKey, title, preview, initial, unreadCount, timestampMs, accountLabel, registrationKind, lastMessageId, lastMessageStatusKind, readState). unreadCount is the existing SIP is_read count or, for SIM threads, the provider read-flag count; readState NEW/UNREAD/READ is classified against the last-message ids recorded as seen in the list at the previous visit.",
    "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt#`ThreadListItemUi`",
    "enginePaths": {
     "baresip": "No engine call; row renders persisted conversation data.",
