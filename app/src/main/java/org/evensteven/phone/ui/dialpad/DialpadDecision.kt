@@ -1,5 +1,9 @@
 package org.evensteven.phone.ui.dialpad
 
+import org.evensteven.phone.model.AccountStatus
+import org.evensteven.phone.model.SipSignInInput
+import org.evensteven.phone.model.SipSignInMessage
+import org.evensteven.phone.model.SipSignInMessageFactory
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.DeviceContact
@@ -768,5 +772,32 @@ fun dialpadSingleButtonState(
         sipNeedsLine = sipNeedsLine,
         showSipAudioVideoButtons = resolved.selectedSip != null && !isEmergencyNumber &&
             resolved.selectedSip.canOfferVideo()
+    )
+}
+
+/**
+ * #864: why the SELECTED SIP line is signed out, to show under "<line> is offline".
+ * Null while it is registered, still connecting, or no failure is known.
+ */
+fun dialpadSignInMessage(
+    selectedLineId: CallLineId?,
+    selectedAvailability: LineAvailability?,
+    statuses: Map<String, AccountStatus>,
+    hasInternet: Boolean,
+    internetDetail: String?,
+): SipSignInMessage? {
+    if (selectedAvailability?.cause != LineUnavailableCause.SIP_NOT_REGISTERED) return null
+    val status = statuses[(selectedLineId as? CallLineId.Sip)?.accountId ?: return null] ?: return null
+    return SipSignInMessageFactory.messageFor(
+        SipSignInInput(
+            state = status.state,
+            detail = status.detail,
+            structuredCode = status.sipCode,
+            structuredPhrase = status.sipPhrase,
+            authSent = if (status.sipCode != null) status.signInAuthSent
+            else SipSignInMessageFactory.parseDetail(status.detail).first.let { it == 401 || it == 407 },
+            hasInternet = hasInternet,
+            internetDetail = internetDetail,
+        )
     )
 }

@@ -2076,6 +2076,7 @@ private fun EvenStevenMainScreen(
             dialpadCallFailure = dialpadCallFailure,
             refusedLineId = dialpadRefusedLine,
             onClearCallFailure = { dialpadCallFailure = null },
+            sipStatuses = sipStatuses,
             onCall = { number, lineId, displayName, withVideo ->
                 dialpadCallFailure = null
                 placeCallAndCloseDialpad(number, lineId, displayName, withVideo)

@@ -54,6 +54,18 @@ data class SipSignInFailure(
     val accountId: String,
 )
 
+/**
+ * A SIP code and phrase the library made up because no response came (RFC 3261
+ * section 8.1.3.1: a transport error or timeout counts as 503 or 408). Liblinphone
+ * gives a real 503 the same reason value as its own, so the only mark is its fixed
+ * phrase: "io error" / "IO Error", "timeout" (registration), "Request timeout"
+ * (MESSAGE). A server writes "Service Unavailable" or "Request Timeout" (21.4.9, 21.5.4).
+ */
+private val INVENTED_SIP = Regex("""^SIP \d{3} (?:(?i:io error)|timeout|Request timeout)(?=$| \()""")
+
+/** [detail] as it may be shown: without the made-up code and phrase. Logs keep the raw value. */
+fun withoutInventedSip(detail: String): String = detail.replace(INVENTED_SIP, "").trim()
+
 object SipSignInMessageFactory {
 
     /** Exact suffix the Linphone gate appends for the #365 remedy; its presence
@@ -110,18 +122,17 @@ object SipSignInMessageFactory {
         val words = phrase?.let { ProviderWords.bound(it) }
 
         if (code != null && code in 400..699) {
-            if (words.equals("io error", ignoreCase = true) || words.equals("timeout", ignoreCase = true)) {
+            if (words.equals("io error", ignoreCase = true) || words.equals("timeout", ignoreCase = true) ||
+                (code == 408 && words == "Request timeout")
+            ) {
                 // Transport-shaped words, not a refusal: the server never
                 // answered — and when the phone has no internet, that is
                 // the cause (#864 "No internet" row, observed on emu5500
                 // in airplane mode: Linphone synthesizes this shape).
                 val noInternet = input.hasInternet == false
-                val technical = if (noInternet) {
-                    (input.internetDetail?.takeIf { it.isNotBlank() } ?: detailStripped)
-                        .takeIf { !ProviderWords.secretShaped(it) }
-                } else {
-                    detailStripped.takeIf { !ProviderWords.secretShaped(detailStripped) }
-                }
+                // No response came: the made-up code and phrase are never shown.
+                val technical = input.internetDetail
+                    ?.takeIf { noInternet && it.isNotBlank() && !ProviderWords.secretShaped(it) }
                 return SipSignInMessage(
                     kind = if (noInternet) SipSignInKind.NO_INTERNET else SipSignInKind.NO_ANSWER,
                     sipCode = code,

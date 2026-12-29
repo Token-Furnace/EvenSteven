@@ -153,7 +153,7 @@ class SipSignInMessageTest {
         // emu5500 against a silent stand-in server, 25 Dec).
         val m = refused(code = 408, phrase = "timeout", detail = "SIP 408 timeout")
         assertEquals(SipSignInKind.NO_ANSWER, m?.kind)
-        assertEquals("SIP 408 timeout", m?.technicalDetail)
+        assertNull(m?.technicalDetail)
         assertNull(m?.meaningCode)
         // The standard reason phrase a server actually sends stays a refusal.
         val real = refused(code = 408, phrase = "Request Timeout", detail = "SIP 408 Request Timeout")
@@ -175,14 +175,14 @@ class SipSignInMessageTest {
             hasInternet = false, internetDetail = null,
         )
         assertEquals(SipSignInKind.NO_INTERNET, t?.kind)
-        assertEquals("SIP 408 timeout", t?.technicalDetail)
+        assertNull(t?.technicalDetail)
     }
 
     @Test
     fun ioErrorPhrase_isNoAnswerWithDetailMinusSuffix() {
         val m = refused(code = 503, phrase = "io error", detail = "SIP 503 io error")
         assertEquals(SipSignInKind.NO_ANSWER, m?.kind)
-        assertEquals("SIP 503 io error", m?.technicalDetail)
+        assertNull(m?.technicalDetail)
         assertNull(m?.meaningCode)
     }
 
@@ -332,6 +332,24 @@ class SipSignInMessageTest {
         val assignment = refused(code = 503, phrase = "io error", detail = "password=hunter2")
         assertEquals(SipSignInKind.NO_ANSWER, assignment?.kind)
         assertNull(assignment?.technicalDetail)
+    }
+
+    @Test
+    fun madeUpCodeIsHidden_realServerCodeAndWordsStay() {
+        for (made in listOf("SIP 503 io error", "SIP 503 IO Error", "SIP 408 timeout", "SIP 408 Request timeout")) {
+            assertEquals(made, "", withoutInventedSip(made))
+        }
+        assertEquals("(hint)", withoutInventedSip("SIP 503 io error (hint)"))
+        for (real in listOf("SIP 503 Service Unavailable", "SIP 408 Request Timeout", "SIP 503 IO error on our trunk", "Connection timed out")) {
+            assertEquals(real, withoutInventedSip(real))
+        }
+        val server = refused(code = 503, phrase = "Service Unavailable", detail = "SIP 503 Service Unavailable")
+        assertEquals(SipSignInKind.REFUSED_WITH_REASON, server?.kind)
+        assertEquals(503, server?.sipCode)
+        assertEquals("Service Unavailable", server?.serverPhrase)
+        val messageTimeout = refused(code = 408, phrase = "Request timeout", detail = "SIP 408 Request timeout")
+        assertEquals(SipSignInKind.NO_ANSWER, messageTimeout?.kind)
+        assertNull(messageTimeout?.serverPhrase)
     }
 
     @Test

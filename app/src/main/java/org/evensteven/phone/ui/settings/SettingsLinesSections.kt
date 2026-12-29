@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.data.SimStatus
+import org.evensteven.phone.model.withoutInventedSip
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.FailedCallFacts
 import org.evensteven.phone.model.RegistrationState
@@ -396,7 +397,7 @@ internal fun SipAccountCard(
                 stringResource(R.string.reg_disabled)
             } else buildString {
                 append(stringResource(registrationStateLabelRes(state.labelKey)))
-                if (!status?.detail.isNullOrBlank()) {
+                if (withoutInventedSip(status?.detail.orEmpty()).isNotBlank()) {
                     append(" • ")
                     // #625: a date-shaped failure detail renders the localized
                     // clock-skew hint instead of the bare TLS error (helper
@@ -414,7 +415,7 @@ internal fun SipAccountCard(
                         // whole line is the button below).
                         append(stringResource(R.string.turn_on_builtin_tailscale))
                     } else {
-                        append(detail)
+                        append(withoutInventedSip(detail))
                     }
                 }
             }
