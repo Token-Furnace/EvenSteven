@@ -23,6 +23,7 @@ class CarrierVoicemailService : VisualVoicemailService() {
     }
 
     override fun onSmsReceived(task: VisualVoicemailTask, sms: VisualVoicemailSms) {
+        VvmRawCapture.text(this, "filter prefix=${sms.prefix}", sms.messageBody)
         val receivedSubId = subscription(sms.phoneAccountHandle) ?: return task.finish()
         val fields = sms.fields
         voicemail.onCarrierText(

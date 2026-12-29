@@ -13,6 +13,7 @@ import org.evensteven.voicemail.omtp.parseCarrierText
  */
 class CarrierDataTextReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        VvmRawCapture.text(context, "data", intent)
         val voicemail = VisualVoicemail.get(context)
         val received = CarrierDataSmsGate.read(intent, voicemail.store.state.value.subscriptionId) ?: return
         val text = parseCarrierText(received.body)
