@@ -349,6 +349,7 @@ private fun providerDetailText(item: MessageItemUi, detail: String): String = wh
     ProviderDetailKind.RELAY_REFUSED -> stringResource(R.string.msg_err_relay_refused)
     ProviderDetailKind.RELAY_AUTH_REFUSED -> stringResource(R.string.msg_err_relay_auth)
     ProviderDetailKind.PICTURE_NOT_READY -> stringResource(R.string.msg_err_picture_not_ready)
+    ProviderDetailKind.OFFLINE -> stringResource(R.string.msg_err_offline_no_network)
     ProviderDetailKind.RAW -> detail
 }
 
@@ -365,6 +366,7 @@ private fun MessageBubble(
     pictures: List<ProviderMediaStore.Item> = emptyList()
 ) {
     val view = LocalView.current
+    var showOffline408Meaning by remember(item.id) { mutableStateOf(false) }
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = if (item.isOutgoing) Arrangement.End else Arrangement.Start
@@ -520,6 +522,27 @@ private fun MessageBubble(
                                         // keeps room for Retry on the same row.
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
+                                    if (item.visibleErrorDetailKind == ProviderDetailKind.OFFLINE && detail.contains("408")) {
+                                        Text(
+                                            text = stringResource(R.string.msg_err_offline_code, 408),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                        TextButton(
+                                            onClick = { showOffline408Meaning = !showOffline408Meaning },
+                                            modifier = Modifier.testTag("message_offline_408_more_info"),
+                                        ) {
+                                            Text(stringResource(R.string.call_failure_more_info))
+                                        }
+                                        if (showOffline408Meaning) {
+                                            Text(
+                                                text = stringResource(R.string.msg_err_offline_408_meaning),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.testTag("message_offline_408_meaning"),
+                                            )
+                                        }
+                                    }
                                 }
                                 IconButton(
                                     onClick = onRetry,

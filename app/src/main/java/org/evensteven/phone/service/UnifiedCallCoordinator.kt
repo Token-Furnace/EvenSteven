@@ -72,13 +72,19 @@ import org.evensteven.phone.messaging.NanpNumber
 import org.evensteven.phone.messaging.ProviderMedia
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.ProviderSendPolicy
+import org.evensteven.phone.messaging.ProviderSendAttempts
 import org.evensteven.phone.messaging.SipMessageOutcomePolicy
+import org.evensteven.phone.messaging.counterJoinRow
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.messaging.VoipMsRecipientGuard
 import org.evensteven.phone.model.FailedCallFacts
 import org.evensteven.phone.model.FailedCallTarget
 import org.evensteven.phone.model.AccountStatus
+import org.evensteven.phone.model.withFailureTime
+import org.evensteven.phone.model.SipSignInFailure
+import org.evensteven.phone.model.SipSignInInput
+import org.evensteven.phone.model.SipSignInMessageFactory
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.AudioRoute
@@ -134,6 +140,7 @@ import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.routing.CallRouter
 import org.evensteven.phone.routing.ListTapDecision
 import org.evensteven.phone.routing.RouteDecision
+import org.evensteven.phone.ui.components.SipSignInConnectivity
 import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.RouteResult
 import org.evensteven.phone.routing.TapSource
@@ -191,7 +198,6 @@ import org.evensteven.counterjoin.CounterJoinPacer
 import org.evensteven.counterjoin.CounterJoinProgress
 import org.evensteven.counterjoin.CounterJoinRequest
 import org.evensteven.counterjoin.CounterJoinSender
-import org.evensteven.counterjoin.CounterJoinSequencer
 import org.evensteven.counterjoin.CounterJoinSplitSeam
 import org.evensteven.counterjoin.Plan
 import java.time.LocalTime
@@ -1135,6 +1141,16 @@ class UnifiedCallCoordinator(
         _lastCallFailure.value = null
     }
 
+    // #864 part 1: the most recent sign-in failure behind a refused dial, SIP
+    // only. Written when a SipAccountNotOnline placement is refused and the
+    // account's registration refusal has a sign-in message; the dialog owns it.
+    private val _lastSignInFailure = MutableStateFlow<SipSignInFailure?>(null)
+    val lastSignInFailure: StateFlow<SipSignInFailure?> = _lastSignInFailure.asStateFlow()
+
+    fun consumeLastSignInFailure() {
+        _lastSignInFailure.value = null
+    }
+
     /** The call behind the newest failure, paired with that failure (#833 "Call again"). */
     @Volatile
     private var failedCallTarget: Pair<CauseChain, FailedCallTarget>? = null
@@ -1330,7 +1346,7 @@ class UnifiedCallCoordinator(
             alreadyRetried = false
         )
         if (retryLine != null) {
-            return placeCallWithEmergencyRetry(
+            val retryResult = placeCallWithEmergencyRetry(
                 rawNumber = rawNumber,
                 requestedLine = retryLine,
                 displayName = displayName,
@@ -1338,6 +1354,10 @@ class UnifiedCallCoordinator(
                 isEmergencyRetry = true,
                 triedLabel = labelForLine(retryLine)
             )
+            // #864: the first attempt's sign-in refusal must not outlive a
+            // retry that placed the emergency call on another line.
+            if (retryResult is CallPlacementResult.Placed) consumeLastSignInFailure()
+            return retryResult
         }
         publishEmergencyFallback(candidate, result.message, null)
         return result
@@ -1414,6 +1434,9 @@ class UnifiedCallCoordinator(
                 _lastCallError.value = StrictErrorState(message = msg)
                 (result.error as? RouteError.SipAccountNotOnline)?.let {
                     recordLineNotOnline(it, rawNumber, displayName, effectiveLine)
+                    // #864 part 1: the sign-in failure behind the refusal, when
+                    // the registration refusal has a sign-in message.
+                    publishSignInFailure(it, requestedLine, effectiveLine)
                 }
                 CallPlacementResult.Blocked(
                     msg,
@@ -1431,6 +1454,61 @@ class UnifiedCallCoordinator(
                 placedResult
             }
         }
+    }
+
+    /**
+     * #864 part 1: publishes the sign-in failure behind a refused dial, when the
+     * account's registration refusal has a sign-in message. Facts are captured
+     * NOW, at dial time; the dialog owns the slot until the user closes it.
+     */
+    private fun publishSignInFailure(
+        error: RouteError.SipAccountNotOnline,
+        requestedLine: CallLineId?,
+        effectiveLine: CallLineId?
+    ) {
+        val accountId = signInAccountIdOf(error, requestedLine, effectiveLine) ?: return
+        val status = _accountStatuses.value[accountId] ?: return
+        val account = sipAccountRepository.getAccounts().firstOrNull { it.id == accountId }
+        val now = System.currentTimeMillis()
+        val structured = status.sipCode != null
+        val authSent = if (structured) status.signInAuthSent
+        else SipSignInMessageFactory.parseDetail(error.detail).first.let { it == 401 || it == 407 }
+        val message = SipSignInMessageFactory.messageFor(
+            SipSignInInput(
+                state = error.state,
+                detail = error.detail,
+                structuredCode = status.sipCode,
+                structuredPhrase = status.sipPhrase,
+                authSent = authSent,
+                hasInternet = SipSignInConnectivity.hasInternet(appContext),
+                internetDetail = SipSignInConnectivity.internetDetail(appContext),
+            )
+        ) ?: return
+        val line = labelForLine(effectiveLine)?.takeIf { it.isNotBlank() } ?: error.accountLabel
+        val server = account?.let { "${it.domain}:${it.port}" }
+        val connection = listOfNotNull(
+            internetTypeNow(appContext),
+            account?.transport?.label
+        ).joinToString(" · ").takeIf { it.isNotBlank() }
+        _lastSignInFailure.value = SipSignInFailure(
+            message = message,
+            facts = FailedCallFacts(line = line, server = server, connection = connection),
+            atMs = now,
+            accountId = accountId,
+        )
+    }
+
+    /** The SIP account behind a not-online refusal: the effective line first,
+     * then the requested line, then the label the router reported. */
+    private fun signInAccountIdOf(
+        error: RouteError.SipAccountNotOnline,
+        requestedLine: CallLineId?,
+        effectiveLine: CallLineId?
+    ): String? {
+        (effectiveLine as? CallLineId.Sip)?.accountId?.let { return it }
+        (requestedLine as? CallLineId.Sip)?.accountId?.let { return it }
+        return sipAccountRepository.getAccounts()
+            .firstOrNull { it.effectiveLabel == error.accountLabel }?.id
     }
 
     /**
@@ -2854,6 +2932,12 @@ class UnifiedCallCoordinator(
                 transport = VoipMessageTransport.SIP_SIMPLE
             ) ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_store_unavailable))
         }
+        // #864: only a text that never reached the engine is "Not sent, no network". Nothing
+        // is queued for later: no SIP request exists (RFC 3428 section 4 creates it at send).
+        if (row != null && voipMessageRepository?.isOfflineConfirmed() == true) {
+            voipMessageRepository.settleSipSend(row.id, VoipMessageStatus.FAILED, ProviderSendAttempts.OFFLINE)
+            return VoipMessageSendResult.Dispatched(row.id, canonicalThreadKey)
+        }
         row?.let { armSipMessageDeadline(it.id) }
         val msgId = eng.sendSipMessage(accountId, cleanTarget, cleanBody)
         return if (msgId != null) {
@@ -2899,7 +2983,8 @@ class UnifiedCallCoordinator(
             report = ::recordCounterJoinProgress,
             unclaimedStatus = { id, status, detail ->
                 settleSipMessage(id, VoipMessageStatus.valueOf(status.name), detail)
-            }
+            },
+            offline = { voipMessageRepository?.isOfflineConfirmed() == true }
         )
     }
 
@@ -2935,25 +3020,12 @@ class UnifiedCallCoordinator(
 
     private fun recordCounterJoinProgress(rowId: String, progress: CounterJoinProgress) {
         val kOfM = appContext.getString(R.string.counterjoin_sent_k_of_m, progress.kSent, progress.m)
-        val (status, detail) = when (progress) {
-            // QUEUED = some pieces were never handed to the engine; SENDING =
-            // the last one was. After a process death this decides between
-            // FAILED and UNKNOWN (SipMessageOutcomePolicy.afterRestart).
-            is CounterJoinProgress.InProgress ->
-                (if (progress.lastPieceLeaving) VoipMessageStatus.SENDING else VoipMessageStatus.QUEUED) to kOfM
-            is CounterJoinProgress.Sent -> VoipMessageStatus.SENT to ""
-            is CounterJoinProgress.NotConfirmed -> VoipMessageStatus.UNKNOWN to kOfM
-            is CounterJoinProgress.Failed -> {
-                val reason = when (progress.reason) {
-                    CounterJoinSequencer.StopReason.PacerRefused -> appContext.getString(R.string.counterjoin_pacer_refused)
-                    CounterJoinSequencer.StopReason.EngineRefused ->
-                        appContext.getString(R.string.msg_err_engine_refused, "").trim()
-                    CounterJoinSequencer.StopReason.Unanswered -> appContext.getString(R.string.msg_status_not_confirmed)
-                    CounterJoinSequencer.StopReason.PieceFailed -> progress.detail
-                }
-                VoipMessageStatus.FAILED to listOf(kOfM, reason).filter { it.isNotBlank() }.joinToString(" — ")
-            }
-        }
+        val (status, detail) = counterJoinRow(
+            progress,
+            kOfM,
+            pacerRefused = { appContext.getString(R.string.counterjoin_pacer_refused) },
+            engineRefused = { appContext.getString(R.string.msg_err_engine_refused, "").trim() },
+        )
         voipMessageRepository?.settleSipSend(rowId, status, detail)
     }
 
@@ -5962,7 +6034,8 @@ class UnifiedCallCoordinator(
         val previousStatus = _accountStatuses.value[status.accountId]
         val previousState = previousStatus?.state
         val previousAnswered = previousStatus?.answered == true
-        _accountStatuses.value = _accountStatuses.value + (status.accountId to status)
+        val updated = status.withFailureTime(previousStatus, System.currentTimeMillis())
+        _accountStatuses.value = _accountStatuses.value + (status.accountId to updated)
         SipForegroundService.updateStatusNotification(appContext)
         // #1227: only a transition INTO REGISTERED proves a fresh connection;
         // a refresh also reports REGISTERED and must not flush the debt early.
@@ -7661,6 +7734,9 @@ class UnifiedCallCoordinator(
         status: VoipMessageStatus,
         errorDetail: String
     ) {
+        // A timeout is no answer (RFC 3261 section 8.1.3.1): it must not read as a refusal.
+        @Suppress("NAME_SHADOWING")
+        val status = SipMessageOutcomePolicy.engineVerdict(status, errorDetail)
         // #747: a piece has no row of its own; its verdict moves the whole text.
         val pieceStatus = runCatching { CjStatus.valueOf(status.name) }.getOrDefault(CjStatus.UNKNOWN)
         if (counterJoinSender.onStatus(messageId, pieceStatus, errorDetail)) return

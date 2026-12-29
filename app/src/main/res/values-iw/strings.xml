@@ -381,6 +381,9 @@
     <string name="msg_err_invalid_target">הזן כתובת SIP URI או מספר תקין</string>
     <string name="msg_err_empty_body">ההודעה לא יכולה להיות ריקה</string>
     <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
+    <string name="msg_err_offline_no_network">לא נשלחה. לטלפון זה אין חיבור לרשת.</string>
+    <string name="msg_err_offline_code">SIP %1$d</string>
+    <string name="msg_err_offline_408_meaning">השרת לא ענה בזמן. פג הזמן הקצוב לבקשה.</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -1218,6 +1221,16 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+    <string name="sip_signin_code">SIP %1$d</string>
+    <string name="sip_signin_failed_no_reason">הכניסה נכשלה. השרת לא נתן סיבה</string>
+    <string name="sip_signin_failed_server_said">הכניסה נכשלה. השרת אמר: \"%1$s\"</string>
+    <string name="sip_signin_invalid_address">כתובת SIP של קו זה אינה חוקית.</string>
+    <string name="sip_signin_meaning_401">SIP 401: השרת רוצה כניסה תקינה. אם זה חוזר לאחר שליחת הכניסה, השרת לא קיבל אותה.</string>
+    <string name="sip_signin_meaning_403">SIP 403: השרת הבין את הבקשה אך סירב לה.</string>
+    <string name="sip_signin_meaning_404">SIP 404: חשבון זה לא קיים בשרת, או שהשרת לא מטפל בדומיין שלו.</string>
+    <string name="sip_signin_meaning_503">SIP 503: השרת לא זמין זמנית.</string>
+    <string name="sip_signin_no_answer">לא נכנסת. השרת לא ענה</string>
+    <string name="sip_signin_no_internet">אין חיבור לרשת</string>
     <string name="peer_caller_id_name">שם בשיחה המזוהה: %1$s</string>
     <string name="peer_sender_name">שם השולח: %1$s</string>
 </resources>

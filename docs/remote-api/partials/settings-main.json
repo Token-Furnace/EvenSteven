@@ -4192,6 +4192,7 @@
       "label": {
         "text": null,
         "stringResource": "R.string.section_sip_engine",
+        "stringResourceFallbackNotice": "R.string.sip_engine_baresip_fallback_notice",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
@@ -4219,8 +4220,7 @@
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "stringResourceUnavailable": "R.string.sip_engine_unavailable_option",
-        "stringResourceFallbackNotice": "R.string.sip_engine_baresip_fallback_notice"
+        "stringResourceUnavailable": "R.string.sip_engine_unavailable_option"
       },
       "states": [
         "selected",
@@ -9226,6 +9226,98 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog`",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|call:RadioButton|onClick=null~tag=emergency_line_option_removed`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|call:selectable|onClick={onPick(value)}`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|call:RadioButton|onClick=null~2`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:SettingsSwitchRow|onCheckedChange={unencrypted=it}`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:SettingsSwitchRow|onCheckedChange={pathSkip=it}`",
       "codeRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:Button|onClick=onDismiss`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:TextButton|onClick=onDismiss`"
+    },
+    {
+      "id": "settings_sip_signin_message",
+      "parent": "settings_sip_card",
+      "kind": "text",
+      "role": "text (labelSmall)",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sip_signin_failed_server_said|R.string.sip_signin_failed_no_reason|R.string.sip_signin_no_answer|R.string.sip_signin_no_internet|R.string.sip_signin_invalid_address|R.string.sip_signin_code",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "REFUSED_WITH_REASON / REFUSED_NO_REASON: main line + SIP <code> line (testTag sip_signin_code)",
+        "NO_ANSWER / NO_INTERNET: main line + engine technical detail line (testTag sip_signin_detail)",
+        "LOCAL_INVALID_ADDRESS: main line + engine text verbatim, never translated, no SIP code",
+        "testTag sip_signin_main on the main line"
+      ],
+      "actions": [
+        "none on the text itself; the More info button is its own entry"
+      ],
+      "codePath": "SipSignInLines Column of Text lines (SipSignInMessageUi.kt)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/SipSignInMessageUi.kt#`SipSignInLines`",
+      "dataSource": "SipSignInMessage (kind, sipCode, serverPhrase, technicalDetail)",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipSignInMessage.kt#`SipSignInMessage`",
+      "enginePaths": {
+        "baresip": "shared UI; engine supplies the structured sign-in fields",
+        "linphone": "shared UI; engine supplies the structured sign-in fields",
+        "parity": "engine-neutral"
+      },
+      "conditions": "one per SIP account card whose last registration report is a sign-in failure (#864 part 1)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard`"
+    },
+    {
+      "id": "settings_sip_signin_more_info",
+      "parent": "settings_sip_card",
+      "kind": "button",
+      "role": "button (text style, same as the dialog More info button)",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.call_failure_more_info",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown only when a More info opener is passed (there is more to show)",
+        "testTag sip_signin_more_info (id == tag)"
+      ],
+      "actions": [
+        "click -> onMoreInfo (opens the failure details dialog)"
+      ],
+      "codePath": "TextButton under the sign-in small lines (SipSignInLines)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/SipSignInMessageUi.kt#`SipSignInLines|call:TextButton|onClick=onMoreInfo`",
+      "dataSource": "SipSignInMessage + failure verdict (failureVerdictForSignIn)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/SipSignInMessageUi.kt#`failureVerdictForSignIn`",
+      "enginePaths": {
+        "baresip": "shared UI; no engine-specific branch",
+        "linphone": "shared UI; no engine-specific branch",
+        "parity": "engine-neutral"
+      },
+      "conditions": "under the sign-in lines on the SIP account card when there is more to show",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard`"
+    },
+    {
+      "id": "settings_sip_signin_meaning_line",
+      "parent": "settings_sip_card",
+      "kind": "text",
+      "role": "text (first More info line)",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sip_signin_meaning_401|R.string.sip_signin_meaning_403|R.string.sip_signin_meaning_404|R.string.sip_signin_meaning_503",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "only for a refusal whose code has a meaning text (401, 403, 404, 503)",
+        "not shown on the card message; first line of More info"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "sipSignInMeaningLine(context, message) -> failureVerdictForSignIn meaningLine",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/SipSignInMessageUi.kt#`sipSignInMeaningLine`",
+      "dataSource": "SipSignInMessage.meaningCode",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipSignInMessage.kt#`SipSignInMessage`",
+      "enginePaths": {
+        "baresip": "shared UI; engine-neutral",
+        "linphone": "shared UI; engine-neutral",
+        "parity": "engine-neutral"
+      },
+      "conditions": "More info dialog of a sign-in refusal (#864)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/SipSignInMessageUi.kt#`failureVerdictForSignIn`"
     },
     {
       "id": "phoneblock_settings_section",

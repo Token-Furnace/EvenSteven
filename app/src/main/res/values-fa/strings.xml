@@ -372,6 +372,9 @@
     <string name="msg_err_invalid_target">یک نشانی SIP URI یا شماره معتبر وارد کنید</string>
     <string name="msg_err_empty_body">پیام نمی‌تواند خالی باشد</string>
     <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
+    <string name="msg_err_offline_no_network">ارسال نشد. این گوشی به شبکه متصل نیست.</string>
+    <string name="msg_err_offline_code">SIP %1$d</string>
+    <string name="msg_err_offline_408_meaning">سرور به موقع پاسخ نداد. مهلت درخواست به پایان رسید.</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -1197,6 +1200,16 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+    <string name="sip_signin_code">SIP %1$d</string>
+    <string name="sip_signin_failed_no_reason">ورود ناموفق بود. سرور دلیلی ارائه نکرد</string>
+    <string name="sip_signin_failed_server_said">ورود ناموفق بود. سرور گفت: \"%1$s\"</string>
+    <string name="sip_signin_invalid_address">نشانی SIP این خط معتبر نیست.</string>
+    <string name="sip_signin_meaning_401">SIP 401: سرور یک ورود معتبر می‌خواهد. اگر این پس از ارسال ورود برگردد، سرور آن را نپذیرفت.</string>
+    <string name="sip_signin_meaning_403">SIP 403: سرور درخواست را فهمید اما آن را رد کرد.</string>
+    <string name="sip_signin_meaning_404">SIP 404: این حساب روی سرور وجود ندارد، یا سرور دامنه آن را مدیریت نمی‌کند.</string>
+    <string name="sip_signin_meaning_503">SIP 503: سرور موقتاً در دسترس نیست.</string>
+    <string name="sip_signin_no_answer">وارد نشده‌اید. سرور پاسخ نداد</string>
+    <string name="sip_signin_no_internet">اتصال شبکه برقرار نیست</string>
     <string name="peer_caller_id_name">نام شناسه تماس‌گیرنده: %1$s</string>
     <string name="peer_sender_name">نام فرستنده: %1$s</string>
 </resources>

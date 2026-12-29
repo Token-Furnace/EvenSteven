@@ -377,6 +377,9 @@
     <string name="msg_err_invalid_target">Ievadiet derīgu SIP URI vai numuru</string>
     <string name="msg_err_empty_body">Ziņa nevar būt tukša</string>
     <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
+    <string name="msg_err_offline_no_network">Nav nosūtīts. Šim tālrunim nav tīkla savienojuma.</string>
+    <string name="msg_err_offline_code">SIP %1$d</string>
+    <string name="msg_err_offline_408_meaning">Serveris neatbildēja laikā. Pieprasījuma taimauts.</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -1209,6 +1212,16 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+    <string name="sip_signin_code">SIP %1$d</string>
+    <string name="sip_signin_failed_no_reason">Pieteikšanās neizdevās. Serveris nenorādīja iemeslu</string>
+    <string name="sip_signin_failed_server_said">Pieteikšanās neizdevās. Serveris teica: \"%1$s\"</string>
+    <string name="sip_signin_invalid_address">Šīs līnijas SIP adrese nav derīga.</string>
+    <string name="sip_signin_meaning_401">SIP 401: Serveris vēlas derīgu pieteikšanos. Ja tas atgriežas pēc pieteikšanās nosūtīšanas, serveris to nepieņēma.</string>
+    <string name="sip_signin_meaning_403">SIP 403: Serveris saprata pieprasījumu, bet to atteica.</string>
+    <string name="sip_signin_meaning_404">SIP 404: Šis konts serverī nepastāv vai serveris neapstrādā tā domēnu.</string>
+    <string name="sip_signin_meaning_503">SIP 503: Serveris ir īslaicīgi nepieejams.</string>
+    <string name="sip_signin_no_answer">Nav pieteicies. Serveris neatbildēja</string>
+    <string name="sip_signin_no_internet">Nav tīkla savienojuma</string>
     <string name="peer_caller_id_name">Zvanītāja ID vārds: %1$s</string>
     <string name="peer_sender_name">Sūtītāja vārds: %1$s</string>
 </resources>

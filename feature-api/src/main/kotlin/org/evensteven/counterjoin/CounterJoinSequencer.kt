@@ -46,6 +46,8 @@ class CounterJoinSequencer(
         data object PieceFailed : StopReason()
         data object Unanswered : StopReason()
         data object PacerRefused : StopReason()
+        data object PieceRefused : StopReason()
+        data object Offline : StopReason()
     }
 
     private sealed class Phase {
@@ -84,6 +86,12 @@ class CounterJoinSequencer(
     fun engineRefusedPiece(pieceIndex: Int): Step = synchronized(this) {
         phase = Phase.Halted(kSent, StopReason.EngineRefused)
         Step.Stopped(kSent, pieces.size, StopReason.EngineRefused)
+    }
+
+    /** The phone had no network before piece k was handed over; it was not sent. */
+    fun offlineBeforePiece(): Step = synchronized(this) {
+        phase = Phase.Halted(kSent, StopReason.Offline)
+        Step.Stopped(kSent, pieces.size, StopReason.Offline)
     }
 
     /**
@@ -145,6 +153,11 @@ class CounterJoinSequencer(
                 // The FAILED piece is not counted in kSent.
                 phase = Phase.Halted(kSent, StopReason.PieceFailed)
                 Step.Stopped(kSent, pieces.size, StopReason.PieceFailed)
+            }
+            CjStatus.REJECTED -> {
+                // A final refusal by the server (RFC 3428 section 7); not counted in kSent.
+                phase = Phase.Halted(kSent, StopReason.PieceRefused)
+                Step.Stopped(kSent, pieces.size, StopReason.PieceRefused)
             }
             CjStatus.UNKNOWN -> {
                 // Fail-closed (VoipMessageStatus comment): UNKNOWN is
@@ -240,4 +253,4 @@ class CounterJoinSequencer(
     }
 }
 
-enum class CjStatus { QUEUED, SENDING, SENT, DELIVERED, FAILED, RECEIVED, UNKNOWN }
+enum class CjStatus { QUEUED, SENDING, SENT, DELIVERED, FAILED, RECEIVED, UNKNOWN, REJECTED }

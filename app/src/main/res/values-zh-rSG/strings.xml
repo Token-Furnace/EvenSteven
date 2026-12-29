@@ -367,6 +367,9 @@
     <string name="msg_err_invalid_target">请输入有效的 SIP URI 或号码</string>
     <string name="msg_err_empty_body">消息不能为空</string>
     <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
+    <string name="msg_err_offline_no_network">未发送。此手机没有网络连接。</string>
+    <string name="msg_err_offline_code">SIP %1$d</string>
+    <string name="msg_err_offline_408_meaning">服务器没有及时应答。请求超时。</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -1185,6 +1188,16 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+    <string name="sip_signin_code">SIP %1$d</string>
+    <string name="sip_signin_failed_no_reason">登录失败。服务器未给出原因</string>
+    <string name="sip_signin_failed_server_said">登录失败。服务器说：\"%1$s\"</string>
+    <string name="sip_signin_invalid_address">此线路的 SIP 地址无效。</string>
+    <string name="sip_signin_meaning_401">SIP 401: 服务器需要有效的登录。如果这是在登录已发送后返回的，说明服务器未接受它。</string>
+    <string name="sip_signin_meaning_403">SIP 403: 服务器理解该请求但拒绝了它。</string>
+    <string name="sip_signin_meaning_404">SIP 404: 此账户在服务器上不存在，或服务器不处理其域名。</string>
+    <string name="sip_signin_meaning_503">SIP 503: 服务器暂时不可用。</string>
+    <string name="sip_signin_no_answer">未登录。服务器没有应答</string>
+    <string name="sip_signin_no_internet">无网络</string>
     <string name="peer_caller_id_name">来电显示名称：%1$s</string>
     <string name="peer_sender_name">发件人名称：%1$s</string>
 </resources>

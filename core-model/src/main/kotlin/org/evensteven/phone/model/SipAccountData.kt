@@ -109,14 +109,51 @@ data class AccountStatus(
     val accountId: String,
     val state: RegistrationState = RegistrationState.UNREGISTERED,
     val detail: String = "",
+    // #864 part 1: structured sign-in fields. Engines populate them at the
+    // registration seam; the sign-in factory reads them first and only falls
+    // back to parsing the legacy detail prefix. Defaulted so every existing
+    // constructor keeps compiling unchanged.
+    val sipCode: Int? = null,
+    val sipPhrase: String? = null,
+    val signInAuthSent: Boolean = false,
     /**
      * #1227: true only when the server answered this registration OK
      * (the engine's Ok registration state; its Ok-equivalent). Refreshing /
      * send-time REGISTERED stays false so the coordinator never treats a
      * send-time status as a server answer.
      */
-    val answered: Boolean = false
+    val answered: Boolean = false,
+    // #864 part 2: wall-clock ms of the first (still-live) ERROR report for
+    // this detail. Appended defaulted field: every existing constructor and
+    // copy() keeps compiling unchanged; stamped only by withFailureTime, read
+    // by the account card's "More info" failure time. 0 = no failure time.
+    val failedAtMs: Long = 0
 )
+
+/**
+ * #864 part 2: carries the failure time onto a registration report so the SIP
+ * account card's "More info" can show when the account first failed.
+ *
+ * Exactly these transitions, in order:
+ *  - ERROR reaching a fresh-or-changed error (previous == null, previous not
+ *    ERROR, or previous.detail != detail) stamps [nowMs]: a new failure, or
+ *    a different one, starts its own clock.
+ *  - ERROR repeating the SAME error (previous.state == ERROR and
+ *    previous.detail == detail) keeps previous.failedAtMs so the card keeps
+ *    showing the FIRST failure of this detail; a previous stamp of 0 falls
+ *    back to [nowMs] so the time is never lost.
+ *  - any non-ERROR report clears to 0: success (or registering again) ends
+ *    the failure window.
+ *
+ * Pure: no clock, no storage, no Android; host-testable.
+ */
+fun AccountStatus.withFailureTime(previous: AccountStatus?, nowMs: Long): AccountStatus =
+    when {
+        state != RegistrationState.ERROR -> copy(failedAtMs = 0)
+        previous == null || previous.state != RegistrationState.ERROR || previous.detail != detail ->
+            copy(failedAtMs = nowMs)
+        else -> copy(failedAtMs = previous.failedAtMs.takeIf { it != 0L } ?: nowMs)
+    }
 
 /**
  * Refusal detail for a relay-required account whose embedded (built-in)

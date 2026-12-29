@@ -1,6 +1,8 @@
 package org.evensteven.phone.messaging
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.database.SQLException
 import android.os.Handler
 import android.os.Looper
@@ -75,6 +77,8 @@ enum class SipTextKept { STORED, HELD, MEMORY_ONLY }
 class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     private val appContext = context.applicationContext
+    /** #864 offline guard: provider send workers use the application context for connectivity. */
+    fun appContext(): Context = appContext
     private val providerPrefs = appContext.getSharedPreferences("provider_messages", Context.MODE_PRIVATE)
     // Lazy: KeyStore access can throw and must not escape Application.onCreate (#946).
     private val keyManager by lazy { VoipMessagesKeyManager(appContext) }
@@ -979,12 +983,13 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     private fun nextStatusUpdate(
         row: VoipMessage,
         status: VoipMessageStatus,
-        errorDetail: String
+        errorDetail: String,
     ): Pair<VoipMessageStatus, String>? {
         if (row.transport != VoipMessageTransport.SIP_SIMPLE) return status to errorDetail
         // #747: the row of a long text also shows progress ("k of m sent"), not only outcomes.
         if (row.id.startsWith(SipMessageOutcomePolicy.PIECES_ROW_PREFIX)) {
-            return SipMessageOutcomePolicy.decidePieces(row.status, status, errorDetail)?.let { it.status to it.errorDetail }
+            return SipMessageOutcomePolicy.decidePieces(row.status, status, errorDetail)
+                ?.let { it.status to it.errorDetail }
         }
         val outcome = when (status) {
             VoipMessageStatus.SENT, VoipMessageStatus.DELIVERED ->
@@ -1000,6 +1005,14 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         val update = SipMessageOutcomePolicy.decide(row.status, outcome) ?: return null
         return update.status to update.errorDetail
     }
+
+    /** Fail open on an unreadable connectivity state; only a missing active internet network is offline. */
+    fun isOfflineConfirmed(): Boolean = runCatching {
+        val connectivity = appContext.getSystemService(ConnectivityManager::class.java) ?: return@runCatching false
+        val network = connectivity.activeNetwork ?: return@runCatching true
+        val capabilities = connectivity.getNetworkCapabilities(network) ?: return@runCatching false
+        !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(false)
 
     /** Row write; the caller holds [statusLock]. */
     private fun writeStatusLocked(messageId: String, status: VoipMessageStatus, errorDetail: String) {

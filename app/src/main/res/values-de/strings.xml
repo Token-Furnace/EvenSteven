@@ -372,6 +372,9 @@
     <string name="msg_err_invalid_target">Gültige SIP-URI oder Nummer eingeben</string>
     <string name="msg_err_empty_body">Nachricht darf nicht leer sein</string>
     <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
+    <string name="msg_err_offline_no_network">Nicht gesendet. Dieses Telefon hat keine Netzwerkverbindung.</string>
+    <string name="msg_err_offline_code">SIP %1$d</string>
+    <string name="msg_err_offline_408_meaning">Der Server hat nicht rechtzeitig geantwortet. Zeitüberschreitung der Anfrage.</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -1197,6 +1200,16 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+    <string name="sip_signin_code">SIP %1$d</string>
+    <string name="sip_signin_failed_no_reason">Anmeldung fehlgeschlagen. Der Server gab keinen Grund an</string>
+    <string name="sip_signin_failed_server_said">Anmeldung fehlgeschlagen. Server sagte: \"%1$s\"</string>
+    <string name="sip_signin_invalid_address">Die SIP-Adresse dieser Leitung ist nicht gültig.</string>
+    <string name="sip_signin_meaning_401">SIP 401: Der Server möchte eine gültige Anmeldung. Wenn dies zurückkommt, nachdem die Anmeldung gesendet wurde, hat der Server sie nicht akzeptiert.</string>
+    <string name="sip_signin_meaning_403">SIP 403: Der Server hat die Anfrage verstanden, sie aber abgelehnt.</string>
+    <string name="sip_signin_meaning_404">SIP 404: Dieses Konto existiert auf dem Server nicht, oder der Server verarbeitet seine Domain nicht.</string>
+    <string name="sip_signin_meaning_503">SIP 503: Der Server ist vorübergehend nicht verfügbar.</string>
+    <string name="sip_signin_no_answer">Nicht angemeldet. Der Server hat nicht geantwortet</string>
+    <string name="sip_signin_no_internet">Keine Netzwerkverbindung</string>
     <string name="peer_caller_id_name">Name der Anruferkennung: %1$s</string>
     <string name="peer_sender_name">Absendername: %1$s</string>
 </resources>

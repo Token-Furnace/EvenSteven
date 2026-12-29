@@ -206,6 +206,23 @@ class ProviderMessageService(
 
     /** [handOver] is called right before the port is asked: from then on the message may have left. */
     private fun deliver(message: VoipMessage, handOver: () -> Unit) {
+        // #864 offline case: with no device network at send time the text never
+        // left, so surface the exact offline verdict instead of the provider's.
+        // Fail-closed: an unreadable connectivity state (unknown) must NOT claim
+        // offline - only a confirmed no-network verdict stops the send.
+        val offlineConfirmed = runCatching {
+            val cm = repository.appContext().getSystemService(android.net.ConnectivityManager::class.java)
+            val network = cm?.activeNetwork
+            if (network == null) true else {
+                val caps = cm.getNetworkCapabilities(network)
+                caps == null || !caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            }
+        }.getOrNull() ?: false
+        if (offlineConfirmed) {
+            repository.updateStatus(message.id, VoipMessageStatus.FAILED, ProviderSendAttempts.OFFLINE)
+            log("provider send failed category=offline")
+            return
+        }
         val initialPort = cachedPortOf(message.accountId)?.takeIf { it.canSend }
         if (initialPort == null) {
             // The line's source (relay/direct token) was removed while this

@@ -1,5 +1,6 @@
 package org.evensteven.phone.service
 
+import org.evensteven.phone.model.withoutInventedSip
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.RegistrationState
 
@@ -46,10 +47,12 @@ object SipCallGuards {
 
     /**
      * Raw line under a "text not sent" message (#864): the account state, then
-     * the registration detail exactly as it was reported.
+     * the registration detail as reported, minus a code no server sent.
      */
-    fun rawAccountState(state: RegistrationState, detail: String?): String =
-        if (detail.isNullOrBlank()) state.name else "${state.name}: $detail"
+    fun rawAccountState(state: RegistrationState, detail: String?): String {
+        val shown = withoutInventedSip(detail.orEmpty())
+        return if (shown.isBlank()) state.name else "${state.name}: $shown"
+    }
 }
 
 // Top-level alias for the nested sealed interface (same underlying type).

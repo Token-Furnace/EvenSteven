@@ -53,6 +53,12 @@ class ProviderSendAttempts(
         /** A queued picture still cannot be read: the text must not go alone (#13). */
         const val PICTURE_NOT_READY = "picture_not_ready"
 
+        /** Send refused: the phone itself had no network at send time (#864 offline case). */
+        const val OFFLINE = "offline"
+
+        /** Offline send timeout retains the code for the existing localized 408 explanation. */
+        const val OFFLINE_408 = "offline_408"
+
         /** The relay looked at the text and did not take it (or its config is unusable). */
         const val RELAY_REFUSED = "relay_refused"
 

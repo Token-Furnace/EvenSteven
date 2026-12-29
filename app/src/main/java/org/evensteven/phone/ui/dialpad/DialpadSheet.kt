@@ -72,6 +72,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.R
+import org.evensteven.phone.ui.components.sipSignInUiText
+import org.evensteven.phone.ui.components.SipSignInConnectivity
+import org.evensteven.phone.model.AccountStatus
+import androidx.compose.ui.platform.LocalContext
 import org.evensteven.phone.lab.LabAudioPolicy
 import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.model.AvailableLinesSnapshot
@@ -129,6 +133,7 @@ fun DialpadSheet(
         withVideo: Boolean
     ) -> Unit = { _, _, _, _ -> },
     onDismiss: () -> Unit,
+    sipStatuses: Map<String, AccountStatus> = emptyMap(),
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var number by rememberSaveable(initialNumber) { mutableStateOf(DialpadInput.seeded(initialNumber)) }
@@ -247,6 +252,14 @@ fun DialpadSheet(
             stringResource(template, isolateLtr(rawLabel.ifBlank { reasonFallbackLabel }))
         }
     }
+    val context = LocalContext.current
+    val signInReason = dialpadSignInMessage(
+        selectedLineId,
+        reasonAvailability?.takeIf { it == selectedAvailability },
+        sipStatuses,
+        hasInternet = SipSignInConnectivity.hasInternet(context),
+        internetDetail = SipSignInConnectivity.internetDetail(context),
+    )
     val availabilityUsable = dialpadSingleCallEnabled(
         rawNumber = number,
         actionKind = singleButtonState.actionKind,
@@ -605,6 +618,15 @@ fun DialpadSheet(
 
             if (reasonText != null) {
                 DialpadReasonLine(reason = reasonText)
+                signInReason?.let {
+                    Text(
+                        text = sipSignInUiText(it).main,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.testTag("dialpad_signin_reason"),
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
             }
 

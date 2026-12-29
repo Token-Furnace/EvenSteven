@@ -372,6 +372,9 @@
     <string name="msg_err_invalid_target">Introduce una URI SIP o número válido</string>
     <string name="msg_err_empty_body">El mensaje no puede estar vacío</string>
     <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
+    <string name="msg_err_offline_no_network">No enviado. Este teléfono no tiene conexión de red.</string>
+    <string name="msg_err_offline_code">SIP %1$d</string>
+    <string name="msg_err_offline_408_meaning">El servidor no respondió a tiempo. Tiempo de espera agotado.</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -1200,6 +1203,16 @@
     <string name="settings_manage_contacts">Manage contacts</string>
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
+<string name="sip_signin_code">SIP %1$d</string>
+<string name="sip_signin_failed_no_reason">Error al iniciar sesión. El servidor no dio ningún motivo</string>
+<string name="sip_signin_failed_server_said">Error al iniciar sesión. El servidor dijo: \"%1$s\"</string>
+<string name="sip_signin_invalid_address">La dirección SIP de esta línea no es válida.</string>
+<string name="sip_signin_meaning_401">SIP 401: El servidor quiere un inicio de sesión válido. Si esto vuelve después de enviar el inicio de sesión, el servidor no lo aceptó.</string>
+<string name="sip_signin_meaning_403">SIP 403: El servidor entendió la solicitud pero la rechazó.</string>
+<string name="sip_signin_meaning_404">SIP 404: Esta cuenta no existe en el servidor, o el servidor no gestiona su dominio.</string>
+<string name="sip_signin_meaning_503">SIP 503: El servidor no está disponible temporalmente.</string>
+<string name="sip_signin_no_answer">No has iniciado sesión. El servidor no respondió</string>
+<string name="sip_signin_no_internet">Sin conexión de red</string>
     <string name="peer_caller_id_name">Nombre del identificador de llamada: %1$s</string>
     <string name="peer_sender_name">Nombre del remitente: %1$s</string>
 </resources>

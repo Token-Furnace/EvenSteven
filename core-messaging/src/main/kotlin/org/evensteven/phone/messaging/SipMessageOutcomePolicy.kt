@@ -1,6 +1,8 @@
 package org.evensteven.phone.messaging
 
+import org.evensteven.phone.model.SipSignInMessageFactory
 import org.evensteven.phone.model.VoipMessageStatus
+import org.evensteven.phone.model.isMadeUpSip
 
 /**
  * Honest outcome rules for an outgoing SIP MESSAGE.
@@ -43,6 +45,30 @@ object SipMessageOutcomePolicy {
      * [Outcome.Failed] or [Outcome.NotConfirmed].
      */
     fun decide(current: VoipMessageStatus, outcome: Outcome): Update? =
+        decideCore(current, outcome)
+
+    /**
+     * What an engine result really says; apply it to every engine event first.
+     * A timeout or a broken connection is not an answer: the phone makes the 408
+     * or 503 itself (RFC 3261 section 8.1.3.1; timer F, section 17.1.2.2), and the
+     * server may already have the MESSAGE (RFC 3428 section 7 sends one over an
+     * ordinary non-INVITE transaction), so it is UNKNOWN and no resend is offered.
+     * FAILED from an engine means no SIP code at all. A real final response stays
+     * REJECTED with its words; a 408 cannot be told from the phone's own one.
+     */
+    fun engineVerdict(status: VoipMessageStatus, detail: String): VoipMessageStatus = when {
+        status == VoipMessageStatus.FAILED -> VoipMessageStatus.UNKNOWN
+        status == VoipMessageStatus.REJECTED && noAnswer(detail) -> VoipMessageStatus.UNKNOWN
+        else -> status
+    }
+
+    /** The made-up pairs, and any 408: on a MESSAGE it cannot be told from the phone's own timer. */
+    private fun noAnswer(detail: String): Boolean {
+        val (code, phrase) = SipSignInMessageFactory.parseDetail(detail)
+        return code == 408 || isMadeUpSip(code, phrase)
+    }
+
+    private fun decideCore(current: VoipMessageStatus, outcome: Outcome): Update? =
         when (outcome) {
             is Outcome.Accepted -> when (current) {
                 VoipMessageStatus.QUEUED,
@@ -84,25 +110,30 @@ object SipMessageOutcomePolicy {
     const val PIECES_ROW_PREFIX = "cj:"
 
     /**
-     * Progress of a pieces row. QUEUED (pieces left to send) and SENDING (last
-     * piece handed over) may move on; UNKNOWN only to a real verdict; a settled
+     * Progress of a pieces row. QUEUED (between pieces) and SENDING (a piece is
+     * handed over) may move on; UNKNOWN only to a real verdict; a settled
      * row never changes.
      */
-    fun decidePieces(current: VoipMessageStatus, next: VoipMessageStatus, detail: String): Update? =
-        when (current) {
-            VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING -> Update(next, detail)
-            VoipMessageStatus.UNKNOWN ->
-                if (next == VoipMessageStatus.SENT || next == VoipMessageStatus.FAILED) Update(next, detail) else null
-            // Owner ruling (#757): a refusal after accepted turns the pieces row Rejected with words.
-            VoipMessageStatus.SENT -> if (next == VoipMessageStatus.REJECTED && detail.isNotBlank()) Update(VoipMessageStatus.REJECTED, detail) else null
-            // A settled blank REJECTED pieces row still takes the provider's words (#757).
-            VoipMessageStatus.REJECTED -> if (next == VoipMessageStatus.REJECTED && detail.isNotBlank()) Update(VoipMessageStatus.REJECTED, detail) else null
+    fun decidePieces(
+        current: VoipMessageStatus,
+        next: VoipMessageStatus,
+        detail: String,
+    ): Update? = when (current) {
+        VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING -> Update(next, detail)
+        VoipMessageStatus.UNKNOWN -> when (next) {
+            VoipMessageStatus.SENT, VoipMessageStatus.FAILED, VoipMessageStatus.REJECTED -> Update(next, detail)
             else -> null
         }
+        // Owner ruling (#757): a refusal after accepted turns the pieces row Rejected with words.
+        VoipMessageStatus.SENT -> if (next == VoipMessageStatus.REJECTED && detail.isNotBlank()) Update(VoipMessageStatus.REJECTED, detail) else null
+        // A settled blank REJECTED pieces row still takes the provider's words (#757).
+        VoipMessageStatus.REJECTED -> if (next == VoipMessageStatus.REJECTED && detail.isNotBlank()) Update(VoipMessageStatus.REJECTED, detail) else null
+        else -> null
+    }
 
     /**
-     * An unfinished row at process start. A pieces row still QUEUED certainly
-     * has unsent pieces: FAILED with its "k of m sent". Everything else may
+     * An unfinished row at process start. A pieces row still QUEUED (no piece
+     * in flight) certainly has unsent pieces: FAILED with its "k of m sent". Everything else may
      * have reached the server: UNKNOWN.
      */
     fun afterRestart(id: String, current: VoipMessageStatus, detail: String): Update? {

@@ -23,7 +23,7 @@ UI_FILES = {
     "SettingsNetworkSections.kt": NETWORK,
     "SettingsScreeningSections.kt": SCREENING_UI,
 }
-BASE = "e449a92b1"  # PR #1363's base: includes all landed manifest changes; guard tracks changes introduced by this PR, screening shape still hermetically checked below
+BASE = "e449a92b1"  # Updated main baseline includes landed manifest changes.
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 DISCLAIMER = (
     r"Screens SIP calls, and cellular calls that Android passes to EvenSteven.\n"

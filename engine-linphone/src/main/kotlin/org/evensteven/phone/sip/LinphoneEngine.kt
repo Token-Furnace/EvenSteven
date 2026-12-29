@@ -2166,7 +2166,7 @@ class LinphoneEngine(
         )
 
         val evidence = (registrationEvidence[id] ?: RegistrationEvidence())
-            .after(state.name, code)
+            .after(state.name, code, phrase)
         registrationEvidence[id] = evidence
 
         var mapped: RegistrationState
@@ -2252,10 +2252,32 @@ class LinphoneEngine(
         log("Registration ${state.name} ${if (code > 0) "$code " else ""}".trim())
         // Issue #755: engine-neutral record at the same seam the UI sees.
         diagnostics?.registrationChanged("linphone", id, mapped, detail, answered = state == LinRegState.Ok)
+        // #864 part 1: structured sign-in fields at the same publish. Only a
+        // terminal refusal (Failed) or a failed refresh carries them; a healthy
+        // Ok/Progress publish stays field-free so nothing downstream re-reads
+        // a success as a refusal.
+        val signIn = if (state == LinRegState.Failed || (state.name == "Refreshing" && mapped == RegistrationState.ERROR)) {
+            linphoneSignInFieldsOf(
+                code = code,
+                phrase = phrase,
+                stickyCode = evidence.lastErrorCode,
+                stickyPhrase = evidence.lastErrorPhrase,
+            )
+        } else null
         // #1227: answered=true only when the server answered Ok; Refreshing
         // (mapped REGISTERED while sending) and Failed stay answered=false so
         // the coordinator never treats a send-time status as a server answer.
-        listener.onRegistrationChanged(AccountStatus(id, mapped, detail, answered = state == LinRegState.Ok))
+        listener.onRegistrationChanged(
+            AccountStatus(
+                id,
+                mapped,
+                detail,
+                answered = state == LinRegState.Ok,
+                sipCode = signIn?.first,
+                sipPhrase = signIn?.second,
+                signInAuthSent = signIn?.third == true
+            )
+        )
     }
 
     // ---------------------------------------------------------------- Calls
@@ -5894,21 +5916,42 @@ internal fun registrationFailureDetail(
 internal data class RegistrationEvidence(
     val registered: Boolean = false,
     val lastErrorCode: Int = 0,
+    val lastErrorPhrase: String = "",
     val failedSinceOk: Boolean = false,
 ) {
     /** Evidence after one liblinphone callback; never clears a failure without an Ok. */
-    fun after(stateName: String, code: Int): RegistrationEvidence = when (stateName) {
+    fun after(stateName: String, code: Int, phrase: String = ""): RegistrationEvidence = when (stateName) {
         "Ok" -> RegistrationEvidence(registered = true)
         "Failed" -> copy(
             failedSinceOk = true,
             lastErrorCode = if (code >= 400) code else lastErrorCode,
+            lastErrorPhrase = if (code >= 400) phrase else lastErrorPhrase,
         )
         // A failed refresh carries the same error as a Failed callback.
-        "Refreshing" -> copy(lastErrorCode = if (code >= 400) code else lastErrorCode)
+        "Refreshing" -> copy(
+            lastErrorCode = if (code >= 400) code else lastErrorCode,
+            lastErrorPhrase = if (code >= 400) phrase else lastErrorPhrase,
+        )
         // Explicit teardown: the next Refreshing must not reuse old success.
         "Cleared", "None" -> RegistrationEvidence()
         else -> this
     }
+}
+
+/** Structured sign-in fields retain the phrase paired with the account's sticky code. */
+internal fun linphoneSignInFieldsOf(
+    code: Int,
+    phrase: String,
+    stickyCode: Int,
+    stickyPhrase: String,
+): Triple<Int?, String?, Boolean> {
+    val effective = if (code >= 400) code else stickyCode
+    val effectivePhrase = if (code >= 400) phrase else stickyPhrase
+    return Triple(
+        effective.takeIf { it >= 400 },
+        effectivePhrase.takeIf { effective >= 400 && it.isNotBlank() },
+        effective == 401 || effective == 407,
+    )
 }
 
 /**

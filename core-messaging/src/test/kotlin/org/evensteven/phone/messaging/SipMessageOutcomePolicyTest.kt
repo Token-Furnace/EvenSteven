@@ -149,6 +149,76 @@ class SipMessageOutcomePolicyTest {
         )
     }
 
+    /** What the coordinator does with one engine verdict: a 408 is Refused (code > 0), no code is Failed. */
+    private fun afterEngine(status: VoipMessageStatus, detail: String, current: VoipMessageStatus = VoipMessageStatus.SENDING) =
+        SipMessageOutcomePolicy.decide(
+            current,
+            when (SipMessageOutcomePolicy.engineVerdict(status, detail)) {
+                VoipMessageStatus.SENT -> Outcome.Accepted
+                VoipMessageStatus.REJECTED -> Outcome.Refused(detail)
+                else -> Outcome.NotConfirmed
+            },
+        )
+
+    private val noAnswer = listOf(
+        VoipMessageStatus.REJECTED to "SIP 408 Request Timeout",
+        VoipMessageStatus.REJECTED to "SIP 503 IO error",
+        VoipMessageStatus.FAILED to "",
+        VoipMessageStatus.FAILED to "Request timeout",
+    )
+
+    @Test
+    fun noAnswerAfterDispatchIsNotConfirmed() {
+        for ((status, detail) in noAnswer) {
+            assertEquals(detail, Update(VoipMessageStatus.UNKNOWN, ""), afterEngine(status, detail))
+            assertNull(detail, afterEngine(status, detail, VoipMessageStatus.UNKNOWN))
+        }
+    }
+
+    @Test
+    fun serverRefusalsKeepTheirWords() {
+        for (words in listOf("SIP 403 Forbidden by policy", "SIP 503 Service Unavailable", "SIP 480 408 is not our code", "SIP 603 Decline")) {
+            assertEquals(Update(VoipMessageStatus.REJECTED, words), afterEngine(VoipMessageStatus.REJECTED, words))
+            assertEquals(Update(VoipMessageStatus.REJECTED, words), afterEngine(VoipMessageStatus.REJECTED, words, VoipMessageStatus.UNKNOWN))
+        }
+    }
+
+    @Test
+    fun aLateAcceptedAnswerStillWins() {
+        assertEquals(Update(VoipMessageStatus.SENT, ""), afterEngine(VoipMessageStatus.SENT, "", VoipMessageStatus.UNKNOWN))
+    }
+
+    @Test
+    fun aSettledPiecesRowIsNotRewrittenByALaterFailure() {
+        assertNull(SipMessageOutcomePolicy.decidePieces(VoipMessageStatus.SENT, VoipMessageStatus.FAILED, "0 of 3 sent"))
+    }
+
+    @Test
+    fun piecesKeepTheirCountAndALateRefusalReachesAnUnconfirmedRow() {
+        assertEquals(
+            Update(VoipMessageStatus.FAILED, "2 of 4 sent"),
+            SipMessageOutcomePolicy.decidePieces(VoipMessageStatus.SENDING, VoipMessageStatus.FAILED, "2 of 4 sent"),
+        )
+        val words = "1 of 4 sent — SIP 403 Forbidden"
+        assertEquals(
+            Update(VoipMessageStatus.REJECTED, words),
+            SipMessageOutcomePolicy.decidePieces(VoipMessageStatus.UNKNOWN, VoipMessageStatus.REJECTED, words),
+        )
+    }
+
+    @Test
+    fun lateAcceptedAnswerStillWinsFromUnknown() {
+        assertEquals(
+            Update(VoipMessageStatus.SENT, ""),
+            SipMessageOutcomePolicy.decide(VoipMessageStatus.UNKNOWN, Outcome.Accepted),
+        )
+    }
+
+    @Test
+    fun noAnswerDoesNotRewriteAlreadySettledRows() {
+        assertNull(afterEngine(VoipMessageStatus.REJECTED, "SIP 408 Request Timeout", VoipMessageStatus.DELIVERED))
+    }
+
     @Test
     fun `restart fails a text with unsent pieces and keeps its count`() {
         val id = SipMessageOutcomePolicy.PIECES_ROW_PREFIX + "x"
@@ -161,7 +231,9 @@ class SipMessageOutcomePolicyTest {
 
     @Test
     fun `pieces progress never changes a settled row`() {
-        val d = SipMessageOutcomePolicy::decidePieces
+        val d = { current: VoipMessageStatus, next: VoipMessageStatus, detail: String ->
+            SipMessageOutcomePolicy.decidePieces(current, next, detail)
+        }
         assertEquals(VoipMessageStatus.SENDING, d(VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING, "k")?.status)
         assertEquals(VoipMessageStatus.SENT, d(VoipMessageStatus.UNKNOWN, VoipMessageStatus.SENT, "")?.status)
         assertEquals(null, d(VoipMessageStatus.UNKNOWN, VoipMessageStatus.SENDING, "k"))

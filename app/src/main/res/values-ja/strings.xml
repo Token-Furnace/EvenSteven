@@ -367,6 +367,9 @@
     <string name="msg_err_invalid_target">有効なSIP URIまたは番号を入力してください</string>
     <string name="msg_err_empty_body">メッセージを入力してください</string>
     <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
+    <string name="msg_err_offline_no_network">送信されませんでした。この電話はネットワークに接続されていません。</string>
+    <string name="msg_err_offline_code">SIP %1$d</string>
+    <string name="msg_err_offline_408_meaning">サーバーが時間内に応答しませんでした。リクエストがタイムアウトしました。</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -1185,6 +1188,16 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+    <string name="sip_signin_code">SIP %1$d</string>
+    <string name="sip_signin_failed_no_reason">サインインに失敗しました。サーバーは理由を示しませんでした</string>
+    <string name="sip_signin_failed_server_said">サインインに失敗しました。サーバーの応答: \"%1$s\"</string>
+    <string name="sip_signin_invalid_address">この回線のSIPアドレスは有効ではありません。</string>
+    <string name="sip_signin_meaning_401">SIP 401: サーバーは有効なログインを求めています。ログイン送信後にこれが返ってきた場合、サーバーはそれを受け付けませんでした。</string>
+    <string name="sip_signin_meaning_403">SIP 403: サーバーはリクエストを理解しましたが、拒否しました。</string>
+    <string name="sip_signin_meaning_404">SIP 404: このアカウントはサーバーに存在しないか、サーバーがそのドメインを扱っていません。</string>
+    <string name="sip_signin_meaning_503">SIP 503: サーバーは一時的に利用できません。</string>
+    <string name="sip_signin_no_answer">サインインされていません。サーバーが応答しませんでした</string>
+    <string name="sip_signin_no_internet">ネットワーク接続がありません</string>
     <string name="peer_caller_id_name">発信者ID名：%1$s</string>
     <string name="peer_sender_name">送信者名：%1$s</string>
 </resources>

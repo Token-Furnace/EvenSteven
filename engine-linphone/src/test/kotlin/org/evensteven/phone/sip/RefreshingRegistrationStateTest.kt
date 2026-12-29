@@ -160,4 +160,43 @@ class RefreshingRegistrationStateTest {
             refreshingRegistrationState(0, evidence.registered, evidence.lastErrorCode, evidence.failedSinceOk),
         )
     }
+
+    @Test
+    fun stickyFailureKeepsItsPhraseUntilOk() {
+        val failed = RegistrationEvidence().after("Failed", 403, "Credentials refused")
+        val withoutCode = failed.after("Failed", 0, "")
+        assertEquals(403, withoutCode.lastErrorCode)
+        assertEquals("Credentials refused", withoutCode.lastErrorPhrase)
+        assertEquals(
+            Triple(403, "Credentials refused", false),
+            linphoneSignInFieldsOf(0, "", withoutCode.lastErrorCode, withoutCode.lastErrorPhrase),
+        )
+
+        val cleared = withoutCode.after("Ok", 0)
+        assertEquals(0, cleared.lastErrorCode)
+        assertEquals("", cleared.lastErrorPhrase)
+        assertEquals(
+            Triple(null, null, false),
+            linphoneSignInFieldsOf(0, "", cleared.lastErrorCode, cleared.lastErrorPhrase),
+        )
+    }
+
+    @Test
+    fun newFailureCodeReplacesStickyPhraseAndAccountsStayIndependent() {
+        val accountA = RegistrationEvidence().after("Failed", 403, "Account A refused")
+        val accountB = RegistrationEvidence().after("Failed", 401, "Account B needs login")
+        val accountAWithoutCode = accountA.after("Failed", 0)
+
+        assertEquals("Account A refused", accountAWithoutCode.lastErrorPhrase)
+        assertEquals(
+            Triple(401, "Account B needs login", true),
+            linphoneSignInFieldsOf(0, "", accountB.lastErrorCode, accountB.lastErrorPhrase),
+        )
+        assertEquals(
+            Triple(486, "Busy Here", false),
+            linphoneSignInFieldsOf(486, "Busy Here", accountA.lastErrorCode, accountA.lastErrorPhrase),
+        )
+        val replaced = accountA.after("Failed", 403, "New refusal")
+        assertEquals("New refusal", replaced.lastErrorPhrase)
+    }
 }
