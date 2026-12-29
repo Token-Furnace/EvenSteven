@@ -591,27 +591,25 @@ internal fun heldTextDetails(timeLabel: String, time: String, simLabel: String, 
 internal fun simSlotName(slotIndex: Int): String? = slotIndex.takeIf { it >= 0 }?.let { "SIM ${it + 1}" }
 
 /**
- * [reason] without anything private. An error of Android can repeat what it was
- * given: quoted values, the sender, the words (also cut off at the end, because the
- * stored reason is) and long numbers go. "database or disk is full (code 13)" stays.
+ * [reason] as More info may show it. A step label of ours has no colon and is
+ * shown as it is. An error of Android reads "Name: message", and the message can
+ * repeat the sender or the words in any form, so only wording known to be
+ * SQLite's own is taken from it; otherwise the name stands alone.
  */
-internal fun privateFree(reason: String, sender: String, body: String): String {
-    var safe = reason
-    for (value in listOf(body, sender)) {
-        if (value.isBlank()) continue
-        safe = safe.replace(
-            Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(value) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE), HIDDEN,
-        )
-        val cut = (minOf(value.length, safe.length) downTo MIN_CUT_OFF).firstOrNull { safe.endsWith(value.take(it), ignoreCase = true) }
-        if (cut != null) safe = safe.dropLast(cut) + HIDDEN
-    }
-    return safe.replace(QUOTED, HIDDEN).replace(LONG_NUMBER, HIDDEN)
+internal fun safeErrorDetail(reason: String): String {
+    if (':' !in reason) return reason
+    val name = friendlyReason(reason) ?: return ""
+    val message = reason.substringAfter(':')
+    val known = SQLITE_WORDING.firstOrNull { it in message }
+    val code = SQLITE_CODE.find(message)?.value
+    return name + listOfNotNull(known, code).joinToString(" ").let { if (it.isEmpty()) "" else ": $it" }
 }
 
-private const val HIDDEN = "[hidden]"
-private const val MIN_CUT_OFF = 4
-private val QUOTED = Regex("(?<![\\p{L}\\p{N}])'(?:[^']|'')*(?:'|$)|\"[^\"]*(?:\"|$)")
-private val LONG_NUMBER = Regex("\\+?\\d(?:[ ().-]{0,2}\\d){6,}")
+private val SQLITE_WORDING = listOf(
+    "database or disk is full", "database is locked", "database table is locked", "disk I/O error",
+    "attempt to write a readonly database", "unable to open database file", "database disk image is malformed",
+)
+private val SQLITE_CODE = Regex("\\(code \\d{1,4} SQLITE_[A-Z_]{2,30}(?:\\[\\d{1,5}\\])?\\)?")
 
 /**
  * Surface the held-text queue at app start: every queued text gets its notice

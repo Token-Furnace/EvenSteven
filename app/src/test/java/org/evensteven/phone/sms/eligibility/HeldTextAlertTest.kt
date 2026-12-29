@@ -370,25 +370,25 @@ class HeldTextAlertTest {
 
     @Test
     fun moreInfoNamesTheSlotAndNeverTheWordsOrANumber() {
-        val sender = "+1 555 010-0111"
-        val body = "Meet me at the 'old' mill, it's late"
-        val full = "SQLiteFullException: database or disk is full (code 13 SQLITE_FULL)"
-        assertEquals(full, privateFree(full, sender, body))
-        assertEquals("IOException: can't open file", privateFree("IOException: can't open file", sender, body))
-        assertEquals("provider returned no row URI", privateFree("provider returned no row URI", sender, body))
+        for (safe in listOf(
+            "SQLiteFullException: database or disk is full (code 13 SQLITE_FULL)",
+            "SQLiteDatabaseLockedException: database is locked (code 5 SQLITE_BUSY)",
+            "SQLiteDiskIOException: disk I/O error (code 4874 SQLITE_IOERR_SHMSIZE)",
+            "provider returned no row URI", "find_provider_failed", "",
+        )) assertEquals(safe, safeErrorDetail(safe))
+        assertEquals("SQLiteFullException: database or disk is full", safeErrorDetail("SQLiteFullException: verify database or disk is full"))
+        // Android can repeat what it was given in any form: then only the name is left.
         for (leak in listOf(
-            "SQLiteException: bad value $body for $sender",
-            "SQLiteException: bad value ${body.take(20)}", // the stored reason is cut off
-            "SQLiteException: near '${body.replace("'", "''")}'",
-            "SQLiteException: address=15550100111",
-        )) {
-            val shown = privateFree(leak, sender, body)
-            assertTrue(shown, shown.startsWith("SQLiteException: "))
-            for (secret in listOf("Meet", "mill", "late", "0100", "010-0")) assertTrue(shown, secret !in shown)
-        }
+            "SQLiteException: body=Code 123456 Valid today", // the text was "Code 123456\nValid today"
+            "SQLiteException: body=Code 123456, address=15550100111",
+            "SQLiteException: near 'it''s late'",
+            "SQLiteException: (code 1234) is your code",
+            "SQLiteException: lookup +1 555 010-0111",
+        )) assertEquals("SQLiteException", safeErrorDetail(leak))
+        assertEquals("", safeErrorDetail(": Code 123456"))
         // A fresh text and one shown again at start both go through show().
         val show = File("src/main/java/org/evensteven/phone/sms/eligibility/HeldTextPopup.kt").readText()
-        assertTrue(show.contains("reason = privateFree(reason, sender, body)"))
+        assertTrue(show.contains("reason = safeErrorDetail(reason)"))
         assertTrue(show.contains("simSlotName(it.slotIndex)") && !show.contains("it.label"))
         assertEquals("SIM 1", simSlotName(0))
         assertNull(simSlotName(-1))

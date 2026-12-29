@@ -59,7 +59,7 @@ internal object HeldTextPopup {
             ),
             simLabel = context.getString(R.string.sim_badge),
             sim = simName(context, subscriptionId),
-            reason = privateFree(reason, sender, body),
+            reason = safeErrorDetail(reason),
         )
         HeldTextLive.add(HeldTextRow(sender, body, small, trace, rowId))
         ensureChannel(context)
