@@ -593,23 +593,33 @@ internal fun simSlotName(slotIndex: Int): String? = slotIndex.takeIf { it >= 0 }
 /**
  * [reason] as More info may show it. A step label of ours has no colon and is
  * shown as it is. An error of Android reads "Name: message", and the message can
- * repeat the sender or the words in any form, so only wording known to be
- * SQLite's own is taken from it; otherwise the name stands alone.
+ * repeat the sender or the words in any form. So nothing is copied from it: when it
+ * starts with wording of SQLite, that wording is written from [SQLITE_ERRORS], with
+ * the code when it belongs to that wording. Otherwise the name stands alone.
  */
 internal fun safeErrorDetail(reason: String): String {
     if (':' !in reason) return reason
     val name = friendlyReason(reason) ?: return ""
-    val message = reason.substringAfter(':')
-    val known = SQLITE_WORDING.firstOrNull { it in message }
-    val code = SQLITE_CODE.find(message)?.value
-    return name + listOfNotNull(known, code).joinToString(" ").let { if (it.isEmpty()) "" else ": $it" }
+    val message = reason.substringAfter(':').trim().removePrefix("verify ").removePrefix("lookup ")
+    val error = SQLITE_ERRORS.firstOrNull { message.startsWith(it.wording) } ?: return name
+    // https://www.sqlite.org/rescode.html: the low 8 bits of an extended code are its primary code.
+    val code = SQLITE_CODE.matchAt(message, error.wording.length)?.groupValues?.get(1)?.toInt()
+        ?.takeIf { it and 0xff == error.code }
+    return "$name: ${error.wording}" + (code?.let { " (code $it ${error.codeName})" } ?: "")
 }
 
-private val SQLITE_WORDING = listOf(
-    "database or disk is full", "database is locked", "database table is locked", "disk I/O error",
-    "attempt to write a readonly database", "unable to open database file", "database disk image is malformed",
+private class SqliteError(val wording: String, val code: Int, val codeName: String)
+
+private val SQLITE_ERRORS = listOf(
+    SqliteError("database or disk is full", 13, "SQLITE_FULL"),
+    SqliteError("database is locked", 5, "SQLITE_BUSY"),
+    SqliteError("database table is locked", 6, "SQLITE_LOCKED"),
+    SqliteError("disk I/O error", 10, "SQLITE_IOERR"),
+    SqliteError("attempt to write a readonly database", 8, "SQLITE_READONLY"),
+    SqliteError("unable to open database file", 14, "SQLITE_CANTOPEN"),
+    SqliteError("database disk image is malformed", 11, "SQLITE_CORRUPT"),
 )
-private val SQLITE_CODE = Regex("\\(code \\d{1,4} SQLITE_[A-Z_]{2,30}(?:\\[\\d{1,5}\\])?\\)?")
+private val SQLITE_CODE = Regex(" \\(code (\\d{1,5})\\b")
 
 /**
  * Surface the held-text queue at app start: every queued text gets its notice

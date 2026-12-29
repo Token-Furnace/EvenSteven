@@ -373,7 +373,7 @@ class HeldTextAlertTest {
         for (safe in listOf(
             "SQLiteFullException: database or disk is full (code 13 SQLITE_FULL)",
             "SQLiteDatabaseLockedException: database is locked (code 5 SQLITE_BUSY)",
-            "SQLiteDiskIOException: disk I/O error (code 4874 SQLITE_IOERR_SHMSIZE)",
+            "SQLiteDiskIOException: disk I/O error (code 4874 SQLITE_IOERR)",
             "provider returned no row URI", "find_provider_failed", "",
         )) assertEquals(safe, safeErrorDetail(safe))
         assertEquals("SQLiteFullException: database or disk is full", safeErrorDetail("SQLiteFullException: verify database or disk is full"))
@@ -383,9 +383,17 @@ class HeldTextAlertTest {
             "SQLiteException: body=Code 123456, address=15550100111",
             "SQLiteException: near 'it''s late'",
             "SQLiteException: (code 1234) is your code",
+            "SQLiteException: body=(code 4321 SQLITE_MAYA called",
+            "SQLiteException: body=database is locked (code 5 SQLITE_BUSY)",
             "SQLiteException: lookup +1 555 010-0111",
         )) assertEquals("SQLiteException", safeErrorDetail(leak))
         assertEquals("", safeErrorDetail(": Code 123456"))
+        // Even behind known wording nothing is copied.
+        assertEquals("SQLiteException: database is locked", safeErrorDetail("SQLiteException: database is locked (code 4321 SQLITE_MAYA called"))
+        assertEquals(
+            "SQLiteException: database is locked (code 261 SQLITE_BUSY)",
+            safeErrorDetail("SQLiteException: database is locked (code 261 SQLITE_BUSY_RECOVERY): , while compiling: Maya called"),
+        )
         // A fresh text and one shown again at start both go through show().
         val show = File("src/main/java/org/evensteven/phone/sms/eligibility/HeldTextPopup.kt").readText()
         assertTrue(show.contains("reason = safeErrorDetail(reason)"))
