@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -132,7 +130,7 @@ class InCallSmallScreenTest {
         val screen = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics
         val density = minOf(1.5f, screen.widthPixels / size.width.value, screen.heightPixels / size.height.value)
         composeRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(density, fontScale = fontScale)) {
+            SimulatedWindow(size, Density(density, fontScale = fontScale)) {
                 MaterialTheme {
                     // The device's own bar insets are fixed pixels wherever the window sits;
                     // give every device the same 24 dp status bar instead.
@@ -308,8 +306,9 @@ class InCallSmallScreenTest {
         try {
             show(size, CallPhase.INCOMING, fontScale = fontScale) { it.copy(nameSource = CallerNameSource.CONTACT) }
             capture(name)
-            composeRule.onNodeWithTag("call_labelled_number").assertExists()
-            composeRule.onNodeWithTag("call_personal_label").assertExists()
+            // Only the compact landscape layout draws the number in the label line.
+            composeRule.onNodeWithTag("call_labelled_number").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("call_personal_label").performScrollTo().assertIsDisplayed()
             assertPressable("incall_decline_button", "decline", 48)
             assertPressable("incall_answer_button", "answer", 48)
         } finally {

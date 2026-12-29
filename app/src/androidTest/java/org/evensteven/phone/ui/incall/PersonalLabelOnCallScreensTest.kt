@@ -5,12 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -93,7 +91,7 @@ class PersonalLabelOnCallScreensTest {
         val screen = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics
         val density = minOf(1.5f, screen.widthPixels / size.width.value, screen.heightPixels / size.height.value)
         composeRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 1f)) {
+            SimulatedWindow(size, Density(density, fontScale = 1f)) {
                 MaterialTheme {
                     Box(Modifier.requiredSize(size.width, size.height)) {
                         PixelInCallScreen(
@@ -152,6 +150,8 @@ class PersonalLabelOnCallScreensTest {
     @Test fun ringingInLowLandscape() {
         show(callOf(CallPhase.INCOMING), DpSize(740.dp, 360.dp))
         assertNameNumberAndLabel()
+        // Proof of the compact layout: only there the label line draws the number while it rings.
+        composeRule.onNodeWithTag("call_labelled_number").assertIsDisplayed()
     }
 
     @Test fun inCall() {
