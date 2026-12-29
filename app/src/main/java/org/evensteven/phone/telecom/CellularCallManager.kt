@@ -320,7 +320,11 @@ class CellularCallManager(
         if (isOutgoingEmergencyCall(call)) settingsRepository.noteEmergencyCall()
         // Never in the way of the call itself.
         if (call.details?.callDirection == Call.Details.DIRECTION_OUTGOING) {
-            runCatching { DialledSimNumbers.note(context, call.details?.handle?.schemeSpecificPart) }
+            runCatching {
+                val region = simRepository.inventory.value.bindings
+                    .singleOrNull { it.handle == call.details.accountHandle }?.descriptor?.homeCountry
+                DialledSimNumbers.note(context, call.details.handle?.schemeSpecificPart, region = region)
+            }
         }
         if (calls.isEmpty()) userMuteToggledInSession = false
         val callId = "cell_${UUID.randomUUID()}"
@@ -1765,7 +1769,11 @@ class CellularCallManager(
             lookupScope.launch {
                 // The call may have started the app, before the saved lists were read.
                 EvenStevenApp.instance.spamLists.awaitLoaded(SPAM_LIST_WAIT_MS)
-                val list = runCatching { spamWarning(context, number, linesOf(call)) }.getOrNull()
+                val list = runCatching {
+                    val region = simRepository.inventory.value.bindings
+                        .singleOrNull { it.handle == call.details.accountHandle }?.descriptor?.homeCountry
+                    spamWarning(context, number, linesOf(call), region)
+                }.getOrNull()
                 mainHandler.post { if (complete(list) && list != null) refreshState() }
             }
         }

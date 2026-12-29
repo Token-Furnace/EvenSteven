@@ -78,6 +78,8 @@ class ContactsConsentTest {
         RoleConsentStore.setAgreed(context, RoleConsent.CALLS, true)
         DialledSimNumbers.note(context, "5550100", 2000)
         assertEquals(listOf("5550100"), DialledSimNumbers.recent(context, 3000))
+        DialledSimNumbers.note(context, "020 4001 2345", 2500, region = "NZ")
+        assertEquals(listOf("+642040012345", "5550100"), DialledSimNumbers.recent(context, 3000))
         RoleConsentStore.setAgreed(context, RoleConsent.CALLS, false)
         assertTrue(DialledSimNumbers.recent(context, 3000).isEmpty())
         DialledSimNumbers.tidy(context, 3000)

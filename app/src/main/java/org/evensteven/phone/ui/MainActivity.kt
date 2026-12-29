@@ -159,6 +159,7 @@ import org.evensteven.phone.data.MergedSeqOrdering
 import org.evensteven.phone.data.RoleConsent
 import org.evensteven.phone.data.RoleConsentStore
 import org.evensteven.phone.data.SimInventory
+import org.evensteven.phone.data.homeCountryOn
 import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.smsScreeningConfig
 import org.evensteven.phone.data.sortMergedConversations
@@ -2228,6 +2229,7 @@ private fun EvenStevenMainScreen(
     // (the row is right, the open card was not) until the card is reopened.
     selectedCallForCard?.let { selected ->
         val rec = openCallCardRecord(selected, callLogs)
+        val region = rec.homeCountryOn(availableLines.sims)
         // SIP calls are stored with their full address, such as sip:5550100@pbx.example.
         val phoneNumber = SipCaller.phoneNumber(rec.remoteNumber)
         val quality by produceState<CallQualitySummary?>(null, rec.localDbId) {
@@ -2257,10 +2259,10 @@ private fun EvenStevenMainScreen(
                     )
                 )
             },
-            blocked = phoneNumber?.let { isNumberBlocked(settings.screeningExplicitDeny, it, homeCountry(context)) },
+            blocked = phoneNumber?.let { isNumberBlocked(settings.screeningExplicitDeny, it, region) },
             onSetBlocked = { block ->
                 val config = app.settingsRepository.current.screeningConfig
-                withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block, homeCountry(context))
+                withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block, region)
                     ?.let { (deny, allow) ->
                         app.settingsRepository.setScreeningConfig(
                             config.copy(explicitDeny = deny, explicitAllow = allow)
@@ -2521,7 +2523,7 @@ private fun EvenStevenMainScreen(
                                 if (pictureResult is VoipMessageSendResult.Dispatched) {
                                     VoipMessageSendResult.Dispatched(
                                         "carrier-mms",
-                                        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target, homeCountry(app)),
+                                        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target, homeCountry(app, subId)),
                                     )
                                 } else {
                                     // #1153: the holder's category travels on (a lost
@@ -2566,7 +2568,7 @@ private fun EvenStevenMainScreen(
                 val key = threadKey.ifBlank {
                     accountId.removePrefix("carrier:").toIntOrNull()
                         ?.takeIf { accountId.startsWith("carrier:") }
-                        ?.let { org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(it, target, homeCountry(app)) }
+                        ?.let { org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(it, target, homeCountry(app, it)) }
                         ?: VoipMessageRepository.threadKeyOf(accountId, target)
                 }
                 applyNav(snapshotNav().openMessageThread(key))

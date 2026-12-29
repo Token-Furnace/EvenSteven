@@ -16,6 +16,12 @@ class SpamWarningTest {
         assertFalse(mayWarn("+12025550143", on.copy(explicitAllow = setOf("202-555-0143")), afterEmergencyCall = false))
     }
 
+    @Test fun allowedNationalNumberSuppressesWarningOnlyOnItsOwnPlan() {
+        val config = on.copy(explicitAllow = setOf("02040012345"))
+        assertFalse(mayWarn("+642040012345", config, false, "NZ"))
+        assertTrue(mayWarn("+642040012345", config, false, "GB"))
+    }
+
     @Test fun contactsRecentlyDialledAndFailedLookupsGiveNoWarning() {
         fun stranger(identity: () -> CallerIdentity = { CallerIdentity.Unsaved }, dialled: () -> Boolean = { false }) =
             isStranger(LookupBudget(10_000), dialled, identity)
