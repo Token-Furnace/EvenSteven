@@ -255,6 +255,7 @@ class MainActivity : ComponentActivity() {
 
     private val intentEvents = MutableStateFlow<IncomingIntentEvent?>(null)
     private val heldTextRow = MutableStateFlow<HeldTextRow?>(null)
+    private val heldTextTaps = HeldTextTaps { heldTextRow.value = it }
     private val showReportProblemHeld = MutableStateFlow(false)
     private val shareRequest = MutableStateFlow<ShareRequest?>(null)
 
@@ -278,16 +279,16 @@ class MainActivity : ComponentActivity() {
                         sharePending = shareRequest.collectAsState().value,
                         heldRow = HeldTextLive.state.collectAsState().value
                             .popup(heldTextRow.collectAsState().value),
-                        heldDismiss = { shownId ->
+                        heldDismiss = { shown ->
                             org.evensteven.phone.sms.eligibility.onHeldTextDiscarded(
-                                shownId,
-                                deleteKept = { id, onGone ->
-                                    org.evensteven.phone.sms.eligibility.removeHeldTextRow(this@MainActivity, id, onGone)
+                                shown.id,
+                                shown.key,
+                                deleteKept = { id, key, onGone ->
+                                    org.evensteven.phone.sms.eligibility.removeHeldText(this@MainActivity, id, key, onGone)
                                 },
                                 hide = { id ->
-                                    HeldTextLive.remove(id)
                                     heldTextRow.update { tapped -> tapped?.takeUnless { it.id == id } }
-                                    org.evensteven.phone.sms.eligibility.HeldTextPopup.clear(this@MainActivity, id)
+                                    org.evensteven.phone.sms.eligibility.hideHeldText(this@MainActivity, id)
                                 },
                             )
                         },
@@ -415,8 +416,10 @@ class MainActivity : ComponentActivity() {
                 reason = intent.getStringExtra(HeldTextRow.EXTRA_REASON).orEmpty(),
                 trace = intent.getStringExtra(HeldTextRow.EXTRA_TRACE).orEmpty(),
                 id = intent.getLongExtra(HeldTextRow.EXTRA_ROW_ID, -1L),
+                key = intent.getStringExtra(HeldTextRow.EXTRA_KEY).orEmpty(),
             )
-            org.evensteven.phone.sms.eligibility.ifHeldTextStillKept(this, tapped.id) { heldTextRow.value = tapped }
+            val tap = heldTextTaps.begin()
+            org.evensteven.phone.sms.eligibility.ifHeldTextStillKept(this, tapped.id, tapped.key) { heldTextTaps.ready(tap, tapped) }
         }
     }
 
@@ -463,7 +466,7 @@ private fun EvenStevenMainScreen(
     incomingEvent: IncomingIntentEvent?,
     sharePending: ShareRequest? = null,
     heldRow: HeldTextRow? = null,
-    heldDismiss: (shownId: Long) -> Unit = {},
+    heldDismiss: (shown: HeldTextRow) -> Unit = {},
     onReportHeld: () -> Unit = {},
     showReportHeld: Boolean = false,
     onCloseReportHeld: () -> Unit = {},
@@ -2848,7 +2851,7 @@ private fun EvenStevenMainScreen(
                 val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                 cm?.setPrimaryClip(android.content.ClipData.newPlainText(held.sender, held.body))
             },
-            onDiscard = { heldDismiss(held.id) },
+            onDiscard = { heldDismiss(held) },
         ) }
     }
     if (showReportHeld) {

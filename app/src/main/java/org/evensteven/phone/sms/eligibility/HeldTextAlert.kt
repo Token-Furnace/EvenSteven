@@ -7,6 +7,7 @@ internal object HeldTextAlert {
         roleHeld: () -> Boolean,
         consented: () -> Boolean,
         enqueue: () -> Long?,
+        deliveryKey: String = "",
         show: (rowId: Long) -> Boolean,
     ): AlertOutcome {
         // Kept copies are quiet without the role (the role-loss notice covers
@@ -22,46 +23,70 @@ internal object HeldTextAlert {
         if (rowId != null && !runCatching(consented).getOrDefault(false)) {
             return AlertOutcome.Suppressed("texts_not_agreed")
         }
-        return if (runCatching { show(rowId ?: unqueuedId()) }.getOrDefault(false)) AlertOutcome.Posted
+        return if (runCatching { show(rowId ?: unqueuedHeldId(deliveryKey)) }.getOrDefault(false)) AlertOutcome.Posted
         else AlertOutcome.Suppressed("alert_post_failed")
     }
+}
 
-    /** Below -1 and different each time, so two such notices stay apart. */
-    private fun unqueuedId(): Long = -2L - (System.nanoTime() and (Long.MAX_VALUE shr 1))
+/**
+ * The id of a notice whose text got no held row: below -1, and always the same
+ * for one delivery, so a later store or discard of that delivery finds the notice.
+ */
+internal fun unqueuedHeldId(deliveryKey: String): Long {
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(deliveryKey.toByteArray())
+    return -2L - (java.nio.ByteBuffer.wrap(digest).long and (Long.MAX_VALUE shr 1))
 }
 
 /**
  * Discard: the row goes, and neither a later start, a retry nor a redelivery
  * brings the text back. All of it or nothing; throws when it did not happen.
+ * A negative [id] has no row, yet the delivery [key] may still have a retry.
  */
-internal fun discardHeldText(sql: org.evensteven.smspersistence.SqlDatabase, id: Long) {
-    HeldTextQueue.schema(sql)
+internal fun discardHeldText(sql: org.evensteven.smspersistence.SqlDatabase, id: Long, key: String = "") {
     val journal = SqliteDeliveryJournal(sql)
     sql.transaction {
-        HeldTextQueue.keyFor(sql, id)?.let(journal::markDiscarded)
-        HeldTextQueue.remove(sql, id)
+        val delivery = if (id < 0) key.takeIf { it.isNotEmpty() } else HeldTextQueue.keyFor(sql, id)
+        delivery?.let(journal::markDiscarded)
+        val row = if (id < 0) delivery?.let { HeldTextQueue.idFor(sql, it) } else id
+        row?.let { HeldTextQueue.remove(sql, it) }
     }
 }
 
 /**
- * Discard (or Close) tapped on the popup that shows row [id]. Only that row is
- * touched, also when a retry has put another text on top since. A kept text
- * leaves the screen when [deleteKept] reports it gone; if that fails it stays.
+ * Runs [discard] until it succeeds; true when the text may leave the screen. A kept
+ * text stays there when every try failed. A text without a row leaves all the same:
+ * without a working database Discard would never end, and a retry that is still
+ * noted then can only save the text, not lose it.
+ */
+internal fun discardOrGiveUp(id: Long, discard: () -> Unit, waitBeforeRetry: () -> Unit): Boolean {
+    repeat(HELD_TEXT_TRIES) { attempt ->
+        if (attempt > 0) waitBeforeRetry()
+        if (runCatching(discard).isSuccess) return true
+    }
+    return id < 0
+}
+
+/**
+ * Discard (or Close) tapped on the popup that shows row [id]. Only that text is
+ * touched, also when a retry has put another one on top since. A text leaves the
+ * screen when [deleteKept] reports it gone; if that fails it stays.
  */
 internal fun onHeldTextDiscarded(
     id: Long,
-    deleteKept: (id: Long, onGone: () -> Unit) -> Unit,
+    key: String,
+    deleteKept: (id: Long, key: String, onGone: () -> Unit) -> Unit,
     hide: (id: Long) -> Unit,
 ) {
-    // A negative id has no row: the notice was the only copy.
-    if (id < 0) hide(id) else deleteKept(id) { hide(id) }
+    // Neither row nor delivery: Android refused the text, and the notice is all there is.
+    if (id < 0 && key.isEmpty()) hide(id) else deleteKept(id, key) { hide(id) }
 }
 
 /**
  * A notice's intent outlives its text: Recents starts it again after a Discard
  * or a retry, in a new process. So the popup opens only when [isKept] says the
- * row is there. A failed read proves nothing: it is asked again, and after the
- * last try the popup stays closed. The notice then still holds the text.
+ * text is still held. A failed read proves nothing: it is asked again. After the
+ * last try the popup of a row stays closed, for the row still holds the text. A
+ * text without a row (negative [id]) is shown: its notice is the only copy.
  */
 internal fun openHeldTextIfKept(
     id: Long,
@@ -70,23 +95,18 @@ internal fun openHeldTextIfKept(
     show: () -> Unit,
     gone: () -> Unit,
 ) {
-    repeat(HELD_TEXT_READ_TRIES) { attempt ->
+    repeat(HELD_TEXT_TRIES) { attempt ->
         if (attempt > 0) waitBeforeRetry()
         val kept = runCatching { isKept(id) }.getOrNull() ?: return@repeat
         return if (kept) show() else gone()
     }
+    if (id < 0) show()
 }
 
-internal const val HELD_TEXT_READ_TRIES = 5
-
-/** A retry stored the text: "not saved" is no longer true. */
-internal fun clearStoredHeldText(
-    sql: org.evensteven.smspersistence.SqlDatabase,
-    wireIdentity: String,
-    cleared: (Long) -> Unit,
-) {
-    HeldTextQueue.schema(sql)
-    val id = HeldTextQueue.idFor(sql, wireIdentity) ?: return
-    runCatching { HeldTextQueue.remove(sql, id) }
-    cleared(id)
+/** Whether "not saved" is still true for the text of a notice. */
+internal fun isStillHeld(sql: org.evensteven.smspersistence.SqlDatabase, id: Long, key: String): Boolean {
+    val journal = SqliteDeliveryJournal(sql)
+    return if (id < 0) !journal.isSettled(key) else HeldTextQueue.isKept(sql, id)
 }
+
+internal const val HELD_TEXT_TRIES = 5

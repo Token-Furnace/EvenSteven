@@ -76,7 +76,7 @@ internal fun deliverOnAndroid(
     AndroidSmsProofDatabase(context).use { helper ->
         val (store, journal) = try {
             val sql = SmsProofSqlDatabase(helper.writableDatabase)
-            SqliteSmsStore(sql) to SqliteDeliveryJournal(sql)
+            SqliteSmsStore(sql) to SqliteDeliveryJournal(sql) { hideHeldText(context, it) }
         } catch (e: Exception) {
             log.logSafely("DELIVERY_EXCEPTION category=private_database error=${e.javaClass.simpleName}")
             deliverWithoutPrivateDatabase(context, complete, role, flashText, log)
@@ -546,12 +546,14 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
         roleHeld = { AndroidSmsRoleGate(context).isSmsRoleHeld() },
         consented = { RoleConsentStore.isAgreed(context, RoleConsent.TEXTS) },
         enqueue = { queueHeldText(context, complete, reason) },
+        deliveryKey = HeldTextQueue.keyOf(complete),
         show = { rowId ->
             HeldTextPopup.show(
                 context, complete.message.key.sender, complete.message.body, reason, rowId,
                 receivedAt = complete.message.completedAt,
                 homeCountry = homeCountry(context, complete.message.key.subscriptionId),
                 subscriptionId = complete.message.key.subscriptionId,
+                deliveryKey = HeldTextQueue.keyOf(complete),
             )
         },
     )
@@ -650,31 +652,39 @@ internal fun surfaceHeldQueue(context: Context) {
  * Discard. Off the caller's thread: a delivery or a retry pass may hold the lock.
  * [onGone] runs on that thread, and only once the text is deleted.
  */
-internal fun removeHeldTextRow(context: Context, id: Long, onGone: () -> Unit) {
+internal fun removeHeldText(context: Context, id: Long, key: String, onGone: () -> Unit) {
     val app = context.applicationContext
     Thread {
-        runCatching {
-            AndroidSmsProofDatabase(app).use { helper ->
-                val sql = SmsProofSqlDatabase(helper.writableDatabase)
-                synchronized(providerInsertLock) { discardHeldText(sql, id) }
-            }
-        }.onSuccess { onGone() }
-            .onFailure { smsRoleLogger.logSafely("HELD_DISCARD category=kept error=${it.javaClass.simpleName}") }
+        val gone = discardOrGiveUp(
+            id,
+            discard = {
+                AndroidSmsProofDatabase(app).use { helper ->
+                    val sql = SmsProofSqlDatabase(helper.writableDatabase)
+                    synchronized(providerInsertLock) { discardHeldText(sql, id, key) }
+                }
+            },
+            waitBeforeRetry = { Thread.sleep(250) },
+        )
+        if (gone) onGone() else smsRoleLogger.logSafely("HELD_DISCARD category=kept")
     }.start()
 }
 
+/** Takes one held text off the screen and out of the notices; the database is not touched. */
+internal fun hideHeldText(context: Context, id: Long) {
+    org.evensteven.phone.ui.HeldTextLive.remove(id)
+    HeldTextPopup.clear(context, id)
+}
+
 /** Runs [show] while the text of a tapped notice is still held; see [openHeldTextIfKept]. Reads off the caller's thread. */
-internal fun ifHeldTextStillKept(context: Context, id: Long, show: () -> Unit) {
-    if (id < 0) return show() // no row to look up: the notice was the only copy
+internal fun ifHeldTextStillKept(context: Context, id: Long, key: String, show: () -> Unit) {
+    if (id < 0 && key.isEmpty()) return show() // a text Android refused: nothing to look up
     val app = context.applicationContext
     Thread {
         openHeldTextIfKept(
             id,
             isKept = {
                 AndroidSmsProofDatabase(app).use { helper ->
-                    val sql = SmsProofSqlDatabase(helper.writableDatabase)
-                    HeldTextQueue.schema(sql)
-                    HeldTextQueue.isKept(sql, it)
+                    isStillHeld(SmsProofSqlDatabase(helper.writableDatabase), it, key)
                 }
             },
             waitBeforeRetry = { Thread.sleep(1_000) },
@@ -1232,13 +1242,8 @@ internal fun retryFailedProviderInserts(context: Context): Int {
     if (!role.isSmsRoleHeld()) return 0
     return AndroidSmsProofDatabase(context).use { helper ->
         val sql = SmsProofSqlDatabase(helper.writableDatabase)
-        SqliteDeliveryJournal(sql).retryProviderInserts(
+        SqliteDeliveryJournal(sql) { hideHeldText(context, it) }.retryProviderInserts(
             AndroidSmsProviderGateway(context.contentResolver, role), smsRoleLogger,
-        ) { wireIdentity ->
-            clearStoredHeldText(sql, wireIdentity) { id ->
-                org.evensteven.phone.ui.HeldTextLive.remove(id)
-                HeldTextPopup.clear(context, id)
-            }
-        }
+        )
     }
 }

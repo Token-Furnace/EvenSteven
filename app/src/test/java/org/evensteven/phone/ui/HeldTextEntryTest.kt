@@ -44,12 +44,34 @@ class HeldTextEntryTest {
     @Test
     fun discardIsBoundToTheRenderedRowAndHidesOnlyAfterTheDelete() {
         val main = source("java/org/evensteven/phone/ui/MainActivity.kt")
-        assertTrue(main.contains("onDiscard = { heldDismiss(held.id) }"))
-        val dismiss = main.substringAfter("heldDismiss = { shownId ->").substringBefore("onReportHeld =")
+        assertTrue(main.contains("onDiscard = { heldDismiss(held) }"))
+        val dismiss = main.substringAfter("heldDismiss = { shown ->").substringBefore("onReportHeld =")
         assertTrue(dismiss.contains("onHeldTextDiscarded("))
-        assertTrue(dismiss.contains("removeHeldTextRow(this@MainActivity, id, onGone)"))
+        assertTrue(dismiss.contains("removeHeldText(this@MainActivity, id, key, onGone)"))
         assertFalse(dismiss.contains(".popup("))
-        assertTrue(main.contains("ifHeldTextStillKept(this, tapped.id) { heldTextRow.value = tapped }"))
+        assertTrue(main.contains("ifHeldTextStillKept(this, tapped.id, tapped.key) { heldTextTaps.ready(tap, tapped) }"))
+    }
+
+    /** Delay A's lookup, tap B, finish B, then A: B stays, and A comes after B's Discard. */
+    @Test
+    fun aSlowFirstTapDoesNotReplaceTheSecondText() {
+        fun row(id: Long) = HeldTextRow("s", "b$id", "", "", id, "k$id")
+        val a = row(-910_001L)
+        val b = row(-910_002L)
+        HeldTextLive.state.value = HeldTextLive.State()
+        var tapped: HeldTextRow? = null
+        val taps = HeldTextTaps { tapped = it }
+        val tapA = taps.begin()
+        val tapB = taps.begin()
+        taps.ready(tapB, b)
+        taps.ready(tapA, a)
+        assertEquals(b, HeldTextLive.state.value.popup(tapped))
+        HeldTextLive.remove(b.id)
+        assertEquals(a, HeldTextLive.state.value.popup(tapped))
+        // In order, the newer tap wins as before.
+        taps.ready(taps.begin(), a)
+        assertEquals(a, tapped)
+        HeldTextLive.state.value = HeldTextLive.State()
     }
 
     @Test

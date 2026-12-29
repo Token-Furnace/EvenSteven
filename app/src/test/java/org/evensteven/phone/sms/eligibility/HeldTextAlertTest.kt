@@ -26,20 +26,26 @@ import org.junit.Test
 class HeldTextAlertTest {
     private val connection: Connection = DriverManager.getConnection("jdbc:sqlite::memory:")
     private val sql = JdbcSqlDatabase(connection).also { HeldTextQueue.schema(it) }
-    private val journal = SqliteDeliveryJournal(sql)
+    private val journal = SqliteDeliveryJournal(sql, HeldTextLive::remove)
     private var refuses = true
     private var inserts = 0
+    /** Android's store: the words in it. */
+    private val inbox = mutableListOf<String>()
     private val gateway = object : SmsProviderGateway {
         override fun insert(message: StoredMessage): ProviderInsert {
             inserts++
-            return if (refuses) ProviderInsert.Failed("SQLiteFullException: full") else ProviderInsert.Inserted(5)
+            if (refuses) return ProviderInsert.Failed("SQLiteFullException: full")
+            inbox += message.body
+            return ProviderInsert.Inserted(4L + inbox.size)
         }
-        override fun findProviderId(message: StoredMessage): Long? = null
+        override fun findProviderId(message: StoredMessage): Long? = inbox.indexOf(message.body).takeIf { it >= 0 }?.let { it + 5L }
         override fun markRead(providerId: Long): Boolean = false
     }
     private val notices = mutableListOf<Long>()
     private var roleHeld = true
     private var consented = true
+    /** The held row of this text cannot be written, while the rest of the database works. */
+    private var noRowFor: String? = null
 
     @After
     fun close() = connection.close()
@@ -57,7 +63,7 @@ class HeldTextAlertTest {
             roleHeld = { roleHeld },
             consented = { consented },
             enqueue = {
-                check(!databaseDown)
+                check(!databaseDown && complete.message.body != noRowFor)
                 with(complete.message) {
                     HeldTextQueue.enqueue(
                         sql, HeldTextQueue.keyOf(complete), key.subscriptionId, key.sender,
@@ -65,6 +71,7 @@ class HeldTextAlertTest {
                     )
                 }
             },
+            deliveryKey = HeldTextQueue.keyOf(complete),
             show = { notices.add(it) },
         )
 
@@ -77,8 +84,14 @@ class HeldTextAlertTest {
 
     private fun rows() = HeldTextQueue.rows(sql)
 
-    private fun retry() = journal.retryProviderInserts(gateway) { key ->
-        clearStoredHeldText(sql, key, HeldTextLive::remove)
+    private fun retry() = journal.retryProviderInserts(gateway)
+
+    /** The database, with every deletion of a held row failing. */
+    private fun heldRowsStay() = object : SqlDatabase by sql {
+        override fun execute(sql: String, args: List<Any?>): Int {
+            check(!sql.startsWith("DELETE FROM held_text ")) { "disk full" }
+            return this@HeldTextAlertTest.sql.execute(sql, args)
+        }
     }
 
     /** The open app's popup for the texts held now. */
@@ -86,9 +99,12 @@ class HeldTextAlertTest {
     private fun shown() = HeldTextLive.state.value.popup(null)?.body
 
     /** The tap as MainActivity handles it, without the thread. */
-    private fun tapDiscard(renderedId: Long, database: SqlDatabase = sql) = onHeldTextDiscarded(
+    private fun tapDiscard(renderedId: Long, database: SqlDatabase = sql, key: String = "") = onHeldTextDiscarded(
         renderedId,
-        deleteKept = { id, onGone -> runCatching { discardHeldText(database, id) }.onSuccess { onGone() } },
+        key,
+        deleteKept = { id, delivery, onGone ->
+            if (discardOrGiveUp(id, { discardHeldText(database, id, delivery) }, {})) onGone()
+        },
         hide = HeldTextLive::remove,
     )
 
@@ -107,7 +123,7 @@ class HeldTextAlertTest {
             override fun insert(message: StoredMessage) =
                 if (message.body == "A") ProviderInsert.Inserted(5) else ProviderInsert.Failed("full")
         }
-        journal.retryProviderInserts(storesOnlyA) { clearStoredHeldText(sql, it, HeldTextLive::remove) }
+        journal.retryProviderInserts(storesOnlyA)
 
         tapDiscard(renderedA)
 
@@ -150,14 +166,8 @@ class HeldTextAlertTest {
         receive("w1", "hello")
         openPopup()
         val id = notices.single()
-        val failing = object : SqlDatabase by sql {
-            override fun execute(sql: String, args: List<Any?>): Int {
-                check(!sql.startsWith("DELETE FROM held_text ")) { "disk full" }
-                return this@HeldTextAlertTest.sql.execute(sql, args)
-            }
-        }
 
-        tapDiscard(id, failing)
+        tapDiscard(id, heldRowsStay())
 
         assertEquals("hello", shown())
         assertEquals(listOf(id), rows().map { it.id })
@@ -168,6 +178,95 @@ class HeldTextAlertTest {
         tapDiscard(id)
         assertNull(shown())
         assertTrue(rows().isEmpty() && journal.pendingRetries().isEmpty() && journal.isDiscarded("w1"))
+    }
+
+    @Test
+    fun discardOfATextWithoutAHeldRowAlsoEndsItsRetry() {
+        freshPopup()
+        noRowFor = "A"
+        receive("wA", "A")
+        receive("wB", "B")
+        val a = notices[0]
+        assertTrue(a < -1L)
+        assertEquals(listOf("wA", "wB"), journal.pendingRetries().map { it.wireIdentity })
+        assertTrue(isStillHeld(sql, a, "wA"))
+
+        tapDiscard(a, key = "wA")
+        assertTrue(a in HeldTextLive.state.value.gone)
+        inserts = 0
+        refuses = false
+        // The next start.
+        SqliteDeliveryJournal(sql).retryProviderInserts(gateway)
+
+        assertEquals(1, inserts)
+        assertEquals(listOf("B"), inbox)
+        // A's old notice, opened from Recents in the new process.
+        val seen = mutableListOf<String>()
+        openHeldTextIfKept(a, { isStillHeld(sql, it, "wA") }, {}, { seen += "shown" }, { seen += "gone" })
+        assertEquals(listOf("gone"), seen)
+    }
+
+    @Test
+    fun aTextWithoutAHeldRowIsNoLongerNotSavedOnceARetryStoredIt() {
+        freshPopup()
+        noRowFor = "A"
+        receive("wA", "A")
+        refuses = false
+        retry()
+        assertTrue(notices.single() in HeldTextLive.state.value.gone)
+        assertTrue(!isStillHeld(sql, notices.single(), "wA"))
+    }
+
+    @Test
+    fun withoutAnyDatabaseTheNoticeStillOpensAndDiscardStillEnds() {
+        val seen = mutableListOf<String>()
+        fun open(id: Long) = openHeldTextIfKept(id, { error("no database") }, {}, { seen += "shown" }, { seen += "gone" })
+        open(-7L)
+        assertEquals(listOf("shown"), seen)
+        open(7L)
+        assertEquals(listOf("shown"), seen)
+        assertTrue(discardOrGiveUp(-7L, { error("no database") }, {}))
+        assertTrue(!discardOrGiveUp(7L, { error("no database") }, {}))
+        // Close on a text Android refused asks no database.
+        val hidden = mutableListOf<Long>()
+        onHeldTextDiscarded(-8L, "", { _, _, _ -> error("not asked") }, hidden::add)
+        assertEquals(listOf(-8L), hidden)
+    }
+
+    @Test
+    fun aFailedCleanupAfterAStoreIsFinishedAtTheNextStart() {
+        freshPopup()
+        receive("w1", "hello")
+        openPopup()
+        inserts = 0
+        refuses = false
+        SqliteDeliveryJournal(heldRowsStay(), HeldTextLive::remove).retryProviderInserts(gateway)
+        assertEquals(1, inserts)
+        // Row and retry stay together, so the next start can finish.
+        assertEquals(1, rows().size)
+        assertEquals(1, journal.pendingRetries().size)
+
+        assertEquals(1, retry())
+
+        assertEquals(1, inserts)
+        assertTrue(rows().isEmpty() && journal.pendingRetries().isEmpty())
+        assertNull(shown())
+    }
+
+    @Test
+    fun aRepeatedDeliveryThatFindsTheTextStoredTakesItsPopupAway() {
+        freshPopup()
+        receive("w1", "hello")
+        openPopup()
+        assertEquals("hello", shown())
+        inbox += "hello" // Android had stored it after all
+        inserts = 0
+
+        receive("w1", "hello")
+
+        assertEquals(0, inserts)
+        assertTrue(rows().isEmpty() && journal.pendingRetries().isEmpty())
+        assertNull(shown())
     }
 
     @Test
@@ -199,7 +298,7 @@ class HeldTextAlertTest {
         assertEquals(listOf("gone"), seen)
         open(failures = 99)
         assertTrue(seen.isEmpty())
-        assertEquals(HELD_TEXT_READ_TRIES - 1, waits)
+        assertEquals(HELD_TEXT_TRIES - 1, waits)
     }
 
     @Test
@@ -279,14 +378,15 @@ class HeldTextAlertTest {
     fun aRetryThatStoresTheTextClearsItsRowAndNotice() {
         receive("w1", "hello")
         val cleared = mutableListOf<Long>()
-        fun retry() = journal.retryProviderInserts(gateway) { key -> clearStoredHeldText(sql, key, cleared::add) }
+        val journal = SqliteDeliveryJournal(sql, cleared::add)
+        fun retry() = journal.retryProviderInserts(gateway)
 
         retry()
         assertEquals(1, rows().size)
         refuses = false
         retry()
 
-        assertEquals(notices.distinct(), cleared)
+        assertEquals(notices.distinct(), cleared.filter { it > 0 })
         assertTrue(rows().isEmpty())
     }
 

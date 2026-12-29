@@ -29,7 +29,11 @@ internal sealed interface AlertOutcome {
  * A1565's durable provider acknowledgment and pre-post alert decision, keyed
  * by a wire identity. The attempt survives an uncertain provider write.
  */
-internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
+internal class SqliteDeliveryJournal(
+    private val database: SqlDatabase,
+    /** A held text reached Android's store after all: takes its popup and notice [heldId] away. */
+    private val onHeldTextStored: (heldId: Long) -> Unit = {},
+) {
     init {
         database.schemaTransaction {
             database.execute(
@@ -58,6 +62,7 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
                 """.trimIndent()
             )
             database.execute("CREATE TABLE IF NOT EXISTS sms_discarded_v1 (wire_identity TEXT PRIMARY KEY)")
+            HeldTextQueue.schema(database)
         }
     }
 
@@ -150,6 +155,11 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
         "SELECT wire_identity FROM sms_discarded_v1 WHERE wire_identity = ?", listOf(wireIdentity),
     ).isNotEmpty()
 
+    /** Discarded, or acknowledged as being in Android's store: "not saved" is no longer to be shown. */
+    fun isSettled(wireIdentity: String): Boolean = isDiscarded(wireIdentity) || database.query(
+        "SELECT provider_id FROM sms_delivery_v1 WHERE wire_identity = ? AND provider_id IS NOT NULL", listOf(wireIdentity),
+    ).isNotEmpty()
+
     /** Held deliveries never yet announced: attempted, no provider row, no alert decided. */
     fun unacknowledgedHeld(): List<HeldRef> = database.query(
         "SELECT wire_identity, generation, received_at FROM sms_delivery_v1 " +
@@ -221,9 +231,17 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
         )
     }
 
-    /** Forget one retry: the text is in Android's store. */
-    fun clearRetry(wireIdentity: String) = database.transaction {
-        database.execute("DELETE FROM sms_provider_retry_v1 WHERE wire_identity = ?", listOf(wireIdentity))
+    /**
+     * Forget one retry: the text is in Android's store. Its held row goes in the
+     * same transaction. If that fails the retry stays too, and the next pass finds
+     * the text in the store, adds no copy and cleans up again.
+     */
+    fun clearRetry(wireIdentity: String) {
+        val heldId = database.transaction {
+            database.execute("DELETE FROM sms_provider_retry_v1 WHERE wire_identity = ?", listOf(wireIdentity))
+            HeldTextQueue.idFor(database, wireIdentity)?.also { HeldTextQueue.remove(database, it) }
+        }
+        for (id in listOfNotNull(heldId, unqueuedHeldId(wireIdentity))) runCatching { onHeldTextStored(id) }
     }
 
     /**
@@ -235,7 +253,6 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
     fun retryProviderInserts(
         gateway: SmsProviderGateway,
         log: (String) -> Unit = {},
-        onStored: (wireIdentity: String) -> Unit = {},
     ): Int =
         synchronized(providerInsertLock) {
             pendingRetries().count { ref ->
@@ -248,7 +265,6 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
                         // A text saved by the degraded path has no journal row to acknowledge.
                         val id = (inserted as? ProviderInsert.Inserted)?.providerId
                         if (id != null) runCatching { acknowledge(ref.wireIdentity, id) }
-                        runCatching { onStored(ref.wireIdentity) }
                     }
                     stored
                 }.getOrElse { log.logSafely("INSERT_RETRY category=error error=${it.javaClass.simpleName}"); false }

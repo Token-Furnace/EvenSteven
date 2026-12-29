@@ -14,6 +14,8 @@ data class HeldTextRow(
     val reason: String,
     val trace: String,
     val id: Long = -1L,
+    /** The delivery it came from; empty for a text Android refused. */
+    val key: String = "",
 ) {
     companion object {
         const val EXTRA_SENDER = "extra_held_sender"
@@ -21,6 +23,7 @@ data class HeldTextRow(
         const val EXTRA_REASON = "extra_held_reason"
         const val EXTRA_TRACE = "extra_held_trace"
         const val EXTRA_ROW_ID = "extra_held_row_id"
+        const val EXTRA_KEY = "extra_held_key"
     }
 }
 
@@ -43,6 +46,21 @@ internal object HeldTextLive {
     fun remove(id: Long) = state.update { now ->
         if (id == -1L) now else State(now.waiting.filter { it.id != id }, now.gone + id)
     }
+}
+
+/**
+ * Notices tapped one after another. Each tap is looked up on its own thread, so an
+ * older one can be ready last: it must not replace the text of the newer tap.
+ */
+internal class HeldTextTaps(private val select: (HeldTextRow) -> Unit) {
+    private var latest = 0
+
+    @Synchronized
+    fun begin(): Int = ++latest
+
+    /** The text of [tap] may be shown: at once for the newest tap, else after the texts before it. */
+    @Synchronized
+    fun ready(tap: Int, row: HeldTextRow) = if (tap == latest) select(row) else HeldTextLive.add(row)
 }
 
 /** Manifest alias of [MainActivity] that is not exported: only this app's own notices can start it. */

@@ -50,6 +50,7 @@ internal object HeldTextPopup {
         receivedAt: Long,
         homeCountry: String? = null,
         subscriptionId: Int = -1,
+        deliveryKey: String = "",
     ): Boolean = runCatching {
         val small = friendlyReason(reason).orEmpty()
         val trace = heldTextDetails(
@@ -61,7 +62,7 @@ internal object HeldTextPopup {
             sim = simName(context, subscriptionId),
             reason = safeErrorDetail(reason),
         )
-        HeldTextLive.add(HeldTextRow(sender, body, small, trace, rowId))
+        HeldTextLive.add(HeldTextRow(sender, body, small, trace, rowId, deliveryKey))
         ensureChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         if (!manager.areNotificationsEnabled()) return false
@@ -77,6 +78,7 @@ internal object HeldTextPopup {
                 putExtra(HeldTextRow.EXTRA_REASON, small)
                 putExtra(HeldTextRow.EXTRA_TRACE, trace)
                 putExtra(HeldTextRow.EXTRA_ROW_ID, rowId)
+                putExtra(HeldTextRow.EXTRA_KEY, deliveryKey)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
