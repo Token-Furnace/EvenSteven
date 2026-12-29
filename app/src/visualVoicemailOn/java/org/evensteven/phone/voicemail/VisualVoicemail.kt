@@ -390,19 +390,25 @@ class VisualVoicemail private constructor(private val app: Context) {
             )
         }
         val known = store.state.value.messages.mapTo(mutableSetOf()) { it.uid }
+        var broken: Exception? = null
         for ((uid, flags) in onServer) {
             if (uid in known) continue
             val message = try {
                 download(mailbox, uid, isHeard(flags, usesUnheard))
             } catch (e: VvmImapExceptions.ImapException) {
                 Log.w(TAG, "one message not fetched: ${masked(e)}")
+                broken = broken ?: e
                 continue
             } catch (e: RuntimeException) {
                 Log.w(TAG, "one message not understood: ${masked(e)}")
+                broken = broken ?: e
                 continue
             }
             store.update { s -> s.copy(messages = (s.messages + message).sortedByDescending { it.receivedAtMs }) }
         }
+        // One unreadable or unfetchable message must not hide the others, but the screen still says
+        // so: the listing stops here with CARRIER_ERROR and the next sync retries it.
+        broken?.let { throw it }
     }
 
     private fun rebuildMailbox(

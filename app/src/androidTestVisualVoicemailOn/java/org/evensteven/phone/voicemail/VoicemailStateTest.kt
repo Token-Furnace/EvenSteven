@@ -2,6 +2,7 @@ package org.evensteven.phone.voicemail
 
 import android.app.Activity
 import android.content.Intent
+import android.telephony.SubscriptionManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -425,10 +426,18 @@ class VoicemailStateTest {
     @Test
     fun mobileDataOnlyNeverFallsBackToAnotherNetwork() {
         rig.ready()
+        // A subscription without any network keeps the cellular request unsatisfiable, so the
+        // unavailable callback decides: mobile-only must not fall back to another network.
+        rig.voicemail.store.update { it.copy(subscriptionId = SubscriptionManager.INVALID_SUBSCRIPTION_ID) }
         rig.voicemail.useMobileDataOnly(true)
         rig.sync()
         assertEquals(VoicemailProblem.NO_MOBILE_NETWORK, state.problem)
         assertEquals(0, server.connections.get())
+        // Working control: without mobile-only the same setup reaches the mailbox over any network.
+        rig.voicemail.useMobileDataOnly(false)
+        rig.sync()
+        assertNull(state.problem)
+        assertTrue(server.connections.get() > 0)
     }
 
     @Test
@@ -545,5 +554,24 @@ class VoicemailStateTest {
         rig.sync()
         assertEquals(VoicemailProblem.CARRIER_ERROR, state.problem)
         assertFalse(state.syncing)
+    }
+
+    @Test
+    fun anUnfetchableMessageStillListsTheOthersAndSaysSo() {
+        mail(1)
+        mail(2)
+        rig.ready()
+        rig.sync()
+        server.messages[3] = Mail(voiceMail())
+        server.script = { if (it.startsWith("UID FETCH 3 ")) Reply(listOf("{tag} NO unavailable")) else null }
+        rig.sync()
+        assertEquals(setOf(1L, 2L), uids().toSet())
+        assertTrue(audio(1)!!.exists() && audio(2)!!.exists())
+        assertEquals(VoicemailProblem.CARRIER_ERROR, state.problem)
+        assertFalse(state.syncing)
+        server.script = { null }
+        rig.sync()
+        assertNull(state.problem)
+        assertTrue(3L in uids())
     }
 }
