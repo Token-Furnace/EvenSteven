@@ -116,7 +116,7 @@ private fun readSnapshot(context: Context, hasSipAccount: Boolean = false): Setu
         smsRoleHeld = org.evensteven.phone.sms.AndroidSmsRoleGate(context).isSmsRoleHeld() ||
             smsPackage == context.packageName,
         noSim = smsPackage != null && smsPackage != context.packageName && confirmedNoSim(context),
-        textingAppLabel = label,
+        textingAppLabel = SetupDecisions.textingAppLabel(smsPackage, label),
         hasSipAccount = hasSipAccount,
         contactsAgreed = contactsAgreed,
     )
