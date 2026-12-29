@@ -379,8 +379,19 @@ internal fun SipAccountEditorDialog(
                 }
 
                 Box(modifier = Modifier.fillMaxWidth()) {
+                    // Issue #1615: the invisible overlay that opens the menu is
+                    // the screen reader's stop for this field, so it carries the
+                    // field's name plus the chosen value ("Media encryption: SRTP");
+                    // while no value is chosen (policy review) the name alone.
+                    val encryptionFieldLabel = stringResource(R.string.media_encryption_label)
+                    val encryptionValueText = mediaEncryption?.let { stringResource(sipMediaEncryptionLabelRes(it.labelKey)) }.orEmpty()
+                    val encryptionFieldDescription = if (encryptionValueText.isEmpty()) {
+                        encryptionFieldLabel
+                    } else {
+                        stringResource(R.string.label_value_format, encryptionFieldLabel, encryptionValueText)
+                    }
                     OutlinedTextField(
-                        value = mediaEncryption?.let { stringResource(sipMediaEncryptionLabelRes(it.labelKey)) }.orEmpty(),
+                        value = encryptionValueText,
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(stringResource(R.string.media_encryption_label)) },
@@ -397,6 +408,11 @@ internal fun SipAccountEditorDialog(
                         modifier = Modifier
                             .matchParentSize()
                             .clickable { encryptionMenuExpanded = true }
+                            // Issue #1615: name plus chosen value for screen readers;
+                            // activating the clickable opens the encryption menu.
+                            .semantics {
+                                contentDescription = encryptionFieldDescription
+                            }
                     )
                     DropdownMenu(
                         expanded = encryptionMenuExpanded,
