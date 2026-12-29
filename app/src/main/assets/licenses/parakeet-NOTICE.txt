@@ -1,0 +1,6 @@
+Parakeet TDT CTC 110M (int8), English
+Copyright (c) NVIDIA Corporation
+License: Creative Commons Attribution 4.0 International (CC-BY-4.0)
+https://creativecommons.org/licenses/by/4.0/legalcode
+
+Source: https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8.tar.bz2

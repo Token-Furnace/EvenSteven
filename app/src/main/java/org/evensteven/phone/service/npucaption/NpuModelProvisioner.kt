@@ -55,14 +55,18 @@ object NpuModelProvisioner {
 
     fun start(context: Context, packId: String = NpuCaptionModel.selected().id) {
         val pack = NpuModelPacks.ALL.firstOrNull { it.id == packId } ?: return
-        if (!LiveCaptionsSupport.supported()) return
+        val cpuPack = NpuModelPacks.parakeetCpu()
+        val cpuDownload = cpuPack != null && pack.id == cpuPack.id
+        // NPU caption packs need a supported NPU; the CPU voicemail pack has its own condition (#1471).
+        if (!LiveCaptionsSupport.supported() && !cpuDownload) return
+        if (cpuDownload && !NpuCpuAbility.cheapFacts(context)) return
         if (!running.compareAndSet(false, true)) return
         if (pack.licence.needsAcceptance && !NpuCaptionModel.acceptanceRecorded(context, pack)) {
             running.set(false)
             _state.value = State.Failed(pack.id, NpuModelDownloader.Reason.ACCEPTANCE)
             return
         }
-        if (NpuCaptionModel.selectablePack(context, pack) == null) {
+        if (!cpuDownload && NpuCaptionModel.selectablePack(context, pack) == null) {
             running.set(false)
             _state.value = State.Failed(pack.id, NpuModelDownloader.Reason.ACCEPTANCE)
             return

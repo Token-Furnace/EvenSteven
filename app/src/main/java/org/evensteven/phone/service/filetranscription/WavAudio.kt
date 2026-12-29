@@ -2,6 +2,7 @@ package org.evensteven.phone.service.filetranscription
 
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.evensteven.phone.service.AudioLevel
@@ -71,4 +72,26 @@ internal class WavAudio(val samples: ShortArray, val rateHz: Int) {
             return null
         }
     }
+}
+
+/** Writes one mono 16-bit PCM WAV file (#1471). */
+internal fun writeWav(file: File, samples: ShortArray, rateHz: Int) {
+    val dataBytes = samples.size * 2
+    val total = 36 + dataBytes
+    val buf = ByteBuffer.allocate(44 + dataBytes).order(ByteOrder.LITTLE_ENDIAN)
+    buf.put("RIFF".toByteArray(Charsets.US_ASCII))
+    buf.putInt(total)
+    buf.put("WAVE".toByteArray(Charsets.US_ASCII))
+    buf.put("fmt ".toByteArray(Charsets.US_ASCII))
+    buf.putInt(16) // fmt chunk size
+    buf.putShort(1.toShort()) // PCM
+    buf.putShort(1.toShort()) // mono
+    buf.putInt(rateHz)
+    buf.putInt(rateHz * 2) // byte rate
+    buf.putShort(2.toShort()) // block align
+    buf.putShort(16.toShort()) // bits per sample
+    buf.put("data".toByteArray(Charsets.US_ASCII))
+    buf.putInt(dataBytes)
+    for (s in samples) buf.putShort(s)
+    file.outputStream().use { it.write(buf.array()) }
 }

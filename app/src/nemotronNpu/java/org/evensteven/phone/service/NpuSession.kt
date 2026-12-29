@@ -36,6 +36,7 @@ internal class NpuSession(
     context: Context,
     private val policy: NpuRetryPolicy,
     private val log: (String) -> Unit,
+    private val serviceClass: String = NpuProtocol.SERVICE_CLASS,
 ) : NpuSideLink {
     data class TextMsg(val text: String, val passes: Long, val epoch: Int)
 
@@ -134,7 +135,7 @@ internal class NpuSession(
         // Same app, :npu process: explicit component, no action, no
         // permission and no package-visibility query needed.
         val intent = Intent().apply {
-            component = ComponentName(appContext.packageName, NpuProtocol.SERVICE_CLASS)
+            component = ComponentName(appContext.packageName, serviceClass)
         }
         return runCatching {
             appContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)
@@ -186,7 +187,7 @@ internal class NpuSession(
     }
 
     /** One NpuProtocol.FILE_* value; with FILE_TEXT also the words and the engine's pieces with their times. */
-    class FileAnswer(val result: Int, val text: String, val tokens: List<String>, val seconds: List<Float>)
+    class FileAnswer(val result: Int, val text: String, val tokens: List<String>, val seconds: List<Float>, val workMs: Long)
 
     /** Sends one file for transcription and waits for the answer, or null without one. */
     fun transcribe(path: String, deadlineMs: Long): FileAnswer? {
@@ -393,6 +394,7 @@ internal class NpuSession(
                     data.getString(NpuProtocol.KEY_TEXT).orEmpty(),
                     data.getStringArray(NpuProtocol.KEY_TOKENS).orEmpty().toList(),
                     data.getFloatArray(NpuProtocol.KEY_TIMES)?.toList().orEmpty(),
+                    data.getLong(NpuProtocol.KEY_WORK_MS, 0L),
                 )
                 latches.file.countDown()
             }

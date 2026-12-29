@@ -65,6 +65,11 @@
     <string name="vvm_transcript_making">Making transcript…</string>
     <string name="vvm_transcript_none">No speech found</string>
     <string name="vvm_transcript_note">Transcript made on this phone. It may have mistakes.</string>
+    <string name="vvm_download_title">Show your voicemail as text?</string>
+    <string name="vvm_download_text">This downloads %1$d MB once. The text is made on this phone.</string>
+    <string name="vvm_download_english">It works with messages in English.</string>
+    <string name="vvm_download_start">Download</string>
+    <string name="vvm_download_later">Not now</string>
     <string name="vvm_new_count">%1$d new</string>
     <string name="vvm_position">%1$d of %2$d</string>
     <string name="vvm_newer">Newer message</string>

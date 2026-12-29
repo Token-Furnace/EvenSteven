@@ -27,6 +27,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.evensteven.phone.BuildConfig
+import org.evensteven.phone.service.npucaption.NpuModelPacks
+import org.evensteven.phone.service.npucaption.NpuModelProvisioner
 import org.evensteven.phone.telecom.DefaultDialerHelper
 import org.evensteven.voicemail.omtp.ActivationReply
 import org.evensteven.voicemail.omtp.OmtpConstants
@@ -168,7 +170,11 @@ class VisualVoicemail private constructor(private val app: Context) {
         store.markOff()
         verification.abandon()
         release(subId)
-        cleanup.cleanUp(store::clear)
+        cleanup.cleanUp {
+            store.clear()
+            // Only voicemail uses this speech model; the one for live captions has its own setting.
+            NpuModelProvisioner.delete(app, NpuModelPacks.PARAKEET_CPU.id)
+        }
     }
 
     /** Leaves the carrier's voicemail texts to the phone's own app again. */

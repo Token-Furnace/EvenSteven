@@ -413,6 +413,13 @@
             android:exported="false"
             android:process=":npu"
             tools:ignore="MissingClass" />
+        <!-- #1471: voicemail transcription on the phone's own processor, in its own :speech
+             process, not exported; removed in engine-free and F-Droid builds (nemotronStub). -->
+        <service
+            android:name="org.evensteven.phone.service.SpeechTranscriptionService"
+            android:exported="false"
+            android:process=":speech"
+            tools:ignore="MissingClass" />
         <!-- libQnnHtpV79Stub.so needs libcdsprpc.so. Undeclared, the linker hides
              it (targetSdk 36) and the :npu process dies at its start. The manifest
              merger cannot remove this line; without captions nothing loads it. -->

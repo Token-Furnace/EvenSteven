@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 import org.evensteven.phone.service.LiveCaptionsSupport
 import org.evensteven.phone.service.filetranscription.FileTranscript
 import org.evensteven.phone.service.filetranscription.TimedWord
-import org.evensteven.phone.service.npucaption.NpuCaptionModel
+import org.evensteven.phone.service.npucaption.NpuCpuAbility
 import org.evensteven.phone.service.transcribeFile
 import org.json.JSONArray
 import org.json.JSONObject
@@ -54,7 +54,7 @@ class VoicemailTranscripts internal constructor(
     constructor(app: Context, store: VoicemailStore) : this(
         store.texts,
         recordings = { store.state.value.messages.mapNotNull { it.audioFile } },
-        engine = { if (LiveCaptionsSupport.supported() && NpuCaptionModel.mayLoad(app)) NpuCaptionModel.selected().id + RECIPE else null },
+        engine = { NpuCpuAbility.chosenEnginePackId(app)?.let { it + RECIPE } },
         toWav = VoicemailAudio::toWav,
         transcribe = { wav -> transcribeFile(app, wav) { callActive(app) } },
     )

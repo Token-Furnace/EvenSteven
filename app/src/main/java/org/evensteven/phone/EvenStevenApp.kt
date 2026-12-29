@@ -448,13 +448,13 @@ class EvenStevenApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // Issue #834: the :npu process hosts only the NPU captions
+        // Issues #834, #1471: the :npu and :speech processes host only their speech
         // service (src/nemotronNpu). Return before anything else here is
         // started: no SIP engines, push, notifications, repositories or
         // databases, no phone-account registration, no caption probing.
         // Code in that process must use applicationContext only, never
         // instance or any lateinit field above.
-        if (isNpuProcess()) return
+        if (isSpeechEngineProcess()) return
         instance = this
         // #1525: older versions left a readable copy of internet-line texts here.
         if (!org.evensteven.phone.messaging.SdkMessageCopy.deleteLeftovers(filesDir)) {
@@ -901,8 +901,8 @@ class EvenStevenApp : Application() {
     /** True when this process is the app's main process (single-writer guard). */
     private fun isMainProcess(): Boolean = currentProcessName() == packageName
 
-    /** True in the NPU captions process (#834; engine-free and F-Droid builds have none). */
-    private fun isNpuProcess(): Boolean = currentProcessName() == "$packageName:npu"
+    /** True in the NPU captions process (#834) and the voicemail speech process (#1471); engine-free and F-Droid builds have neither. */
+    private fun isSpeechEngineProcess(): Boolean = currentProcessName().let { it == "$packageName:npu" || it == "$packageName:speech" }
 
     companion object {
         private const val TAG = "EvenStevenApp"

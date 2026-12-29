@@ -960,6 +960,66 @@
       },
       "conditions": "New messages found by a check",
       "sourceRef": "app/src/visualVoicemailOn/java/org/evensteven/phone/voicemail/VoicemailNotice.kt#`VoicemailNotice`"
+    },
+    {
+      "id": "vvm_download_start",
+      "parent": "vvm_screen",
+      "kind": "button",
+      "role": "vvm_download_start",
+      "label": {
+        "stringResource": "R.string.vvm_download_start",
+        "relatedResources": [
+          "R.string.vvm_download_title",
+          "R.string.vvm_download_text",
+          "R.string.vvm_download_english"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Download the speech model, or show its terms first"
+      ],
+      "codePath": "app/src/visualVoicemailOn/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/visualVoicemailOn/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`TranscriptDownloadRow|call:Button|onClick={if(pack.licence.needsAcceptance)}`",
+      "dataSource": "Speech model download state",
+      "dataRef": "app/src/visualVoicemailOn/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`missingSpeechPack`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Voicemail text is possible on this phone and its speech model is missing",
+      "sourceRef": "app/src/visualVoicemailOn/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`TranscriptDownloadRow|call:Button|onClick={if(pack.licence.needsAcceptance)}`"
+    },
+    {
+      "id": "vvm_download_later",
+      "parent": "vvm_screen",
+      "kind": "button",
+      "role": "vvm_download_later",
+      "label": {
+        "stringResource": "R.string.vvm_download_later",
+        "relatedResources": []
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "Do not offer the download again"
+      ],
+      "codePath": "app/src/visualVoicemailOn/java/org/evensteven/phone/voicemail/VoicemailActivity.kt",
+      "codeRef": "app/src/visualVoicemailOn/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`TranscriptDownloadRow|call:TextButton|onClick={declined=true}`",
+      "dataSource": "Speech model download state",
+      "dataRef": "app/src/visualVoicemailOn/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`missingSpeechPack`",
+      "enginePaths": {
+        "baresip": "n/a",
+        "linphone": "n/a",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Voicemail text is possible on this phone and its speech model is missing",
+      "sourceRef": "app/src/visualVoicemailOn/java/org/evensteven/phone/voicemail/VoicemailActivity.kt#`TranscriptDownloadRow|call:TextButton|onClick={declined=true}`"
     }
   ]
 }

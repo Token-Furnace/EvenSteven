@@ -2,10 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Issue #834: engine-free and F-Droid builds have no live captions. -->
+    <!-- Issue #834 / #1471: engine-free and F-Droid builds have no live captions and no CPU speech engine. -->
     <application>
         <service
             android:name="org.evensteven.phone.service.npu.NpuCaptionsService"
+            tools:node="remove" />
+        <service
+            android:name="org.evensteven.phone.service.SpeechTranscriptionService"
             tools:node="remove" />
     </application>
 </manifest>

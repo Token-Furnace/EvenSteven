@@ -118,10 +118,44 @@ object NpuModelPacks {
         NpuChips.SUPPORTED.firstOrNull { it.chip.equals(chip, ignoreCase = true) }
             ?.let { ALL.firstOrNull { p -> p.id == it.packId } }
 
-    val ALL = listOf(NEMOTRON_35, EN_06B)
+    /** The Parakeet 110M CTC int8 model for the phone's own processor (#1471).
+     * Not in the chip table, not selectable for live captions, not in the
+     * captions settings - voicemail transcription only. CC-BY-4.0, attribution
+     * in licenses/parakeet-NOTICE.txt. */
+    val PARAKEET_CPU = NpuModelPack(
+        id = "parakeet-cpu",
+        displayName = "Parakeet 110M",
+        chip = "",
+        url = PARAKEET_ARCHIVE_URL,
+        archiveBytes = 104337827,
+        archiveSha256 = "17f945007b52ccd8b7200ffc7c5652e9e8e961dfdf479cefcabd06cf5703630b",
+        files = listOf(
+            NpuModelFile("model.int8.onnx", 131652171, "9177a9146cf32ee0cc8152276ef95116f312018d316be37ccf57f7efea81fc1a"),
+            NpuModelFile("tokens.txt", 9953, "450e56bd2f036fe5b6aa821865838cc5aa9d8b0106134ce9a9ba0664abe6cd10"),
+        ),
+        storedBytes = 131652171 + 9953,
+        dirName = "parakeet-tdt-ctc-110m-en-36000-int8",
+        language = "en",
+        licence = ModelLicence(
+            id = "CC-BY-4.0",
+            version = "4.0",
+            // Owner adds the original legal text; point at the notice (no invented licence text).
+            assetPath = "licenses/parakeet-NOTICE.txt",
+            noticeAsset = "licenses/parakeet-NOTICE.txt",
+            needsAcceptance = false,
+        ),
+    )
 
-    /** The other pack of the chip, offered for removal while unselected. */
-    fun unselected(): NpuModelPack? = ALL.firstOrNull { it.id != SELECTED_PACK_ID }
+    /** Caption packs only (selectable for live captions). */
+    val CAPTION_PACKS = listOf(NEMOTRON_35, EN_06B)
+
+    val ALL = listOf(NEMOTRON_35, EN_06B, PARAKEET_CPU)
+
+    /** The other caption pack of the chip, offered for removal while unselected. Never the CPU pack. */
+    fun unselected(): NpuModelPack? = CAPTION_PACKS.firstOrNull { it.id != SELECTED_PACK_ID }
+
+    /** The pack for voicemail-on-CPU transcription, or null when it is not on the table. */
+    fun parakeetCpu(): NpuModelPack? = ALL.firstOrNull { it.id == "parakeet-cpu" }
 
     /** Release files of the sherpa-onnx project; GitHub answers with a redirect to its file host. */
     const val EN_ARCHIVE_URL =
@@ -130,4 +164,7 @@ object NpuModelPacks {
     const val NEMOTRON_35_ARCHIVE_URL =
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models-qnn-binary-3/" +
             "sherpa-onnx-qnn-SM8750-binary-nemotron-3.5-asr-streaming-0.6b-1120ms.tar.bz2"
+    const val PARAKEET_ARCHIVE_URL =
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" +
+            "sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8.tar.bz2"
 }

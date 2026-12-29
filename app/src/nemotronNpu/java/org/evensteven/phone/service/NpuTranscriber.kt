@@ -175,7 +175,7 @@ class NpuTranscriber(
                 acquireLease()
                 if (policy.state == NpuRetryPolicy.State.UNDECIDED) policy.beginProbe()
                 val deadline = SystemClock.elapsedRealtime() + NpuRetryPolicy.PROBE_LOAD_TIMEOUT_MS
-                val sess = NpuSession(appContext, policy) { Log.i(TAG, it) }
+                val sess = NpuSession(appContext, policy, { Log.i(TAG, it) }, NpuProtocol.SERVICE_CLASS)
                 session = sess
                 val npuOk = try {
                     sess.bind() && sess.handshake(deadline)
@@ -412,7 +412,7 @@ class NpuTranscriber(
         if (policy.state != NpuRetryPolicy.State.PROBING) return
 
         acquireLease()
-        val sess = NpuSession(appContext, policy) { Log.i(TAG, it) }
+        val sess = NpuSession(appContext, policy, { Log.i(TAG, it) }, NpuProtocol.SERVICE_CLASS)
         session = sess
         val deadline = SystemClock.elapsedRealtime() + NpuRetryPolicy.PROBE_LOAD_TIMEOUT_MS
         val npuOk = try {

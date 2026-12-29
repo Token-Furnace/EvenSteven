@@ -81,6 +81,9 @@ object NpuProtocol {
     /** The in-app service of the `:npu` process; bound by explicit component. */
     const val SERVICE_CLASS = "org.evensteven.phone.service.npu.NpuCaptionsService"
 
+    /** The in-app service of the `:speech` process (#1471, CPU voicemail transcription). */
+    const val SPEECH_SERVICE_CLASS = "org.evensteven.phone.service.SpeechTranscriptionService"
+
     const val KEY_VERSION = "v"
     const val KEY_SESSION = "session"
     const val KEY_SIDE = "side"
@@ -100,4 +103,7 @@ object NpuProtocol {
     const val KEY_PATH = "path"
     const val KEY_TOKENS = "tokens"
     const val KEY_TIMES = "times"
+
+    /** Milliseconds spent on the file itself, without loading the model. */
+    const val KEY_WORK_MS = "work_ms"
 }

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.provider.ContactsContract
@@ -43,6 +44,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,14 +59,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
+import org.evensteven.phone.service.LiveCaptionsSupport
+import org.evensteven.phone.service.npucaption.NpuCaptionModel
+import org.evensteven.phone.service.npucaption.NpuCpuAbility
+import org.evensteven.phone.service.npucaption.NpuModelPack
+import org.evensteven.phone.service.npucaption.NpuModelPacks
+import org.evensteven.phone.service.npucaption.NpuModelProvisioner
+import org.evensteven.phone.ui.settings.NpuCaptionDownloadStatus
+import org.evensteven.phone.ui.settings.NpuCaptionSettingsSection
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 
 /** Visual voicemail: the notice before turning it on, then the message list. */
@@ -378,6 +388,7 @@ private fun VoicemailList(
                         OutlinedButton(onClick = onTurnOff, modifier = Modifier.testTag("vvm_turn_off")) { Text(stringResource(R.string.vvm_turn_off)) }
                     }
                 }
+                item { TranscriptDownloadRow(voicemail) }
                 if (voicemail.samsungVoicemailAppPresent()) {
                     item { Text(stringResource(R.string.vvm_samsung), Modifier.testTag("vvm_samsung")) }
                 }
@@ -405,6 +416,74 @@ private fun VoicemailList(
         }
     }
 }
+
+/** What this phone needs to show voicemail as text: null when nothing is missing or it cannot be done here. */
+private fun missingSpeechPack(context: Context): NpuModelPack? {
+    if (LiveCaptionsSupport.supported()) {
+        return NpuModelPacks.selected().takeIf { !NpuCaptionModel.mayLoad(context, it) }
+    }
+    val pack = NpuModelPacks.PARAKEET_CPU
+    return pack.takeIf {
+        NpuCpuAbility.cheapFacts(context) && NpuCpuAbility.load(context, pack).able && !NpuCpuAbility.modelReady(context, pack)
+    }
+}
+
+/** Offers the download that voicemail text needs, once; the texts then appear by themselves. */
+@Composable
+private fun TranscriptDownloadRow(voicemail: VisualVoicemail) {
+    val context = LocalContext.current
+    val download by NpuModelProvisioner.state.collectAsState()
+    val prefs = remember { context.getSharedPreferences("voicemail_ui", Context.MODE_PRIVATE) }
+    var declined by remember { mutableStateOf(prefs.getBoolean(KEY_DOWNLOAD_DECLINED, false)) }
+    var showTerms by rememberSaveable { mutableStateOf(false) }
+    val ended = download.takeIf { it !is NpuModelProvisioner.State.Running }
+    val missing by produceState<NpuModelPack?>(null, ended) {
+        value = withContext(Dispatchers.IO) { missingSpeechPack(context.applicationContext) }
+        if (value == null) voicemail.transcripts.check()
+    }
+    val pack = missing ?: return
+    val active = when (val now = download) {
+        is NpuModelProvisioner.State.Running -> now.takeIf { it.packId == pack.id }
+        is NpuModelProvisioner.State.Failed -> now.takeIf { it.packId == pack.id }
+        else -> null
+    }
+    if (declined && active == null) return
+    Card(Modifier.fillMaxWidth().testTag("vvm_download")) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.vvm_download_title), style = MaterialTheme.typography.titleMedium)
+            when {
+                // This pack has terms to accept: the live captions settings show them and the download.
+                showTerms -> NpuCaptionSettingsSection()
+                active != null -> NpuCaptionDownloadStatus(
+                    state = active,
+                    onCancel = { NpuModelProvisioner.cancel() },
+                    onRetry = { NpuModelProvisioner.start(context, pack.id) },
+                )
+                else -> {
+                    Text(stringResource(R.string.vvm_download_text, pack.downloadMb))
+                    if (pack.language == "en") Text(stringResource(R.string.vvm_download_english))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                if (pack.licence.needsAcceptance) showTerms = true else NpuModelProvisioner.start(context, pack.id)
+                            },
+                            modifier = Modifier.testTag("vvm_download_start"),
+                        ) { Text(stringResource(R.string.vvm_download_start)) }
+                        TextButton(
+                            onClick = {
+                                declined = true
+                                prefs.edit().putBoolean(KEY_DOWNLOAD_DECLINED, true).apply()
+                            },
+                            modifier = Modifier.testTag("vvm_download_later"),
+                        ) { Text(stringResource(R.string.vvm_download_later)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val KEY_DOWNLOAD_DECLINED = "transcript_download_declined"
 
 @Composable
 private fun TurnOnNotice(voicemail: VisualVoicemail, mobileDataOnly: Boolean, onShowGuide: (Int) -> Unit) {
