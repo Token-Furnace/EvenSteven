@@ -227,11 +227,10 @@ class RoleConsentTest {
     fun aPictureFinishedAfterTheSwitchIsNotParsedReadOrAcknowledged() {
         val fetched = source("src/main/java/org/evensteven/phone/sms/eligibility/MmsLive.kt").readText()
             .substringAfter("\"org.evensteven.phone.MMS_FETCHED\" ->").substringBefore("else -> log(\"ACK")
-        val gate = fetched.indexOf("if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {\n                    log(\"FETCH category=role_lost\")")
+        val gate = fetched.indexOf("if (!fetchRoleHeld())")
         assertTrue(gate >= 0)
-        // Not silent (the user is told), but without the sender or any content.
-        val lost = fetched.substring(gate).substringBefore("                }\n")
-        assertTrue(lost.contains("postNoticeWithoutContent(c, c.getString(R.string.messages_mms_picture_not_downloaded))"))
+        val lost = fetched.substring(gate).substringBefore("                }")
+        assertTrue(lost.contains("deferWhileRoleLost()"))
         assertTrue(lost.trimEnd().endsWith("return"))
         listOf("readBoundedFile", "notifyDownloadFailed", "contentResolver", "sendMultimediaMessage").forEach {
             assertTrue(it, fetched.indexOf(it) > gate)

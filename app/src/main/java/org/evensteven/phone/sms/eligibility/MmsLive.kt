@@ -566,10 +566,21 @@ internal object MmsLive {
         return selected.count { fetch(c, it.subscriptionId, it.location, it.row, silent = true) }
     }
 
-    fun result(c: Context, i: Intent, code: Int) {
+    fun result(c: Context, i: Intent, code: Int) = result(c, i, code) { AndroidSmsRoleGate(c).isSmsRoleHeld() }
+
+    internal fun result(c: Context, i: Intent, code: Int, fetchRoleHeld: () -> Boolean) {
         val kept = i.getBooleanExtra("kept", false) // a picture finished later, see keepPicture
         val f = File(if (kept) keptPictures(c) else File(c.cacheDir, "mms"), File(i.getStringExtra("file") ?: return).name); var keep = false; var away = i.getBooleanExtra("away", false); val row = i.getLongExtra("row", -1); val sub = i.getIntExtra("sub", -1)
         val http = i.getIntExtra("android.telephony.extra.MMS_HTTP_STATUS", 0); val ok = code == Activity.RESULT_OK
+        fun deferWhileRoleLost() {
+            keep = ok || kept
+            away = true
+            log("FETCH category=role_lost")
+            val arrival = MmsScreeningStore.entries(c, row)[row]?.takeIf { it.subscription == sub }
+            if (!kept && row !in quiet && arrival?.route?.blocked != true) {
+                postNoticeWithoutContent(c, c.getString(R.string.messages_mms_picture_not_downloaded))
+            }
+        }
         try { when (i.action) {
             "org.evensteven.phone.MMS_SENT" -> {
                 // Role-gated before each provider write (AUDIT Q7). The temp file is
@@ -607,10 +618,8 @@ internal object MmsLive {
                 // write. The waiting row stays in Android's shared store for the new app;
                 // the picture itself stays closed on disk until the role is back (#1513).
                 // The notice names no sender and quotes nothing.
-                if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
-                    log("FETCH category=role_lost")
-                    keep = ok || kept; away = true
-                    if (!kept && row !in quiet) postNoticeWithoutContent(c, c.getString(R.string.messages_mms_picture_not_downloaded))
+                if (!fetchRoleHeld()) {
+                    deferWhileRoleLost()
                     return
                 }
                 if (!ok) { log("FETCH category=failed code=$code http=$http"); notifyDownloadFailed(c, row, sub); return }
@@ -659,13 +668,16 @@ internal object MmsLive {
                     // Android hides waiting rows from an app that is no longer the default SMS app:
                     // then a missing row proves no deletion. Asked after the queries it judges.
                     // Role-gated before provider writes (AUDIT Q7).
-                    val roleHeld = AndroidSmsRoleGate(c).isSmsRoleHeld()
+                    if (!fetchRoleHeld()) {
+                        deferWhileRoleLost()
+                        return
+                    }
                     // While another app was the texting app, a missing row says nothing about the user either.
-                    deleted = roleHeld && !away && MmsRules.deletedMeanwhile(row, rowGone, have, r.messageId)
+                    deleted = !away && MmsRules.deletedMeanwhile(row, rowGone, have, r.messageId)
                     repeated = MmsRules.isRepeat(have.orEmpty(), waiting, r.messageId)
                     owed = !deleted && (!repeated || MmsRules.alertStillOwed(have.orEmpty(), waiting))
                     // What a killed process left half written is replaced now.
-                    if (roleHeld && loc.isNotBlank()) c.contentResolver.delete(MMS, "m_type=132 AND ct_l=?", arrayOf(MmsRules.INCOMPLETE + loc))
+                    if (loc.isNotBlank()) c.contentResolver.delete(MMS, "m_type=132 AND ct_l=?", arrayOf(MmsRules.INCOMPLETE + loc))
                     val transaction = (waiting ?: r.transactionId).orEmpty()
                     val region = homeCountry(c, sub)
                     val sameSender = originalSender != null && originalSender != MmsRules.UNKNOWN_SENDER &&
@@ -674,13 +686,16 @@ internal object MmsLive {
                         repeated -> have.orEmpty().firstOrNull { it.tid == waiting && MmsRules.isRepeat(listOf(it), waiting, r.messageId) }?.let {
                             savedScreening(c, it.rowId, sub, it.tid)
                         } ?: MmsScreening.NORMAL
+                        away && waiting == null -> MmsScreeningStore.entries(c, row)[row]
+                            ?.takeIf { it.subscription == sub && (r.transactionId == null || it.transaction == r.transactionId) }
+                            ?.route ?: MmsScreening.forSender(c, sub, from)
                         waiting != null && sameSender -> savedScreening(c, row, sub, waiting)
                         else -> MmsScreening.forSender(c, sub, from)
                     }
-                    val made = if (repeated || deleted) 0L else if (!roleHeld) -1L else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 132, transaction, loc.ifBlank { null }, from, r.to, r.parts.filter { it.type != "application/smil" }, r.cc, people, r.messageId, screening)
+                    val made = if (repeated || deleted) 0L else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 132, transaction, loc.ifBlank { null }, from, r.to, r.parts.filter { it.type != "application/smil" }, r.cc, people, r.messageId, screening)
                     // Delete the placeholder row only when we still hold the role.
                     if (made > 0 && screening != MmsScreening.NORMAL) screening = savedScreening(c, made, sub, transaction)
-                    if (made >= 0 && roleHeld && c.contentResolver.delete(ContentUris.withAppendedId(MMS, row), null, null) > 0) {
+                    if (made >= 0 && c.contentResolver.delete(ContentUris.withAppendedId(MMS, row), null, null) > 0) {
                         MmsScreeningStore.forget(c, listOf(row))
                     }
                     made
@@ -689,7 +704,7 @@ internal object MmsLive {
                 log("FETCH category=${if (deleted) "deleted" else if (repeated) "repeated" else "received"} parts=${r.parts.map { it.type }} bytes=${r.parts.sumOf { it.data.size }} to=${r.to.size} cc=${r.cc.size} stored=${stored >= 0}")
                 // Only ack + alert once stored: a retrieved ack tells the MMSC the
                 // content location is consumed, so acking a failed store loses the message.
-                // Also without a waiting row, and also when the role was lost just now (#1513).
+                // This also applies when the waiting row could not be inserted (#1513).
                 // The picture is kept and stored at the next start; the user hears of it once.
                 if (stored < 0) {
                     log("FETCH category=store_failed")
