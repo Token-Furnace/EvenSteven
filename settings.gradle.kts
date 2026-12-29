@@ -1,9 +1,4 @@
 pluginManagement {
-    // AGP 8.13.2 bundles an R8 that cannot read our Kotlin metadata (#1606).
-    buildscript {
-        repositories { google() }
-        dependencies { classpath("com.android.tools:r8:9.4.38") }
-    }
     repositories {
         google {
             content {
