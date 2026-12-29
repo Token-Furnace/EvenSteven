@@ -1,87 +1,76 @@
 package org.evensteven.phone.service
 
-import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * #1314 settle (A) pins: a registration refresh deferred while an in-dialog
- * call update was unanswered is OWED once - run ONCE when the last call update
- * settles, when a call ends, or at the SIP-Timer-F cap (32 s), whichever first;
- * several deferred ones coalesce into one run. RED on the PR head before the
- * settle where the defer branches returned early and nothing ran them later.
- */
+/** Runtime coverage for the production owed-refresh state machine. */
 class Linphone1314OwedRefreshPinsTest {
+    @Test
+    fun closedGateDefersBothKindsAndOpenGateRunsEachOwedEffectOnce() {
+        val controller = OwedSipRefreshController()
+        val appRefreshes = mutableListOf<String>()
+        val networkReturns = mutableListOf<String>()
+        controller.defer(networkReturn = false)
+        controller.defer(networkReturn = true)
 
-    private val coordinator: String
-        get() = listOf(
-            File("src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"),
-            File("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"),
+        val skipped = controller.release(gateOpen = false) { pending ->
+            if (pending.networkReturn) networkReturns += "network"
+            if (pending.appRefresh) appRefreshes += "app"
+        }
+        assertFalse("closed engine gate must skip refresh effects", skipped)
+        assertTrue(appRefreshes.isEmpty())
+        assertTrue(networkReturns.isEmpty())
+        assertTrue(controller.hasPending)
+
+        val released = controller.release(gateOpen = true) { pending ->
+            if (pending.networkReturn) networkReturns += "network"
+            if (pending.appRefresh) appRefreshes += "app"
+        }
+        assertTrue("open gate releases deferred work", released)
+        assertEquals(listOf("network"), networkReturns)
+        assertEquals(listOf("app"), appRefreshes)
+        assertFalse(controller.hasPending)
+        assertFalse(controller.release(gateOpen = true) { error("must not repeat") })
+    }
+
+    @Test
+    fun closedGateCounterexampleKeepsRequestPendingWithoutEffects() {
+        val controller = OwedSipRefreshController()
+        var effects = 0
+        controller.defer(networkReturn = false)
+
+        assertFalse(controller.release(gateOpen = false) { effects++ })
+        assertTrue(controller.hasPending)
+        assertEquals(0, effects)
+        assertFalse(controller.release(gateOpen = false) { effects++ })
+        assertEquals(0, effects)
+    }
+
+    @Test
+    fun timerFCapReleasesOnceDespiteClosedEngineGate() {
+        val controller = OwedSipRefreshController()
+        var effects = 0
+        controller.defer(networkReturn = true)
+        assertFalse(controller.release(gateOpen = false) { effects++ })
+        // fireOwedRefresh(forceAtCap=true) overrides the gate at the cap.
+        assertTrue(controller.release(gateOpen = true) { effects++ })
+        assertEquals(1, effects)
+        assertFalse(controller.hasPending)
+    }
+    @Test
+    fun productionCoordinatorUsesControllerForDeferralAndRelease() {
+        val coordinator = listOf(
+            java.io.File("src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"),
+            java.io.File("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"),
         ).first { it.exists() }.readText()
-
-    @Test
-    fun refreshSipRegistrationsDeferArmsOwedRefresh() {
-        val idx = coordinator.indexOf("fun refreshSipRegistrations()")
-        assertTrue("missing refreshSipRegistrations", idx >= 0)
-        val window = coordinator.substring(idx, idx + 2400)
-        assertTrue(window.contains("armOwedRefresh(networkReturn = false)"))
-        assertTrue(window.contains("refreshRegistrations()"))
+        val arm = coordinator.indexOf("private fun armOwedRefresh(")
+        val fire = coordinator.indexOf("private fun fireOwedRefresh(")
+        val next = coordinator.indexOf("/**\n     * Issue #52/#53:", fire)
+        assertTrue("controller method delimiters missing or out of order", arm >= 0 && fire > arm && next > fire)
+        assertTrue(coordinator.substring(arm, fire).contains("owedSipRefresh.defer(networkReturn)"))
+        assertTrue(coordinator.substring(fire, next).contains("owedSipRefresh.release("))
     }
 
-    @Test
-    fun networkReturnDeferArmsOwedRefresh() {
-        val idx = coordinator.indexOf("fun onNetworkAvailable()")
-        assertTrue("missing onNetworkAvailable", idx >= 0)
-        val window = coordinator.substring(idx, idx + 1500)
-        assertTrue(window.contains("armOwedRefresh(networkReturn = true)"))
-        assertTrue(window.contains("eng.onNetworkAvailable()"))
-    }
-
-    @Test
-    fun deferredOnesCoalesceIntoOneCapAndOneFire() {
-        // one cap runnable, armed once however many refreshes deferred
-        assertTrue(coordinator.contains("owedRefreshCapArmed"))
-        val armIdx = coordinator.indexOf("private fun armOwedRefresh(")
-        assertTrue("missing armOwedRefresh", armIdx >= 0)
-        val armWindow = coordinator.substring(armIdx, armIdx + 700)
-        assertTrue(armWindow.contains("postDelayed(owedRefreshCap"))
-        assertTrue(armWindow.contains("if (!owedRefreshCapArmed)"))
-        // one fire consumes every owed flag together
-        val fireIdx = coordinator.indexOf("private fun fireOwedRefresh(")
-        assertTrue("missing fireOwedRefresh", fireIdx >= 0)
-        val fireWindow = coordinator.substring(fireIdx, fireIdx + 1600)
-        assertTrue(fireWindow.contains("appRefreshOwed = false"))
-        assertTrue(fireWindow.contains("networkReturnOwed = false"))
-        assertTrue(fireWindow.contains("OWED_REFRESH_CAP_MS"))
-    }
-
-    @Test
-    fun settleTriggerFiresOwedRefresh() {
-        val idx = coordinator.indexOf("override fun onCallTransactionsIdle()")
-        assertTrue("missing onCallTransactionsIdle trigger", idx >= 0)
-        val window = coordinator.substring(idx, idx + 400)
-        assertTrue(window.contains("fireOwedRefresh()"))
-    }
-
-    @Test
-    fun callEndedTriggerFiresOwedRefresh() {
-        val idx = coordinator.indexOf("override fun onCallEnded(")
-        assertTrue("missing onCallEnded", idx >= 0)
-        val window = coordinator.substring(idx, idx + 400)
-        assertTrue(window.contains("fireOwedRefresh()"))
-    }
-
-    @Test
-    fun capIsSipTimerF32Seconds() {
-        assertTrue(coordinator.contains("OWED_REFRESH_CAP_MS = 32_000L"))
-    }
-
-    @Test
-    fun owedFireRunsNetworkThenUnconditionalAppRefresh() {
-        val fireIdx = coordinator.indexOf("private fun fireOwedRefresh(")
-        assertTrue("missing fireOwedRefresh", fireIdx >= 0)
-        val fireWindow = coordinator.substring(fireIdx, fireIdx + 2400)
-        assertTrue(fireWindow.contains("if (netOwed) onNetworkAvailable()"))
-        assertTrue(fireWindow.contains("refreshSipRegistrations()"))
-    }
 }

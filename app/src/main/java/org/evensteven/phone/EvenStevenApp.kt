@@ -451,6 +451,10 @@ class EvenStevenApp : Application() {
         // instance or any lateinit field above.
         if (isNpuProcess()) return
         instance = this
+        // #1525: older versions left a readable copy of internet-line texts here.
+        if (!org.evensteven.phone.messaging.SdkMessageCopy.deleteLeftovers(filesDir)) {
+            android.util.Log.w("EvenStevenApp", "Old SDK message copy could not be removed")
+        }
         // Issue #828: does nothing until the user opted in. Synchronous so the
         // prompt is ready before MainActivity.onStart asks for it.
         runCatching {
@@ -517,6 +521,15 @@ class EvenStevenApp : Application() {
                 runCatching { callLogRepository.reconcileTraceRows() }
             }
             SavedCallAudioRemoval.start(this, callLogRepository)
+        }
+        // #1513: finish what did not reach Android's message store before.
+        if (isMainProcess()) {
+            kotlin.concurrent.thread(name = "sms-insert-retry") {
+                runCatching {
+                    org.evensteven.phone.sms.eligibility.retryFailedProviderInserts(this@EvenStevenApp)
+                }
+                runCatching { org.evensteven.phone.sms.eligibility.MmsLive.finishKept(this@EvenStevenApp) }
+            }
         }
         voipMessageRepository = VoipMessageRepository(this)
         sipAccountRepository.getAccounts().forEach { acc ->
@@ -721,7 +734,8 @@ class EvenStevenApp : Application() {
             val notifications = getSystemService(android.app.NotificationManager::class.java)
             val failureNoticeText: (CauseChain) -> String = { chain ->
                 val verdict = org.evensteven.phone.ui.chainToFailureVerdict(
-                    chain, org.evensteven.phone.ui.callFailureWords(this@EvenStevenApp)
+                    chain, org.evensteven.phone.ui.callFailureWords(this@EvenStevenApp),
+                    org.evensteven.phone.ui.callFailureAppEndedRingingLine(this@EvenStevenApp)
                 ).withRefusedVideo(this@EvenStevenApp, chain, callCoordinator.placedWithVideo(chain), short = true)
                 org.evensteven.phone.ui.components.callFailureLine(verdict)
             }

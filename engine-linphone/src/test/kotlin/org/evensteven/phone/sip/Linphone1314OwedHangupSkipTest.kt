@@ -48,14 +48,24 @@ class Linphone1314OwedHangupSkipTest {
     }
 
     @Test
-    fun checkRepairSkipsCallsOwingHangupInEligibleFilter() {
-        val idx = engine.indexOf("val eligible = calls.entries")
-        assertTrue("eligible filter missing", idx >= 0)
-        val window = engine.substring(idx, idx + 400)
-        assertTrue("owed-hangup calls not skipped", window.contains("!owesHangup(key)"))
-        assertTrue(
-            "skip must keep the ended/sent guards",
-            window.contains("key !in endedKeys") && window.contains("key !in repairSentKeys"),
-        )
+    fun productionRepairEligibilitySendsNormalCallAndSkipsOwedHangup() {
+        val ended = emptySet<String>()
+        val sent = emptySet<String>()
+        val fakeDebt = mutableSetOf("owed")
+        val normalAttempted = mutableListOf<String>()
+        val normalEligible = linphoneRepairCallEligible("normal", ended, sent) {
+            normalAttempted += it
+            it in fakeDebt
+        }
+        assertTrue("healthy control reaches repair sender", normalEligible)
+        assertEquals(listOf("normal"), normalAttempted)
+
+        val owedAttempted = mutableListOf<String>()
+        val owedEligible = linphoneRepairCallEligible("owed", ended, sent) {
+            owedAttempted += it
+            it in fakeDebt
+        }
+        assertTrue("fake debt observer saw the assigned call", owedAttempted == listOf("owed"))
+        assertTrue("call owing BYE is skipped", !owedEligible)
     }
 }

@@ -24,7 +24,7 @@ class RelayMessagePortTest {
     @Volatile private var code = 200
     @Volatile private var body = ByteArray(0)
     private lateinit var serving: Thread
-    private val port = RelayMessagePort(MessageRelayConfig("http://127.0.0.1:${server.localPort}/", token))
+    private val port = RelayMessagePort(MessageRelayConfig("http://127.0.0.1:${server.localPort}/", token), lineDidNorthAmerican = true)
 
     /** Recorded from the relay on 2026-12-19, numbers and texts replaced. */
     private val recorded = """{"messages": [

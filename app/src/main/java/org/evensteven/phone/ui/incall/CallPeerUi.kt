@@ -27,7 +27,7 @@ private fun contactNameOf(transport: CallTransportType, number: String): String?
     if (transport != CallTransportType.SIP) return null
     val context = LocalContext.current
     val changes by ContactNames.changes.collectAsState()
-    val found by produceState(number to ContactNames.cached(number), number, changes) {
+    val found by produceState(number to ContactNames.cached(number, context), number, changes) {
         value = number to withContext(Dispatchers.IO) { ContactNames.nameFor(context, number) }
     }
     return found.second.takeIf { found.first == number }
