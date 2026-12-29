@@ -5,7 +5,6 @@ internal object HeldTextAlert {
     fun raise(
         reason: String,
         roleHeld: () -> Boolean,
-        consented: () -> Boolean,
         enqueue: () -> Long?,
         deliveryKey: String = "",
         show: (rowId: Long) -> Boolean,
@@ -18,11 +17,8 @@ internal object HeldTextAlert {
             if (held.getOrDefault(false).not()) return AlertOutcome.Suppressed("role_lost")
         }
         val rowId = runCatching(enqueue).getOrNull()
-        // Queued: it waits for the user's consent. Not queued: the notice is
-        // the only copy, so it goes out.
-        if (rowId != null && !runCatching(consented).getOrDefault(false)) {
-            return AlertOutcome.Suppressed("texts_not_agreed")
-        }
+        // Never waits for the agreement to texts: this notice may be the only
+        // place where the user learns of the text.
         return if (runCatching { show(rowId ?: unqueuedHeldId(deliveryKey)) }.getOrDefault(false)) AlertOutcome.Posted
         else AlertOutcome.Suppressed("alert_post_failed")
     }

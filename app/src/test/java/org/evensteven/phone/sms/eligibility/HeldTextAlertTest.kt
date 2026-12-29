@@ -43,7 +43,6 @@ class HeldTextAlertTest {
     }
     private val notices = mutableListOf<Long>()
     private var roleHeld = true
-    private var consented = true
     /** The held row of this text cannot be written, while the rest of the database works. */
     private var noRowFor: String? = null
     private var noticesWork = true
@@ -62,7 +61,6 @@ class HeldTextAlertTest {
         HeldTextAlert.raise(
             reason,
             roleHeld = { roleHeld },
-            consented = { consented },
             enqueue = {
                 check(!databaseDown && complete.message.body != noRowFor)
                 with(complete.message) {
@@ -499,7 +497,7 @@ class HeldTextAlertTest {
     @Test
     fun aGateThatThrowsIsNotRecordedAsALostRole() {
         val outcome = HeldTextAlert.raise(
-            "x", roleHeld = { error("binder") }, consented = { true }, enqueue = { 1 }, show = { true },
+            "x", roleHeld = { error("binder") }, enqueue = { 1 }, show = { true },
         )
         assertEquals(AlertOutcome.Suppressed("gate_exception"), outcome)
     }
@@ -507,17 +505,9 @@ class HeldTextAlertTest {
     @Test
     fun aNoticeThatCannotBePostedIsNotReportedAsPosted() {
         fun raiseWith(show: (Long) -> Boolean) =
-            HeldTextAlert.raise("x", roleHeld = { true }, consented = { true }, enqueue = { 1 }, show = show)
+            HeldTextAlert.raise("x", roleHeld = { true }, enqueue = { 1 }, show = show)
         assertEquals(AlertOutcome.Suppressed("alert_post_failed"), raiseWith { false })
         assertEquals(AlertOutcome.Suppressed("alert_post_failed"), raiseWith { error("binder") })
-    }
-
-    @Test
-    fun beforeConsentTheTextIsQueuedAndNotShown() {
-        consented = false
-        receive("w1", "hello")
-        assertEquals(1, rows().size)
-        assertTrue(notices.isEmpty())
     }
 
     @Test

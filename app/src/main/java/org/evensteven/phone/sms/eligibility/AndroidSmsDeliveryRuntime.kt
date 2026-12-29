@@ -544,7 +544,6 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
     HeldTextAlert.raise(
         reason,
         roleHeld = { AndroidSmsRoleGate(context).isSmsRoleHeld() },
-        consented = { RoleConsentStore.isAgreed(context, RoleConsent.TEXTS) },
         enqueue = { queueHeldText(context, complete, reason) },
         deliveryKey = HeldTextQueue.keyOf(complete),
         show = { rowId ->
