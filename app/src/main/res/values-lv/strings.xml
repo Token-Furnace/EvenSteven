@@ -589,6 +589,7 @@
     <string name="messages_delete_failed">Ne visu izdevās izdzēst. Dažas ziņas, iespējams, joprojām ir šajā tālrunī.</string>
     <string name="history_elsewhere">Atbildēts citur</string>
     <string name="history_voicemail">Balss pasts</string>
+    <string name="recents_waiting_voicemail">Jauns balss pasts · %1$s</string>
     <string name="history_emergency">Ārkārtas zvans</string>
     <string name="history_unknown">Nezināms</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->

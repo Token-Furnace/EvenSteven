@@ -467,6 +467,15 @@ private fun EvenStevenMainScreen(
     val selectPhoneAccountRequest by app.callCoordinator.selectPhoneAccountRequest.collectAsState()
     val callLogs by app.callLogRepository.callLogs.collectAsState()
     val callLogsTruncated by app.callLogRepository.callLogsTruncated.collectAsState()
+    // #1464: SIM lines whose subscription reports waiting voicemail, one badge row each.
+    val waitingBySubId by app.messageWaitingIndicator.waitingBySubId.collectAsState()
+    val waitingVoicemailLines = remember(waitingBySubId, simInventory.bindings) {
+        waitingBySubId.filterValues { it }.mapNotNull { (subId, _) ->
+            val binding = simInventory.bindings.firstOrNull { it.subscriptionId == subId }
+                ?: return@mapNotNull null
+            WaitingVoicemailLine(binding.descriptor.id, binding.descriptor.effectiveLabel, subId)
+        }
+    }
     val favorites by app.callLogRepository.favorites.collectAsState()
     val legacyHistoryStranded by app.callLogRepository.legacyHistoryStranded.collectAsState()
     var legacyNoticeClosed by rememberSaveable { mutableStateOf(false) }
@@ -1787,6 +1796,17 @@ private fun EvenStevenMainScreen(
                     onExplainSimCalls = requestDefaultDialer.takeIf { isDefaultDialer && !callsAgreed },
                     listState = recentsListState,
                     previousNewestKey = recentsPreviousNewestKey,
+                    waitingVoicemail = waitingVoicemailLines,
+                    onTapVoicemail = { line ->
+                        val number = app.messageWaitingIndicator.voiceMailNumber(line.subscriptionId)
+                        if (!number.isNullOrBlank()) {
+                            app.callCoordinator.placeCall(
+                                number,
+                                line.lineId,
+                                context.getString(R.string.history_voicemail)
+                            )
+                        }
+                    },
                     filter = recentsFilter,
                     selectedKeys = selectedRecentKeys,
                     multiLine = availableLines.sims.size + availableLines.enabledSips.size > 1,
