@@ -460,6 +460,101 @@
       "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt#`createNotificationChannels`; app/src/main/res/values/strings.xml#`channel_essential_missed_silent`"
     },
     {
+      "id": "channel_network_change",
+      "parent": "NetworkChangeNotice",
+      "kind": "other",
+      "role": "notification_channel",
+      "label": {
+        "text": "Network changes",
+        "stringResource": "R.string.channel_network_change",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "id evensteven_network_change",
+        "IMPORTANCE_LOW",
+        "no badge"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/service/NetworkChangeNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/NetworkChangeNotice.kt#`show`",
+      "dataSource": "NetworkChangeNotice.show",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/NetworkChangeNotice.kt#`show`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "Used by the network change notice (#1654).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/NetworkChangeNotice.kt#`show`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/NetworkChangeNotice.kt#`show`; app/src/main/res/values/strings.xml#`channel_network_change`"
+    },
+    {
+      "id": "notif_network_change_title",
+      "parent": "NetworkChangeNotice",
+      "kind": "other",
+      "role": "notification_title",
+      "label": {
+        "text": "Network change detected at %1$s",
+        "stringResource": "R.string.notif_network_change_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "id 1007",
+        "channel evensteven_network_change",
+        "auto-cancel",
+        "replaces the previous notice"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/service/NetworkChangeNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/NetworkChangeNotice.kt#`show`",
+      "dataSource": "NetworkChangeNotice.show",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/NetworkChangeNotice.kt#`show`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "Shown when the default network changes, only with an enabled internet line and not in the first two minutes after the phone starts (#1654).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/NetworkChangeNotice.kt#`show`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/NetworkChangeNotice.kt#`show`; app/src/main/res/values/strings.xml#`notif_network_change_title`"
+    },
+    {
+      "id": "notif_network_change_text",
+      "parent": "NetworkChangeNotice",
+      "kind": "other",
+      "role": "notification_text",
+      "label": {
+        "text": "You may have missed an internet call.",
+        "stringResource": "R.string.notif_network_change_text",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "id 1007",
+        "channel evensteven_network_change",
+        "auto-cancel",
+        "replaces the previous notice"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/service/NetworkChangeNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/NetworkChangeNotice.kt#`show`",
+      "dataSource": "NetworkChangeNotice.show",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/NetworkChangeNotice.kt#`show`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "Shown when the default network changes, only with an enabled internet line and not in the first two minutes after the phone starts (#1654).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/NetworkChangeNotice.kt#`show`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/NetworkChangeNotice.kt#`show`; app/src/main/res/values/strings.xml#`notif_network_change_text`"
+    },
+    {
       "id": "channel_essential_missed_vibrate",
       "parent": "SipForegroundService",
       "kind": "other",
