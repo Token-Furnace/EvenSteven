@@ -14,7 +14,7 @@ sealed interface UnifiedPushRoute {
     data class NewEndpoint(val token: String, val endpoint: String) : UnifiedPushRoute
     data class RegistrationFailed(val token: String) : UnifiedPushRoute
     data class Unregistered(val token: String) : UnifiedPushRoute
-    class Message(val payload: ByteArray) : UnifiedPushRoute
+    class Message(val payload: ByteArray, val token: String? = null) : UnifiedPushRoute
     data object Ignored : UnifiedPushRoute
 }
 
@@ -74,7 +74,7 @@ object UnifiedPushReceiverRouter {
                 ?: message.orEmpty().toByteArray(StandardCharsets.UTF_8)
             when (PushWakeDecision.decide(action = action)) {
                 PushWakeDecision.WAKE_CALL,
-                PushWakeDecision.WAKE_MESSAGE -> UnifiedPushRoute.Message(payload)
+                PushWakeDecision.WAKE_MESSAGE -> UnifiedPushRoute.Message(payload, token)
 
                 PushWakeDecision.IGNORE -> UnifiedPushRoute.Ignored
             }
@@ -90,7 +90,7 @@ object UnifiedPushReceiverRouter {
             is UnifiedPushRoute.NewEndpoint -> host.onNewEndpoint(route.token, route.endpoint)
             is UnifiedPushRoute.RegistrationFailed -> host.onRegistrationFailed(route.token)
             is UnifiedPushRoute.Unregistered -> host.onUnregistered(route.token)
-            is UnifiedPushRoute.Message -> host.onMessage(route.payload)
+            is UnifiedPushRoute.Message -> host.onMessage(route.token, route.payload)
             UnifiedPushRoute.Ignored -> Unit
         }
     }

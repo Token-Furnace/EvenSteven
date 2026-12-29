@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import org.evensteven.feature.FeatureAction
 import android.provider.ContactsContract
@@ -106,6 +107,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -144,6 +146,7 @@ import org.evensteven.phone.appseam.AppSeamCallCoordinator
 import org.evensteven.phone.appseam.AppSeamCanUseFullScreenIntent
 import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.appseam.AppSeamForegroundServiceStarter
+import org.evensteven.phone.sip.CallQualitySummary
 import org.evensteven.phone.appseam.AppSeamProviderMessages
 import org.evensteven.phone.appseam.AppSeamPushUi
 import org.evensteven.phone.appseam.AppSeamRingSettings
@@ -153,7 +156,10 @@ import org.evensteven.phone.appseam.AppSeamSpamLists
 import org.evensteven.phone.sip.SipDiagMarker
 import org.evensteven.phone.data.MergedSeqKey
 import org.evensteven.phone.data.MergedSeqOrdering
+import org.evensteven.phone.data.RoleConsent
+import org.evensteven.phone.data.RoleConsentStore
 import org.evensteven.phone.data.SimInventory
+import org.evensteven.phone.data.homeCountryOn
 import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.smsScreeningConfig
 import org.evensteven.phone.data.sortMergedConversations
@@ -171,6 +177,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.ContactMatch
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.FavoriteContact
+import org.evensteven.phone.model.GroupRepeatCalls
 import org.evensteven.phone.model.LineTransportKind
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.UnifiedCallRecord
@@ -181,13 +188,19 @@ import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.routing.TapSource
 import org.evensteven.phone.ui.CallPlacementResult
 import org.evensteven.phone.service.CustomRingbackManager
+import org.evensteven.phone.service.RINGBACK_TIMER_MILLIS_INT
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.telecom.DefaultDialerHelper
+import org.evensteven.phone.telecom.homeCountry
+import org.evensteven.phone.ui.incall.SentNameLine
+import org.evensteven.phone.ui.incall.rememberPeer
+import org.evensteven.phone.ui.incall.titleOrUnknown
 import org.evensteven.phone.ui.sms.SmsRoleAction
 import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.telecom.decideScreeningRoleAction
 import org.evensteven.phone.ui.components.CallFailureDialog
+import org.evensteven.phone.ui.components.HeldTextDialog
 import org.evensteven.phone.calls.FailureBlame
 import org.evensteven.phone.calls.FailureVerdict
 import org.evensteven.phone.calls.RetryAdvice
@@ -195,15 +208,26 @@ import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.isFailureClass
 import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.ui.contacts.ContactCardSheet
+import org.evensteven.phone.ui.contacts.GroupedContact
+import org.evensteven.phone.ui.contacts.groupContactsForStyle
+import org.evensteven.phone.ui.contacts.loadSimContacts
+import org.evensteven.phone.ui.contacts.mergeSimContacts
 import org.evensteven.phone.ui.dialpad.DialpadSheet
 import org.evensteven.phone.ui.incall.InCallActivity
 import org.evensteven.phone.ui.messages.MessageThreadSheet
 import org.evensteven.phone.ui.messages.PrefsComposerSimLossStore
 import org.evensteven.phone.ui.messages.MessagesTab
+import org.evensteven.phone.ui.messages.CarrierListState
+import org.evensteven.phone.ui.messages.CarrierReadAttemptDecision
+import org.evensteven.phone.ui.messages.CarrierReadFailure
+import org.evensteven.phone.ui.messages.applyCarrierReadDecision
+import org.evensteven.phone.ui.messages.runCarrierReadAttempt
+import org.evensteven.phone.ui.messages.CARRIER_READ_TIME_LIMIT_MS
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.ui.messages.WithMessageStoreNotice
 import org.evensteven.phone.ui.messages.SmsRoleLostNotice
 import org.evensteven.phone.ui.messages.simOrPhoneAccountsExist
+import org.evensteven.phone.ui.messages.initialCarrierReadIsPending
 import org.evensteven.phone.ui.messages.plain
 import org.evensteven.phone.ui.messages.simLossFailure
 import org.evensteven.phone.labcontrol.LabBanner
@@ -215,6 +239,9 @@ import org.evensteven.phone.ui.settings.rejectingOnAllLines
 import org.evensteven.phone.ui.settings.withCountries
 import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
 import org.evensteven.phone.ui.settings.ReportProblemDialog
+import org.evensteven.phone.ui.settings.TsGapIssue
+import org.evensteven.phone.ui.settings.TsGapPopupDialog
+import org.evensteven.phone.ui.settings.openTsGapIssue
 import org.evensteven.phone.report.CrashPromptState
 import org.evensteven.phone.ui.settings.isNumberBlocked
 import org.evensteven.phone.ui.settings.withScreenedNumber
@@ -226,6 +253,9 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
 
     private val intentEvents = MutableStateFlow<IncomingIntentEvent?>(null)
+    private val showHeldTextDialog = MutableStateFlow(false)
+    private val heldTextRow = MutableStateFlow<HeldTextRow?>(null)
+    private val showReportProblemHeld = MutableStateFlow(false)
     private val shareRequest = MutableStateFlow<ShareRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -246,6 +276,16 @@ class MainActivity : ComponentActivity() {
                     EvenStevenMainScreen(
                         incomingEvent = pendingEvent,
                         sharePending = shareRequest.collectAsState().value,
+                        heldRow = heldTextRow.collectAsState().value,
+                        heldDismiss = {
+                            val id = heldTextRow.value?.id ?: -1L
+                            heldTextRow.value = null
+                            showHeldTextDialog.value = false
+                            if (id >= 0) org.evensteven.phone.sms.eligibility.removeHeldTextRow(this@MainActivity, id)
+                        },
+                        onReportHeld = { showReportProblemHeld.value = true },
+                        showReportHeld = showReportProblemHeld.collectAsState().value,
+                        onCloseReportHeld = { showReportProblemHeld.value = false },
                         onConsumeIncomingEvent = { intentEvents.value = null },
                         onShareConsumed = {
                             shareRequest.value?.deliveryId?.let { shareRememberConsumed(it) }
@@ -357,12 +397,26 @@ class MainActivity : ComponentActivity() {
             decodeTel = { Uri.decode(it) }
         )
         MainIntentRouter.toEvent(route)?.let { intentEvents.value = it }
+        // Held-text dialog request from the storage-failure heads-up (PR #1098).
+        // The dialog data rides the intent extras from the flavor notification;
+        // the shared build never reads the proof database here.
+        if (openedAsHeldText(intent?.component?.className) && intent?.getBooleanExtra(EXTRA_OPEN_HELD_TEXT, false) == true) {
+            showHeldTextDialog.value = true
+            heldTextRow.value = HeldTextRow(
+                sender = intent.getStringExtra(HeldTextRow.EXTRA_SENDER).orEmpty(),
+                body = intent.getStringExtra(HeldTextRow.EXTRA_BODY).orEmpty(),
+                reason = intent.getStringExtra(HeldTextRow.EXTRA_REASON).orEmpty(),
+                trace = intent.getStringExtra(HeldTextRow.EXTRA_TRACE).orEmpty(),
+                id = intent.getLongExtra(HeldTextRow.EXTRA_ROW_ID, -1L),
+            )
+        }
     }
 
     companion object {
         const val EXTRA_INITIAL_NUMBER = "extra_initial_number"
         const val EXTRA_OPEN_LINE_PICKER = "extra_open_line_picker"
         const val EXTRA_OPEN_MESSAGE_THREAD = "extra_open_message_thread"
+        const val EXTRA_OPEN_HELD_TEXT = "extra_open_held_text"
         /** #1152 share entry: the shared stream uri (string) and its caption words, set by ComposeEligibilityActivity. */
         const val EXTRA_SHARE_STREAM = "evensteven_share_stream"
         const val EXTRA_SHARE_CAPTION = "evensteven_share_caption"
@@ -400,12 +454,38 @@ private const val TAG_MAIN_DISMISS_DEFAULT_BANNER = "main_dismiss_default_banner
 private fun EvenStevenMainScreen(
     incomingEvent: IncomingIntentEvent?,
     sharePending: ShareRequest? = null,
+    heldRow: HeldTextRow? = null,
+    heldDismiss: () -> Unit = {},
+    onReportHeld: () -> Unit = {},
+    showReportHeld: Boolean = false,
+    onCloseReportHeld: () -> Unit = {},
     onConsumeIncomingEvent: () -> Unit,
     onShareConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val app = EvenStevenApp.instance
+    // Known security gap: turning built-in Tailscale on first shows the popup
+    // while the local-relay token issue is open (TsGapIssue.OPEN); flip OPEN to
+    // false with the fix and delete this gate with the dialog.
+    var tsGapPopupOpen by remember { mutableStateOf(false) }
+    var tsGapTurnOnArmed by remember { mutableStateOf(false) }
+    val toggleEmbeddedTailscaleGated: (Boolean) -> Unit = { enable ->
+        if (
+            enable && TsGapIssue.OPEN && !tsGapTurnOnArmed &&
+            !org.evensteven.phone.BuildConfig.WITHOUT_EMBEDDED_TAILSCALE
+        ) {
+            tsGapPopupOpen = true
+        } else {
+            if (enable) {
+                SipForegroundService.start(context)
+                app.embeddedTailscaleManager.enable()
+            } else {
+                app.embeddedTailscaleManager.disable()
+            }
+            tsGapTurnOnArmed = false
+        }
+    }
 
     // Note: sipLogsFlow is intentionally NOT collected here so background SIP logs never recompose scrolling lists.
     val settings by app.settingsRepository.settings.collectAsState()
@@ -415,8 +495,20 @@ private fun EvenStevenMainScreen(
     val sipStatuses by app.callCoordinator.accountStatuses.collectAsState()
     val availableLines by app.callCoordinator.availableLines.collectAsState()
     val callState by app.callCoordinator.callState.collectAsState()
+    val selectPhoneAccountRequest by app.callCoordinator.selectPhoneAccountRequest.collectAsState()
     val callLogs by app.callLogRepository.callLogs.collectAsState()
+    val callLogsReadState by app.callLogRepository.callLogsReadState.collectAsState()
+    val callLogsReadError by app.callLogRepository.callLogsReadError.collectAsState()
     val callLogsTruncated by app.callLogRepository.callLogsTruncated.collectAsState()
+    // #1464: SIM lines whose subscription reports waiting voicemail, one badge row each.
+    val waitingBySubId by app.messageWaitingIndicator.waitingBySubId.collectAsState()
+    val waitingVoicemailLines = remember(waitingBySubId, simInventory.bindings) {
+        waitingBySubId.filterValues { it }.mapNotNull { (subId, _) ->
+            val binding = simInventory.bindings.firstOrNull { it.subscriptionId == subId }
+                ?: return@mapNotNull null
+            WaitingVoicemailLine(binding.descriptor.id, binding.descriptor.effectiveLabel, subId)
+        }
+    }
     val favorites by app.callLogRepository.favorites.collectAsState()
     val legacyHistoryStranded by app.callLogRepository.legacyHistoryStranded.collectAsState()
     var legacyNoticeClosed by rememberSaveable { mutableStateOf(false) }
@@ -445,25 +537,98 @@ private fun EvenStevenMainScreen(
     var carrierConversations by remember { mutableStateOf<List<org.evensteven.phone.model.VoipConversation>>(emptyList()) }
     var blockedCarrierMessages by remember { mutableStateOf<List<org.evensteven.phone.model.VoipMessage>>(emptyList()) }
     var carrierVersion by remember { mutableIntStateOf(0) }
+    // SMS role (proof flavor only; UNAVAILABLE in release builds). Declared
+    // before the Messages load below: the role is one of its keys (#1573).
+    var smsRoleAction by remember {
+        mutableStateOf(SmsRoleSupportHolder.actionFor(context))
+    }
+    var textsAgreed by remember { mutableStateOf(RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) }
+    var callsAgreed by remember { mutableStateOf(RoleConsentStore.isAgreed(context, RoleConsent.CALLS)) }
+    var roleWayOut by rememberSaveable { mutableStateOf<RoleConsent?>(null) }
+    /** Roles explained since this open, see [heldRoleToExplain]. */
+    var heldRolesAsked by rememberSaveable { mutableStateOf(emptyList<RoleConsent>()) }
+
+    // #1509 four states: the carrier read lifecycle drives what the empty area
+    // says instead of the old SIP empty text. [carrierReadGen] stamps each
+    // attempt; a completion that arrives after a timeout or a retry is stale
+    // and ignored.
+    var carrierReadGen by remember { mutableIntStateOf(0) }
+    var carrierReadLoading by remember { mutableStateOf(false) }
+    var carrierReadFailed: CarrierReadFailure? by remember { mutableStateOf<CarrierReadFailure?>(null) }
+    var carrierReadSucceededEmpty by remember { mutableStateOf(false) }
+    var carrierNotDefaultApp by remember { mutableStateOf<String?>(null) }
+    var carrierReadTimedOut by remember { mutableStateOf(false) }
     // A picture from the new-message dialog is read off-main, then leaves on the main scope (#1106).
     val newMessagePictureScope = androidx.compose.runtime.rememberCoroutineScope()
-    LaunchedEffect(selectedTab, carrierVersion) {
-        if (selectedTab == MainTab.MESSAGES.index &&
-            org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
-        ) {
-            withContext(Dispatchers.IO) {
-                carrierConversations =
-                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app)
-                blockedCarrierMessages =
-                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.blockedMessages(app)
-            }
+    // #1509 four states: carrier read lifecycle; #1573 texting role keyed so a
+    // grant or loss while open reloads without leaving the screen.
+    LaunchedEffect(selectedTab, carrierVersion, textsAgreed, smsRoleAction) {
+        if (selectedTab == MainTab.MESSAGES.index) {
+            val gen = carrierReadGen + 1
+            carrierReadGen = gen
+            carrierReadLoading = org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
+            carrierReadFailed = null
+            carrierReadSucceededEmpty = false
+            carrierReadTimedOut = false
+            // state3: another app as default texting app is known before the read.
+            carrierNotDefaultApp = org.evensteven.phone.sms.defaultTextingAppOtherThanOwn(context)
+            val accessOff = !org.evensteven.phone.sms.textReadAccessAllowed(context)
+            val decision = runCarrierReadAttempt(
+                gen = gen,
+                currentGen = { carrierReadGen },
+                timedOutNow = { carrierReadTimedOut },
+                loadingNow = { carrierReadLoading },
+                applyTimeout = { timedOut, loading, failed ->
+                    carrierReadTimedOut = timedOut
+                    carrierReadLoading = loading
+                    if (failed != null) carrierReadFailed = failed
+                },
+                quickRead = { org.evensteven.phone.sms.CarrierSmsHistoryHolder.quickConversations(app) },
+                onQuickRows = { quickConvs -> carrierConversations = quickConvs },
+                fullRead = {
+                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app) to
+                        org.evensteven.phone.sms.CarrierSmsHistoryHolder.blockedMessages(app)
+                },
+                holderAvailable = { org.evensteven.phone.sms.CarrierSmsHistoryHolder.available() },
+                accessOff = accessOff,
+                timeLimitMs = CARRIER_READ_TIME_LIMIT_MS,
+            )
+            applyCarrierReadDecision(
+                decision,
+                setConversations = { carrierConversations = it },
+                setBlocked = { blockedCarrierMessages = it },
+                setSucceededEmpty = { carrierReadSucceededEmpty = it },
+                setFailed = { carrierReadFailed = it },
+            )
+            if (!carrierReadTimedOut) carrierReadLoading = false
         }
     }
     // New carrier texts appear without reopening Messages (overnight §1-B.1).
-    DisposableEffect(Unit) {
+    // Restarted when the user agrees: texts held until then are shown now.
+    // #1573: the role is a key too, so the observer re-arms (and registers the
+    // provider observers) as soon as EvenSteven becomes the texting app.
+    DisposableEffect(textsAgreed, smsRoleAction) {
         val handle = org.evensteven.phone.sms.CarrierSmsHistoryHolder
             .startObserving(app) { carrierVersion++ }
         onDispose { handle?.close() }
+    }
+    // #1509 role gain or loss while Messages stays open: reload whenever the
+    // default-texting-app state changes, whatever watcher the history holder armed.
+    DisposableEffect(Unit) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(received: android.content.Context?, intent: android.content.Intent?) {
+                if (intent?.action != org.evensteven.phone.sms.SmsRoleBroadcasts.defaultSmsPackageChanged) return
+                val prev = carrierNotDefaultApp
+                carrierNotDefaultApp = org.evensteven.phone.sms.defaultTextingAppOtherThanOwn(context)
+                if (prev != carrierNotDefaultApp) carrierVersion++
+            }
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            context, receiver,
+            android.content.IntentFilter(org.evensteven.phone.sms.SmsRoleBroadcasts.defaultSmsPackageChanged),
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+        )
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
     val blockedLabel = stringResource(R.string.history_blocked)
     // #609 merged ordering: sort by persisted unified seq keyed on each
@@ -521,7 +686,7 @@ private fun EvenStevenMainScreen(
             restore = { (it as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet() }
         )
     ) { mutableStateOf<Set<String>>(emptySet()) }
-    var selectedContactForCard by remember { mutableStateOf<DeviceContact?>(null) }
+    var selectedContactForCard by remember { mutableStateOf<GroupedContact?>(null) }
     // #834: the exact Recents row that opened the contact card (kept even when
     // a contact matched) and the row whose transcript sheet is open.
     var detailsRecord by remember { mutableStateOf<UnifiedCallRecord?>(null) }
@@ -534,6 +699,9 @@ private fun EvenStevenMainScreen(
             nearWriteUps.filterValues { it == NearWriteUp.PENDING || it == NearWriteUp.FAILED }.keys
     }
     var selectedCallForCard by remember { mutableStateOf<UnifiedCallRecord?>(null) }
+    // #1383: every call of the collapsed group the open card belongs to; a
+    // single call keeps the list at one entry and the card unchanged.
+    var selectedGroupCalls by remember { mutableStateOf<List<UnifiedCallRecord>>(emptyList()) }
     // Saveable like showDialpad/dialpadNumber below: a locale/config change
     // (activity recreation) must not silently drop the typed query (#9).
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -594,11 +762,8 @@ private fun EvenStevenMainScreen(
             decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
         )
     }
-    // SMS role (proof flavor only; UNAVAILABLE in release builds).
-    var smsRoleAction by remember {
-        mutableStateOf(SmsRoleSupportHolder.actionFor(context))
-    }
     var dismissDefaultBanner by remember { mutableStateOf(false) }
+    var dismissRoleRefusedCard by remember { mutableStateOf(false) }
     // #1103 ongoing leg: the lost-SMS-role notice is dismissible, but a
     // restored role clears the dismiss so the next loss re-shows it.
     var smsRoleLostNoticeDismissed by remember { mutableStateOf(false) }
@@ -629,13 +794,14 @@ private fun EvenStevenMainScreen(
     val messagesPreviousNewestKey = remember { mutableStateOf<String?>(null) }
 
     var hasContactsPermission by remember {
-        mutableStateOf(hasPermission(context, Manifest.permission.READ_CONTACTS))
+        mutableStateOf(RoleConsentStore.canReadContacts(context))
     }
     var hasPhonePermission by remember {
         mutableStateOf(hasPermission(context, Manifest.permission.READ_PHONE_STATE))
     }
     val contactDirectoryState = remember { org.evensteven.phone.ui.contacts.ContactDirectoryState<DeviceContact>() }
     var deviceContacts by remember { mutableStateOf<List<DeviceContact>>(emptyList()) }
+    var contactEmails by remember { mutableStateOf<Map<Long, List<String>>>(emptyMap()) }
 
     // Navigation transitions go through the pure MainNavigationState reducer; Compose vars
     // remain the storage (showDialpad/dialpadNumber stay rememberSaveable for recreation).
@@ -684,26 +850,47 @@ private fun EvenStevenMainScreen(
     )
 
     fun refreshContactsPermission() {
-        hasContactsPermission = hasPermission(context, Manifest.permission.READ_CONTACTS)
+        // Names looked up without the permission, or kept past its loss, are stale (#1489).
+        val allowed = RoleConsentStore.canReadContacts(context)
+        if (hasContactsPermission != allowed) {
+            org.evensteven.phone.telecom.ContactNames.invalidate()
+        }
+        hasContactsPermission = allowed
         if (!hasContactsPermission) {
             contactDirectoryState.onPermissionRevoked()
             deviceContacts = emptyList()
+            contactEmails = emptyMap()
             selectedContactForCard = null
         }
     }
 
-    fun selectContact(contact: DeviceContact?) {
+    fun selectContact(contact: GroupedContact?) {
         if (contact != null) refreshContactsPermission()
         // #834: any card opened through this path starts without a pinned
         // "this call" record; the Recents details path sets it right after.
         detailsRecord = null
-        contactDirectoryState.onContactSelected(contact)
-        selectedContactForCard = contactDirectoryState.selectedContact
+        // Keep the provider-derived directory selection in sync (entry level)
+        // so the post-reload re-pin below can resolve the grouped row again.
+        // The row's number may be a grouping copy, so resolve the live entry by id.
+        val chosen = contact?.defaultNumber ?: contact?.numbers?.firstOrNull()
+        val entry = chosen?.let { c -> deviceContacts.firstOrNull { it.id == c.id } ?: c }
+        contactDirectoryState.onContactSelected(entry)
+        selectedContactForCard = contact
     }
 
     val permissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
+    ) { result ->
+        // #1402: say it at setup, not only in Settings: a denied notification
+        // permission means incoming SIP calls may show nowhere.
+        if (result[Manifest.permission.POST_NOTIFICATIONS] == false) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.notifications_denied_title) + ": " +
+                    context.getString(R.string.notifications_denied_subtitle),
+                Toast.LENGTH_LONG
+            ).show()
+        }
         refreshContactsPermission()
         hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
         app.simRepository.refreshSims()
@@ -718,9 +905,21 @@ private fun EvenStevenMainScreen(
         app.callLogRepository.refreshAll()
     }
 
+    // Roles commonly grant contacts themselves. Wait for the role result so
+    // the permission dialog never competes with the Android role picker.
+    val contactsPermissionMissing = {
+        RoleConsentStore.contactsAccess(context) &&
+            !hasPermission(context, Manifest.permission.READ_CONTACTS)
+    }
+
+    // #1503 states declared before their launchers (local forward references
+    // do not compile inside a composable body).
+    var defaultDialerRoleRefused by remember { mutableStateOf(false) }
+    var defaultDialerReturnedResult by remember { mutableStateOf("") }
+
     val defaultDialerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
-    ) {
+    ) { result ->
         isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
         if (isDefaultDialer) {
             val grantedCallLog = listOf(
@@ -730,10 +929,24 @@ private fun EvenStevenMainScreen(
             val missing = MainPermissionDecisions.callLogPermissionsToRequestAfterDefaultDialer(
                 isDefaultDialer = isDefaultDialer,
                 granted = grantedCallLog
-            )
+            ) + listOfNotNull(Manifest.permission.READ_CONTACTS.takeIf { contactsPermissionMissing() })
             if (missing.isNotEmpty() && DefaultDialerHelper.isDefaultDialer(context)) {
                 permissionsLauncher.launch(missing.toTypedArray())
             }
+        }
+        // #1503 Shri approved (review fix): when the request ENDED and the app
+        // still is not default (refused, cancelled, or an unexpected OK that
+        // granted nothing), show the card with what Android really returned;
+        // cancellation vs actual denial is not distinguishable here, so the
+        // wording never invents a cause ("If Android blocked it...").
+        val roleStillAbsent = !DefaultDialerHelper.isDefaultDialer(context)
+        val code = result.resultCode
+        defaultDialerReturnedResult = roleResultLabel(code)
+        if (roleStillAbsent) {
+            defaultDialerRoleRefused = true
+            dismissRoleRefusedCard = false
+        } else {
+            defaultDialerRoleRefused = false
         }
         app.simRepository.refreshSims()
         app.callLogRepository.refreshAll()
@@ -758,6 +971,9 @@ private fun EvenStevenMainScreen(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
         smsRoleAction = SmsRoleSupportHolder.actionFor(context)
+        if (smsRoleAction == SmsRoleAction.ALREADY_HELD && contactsPermissionMissing()) {
+            permissionsLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
+        }
         accountsTick++
     }
 
@@ -867,6 +1083,8 @@ private fun EvenStevenMainScreen(
         if (incomingEvent != null) {
             applyNav(snapshotNav().applyIncomingEvent(incomingEvent))
             if (incomingEvent.openMessageThreadKey.isNotBlank()) {
+                // A tapped text notice explains again, also after "Not now".
+                heldRolesAsked = heldRolesAsked - RoleConsent.TEXTS
                 app.voipMessageRepository.markThreadRead(incomingEvent.openMessageThreadKey)
                 SipForegroundService.cancelIncomingMessageNotification(context, incomingEvent.openMessageThreadKey)
             }
@@ -891,7 +1109,7 @@ private fun EvenStevenMainScreen(
     var startupPermissionsAsked by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val perms = MainPermissionDecisions.startupPermissions()
+        val perms = MainPermissionDecisions.startupPermissions(Build.VERSION.SDK_INT)
         val granted = perms.filter { hasPermission(context, it) }.toSet()
         val missing = MainPermissionDecisions.missingPermissions(perms, granted)
         if (missing.isNotEmpty() && !startupPermissionsAsked) {
@@ -915,6 +1133,7 @@ private fun EvenStevenMainScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                val prevNotDefault = carrierNotDefaultApp
                 isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
                 screeningRoleAction =
                     decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
@@ -925,6 +1144,10 @@ private fun EvenStevenMainScreen(
                 app.simRepository.refreshSims()
                 // Role/permission may have changed while backgrounded: invalidate
                 // synchronously before reloading.
+                carrierNotDefaultApp = org.evensteven.phone.sms.defaultTextingAppOtherThanOwn(context)
+                // #1509 role gain/loss while Messages stays open: reload when the
+                // actual default-texting-app state changed on resume.
+                if (prevNotDefault != carrierNotDefaultApp) carrierVersion++
                 app.callLogRepository.onRoleOrPermissionChanged()
                 contactsRefreshTick++
                 app.tailscaleMonitor.refresh(notifyIfChanged = true)
@@ -954,7 +1177,7 @@ private fun EvenStevenMainScreen(
     // and refreshAll() re-resolves contact names into every Recents row
     // (HistoryPublication.visible resolveName). Coalesced like CellularCallManager's
     // contacts observer (180 ms handler-delay precedent).
-    DisposableEffect(context) {
+    DisposableEffect(context, hasContactsPermission) {
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
         val refresh = Runnable {
             contactsRefreshTick++
@@ -966,7 +1189,7 @@ private fun EvenStevenMainScreen(
                 handler.postDelayed(refresh, 180L)
             }
         }
-        val registered = runCatching {
+        val registered = hasContactsPermission && runCatching {
             context.contentResolver.registerContentObserver(
                 android.provider.ContactsContract.Contacts.CONTENT_URI,
                 true,
@@ -985,12 +1208,23 @@ private fun EvenStevenMainScreen(
         if (MainPermissionDecisions.shouldLoadDeviceContacts(hasContactsPermission)) {
             val generation = contactDirectoryState.onPermissionGranted()
             val loaded = withContext(Dispatchers.IO) { loadDeviceContacts(context) }
+            val entries = withContext(Dispatchers.IO) {
+                mergeSimContacts(loaded.entries, loadSimContacts(context))
+            }
             refreshContactsPermission()
             if (hasContactsPermission && contactDirectoryState.loadGeneration == generation) {
-                contactDirectoryState.onContactsLoaded(generation, loaded)
+                contactDirectoryState.onContactsLoaded(generation, entries)
                 deviceContacts = contactDirectoryState.contacts
+                contactEmails = loaded.emailsByContactId
                 if (selectedContactForCard?.contactId != null) {
-                    selectedContactForCard = contactDirectoryState.selectedContact
+                    val entry = contactDirectoryState.selectedContact
+                    selectedContactForCard = entry?.takeIf { it.contactId != null }?.let { e ->
+                        groupContactsForStyle(
+                            deviceContacts,
+                            settings.contactListStyle,
+                            contactEmails
+                        ).firstOrNull { it.contactId == e.contactId }
+                    }
                 }
             }
         }
@@ -1008,12 +1242,17 @@ private fun EvenStevenMainScreen(
     }
     BackHandler(enabled = selectedCallForCard != null) {
         selectedCallForCard = null
+        selectedGroupCalls = emptyList()
     }
     LaunchedEffect(selectedTab) {
         applyNav(snapshotNav().selectTab(MainTab.fromIndex(selectedTab)))
     }
 
-    val requestDefaultDialer: () -> Unit = remember(context) {
+    // Play prominent disclosure: every request for the phone or texting role
+    // goes through this gate, so the data use is shown and agreed to first.
+    // The call-log permission is asked only in defaultDialerLauncher's result,
+    // which only the CALLS branch below can start.
+    val launchDefaultDialerRequest: () -> Unit = remember(context) {
         {
             DefaultDialerHelper.createRequestDefaultDialerIntent(context)?.let { intent ->
                 defaultDialerLauncher.launch(intent)
@@ -1040,7 +1279,7 @@ private fun EvenStevenMainScreen(
         }
     }
 
-    val requestSmsRole: () -> Unit = remember(context) {
+    val launchSmsRoleRequest: () -> Unit = remember(context) {
         {
             // Fresh gate at tap time; proof flavor only (action is
             // UNAVAILABLE in release, so this never launches there).
@@ -1054,6 +1293,50 @@ private fun EvenStevenMainScreen(
                 else -> Unit
             }
         }
+    }
+
+    val shownRoleConsent = rememberSaveable { mutableStateOf<RoleConsent?>(null) }
+    val roleConsentGate = remember(context) {
+        RoleConsentGate(
+            shownRoleConsent,
+            save = { consent, agreed ->
+                RoleConsentStore.setAgreed(context, consent, agreed)
+                refreshContactsPermission()
+                if (consent == RoleConsent.TEXTS) textsAgreed = agreed else callsAgreed = agreed
+                app.callLogRepository.onRoleOrPermissionChanged()
+            },
+        ) { agreed ->
+            when (agreed) {
+                RoleConsent.CALLS -> launchDefaultDialerRequest()
+                RoleConsent.TEXTS -> launchSmsRoleRequest()
+            }
+        }
+    }
+    // A role given in Android's settings skipped the explanation: show it now.
+    // Never over a call or a number about to be dialled; the data stays unused
+    // until the user agrees.
+    // #1605: an agreement from before contacts were disclosed (a build up to
+    // #1596) did not agree to contacts, so it counts only with contacts access
+    // too; the explanation then appears once after the update.
+    val mayExplain = callState.primaryCall == null && !showDialpad && incomingEvent == null &&
+        roleWayOut == null
+    LaunchedEffect(isDefaultDialer, smsRoleAction, mayExplain, shownRoleConsent.value, heldRolesAsked) {
+        if (!mayExplain || shownRoleConsent.value != null) return@LaunchedEffect
+        heldRoleToExplain(
+            phoneRoleHeld = isDefaultDialer,
+            textsRoleHeld = smsRoleAction == SmsRoleAction.ALREADY_HELD,
+            agreed = { RoleConsentStore.isAgreed(context, it) && RoleConsentStore.contactsAccess(context) },
+            asked = heldRolesAsked.toSet(),
+        )?.let {
+            heldRolesAsked = heldRolesAsked + it
+            roleConsentGate.request(it)
+        }
+    }
+    val requestDefaultDialer: () -> Unit = remember(roleConsentGate) {
+        { roleConsentGate.request(RoleConsent.CALLS) }
+    }
+    val requestSmsRole: () -> Unit = remember(roleConsentGate) {
+        { roleConsentGate.request(RoleConsent.TEXTS) }
     }
 
     val handleListTap: (TapSource) -> Unit = remember {
@@ -1087,12 +1370,14 @@ private fun EvenStevenMainScreen(
         else callLogs.filterIndexed { i, rec ->
             val matchesFilter = when (recentsFilter) {
                 RecentsFilter.ALL -> true
+                RecentsFilter.MISSED -> recentCallIsMissed(rec)
                 RecentsFilter.SIM -> rec.transportType == CallTransportType.CELLULAR
                 RecentsFilter.SIP -> rec.transportType == CallTransportType.SIP
             }
             matchesFilter && (query.raw.isBlank() ||
                 TelephoneSearch.matchesRecent(rec, query, recentDigits[i]) ||
                 TelephoneSearch.literalContains(rec.remoteName, query.raw) ||
+                TelephoneSearch.literalContains(rec.sentName.orEmpty(), query.raw) ||
                 TelephoneSearch.literalContains(rec.lineLabel, query.raw))
         }
     }
@@ -1101,19 +1386,34 @@ private fun EvenStevenMainScreen(
         filteredLogs.any { it.transportType == CallTransportType.SIP }
     }
 
-    val filteredContacts = remember(deviceContacts, query) {
-        if (query.raw.isBlank()) deviceContacts
-        else deviceContacts.filter { contact ->
-            TelephoneSearch.matchesContact(contact, query) ||
-                TelephoneSearch.matchesContactT9(contact, query) ||
-                TelephoneSearch.literalContains(contact.name, query.raw)
+    // #1382 grouped rows: raw per-number entries stay the source for every other
+    // surface; only the Contacts tab renders grouped rows for the chosen style.
+    val contactRows = remember(deviceContacts, contactEmails, settings.contactListStyle) {
+        groupContactsForStyle(deviceContacts, settings.contactListStyle, contactEmails)
+    }
+    val filteredContactRows = remember(contactRows, query) {
+        if (query.raw.isBlank()) contactRows
+        else contactRows.filter { row ->
+            row.matchesSearch(query.normalizedDigits, query.raw) ||
+                row.numbers.any { TelephoneSearch.matchesContactT9(it, query) } ||
+                row.numbers.any { TelephoneSearch.literalContains(it.number, query.raw) } ||
+                TelephoneSearch.literalContains(row.name, query.raw)
         }
     }
 
-    val filteredConversations = remember(conversations, searchQuery) {
+    val searchNames = org.evensteven.phone.ui.messages.rememberContactNames(
+        remember(conversations, searchQuery) {
+            if (searchQuery.isBlank()) emptyList()
+            else conversations.flatMap(org.evensteven.phone.messaging.TextPeer::addresses)
+        }
+    )
+    val filteredConversations = remember(conversations, searchQuery, searchNames) {
         if (searchQuery.isBlank()) conversations
         else conversations.filter { c ->
-            TelephoneSearch.literalContains(c.remoteDisplayName, searchQuery) ||
+            org.evensteven.phone.messaging.TextPeer.addresses(c).any {
+                TelephoneSearch.literalContains(searchNames[it].orEmpty(), searchQuery)
+            } ||
+                TelephoneSearch.literalContains(c.remoteDisplayName, searchQuery) ||
                 TelephoneSearch.literalContains(c.remoteAddress, searchQuery) ||
                 TelephoneSearch.literalContains(c.lastMessagePreview, searchQuery)
         }
@@ -1155,6 +1455,8 @@ private fun EvenStevenMainScreen(
         hasEditingFavorite = editingFavorite != null,
         failurePresent = failurePresent
     )
+
+
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -1337,17 +1639,17 @@ private fun EvenStevenMainScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = stringResource(
-                                    R.string.active_call_banner,
-                                    call.remoteName.ifBlank { call.remoteNumber }
-                                ),
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            val peer = rememberPeer(call)
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.active_call_banner, peer.titleOrUnknown()),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                SentNameLine(peer, Color.White)
+                            }
                             Text(
                                 text = stringResource(R.string.return_to_call),
                                 color = Color.White.copy(alpha = 0.9f),
@@ -1358,6 +1660,14 @@ private fun EvenStevenMainScreen(
                     }
                 }
 
+                if (defaultDialerRoleRefused && !isDefaultDialer && !dismissRoleRefusedCard) {
+                    Spacer(Modifier.height(8.dp))
+                    RoleRefusedCard(
+                        context = context,
+                        returnedResult = defaultDialerReturnedResult,
+                        onDismiss = { dismissRoleRefusedCard = true }
+                    )
+                }
                 if (!isDefaultDialer && !dismissDefaultBanner) {
                     Spacer(Modifier.height(8.dp))
                     Surface(
@@ -1578,16 +1888,38 @@ private fun EvenStevenMainScreen(
                 MainTab.RECENTS -> RecentsTab(
                     logs = filteredLogs,
                     hasVisibleSipLogs = hasVisibleSipLogs,
+                    readState = callLogsReadState,
+                    readErrorReason = callLogsReadError,
+                    onExplainSimCalls = requestDefaultDialer.takeIf { isDefaultDialer && !callsAgreed },
+                    noCallAccessNote = if (!isDefaultDialer) R.string.recents_no_phone_app else null,
                     listState = recentsListState,
                     previousNewestKey = recentsPreviousNewestKey,
+                    waitingVoicemail = waitingVoicemailLines,
+                    onTapVoicemail = { line ->
+                        val number = app.messageWaitingIndicator.voiceMailNumber(line.subscriptionId)
+                        if (!number.isNullOrBlank()) {
+                            app.callCoordinator.placeCall(
+                                number,
+                                line.lineId,
+                                context.getString(R.string.history_voicemail)
+                            )
+                        }
+                    },
                     filter = recentsFilter,
                     selectedKeys = selectedRecentKeys,
                     multiLine = availableLines.sims.size + availableLines.enabledSips.size > 1,
+                    groupedCallsEnabled = settings.groupRepeatCalls == GroupRepeatCalls.ON,
                     onFilterChange = {
                         applyNav(snapshotNav().changeRecentsFilter(it))
                     },
-                    onToggleSelect = { key ->
-                        applyNav(snapshotNav().toggleRecentSelection(key))
+                    onToggleSelect = { keys ->
+                        val keySet = keys.toSet()
+                        val next = if (keySet.all { it in selectedRecentKeys }) {
+                            selectedRecentKeys - keySet
+                        } else {
+                            selectedRecentKeys + keySet
+                        }
+                        applyNav(snapshotNav().copy(selectedRecentKeys = next))
                     },
                     onSelectAll = {
                         applyNav(
@@ -1602,20 +1934,25 @@ private fun EvenStevenMainScreen(
                         app.callLogRepository.deleteCallRecords(toDelete)
                         applyNav(snapshotNav().clearRecentSelection())
                     },
-                    onOpenCard = { rec -> selectedCallForCard = rec },
+                    onOpenCard = { calls ->
+                        selectedCallForCard = calls.firstOrNull()
+                        selectedGroupCalls = calls
+                    },
                     onClearSip = { app.callLogRepository.clearSipCallLogs() },
                     truncated = callLogsTruncated,
                     truncatedCap = app.callLogRepository.recentsHistoryCap
                 )
 
                 MainTab.CONTACTS -> ContactsTab(
-                    contacts = filteredContacts,
+                    rows = filteredContactRows,
                     listState = contactsListState,
                     hasPermission = MainPermissionDecisions.canShowContactsContent(
                         hasContacts = hasContactsPermission,
                         hasPhone = hasPhonePermission
                     ),
                     onRequestPermission = {
+                        RoleConsentStore.agreeToContacts(context)
+                        refreshContactsPermission()
                         requestOrOpenAppInfo(MainPermissionDecisions.contactsTabPermissions().toTypedArray())
                     },
                     onOpenContactCard = { contact -> selectContact(contact) },
@@ -1625,19 +1962,58 @@ private fun EvenStevenMainScreen(
                 )
 
                 MainTab.MESSAGES -> Column {
+                    // #1509 four states: derived from the carrier read lifecycle.
+                    val carrierListState = carrierNotDefaultApp
+                        ?.let { CarrierListState.NotDefault(it) }
+                        ?: carrierReadFailed?.let { failure ->
+                            CarrierListState.Failed(
+                                when (failure) {
+                                    CarrierReadFailure.AccessOff -> context.getString(R.string.messages_state4_access_off)
+                                    CarrierReadFailure.TimeLimit -> context.getString(R.string.messages_state4_too_long)
+                                    CarrierReadFailure.NoReason -> context.getString(R.string.messages_state4_no_reason)
+                                    is CarrierReadFailure.AndroidError -> failure.error
+                                }
+                            )
+                        }
+                    val emptyOkInfo = if (
+                        carrierReadSucceededEmpty &&
+                        carrierReadFailed == null &&
+                        carrierNotDefaultApp == null &&
+                        textsAgreed &&
+                        org.evensteven.phone.sms.AndroidSmsRoleGate(context).isSmsRoleHeld()
+                    ) context.getString(R.string.messages_state2_zero_texts) else null
                     SmsRoleLostNotice(
                         action = smsRoleAction,
                         accountsExist = accountsExist,
                         dismissed = smsRoleLostNoticeDismissed,
                         onDismiss = { smsRoleLostNoticeDismissed = true },
                         onRequestSmsRole = requestSmsRole,
+                        hidden = carrierNotDefaultApp != null,
                     )
+                    // #1509: what the tab was given, for Report a problem.
+                    androidx.compose.runtime.SideEffect {
+                        org.evensteven.phone.sms.MessageLoadDiagnostics.shared.onScreen(
+                            sim = carrierConversations.size,
+                            total = conversations.size,
+                            shown = filteredConversations.size,
+                            searching = searchQuery.isNotBlank(),
+                        )
+                    }
                     WithMessageStoreNotice(app.voipMessageRepository) { MessagesTab(
                     conversations = filteredConversations,
                     listState = messagesListState,
                     previousNewestKey = messagesPreviousNewestKey,
                     sipAccounts = sipAccounts,
                     sipStatuses = sipStatuses,
+                    carrierLoading = carrierReadLoading || initialCarrierReadIsPending(
+                        messagesSelected = selectedTab == MainTab.MESSAGES.index,
+                        readGeneration = carrierReadGen,
+                        providerAvailable = org.evensteven.phone.sms.CarrierSmsHistoryHolder.available(),
+                    ),
+                    carrierState = carrierListState,
+                    carrierReadCompleted = carrierReadGen > 0 && !carrierReadLoading,
+                    emptyOkMoreInfo = emptyOkInfo,
+                    onTryAgain = { carrierVersion++ },
                     onOpenConversation = { conv ->
                         applyNav(snapshotNav().openMessageThread(conv.threadKey))
                     },
@@ -1755,15 +2131,9 @@ private fun EvenStevenMainScreen(
             currentTailscaleAuthKey = app.sipAccountRepository.getTailscaleAuthKey(),
             onRefreshTailscale = { app.tailscaleMonitor.refresh(notifyIfChanged = true) },
             onOpenTailscale = { TailscaleMonitor.launchTailscaleApp(context) },
-            onToggleEmbeddedTailscale = { enable ->
-                if (enable) {
-                    SipForegroundService.start(context)
-                    app.embeddedTailscaleManager.enable()
-                } else {
-                    app.embeddedTailscaleManager.disable()
-                }
-            },
+            onToggleEmbeddedTailscale = toggleEmbeddedTailscaleGated,
             onOpenEmbeddedTailscaleLogin = { app.embeddedTailscaleManager.openLoginUrl(context) },
+            onAskNewSignInAddress = { app.embeddedTailscaleManager.askNewSignInAddress() },
             onConfigureEmbeddedTailscale = { hostname, authKey, controlUrl ->
                 app.settingsRepository.setEmbeddedTailscaleConfig(hostname, controlUrl)
                 // A new key is the user's own choice of sign-in: it replaces a restored one (#783).
@@ -1780,8 +2150,14 @@ private fun EvenStevenMainScreen(
                 app.embeddedTailscaleManager.disableAndLogout()
             },
             settings = settings,
+            onSetGroupRepeatCalls = { app.settingsRepository.setGroupRepeatCalls(it) },
+            settingsRepository = app.settingsRepository,
             isDefaultDialer = isDefaultDialer,
             onRequestDefaultDialer = requestDefaultDialer,
+            roleRefused = defaultDialerRoleRefused,
+            roleRefusedResult = defaultDialerReturnedResult,
+            dismissRoleRefused = dismissRoleRefusedCard,
+            onDismissRoleRefused = { dismissRoleRefusedCard = true },
             screeningRoleAction = screeningRoleAction,
             onRequestScreeningRole = requestScreeningRole,
             smsRoleAction = smsRoleAction,
@@ -1853,7 +2229,7 @@ private fun EvenStevenMainScreen(
                 requestOrOpenAppInfo(arrayOf(Manifest.permission.READ_PHONE_STATE))
             },
             onRenameSim = { id, newName ->
-                app.simRepository.setCustomName(id, newName)
+                app.simRepository.setCustomName(id, newName, app.simRepository.slotIndexForId(id))
                 app.callLogRepository.refreshAll()
             },
             onSaveSipAccount = { acc ->
@@ -1950,29 +2326,42 @@ private fun EvenStevenMainScreen(
         )
     }
 
+    if (tsGapPopupOpen) {
+        TsGapPopupDialog(
+            onView = { context.openTsGapIssue() },
+            // Cancel (also back/outside dismiss) leaves built-in Tailscale off.
+            onCancel = { tsGapPopupOpen = false },
+            onTurnOn = {
+                tsGapPopupOpen = false
+                tsGapTurnOnArmed = true
+                toggleEmbeddedTailscaleGated(true)
+            }
+        )
+    }
+
     // Contact Card Sheet (opens on contact tap instead of immediate call)
     if (shellPlan.showContactCard) selectedContactForCard?.let { contact ->
         ContactCardSheet(
             contact = contact,
             lines = availableLines,
             recentHistory = callLogs,
-            onCallDefault = {
+            onCallDefault = { number ->
                 selectContact(null)
-                handleListTap(TapSource.Contact(contact.number, contact.name))
+                handleListTap(TapSource.Contact(number.number, number.name))
             },
-            onCallViaLine = { chosenLine ->
+            onCallViaLine = { chosenLine, number ->
                 selectContact(null)
-                placeWithMicFirstNeed(contact.number) {
-                    app.callCoordinator.placeCall(contact.number, chosenLine, contact.name)
+                placeWithMicFirstNeed(number.number) {
+                    app.callCoordinator.placeCall(number.number, chosenLine, number.name)
                 }
             },
-            onOpenInDialpad = {
+            onOpenInDialpad = { number ->
                 selectContact(null)
-                applyNav(snapshotNav().openDialpad(contact.number))
+                applyNav(snapshotNav().openDialpad(number.number))
             },
-            onAddToFavorites = {
+            onAddToFavorites = { number ->
                 app.callLogRepository.addFavorite(
-                    FavoriteContact(name = contact.name, number = contact.number)
+                    FavoriteContact(name = number.name, number = number.number)
                 )
             },
             onDismiss = { selectContact(null) },
@@ -2000,14 +2389,26 @@ private fun EvenStevenMainScreen(
     }
 
     // Recents call card (#846): one press on a row opens everything behind it.
-    selectedCallForCard?.let { rec ->
+    // #1399: selectedCallForCard holds the record the card was opened with. Resolve
+    // it from the live history instead: a label add/edit/remove republishes the
+    // history, and the open card must show the new label at once, not the snapshot
+    // (the row is right, the open card was not) until the card is reopened.
+    selectedCallForCard?.let { selected ->
+        val rec = openCallCardRecord(selected, callLogs)
+        val region = rec.homeCountryOn(availableLines.sims)
         // SIP calls are stored with their full address, such as sip:5550100@pbx.example.
         val phoneNumber = SipCaller.phoneNumber(rec.remoteNumber)
+        val quality by produceState<CallQualitySummary?>(null, rec.localDbId) {
+            value = rec.localDbId?.let { withContext(Dispatchers.IO) { app.callLogRepository.qualityForCall(it) } }
+        }
         RecentsCallCardSheet(
             record = rec,
+            quality = quality,
             contacts = deviceContacts,
+            homeCountry = region,
             onCallBack = {
                 selectedCallForCard = null
+                selectedGroupCalls = emptyList()
                 handleListTap(
                     TapSource.Recent(
                         number = rec.remoteNumber,
@@ -2025,10 +2426,10 @@ private fun EvenStevenMainScreen(
                     )
                 )
             },
-            blocked = phoneNumber?.let { isNumberBlocked(settings.screeningExplicitDeny, it) },
+            blocked = phoneNumber?.let { isNumberBlocked(settings.screeningExplicitDeny, it, region) },
             onSetBlocked = { block ->
                 val config = app.settingsRepository.current.screeningConfig
-                withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block)
+                withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block, region)
                     ?.let { (deny, allow) ->
                         app.settingsRepository.setScreeningConfig(
                             config.copy(explicitDeny = deny, explicitAllow = allow)
@@ -2045,24 +2446,69 @@ private fun EvenStevenMainScreen(
                     }
             },
             onDelete = {
-                app.callLogRepository.deleteCallRecord(rec)
+                if (selectedGroupCalls.size > 1) {
+                    app.callLogRepository.deleteCallRecords(selectedGroupCalls)
+                } else {
+                    app.callLogRepository.deleteCallRecord(rec)
+                }
                 selectedCallForCard = null
+                selectedGroupCalls = emptyList()
             },
             onViewTranscript = if (rec.localDbId?.let { it in transcriptCallIds } == true) {
                 {
                     selectedCallForCard = null
+                    selectedGroupCalls = emptyList()
                     transcriptRecord = rec
                 }
             } else null,
-            onDismiss = { selectedCallForCard = null }
+            // #1293: personal label write (blank removes); setLabel republishes,
+            // and #1399 re-resolves the open record from the live history, so the
+            // open card shows the new label at once.
+            onSetLabel = { label -> app.callLogRepository.setLabel(rec.remoteNumber, label) },
+            onDismiss = {
+                selectedCallForCard = null
+                selectedGroupCalls = emptyList()
+            },
+            groupedCalls = selectedGroupCalls
+        )
+    }
+
+    // #895: Telecom SELECT_PHONE_ACCOUNT (two SIMs, no default) — reuse the
+    // existing LinePickerDialog. Selecting answers the waiting call via the
+    // coordinator; dismiss fails closed (disconnects), never dials another line.
+    selectPhoneAccountRequest?.let { req ->
+        val reqLines = availableLines.copy(
+            sims = availableLines.sims.filter { sim ->
+                val handleId = app.simRepository.inventory.value.bindings
+                    .firstOrNull { it.descriptor.id == sim.id }?.handle?.id
+                handleId != null && handleId in req.candidateHandleIds
+            },
+            sips = emptyList()
+        )
+        LinePickerDialog(
+            targetDisplay = stringResource(R.string.choose_line_title),
+            lines = reqLines,
+            filterKind = LineTransportKind.SIM,
+            onSelectLine = { chosenLine ->
+                val handleId = app.simRepository.inventory.value.bindings
+                    .firstOrNull { it.descriptor.id == chosenLine }?.handle?.id
+                if (handleId != null) {
+                    app.callCoordinator.resolveSelectPhoneAccountRequest(handleId)
+                } else {
+                    app.callCoordinator.dismissSelectPhoneAccountRequest()
+                }
+            },
+            onDismiss = { app.callCoordinator.dismissSelectPhoneAccountRequest() }
         )
     }
 
     if (shellPlan.showLinePicker) pendingLinePick?.let { pick ->
         LinePickerDialog(
-            targetDisplay = pick.displayName.ifBlank { pick.number },
+            targetDisplay = pick.displayName.ifBlank { pick.number }
+                .ifBlank { stringResource(R.string.history_unknown) },
             lines = availableLines,
             filterKind = pick.filterKind ?: if (SipTarget.looksLikeSipTarget(pick.number)) LineTransportKind.SIP else null,
+            withVideo = pick.withVideo,
             onSelectLine = { chosenLine ->
                 pendingLinePick = null
                 placeCallAndCloseDialpad(
@@ -2244,7 +2690,7 @@ private fun EvenStevenMainScreen(
                                 if (pictureResult is VoipMessageSendResult.Dispatched) {
                                     VoipMessageSendResult.Dispatched(
                                         "carrier-mms",
-                                        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target),
+                                        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target, homeCountry(app, subId)),
                                     )
                                 } else {
                                     // #1153: the holder's category travels on (a lost
@@ -2289,7 +2735,7 @@ private fun EvenStevenMainScreen(
                 val key = threadKey.ifBlank {
                     accountId.removePrefix("carrier:").toIntOrNull()
                         ?.takeIf { accountId.startsWith("carrier:") }
-                        ?.let { org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(it, target) }
+                        ?.let { org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(it, target, homeCountry(app, it)) }
                         ?: VoipMessageRepository.threadKeyOf(accountId, target)
                 }
                 applyNav(snapshotNav().openMessageThread(key))
@@ -2340,6 +2786,32 @@ private fun EvenStevenMainScreen(
         )
     }
 
+    shownRoleConsent.value?.let { consent ->
+        RoleConsentDialog(
+            consent,
+            onAgree = roleConsentGate::agree,
+            onNotNow = {
+                roleConsentGate.notNow()
+                val held = when (consent) {
+                    RoleConsent.CALLS -> isDefaultDialer
+                    RoleConsent.TEXTS -> smsRoleAction == SmsRoleAction.ALREADY_HELD
+                }
+                if (held) roleWayOut = consent
+            },
+        )
+    }
+    roleWayOut?.let { consent ->
+        RoleWayOutDialog(
+            consent,
+            onOpenSettings = {
+                roleWayOut = null
+                runCatching { context.startActivity(DefaultDialerHelper.createDefaultAppsSettingsIntent()) }
+                    .recoverCatching { context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+            },
+            onClose = { roleWayOut = null },
+        )
+    }
+
     if (legacyHistoryStranded && !legacyNoticeClosed) {
         AlertDialog(
             onDismissRequest = { legacyNoticeClosed = true },
@@ -2356,14 +2828,40 @@ private fun EvenStevenMainScreen(
         )
     }
 
+    heldRow?.let { held ->
+        HeldTextDialog(
+            sender = org.evensteven.phone.ui.messages.rememberContactNames(listOf(held.sender))[held.sender]
+                ?: held.sender,
+            body = held.body,
+            reason = held.reason,
+            trace = held.trace,
+            onReport = onReportHeld,
+            onDismiss = heldDismiss,
+        )
+    }
+    if (showReportHeld) {
+        ReportProblemDialog(
+            startWithReview = false,
+            onDismiss = { onCloseReportHeld() },
+        )
+    }
+
     if (shellPlan.showCallFailure) callFailure?.let { chain ->
         // #833 slice b: svc-e lands the verbatim capture chain in lastCallFailure;
         // interim verdict composition to the agreed Steve+Shri layout until the
         // engine slice lands its verdict (PENDING-SHRI-RULING wording/format marks).
         val context = LocalContext.current
-        val verdict = chainToFailureVerdict(chain, callFailureWords(LocalContext.current))
+        val composed = chainToFailureVerdict(
+                chain, callFailureWords(LocalContext.current), callFailureAppEndedRingingLine(LocalContext.current)
+            )
             .withRefusedVideo(context, chain, app.callCoordinator.placedWithVideo(chain))
-            .copy(details = callFailureDetails(context, app.callCoordinator.failedCallFactsOf(chain), chain.endedAtMs))
+        val verdict = composed.copy(
+            details = assembleMoreInfoDetails(
+                facts = callFailureDetails(context, app.callCoordinator.failedCallFactsOf(chain), chain.endedAtMs),
+                verdict = composed,
+                appEndedRingingLine = callFailureAppEndedRingingLine(context),
+            )
+        )
         // #851 interim emit via the existing category-only log seam (codes only,
         // never raw text/numbers per capture privacy rule); #851 in-app event log
         // hookup pending owner Shri-SMU - do not build #851 here.
@@ -2376,7 +2874,12 @@ private fun EvenStevenMainScreen(
             onCallAgain = app.callCoordinator.callAgainTarget(chain)?.let { target ->
                 {
                     app.callCoordinator.consumeLastCallFailure()
-                    placeCallAndCloseDialpad(target.number, target.lineId, target.displayName, target.withVideo)
+                    placeCallAndCloseDialpad(
+                        target.number,
+                        target.lineId,
+                        target.displayName,
+                        target.withVideo
+                    )
                 }
             }
         )
@@ -2469,6 +2972,10 @@ internal fun callFailureWords(context: Context) = CallFailureDisplay.Words(
     numberNotFound = context.getString(R.string.call_number_not_found),
 )
 
+/** #833 90s no-answer: the approved More info line, formatted with the real time limit (Shri 27 Dec: "EvenSteven ended the call after 90 seconds of ringing." only when the app itself ended the unanswered internet call). */
+internal fun callFailureAppEndedRingingLine(context: Context): String =
+    context.getString(R.string.call_failure_app_ended_ringing, (RINGBACK_TIMER_MILLIS_INT / 1000).toInt())
+
 /**
  * A video call the other side refused with 488, RFC 3261 §21.4.26: "some aspects of
  * the session description ... were not acceptable". The message then says that the
@@ -2507,6 +3014,23 @@ internal fun callFailureDetails(context: Context, facts: FailedCallFacts, endedA
 }
 
 /**
+ * #833 repair (job 400 L1, board 179b7e9f): the failure dialog's "More info"
+ * assembles the app's own facts ([facts]: line, server, time and connection,
+ * each only when known) plus the approved app-ended line exactly once, only
+ * when the app itself ended the unanswered internet call at its ringing limit.
+ * [verdict.details] carries that approved line on exactly that watchdog case
+ * (chainToFailureVerdict), so network-ends-first - the code received, no
+ * app-ended line (Shri 8133079551) - a user tap End and own declines keep it
+ * out. The facts stay first, the approved line last (catalogue
+ * call_failure_more_info states column).
+ */
+internal fun assembleMoreInfoDetails(
+    facts: List<String>,
+    verdict: FailureVerdict,
+    appEndedRingingLine: String,
+): List<String> = facts + verdict.details.filter { it == appEndedRingingLine }
+
+/**
  * #833 verdict composition, two lines (Shri and Steve, 21 and 23 December).
  * Maps the verbatim capture chain to the dialog layout:
  *   main line = the network's reason EXACTLY as received - SIP reason
@@ -2524,7 +3048,28 @@ internal fun callFailureDetails(context: Context, facts: FailedCallFacts, endedA
  * is never treated as a phrase: label == description is the code-only
  * shape and falls through to the no-reason main line above.
  */
-internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.Words): FailureVerdict {
+internal fun chainToFailureVerdict(
+    chain: CauseChain,
+    words: CallFailureDisplay.Words,
+    /** #833 90s no-answer: the approved More info line, formatted; shown only when the app itself ended the unanswered internet call ([CauseChain.appEndedRingingLimit]). */
+    appEndedRingingLine: String? = null
+): FailureVerdict {
+    val localIoError = chain.telecomDescription?.contains("io error", ignoreCase = true) == true ||
+        chain.telecomDescription?.contains("i/o error", ignoreCase = true) == true ||
+        chain.telecomReason?.contains("io error", ignoreCase = true) == true ||
+        chain.telecomReason?.contains("i/o error", ignoreCase = true) == true
+    val rangRinging = chain.lastProvisionalCodes?.contains(180) == true ||
+        chain.lastProvisionalCodes?.contains(183) == true ||
+        chain.farSideRang == true
+    val returnedNoAnswerCode = rangRinging && chain.neverConnected &&
+        (chain.sipStatus == 480 || chain.sipStatus == 408)
+    val androidEndedNoAnswer = rangRinging && chain.neverConnected &&
+        chain.waitDurationMs >= 120_000L && chain.sipStatus == null
+    // #833 90s no-answer (Shri 27 Dec): the app itself ended the unanswered
+    // internet call at its ringing limit. Only this end carries the flag; a
+    // network end first, a user tap End or an own decline keep it false.
+    val appEndedNoAnswer = rangRinging && chain.neverConnected && chain.appEndedRingingLimit == true
+    val farSideRangNoAnswer = returnedNoAnswerCode || androidEndedNoAnswer || appEndedNoAnswer
     // Q.850 cause only for a Q.850-protocol Reason (or the legacy shape
     // where the protocol was not recorded); a SIP-protocol cause is a SIP
     // status code and is never relabelled Q.850.
@@ -2555,7 +3100,7 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
         // Android's (Shri, 24 December 2026).
         networkText ?: androidText
     }
-    val (main, codeLine) = CallFailureDisplay.lines(
+    val (ordinaryMain, ordinaryCodeLine) = CallFailureDisplay.lines(
         reported = phrase,
         code = reportedCodeLine,
         sipStatus = chain.sipStatus,
@@ -2565,6 +3110,16 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
         q850Causes = listOfNotNull(q850Cause, chain.preciseCause?.takeIf { !chain.preciseCauseDefaulted }),
         words = words,
     )
+    val main = when {
+        localIoError -> "Call not connected. This phone lost its network connection."
+        farSideRangNoAnswer -> "No answer"
+        else -> ordinaryMain
+    }
+    val codeLine = when {
+        localIoError -> chain.sipStatus?.let { "SIP $it" }
+        farSideRangNoAnswer -> chain.sipStatus?.takeIf { it == 480 || it == 408 }?.let { "SIP $it" }
+        else -> ordinaryCodeLine
+    }
     val retryAdvice = when (chain.retryAdvice) {
         "retry-now" -> RetryAdvice.retryNow
         "retry-later" -> RetryAdvice.retryLater
@@ -2586,15 +3141,24 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
         chain.sipStatus?.let { append(" sip=$it") }
         q850Cause?.let { append(" q850=$it") }
     }
+    // #833 90s no-answer: the approved More info line rides only the app-ended
+    // unanswered internet call (Shri 27 Dec); network-ends-first, user tap End
+    // and own declines keep it out.
+    val appEndedLine = if (chain.appEndedRingingLimit == true && chain.neverConnected) appEndedRingingLine else null
     return FailureVerdict(
         plainMessage = main,
-        exactCode = codeLine ?: reportedCodeLine,
+        exactCode = codeLine ?: if (farSideRangNoAnswer || localIoError) "" else reportedCodeLine,
         retryAdvice = retryAdvice,
         blame = blame,
         rawChainEcho = rawEcho,
         networkSaid = networkText.takeIf { chain.sipStatus == null },
-        serverSaid = phrase.takeIf { chain.sipStatus != null },
-        androidSaid = androidText.takeIf { chain.sipStatus == null },
+        serverSaid = phrase.takeIf { chain.sipStatus != null && !localIoError },
+        androidSaid = androidText.takeIf { chain.sipStatus == null && !localIoError },
+        details = if (localIoError) {
+            listOfNotNull("Reported by the app: I/O error", appEndedLine)
+        } else {
+            listOfNotNull(appEndedLine)
+        },
     )
 }
 
@@ -2625,4 +3189,11 @@ private fun deleteCarrierTexts(
             }
         }
     }.start()
+}
+
+/** #1503: verbatim Android role-request result label, shown in More info. Pure, testable. */
+internal fun roleResultLabel(code: Int): String = when (code) {
+    android.app.Activity.RESULT_OK -> "RESULT_OK ($code)"
+    android.app.Activity.RESULT_CANCELED -> "RESULT_CANCELED ($code)"
+    else -> "resultCode $code"
 }

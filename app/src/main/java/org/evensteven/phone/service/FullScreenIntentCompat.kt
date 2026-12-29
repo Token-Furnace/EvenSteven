@@ -19,11 +19,9 @@ fun shouldSetFullScreenIntent(sdkInt: Int, canUseFullScreenIntentRaw: Boolean): 
     sdkInt < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || canUseFullScreenIntentRaw
 
 /**
- * Transcribes the current full-screen-vs-notification condition shared by
- * SipForegroundService.showIncomingCallNotification and
- * CellularCallManager.postCellularNotification: both currently set the
- * full-screen intent iff canFsi is true, regardless of keyguard state.
- * isKeyguardLocked stays explicit so the matrix pins that it does not gate FSI.
+ * Whether CellularCallManager.postCellularNotification sets the full-screen intent: iff canFsi is
+ * true, regardless of keyguard state. isKeyguardLocked stays explicit so the matrix pins that it
+ * does not gate FSI. SIP calls always ask (#3), see SipForegroundService.showIncomingCallNotification.
  */
 fun incomingPresentation(canFsi: Boolean, isKeyguardLocked: Boolean): IncomingPresentation =
     if (canFsi) IncomingPresentation.FULL_SCREEN else IncomingPresentation.NOTIFICATION
@@ -31,18 +29,32 @@ fun incomingPresentation(canFsi: Boolean, isKeyguardLocked: Boolean): IncomingPr
 /**
  * Pure gate for launching InCallActivity directly (the FSI-equivalent
  * presentation) instead of leaving the notification as the surface.
- * A direct launch is allowed only when the platform allows FSI, or when
+ * A direct launch is allowed when the platform allows FSI, or when
  * the device is unlocked and interactive (screen on) so the user is
  * facing the device. Locked or screen-off without FSI must not launch:
- * the notification is the surface in that state. Non-incoming calls
- * never launch through this predicate; they are not FSI presentations.
+ * the notification is the surface in that state. The exception is
+ * [notificationsDenied] (#1402): the notification cannot be the surface
+ * then, so the launch is requested anyway and the platform (background
+ * activity launch rules) still decides whether it may appear.
+ * Non-incoming calls never launch through this predicate; they are not
+ * FSI presentations.
  */
 fun shouldLaunchDirectActivity(
     isIncoming: Boolean,
     canFsi: Boolean,
     isLocked: Boolean,
-    isScreenOff: Boolean
-): Boolean = isIncoming && (canFsi || (!isLocked && !isScreenOff))
+    isScreenOff: Boolean,
+    notificationsDenied: Boolean = false
+): Boolean = isIncoming && (notificationsDenied || canFsi || (!isLocked && !isScreenOff))
+
+/**
+ * #1569: whether "Answer" in a SIP call's notification opens the call screen, which then
+ * answers, or only sends a broadcast. A broadcast leaves the app in the background, where
+ * Android blocks opening the call screen. On a locked phone the broadcast stays: Android asks
+ * for the PIN before a notification button may open a screen, and a call must stay answerable
+ * without it.
+ */
+fun answerOpensCallScreen(isKeyguardLocked: Boolean): Boolean = !isKeyguardLocked
 
 /** Category-only reason a direct launch was suppressed; logged, never user-facing. */
 fun fsiLaunchSuppressionReason(isLocked: Boolean, isScreenOff: Boolean): String = when {

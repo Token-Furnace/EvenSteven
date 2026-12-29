@@ -6,6 +6,8 @@ EvenSteven is building a way to switch between **Linphone** and **baresip** with
 
 EvenSteven is an independent fork of [NovaDialer](https://github.com/noizemind/NovaDialer). Thank you to **noizemind and the NovaDialer contributors** for the unified SIM and SIP dialer this project builds on, and for welcoming our upstream work. WikiSteve maintains this fork under [GPLv3](LICENSE).
 
+**Invited to try an early version?** Follow the [install guide](docs/INSTALL.md).
+
 ## Install only what you use
 
 Our target is a small dialer for contacts and cellular calls. Call screening and
@@ -217,6 +219,8 @@ and the sip-api callback ordering/ownership contract
 [docs/ENGINE-BARESIP.md](docs/ENGINE-BARESIP.md).
 
 **Development status** · [Android CI](https://github.com/WikiSteve/EvenSteven/actions/workflows/android-ci.yml) · [Google Play readiness](PLAY-READINESS.md) · [Report an issue](https://github.com/WikiSteve/EvenSteven/issues)
+
+**Known security gaps** · short list: [open security issues](https://github.com/WikiSteve/EvenSteven/issues?q=is%3Aissue+is%3Aopen+label%3Asecurity)
 
 Please remove account details, phone numbers and private logs before filing issues.
 

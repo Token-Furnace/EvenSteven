@@ -94,6 +94,7 @@ object UnifiedCallComposer {
         transportType = CallTransportType.SIP,
         remoteName = sip.remoteName,
         nameSource = sip.nameSource,
+        sentName = sip.sentName,
         remoteNumber = sip.remoteNumber,
         phase = sip.phase,
         lineLabel = sip.lineLabel
@@ -107,7 +108,8 @@ object UnifiedCallComposer {
         remoteNumber = cell.remoteNumber,
         phase = cell.phase,
         lineLabel = cell.lineLabel,
-        callerNameAllowsName = cell.callerNameAllowsName
+        callerNameAllowsName = cell.callerNameAllowsName,
+        sentName = cell.sentName
     )
 
     fun buildAvailableLines(
@@ -125,7 +127,8 @@ object UnifiedCallComposer {
                 domain = account.domain,
                 enabled = account.enabled,
                 registrationState = st?.state ?: RegistrationState.UNREGISTERED,
-                registrationDetail = st?.detail.orEmpty()
+                registrationDetail = st?.detail.orEmpty(),
+                videoEnabled = account.videoEnabled
             )
         }
     )

@@ -4,6 +4,7 @@ import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
+import org.evensteven.phone.model.PeerIdentity
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.UnifiedCallInfo
@@ -99,13 +100,20 @@ fun shouldShowVideoStage(call: UnifiedCallInfo?): Boolean =
             call.remoteVideoEnabled
         )
 
-/** Local PiP preview: shown only on a live video stage with local video on. */
-fun shouldShowLocalVideoPip(showVideoStage: Boolean, localVideoEnabled: Boolean): Boolean =
-    showVideoStage && localVideoEnabled
+/** Local PiP preview: shown only on a live video stage with local video on and the own picture not hidden. */
+fun shouldShowLocalVideoPip(showVideoStage: Boolean, localVideoEnabled: Boolean, selfViewVisible: Boolean = true): Boolean =
+    showVideoStage && localVideoEnabled && selfViewVisible
 
-/** Null call never shows the PiP; otherwise stage predicate plus local video flag. */
+/**
+ * #1360: video captions render only when the reducer says captions are
+ * visible AND the user has not turned captions off from the controls.
+ */
+fun shouldShowVideoCaptions(captionsEnabled: Boolean, captionsVisible: Boolean): Boolean =
+    captionsEnabled && captionsVisible
+
+/** Null call never shows the PiP; otherwise stage predicate plus local video flag plus own-picture visibility. */
 fun shouldShowLocalVideoPip(call: UnifiedCallInfo?): Boolean =
-    call != null && shouldShowVideoStage(call) && call.localVideoEnabled
+    call != null && shouldShowVideoStage(call) && call.localVideoEnabled && call.selfViewVisible
 
 /**
  * Issue #631: the remote picture is live only while remote video is
@@ -172,7 +180,13 @@ fun shouldShowSwitchCameraTile(call: UnifiedCallInfo?): Boolean =
 const val VIDEO_HEADER_SCRIM_ALPHA: Float = 0.62f
 
 /** Idle time before the video-call control deck auto-hides. */
-const val CONTROLS_AUTO_HIDE_MS: Long = 3_000L
+const val CONTROLS_AUTO_HIDE_MS: Long = 4_000L
+
+/** Duration of the slow fade-out once the control deck auto-hides. */
+const val CONTROLS_FADE_OUT_MS: Int = 1_000
+
+/** Duration of the quick fade-in when the control deck comes back. */
+const val CONTROLS_FADE_IN_MS: Int = 150
 
 /**
  * The caller identity is drawn white on the dark scrim exactly while the
@@ -334,11 +348,52 @@ fun callerSourceBadge(call: UnifiedCallInfo?, presentationAllowsName: Boolean): 
         CallerNameSource.NETWORK -> CallerSourceBadge.NETWORK
         CallerNameSource.NUMBER -> CallerSourceBadge.NUMBER
         CallerNameSource.UNKNOWN,
-        CallerNameSource.CONFERENCE -> null
+        CallerNameSource.CONFERENCE,
+        CallerNameSource.BUILT_IN -> null
         // SIP_FROM, SYSTEM_CACHED and future values: fail closed until
         // deliberately classified here.
         else -> null
     }
+}
+
+/**
+ * Saved-contact badge for an internet (SIP) leg whose title already comes
+ * from the user's own contacts (#37).
+ *
+ * A SIP leg carries no carrier presentation tier, so its call model never
+ * resolves a saved contact into [CallerNameSource.CONTACT]; the saved name
+ * is overlaid at draw time ([CallPeerUi.contactNameOf]) and
+ * [PeerIdentity.number] is non-null exactly when that overlay hit: the
+ * title is the saved contact and its number rides beside it. This badge
+ * says so with the same CONTACT provenance as a cellular saved contact,
+ * gated by the same label policy ([callerSourceLabelVisible]) so a name the
+ * presentation disallows never gets a badge, and it never fires when no
+ * saved contact resolved (a caller-supplied SIP From name stays fail-closed
+ * unbadged, never presented as verified).
+ */
+fun sipSavedContactBadge(
+    call: UnifiedCallInfo?,
+    peer: PeerIdentity?,
+    presentationAllowsName: Boolean
+): CallerSourceBadge? {
+    if (call == null || peer == null) return null
+    if (call.transportType != CallTransportType.SIP) return null
+    // A merged internet conference is named by its conference label like a
+    // cellular one (cellular always resolves CONFERENCE, which badges
+    // nothing); the saved-contact badge must not ride beside it.
+    if (call.isConference) return null
+    // Fail closed: no saved-contact overlay, no badge.
+    if (peer.number == null) return null
+    // The badge says the title came from the user's own contacts. On a live
+    // SIP leg only SIP_FROM/NUMBER/UNKNOWN can reach this fallback (CONTACT
+    // is already badged upstream, and any other source must stay fail
+    // closed rather than badge a name whose provenance is not the overlay).
+    if (call.nameSource != CallerNameSource.SIP_FROM &&
+        call.nameSource != CallerNameSource.NUMBER &&
+        call.nameSource != CallerNameSource.UNKNOWN
+    ) return null
+    if (!callerSourceLabelVisible(CallerNameSource.CONTACT, presentationAllowsName)) return null
+    return CallerSourceBadge.CONTACT
 }
 
 /**
@@ -576,7 +631,11 @@ fun reportedRouteDisplay(
         confirmedAtMs != null &&
         actualAtMs != null &&
         confirmedAtMs > actualAtMs &&
-        actualAgeMs != null && actualAgeMs <= ACTUAL_ROUTE_CONFIRM_GRACE_MS
+        actualAgeMs != null &&
+        // #1344: the grace cap is gone — a pre-switch sample older than the
+        // newest confirmation never wins, whatever its age (the 2 s grace let
+        // the old observation win again from 2 s until settle-window expiry).
+        actualAgeMs <= ACTUAL_ROUTE_SETTLE_WINDOW_MS
     if (ruleBStalePlayback) effectiveActualPlayback = null
     // #831-followup Q1 (rule B request-stamp extension): rule B above cannot
     // fire on an honest UNAVAILABLE report — there is no confirmed playback
@@ -595,7 +654,10 @@ fun reportedRouteDisplay(
         requestedAtMs != null &&
         actualAtMs != null &&
         requestedAtMs > actualAtMs &&
-        actualAgeMs != null && actualAgeMs <= ACTUAL_ROUTE_CONFIRM_GRACE_MS
+        actualAgeMs != null &&
+        // #1344: same cap removal — a pre-request sample older than the
+        // newest request never wins, whatever its age.
+        actualAgeMs <= ACTUAL_ROUTE_SETTLE_WINDOW_MS
     if (ruleBRequestStalePlayback) effectiveActualPlayback = null
     val playback = effectiveActualPlayback ?: confirmedPlayback
     val capture = effectiveActualCapture ?: confirmedCapture
@@ -883,6 +945,11 @@ fun recordingTileEnabled(
         engineSupports &&
         recordAudioGranted
 
+internal fun engineRecordingSupported(
+    reported: Boolean,
+    verifiedOnDevice: Boolean
+): Boolean = reported && verifiedOnDevice
+
 /** Null call never enables the tile; otherwise delegates to the primitive predicate. */
 fun recordingTileEnabled(
     call: UnifiedCallInfo?,
@@ -902,17 +969,19 @@ fun recordingTileEnabled(
 
 /**
  * #56 slice 7 Bluetooth-denial guard policy: a Bluetooth audio-route request is
- * refused unless BLUETOOTH_CONNECT is granted. The app floor is 33 (#851), so
- * the permission always exists (it was API 31+); non-BT routes never consult
- * it. The grant flag is injected so the decision table is testable without an
- * Android runtime; the coordinator wires it from
+ * refused unless BLUETOOTH_CONNECT is granted. On API < 31 the permission does
+ * not exist (MainPermissionDecisions requests it only on 31+), so the check is
+ * a no-op there, exactly matching that startup gating. Non-BT routes never
+ * consult the permission. The grant flag is injected so the decision table is
+ * testable without an Android runtime; the coordinator wires it from
  * ContextCompat.checkSelfPermission at tap time (never cached).
  */
 fun bluetoothRoutePermitted(
     route: AudioRoute,
+    sdkAtLeast31: Boolean,
     bluetoothConnectGranted: Boolean
 ): Boolean =
-    route != AudioRoute.BLUETOOTH || bluetoothConnectGranted
+    route != AudioRoute.BLUETOOTH || !sdkAtLeast31 || bluetoothConnectGranted
 
 // ---------------------------------------------------------------------------
 // DTMF keypad gating (issue #29/#30)
@@ -1080,6 +1149,36 @@ class StaleCallGuard(
  *   equals only null. Use [callIdMatches] for an explicit id-only check.
  */
 object InCallLogic {
+
+    /**
+     * Issue #1262/#750 Part B: whether this call's line may be offered video
+     * right now. Account video permission is the INVITE-pinned
+     * [UnifiedCallInfo.videoEnabled] (fail-closed false without a snapshot),
+     * AND the live account read [accountVideoLive]: a persisted refusal
+     * (account videoEnabled=false after ONE media-rejected outgoing video
+     * invite) hides video offers even when the snapshot still says enabled;
+     * the audio-only-provider verdict is [UnifiedCallInfo.pinnedAudioOnlyProvider]
+     * exactly like [answerIsAudioOnlyProvider]: pinned true refuses video
+     * offers, pinned false wins over any live domain edit, and null (legacy
+     * no-snapshot path, outgoing calls) keeps the live repository domain read
+     * through [audioOnlyDomain]. The button must not exist when this is false.
+     */
+    fun videoOfferAllowed(
+        call: UnifiedCallInfo?,
+        accountVideoLive: (() -> Boolean)? = null,
+        audioOnlyDomain: (() -> Boolean)? = null,
+    ): Boolean {
+        if (call == null || !call.videoEnabled) return false
+        // #1262 split-source-of-truth fix: a persisted refusal (account
+        // videoEnabled=false saved after ONE media-rejected outgoing video
+        // invite) must hide video offers even when the INVITE snapshot still
+        // says video-enabled; the line settings switch turns it back on.
+        if (accountVideoLive?.invoke() == false) return false
+        val pinned = call.pinnedAudioOnlyProvider
+        if (pinned == true) return false
+        if (pinned == false) return true
+        return (audioOnlyDomain ?: { false }).invoke() != true
+    }
 
     /**
      * #833: an unread failed call shows as a banner on the call screen, but not
@@ -1275,6 +1374,14 @@ object InCallLogic {
         presentationAllowsName: Boolean
     ): CallerSourceBadge? =
         org.evensteven.phone.ui.incall.callerSourceBadge(call, presentationAllowsName)
+
+    /** Delegates to the top-level [sipSavedContactBadge] (#37 internet saved contact). */
+    fun sipSavedContactBadge(
+        call: UnifiedCallInfo?,
+        peer: PeerIdentity?,
+        presentationAllowsName: Boolean
+    ): CallerSourceBadge? =
+        org.evensteven.phone.ui.incall.sipSavedContactBadge(call, peer, presentationAllowsName)
 
     /** Delegates to the top-level [callerNameAllowsNameFor] (issue #29/#30). */
     fun callerNameAllowsNameFor(info: UnifiedCallInfo?): Boolean =

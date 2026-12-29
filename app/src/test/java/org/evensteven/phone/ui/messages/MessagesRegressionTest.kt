@@ -358,6 +358,47 @@ class MessagesRegressionTest {
     // ------------------------------------------------------------ empty states
 
     @Test
+    fun carrierInitialReadMovesFromPendingToLoadingToSuccessfulEmpty() {
+        val initialPending = initialCarrierReadIsPending(
+            messagesSelected = true,
+            readGeneration = 0,
+            providerAvailable = true,
+        )
+        assertTrue(initialPending)
+        assertEquals(
+            EmptyThreadListPresentation.LOADING,
+            emptyThreadListPresentation(null, carrierLoading = initialPending, carrierReadCompleted = false),
+        )
+
+        // MainActivity starts the read and stamps its generation before exposing completion.
+        assertFalse(initialCarrierReadIsPending(true, readGeneration = 1, providerAvailable = true))
+        assertEquals(
+            EmptyThreadListPresentation.LOADING,
+            emptyThreadListPresentation(null, carrierLoading = true, carrierReadCompleted = false),
+        )
+        assertEquals(
+            EmptyThreadListPresentation.EMPTY,
+            emptyThreadListPresentation(null, carrierLoading = false, carrierReadCompleted = true),
+        )
+    }
+
+    @Test
+    fun carrierFailureAndKnownStatesNeverBecomeFalseEmpty() {
+        assertEquals(
+            EmptyThreadListPresentation.STATE_CARD,
+            emptyThreadListPresentation(CarrierListState.Failed("read failed"), false, false),
+        )
+        assertEquals(
+            EmptyThreadListPresentation.STATE_CARD,
+            emptyThreadListPresentation(CarrierListState.NotDefault("Other app"), true, false),
+        )
+        assertEquals(
+            EmptyThreadListPresentation.LOADING,
+            emptyThreadListPresentation(null, false, false),
+        )
+    }
+
+    @Test
     fun hasEnabledSipAccountTrueWhenAnyEnabledAccountExists() {
         assertTrue(hasEnabledSipAccount(listOf(account(enabled = false), account(id = "acc-2", enabled = true))))
         assertTrue(hasEnabledSipAccount(listOf(account(enabled = true))))
@@ -855,7 +896,7 @@ class MessagesRegressionTest {
     }
 
     private fun initialOfConversation(displayName: String): String =
-        listOf(conversation(displayName = displayName))
+        listOf(conversation(displayName = displayName).copy(remoteAddress = displayName))
             .toThreadListItems(emptyList(), emptyMap())
             .single()
             .initial

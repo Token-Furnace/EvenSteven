@@ -22,9 +22,14 @@
     <string name="return_to_call">戻る</string>
 
     <string name="default_dialer_title">EvenStevenをデフォルトの電話アプリに設定</string>
-    <string name="default_dialer_subtitle">SIM通話およびPixelスタイルの通話画面に必要です</string>
+    <string name="default_dialer_subtitle">SIMでの通話に必要です</string>
     <string name="set_default">設定する</string>
     <string name="default_dialer_active">デフォルトの電話アプリとして有効</string>
+    <string name="role_refused_title">EvenSteven はデフォルトの電話アプリに設定されませんでした</string>
+    <string name="role_refused_more_info">Android にブロックされた場合: アプリ情報で 3 点メニューをタップし、[制限付き設定を許可] を選びます。その後、もう一度 [デフォルトに設定] をタップしてください。</string>
+    <string name="role_refused_more_info_result">Android の戻り値: %1$s</string>
+    <string name="role_refused_action_app_info">アプリ情報を開く</string>
+    <string name="role_refused_action_more_info">詳細情報</string>
 
     <string name="filter_all">すべて</string>
     <string name="filter_sim">SIM</string>
@@ -34,6 +39,10 @@
     <string name="remove">削除</string>
     <string name="favorites_empty">よく使う番号や内線番号を追加して\nワンタップで発信できます</string>
     <string name="recents_empty">通話履歴はありません</string>
+    <string name="recents_no_phone_app">EvenSteven が既定の電話アプリになっていると、この電話の通話がここに表示されます。</string>
+    <string name="recents_loading_title">通話履歴を読み込み中</string>
+    <string name="recents_read_error">通話履歴を読み取れませんでした</string>
+    <string name="recents_read_error_more">詳細を表示</string>
     <string name="recents_truncated_footer">最新の %1$s 件の通話のみ表示 — それより古い通話は保存されたままです</string>
     <string name="clear_sip_logs">SIP履歴を消去</string>
     <string name="add_to_favorites">お気に入りに追加</string>
@@ -66,6 +75,12 @@
     <string name="section_sip_accounts">SIPアカウント</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_title">Help bring Baresip to EvenSteven</string>
+    <string name="sip_engine_baresip_unavailable_message">Baresip is another engine for internet calls. EvenSteven\'s code is built to work with it, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
+    <string name="sip_engine_baresip_unavailable_github">View on GitHub</string>
+    <string name="sip_engine_baresip_unavailable_close">Close</string>
+    <string name="sip_engine_baresip_unavailable_option">Looking for a contributor</string>
+    <string name="sip_engine_baresip_fallback_notice">Your calls are using Linphone. Baresip isn\'t available in this version.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">%1$s で発信</string>
     <string name="emergency_override_hint">緊急番号 — モバイル回線で発信されます</string>
@@ -92,6 +107,10 @@
     <string name="in_call_connection_lost">接続が失われました</string>
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">カメラの許可が拒否されました - 映像は開始されていません</string>
     <string name="mic_missing_notice_title">Microphone off</string>
     <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
@@ -105,6 +124,8 @@
     <string name="call_failure_more_info">詳細</string>
     <string name="call_failure_network_said">ネットワークの応答: %1$s</string>
     <string name="call_failure_android_said">Android の応答: %1$s</string>
+    <!-- #833 90s no-answer: approved English wording; translation owned by locales later -->
+    <string name="call_failure_app_ended_ringing">EvenSteven ended the call after %1$d seconds of ringing.</string>
     <string name="call_failure_server_said">サーバーの応答: %1$s</string>
     <string name="video_call_not_connected">ビデオ通話がつながりませんでした</string>
     <string name="video_call_not_connected_server_said">ビデオ通話がつながりませんでした。サーバーの応答: 「%1$s」</string>
@@ -157,6 +178,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">無効</string>
 
     <string name="provider_local_name">ローカルPBX / LAN</string>
@@ -185,6 +211,8 @@
     <string name="appearance_section_title">外観とサウンド</string>
     <string name="dynamic_color_title">Material You ダイナミックカラー</string>
     <string name="dynamic_color_subtitle">壁紙のアクセントカラーを使用（Android 12+）</string>
+    <string name="dynamic_color_old_android_body">Colours from your wallpaper need Android 12 or newer.</string>
+    <string name="dynamic_color_why">Why wallpaper colours are not available</string>
 
     <string name="custom_ringback_title">カスタム呼出音</string>
     <string name="custom_ringback_subtitle">発信中に選択した音声ファイルを再生</string>
@@ -208,6 +236,9 @@
     <string name="show_password">パスワードを表示</string>
     <string name="hide_password">パスワードを非表示</string>
     <string name="refresh_button">更新</string>
+    <string name="group_repeat_calls_title">繰り返しの通話をグループ化</string>
+    <string name="group_repeat_calls_subtitle">同じ番号からの繰り返しの通話を件数付きの1行で表示</string>
+    <string name="recents_grouped_calls_title">このグループの通話</string>
     <string name="access_state_on">オン</string>
     <string name="access_state_off">オフ</string>
     <string name="server_hint">サーバー / IP</string>
@@ -266,6 +297,7 @@
     <string name="sip_video_support_message">%1$s サポート様、SIP ビデオ通話を私のアカウントで有効にしてください。ビデオが提案されると、サーバーから %2$s と返信されます。よろしくお願いします。</string>
     <string name="sip_video_open_portal">%1$s の顧客ポータルでサポートチケットを開き、このメッセージを貼り付けてください。</string>
     <string name="ts_embedded_sign_in">ログイン</string>
+    <string name="ts_embedded_ask_new_signin">新しいサインインアドレスを要求</string>
     <string name="ts_embedded_login_explainer">Tailnet にサインインするには、ブラウザーを開くか下のリンクをコピーしてください。デバイス名とコントロール URL は設定で指定します。</string>
     <string name="ts_embedded_copy">コピー</string>
     <string name="ts_embedded_configure">設定</string>
@@ -297,10 +329,21 @@
     <string name="channel_sip_messages">SIPメッセージ</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">SIPメッセージはまだありません</string>
-    <string name="messages_empty_subtitle">任意のSIP URIまたは内線番号にSIP MESSAGEを送信できます</string>
     <string name="messages_no_sip_hint">SIPメッセージを送受信するには設定でSIPアカウントを有効にして登録してください</string>
+    <string name="messages_loading_title">メッセージを読み込み中</string>
+    <string name="messages_empty_evensteven">EvenStevenにはまだメッセージがありません</string>
+    <string name="messages_state2_zero_texts">Androidは0件のテキストを返しました。 他のアプリのチャットはここに表示されない場合があります。</string>
+    <string name="messages_state3_title">SIMテキストは表示されません。EvenStevenはデフォルトのテキストアプリではありません</string>
+    <string name="messages_state3_default_app">デフォルトのテキストアプリ: %s</string>
+    <string name="messages_state4_title">SIMテキストを読み込めませんでした</string>
+    <string name="messages_state4_access_off">テキストへのアクセスはオフです</string>
+    <string name="messages_state4_too_long">読み込みに時間がかかりすぎました</string>
+    <string name="messages_state4_no_reason">Androidは理由を提示しませんでした</string>
+    <string name="messages_try_again">再試行</string>
     <string name="messages_new">新規SIPメッセージ</string>
+    <string name="messages_all_caught_up">すべて既読</string>
+    <string name="messages_state_new">新規</string>
+    <string name="messages_state_unread">未読</string>
     <string name="messages_from_account">送信元のSIPアカウント</string>
     <string name="messages_new_any_line">New message</string>
     <string name="messages_from_any_line">Send via line</string>
@@ -363,12 +406,18 @@
     <string name="msg_status_sending">送信中</string>
     <string name="msg_status_sent">送信済み</string>
     <string name="msg_status_delivered">配達済み</string>
+    <string name="msg_status_rejected">拒否されました</string>
     <string name="msg_status_failed">失敗</string>
     <string name="msg_status_not_confirmed">未確認</string>
     <string name="notif_carrier_reply">返信</string>
     <string name="notif_carrier_not_sent">未送信: %1$s</string>
+    <string name="notif_sms_role_lost_title">EvenStevenはあなたのデフォルトのテキストアプリではありません</string>
+    <string name="notif_sms_role_lost">新しいSIMテキストはここに表示されません。ここに再び表示させるには、EvenStevenをデフォルトのテキストアプリにしてください。</string>
+    <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
+    <string name="notif_sms_not_saved">保存できなかった新しいメッセージがあります。ここでしかお読みいただけません。</string>
+    <string name="notif_sms_receive_failed">受信できなかった新しいメッセージがあります。理由は示されていません。</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -467,6 +516,8 @@
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">着信で全画面表示が許可されていません</string>
     <string name="fsi_explainer_subtitle">ロック画面の上に通話画面を表示できるように、着信の全画面表示を許可してください。許可しない場合は通知から応答してください。</string>
+    <string name="notifications_denied_title">通知はオフです</string>
+    <string name="notifications_denied_subtitle">着信が表示されない場合があります。通知をオンにしてください。</string>
     <string name="sip_log_copy">ログをコピー</string>
     <string name="sip_log_copied">SIPログをコピーしました</string>
     <plurals name="notif_connecting">
@@ -477,7 +528,41 @@
     </plurals>
     <string name="sip_log_toggle">ログを記録</string>
     <string name="sip_log_clear">クリア</string>
+    <string name="quality_title">通話品質</string>
+    <string name="quality_you_hear">自分に聞こえる音</string>
+    <string name="quality_your_sound">自分の音声</string>
+    <string name="quality_you_see">自分に見える映像</string>
+    <string name="quality_your_picture">自分の映像</string>
+    <string name="quality_good">良好</string>
+    <string name="quality_fair">普通</string>
+    <string name="quality_poor">不良</string>
+    <string name="quality_unknown">不明</string>
+    <string name="quality_no_problems">問題は見つかりませんでした。</string>
+    <string name="quality_no_sound">相手の音声が届いていません。</string>
+    <string name="quality_mic_silent">マイクから音が入っていません。相手に聞こえていない可能性があります。</string>
+    <string name="quality_no_picture">相手の映像が届きませんでした。</string>
+    <string name="quality_frozen">相手の映像が止まりました。</string>
+    <string name="quality_black">相手の映像が真っ黒か、とても暗い状態でした。</string>
+    <string name="quality_loss_in">相手の音声の一部が届いていません。</string>
+    <string name="quality_loss_out">自分の音声の一部が相手に届いていません。</string>
+    <string name="quality_delay">音声の遅れが大きくなっています。</string>
+    <string name="quality_try_again">いったん切って、もう一度かけてください。続く場合は、Wi-Fi とモバイルデータを切り替えてください。</string>
+    <string name="quality_try_mic">マイクへのアクセスがオンになっていて、ほかのアプリがマイクを使っていないか確認してください。</string>
+    <string name="quality_try_video">ビデオをオフにしてから、もう一度オンにしてください。ビデオがなくても音声は続けられます。</string>
+    <string name="quality_try_camera">カメラをふさいでいないか確認するか、明かりをつけるよう相手に頼んでください。</string>
+    <string name="quality_try_network">Wi-Fi に近づくか、別のネットワークを使ってください。ビデオをオフにするのも効果的です。</string>
+    <string name="quality_details">詳細</string>
+    <string name="quality_share">レポートを共有</string>
+    <string name="quality_lost_in">自分に届かなかった音声</string>
+    <string name="quality_lost_out">相手に届かなかった音声</string>
+    <string name="quality_round_trip">往復の遅れ</string>
+    <string name="quality_silent_time">音声が届かなかった時間</string>
+    <string name="quality_frozen_time">映像が止まった時間</string>
+    <string name="quality_black_time">映像が黒かった時間</string>
+    <string name="quality_seconds">%1$s 秒</string>
     <string name="call_stats_title">通話統計</string>
+    <string name="hide_self_view">Hide own picture</string>
+    <string name="show_self_view">Show own picture</string>
     <string name="call_stats_unavailable">RTP メディアストリーム待機中&#8230;</string>
     <string name="call_stats_peer">通話相手</string>
     <string name="call_stats_audio">音声</string>
@@ -500,6 +585,8 @@
     <string name="messages_delete_failed">すべては削除できませんでした。一部のメッセージがこの端末に残っている可能性があります。</string>
     <string name="history_elsewhere">別の端末で応答</string>
     <string name="history_voicemail">留守番電話</string>
+    <string name="recents_waiting_voicemail">新しいボイスメール · %1$s</string>
+    <string name="history_emergency">緊急通報</string>
     <string name="history_unknown">不明</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
     <string name="history_failed">Failed call</string>
@@ -571,7 +658,20 @@
     <string name="screening_role_active">通話選別ロールが有効</string>
     <string name="screening_role_action">選別を設定</string>
     <string name="sms_role_title">EvenStevenでのテキストメッセージ</string>
-    <string name="sms_role_subtitle">任意です。デフォルトのメッセージアプリは変わりません。</string>
+    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
+    <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
+    <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
+    <string name="role_consent_calls_title">Use EvenSteven for your calls?</string>
+    <string name="role_consent_calls_body">EvenSteven will read this phone\'s call history to show your recent calls and to recognize people you called. It deletes entries only when you choose to. Your call history stays on this phone.</string>
+    <string name="role_consent_agree">Agree</string>
+    <string name="role_consent_not_now">今はしない</string>
+    <string name="role_way_out_title">Use another app instead?</string>
+    <string name="role_way_out_calls">EvenSteven is still your phone app. Calls work, but your mobile call history is not shown here. You can choose another phone app in Android settings.</string>
+    <string name="role_way_out_texts">EvenSteven is still your texting app. New texts still come to EvenSteven, but it does not show them until you agree. You can choose another texting app in Android settings.</string>
+    <string name="role_way_out_settings">Open Android settings</string>
+    <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
+    <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">デフォルトのSMSアプリの役割が有効です</string>
     <string name="sms_role_action">テキストメッセージを設定</string>
     <string name="screening_section_title">通話選別</string>
@@ -629,8 +729,6 @@
     <string name="screening_reason_number">ブロックリストの番号</string>
     <string name="screening_reason_contacts">連絡先にない番号</string>
     <string name="spam_list_covers_callshield">SysAdminDocのCallShieldは、米国FTC/FCCの苦情とコミュニティの報告を統合します。米国とカナダで共通のフリーダイヤル番号も含みます。</string>
-    <string name="spam_list_covers_colombia">jhonsu01のOpenCallShieldはコミュニティからの投稿を使用します</string>
-    <string name="spam_list_covers_chile">racunaのSpamChile（2024年以降）は、主にチリの迷惑電話に焦点を当てています</string>
     <string name="spam_list_covers_paraguay">Marcelo Elizeche LandóのLista Hũは、パラグアイのコミュニティ報告を収集します</string>
     <string name="spam_lists_title">迷惑電話番号リスト</string>
     <string name="spam_lists_intro">選択したリストをスマートフォンが発行元からダウンロードし、発信者を端末上で照合します。連絡先と許可した番号は常に着信音が鳴ります。</string>
@@ -650,12 +748,16 @@
     <string name="spam_list_not_downloaded">まだダウンロードされていないため、どの発信者も照合されません。[今すぐ更新] をタップしてください</string>
     <string name="spam_list_update">今すぐ更新</string>
     <string name="spam_list_remove">削除</string>
+    <string name="spam_list_texts_default">リストにある番号からのメッセージ：すべてのリストの既定</string>
+    <string name="spam_list_texts_list">リストにある番号からのメッセージ</string>
+    <string name="spam_list_texts_warn">警告</string>
+    <string name="spam_list_texts_move_blocked">ブロック済みへ移動</string>
     <string name="spam_list_error_download">前回のダウンロードに失敗しました。以前のコピーがある場合は引き続き使用されます。</string>
     <string name="spam_list_error_large">リストが大きすぎます。以前のコピーがある場合は引き続き使用されます。</string>
     <string name="spam_list_error_unreadable">ダウンロードしたファイルは読み取り可能な番号リストではありませんでした。以前のコピーがある場合は引き続き使用されます。</string>
     <string name="spam_list_error_shrank">新しいリストはサイズが半分未満のため、以前のコピーを引き続き使用しています。受け入れるには「今すぐ更新」をタップしてください。</string>
     <string name="spam_list_error_grew">新しいリストは以前よりはるかに大きいため、以前のコピーを引き続き使用しています。受け入れるには「今すぐ更新」をタップしてください。</string>
-    <string name="spam_list_error_unsupported">新しいリストには対応している国（US, CA, CL, CO, PY）の番号がありません。以前のコピーがあれば引き続き使用します。</string>
+    <string name="spam_list_error_unsupported">新しいリストには対応している国（%1$s）の番号がありません。以前のコピーがあれば引き続き使用します。</string>
     <string name="spam_list_error_save">この端末にリストを保存できませんでした。空き容量を確認して、もう一度お試しください。</string>
     <string name="screening_reason_spam_list">迷惑電話リストの番号</string>
     <string name="spam_warning">迷惑電話の可能性: リスト「%1$s」に掲載</string>
@@ -671,6 +773,17 @@
     <plurals name="spam_list_skipped">
         <item quantity="other">読み取れない行を %1$d 行スキップしました</item>
     </plurals>
+    <string name="phoneblock_section_title">PhoneBlock</string>
+    <string name="phoneblock_guide">PhoneBlockは、オプションのコミュニティ迷惑電話番号リストです。無料のPhoneBlockアカウントを作成し、アカウント設定から個人のAPIキーをコピーしてください。</string>
+    <string name="phoneblock_attribution">phoneblock.netによるPhoneBlockサービスを使用しています。EvenStevenはPhoneBlockとは提携していません。</string>
+    <string name="phoneblock_token_label">PhoneBlock APIキー</string>
+    <string name="phoneblock_paste">キーを貼り付け</string>
+    <string name="phoneblock_open_settings">PhoneBlockの設定を開く</string>
+    <string name="phoneblock_check">キーを確認</string>
+    <string name="phoneblock_clear">キーをクリア</string>
+    <string name="phoneblock_check_ok">PhoneBlockのキーを受け付けました。</string>
+    <string name="phoneblock_check_invalid">PhoneBlockのキーは受け付けられませんでした。キーを確認してもう一度お試しください。</string>
+    <string name="phoneblock_check_cleared">PhoneBlockのキーをクリアしました。</string>
 
     <string name="sms_screening_section_title">SMS選別</string>
     <string name="sms_screening_enable_title">受信テキストを選別</string>
@@ -789,6 +902,10 @@
     <string name="backup_saved_without_passwords">設定を保存しました。パスワードは含まれていません。</string>
     <string name="backup_failed">バックアップを保存できませんでした。別の場所をお試しください。</string>
     <string name="backup_problem_title">うまくいきませんでした</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">設定を復元</string>
     <string name="restore_passphrase_explain">このバックアップを作成したときに選んだパスフレーズを入力してください。</string>
     <string name="restore_button">復元</string>
@@ -827,9 +944,10 @@
     <string name="captions_consent_body">SIP通話であなたと相手が話した内容は、この端末上で文字に変換され、通話を削除するまで通話と一緒に保存されます。相手には通知されません。相手に伝え、法律で求められる場合は先に許可を得てください。\n\nテキストは誰にも送信されません。</string>
     <string name="captions_consent_confirm">オンにする</string>
     <string name="captions_no_engine">ライブ字幕を表示できません：音声エンジンの準備ができていません。設定の「ライブ字幕」を確認してください。</string>
-    <string name="captions_in_use_by_held_call">この通話では字幕を表示できません：保留中の通話が使用しています。</string>
+    <string name="captions_in_use_by_held_call">この通話では字幕を表示できません：別の通話が保留中の間。</string>
     <string name="captions_none_this_call">この通話では字幕を表示できません。</string>
     <string name="captions_download_progress">音声モデルをダウンロード中：%2$d MB中%1$d%%</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">ダウンロードが停止しました：接続がありません。もう一度試すと、停止したところから再開します。</string>
     <string name="captions_download_failed_space">音声モデルを保存する空き容量が足りません。</string>
     <string name="captions_download_failed_file">音声モデルを保存できませんでした。もう一度お試しください。</string>
@@ -840,6 +958,7 @@
     <string name="captions_unavailable_subtitle">この電話では利用できません</string>
     <string name="captions_npu_title">NPUが必要です</string>
     <string name="captions_npu_body">ライブ字幕には、音声とAI処理向けのチップである対応NPU搭載の電話が必要です。この電話にはEvenStevenがまだ対応しているNPUがないため、字幕はオフのままです。</string>
+    <string name="captions_old_android_body">Live captions need Android 12 or newer and a phone with a supported AI chip.</string>
     <string name="captions_npu_why">字幕が利用できない理由</string>
     <string name="captions_old_model_title">古い音声モデルは使用されなくなりました。</string>
     <string name="captions_old_model_size">%1$d MB</string>
@@ -903,6 +1022,8 @@
     <string name="slow_captions_other">相手のみ</string>
     <string name="slow_captions_other_body">何も録音しません。</string>
     <string name="slow_captions_off">字幕オフ</string>
+    <string name="captions_on">Captions on</string>
+    <string name="captions_off">Captions off</string>
     <string name="slow_captions_change">設定で変更できます。</string>
     <string name="slow_captions_setting_title">この電話の処理速度が双方の字幕に足りない場合</string>
     <string name="slow_captions_ask">通話中に確認する</string>
@@ -932,8 +1053,6 @@
     <string name="legacy_history_title">以前の通話履歴を移行できませんでした</string>
     <string name="legacy_history_message">以前の通話履歴、お気に入り、発信者ラベルを新しい暗号化ストレージに移行できませんでした。何も削除されていません。古いコピーはこの端末に残っています。EvenSteven は起動するたびに再試行します。</string>
     <string name="spam_list_license_callshield">コードはMIT。上流データのルールは提供元によって異なります — 発行元のREADMEを参照してください</string>
-    <string name="spam_list_license_opencallshield">プロジェクトはMIT。共有時には通知を保持してください</string>
-    <string name="spam_list_license_spamchile">リストはGPL-2.0。通知を保持し、変更はGPLの下で共有してください</string>
     <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: Marcelo Elizeche Landóの表示、非営利利用、同一条件での共有</string>
     <string name="spam_list_freshness">%1$s時点の検証済み更新</string>
     <string name="spam_list_terms_govern">このリストには、発行元のウェブサイト上の規約が適用されます。</string>
@@ -943,7 +1062,7 @@
     <string name="spam_list_install_valid">有効な番号のみインストール</string>
     <string name="spam_list_dont_install">インストールしない</string>
     <string name="spam_list_zero_valid">このリストに有効な番号が見つからなかったため、何もインストールされませんでした。</string>
-    <string name="spam_list_unsupported_countries">このリストには対応している国の番号がなかったため、何もインストールされませんでした。対応しているのは US, CA, CL, CO, PY の番号のみです。</string>
+    <string name="spam_list_unsupported_countries">このリストには対応している国の番号がなかったため、何もインストールされませんでした。対応しているのは %1$s の番号のみです。</string>
     <string name="spam_list_add_failed">リストをダウンロードできなかったため、何もインストールされませんでした。</string>
     <string name="spam_list_add_too_large">リストが大きすぎるため、何もインストールされませんでした。</string>
     <string name="spam_list_back">戻る</string>
@@ -1008,6 +1127,9 @@
     <string name="notif_incoming_off_title">インターネット通話を受けられません</string>
     <string name="notif_incoming_off_start_blocked">Android により EvenSteven のバックグラウンド実行が許可されませんでした。アプリを開いて再接続してください。</string>
     <string name="notif_incoming_off_time_limit">Android のバックグラウンド実行時間の上限に達しました。アプリを開いて再接続してください。</string>
+    <string name="in_call_more">その他</string>
+    <string name="video_self_view">自分の映像</string>
+    <string name="video_move_self_view">自分の映像を移動</string>
     <string name="emergency_advanced_title">Emergency calling — Advanced</string>
     <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
     <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>
@@ -1031,10 +1153,32 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">詳細設定</string>
     <string name="emergency_advanced_removed_line">以前に選んだ回線 — 利用できなくなりました</string>
+    <string name="quality_score">推定音声スコア</string>
+    <string name="quality_score_value">4.5点中%1$s</string>
+    <string name="quality_score_note">コーデック、損失、遅延から計算した値です。一般的な電話回線は約3.3です。</string>
     <!-- Issue #987: texts and pictures in the backup -->
     <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
     <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
+    <string name="held_text_close">Close</string>
+    <string name="notif_sms_storage_full">受信できなかった新しいメッセージがあります。電話のストレージがいっぱいです。</string>
+    <string name="sim_full_notice">SIMカードがいっぱいです。新しいメッセージが保存されない場合があります。</string>
+    <string name="notif_android_code">Androidコード %1$d</string>
+    <string name="held_error_name">Androidは理由を示しませんでした。</string>
+    <string name="notif_more_info">詳細情報</string>
+    <string name="messages_mms_picture_too_large">画像がSIMカードに対して大きすぎます。何も送信されませんでした。</string>
+    <!-- #1382 Contacts & recents -->
+    <string name="settings_contacts_recents_title">Contacts &amp; recents</string>
+    <string name="settings_contact_list_title">Contact list</string>
+    <string name="settings_contact_list_grouped">One row per person</string>
+    <string name="settings_contact_list_per_number">One row per number</string>
+    <string name="settings_manage_contacts">Manage contacts</string>
+    <string name="contacts_new_contact">New contact</string>
+    <string name="contacts_choose_number">Choose a number</string>
+
+    <string name="peer_caller_id_name">発信者ID名：%1$s</string>
+    <string name="peer_sender_name">送信者名：%1$s</string>
 </resources>

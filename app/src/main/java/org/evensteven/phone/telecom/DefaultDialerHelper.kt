@@ -7,26 +7,32 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
 import android.telecom.TelecomManager
 import android.telephony.SubscriptionManager
+import org.evensteven.phone.data.RoleConsent
+import org.evensteven.phone.data.RoleConsentStore
 
 object DefaultDialerHelper {
 
     fun isDefaultDialer(context: Context): Boolean {
         return runCatching {
-            // minSdk 33 (#851): RoleManager exists on every supported device.
+            // minSdk 30 (#1357): RoleManager exists on every supported device.
             val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
             roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
         }.getOrDefault(false)
     }
 
     /**
-     * Default-dialer role AND call-log permission. Play policy allows call-log
-     * access only while holding the default phone/dialer role.
+     * Default-dialer role, the user's agreement AND call-log permission. Play
+     * policy allows call-log access only while holding the default phone/dialer
+     * role. The permission alone proves neither: Android's texting role grants
+     * it too, and a role given in Android's settings skips our explanation.
      */
     fun hasCallLogAccess(context: Context): Boolean =
         isDefaultDialer(context) &&
+            RoleConsentStore.isAgreed(context, RoleConsent.CALLS) &&
             context.checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
 
     /**
@@ -70,7 +76,7 @@ object DefaultDialerHelper {
      *
      * This is separate from the dialer role: reading it never changes the
      * Phone, SMS or default-dialer defaults. The role model is API 29+, and
-     * the app floor is 33 (#851), so it is always supported.
+     * the app floor is 30 (#1357), so it is always supported.
      */
     fun callScreeningRoleState(context: Context): ScreeningRoleState {
         return runCatching {
@@ -121,7 +127,12 @@ object DefaultDialerHelper {
             }
         }
         val filter = IntentFilter(TelecomManager.ACTION_DEFAULT_DIALER_CHANGED)
-        context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            context.registerReceiver(receiver, filter)
+        }
         receiver
     }.getOrNull()
 

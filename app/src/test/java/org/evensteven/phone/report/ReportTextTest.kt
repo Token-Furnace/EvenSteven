@@ -132,4 +132,15 @@ class ReportTextTest {
         CrashReportingOptIn.deleteRecords(dir)
         assertEquals(0, dir.listFiles()!!.size)
     }
+
+    @Test
+    fun `the message loading state is part of the shared text`() {
+        val report = ReportText.build(
+            ReportInput("", "", ""),
+            ReportEnvironment("1.0", 34, "phone"),
+            crash = null,
+            messages = "Loads: started 1",
+        )
+        assertTrue(report.text.endsWith("### Messages\nLoads: started 1"))
+    }
 }

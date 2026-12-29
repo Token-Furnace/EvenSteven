@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -403,6 +404,49 @@ internal fun BatteryOptimizationBanner(onOpenBatterySettings: () -> Unit) {
     Spacer(Modifier.height(14.dp))
 }
 
+/** #1402: notifications denied means an incoming SIP call may show nowhere; one tap to fix. */
+@Composable
+internal fun NotificationsDeniedBanner(onOpenNotificationSettings: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.NotificationsActive,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.notifications_denied_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                )
+                Text(
+                    text = stringResource(R.string.notifications_denied_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            FilledTonalButton(
+                onClick = onOpenNotificationSettings,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(stringResource(R.string.allow))
+            }
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+}
+
 @Composable
 internal fun FullScreenIntentExplainerBanner(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
     Surface(
@@ -478,6 +522,7 @@ internal fun TailscaleSettingsCard(
     state: TailscaleCardState,
     onToggleEmbedded: (Boolean) -> Unit,
     onOpenEmbeddedLogin: () -> Unit,
+    onAskNewSignInAddress: () -> Unit,
     onConfigureClick: () -> Unit,
     onRefreshSystem: () -> Unit,
     onOpenSystem: () -> Unit
@@ -647,6 +692,20 @@ internal fun TailscaleSettingsCard(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Text(stringResource(R.string.ts_embedded_sign_in))
+                    }
+                }
+                // Issue #366 blank loginUrl: the guided card shows neither the
+                // address nor the Sign in button, and nothing re-asks for a new
+                // address by itself (auto-reconnect skips NEEDS_LOGIN), so offer
+                // the re-request here instead of leaving a dead card: restart the
+                // node so control issues a fresh sign-in address.
+                if (state.embeddedAvailable && embState == EmbeddedTailscaleState.NEEDS_LOGIN && state.embeddedLoginUrl.isBlank()) {
+                    Button(
+                        onClick = onAskNewSignInAddress,
+                        modifier = Modifier.testTag("tailscale_ask_signin_button"),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(stringResource(R.string.ts_embedded_ask_new_signin))
                     }
                 }
                 if (state.embeddedAvailable) {

@@ -217,6 +217,78 @@ class BaresipKeepaliveWiringTest {
         assertTrue(scheduled.isEmpty())
     }
 
+    // --------------------------- transport-failure signals (#755 acceptance 2)
+
+    @Test
+    fun failedWriteWithFreshTrafficPublishesHonestDeadAndReRegistersAtOnce() {
+        establish()
+        val publishedBefore = listener.registrations.size
+        val registeredBefore = port.registered.size
+        port.sendResult = BaresipNativePort.Result.Error(0, "connection reset by peer")
+        engine.sendSipMessage("acc-1", "bob", "hello")
+        clockMs += 1_000 // fresh traffic: the stale window is nowhere near reached
+        fireTick()
+        // RED on base: fresh traffic keeps liveness ALIVE, no honest publish,
+        // no re-register until the interval boundary.
+        assertEquals(
+            "explicit failure must publish honest dead at any recency",
+            publishedBefore + 1,
+            listener.registrations.size,
+        )
+        assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+        assertEquals(TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL, listener.registrations.last().detail)
+        assertEquals(
+            "failure verdict must re-register immediately despite fresh traffic",
+            registeredBefore + 1,
+            port.registered.size,
+        )
+        assertTrue(port.registered.last().second) // refresh probe, announce=false
+    }
+
+    @Test
+    fun providerRefusedSendWithSipAnswerIsNotTransportFailure() {
+        establish()
+        val publishedBefore = listener.registrations.size
+        val registeredBefore = port.registered.size
+        port.sendResult = BaresipNativePort.Result.Error(480, "Recipient has no message storage")
+        engine.sendSipMessage("acc-1", "bob", "hello")
+        clockMs += 1_000
+        fireTick()
+        assertEquals(
+            "server-answered refusal must not publish a dead verdict",
+            publishedBefore,
+            listener.registrations.size,
+        )
+        assertEquals(
+            "server-answered refusal must not re-register out of schedule",
+            registeredBefore,
+            port.registered.size,
+        )
+    }
+
+    @Test
+    fun registrationSocketErrorKeepsServerDetailAndHoldsEpisode() {
+        establish()
+        port.emit(
+            BaresipNativePort.Event.Registration(
+                "acc-1", port.attempts.getValue("acc-1"), RegistrationState.ERROR,
+                "connection reset by peer",
+            ),
+        )
+        // The ERROR publish itself reports the episode; the server's own words
+        // must survive (never overwritten by "connection lost").
+        assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+        assertEquals("connection reset by peer", listener.registrations.last().detail)
+        val publishedBefore = listener.registrations.size
+        clockMs += 1_000
+        fireTick()
+        assertEquals(
+            "dead episode already reported: no duplicate publish",
+            publishedBefore,
+            listener.registrations.size,
+        )
+    }
+
     // ------------------------------------------- synchronous failure retry
 
     @Test
@@ -417,6 +489,7 @@ class BaresipKeepaliveWiringTest {
         val attempts = mutableMapOf<String, Long>()
         val registered = mutableListOf<Pair<String, Boolean>>()
         var registerResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+        var sendResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
 
         fun emit(event: BaresipNativePort.Event) {
             listener?.invoke(event)
@@ -425,6 +498,7 @@ class BaresipKeepaliveWiringTest {
         override fun capabilities() = BaresipNativePort.Capabilities(
             tls = true, srtp = true, dtls = true, zrtp = true,
             audio = true, hold = true, dtmf = true, audioRoute = true,
+            messaging = true,
         )
 
         override fun initialize(config: BaresipNativePort.Config) = BaresipNativePort.Result.Ok()
@@ -457,8 +531,7 @@ class BaresipKeepaliveWiringTest {
         override fun switchCamera() = BaresipNativePort.Result.Ok()
         override fun canSwitchCamera() = false
         override fun verifyZrtpSas(callId: String, verified: Boolean) = BaresipNativePort.Result.Ok()
-        override fun sendMessage(accountId: String, target: String, body: String) =
-            BaresipNativePort.Result.Ok()
+        override fun sendMessage(accountId: String, target: String, body: String) = sendResult
 
         override fun audioCodecs(): List<BaresipNativePort.Codec> = emptyList()
         override fun applyCodecPreferences(preferences: List<AudioCodecPreference>) { }

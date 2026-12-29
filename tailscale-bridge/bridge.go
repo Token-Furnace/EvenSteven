@@ -10,11 +10,14 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"tailscale.com/client/local"
 	"tailscale.com/ipn"
 	"tailscale.com/net/netmon"
 	"tailscale.com/tsnet"
@@ -130,7 +133,37 @@ var (
 	curLoginURL  = ""
 	curDetail    = ""
 	relays       = make(map[string]*sipRelayInstance)
+
+	// #366: login-link freshness. loginURLShown is the URL last emitted with
+	// NEEDS_LOGIN, loginURLPendingSince when it was first shown this server
+	// generation (zeroed again by RUNNING), sawRunningSincePending whether the
+	// node reached RUNNING in between, loginURLRefreshedAt the last refresh.
+	loginURLShown          string
+	loginURLPendingSince   time.Time
+	sawRunningSincePending bool
+	loginURLRefreshedAt    time.Time
 )
+
+// #1241: set true when tsnet transitions into RUNNING from another state (the
+// tunnel itself was rebuilt); gates UDP socket reopening in RebindRelays.
+var tunnelRebuilt atomic.Bool
+
+// crlfPingWindow bounds the F kept-leg CRLF ping answer wait (tests override).
+var crlfPingWindow = 2 * time.Second
+
+// lossSeenSinceRunning tracks a loss state entered after the last RUNNING
+// (guarded by mu; see setStateIfGen saw-loss semantics).
+var lossSeenSinceRunning bool
+
+// noteLossLocked records saw-loss bookkeeping under mu (caller holds mu):
+// a loss state entered after the last RUNNING arms the next RUNNING entry,
+// even across STARTING. Boot-time loss before the first RUNNING does not arm.
+func noteLossLocked(prev, state string) {
+	loss := state == "ERROR" || state == "STOPPED" || state == "NEEDS_LOGIN"
+	if loss && prev == "RUNNING" {
+		lossSeenSinceRunning = true
+	}
+}
 
 // UpdateInterfaces caches the current Android network interfaces JSON pushed from ConnectivityManager
 // and injects a netmon link-change event when interfaces change so MagicSock/DERP rebind cleanly.
@@ -161,6 +194,11 @@ func NotifyNetworkChanged() {
 			nm.InjectEvent()
 		}
 	}
+	// #1241 F overlay: right after a network change, send something small
+	// through the tunnel on every kept line immediately (not behind any
+	// debounce) so outer-address caches learn the phone moved.
+	kickKeptLegPings()
+	kickUdpWake()
 }
 
 func registerAndroidInterfaceGetter() {
@@ -272,6 +310,10 @@ func Start(stateDir, hostname, authKey, controlURL string, cb StatusCallback) er
 	}
 	runGen++
 	myGen := runGen
+	loginURLShown = ""
+	loginURLPendingSince = time.Time{}
+	sawRunningSincePending = false
+	loginURLRefreshedAt = time.Time{}
 	callback = cb
 	curState = "STARTING"
 	curIP = ""
@@ -303,11 +345,84 @@ func Start(stateDir, hostname, authKey, controlURL string, cb StatusCallback) er
 	runCancel = cancel
 	mu.Unlock()
 
+	// #366: with the callback current, quarantine an unreadable node state so
+	// this start reaches a fresh NEEDS_LOGIN guided sign-in instead of a
+	// permanent ERROR retry loop (Tailscale FileStore fails Start on it).
+	quarantineUnreadableNodeState(stateDir)
+
 	emitState()
 	emitLog("Starting embedded userspace Tailscale (tsnet)...")
 
 	go runServerLoop(ctx, srv, myGen, started)
 	return nil
+}
+
+// nodeStateFileName is Tailscale's FileStore state file inside the state dir
+// (tsnet writes <stateDir>/tailscaled.state).
+const nodeStateFileName = "tailscaled.state"
+
+// #366 login-link freshness windows: how often the pending-URL refresh loop
+// wakes, how long a login URL may sit uncompleted before it is refreshed, and
+// the minimum gap between refreshes (control re-issues an expired link as
+// BrowseToURL; a still-valid one is simply re-notified).
+const (
+	loginURLRefreshTick   = 15 * time.Second
+	loginURLRefreshMinAge = 45 * time.Second
+	loginURLRefreshMinGap = 45 * time.Second
+)
+
+// quarantineUnreadableNodeState moves an unreadable node state aside before a
+// start (#366): Tailscale's FileStore fails the whole tsnet.Server.Start on a
+// state file it cannot load, which left switching built-in Tailscale on in a
+// permanent ERROR retry loop - no guided sign-in until a logout cleared the
+// directory by hand. A file the node cannot load is useless to it anyway;
+// renaming it aside (never deleting it, never logging its content) lets the
+// start proceed as a fresh node and reach the NEEDS_LOGIN guided sign-in.
+//
+// A 0-byte file is quarantined too, not left alone: at pinned tailscale.com
+// v1.106.3 store.New runs its TPM-migration probe (ipn/store/stores.go
+// maybeMigrateLocalStateFile) before NewFileStore's empty-file handling, and
+// the probe unmarshals the file and fails on empty JSON ("unexpected end of
+// JSON input"), dead-ending Start in ERROR exactly like corrupt JSON. Only a
+// file that is absent is left alone; the empty-JSON probe against the module
+// cache confirmed store.New's error before and after this quarantine.
+func quarantineUnreadableNodeState(stateDir string) {
+	if stateDir == "" {
+		return
+	}
+	f := filepath.Join(stateDir, nodeStateFileName)
+	bs, err := os.ReadFile(f)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return
+		}
+		renameNodeStateAside(f)
+		return
+	}
+	if len(bs) == 0 {
+		// #366 E1: not "missing" to Tailscale at v1.106.3 - store.New's
+		// TPM-migration probe fails on empty JSON before NewFileStore would
+		// treat the file as absent, so this start must not hand it over.
+		renameNodeStateAside(f)
+		return
+	}
+	var object map[string]any
+	if err := json.Unmarshal(bs, &object); err != nil {
+		renameNodeStateAside(f)
+		return
+	}
+	var cache map[ipn.StateKey][]byte
+	if err := json.Unmarshal(bs, &cache); err != nil {
+		renameNodeStateAside(f)
+	}
+}
+
+// renameNodeStateAside renames [f] to a .corrupt-<timestamp> sibling so the
+// operator can still find it; the content is never logged or read back.
+func renameNodeStateAside(f string) {
+	aside := f + ".corrupt-" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	_ = os.Rename(f, aside)
+	emitLog("node state unreadable, moved aside before start")
 }
 
 func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64, started chan struct{}) {
@@ -336,6 +451,13 @@ func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64, started
 	const maxConsecutiveWatchErrors = 5
 	consecutiveErrors := 0
 	backoff := time.Second
+
+	// #366: while the node sits in NEEDS_LOGIN with a pending login URL, keep
+	// asking control for a fresh one so an expired link is replaced in the
+	// guided sign-in without leaving the screen or restarting the node.
+	refreshStop := make(chan struct{})
+	defer close(refreshStop)
+	go loginURLRefreshLoop(ctx, lc, myGen, refreshStop)
 
 	for {
 		if ctx.Err() != nil || !isCurrentGen(myGen) {
@@ -380,6 +502,7 @@ func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64, started
 				if n.BrowseToURL != nil && *n.BrowseToURL != "" {
 					url := *n.BrowseToURL
 					setStateIfGen(myGen, "NEEDS_LOGIN", "", url, "Sign in to Tailscale in browser")
+					recordShownLoginURL(url)
 					emitLog("Tailscale login required")
 				}
 
@@ -394,17 +517,37 @@ func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64, started
 								loginURL = st.AuthURL
 							}
 						}
-						if loginURL == "" && srv.AuthKey == "" {
-							// A node removed from the tailnet lands here without a URL;
-							// ask for one, it arrives as BrowseToURL (#783).
+						if loginURL != "" {
+							recordShownLoginURL(loginURL)
+						}
+						// #366: a NeedsLogin without a usable URL must still reach the
+						// guided sign-in. Ask for one whatever auth key is configured:
+						// an expired or spent key already failed its own login, so
+						// interactive is the recovery, not a second dead end (tsnet's
+						// own startup does the same regardless of AuthKey). #783: a
+						// node removed from the tailnet lands here without a URL; ask
+						// for one, it arrives as BrowseToURL. A URL that has sat
+						// uncompleted is refreshed (debounced) so an expired login
+						// link is replaced while the screen is open.
+						if loginURL == "" || needsLoginURLRefresh() {
 							_ = lc.StartLoginInteractive(ctx)
 						}
 						setStateIfGen(myGen, "NEEDS_LOGIN", "", loginURL, "Sign in required")
+					case ipn.NeedsMachineAuth:
+						// #366: surface device approval pending instead of leaving the UI
+						// stuck on a stale STARTING spinner: the node registered but the
+						// admin must approve the device; browser sign-in cannot finish it.
+						mu.Lock()
+						curLoginURL = ""
+						mu.Unlock()
+						setStateIfGen(myGen, "NEEDS_LOGIN", "", "", "Device approval pending")
+						emitLog("Tailscale device approval pending")
 					case ipn.Starting:
 						setStateIfGen(myGen, "STARTING", "", "", "Connecting to Tailnet...")
 					case ipn.Running:
 						ip := fetchTailscaleIPv4(ctx, srv)
 						setStateIfGen(myGen, "RUNNING", ip, "", "Connected (userspace, no VPN slot)")
+						noteLoginURLProgress()
 						emitLog("Tailscale userspace connected: " + ip)
 					case ipn.Stopped:
 						setStateIfGen(myGen, "STOPPED", "", "", "")
@@ -451,6 +594,81 @@ func runStopHooksLocked() {
 	}
 }
 
+// recordShownLoginURL tracks the login URL last emitted with NEEDS_LOGIN (#366):
+// a fresh URL (different from the one already shown) restarts the freshness
+// window so the guided sign-in is not refreshed the moment it appears; the
+// same URL re-notified keeps the original issue time so an expired link is
+// still replaced while the screen stays open.
+func recordShownLoginURL(url string) {
+	mu.Lock()
+	defer mu.Unlock()
+	if url == loginURLShown {
+		return
+	}
+	loginURLShown = url
+	loginURLPendingSince = time.Now()
+	sawRunningSincePending = false
+	loginURLRefreshedAt = time.Now()
+}
+
+// noteLoginURLProgress marks the node reaching RUNNING while a login URL is
+// pending (#366): the URL did its job or the node re-authenticated, so the
+// freshness window closes until a new URL is shown.
+func noteLoginURLProgress() {
+	mu.Lock()
+	defer mu.Unlock()
+	sawRunningSincePending = true
+	loginURLPendingSince = time.Time{}
+}
+
+// needsLoginURLRefresh reports whether the pending login URL has sat uncompleted
+// long enough (and long enough since the last refresh) to ask control for a
+// fresh one (#366): an expired login link must not dead-end the guided sign-in.
+// The caller holds no mu; the refresh stamp is consumed here, once per window.
+func needsLoginURLRefresh() bool {
+	mu.Lock()
+	defer mu.Unlock()
+	if loginURLPendingSince.IsZero() || sawRunningSincePending {
+		return false
+	}
+	if time.Since(loginURLPendingSince) < loginURLRefreshMinAge {
+		return false
+	}
+	if time.Since(loginURLRefreshedAt) < loginURLRefreshMinGap {
+		return false
+	}
+	loginURLRefreshedAt = time.Now()
+	return true
+}
+
+// loginURLRefreshLoop asks control for a fresh login URL while the node sits in
+// NEEDS_LOGIN with a pending URL (#366): control re-issues an expired link as
+// BrowseToURL, which replaces the stale link in the guided sign-in without
+// leaving the screen or restarting anything.
+func loginURLRefreshLoop(ctx context.Context, lc *local.Client, myGen uint64, stop <-chan struct{}) {
+	t := time.NewTicker(loginURLRefreshTick)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-stop:
+			return
+		case <-t.C:
+		}
+		if !isCurrentGen(myGen) {
+			return
+		}
+		mu.Lock()
+		stale := curState == "NEEDS_LOGIN" && curLoginURL != "" &&
+			!loginURLPendingSince.IsZero() && !sawRunningSincePending &&
+			time.Since(loginURLPendingSince) > loginURLRefreshMinAge
+		mu.Unlock()
+		if stale && needsLoginURLRefresh() {
+			_ = lc.StartLoginInteractive(ctx)
+		}
+	}
+}
 func failServer(srv *tsnet.Server, myGen uint64, errMsg string) {
 	mu.Lock()
 	if runGen != myGen {
@@ -469,6 +687,8 @@ func failServer(srv *tsnet.Server, myGen uint64, errMsg string) {
 		delete(relays, k)
 	}
 	runStopHooksLocked()
+	prev := curState
+	noteLossLocked(prev, "ERROR")
 	curState = "ERROR"
 	curIP = ""
 	curLoginURL = ""
@@ -523,6 +743,8 @@ func Stop() {
 		delete(relays, k)
 	}
 	runStopHooksLocked()
+	prev := curState
+	noteLossLocked(prev, "STOPPED")
 	curState = "STOPPED"
 	curIP = ""
 	curLoginURL = ""
@@ -1447,11 +1669,289 @@ func RebindRelays() {
 		list = append(list, r)
 	}
 	mu.Unlock()
+	// #1241: reopen the UDP socket only when the tunnel itself was rebuilt
+	// (RUNNING again after a loss: ERROR/STOPPED/NEEDS_LOGIN was seen while
+	// RUNNING; a fresh STARTING->RUNNING with no prior loss must not arm it);
+	// a working tunnel line must keep its source port on a plain network
+	// switch. NotifyNetworkChanged() above stays unconditional. The verdict is
+	// captured once, before the loop: the flag is global to one tsnet rebuild,
+	// and every UDP relay of this pass must reopen together — a per-relay
+	// CompareAndSwap would consume it on the first UDP relay and skip the rest.
+	rebindUDP := tunnelRebuilt.CompareAndSwap(true, false)
 	for _, r := range list {
-		if r.transport == "UDP" {
+		if r.transport == "UDP" && rebindUDP {
 			r.rebindTailUdp()
 		}
 	}
+}
+
+// KeptLegsHealthy evaluates the #1241 F kept-connection check kicked at the
+// NotifyNetworkChanged point (kickKeptLegPings sends the far-end CRLF ping
+// immediately). Answered legs are untouched; unanswered legs take the failure
+// branch (orphan-listen + fresh registration traffic). Returns false when any
+// non-in-call leg failed.
+//
+// Scope note: UDP-transport tunnel legs produce no kept-leg verdict by design
+// (F is TCP/TLS-only; a UDP leg's survival relies on the C-rule socket
+// reopen gate plus the wake packet, not on a far-end CRLF answer), so a
+// UDP-only tunnel phone is vacuously healthy here and refreshes only through
+// the other gates (G4 fixture-blocked).
+func KeptLegsHealthy() bool {
+	mu.Lock()
+	list := make([]*sipRelayInstance, 0, len(relays))
+	for _, r := range relays {
+		list = append(list, r)
+	}
+	mu.Unlock()
+	healthy := true
+	for _, r := range list {
+		if r.socksMode {
+			continue
+		}
+		if r.transport != "TCP" && r.transport != "TLS" {
+			continue
+		}
+		r.mu.Lock()
+		sessions := append([]*inboundFramedSession(nil), r.inboundSessions...)
+		r.mu.Unlock()
+		for _, sess := range sessions {
+			if sess.isClosed() || sess.remoteConn == nil {
+				continue
+			}
+			if r.sessIsCallLeg(sess) || r.sessHasSetupCallDialog(sess) {
+				// The call's own signaling session (established or still in
+				// setup/ringing): check-only (its kick was logged
+				// checkOnly=true); never failOrphanListen a live call leg,
+				// setup included — closing the engine conn under an open
+				// INVITE transaction loses the ringing call. Do not wait on
+				// its verdict.
+				continue
+			}
+			res := r.crlfEvaluate(sess)
+			if !res {
+				healthy = false
+				r.failOrphanListen(sess)
+			}
+		}
+	}
+	return healthy
+}
+
+// crlfEvaluate waits for the kicked ping's verdict until the per-kick
+// deadline (remaining window, not a fresh 2s from evaluate time). No kick in
+// flight -> healthy true (correct no-op).
+func (r *sipRelayInstance) crlfEvaluate(sess *inboundFramedSession) bool {
+	sess.mu.Lock()
+	ch := sess.kickCh
+	deadline := sess.kickDeadline
+	sess.mu.Unlock()
+	if ch == nil {
+		return true
+	}
+	wait := time.Until(deadline)
+	if wait < 0 {
+		wait = 0
+	}
+	// Late-evaluate corner: a verdict already buffered wins even past the
+	// deadline instead of racing time.After(0).
+	select {
+	case res := <-ch:
+		clearKickChannel(sess, ch)
+		return res
+	default:
+	}
+	select {
+	case res := <-ch:
+		clearKickChannel(sess, ch)
+		return res
+	case <-time.After(wait):
+		clearKickChannel(sess, ch)
+		emitLog("SIP relay kept-leg check UNANSWERED remote=" + remoteAddrString(sess.remoteConn))
+		return false
+	}
+}
+
+// clearKickChannel clears the kick channel only if it is still this kick's
+// (a newer kick may have replaced it — never clear a newer kick's).
+func clearKickChannel(sess *inboundFramedSession, ch chan bool) {
+	sess.mu.Lock()
+	if sess.kickCh == ch {
+		sess.kickCh = nil
+		sess.kickDeadline = time.Time{}
+	}
+	sess.mu.Unlock()
+}
+
+// kickKeptLegPings sends the far-end CRLF ping on every kept plain-TCP/TLS leg
+// immediately at the network-change point (overlay: outer-address caches learn
+// the phone moved; the 2s window is only the answer wait for the decision).
+// The verdict channel is published at kick start (per-kick, captured by the
+// ping goroutine) so early evaluates never see nil and stale verdicts cannot
+// be reused across kicks.
+func kickKeptLegPings() {
+	mu.Lock()
+	list := make([]*sipRelayInstance, 0, len(relays))
+	for _, r := range relays {
+		list = append(list, r)
+	}
+	mu.Unlock()
+	for _, r := range list {
+		if r.socksMode {
+			continue
+		}
+		if r.transport != "TCP" && r.transport != "TLS" {
+			continue
+		}
+		r.mu.Lock()
+		sessions := append([]*inboundFramedSession(nil), r.inboundSessions...)
+		r.mu.Unlock()
+		for _, sess := range sessions {
+			if sess.isClosed() || sess.remoteConn == nil {
+				continue
+			}
+			checkOnly := r.sessIsCallLeg(sess) || r.sessHasSetupCallDialog(sess)
+			ch := make(chan bool, 1)
+			// deadline margin: window + 600ms covers the 500ms send-retry sleep
+			// inside crlfPingLeg before its answer wait starts.
+			deadline := time.Now().Add(crlfPingWindow + 600*time.Millisecond)
+			sess.mu.Lock()
+			sess.kickCh = ch
+			sess.kickDeadline = deadline
+			sess.mu.Unlock()
+			go func(sess *inboundFramedSession, ch chan bool, checkOnly bool) {
+				ok := r.crlfPingLeg(sess, checkOnly)
+				// Non-blocking send (cap-1) so this goroutine can never block.
+				// Channel clearing is crlfEvaluate's clear-on-consume (primary);
+				// an abandoned channel here stays non-blocking and is replaced
+				// by the next kick's fresh channel.
+				select {
+				case ch <- ok:
+				default:
+				}
+			}(sess, ch, checkOnly)
+		}
+	}
+}
+
+// crlfPingLeg sends one far-end CRLF ping and awaits the answer within 2s.
+// A send error is retried once after 500ms; a second failure is INCONCLUSIVE.
+// Consecutive INCONCLUSIVE verdicts on the same leg (>=2, E2) count as FAIL
+// (false): a socket broken while tsnet reports RUNNING must not silence a
+// dead leg forever. Any definitive verdict (answered or unanswered-fail)
+// resets the counter. The answer registration is generation-tagged (E1): a
+// stale ping's exit defer clears only its own generation's registration, so
+// a newer kick published mid-flight keeps its answer channel.
+func (r *sipRelayInstance) crlfPingLeg(sess *inboundFramedSession, checkOnly bool) bool {
+	ch := make(chan struct{}, 1)
+	sess.mu.Lock()
+	sess.crlfGen++
+	myGen := sess.crlfGen
+	sess.crlfPending = true
+	sess.crlfAnswered = ch
+	sess.mu.Unlock()
+	defer func() {
+		sess.mu.Lock()
+		if sess.crlfGen == myGen {
+			sess.crlfPending = false
+			sess.crlfAnswered = nil
+		}
+		sess.mu.Unlock()
+	}()
+	sendOK := func() bool {
+		if err := sess.writeRemote([]byte("\r\n")); err != nil {
+			return false
+		}
+		return true
+	}
+	if !sendOK() {
+		time.Sleep(500 * time.Millisecond)
+		if !sendOK() {
+			emitLog("SIP relay kept-leg check INCONCLUSIVE remote=" + remoteAddrString(sess.remoteConn))
+			sess.mu.Lock()
+			sess.inconclusive++
+			n := sess.inconclusive
+			sess.mu.Unlock()
+			if n >= 2 {
+				emitLog("SIP relay kept-leg check INCONCLUSIVE-TWICE remote=" + remoteAddrString(sess.remoteConn) + " failing leg")
+				return false
+			}
+			return true
+		}
+	}
+	select {
+	case <-ch:
+		emitLog("SIP relay kept-leg check PASS remote=" + remoteAddrString(sess.remoteConn))
+		sess.mu.Lock()
+		sess.inconclusive = 0
+		sess.mu.Unlock()
+		return true
+	case <-time.After(crlfPingWindow):
+		emitLog("SIP relay kept-leg check FAIL remote=" + remoteAddrString(sess.remoteConn) + " checkOnly=" + fmt.Sprintf("%t", checkOnly))
+		sess.mu.Lock()
+		sess.inconclusive = 0
+		sess.mu.Unlock()
+		return false
+	}
+}
+
+// kickUdpWake sends one small keepalive-style packet through each kept UDP
+// tunnel socket at change time (double-CRLF bytes; the relay never fabricates
+// SIP requests). No socket reopen (C rule intact).
+func kickUdpWake() {
+	mu.Lock()
+	list := make([]*sipRelayInstance, 0, len(relays))
+	for _, r := range relays {
+		list = append(list, r)
+	}
+	mu.Unlock()
+	for _, r := range list {
+		if r.transport != "UDP" {
+			continue
+		}
+		r.mu.Lock()
+		tail := r.udpTail
+		host := r.remoteHost
+		r.mu.Unlock()
+		if tail == nil {
+			continue
+		}
+		// #1241 D8: named tailnet remotes (MagicDNS *.ts.net, peer DNSNames)
+		// are invisible to the system resolver, so resolve through the
+		// tailnet-aware path (tsnet peer status / cachedRemoteIP) the relay
+		// already keeps, never net.ResolveUDPAddr alone; log the skip reason
+		// instead of a silent continue.
+		remoteAddr, err := r.resolveUdpWakeAddr()
+		if err != nil {
+			emitLog("SIP relay UDP wake skipped remote=" + host + " reason=" + err.Error())
+			continue
+		}
+		// Keepalive-style double-CRLF bytes; the relay never fabricates SIP
+		// requests. Write errors are ignored: no socket reopen (C rule).
+		_, _ = tail.WriteTo([]byte("\r\n\r\n"), remoteAddr)
+	}
+}
+
+// failOrphanListen marks an unanswered kept leg ORPHANED-LISTEN (failure
+// branch): the old leg keeps reading with bounded hold, deliveries go to the
+// engine's current loopback conn; registration traffic dials fresh as today.
+func (r *sipRelayInstance) failOrphanListen(sess *inboundFramedSession) {
+	if r.socksMode {
+		return
+	}
+	if r.sessIsCallLeg(sess) || r.sessHasSetupCallDialog(sess) {
+		// Live call dialog on this session (established or still in setup):
+		// the failure branch never orphans it — check-only leg, its verdict
+		// is not consumed and it must keep its engine conn under the open
+		// INVITE transaction (#1282 ringing contract).
+		return
+	}
+	// #1241 second cause: this flow is retired for registration purposes even
+	// when its remote leg keeps listening (orphan window): no line may treat
+	// it as the live registration flow again.
+	sess.mu.Lock()
+	sess.regDead = true
+	sess.mu.Unlock()
+	r.orphanInboundSession(sess)
 }
 
 func GetState() string {
@@ -1478,7 +1978,18 @@ func setStateIfGen(myGen uint64, state, ip, loginURL, detail string) {
 		mu.Unlock()
 		return
 	}
+	prev := curState
+	noteLossLocked(prev, state)
 	curState = state
+	if state == "RUNNING" {
+		if lossSeenSinceRunning {
+			// #1241 tunnel-rebuilt signal: the tunnel itself was rebuilt after a
+			// loss; only then may UDP sockets reopen. A fresh-start
+			// STARTING->RUNNING with no prior loss must NOT set the flag.
+			tunnelRebuilt.Store(true)
+		}
+		lossSeenSinceRunning = false
+	}
 	if ip != "" || state != "RUNNING" {
 		curIP = ip
 	}

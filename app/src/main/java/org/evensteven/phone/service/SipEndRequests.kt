@@ -7,9 +7,9 @@ internal class SipEndRequests(private val scheduleCheck: (() -> Unit) -> Unit) {
      * it is returned with the cause to the end callback so Telecom gets the
      * same honest description as the in-call UI.
      */
-    data class Ended(val cause: Int, val reasonText: String? = null)
+    data class Ended(val cause: Int, val reasonText: String? = null, val platformEnd: Boolean = false)
 
-    private class Pending(val cause: Int, val reasonText: String?)
+    private class Pending(val cause: Int, val reasonText: String?, val platformEnd: Boolean)
 
     private val pending = mutableMapOf<String, Pending>()
 
@@ -22,13 +22,17 @@ internal class SipEndRequests(private val scheduleCheck: (() -> Unit) -> Unit) {
         finish: () -> Unit,
         reconcile: () -> Boolean,
         reasonText: String? = null,
-    ) {
-        if (id.isBlank() || !ownsCall() || id in pending || !hasCall()) return
-        val request = Pending(cause, reasonText)
+        /** #833 R2: true when the end is platform/Telecom-caused, not our own hangup. */
+        platformEnd: Boolean = false,
+    ): Boolean {
+        if (id.isBlank() || !ownsCall() || id in pending || !hasCall()) return false
+        val request = Pending(cause, reasonText, platformEnd)
         pending[id] = request
         var waiting = false
+        var sent = false
         try {
-            if (!send() || pending[id] !== request || !ownsCall()) return
+            sent = send()
+            if (!sent || pending[id] !== request || !ownsCall()) return sent
             // A successful baresip decline can remove the call without an end callback.
             waiting = hasCall()
             if (!waiting) {
@@ -41,10 +45,17 @@ internal class SipEndRequests(private val scheduleCheck: (() -> Unit) -> Unit) {
                     }
                 }
             }
+            return sent
         } finally {
             if (!waiting) pending.remove(id, request)
         }
     }
 
-    fun ended(id: String): Ended? = pending.remove(id)?.let { Ended(it.cause, it.reasonText) }
+    fun ended(id: String): Ended? = pending.remove(id)?.let { Ended(it.cause, it.reasonText, it.platformEnd) }
+
+    /** #1488: read the pending end without consuming it (the end callback still owns it). */
+    fun peek(id: String): Ended? = pending[id]?.let { Ended(it.cause, it.reasonText, it.platformEnd) }
+
+    /** #833 R2: true while an end request is in flight (used to tell an app hangup from a platform disconnect). */
+    fun hasPending(id: String): Boolean = pending[id] != null
 }

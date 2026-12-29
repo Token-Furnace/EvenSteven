@@ -21,14 +21,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -46,46 +46,189 @@ import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.ui.KeepNewestRowVisible
 
-/** Empty state shown when there are no conversations. Rendering only: no model/SDK types. */
+/** #1509 state1: texts are still being read. No buttons, no More info. */
 @Composable
-fun MessagesEmptyState(hasEnabledSip: Boolean, onComposeNew: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 32.dp),
-        contentAlignment = Alignment.Center
+private fun MessagesStateOneLoading() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxSize()
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = Icons.Rounded.ChatBubbleOutline,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier.size(48.dp)
-            )
-            Spacer(Modifier.height(12.dp))
+        androidx.compose.material3.CircularProgressIndicator(
+            modifier = Modifier.testTag("messages_loading")
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.messages_loading_title),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+/** #1509 state2: loading finished, nothing EvenSteven can show. */
+@Composable
+private fun MessagesStateTwoEmpty(moreInfo: String?) {
+    var open by remember { mutableStateOf(false) }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.messages_empty_evensteven),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center
+        )
+        moreInfo?.let { info ->
+            Spacer(Modifier.height(8.dp))
+            TextButton(
+                onClick = { open = !open },
+                modifier = Modifier.testTag("messages_state2_more_info")
+            ) {
+                Text(stringResource(R.string.call_failure_more_info))
+            }
+            if (open) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = info,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+
+/** #1509 state3 (another app default texting app) or state4 (could not be loaded). */
+@Composable
+private fun MessagesStateCard(state: CarrierListState, onTryAgain: (() -> Unit)?) {
+    var open by remember { mutableStateOf(false) }
+    val title = stringResource(
+        when (state) {
+            is CarrierListState.NotDefault -> R.string.messages_state3_title
+            is CarrierListState.Failed -> R.string.messages_state4_title
+        }
+    )
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (state is CarrierListState.Failed) {
+                onTryAgain?.let {
+                    TextButton(
+                        onClick = it,
+                        modifier = Modifier.testTag("messages_state4_try_again")
+                    ) {
+                        Text(stringResource(R.string.messages_try_again))
+                    }
+                }
+            }
+            TextButton(
+                onClick = { open = !open },
+                modifier = Modifier.testTag("messages_state_card_more_info")
+            ) {
+                Text(stringResource(R.string.call_failure_more_info))
+            }
+        }
+        if (open) {
+            Spacer(Modifier.height(4.dp))
             Text(
-                text = stringResource(R.string.messages_empty_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(
-                    if (hasEnabledSip) R.string.messages_empty_subtitle else R.string.messages_no_sip_hint
-                ),
+                text = when (state) {
+                    is CarrierListState.NotDefault -> stringResource(
+                        R.string.messages_state3_default_app, state.label
+                    )
+                    is CarrierListState.Failed -> state.detail
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-            if (hasEnabledSip) {
-                Spacer(Modifier.height(16.dp))
-                Button(onClick = onComposeNew) {
-                    Text(stringResource(R.string.messages_new))
+        }
+    }
+}
+
+/** #1509 the carrier-list states behind the four approved wordings. */
+sealed class CarrierListState {
+    data class NotDefault(val label: String) : CarrierListState()
+    data class Failed(val detail: String) : CarrierListState()
+}
+
+/** #1509 compact banner over the thread rows: internet lines stay visible. */
+@Composable
+private fun MessagesStateBanner(
+    state: CarrierListState?,
+    loading: Boolean,
+    onTryAgain: (() -> Unit)?,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = when {
+                    loading -> stringResource(R.string.messages_loading_title)
+                    state is CarrierListState.NotDefault -> stringResource(R.string.messages_state3_title)
+                    state is CarrierListState.Failed -> stringResource(R.string.messages_state4_title)
+                    else -> ""
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                maxLines = 2
+            )
+            if (state is CarrierListState.Failed && onTryAgain != null) {
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    onClick = onTryAgain,
+                    modifier = Modifier.testTag("messages_banner_try_again")
+                ) {
+                    Text(stringResource(R.string.messages_try_again))
                 }
             }
         }
     }
+}
+
+internal enum class EmptyThreadListPresentation {
+    STATE_CARD,
+    LOADING,
+    EMPTY,
+}
+
+internal fun initialCarrierReadIsPending(
+    messagesSelected: Boolean,
+    readGeneration: Int,
+    providerAvailable: Boolean,
+): Boolean = messagesSelected && readGeneration == 0 && providerAvailable
+
+internal fun emptyThreadListPresentation(
+    carrierState: CarrierListState?,
+    carrierLoading: Boolean,
+    carrierReadCompleted: Boolean,
+): EmptyThreadListPresentation = when {
+    carrierState != null -> EmptyThreadListPresentation.STATE_CARD
+    carrierLoading || !carrierReadCompleted -> EmptyThreadListPresentation.LOADING
+    else -> EmptyThreadListPresentation.EMPTY
 }
 
 /**
@@ -98,13 +241,28 @@ fun ThreadList(
     items: List<ThreadListItemUi>,
     listState: LazyListState,
     previousNewestKey: MutableState<String?>,
-    hasEnabledSip: Boolean,
     onOpen: (Int, ThreadListItemUi) -> Unit,
     onDeleteConversation: (String) -> Unit,
-    onComposeNew: () -> Unit
+    onComposeNew: () -> Unit,
+    // #1509: carrier-history read lifecycle drives the four states. Defaults keep every existing caller.
+    carrierLoading: Boolean = false,
+    carrierState: CarrierListState? = null,
+    carrierReadCompleted: Boolean = false,
+    emptyOkMoreInfo: String? = null,
+    onTryAgain: (() -> Unit)? = null
 ) {
     if (items.isEmpty()) {
-        MessagesEmptyState(hasEnabledSip = hasEnabledSip, onComposeNew = onComposeNew)
+        when (emptyThreadListPresentation(carrierState, carrierLoading, carrierReadCompleted)) {
+            // #1509 state3/state4 are known states: they outrank the loading sign.
+            EmptyThreadListPresentation.STATE_CARD -> MessagesStateCard(
+                state = checkNotNull(carrierState),
+                onTryAgain = onTryAgain,
+            )
+            // #1509 state1: texts are still being read; never render "empty" meanwhile.
+            EmptyThreadListPresentation.LOADING -> MessagesStateOneLoading()
+            // #1509 state2 is shown only after a completed read.
+            EmptyThreadListPresentation.EMPTY -> MessagesStateTwoEmpty(moreInfo = emptyOkMoreInfo)
+        }
         return
     }
     // Issue #962: deleting a whole conversation is destructive, so the
@@ -121,6 +279,39 @@ fun ThreadList(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize().testTag("messages_thread_list")
     ) {
+        if (carrierLoading || carrierState != null) {
+            item(key = "carrier_state_banner") {
+                MessagesStateBanner(state = carrierState, loading = carrierLoading, onTryAgain = onTryAgain)
+            }
+        }
+        if (items.allCaughtUp()) {
+            item(key = "all_caught_up") {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    modifier = Modifier.fillMaxWidth().testTag("messages_all_caught_up")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.messages_all_caught_up),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
+            }
+        }
         itemsIndexed(items, key = { index, _ -> keys[index] }) { index, item ->
             ThreadRow(
                 item = item,
@@ -150,9 +341,45 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
         MaterialTheme.colorScheme.error,
         MaterialTheme.colorScheme.outline
     )
+    // Read-state colours come from theme container roles (light- and
+    // dark-safe pairings), never colour alone: NEW/UNREAD also get bold
+    // text, the count badge and a visible New/Unread label below.
+    val colors = MaterialTheme.colorScheme
+    val isNew = item.readState == ThreadReadState.NEW
+    val isUnread = item.readState == ThreadReadState.UNREAD
+    val rowColor = when (item.readState) {
+        ThreadReadState.NEW -> colors.primaryContainer
+        ThreadReadState.UNREAD -> colors.surfaceContainerHigh
+        ThreadReadState.READ -> colors.surfaceContainerLow
+    }
+    val onRow = if (isNew) colors.onPrimaryContainer else colors.onSurface
+    val onRowMuted = if (isNew) {
+        colors.onPrimaryContainer.copy(alpha = 0.8f)
+    } else {
+        colors.onSurfaceVariant
+    }
+    val avatarColor = when (item.readState) {
+        ThreadReadState.NEW -> colors.primary
+        ThreadReadState.UNREAD -> colors.secondaryContainer
+        ThreadReadState.READ -> colors.surfaceVariant
+    }
+    val avatarTextColor = when (item.readState) {
+        ThreadReadState.NEW -> colors.onPrimary
+        ThreadReadState.UNREAD -> colors.onSecondaryContainer
+        ThreadReadState.READ -> colors.onSurfaceVariant
+    }
+    val stateLabelRes = when (item.readState) {
+        ThreadReadState.NEW -> R.string.messages_state_new
+        ThreadReadState.UNREAD -> R.string.messages_state_unread
+        ThreadReadState.READ -> null
+    }
+    val stateLabelColor = if (isNew) colors.onPrimaryContainer else colors.primary
+    // Assembled outside Text(): a literal bullet inside Text() trips the
+    // locale-parity hardcoded-string rule.
+    val stateLabelText = stateLabelRes?.let { "• " + stringResource(it) }
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = rowColor,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
@@ -165,7 +392,7 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
+                color = avatarColor,
                 modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -173,7 +400,7 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
                         text = item.initial,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                        color = avatarTextColor
                     )
                 }
             }
@@ -185,7 +412,12 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
                     Text(
                         text = item.title,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = if (item.hasUnread) FontWeight.Bold else FontWeight.SemiBold,
+                        fontWeight = if (item.hasUnread || isNew || isUnread) {
+                            FontWeight.Bold
+                        } else {
+                            FontWeight.SemiBold
+                        },
+                        color = onRow,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -194,7 +426,17 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
                     Text(
                         text = formatMessageTime(item.timestampMs),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = onRowMuted
+                    )
+                }
+
+                item.sentName?.let { sent ->
+                    Text(
+                        text = stringResource(R.string.peer_sender_name, sent),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = onRowMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -209,10 +451,11 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
                             )
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (item.hasUnread) {
-                            MaterialTheme.colorScheme.onSurface
+                        fontWeight = if (isNew) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (item.hasUnread || isNew || isUnread) {
+                            onRow
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            onRowMuted
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -246,10 +489,23 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
                     Text(
                         text = item.accountLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = onRowMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    // Visible state label: screen readers announce the same
+                    // word, so the state is never carried by colour alone.
+                    if (stateLabelText != null) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stateLabelText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = stateLabelColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 

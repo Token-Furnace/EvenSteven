@@ -72,6 +72,18 @@ class CallHistoryStore(context: Context) {
 
     private var passphrase: ByteArray? = null
 
+    /**
+     #1521: the technical reason the last load/open produced, shown through
+     Recents "See more info" only when the history read failed. Fixed keystore
+     reasons carry no names, numbers or call details; the read/open failure
+     messages are captured the same way and filtered before they are exposed.
+     */
+    @Volatile
+    private var lastLoadReason: String? = null
+
+    /** The technical reason for the current QUARANTINED/UNAVAILABLE state, if known. */
+    val loadReason: String? get() = lastLoadReason
+
     @Volatile
     private var importFailed = false
 
@@ -94,6 +106,7 @@ class CallHistoryStore(context: Context) {
 
                 is KeyLoad.Quarantined -> {
                     keyManager.markQuarantined()
+                    lastLoadReason = load.reason
                     val moved = EncryptedStoreQuarantine.setAside(
                         databaseFile(appContext), System.currentTimeMillis(),
                     )
@@ -108,6 +121,7 @@ class CallHistoryStore(context: Context) {
         } catch (e: Exception) {
             // Keystore failure: degrade honestly (no DB, no writes) instead of
             // crashing the dialer on startup.
+            lastLoadReason = e.message ?: e.javaClass.simpleName
             Log.w(TAG, "call history unavailable (${e.javaClass.simpleName}); reads empty, writes refused")
             State.UNAVAILABLE
         }
@@ -138,6 +152,7 @@ class CallHistoryStore(context: Context) {
             passphrase = keyManager.reset()
             EncryptedStoreQuarantine.deleteSetAside(databaseFile(appContext))
             state = State.OK
+            lastLoadReason = null
             openHelper()
             true
         } catch (e: Exception) {
@@ -167,6 +182,7 @@ class CallHistoryStore(context: Context) {
         } catch (e: Exception) {
             runCatching { created.close() }
             state = State.UNAVAILABLE
+            lastLoadReason = e.message ?: e.javaClass.simpleName
             Log.w(TAG, "call-history database failed to open (${e.javaClass.simpleName})")
             throw e
         }
@@ -292,6 +308,7 @@ class CallHistoryStore(context: Context) {
         override fun onOpen(db: SQLiteDatabase) {
             super.onOpen(db)
             db.execSQL(CallHistorySchema.NEAR_WRITE_UP)
+            db.execSQL(CallHistorySchema.CALL_QUALITY)
             // Telemetry 2 (#851): a pre-existing v2 database (same version, so no
             // upgrade step runs) gets the trace tables here, exactly like
             // NEAR_WRITE_UP above; CREATE TABLE IF NOT EXISTS is a no-op for a

@@ -11,6 +11,8 @@ internal object MmsRules {
      */
     const val UNKNOWN_SENDER = "\u02BCUNKNOWN_SENDER!\u02BC"
 
+    /** `ct_l` prefix of an announcement that could not be read: there is no address to download from. */
+    const val UNREADABLE = "unparsed://"
     /** `ct_l` prefix of a received row whose parts are still being written. */
     const val INCOMPLETE = "incomplete:"
 
@@ -128,11 +130,15 @@ internal object MmsRules {
     fun mayResend(box: Int, type: Int, respSt: Int?): Boolean =
         box == CarrierSmsHistoryMapper.MESSAGE_TYPE_FAILED && type == 128 && !MmsWire.isUnconfirmedRespStatus(respSt)
 
-    /** Negative resp_st marker of a waiting incoming row (m_type=130) whose download failed. */
+    /** Negative resp_st marker of a waiting incoming row (m_type=130) whose download failed (retryable). */
     const val DOWNLOAD_FAILED_RESP = -1
+    /** Negative resp_st marker of a waiting incoming row (m_type=130) whose carrier reported the message permanently gone. */
+    const val DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP = -2
 
     /** Only a waiting row can be a failed download; on a sent row a negative resp_st means "unconfirmed". */
-    fun downloadFailed(type: Int, respSt: Int?): Boolean = type == 130 && respSt == DOWNLOAD_FAILED_RESP
+    fun downloadFailed(type: Int, respSt: Int?): Boolean = type == 130 && (respSt == DOWNLOAD_FAILED_RESP || respSt == DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP)
+
+    fun downloadPermanentlyUnavailable(type: Int, respSt: Int?): Boolean = type == 130 && respSt == DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP
 
     /**
      * Outbox rows whose result is lost: not handed over by this process (it

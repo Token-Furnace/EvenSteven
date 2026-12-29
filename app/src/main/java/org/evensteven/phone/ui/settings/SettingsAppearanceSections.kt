@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.settings
 
+import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +63,7 @@ import org.evensteven.phone.model.ThemeMode
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.evensteven.phone.service.LiveCaptionsSupport
+import org.evensteven.phone.service.NothingDeviceRule
 import org.evensteven.phone.service.npucaption.NpuCaptionConsent
 import org.evensteven.phone.service.npucaption.NpuCaptionModel
 import org.evensteven.phone.service.npucaption.NpuModelPack
@@ -212,9 +214,8 @@ internal fun RoutingSettingsSection(
 }
 
 /**
- * Appearance & audio block. Dynamic color is always available at the API 33
- * floor (#851), so its switch is always shown; this composable stays
- * platform-free.
+ * Appearance & audio block. [showDynamicColor] is the caller's SDK gate
+ * (Build.VERSION_CODES.S+); below it the row is greyed and explains itself.
  *
  * Theme choice is shared with the shell: [ThemeMode] is the shell-settings
  * enum persisted by ShellPreferences, and labels come from shell-ui strings
@@ -226,6 +227,7 @@ internal data class AppearanceSectionState(
     val themeMode: ThemeMode,
     val dialpadSkin: DialpadSkin,
     val dynamicColor: Boolean,
+    val showDynamicColor: Boolean,
     val customRingbackEnabled: Boolean,
     val customRingbackHasPath: Boolean,
     val customRingbackName: String?,
@@ -235,6 +237,10 @@ internal data class AppearanceSectionState(
     // NPU-transcript spike toggle: default-off developer switch; see TranscriptTap.
     val transcriptTapEnabled: Boolean = false
 )
+
+// Issue #1332: only Nothing phones have Glyph lights.
+private fun isNothingPhone(): Boolean =
+    NothingDeviceRule.isNothingDevice(Build.MANUFACTURER, Build.BRAND)
 
 @Composable
 internal fun AppearanceSettingsSection(
@@ -274,6 +280,9 @@ internal fun AppearanceSettingsSection(
     npuPack: NpuModelPack = NpuModelPacks.selected()
 ) {
     val context = LocalContext.current
+    // Issue #1332: the Glyph row is meaningless (and misleading) on
+    // phones without Glyph lights, so only offer it on Nothing hardware.
+    val showGlyphSetting = remember { isNothingPhone() }
     val liveSupportState by captionsSupportState.collectAsState()
     val captionsSupportedNow =
         captionsSupported?.invoke() ?: (liveSupportState == LiveCaptionsSupport.State.SUPPORTED)
@@ -377,14 +386,19 @@ internal fun AppearanceSettingsSection(
         }
     }
 
-    Spacer(Modifier.height(6.dp))
-    SettingsSwitchRow(
-        title = stringResource(R.string.dynamic_color_title),
-        subtitle = stringResource(R.string.dynamic_color_subtitle),
-        checked = state.dynamicColor,
-        onCheckedChange = onSetDynamicColor,
-        testTag = "settings_dynamic_color_switch"
-    )
+    if (state.showDynamicColor) {
+        Spacer(Modifier.height(6.dp))
+        SettingsSwitchRow(
+            title = stringResource(R.string.dynamic_color_title),
+            subtitle = stringResource(R.string.dynamic_color_subtitle),
+            checked = state.dynamicColor,
+            onCheckedChange = onSetDynamicColor,
+            testTag = "settings_dynamic_color_switch"
+        )
+    } else {
+        Spacer(Modifier.height(6.dp))
+        DynamicColorUnavailableRow()
+    }
 
     Spacer(Modifier.height(8.dp))
 
@@ -444,23 +458,19 @@ internal fun AppearanceSettingsSection(
         testTag = "settings_auto_start_switch"
     )
 
-    SettingsSwitchRow(
-        title = stringResource(R.string.glyph_title),
-        subtitle = stringResource(R.string.glyph_subtitle),
-        checked = state.nothingGlyphEnabled,
-        onCheckedChange = onSetGlyphEnabled,
-        testTag = "settings_glyph_switch"
-    )
+    if (showGlyphSetting) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.glyph_title),
+            subtitle = stringResource(R.string.glyph_subtitle),
+            checked = state.nothingGlyphEnabled,
+            onCheckedChange = onSetGlyphEnabled,
+            testTag = "settings_glyph_switch"
+        )
+    }
 
-    // Issue #60: persisted recording opt-in producer. Default off; per-call
-    // recording additionally requires the in-call consent dialog.
-    SettingsSwitchRow(
-        title = stringResource(R.string.recording_title),
-        subtitle = stringResource(R.string.recording_subtitle),
-        checked = state.recordingConsentEnabled,
-        onCheckedChange = onSetRecordingConsentEnabled,
-        testTag = "settings_recording_switch"
-    )
+    // 1.2.0 no-record-capability (REC-OFF27-BLOCKER4): the recording opt-in
+    // switch is hidden; recording cannot be enabled even when the persisted
+    // consent is saved ON (fail-closed coordinator/engine gates).
 
     // #834 live captions: persisted toggle, default off like recording consent.
     if (captionsSupportedNow) {

@@ -115,6 +115,10 @@ class VideoAccountSwitchTest {
         assertFalse(SipCallTransitions.shouldDeclineVideoOffer(call(false, CallPhase.INCOMING), true))
         val handler = section("override fun onCallVideoStateChanged(", "override fun onSipCameraNotWorking")
         assertTrue(handler.contains("shouldDeclineVideoOffer(info, incomingVideoOffer)"))
-        assertTrue(handler.contains("if (declineOffer) engine?.respondToRemoteVideoUpgrade(callKey, false)"))
+        // #750 Part B follow-up (B2): the decline still goes out once per offer
+        // epoch - the per-call latch guards the engine call, not the decision.
+        assertTrue(handler.contains("respondToRemoteVideoUpgrade(callKey, false)"))
+        assertTrue(handler.contains("sendDecline"))
+        assertTrue(handler.contains("offerDeclineLatches"))
     }
 }

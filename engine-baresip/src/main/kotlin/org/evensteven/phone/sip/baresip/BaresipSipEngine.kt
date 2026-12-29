@@ -32,6 +32,8 @@ import org.evensteven.phone.sip.TransportLivenessPolicy
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.sip.PcmTapSink
 import org.evensteven.phone.sip.sendDtmfOnce
+import org.evensteven.phone.sip.classifyTransportFailure
+import org.evensteven.phone.sip.TransportCloseSource
 
 /**
  * baresip-backed [SipEngine] for EvenSteven.
@@ -140,6 +142,11 @@ class BaresipSipEngine(
     // keepalive schedule deterministically. Must not be the last parameter
     // (delayedScheduler stays last for trailing-lambda callsites).
     private val monotonicClockMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    // E5: tunnel-only-at-creation snapshot (SipEngineFactoryContext.monOff).
+    // A healthy switch must not REGISTER on baresip either (F gate): gate
+    // onNetworkAvailable on it; the F-fail path refreshes via
+    // refreshRegistrations -> reregisterAll, which stays ungated.
+    private val monOffAtCreation: Boolean = false,
     // Issue #50: delayed-task seam for the pending-connected encryption
     // timeout. Default is a shared daemon scheduler; JVM tests inject a
     // capturing fake. Stale firings are harmless (identity/epoch guards).
@@ -168,6 +175,11 @@ class BaresipSipEngine(
         // establishing REGISTERED event clears it — checker E1 follow-up).
         var lastTrafficAtMs: Long = 0,
         var deadReported: Boolean = false,
+        // Issue #755 acceptance 2: an explicit transport failure (failed
+        // write/keepalive, socket error) is sticky until the next establishing
+        // REGISTERED success, so the liveness verdict is DEAD at any traffic
+        // recency instead of waiting for the stale window or registration expiry.
+        var explicitFailure: TransportLivenessPolicy.TransportFailure? = null,
     ) {
         val isSocksTurnPlugin: Boolean get() = socksTurnRoute != null && socksTurnSpec != null
     }
@@ -181,6 +193,9 @@ class BaresipSipEngine(
 
         /** #55 follow-up: cap on remembered seen native ids (checker note on #581: same unbounded-growth class; ids are minted unique per call). */
         const val SEEN_NATIVE_ID_CAP = 256
+
+        /** #58: cap on remembered ended call keys (FIFO tombstone). */
+        const val ENDED_CALL_KEYS_CAP = 64
 
         /** #50: a mandatory connect held pending encryption times out after this grace. */
         const val ENCRYPTION_PENDING_TIMEOUT_MS = 3_000L
@@ -212,6 +227,7 @@ class BaresipSipEngine(
         // account edits cannot orphan re-INVITE or fail-closed TURN termination.
         val pinnedSocksTurnRoute: SignalingRoute.Spec? = null,
         val pinnedSocksTurnSpec: MediaRelayGuard.TurnRelaySpec? = null,
+        var ended: Boolean = false,
     ) {
         var awaitingAnswer = incoming
         var terminating = false
@@ -258,6 +274,18 @@ class BaresipSipEngine(
 
     private val accounts = LinkedHashMap<String, AccountEntry>()
     private val calls = LinkedHashMap<String, CallEntry>()
+    // #58: keys of genuinely ended calls, so sendDtmf can refuse as "call ended"
+    // (not "unknown call") after the entry has been removed from calls.
+    private val endedCallKeys = LinkedHashSet<String>()
+
+    /** #58: record an ended key and evict the oldest once the tombstone is full. */
+    private fun noteEndedCallKey(key: String) {
+        endedCallKeys += key
+        while (endedCallKeys.size > ENDED_CALL_KEYS_CAP) {
+            endedCallKeys.remove(endedCallKeys.first())
+        }
+    }
+
     private val nativeBindings = LinkedHashMap<String, CallBinding>()
     // #834 captions: PCM tap consumers by logical call key (engine thread
     // only). A tap starts when the sink attaches to a live call and stops
@@ -289,6 +317,10 @@ class BaresipSipEngine(
     private val closedFlag: Boolean
         get() = closed
     private var initialized = false
+    // #46 honest retry: a port.shutdown() that threw leaves this set, so a
+    // repeat close()/shutdown() re-attempts port.shutdown() instead of the
+    // initialized gate silently skipping it and reporting success.
+    private var portShutdownPending = false
 
     // Newest queued account sync that waits for the old native engine to go.
     private var initRetryToken: Any? = null
@@ -403,6 +435,7 @@ class BaresipSipEngine(
             entry.key !in calls && entry.nativeId !in nativeBindings
         ) {
             endedNativeIds -= pair
+            endedCallKeys -= entry.key
             bind(entry.nativeId, entry.key, entry.epoch)
             calls[entry.key] = entry
             entry.terminating = false
@@ -414,6 +447,7 @@ class BaresipSipEngine(
         }
         // The old incarnation is gone (port accepted, or ended synchronously
         // despite a refusal): deliver the deferred incoming as a fresh one.
+        noteEndedCallKey(entry.key)
         deliverDeferredIncoming(entry.nativeId)
         return TeardownOutcome(portOk = portOk, syncEndReason = syncEndReason, restored = false)
     }
@@ -717,6 +751,17 @@ class BaresipSipEngine(
         if (result !is BaresipNativePort.Result.Ok) {
             entry.attemptId = null
             reportRegistrationFailure(id, result)
+            // Issue #755 acceptance 2: a synchronous register failure that is
+            // a transport error (not a missing feature) is sticky until the
+            // next establishing REGISTERED success.
+            if (result is BaresipNativePort.Result.Error) {
+                val signal = transportFailureSignalOf(result.message, result.code)
+                // Review #1501: a failure seam never resets a live sticky
+                // failure; only an establishing REGISTERED success clears it.
+                if (signal != null || entry.explicitFailure == null) {
+                    entry.explicitFailure = signal
+                }
+            }
             // Only a synchronous non-Ok port result can strand the account:
             // a REGISTER that actually launched is retried forever by native
             // sipreg (never scheduled from Registration events below).
@@ -803,9 +848,55 @@ class BaresipSipEngine(
 
     override fun onAppForeground() = reregisterAll(RefreshTrigger.FOREGROUND)
 
-    override fun onNetworkAvailable() = reregisterAll(RefreshTrigger.NETWORK_CHANGE)
+    override fun onNetworkAvailable() {
+        if (monOffAtCreation) {
+            // E5: tunnel-only at creation snapshot — a healthy switch must not
+            // REGISTER on baresip (F gate); log the skip. The F-fail path still
+            // refreshes via refreshRegistrations -> reregisterAll (ungated).
+            listener.onSipLog("evensteven: onNetworkAvailable skipped: tunnel-only at creation (F gate)")
+            return
+        }
+        reregisterAll(RefreshTrigger.NETWORK_CHANGE)
+    }
 
     override fun onPushWake() = reregisterAll(RefreshTrigger.PUSH_WAKE)
+
+    /**
+     * #1241: the DNS-servers push is not supported on this engine, on purpose.
+     *
+     * There is no DNS-servers API on this engine's adapter surface to pass the
+     * servers through: [BaresipNativePort] has no such operation, and neither
+     * the JNI bridge's external symbols nor the pinned shim's JNI exports
+     * (jni_baresip_shim.c) expose a DNS entry point, so there is nothing
+     * native to call here. Pinned baresip v4.14.0 does export
+     * `net_use_nameserver()`, but wiring it means a new shim export plus a
+     * rebuilt, re-staged libbaresip behind the pinned-revision handshake —
+     * a separate feature landing, not this adapter's default.
+     *
+     * Existing DNS behavior already covers baresip accounts without the push:
+     * the shim forces `net.use_getaddrinfo=true` at init, so libre routes
+     * A/AAAA through the Android system resolver (re/src/dns/client.c
+     * `query()`: use_getaddrinfo -> query_getaddrinfo, nameservers unused for
+     * A/AAAA), which Android itself keeps current per network on link
+     * changes. libre's nameserver list is empty on Android (no
+     * /etc/resolv.conf) and is only consulted by direct SRV/NAPTR queries,
+     * which port-less accounts would need; our accounts always carry explicit
+     * ports (shim init comment), and with no nameservers known a port-less
+     * tp_selected request falls back to addr_lookup/getaddrinfo anyway
+     * (re/src/sip/request.c `sip_request_send`: route->port || addr_only ->
+     * addr_lookup; the !tp_selected NAPTR branch errors ENOTSUP without
+     * nameservers, and our accounts carry an explicit transport). The
+     * notification is therefore
+     * ignored honestly, not pretended: resolution keeps riding the system
+     * resolver exactly as before, and an empty list needs no guard here
+     * because nothing is ever stored.
+     */
+    override fun onDnsServers(dns: List<String>) {
+        // Not supported (see KDoc): no pass-through exists on this engine's
+        // native surface, and baresip DNS rides the Android system resolver,
+        // which link changes already update. Deliberately not silent: the
+        // unsupported decision is stated here and in the conformance count.
+    }
 
     override fun reinviteActiveRelayCalls(relayKey: String) {
         if (closed) return
@@ -843,6 +934,7 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: SOCKS+TURN media relay lost; terminating call (no fallback)")
             val removed = calls.remove(entry.key)
             if (removed != null) {
+                noteEndedCallKey(removed.key)
                 removeBinding(removed)
                 markEnded(removed.nativeId, removed.epoch)
             }
@@ -915,8 +1007,14 @@ class BaresipSipEngine(
             // registration/recovery paths; the keepalive chain only
             // maintains established transports.
             if (last <= 0L) continue
-            val liveness = TransportLivenessPolicy.liveness(last, now)
-            if (liveness == TransportLivenessPolicy.Liveness.DEAD && !entry.deadReported) {
+            // Issue #755 acceptance 2: an explicit failure (failed write/
+            // keepalive, socket error) forces the DEAD verdict at any
+            // recency — the policy's failure-forces-DEAD capability, now
+            // wired from the seams where failures actually surface.
+            val liveness = TransportLivenessPolicy.liveness(last, now, entry.explicitFailure)
+            val failureJustPublished =
+                liveness == TransportLivenessPolicy.Liveness.DEAD && !entry.deadReported
+            if (failureJustPublished) {
                 entry.deadReported = true
                 val honest = TransportLivenessPolicy.honestRegistrationState(
                     RegistrationState.REGISTERED,
@@ -928,11 +1026,48 @@ class BaresipSipEngine(
             }
             // One retry owner: while a retry rung is queued it sends the next
             // REGISTER; the tick keeps only the dead verdict/honest publish.
+            // A failure verdict publishes before the interval boundary too:
+            // prompt re-register (acceptance 2) instead of waiting for expiry.
             if (!registrationRetrySlots.containsKey(id) &&
-                TransportLivenessPolicy.keepaliveDue(last, now)
+                (failureJustPublished || TransportLivenessPolicy.keepaliveDue(last, now))
             ) {
                 register(id, refresh = true, announce = false)
             }
+        }
+    }
+
+    /**
+     * Issue #755 acceptance 2: map one failure detail to the policy's explicit
+     * transport-failure signal. A socket/server close is SOCKET_ERROR; a bare
+     * SIP status means the server answered (provider refusal — registration/
+     * server cause, never transport-dead); anything else with evidence is a
+     * failed keepalive/write; no evidence stays null (never promoted).
+     */
+    private fun transportFailureSignalOf(detail: String, code: Int = 0): TransportLivenessPolicy.TransportFailure? {
+        val verdict = classifyTransportFailure(detail)
+        val socketClass =
+            verdict.source == TransportCloseSource.SOCKET_ERROR ||
+                verdict.source == TransportCloseSource.SERVER_CLOSED
+        val text = detail.lowercase()
+        // Trust an explicit SIP status first. A reference or extension in the
+        // reason phrase of another response must not override that response.
+        val status = code.takeIf { it in 300..699 }
+            ?: Regex("""(?<![\w.])([3-6]\d\d)(?![\w.])""").find(text)?.groupValues?.get(1)?.toInt()
+        if (status == 408) {
+            return TransportLivenessPolicy.TransportFailure.REGISTER_TIMEOUT
+        }
+        // A final SIP status means the server answered: provider refusal,
+        // registration or server cause — never transport-dead on its own (the
+        // ACK-vs-registration-vs-server split), unless the detail itself names
+        // a socket/server close (e.g. "503 io error" is the transport).
+        if (code in 300..699 && !socketClass) return null
+        if (Regex("""(^|\D)([3-6]\d\d)(\D|$)""").containsMatchIn(text) && !socketClass) return null
+        if (detail.isBlank()) return null
+        return when {
+            socketClass && (text.contains("timed out") || text.contains("timeout")) ->
+                TransportLivenessPolicy.TransportFailure.REGISTER_TIMEOUT
+            socketClass -> TransportLivenessPolicy.TransportFailure.SOCKET_ERROR
+            else -> TransportLivenessPolicy.TransportFailure.KEEPALIVE_FAILURE
         }
     }
 
@@ -966,6 +1101,7 @@ class BaresipSipEngine(
             // A synchronous CallEnded still needs the entry to notify the listener.
             release("hangup") { port.hangup(entry.nativeId, entry.epoch) is BaresipNativePort.Result.Ok }
             if (calls.remove(key) != null) {
+                noteEndedCallKey(key)
                 removeBinding(entry)
                 markEnded(entry.nativeId, entry.epoch)
             }
@@ -988,17 +1124,18 @@ class BaresipSipEngine(
     /**
      * Full teardown of the injected native port. Kept working as
      * before for existing callers/tests; the interface terminal op
-     * is [shutdown], which delegates here. Note the pre-existing
-     * close() semantics are unchanged (issue #46): `closed` is set
-     * before [removeAll], so synchronous CallEnded events raised by
-     * the close-hangups are suppressed by the detach/`closed` guard
+     * is [shutdown], which delegates here. #46 fix A: `closed` is set
+     * only AFTER port.shutdown() completes without throwing (issue
+     * #46 fix A: only mark closed on success), so a failed native
+     * shutdown leaves the engine usable instead of an unusable closed
+     * instance held as current. Synchronous CallEnded events raised by
+     * the close-hangups are still suppressed by the detach/closed guard
      * rather than forwarded as per-call ends.
      */
     fun close() {
         if (closed) return
         // Invalidate queued-but-undelivered events first (#45 F2).
         engineEpoch.incrementAndGet()
-        closed = true
         cancelAllRegistrationRetries()
         try {
             release("detach listener") {
@@ -1009,11 +1146,18 @@ class BaresipSipEngine(
             diagnostics?.engineShutdown("baresip")
             removeAll()
         } finally {
-            if (initialized) {
+            if (initialized || portShutdownPending) {
                 initialized = false
+                portShutdownPending = true
                 port.shutdown()
+                portShutdownPending = false
             }
         }
+        // Only mark closed on success: if port.shutdown() (or removeAll()) threw,
+        // the exception propagates out of close() and closed stays false, so the
+        // engine remains usable instead of being an unusable closed instance held
+        // as current by the coordinator.
+        closed = true
     }
 
     /**
@@ -1025,19 +1169,23 @@ class BaresipSipEngine(
      * re-run teardown. The success log is category-only (engine token
      * + category, no ids), and is emitted only by the call that
      * actually closes the instance.
+     *
+     * Fix for #46: repeat shutdown() always retries teardown (close()),
+     * and returns true iff closed==true at return. A failed attempt
+     * leaves closed=false so the engine remains usable; a repeat
+     * attempt re-runs close() and returns the real result.
      */
     override fun shutdown(): Boolean {
         if (closed) return true
-        val wasClosed = closed
         try {
             close()
         } catch (_: Throwable) {
+            // close() failed: closed stays false (engine still usable),
+            // repeat shutdown will retry teardown on the next call.
             return false
         }
-        if (!wasClosed && closed) {
-            listener.onSipLog("evensteven: engine shutdown engine=baresip category=terminal")
-        }
-        return closed
+        listener.onSipLog("evensteven: engine shutdown engine=baresip category=terminal")
+        return true
     }
 
     // A failed native release must not prevent the remaining releases.
@@ -1129,6 +1277,21 @@ class BaresipSipEngine(
             }
             is BaresipNativePort.Result.Error -> {
                 listener.onSipLog("evensteven: SIP message failed: ${result.code}")
+                // Issue #755 acceptance 2: a failed write/transaction on this
+                // account's transport is an explicit failure sticky until the
+                // next establishing REGISTERED success, so liveness turns DEAD
+                // at any recency (honest state + prompt re-register) instead
+                // of waiting for staleness or registration expiry. A bare SIP
+                // status in the port detail means the server answered and is
+                // deliberately NOT a transport failure (provider refusal).
+                accounts[accountId]?.let { entry ->
+                    val signal = transportFailureSignalOf(result.message, result.code)
+                    // Review #1501: a failure seam never resets a live sticky
+                    // failure; only an establishing REGISTERED success clears it.
+                    if (signal != null || entry.explicitFailure == null) {
+                        entry.explicitFailure = signal
+                    }
+                }
                 null
             }
         }
@@ -1206,6 +1369,7 @@ class BaresipSipEngine(
                         val logicalKey = logicalKeyFor(created, epoch)
                         val accEntry = accounts[accountId]
                         bind(created, logicalKey, epoch)
+                        endedCallKeys -= logicalKey
                         calls[logicalKey] = CallEntry(
                             logicalKey, created, epoch, accountId, incoming = false,
                             pinnedRequiredEncryption = account.requiredEncryption,
@@ -1454,6 +1618,7 @@ class BaresipSipEngine(
                     false
                 } else {
                     if (calls.remove(key) != null) {
+                        noteEndedCallKey(key)
                         removeBinding(entry)
                         markEnded(entry.nativeId, entry.epoch)
                     }
@@ -1652,7 +1817,11 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: sendDtmf refused: engine closed")
             return false
         }
-        val entry = calls[key] ?: run {
+        val entry = calls[key]
+        if (entry == null && key in endedCallKeys) {
+            return listener.sendDtmfOnce(digit, ended = true) { false }
+        }
+        if (entry == null) {
             listener.onSipLog("DTMF refused: unknown call")
             return false
         }
@@ -1664,7 +1833,8 @@ class BaresipSipEngine(
         // Issue #58 step 3: this path shares sendDtmfOnce, so the same
         // held-call refusal (one digit-free log line, nothing to the port)
         // applies here via the adapter-local entry.held flag.
-        return listener.sendDtmfOnce(digit, held = entry.held) {
+        // Issue #58 step 4: also respect ended-call refusal via the same path.
+        return listener.sendDtmfOnce(digit, held = entry.held, ended = entry.ended) {
             port.sendDtmf(entry.nativeId, it) is BaresipNativePort.Result.Ok
         }
     }
@@ -1762,6 +1932,7 @@ class BaresipSipEngine(
         }
         val logicalKey = logicalKeyFor(event.callId, event.epoch)
         bind(event.callId, logicalKey, event.epoch)
+        endedCallKeys -= logicalKey
         calls[logicalKey] = CallEntry(
             logicalKey, event.callId, event.epoch, event.accountId,
             incoming = true, pinnedRequiredEncryption = account.requiredEncryption,
@@ -1804,6 +1975,10 @@ class BaresipSipEngine(
                     if (event.state == RegistrationState.REGISTERED) {
                         it.deadReported = false
                         it.lastTrafficAtMs = monotonicNowMs()
+                        // Issue #755 acceptance 2: an establishing success is
+                        // the only thing that clears an explicit failure; the
+                        // failure verdict stays honest until proven otherwise.
+                        it.explicitFailure = null
                         // Establishing success owns recovery: drop any queued
                         // retry rung and reset the ladder counter.
                         cancelRegistrationRetry(event.accountId)
@@ -1816,11 +1991,33 @@ class BaresipSipEngine(
                         scheduleKeepaliveTick()
                     }
                 }
+                entry?.let { it ->
+                    if (event.state == RegistrationState.ERROR) {
+                        // Issue #755 acceptance 2: a registration failure whose
+                        // detail names a socket/server close is an explicit
+                        // transport failure sticky until the next success; a
+                        // bare SIP status means the server answered (provider
+                        // refusal — never a transport-dead signal, the
+                        // ACK-vs-registration-vs-server distinction). The
+                        // ERROR publish itself already reports the episode, so
+                        // the dead-episode suppression starts here: the tick
+                        // must not duplicate the publish or overwrite the
+                        // server's own detail with "connection lost".
+                        val signal = transportFailureSignalOf(event.detail)
+                        // Review #1501: a failure seam never resets a live sticky
+                        // failure; only an establishing REGISTERED success clears it.
+                        if (signal != null || it.explicitFailure == null) {
+                            it.explicitFailure = signal
+                        }
+                        if (signal != null) it.deadReported = true
+                    }
+                }
                 // Issue #755: engine-neutral records at the same seam the UI sees.
                 // Records the raw native event; the listener below receives the
                 // E1-held honest status when a dead episode is suppressed.
                 diagnostics?.registrationChanged(
                     "baresip", event.accountId, event.state, event.detail,
+                    answered = event.state == RegistrationState.REGISTERED,
                 )
                 val status = if (
                     entry != null &&
@@ -1830,9 +2027,17 @@ class BaresipSipEngine(
                         event.accountId,
                         RegistrationState.ERROR,
                         TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL,
+                        answered = false,
                     )
                 } else {
-                    AccountStatus(event.accountId, event.state, event.detail)
+                    // #1227: answered=true only for a server-answered
+                    // REGISTERED; sending-time REGISTERING stays false.
+                    AccountStatus(
+                        event.accountId,
+                        event.state,
+                        event.detail,
+                        answered = event.state == RegistrationState.REGISTERED,
+                    )
                 }
                 listener.onRegistrationChanged(status)
             }
@@ -1909,6 +2114,8 @@ class BaresipSipEngine(
                 // terminated (or never-known) call is suppressed.
                 val entry = translatedLiveEntry(event.callId, event.epoch)
                 if (entry != null) {
+                    entry.ended = true
+                    noteEndedCallKey(entry.key)
                     calls.remove(entry.key)
                     removeBinding(entry)
                     markEnded(entry.nativeId, entry.epoch)
@@ -2057,6 +2264,8 @@ class BaresipSipEngine(
         // any deferred connect: the listener never sees this call connected.
         val removed = calls.remove(entry.key)
         if (removed != null) {
+            removed.ended = true
+            noteEndedCallKey(removed.key)
             removeBinding(removed)
             markEnded(removed.nativeId, removed.epoch)
         }

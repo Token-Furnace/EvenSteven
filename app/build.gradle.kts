@@ -141,6 +141,7 @@ val withEmbeddedTailscale = !withoutEmbeddedTailscale
 // boolean. Lab builds pass -PremoteControl=true (es-ship flag). Parsing
 // mirrors -PgooglePush: absent/=false = OFF, bare/=true (any case) = ON,
 // anything else is rejected.
+val visualVoicemail = providers.gradleProperty("visualVoicemail").orNull == "true"
 val remoteControlRaw = providers.gradleProperty("remoteControl").orNull
 val remoteControl = when {
     remoteControlRaw == null -> false
@@ -252,13 +253,20 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+// The public test channel never uses the normal app identity or signing config.
+val everyday = providers.gradleProperty("everyday").orNull
+if (everyday != null) {
+    require(Regex("""1[.]2[.]0-(alpha|beta)[.][1-9][0-9]*""").matches(everyday))
+    require(!remoteControl && !googlePush && !enableAbiSplits && !keystorePropertiesFile.exists())
+}
+
 android {
     namespace = "org.evensteven.phone"
     compileSdk = 36
 
     defaultConfig {
         applicationId = "org.evensteven.phone"
-        minSdk = 33
+        minSdk = 30
         targetSdk = 36
         versionCode = 15
         // Literal on purpose: repo text tooling (fdroid_checks, release
@@ -270,7 +278,15 @@ android {
         // version exactly); BuildConfig GIT_SHA/GIT_COMMIT_TIME are
         // still populated either way.
         versionName = "1.1.9-dev"
-        if (versionSuffixEnabled) {
+        manifestPlaceholders["appLabel"] = "@string/app_name"
+        if (everyday != null) {
+            applicationIdSuffix = ".alpha"
+            manifestPlaceholders["appLabel"] = "EvenSteven Alpha"
+            versionCode = providers.gradleProperty("everydayCode").get().toInt().also {
+                require(it in 1..2100000000)
+            }
+            versionName = everyday
+        } else if (versionSuffixEnabled) {
             versionNameSuffix = buildCommitSuffix
         }
         // Runtime capability flags (issue #24 F2): BuildConfig mirrors of the
@@ -611,6 +627,7 @@ dependencies {
     implementation(project(":core-model"))
     implementation(project(":core-routing"))
     implementation(project(":core-messaging"))
+    if (visualVoicemail) implementation(project(":voicemail-omtp"))
     implementation(project(":feature-push"))
     implementation(project(":feature-push-android"))
     if (googlePush) {
@@ -725,6 +742,9 @@ dependencies {
 // .github/workflows/android-ci.yml.
 // ---------------------------------------------------------------------------
 androidComponents.onVariants { variant ->
+    if (visualVoicemail) {
+        variant.sources.manifests.addStaticManifestFile("src/visualVoicemailOn/AndroidManifest.xml")
+    }
     if (engineFree) {
         // Issue #25: no SIP engine means no VoIP ConnectionService may be
         // exported. The overlay replaces the main-manifest component with a
@@ -959,5 +979,20 @@ if (reportClientCert != null && reportClientKey != null) {
     }
     androidComponents.onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(generate, GenerateReportClientCertificate::outputDir)
+    }
+}
+
+android.sourceSets {
+    getByName("main") {
+        if (visualVoicemail) {
+            java.srcDir("src/visualVoicemailOn/java")
+            res.srcDir("src/visualVoicemailOn/res")
+        } else {
+            java.srcDir("src/visualVoicemailOff/java")
+        }
+    }
+    if (visualVoicemail) {
+        getByName("test").java.srcDirs("src/visualVoicemailOnTest/java", "../voicemail-omtp/src/sharedTest/kotlin")
+        getByName("androidTest").java.srcDirs("src/androidTestVisualVoicemailOn/java", "../voicemail-omtp/src/sharedTest/kotlin")
     }
 }

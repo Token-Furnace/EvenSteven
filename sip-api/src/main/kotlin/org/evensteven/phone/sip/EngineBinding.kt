@@ -67,6 +67,45 @@ class EngineBinding(
         }
     }
 
+    // #1371: forward the refused-before-notify report; without this override the
+    // interface default no-op would swallow it and the coordinator hook would
+    // never run in production (EngineBinding is what ensureEngine passes).
+    override fun onIncomingCallRefusedBeforeNotify(
+        callId: String,
+        accountId: String,
+        number: String,
+        name: String,
+        hasDisplayName: Boolean,
+        accountSnapshot: IncomingAccountSnapshot?,
+    ) {
+        if (isCurrent()) {
+            delegate.onIncomingCallRefusedBeforeNotify(
+                callId, accountId, number, name, hasDisplayName, accountSnapshot
+            )
+        }
+    }
+
+    // #1371: forward the suppressed-incoming report; without this override the
+    // interface default no-op would swallow it and the coordinator hook would
+    // never run in production (EngineBinding is what ensureEngine passes).
+    override fun onIncomingCallSuppressed(
+        callKey: String,
+        accountId: String,
+        number: String,
+        name: String,
+        hasVideoOffer: Boolean,
+        hasDisplayName: Boolean,
+        accountSnapshot: IncomingAccountSnapshot?,
+        reason: String,
+    ) {
+        if (isCurrent()) {
+            delegate.onIncomingCallSuppressed(
+                callKey, accountId, number, name, hasVideoOffer, hasDisplayName,
+                accountSnapshot, reason
+            )
+        }
+    }
+
     override fun onCallRinging(callKey: String, earlyMedia: Boolean) {
         if (isCurrent()) delegate.onCallRinging(callKey, earlyMedia)
     }
@@ -85,6 +124,10 @@ class EngineBinding(
 
     override fun onSipLocalHoldChanged(callKey: String, onHold: Boolean) {
         if (isCurrent()) delegate.onSipLocalHoldChanged(callKey, onHold)
+    }
+
+    override fun onSipHoldNotEnded(callKey: String) {
+        if (isCurrent()) delegate.onSipHoldNotEnded(callKey)
     }
 
     override fun onCallEncryptionChanged(

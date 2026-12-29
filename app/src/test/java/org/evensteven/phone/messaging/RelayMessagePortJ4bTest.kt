@@ -31,7 +31,7 @@ class RelayMessagePortJ4bTest {
     @Volatile private var body = ByteArray(0)
     private lateinit var serving: Thread
     private val goodPort = RelayMessagePort(
-        MessageRelayConfig("http://127.0.0.1:${server.localPort}/", token)
+        MessageRelayConfig("http://127.0.0.1:${server.localPort}/", token), lineDidNorthAmerican = true,
     )
 
     @Before

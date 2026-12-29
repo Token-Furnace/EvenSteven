@@ -169,6 +169,10 @@ class EmbeddedTailscaleManager(
 
     @Volatile
     private var lastRunning = false
+    /** E3: a switch verdict was missed (network available while not RUNNING, or
+     * the +1500ms fire-time check failed transiently); post the deferred
+     * onNetworkRecovered once on the next RUNNING transition. */
+    @Volatile private var pendingNetworkRecovered = false
 
     @Volatile
     private var netCallbackRegistered = false
@@ -203,8 +207,17 @@ class EmbeddedTailscaleManager(
                         delay(1500L)
                         if (_status.value.state == EmbeddedTailscaleState.RUNNING) {
                             mainHandler.post { onNetworkRecovered() }
+                        } else if (lastRunning) {
+                            // E3: transient STARTING at fire time dropped the verdict for this
+                            // switch; remember it so the next RUNNING transition posts it once.
+                            pendingNetworkRecovered = true
                         }
                     }
+                } else if (lastRunning) {
+                    // E3: network available while tsnet left RUNNING (STARTING re-handshake
+                    // mid-switch); no refresh job is scheduled, but the switch verdict must
+                    // not be lost — remember it for the next RUNNING transition.
+                    pendingNetworkRecovered = true
                 }
             }
         }
@@ -254,6 +267,12 @@ class EmbeddedTailscaleManager(
                     if (!lastRunning) {
                         lastRunning = true
                         mainHandler.post { onRunningChanged(true) }
+                    }
+                    if (pendingNetworkRecovered) {
+                        // E3: a switch verdict was missed while not RUNNING; post the
+                        // deferred onNetworkRecovered once on this RUNNING transition.
+                        pendingNetworkRecovered = false
+                        mainHandler.post { onNetworkRecovered() }
                     }
                 }
 
@@ -621,6 +640,18 @@ class EmbeddedTailscaleManager(
     }
 
     /**
+     * Issue #366 blank loginUrl recovery: the node reports NEEDS_LOGIN without a
+     * usable sign-in address, so the guided Sign in has no browser URL to open and
+     * nothing re-asks by itself ([scheduleReconnectIfEnabled] skips NEEDS_LOGIN).
+     * Re-start the embedded node the way Configure's save does: startup re-asks
+     * control for a sign-in (the bridge's StartLoginInteractive) and the fresh
+     * BrowseToURL arrives as the loginUrl the guided card shows.
+     */
+    fun askNewSignInAddress() {
+        restartIfEnabled()
+    }
+
+    /**
      * Ensures a local loopback SIP+RTP relay on 127.0.0.1:<port> forwarding to remoteHost:remotePort
      * over the embedded Tailnet. Returns null if tsnet is not currently RUNNING.
      * Every call delegates to the bridge: its fast path reuses the existing
@@ -833,6 +864,13 @@ class EmbeddedTailscaleManager(
             )
         }.getOrDefault("").takeIf { it.isNotBlank() }
     }
+
+    /** #1241 F: kept-connection check result for tunnel legs. Fail-closed on
+     * any exception (bridge mid-teardown, JNI throw, AAR-less build): unknown
+     * kept-leg state must take the refresh branch, never silently "healthy"
+     * (fail-open would skip refreshSipRegistrations exactly when the verdict is
+     * unknown; the repo's own convention is fail-closed, see ensureSipRelay). */
+    fun keptLegsHealthy(): Boolean = runCatching { nativeBridge.keptLegsHealthy() }.getOrDefault(false)
 
     /** Issue #491: relay auth token for a SOCKS+TURN relay. See [sipRelayToken]. */
     fun socksTurnRelayToken(

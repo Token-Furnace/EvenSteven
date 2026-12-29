@@ -45,12 +45,13 @@ Related documents: [CHANGELOG.md](../CHANGELOG.md),
     `git push --tags` or `--follow-tags`: a stale local `v*` tag would become
     permanent, and GitHub starts no workflows when more than three tags are
     pushed at once.
-- Pre-releases: `v1.2.0-beta.N` while the milestone is still open,
+- Use `v1.2.0-alpha.N` for early testing and `v1.2.0-beta.N` for broader testing
+  while the milestone is still open. Use
   `v1.2.0-rc.N` once every milestone issue is closed and only device proof
   and daily use remain. GitHub marks them as pre-releases.
 - Between releases `main` carries the next minor with `-dev`, for example
   `1.3.0-dev` after `v1.2.0`. `1.1.9-dev`, the current value, is the
-  historical lab name and goes straight to `1.2.0-beta.1` or `1.2.0` in the
+  historical lab name and changes to the chosen pre-release or final version in the
   v1.2.0 release PR.
 
 ### versionCode
@@ -82,7 +83,7 @@ which loses the user's data.
 | Standard universal APK | `org.evensteven.phone` | `X.Y.Z` | `B*10` | published |
 | Standard `armeabi-v7a` APK | `org.evensteven.phone` | `X.Y.Z` | `B*10+1` | published |
 | Standard `arm64-v8a` APK | `org.evensteven.phone` | `X.Y.Z` | `B*10+2` | published |
-| Beta or rc | as above | `X.Y.Z-beta.N`, `X.Y.Z-rc.N` | own `B`, same offsets | published as pre-release |
+| Alpha, beta or rc | as above | `X.Y.Z-alpha.N`, `X.Y.Z-beta.N`, `X.Y.Z-rc.N` | own `B`, same offsets | published as pre-release |
 | Build without `-PabiSplits=true` (CI, lab, F-Droid recipe) | `org.evensteven.phone` | `X.Y.Z` | `B` | never published by us |
 | F-Droid build (F-Droid's key) | `org.evensteven.phone` | `X.Y.Z` | `B` | F-Droid only (section 10) |
 | Play AAB ([PLAY-BUNDLE.md](PLAY-BUNDLE.md)) | `org.evensteven.phone` | `X.Y.Z` | `B*10` without `-PabiSplits`, `B` at least 15 | Play only, Play App Signing |
@@ -222,7 +223,7 @@ Android CI fails on the tag: check it yourself.
 GitHub never builds or signs the published APKs.
 
 - [ ] Android CI on the tag is green, including "Assemble release evidence".
-- [ ] The draft exists, as a pre-release for `-beta`/`-rc` tags.
+- [ ] The draft exists, as a pre-release for `-alpha`/`-beta`/`-rc` tags.
 
 **Sign on the lab builder (VM132)**, from the exact tagged commit, with
 `keystore.properties` and the release keystore present only there:
@@ -285,8 +286,8 @@ gradle clean :app:assembleRelease -PabiSplits=true -PnpuCaptions="$HOME/npu-capt
 
 ## 5. Pre-releases
 
-Same checklist with `X.Y.Z-beta.N` or `X.Y.Z-rc.N` as `versionName`, a new
-`versionCode` each time and a `## [X.Y.Z-rc.N]` CHANGELOG section. Use
+Same checklist with `X.Y.Z-alpha.N`, `X.Y.Z-beta.N` or `X.Y.Z-rc.N` as `versionName`, a new
+`versionCode` each time and a matching CHANGELOG section. Use
 them to get a signed build onto test phones under real upgrade conditions
 before the final. An rc that passes becomes the final with only the
 version name, code and CHANGELOG changed; no other code changes between
@@ -343,7 +344,7 @@ happened in the release issue.
 | A tag that never produced anything must truly go (exceptional) | Steve alone, in the UI: set ruleset 29933655 to Disabled, delete the tag, set it back to Active at once, and record it in the release issue. Never for a tag that has a published release or that anyone downloaded. |
 | Lightweight tag | Warning in the draft only. Go ahead. |
 | release-draft failed for a transient reason (API, runner) | "Re-run failed jobs" on the run. |
-| release-draft failed because of a bug in the workflow | Fix the workflow on `main` (normal PR), then Actions, Release draft, "Run workflow" on `main` with the tag. It checks out the tag and uses the fixed workflow. Or make the draft by hand: `gh release create vX.Y.Z --draft --verify-tag --generate-notes --title "EvenSteven X.Y.Z" -R WikiSteve/EvenSteven` (add `--prerelease` for `-beta`/`-rc`). |
+| release-draft failed because of a bug in the workflow | Fix the workflow on `main` (normal PR), then Actions, Release draft, "Run workflow" on `main` with the tag. It checks out the tag and uses the fixed workflow. Or make the draft by hand: `gh release create vX.Y.Z --draft --verify-tag --generate-notes --title "EvenSteven X.Y.Z" -R WikiSteve/EvenSteven` (add `--prerelease` for `-alpha`/`-beta`/`-rc`). |
 | Draft missing, deleted or wrong | Delete the wrong draft, then "Run workflow" with the tag. The workflow never changes an existing release or draft. |
 | CHANGELOG section missing on the tagged commit | The draft carries a warning; write the notes in the draft, and add the section to `CHANGELOG.md` on `main` in the next PR. No new tag needed. |
 | Android CI failed on the tag | Flaky: re-run. Real failure: do not publish; fix on `main` and release the next version. |
@@ -425,7 +426,7 @@ outside the source tree:
 - When it is enabled, change `UpdateCheckMode: Tags` in
   `fdroid/org.evensteven.phone.yml` to
   `UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$` so F-Droid ignores
-  `-beta` and `-rc` tags. The draft recipe today has plain `Tags`, which
+  `-alpha`, `-beta` and `-rc` tags. The draft recipe today has plain `Tags`, which
   would pick up pre-releases.
 - F-Droid shows `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`
   for the code it builds (`B`), so that file must exist in the tagged
@@ -435,3 +436,49 @@ outside the source tree:
   asking F-Droid to ship our signature (reproducible builds), make the
   recipe match the published build: `-PabiSplits=true` and the
   `B * 10 + offset` codes (`VercodeOperation`).
+
+### Everyday GitHub test builds for 1.2.0
+
+The Everyday test releases workflow handles alpha and beta only. Its APK is
+**EvenSteven Alpha** (`org.evensteven.phone.alpha`). This test package has its
+own signing identity and data. Keep the ordinary app as the default for calls
+and messages. Never submit this artifact to Play. Production signing belongs
+to a separate human-approved publisher.
+
+At 16:17 UTC daily, or by dispatch on main, the workflow checks Android CI on
+the newest successful main push still on main and pins that commit through publication. It skips a commit already published as an alpha. It uses
+the approved alpha.1 draft above Install and verify, replaces the obsolete
+download details, and links the first comparison from 2288b4308. Later alphas include bounded notes since the previous alpha. Only the isolated signer
+uses the main-only everyday-test environment. EVERYDAY_P12 is the base64
+test keystore and EVERYDAY_PASS its password. The SHA-256 pin is public.
+The emulator installs the signed APK without Play and watches the launch.
+The metadata writer checks the tested digest and ancestry again before publication.
+
+Set repository variable EVERYDAY_OFF=true to stop new runs. Cancel any
+in-flight run separately. Check failed Actions notifications, draft assets
+and tags before retrying. Never move an existing tag or replace a published APK.
+
+Beta dispatch is disabled until signed evidence is verified with a pinned public key. Leave FURNACE_BETA_EVIDENCE unset. The proposed independent Furnace collector supplies the
+FURNACE_BETA_EVIDENCE repository variable and sends repository_dispatch
+event everyday-beta-evidence. Dispatch payloads cannot supply results.
+Only grant variable writes to the trusted operator or collector, never to the
+build or signing jobs. The JSON object contains alpha (published tag) and
+cases keyed by the 18 case names in scripts/everyday.py plus upgrade.
+Each run and check must come from an independently verified free Furnace
+seat receipt. See scripts/test_everyday.py for the exact field layout.
+Never copy fixtures into settings. The collector must verify actual job
+ownership, exit, return digest, emulator and artifacts before export.
+Without the collector, leave the variable unset. An open beta: blocker
+prevents promotion. A beta reuses the tested APK byte for byte, including
+its alpha version name. The first alpha has no upgrade baseline.
+
+For receipt export, use a reviewed copy of `python3 -I scripts/everyday.py collect`
+on the independent Furnace controller with a JSON object on stdin. Its keys
+are alpha, commit, apk, previous_apk (the latter two are SHA-256 values) and
+jobs (CSV case ID or upgrade to the independent h check job ID). The export
+reads the controller's saved files, free route ledger and counted verdict.
+Declare beta-results.json plus each referenced proof with --result. In that
+file each CSV case maps to case, commit, apk, verdict, black_box, proof and
+proof_sha256. Upgrade additionally requires previous_apk, data_retained
+and in_place. CHECK.md must identify each verified case and report digest.
+No test account, number or screenshot belongs in the GitHub variable.
