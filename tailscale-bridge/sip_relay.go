@@ -1364,6 +1364,9 @@ type inboundFramedSession struct {
 	// still be listening for call dialogs, but no line may re-register
 	// through it as if it were the live flow.
 	regDead bool
+	// writeFailLogged throttles the #1619 kept-open log to the first failed
+	// remote write of a setup/call leg.
+	writeFailLogged bool
 }
 
 func newInboundFramedSession(clientConn, remoteConn net.Conn) *inboundFramedSession {
@@ -4212,6 +4215,25 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				continue
 			}
 			if err := sess.writeRemote(rewritten); err != nil {
+				// #1619: same exception as the inbound remote-death branch: an
+				// open ringing INVITE (no 2xx yet) must not lose its engine
+				// conns to a failed remote write — that DISCONNECTs the SDK
+				// channel under the open INVITE server transaction and arms
+				// belle-sip's 16 s ist call-repair timer. Keep the engine conns
+				// under the open INVITE (#1282 revive); the dead remote leg
+				// stays closed fail-closed by the session teardown when the
+				// engine itself ends the call.
+				if s.sessIsCallLeg(sess) || s.sessHasSetupCallDialog(sess) {
+					sess.mu.Lock()
+					if !sess.writeFailLogged {
+						sess.writeFailLogged = true
+						sess.mu.Unlock()
+						emitLog("SIP relay kept open setup-call leg engine conns remote write failed remote=" + remoteAddrString(sess.remoteConn))
+					} else {
+						sess.mu.Unlock()
+					}
+					continue
+				}
 				sess.close()
 				return
 			}
@@ -4229,12 +4251,25 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				sess.remoteDead = true
 				orphaned := sess.orphaned
 				sess.mu.Unlock()
+				reason := "remote-error"
+				if errors.Is(err, io.EOF) {
+					reason = "remote-eof"
+				}
 				if orphaned {
-					reason := "remote-error"
-					if errors.Is(err, io.EOF) {
-						reason = "remote-eof"
-					}
 					emitLog("SIP relay orphan-closed remote=" + remoteAddrString(sess.remoteConn) + " reason=" + reason)
+				}
+				// #1619: the remote leg died under an open ringing INVITE (no 2xx
+				// yet). Closing the engine conns here DISCONNECTs the SDK's SIP
+				// channel under the open INVITE server transaction, arming
+				// belle-sip's ist call-repair timer (32*T1 = 16 s) that ends the
+				// unanswered ringing call by itself. The kept-leg contract
+				// (failOrphanListen) already refuses to orphan such a leg; the
+				// remote-death close path must keep the same exception: engine
+				// conns stay open under the open INVITE for #1282 revive, the
+				// dead remote leg stays closed fail-closed.
+				if s.sessIsCallLeg(sess) || s.sessHasSetupCallDialog(sess) {
+					emitLog("SIP relay kept open setup-call leg engine conns remote died remote=" + remoteAddrString(sess.remoteConn) + " reason=" + reason)
+					return
 				}
 				sess.close()
 				return
