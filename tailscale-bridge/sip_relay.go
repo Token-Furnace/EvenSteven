@@ -1929,6 +1929,12 @@ func (s *sipRelayInstance) sendOwedRegistration(aor string, newer *inboundFramed
 			break
 		}
 	}
+	// #1618/#1241 follow-up strict registrar: the replay reuses the engine's
+	// Call-ID, so RFC 3261 requires a higher CSeq than the replayed REGISTER's
+	// (the registrar aborts the binding update when the same Call-ID arrives
+	// with a lower or equal CSeq). Bump the sequence number by one and keep
+	// the method, Call-ID, Contact and Authorization headers unchanged.
+	fresh = owedBumpCSeq(fresh)
 	rewritten, _, failReason := s.processOutboundSip([]byte(fresh+sep+string(body)), remoteAddrString(newer.initialClient), fmt.Sprintf("127.0.0.1:%d", s.localPort), newer.tailAddr, "")
 	if failReason != "" {
 		emitLog("SIP relay owed registration refused reason=" + failReason + " aor=" + aor)
@@ -1939,6 +1945,130 @@ func (s *sipRelayInstance) sendOwedRegistration(aor string, newer *inboundFramed
 		return
 	}
 	emitLog("SIP relay owed registration sent remote=" + remoteAddrString(newer.remoteConn) + " aor=" + aor)
+}
+
+// owedBumpCSeq increments the CSeq sequence number of a replayed REGISTER by
+// one (#1618/#1241 follow-up strict registrar): the replay reuses the engine's
+// Call-ID, and RFC 3261 aborts the registrar's binding update when the same
+// Call-ID arrives with a lower or equal CSeq. The method and the rest of the
+// header value are preserved.
+func owedBumpCSeq(headers string) string {
+	lines := strings.Split(headers, "\r\n")
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		lower := strings.ToLower(trimmed)
+		if strings.HasPrefix(lower, "cseq:") {
+			val := strings.TrimSpace(trimmed[len("cseq:"):])
+			f := strings.Fields(val)
+			if len(f) >= 1 {
+				if n, err := strconv.Atoi(f[0]); err == nil {
+					rest := val[len(f[0]):]
+					prefix := line[:len(line)-len(trimmed)]
+					lines[i] = prefix + "CSeq: " + strconv.Itoa(n+1) + rest
+				}
+			}
+			break
+		}
+	}
+	return strings.Join(lines, "\r\n")
+}
+
+// owedBranchSuffix reports whether branch carries the relay-initiated owed
+// transaction marker (owed<seq> appended by sendOwedRegistration) and returns
+// the engine's original branch with the marker stripped.
+func owedBranchSuffix(branch string) (string, bool) {
+	i := strings.LastIndex(branch, "owed")
+	if i < 0 || i+4 >= len(branch) {
+		return branch, false
+	}
+	tail := branch[i+4:]
+	if tail == "" {
+		return branch, false
+	}
+	for k := 0; k < len(tail); k++ {
+		if tail[k] < '0' || tail[k] > '9' {
+			return branch, false
+		}
+	}
+	return branch[:i], true
+}
+
+// rewireOwedResponse re-originates a response that belongs to a relay-initiated
+// owed REGISTER transaction back onto the engine's own REGISTER transaction
+// (#1618/#1241 follow-up challenge/401): the top Via branch loses the owed<seq>
+// marker so it matches the engine transaction's branch again, and the CSeq
+// sequence number is restored to the replayed REGISTER's original number so
+// the response's CSeq agrees with that transaction. Without this a registrar's
+// 401/407 challenge for the owed REGISTER reaches the engine as a stray
+// response no transaction matches, the engine never retries with re-calculated
+// credentials, and the renewal dies on strict registrars.
+func (s *sipRelayInstance) rewireOwedResponse(headers string) string {
+	meta := parseSipMeta(headers)
+	if !meta.isResponse || meta.topViaBranch == "" {
+		return headers
+	}
+	if _, ok := owedBranchSuffix(meta.topViaBranch); !ok {
+		return headers
+	}
+	aor := registerAor(headers)
+	if aor == "" {
+		return headers
+	}
+	s.mu.Lock()
+	raw := s.lastRegRaw[aor]
+	s.mu.Unlock()
+	origCSeq := -1
+	if len(raw) > 0 {
+		if h2, _, sep2 := splitSipMessage(raw); sep2 != "" {
+			for _, line := range strings.Split(h2, "\r\n") {
+				tr := strings.TrimSpace(line)
+				if strings.HasPrefix(strings.ToLower(tr), "cseq:") {
+					val := strings.TrimSpace(tr[len("cseq:"):])
+					f := strings.Fields(val)
+					if len(f) >= 1 {
+						if n, err := strconv.Atoi(f[0]); err == nil {
+							origCSeq = n
+						}
+					}
+					break
+				}
+			}
+		}
+	}
+	lines := strings.Split(headers, "\r\n")
+	viaTopDone := false
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		lower := strings.ToLower(trimmed)
+		if !viaTopDone && (strings.HasPrefix(lower, "via:") || strings.HasPrefix(lower, "v:")) {
+			viaTopDone = true
+			if j := strings.Index(trimmed, "branch="); j >= 0 {
+				rest := trimmed[j+len("branch="):]
+				end := strings.IndexAny(rest, ";\r\n ")
+				if end < 0 {
+					end = len(rest)
+				}
+				cur := rest[:end]
+				if base, isOwed := owedBranchSuffix(cur); isOwed {
+					newVal := trimmed[:j+len("branch=")] + base + rest[end:]
+					lines[i] = line[:len(line)-len(trimmed)] + newVal
+				}
+			}
+			continue
+		}
+		if strings.HasPrefix(lower, "cseq:") && origCSeq >= 0 {
+			val := strings.TrimSpace(trimmed[len("cseq:"):])
+			f := strings.Fields(val)
+			if len(f) >= 1 {
+				if _, err := strconv.Atoi(f[0]); err == nil {
+					rest := val[len(f[0]):]
+					prefix := line[:len(line)-len(trimmed)]
+					lines[i] = prefix + "CSeq: " + strconv.Itoa(origCSeq) + rest
+				}
+			}
+		}
+	}
+	return strings.Join(lines, "\r\n")
 }
 
 // noteRegInFlight records that this flow forwarded a REGISTER for aor whose
@@ -6588,6 +6718,16 @@ func (s *sipRelayInstance) processInboundSip(raw []byte) []byte {
 	meta := parseSipMeta(headers)
 	newHeaders := headers
 	newBody := body
+
+	// #1618/#1241 follow-up challenge/401: a response to the relay-initiated
+	// owed REGISTER transaction is re-originated onto the engine's own
+	// REGISTER transaction before any other rewriting, so a registrar's 401/407
+	// challenge reaches the engine as its transaction's response and the
+	// engine retries with re-calculated credentials instead of dropping a
+	// stray response no transaction matches.
+	if meta.isResponse {
+		newHeaders = s.rewireOwedResponse(newHeaders)
+	}
 
 	// Same return-path fix as the TURN leg (#53 follow-up): on framed
 	// (TCP/TLS) legs, label inbound REQUEST Vias with the loopback
