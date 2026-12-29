@@ -90,6 +90,10 @@ class EngineBindingTest {
             calls += "onSipLocalHoldChanged:$callKey:$onHold"
         }
 
+        override fun onSipHoldNotEnded(callKey: String) {
+            calls += "onSipHoldNotEnded:$callKey"
+        }
+
         override fun onCallEncryptionChanged(
             callKey: String,
             encryption: SipMediaEncryption,
@@ -173,6 +177,7 @@ class EngineBindingTest {
         binding.onCallEnded("key-1", "normal")
         binding.onRemoteHoldChanged("key-1", onHold = true)
         binding.onSipLocalHoldChanged("key-1", onHold = true)
+        binding.onSipHoldNotEnded("key-1")
         binding.onCallEncryptionChanged("key-1", SipMediaEncryption.SRTP, verified = true, sasToken = "sas")
         binding.onCallVideoStateChanged("key-1", localVideoEnabled = true, remoteVideoEnabled = false, incomingVideoOffer = true, canSwitchCamera = true)
         binding.onSipVideoUpgradeRejected("key-1", "SIP 488 Not Acceptable Here")
@@ -196,6 +201,7 @@ class EngineBindingTest {
         "onCallEnded:key-1:normal",
         "onRemoteHoldChanged:key-1:true",
         "onSipLocalHoldChanged:key-1:true",
+        "onSipHoldNotEnded:key-1",
         "onCallEncryptionChanged:key-1:SRTP:true:sas",
         "onCallVideoStateChanged:key-1:true:false:true:true:",
         "onSipVideoUpgradeRejected:key-1:SIP 488 Not Acceptable Here",

@@ -40,6 +40,8 @@ import org.evensteven.phone.sip.SipTrustStore
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.ScreeningCoordinator
+import org.evensteven.phone.telecom.MessageWaitingIndicator
+import org.evensteven.phone.telecom.RealMessageWaitingPlatform
 import org.evensteven.phone.telecom.ScreeningRoleSnapshotSource
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.RingSettingsRepository
@@ -111,6 +113,9 @@ class EvenStevenApp : Application() {
     lateinit var sipAccountRepository: SipAccountRepository
         private set
     lateinit var callLogRepository: UnifiedCallLogRepository
+        private set
+    /** #1464: per-SIM message-waiting indicator state for the Recents badge. */
+    internal lateinit var messageWaitingIndicator: MessageWaitingIndicator
         private set
     /** #1241 D6 cooldown: last switch-triggered refresh timestamp (elapsedRealtime ms). */
     private var lastSwitchRefreshMs = 0L
@@ -451,6 +456,10 @@ class EvenStevenApp : Application() {
         // instance or any lateinit field above.
         if (isNpuProcess()) return
         instance = this
+        // #1525: older versions left a readable copy of internet-line texts here.
+        if (!org.evensteven.phone.messaging.SdkMessageCopy.deleteLeftovers(filesDir)) {
+            android.util.Log.w("EvenStevenApp", "Old SDK message copy could not be removed")
+        }
         // Issue #828: does nothing until the user opted in. Synchronous so the
         // prompt is ready before MainActivity.onStart asks for it.
         runCatching {
@@ -479,6 +488,7 @@ class EvenStevenApp : Application() {
         // driver probe lands (the repository must not persist off for
         // unknown), and a build without the engine never probes.
         LiveCaptionsSupport.startCheck(this)
+        if (isMainProcess()) initializeOptionalMailbox()
         settingsRepository = SettingsRepository(this, transcriptTapAllowed = BuildConfig.DEBUG)
         // #844: per-account ring settings (each SIP account / SIM), read by
         // the incoming-ring controller and the settings sheet.
@@ -509,6 +519,11 @@ class EvenStevenApp : Application() {
         simRepository = SimRepository(this)
         sipAccountRepository = SipAccountRepository(this)
         callLogRepository = UnifiedCallLogRepository(this, simRepository, sipAccountRepository)
+        // #1464: the Recents waiting-voicemail badges follow the platform
+        // message-waiting listeners for the lifetime of the process; a refused
+        // registration or permission loss leaves every badge hidden.
+        messageWaitingIndicator =
+            MessageWaitingIndicator(RealMessageWaitingPlatform(this)).also { it.start() }
         // #851 Telemetry 2: turn surviving in-flight call traces into history
         // once per process. Off the main thread, failure-safe: startup must not
         // wait for it and must not break on it.
@@ -517,6 +532,15 @@ class EvenStevenApp : Application() {
                 runCatching { callLogRepository.reconcileTraceRows() }
             }
             SavedCallAudioRemoval.start(this, callLogRepository)
+        }
+        // #1513: finish what did not reach Android's message store before.
+        if (isMainProcess()) {
+            kotlin.concurrent.thread(name = "sms-insert-retry") {
+                runCatching {
+                    org.evensteven.phone.sms.eligibility.retryFailedProviderInserts(this@EvenStevenApp)
+                }
+                runCatching { org.evensteven.phone.sms.eligibility.MmsLive.finishKept(this@EvenStevenApp) }
+            }
         }
         voipMessageRepository = VoipMessageRepository(this)
         sipAccountRepository.getAccounts().forEach { acc ->
@@ -721,7 +745,8 @@ class EvenStevenApp : Application() {
             val notifications = getSystemService(android.app.NotificationManager::class.java)
             val failureNoticeText: (CauseChain) -> String = { chain ->
                 val verdict = org.evensteven.phone.ui.chainToFailureVerdict(
-                    chain, org.evensteven.phone.ui.callFailureWords(this@EvenStevenApp)
+                    chain, org.evensteven.phone.ui.callFailureWords(this@EvenStevenApp),
+                    org.evensteven.phone.ui.callFailureAppEndedRingingLine(this@EvenStevenApp)
                 ).withRefusedVideo(this@EvenStevenApp, chain, callCoordinator.placedWithVideo(chain), short = true)
                 org.evensteven.phone.ui.components.callFailureLine(verdict)
             }

@@ -785,6 +785,7 @@ class MmsPduCodecTest {
             't'.code.toByte(), 'x'.code.toByte(), '-'.code.toByte(), '1'.code.toByte(), '2'.code.toByte(), '3'.code.toByte(), 0x00,
             0x8D.toByte(), 0x92.toByte(), // mms-version 1.2
             0x95.toByte(), 0x81.toByte(), // status = retrieved
+            0x91.toByte(), 0x81.toByte(), // report-allowed = no (#1526)
         )
         assertArrayEquals(expected, bytes)
     }
@@ -798,6 +799,7 @@ class MmsPduCodecTest {
             't'.code.toByte(), 'x'.code.toByte(), '-'.code.toByte(), '1'.code.toByte(), '2'.code.toByte(), '3'.code.toByte(), 0x00,
             0x8D.toByte(), 0x92.toByte(),
             0x95.toByte(), 0x83.toByte(), // status = deferred (0x80 would be expired)
+            0x91.toByte(), 0x81.toByte(), // report-allowed = no (#1526)
         )
         assertArrayEquals(expected, bytes)
     }

@@ -11,6 +11,8 @@ internal object MmsRules {
      */
     const val UNKNOWN_SENDER = "\u02BCUNKNOWN_SENDER!\u02BC"
 
+    /** `ct_l` prefix of an announcement that could not be read: there is no address to download from. */
+    const val UNREADABLE = "unparsed://"
     /** `ct_l` prefix of a received row whose parts are still being written. */
     const val INCOMPLETE = "incomplete:"
 

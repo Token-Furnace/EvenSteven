@@ -47,7 +47,7 @@ object SettingsBackupCodec {
     private const val NONCE_BYTES = 12
     private const val TAG_BITS = 128
     /** Room for picture parts (issue #987): one sent picture is up to ~1.3 MB, base64 inside JSON adds a third. */
-    private const val MAX_FILE_BYTES = 32 * 1024 * 1024
+    const val MAX_FILE_BYTES = 32 * 1024 * 1024
 
     private val random = SecureRandom()
 

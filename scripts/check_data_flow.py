@@ -87,7 +87,7 @@ def _in_scope_manifest(root: Path, path: Path) -> bool:
         rel = path.resolve().relative_to(root.resolve()).as_posix()
     except Exception:
         rel = path.as_posix()
-    if rel == "app/src/main/AndroidManifest.xml":
+    if rel in ("app/src/main/AndroidManifest.xml", "app/src/visualVoicemailOn/AndroidManifest.xml"):
         return True
     # #19 slice 2: the push receiver/service moved out of the app manifest;
     # keep the inventory check whole by scanning their library manifest.

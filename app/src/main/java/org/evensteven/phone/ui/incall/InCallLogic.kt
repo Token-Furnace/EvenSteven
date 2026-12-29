@@ -4,6 +4,7 @@ import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
+import org.evensteven.phone.model.PeerIdentity
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.UnifiedCallInfo
@@ -353,6 +354,46 @@ fun callerSourceBadge(call: UnifiedCallInfo?, presentationAllowsName: Boolean): 
         // deliberately classified here.
         else -> null
     }
+}
+
+/**
+ * Saved-contact badge for an internet (SIP) leg whose title already comes
+ * from the user's own contacts (#37).
+ *
+ * A SIP leg carries no carrier presentation tier, so its call model never
+ * resolves a saved contact into [CallerNameSource.CONTACT]; the saved name
+ * is overlaid at draw time ([CallPeerUi.contactNameOf]) and
+ * [PeerIdentity.number] is non-null exactly when that overlay hit: the
+ * title is the saved contact and its number rides beside it. This badge
+ * says so with the same CONTACT provenance as a cellular saved contact,
+ * gated by the same label policy ([callerSourceLabelVisible]) so a name the
+ * presentation disallows never gets a badge, and it never fires when no
+ * saved contact resolved (a caller-supplied SIP From name stays fail-closed
+ * unbadged, never presented as verified).
+ */
+fun sipSavedContactBadge(
+    call: UnifiedCallInfo?,
+    peer: PeerIdentity?,
+    presentationAllowsName: Boolean
+): CallerSourceBadge? {
+    if (call == null || peer == null) return null
+    if (call.transportType != CallTransportType.SIP) return null
+    // A merged internet conference is named by its conference label like a
+    // cellular one (cellular always resolves CONFERENCE, which badges
+    // nothing); the saved-contact badge must not ride beside it.
+    if (call.isConference) return null
+    // Fail closed: no saved-contact overlay, no badge.
+    if (peer.number == null) return null
+    // The badge says the title came from the user's own contacts. On a live
+    // SIP leg only SIP_FROM/NUMBER/UNKNOWN can reach this fallback (CONTACT
+    // is already badged upstream, and any other source must stay fail
+    // closed rather than badge a name whose provenance is not the overlay).
+    if (call.nameSource != CallerNameSource.SIP_FROM &&
+        call.nameSource != CallerNameSource.NUMBER &&
+        call.nameSource != CallerNameSource.UNKNOWN
+    ) return null
+    if (!callerSourceLabelVisible(CallerNameSource.CONTACT, presentationAllowsName)) return null
+    return CallerSourceBadge.CONTACT
 }
 
 /**
@@ -928,17 +969,19 @@ fun recordingTileEnabled(
 
 /**
  * #56 slice 7 Bluetooth-denial guard policy: a Bluetooth audio-route request is
- * refused unless BLUETOOTH_CONNECT is granted. The app floor is 33 (#851), so
- * the permission always exists (it was API 31+); non-BT routes never consult
- * it. The grant flag is injected so the decision table is testable without an
- * Android runtime; the coordinator wires it from
+ * refused unless BLUETOOTH_CONNECT is granted. On API < 31 the permission does
+ * not exist (MainPermissionDecisions requests it only on 31+), so the check is
+ * a no-op there, exactly matching that startup gating. Non-BT routes never
+ * consult the permission. The grant flag is injected so the decision table is
+ * testable without an Android runtime; the coordinator wires it from
  * ContextCompat.checkSelfPermission at tap time (never cached).
  */
 fun bluetoothRoutePermitted(
     route: AudioRoute,
+    sdkAtLeast31: Boolean,
     bluetoothConnectGranted: Boolean
 ): Boolean =
-    route != AudioRoute.BLUETOOTH || bluetoothConnectGranted
+    route != AudioRoute.BLUETOOTH || !sdkAtLeast31 || bluetoothConnectGranted
 
 // ---------------------------------------------------------------------------
 // DTMF keypad gating (issue #29/#30)
@@ -1331,6 +1374,14 @@ object InCallLogic {
         presentationAllowsName: Boolean
     ): CallerSourceBadge? =
         org.evensteven.phone.ui.incall.callerSourceBadge(call, presentationAllowsName)
+
+    /** Delegates to the top-level [sipSavedContactBadge] (#37 internet saved contact). */
+    fun sipSavedContactBadge(
+        call: UnifiedCallInfo?,
+        peer: PeerIdentity?,
+        presentationAllowsName: Boolean
+    ): CallerSourceBadge? =
+        org.evensteven.phone.ui.incall.sipSavedContactBadge(call, peer, presentationAllowsName)
 
     /** Delegates to the top-level [callerNameAllowsNameFor] (issue #29/#30). */
     fun callerNameAllowsNameFor(info: UnifiedCallInfo?): Boolean =

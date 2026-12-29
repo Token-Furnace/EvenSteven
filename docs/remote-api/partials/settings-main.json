@@ -480,7 +480,7 @@
         "status line shows '<state label> \u2022 <turn_on_builtin_tailscale>' in place of the raw built-in-offline detail"
       ],
       "actions": [
-        "click -> onTurnOnBuiltInTailscale -> onToggleEmbeddedTailscale(true) (same enable path as the Network card switch: persist embedded_ts_enabled, then EmbeddedTailscaleManager.enable())"
+        "click -> onToggleEmbeddedTailscale(true); the host gate first shows the known-security-gap popup (ts_gap_popup_dialog) while the local-relay token issue is open; Turn on then persists embedded_ts_enabled and starts the node (EmbeddedTailscaleManager.enable()); Cancel leaves built-in Tailscale off"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard|call:TextButton|onClick=onTurnOnBuiltInTailscale`",
@@ -495,6 +495,48 @@
       "conditions": "one per SIP account card, only in the actionable built-in-offline state (issue #752)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard`",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
+    },
+    {
+      "id": "ts_gap_popup_dialog",
+      "parent": "tailscale_settings_card",
+      "kind": "dialog",
+      "role": "alert dialog",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceTitle": "R.string.ts_gap_popup_title",
+        "stringResourceMessage": "R.string.ts_gap_popup_message",
+        "stringResourceViewButton": "R.string.ts_gap_popup_view",
+        "stringResourceCancelButton": "R.string.cancel",
+        "stringResourceTurnOnButton": "R.string.ts_gap_popup_turn_on"
+      },
+      "states": [
+        "shown before built-in Tailscale turns on while the local-relay token issue is open (TsGapIssue.OPEN); never on turn-off, never on the already-on auto-start paths (boot, update auto-start, backup restore restartIfEnabled)"
+      ],
+      "actions": [
+        "View on GitHub -> openTsGapIssue() opens the tracking issue; dialog stays",
+        "Cancel (also back/outside dismiss) -> dialog closes, built-in Tailscale stays off, nothing persisted",
+        "Turn on -> dialog closes, onToggleEmbeddedTailscale(true) persists embedded_ts_enabled and starts the node"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/TsGapPopup.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/settings/TsGapPopup.kt#`TsGapPopupDialog|call:TextButton|onClick=onView`",
+        "app/src/main/java/org/evensteven/phone/ui/settings/TsGapPopup.kt#`TsGapPopupDialog|call:TextButton|onClick=onCancel`",
+        "app/src/main/java/org/evensteven/phone/ui/settings/TsGapPopup.kt#`TsGapPopupDialog|call:TextButton|onClick=onTurnOn`"
+      ],
+      "dataSource": "tsGapPopupOpen local state in EvenStevenMainScreen; TsGapIssue.OPEN",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/TsGapPopup.kt#`TsGapPopupDialog`",
+      "enginePaths": {
+        "baresip": "none (shared dialog; no engine call)",
+        "linphone": "none (shared dialog; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "turn-on gesture for built-in Tailscale (Network card switch unchecked->checked, or the SIP account card one-tap Turn on Built-in Tailscale remedy) while TsGapIssue.OPEN; removed together with the local-relay token fix",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/TsGapPopup.kt#`TsGapPopupDialog`"
     },
     {
       "id": "settings_sip_edit",
@@ -1401,6 +1443,75 @@
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
     },
     {
+      "id": "settings_dynamic_color_unavailable_row",
+      "parent": "settings_appearance_section",
+      "kind": "toggle",
+      "role": "switch",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.dynamic_color_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.dynamic_color_subtitle",
+          "R.string.dynamic_color_why"
+        ]
+      },
+      "states": [
+        "always off, greyed"
+      ],
+      "actions": [
+        "tap opens settings_dynamic_color_dialog; the setting never changes"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`DynamicColorUnavailableRow|call:CaptionsUnavailableRow|onClick={showWhy=true}`",
+      "dataSource": "none (fixed off)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`DynamicColorUnavailableRow`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "shown instead of settings_dynamic_color_switch before Android 12 (API 31)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`DynamicColorUnavailableRow`"
+    },
+    {
+      "id": "settings_dynamic_color_dialog",
+      "parent": "settings_appearance_section",
+      "kind": "dialog",
+      "role": "newer_android_required_dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.captions_unavailable_subtitle",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.dynamic_color_old_android_body",
+          "R.string.close"
+        ]
+      },
+      "states": [
+        "open",
+        "closed"
+      ],
+      "actions": [
+        "tap Close dismisses it; nothing changes"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`DynamicColorUnavailableRow|call:TextButton|onClick={showWhy=false}`",
+      "dataSource": "DynamicColorUnavailableRow showWhy state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`DynamicColorUnavailableRow`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "opened by tapping settings_dynamic_color_unavailable_row; close button testTag settings_dynamic_color_dialog_close",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`DynamicColorUnavailableRow`"
+    },
+    {
       "id": "settings_text_dynamic_color_subtitle",
       "parent": "settings_dynamic_color_switch",
       "kind": "text",
@@ -1579,7 +1690,10 @@
       },
       "conditions": "always visible in appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSectionState`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|call:OutlinedButton|onClick=onOpenAudioCodecs`"
+      ]
     },
     {
       "id": "settings_auto_start_switch",
@@ -1704,67 +1818,6 @@
       ]
     },
     {
-      "id": "settings_recording_switch",
-      "parent": "settings_appearance_section",
-      "kind": "toggle",
-      "role": "switch",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.recording_title",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "checked = state.recordingConsentEnabled",
-        "subtitle = R.string.recording_subtitle"
-      ],
-      "actions": [
-        "checked change -> onSetRecordingConsentEnabled(checked)"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetRecordingConsentEnabled`",
-      "dataSource": "AppSettings.recordingConsentEnabled (issue #60 opt-in; per-call consent dialog still required)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
-      "enginePaths": {
-        "baresip": "none (shared UI; no engine call)",
-        "linphone": "none (shared UI; no engine call)",
-        "parity": "engine-neutral",
-        "parityNote": "unmapped"
-      },
-      "conditions": "always visible in appearance section",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSectionState`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`; app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt#`setPushEnabled`"
-    },
-    {
-      "id": "settings_text_recording_subtitle",
-      "parent": "settings_recording_switch",
-      "kind": "text",
-      "role": "row subtitle",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.recording_subtitle",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection`",
-      "dataSource": "static string resource R.string.recording_subtitle",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection`",
-      "enginePaths": {
-        "baresip": "none (shared UI; no engine call)",
-        "linphone": "none (shared UI; no engine call)",
-        "parity": "engine-neutral",
-        "parityNote": "n/a"
-      },
-      "conditions": "rendered with settings_recording_switch",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSectionState`",
-      "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|call:OutlinedButton|onClick=onOpenAudioCodecs`"
-      ]
-    },
-    {
       "id": "settings_faq_card",
       "parent": "settings_appearance_section",
       "kind": "navigation_row",
@@ -1791,7 +1844,7 @@
       },
       "conditions": "always visible in appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSectionState`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetRecordingConsentEnabled`; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
     },
     {
       "id": "settings_privacy_row",
@@ -2011,7 +2064,7 @@
         "parity": "engine-neutral",
         "parityNote": "n/a"
       },
-      "conditions": "shared primitive; instances: settings_routing_emergency_switch, settings_routing_open_dialpad_switch, settings_dynamic_color_switch, settings_custom_ringback_switch, settings_auto_start_switch, settings_glyph_switch, settings_recording_switch, settings_push_rfc8599_switch, settings_push_webpush_switch",
+      "conditions": "shared primitive; instances: settings_routing_emergency_switch, settings_routing_open_dialpad_switch, settings_dynamic_color_switch, settings_custom_ringback_switch, settings_auto_start_switch, settings_glyph_switch, settings_push_rfc8599_switch, settings_push_webpush_switch",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow`",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`"
     },
@@ -5500,6 +5553,216 @@
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`onSaveTarget`"
+    },
+    {
+      "id": "settings_backup_text_backup_save_not_saved_large",
+      "parent": "settings_backup_save_failure_dialog",
+      "kind": "text",
+      "role": "backup_restore_text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.backup_save_not_saved_large",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "issue #1522 backup save failure wording"
+      ],
+      "actions": [
+        "display only"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureDialog`",
+      "dataSource": "SettingsBackupManager (data/backup)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureDialog`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureDialog`"
+    },
+    {
+      "id": "settings_backup_text_backup_save_not_saved",
+      "parent": "settings_backup_save_failure_dialog",
+      "kind": "text",
+      "role": "backup_restore_text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.backup_save_not_saved",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "issue #1522 backup save failure wording"
+      ],
+      "actions": [
+        "display only"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureDialog`",
+      "dataSource": "SettingsBackupManager (data/backup)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureDialog`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureDialog`"
+    },
+    {
+      "id": "settings_backup_text_backup_save_limit",
+      "parent": "settings_backup_save_failure_dialog",
+      "kind": "text",
+      "role": "backup_restore_text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.backup_save_limit",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "issue #1522 backup save failure wording"
+      ],
+      "actions": [
+        "display only"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureMoreInfo`",
+      "dataSource": "SettingsBackupManager (data/backup)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureMoreInfo`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureMoreInfo`"
+    },
+    {
+      "id": "settings_backup_text_backup_save_no_reason",
+      "parent": "settings_backup_save_failure_dialog",
+      "kind": "text",
+      "role": "backup_restore_text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.backup_save_no_reason",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "issue #1522 backup save failure wording"
+      ],
+      "actions": [
+        "display only"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureMoreInfo`",
+      "dataSource": "SettingsBackupManager (data/backup)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureMoreInfo`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureMoreInfo`"
+    },
+    {
+      "id": "settings_backup_text_backup_save_size",
+      "parent": "settings_backup_save_failure_dialog",
+      "kind": "text",
+      "role": "backup_restore_text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.recordings_size",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "issue #1522 backup save failure wording"
+      ],
+      "actions": [
+        "display only"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureMoreInfo`",
+      "dataSource": "SettingsBackupManager (data/backup)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureMoreInfo`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureMoreInfo`"
+    },
+    {
+      "id": "settings_backup_save_more_info_button",
+      "parent": "settings_backup_save_failure_dialog",
+      "kind": "button",
+      "role": "backup_restore_action",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.call_failure_more_info",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "issue #1522 backup save failure wording"
+      ],
+      "actions": [
+        "reveal the More info lines"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureMoreInfo|call:TextButton|onClick={shown=true}`",
+      "dataSource": "SettingsBackupManager (data/backup)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureMoreInfo|call:TextButton|onClick={shown=true}`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureMoreInfo|call:TextButton|onClick={shown=true}`"
+    },
+    {
+      "id": "settings_backup_save_close_button",
+      "parent": "settings_backup_save_failure_dialog",
+      "kind": "button",
+      "role": "backup_restore_action",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.close",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "issue #1522 backup save failure wording"
+      ],
+      "actions": [
+        "close the failure dialog"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureDialog|call:TextButton|onClick=onClose`",
+      "dataSource": "SettingsBackupManager (data/backup)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureDialog|call:TextButton|onClick=onClose`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`SaveFailureDialog|call:TextButton|onClick=onClose`"
     },
     {
       "id": "settings_backup_text_restore_damaged",

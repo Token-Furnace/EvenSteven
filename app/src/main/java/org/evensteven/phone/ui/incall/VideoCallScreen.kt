@@ -266,7 +266,7 @@ internal fun VideoCallOverlay(
             RemoteVideoOff(call, onToggleHold, Modifier.align(Alignment.Center), eventsSink = eventsSink)
         }
 
-        if (call.localVideoEnabled && selfViewVisible) {
+        if (call.localVideoEnabled) {
             val (w, h) = selfViewSizeDp(areaWidth.value, areaHeight.value)
             SelfView(
                 call = call,
@@ -281,6 +281,7 @@ internal fun VideoCallOverlay(
                 onCorner = onSelfViewCorner,
                 onPreviewView = onPreviewView,
                 onSwitchCamera = onSwitchCamera,
+                visible = selfViewVisible,
                 modifier = Modifier.align(AbsoluteAlignment.TopLeft),
                 eventsSink = eventsSink,
             )
@@ -322,14 +323,17 @@ internal fun VideoCallOverlay(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = call.remoteName.ifBlank { call.remoteNumber },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
+                        val peer = rememberPeer(call)
+                        Column(Modifier.weight(1f, fill = false)) {
+                            Text(
+                                text = peer.titleOrUnknown(),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            SentNameLine(peer, Color.White)
+                        }
                         status()
                         if (call.transportType == CallTransportType.SIP && call.mediaEncryption != SipMediaEncryption.NONE) {
                             Icon(
@@ -778,14 +782,16 @@ private fun RemoteVideoOff(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        val peer = rememberPeer(call)
         Text(
-            text = call.remoteName.ifBlank { call.remoteNumber },
+            text = peer.titleOrUnknown(),
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
+        SentNameLine(peer, MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             text = stringResource(
                 when {
@@ -817,7 +823,13 @@ private fun RemoteVideoOff(
     }
 }
 
-/** Own camera: small, draggable, snaps to a corner. All sizes in dp. */
+/**
+ * Own camera: small, draggable, snaps to a corner. All sizes in dp.
+ *
+ * #1616: the preview view stays mounted while [visible] is false, so the
+ * engine keeps its preview window and the camera keeps sending video; only
+ * the small picture is hidden.
+ */
 @Composable
 private fun SelfView(
     call: UnifiedCallInfo,
@@ -832,6 +844,7 @@ private fun SelfView(
     onCorner: (SelfViewCorner) -> Unit,
     onPreviewView: (TextureView?) -> Unit,
     onSwitchCamera: () -> Unit,
+    visible: Boolean = true,
     modifier: Modifier,
     eventsSink: EvenStevenEventSinkSeam,
 ) {
@@ -861,14 +874,21 @@ private fun SelfView(
             }
             .size(width.dp, height.dp)
             .clip(RoundedCornerShape(14.dp))
+            // #1616: hidden keeps the view mounted (the engine keeps its
+            // preview window and the camera keeps sending), so only the
+            // picture disappears - and with it every interaction.
+            .alpha(if (visible) 1f else 0f)
             .clickable(
-                enabled = InCallLogic.shouldShowSwitchCameraTile(call),
+                enabled = visible && InCallLogic.shouldShowSwitchCameraTile(call),
                 onClickLabel = stringResource(R.string.switch_camera)
             ) {
                 eventsSink.press(InCallTags.CAMERA_PIP, before = "canSwitch=${call.canSwitchCamera}")
                 onSwitchCamera()
             }
-            .pointerInput(Unit) {
+            // #1616: the key follows visibility, so hiding cancels the drag
+            // and showing re-arms it on the same mounted preview view.
+            .pointerInput(visible) {
+                if (!visible) return@pointerInput
                 detectDragGestures(onDragEnd = { drop() }, onDragCancel = { drop() }) { change, amount ->
                     change.consume()
                     dragX += amount.x / density
@@ -876,7 +896,7 @@ private fun SelfView(
                 }
             }
             .testTag("incall_local_video_pip")
-            .semantics { contentDescription = label }
+            .semantics { if (visible) { contentDescription = label } }
     ) {
         AndroidView(
             factory = { ctx -> TextureView(ctx).also(onPreviewView) },

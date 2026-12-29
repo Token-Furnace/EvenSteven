@@ -7,8 +7,6 @@ import android.content.Intent
 import android.provider.Settings
 
 object MainPermissionDecisions {
-    // minSdk 33 (#851): POST_NOTIFICATIONS (33) and BLUETOOTH_CONNECT (31) are
-    // always applicable, so the permission list no longer depends on sdkInt.
 
     /**
      * #981: true when a permission request came back denied without Android
@@ -21,19 +19,25 @@ object MainPermissionDecisions {
         rationaleAfter: Set<String>
     ): Boolean = denied.isNotEmpty() &&
         denied.none { it in rationaleBefore || it in rationaleAfter }
-
-    // #1105: RECORD_AUDIO is deliberately NOT asked at startup any more —
-    // opening any screen (a conversation included) must never prompt for
-    // the microphone. It is asked at first need (call placement) via
-    // needsMicrophonePermissionForCall. Every other startup permission,
-    // its order and the #982 once-per-task ask stay unchanged.
-    fun startupPermissions(): List<String> = buildList {
-        add(Manifest.permission.READ_CONTACTS)
+    fun startupPermissions(sdkInt: Int): List<String> = buildList {
+        // #1105: RECORD_AUDIO is deliberately NOT asked at startup any more —
+        // opening any screen (a conversation included) must never prompt for
+        // the microphone. It is asked at first need (call placement) via
+        // needsMicrophonePermissionForCall. Every other startup permission,
+        // its order and the #982 once-per-task ask stay unchanged.
+        // Play submission: READ_CONTACTS is NOT asked at startup any more
+        // either — no contacts question before any consent. It is asked after
+        // the user Agrees to the calls explanation (roleConsentGate agree path
+        // and the held-role explain path), only when still missing.
         add(Manifest.permission.READ_PHONE_STATE)
         add(Manifest.permission.CALL_PHONE)
         add(Manifest.permission.ANSWER_PHONE_CALLS)
-        add(Manifest.permission.POST_NOTIFICATIONS)
-        add(Manifest.permission.BLUETOOTH_CONNECT)
+        if (sdkInt >= 33) {
+            add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (sdkInt >= 31) {
+            add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
     }
 
     fun missingPermissions(requested: List<String>, granted: Set<String>): List<String> =
@@ -82,19 +86,25 @@ object MainPermissionDecisions {
     ): Boolean = hasEnabledSip || embeddedTsEnabled
 
     /**
+     * True when Android's POST_NOTIFICATIONS permission has to be granted. It
+     * exists from API 33; on Android 11 and 12 checkSelfPermission answers
+     * "denied" for it although the user has nothing to grant.
+     */
+    fun notificationPermissionMissing(sdkInt: Int, granted: Boolean): Boolean =
+        sdkInt >= 33 && !granted
+
+    /**
      * #1402: true when this app may post notifications. Both signals count
      * (repo convention, AndroidSmsDeliveryRuntime): the runtime permission
-     * and the app-level switch; true when the checks are unavailable.
-     * POST_NOTIFICATIONS is unconditional: minSdk is 33.
+     * (API 33 and newer) and the app-level switch; true when the checks are
+     * unavailable.
      */
     fun areNotificationsEnabled(context: Context): Boolean {
-        if (runCatching {
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-            }.getOrDefault(android.content.pm.PackageManager.PERMISSION_GRANTED) !=
+        val granted = runCatching {
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+        }.getOrDefault(android.content.pm.PackageManager.PERMISSION_GRANTED) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            return false
-        }
+        if (notificationPermissionMissing(android.os.Build.VERSION.SDK_INT, granted)) return false
         val nm = context.getSystemService(NotificationManager::class.java) ?: return true
         return runCatching { nm.areNotificationsEnabled() }.getOrDefault(true)
     }

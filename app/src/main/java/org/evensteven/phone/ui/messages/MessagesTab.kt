@@ -50,6 +50,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.messaging.ProviderMessageService
+import org.evensteven.phone.messaging.TextPeer
+import org.evensteven.phone.model.VoipMessageDirection
+import org.evensteven.phone.model.VoipMessageTransport
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.RegistrationState
@@ -392,7 +395,13 @@ fun MessagesTab(
     onOpenConversation: (VoipConversation) -> Unit,
     onDeleteConversation: (String) -> Unit,
     onComposeNew: () -> Unit,
-    seenStore: SeenThreadStore = PrefsSeenThreadStore(LocalContext.current)
+    seenStore: SeenThreadStore = PrefsSeenThreadStore(LocalContext.current),
+    // #1509: carrier-history read lifecycle drives the four states.
+    carrierLoading: Boolean = false,
+    carrierState: CarrierListState? = null,
+    carrierReadCompleted: Boolean = false,
+    emptyOkMoreInfo: String? = null,
+    onTryAgain: (() -> Unit)? = null
 ) {
     val carrierLabel = stringResource(org.evensteven.phone.R.string.sim_badge)
     // One snapshot per list visit (this tab is composed only while the
@@ -400,10 +409,12 @@ fun MessagesTab(
     // as seen at the previous visit". Frozen for the visit, so a text
     // arriving while the list is open reads NEW here and UNREAD next time.
     val visitSeen = remember { seenStore.seenSnapshot() }
-    val items = remember(conversations, sipAccounts, sipStatuses, carrierLabel, visitSeen) {
+    val contactNames = rememberContactNames(remember(conversations) { conversations.flatMap(TextPeer::addresses) })
+    val items = remember(conversations, sipAccounts, sipStatuses, carrierLabel, visitSeen, contactNames) {
         conversations.toThreadListItems(
             sipAccounts, sipStatuses, carrierLabel,
             seenLastMessageIdByThread = visitSeen,
+            contactOf = contactNames::get,
         )
     }
     // Record what this visit showed, per thread, for the next visit.
@@ -411,18 +422,20 @@ fun MessagesTab(
     LaunchedEffect(items) {
         items.forEach { seenStore.saveSeen(it.threadKey, it.lastMessageId) }
     }
-    val hasEnabledSip = remember(sipAccounts) { hasEnabledSipAccount(sipAccounts) }
-
     ThreadList(
         items = items,
         listState = listState,
         previousNewestKey = previousNewestKey,
-        hasEnabledSip = hasEnabledSip,
         onOpen = { index, _ ->
             conversations.getOrNull(index)?.let(onOpenConversation)
         },
         onDeleteConversation = onDeleteConversation,
-        onComposeNew = onComposeNew
+        onComposeNew = onComposeNew,
+        carrierLoading = carrierLoading,
+        carrierState = carrierState,
+        carrierReadCompleted = carrierReadCompleted,
+        emptyOkMoreInfo = emptyOkMoreInfo,
+        onTryAgain = onTryAgain
     )
 }
 
@@ -593,11 +606,29 @@ fun MessageThreadSheet(
     // provider-route row as an individual bubble in order.
     val joins = !isCarrier && !isBlockedThread && !conversation.threadKey.startsWith("mms:")
     val joinStages = rememberJoinStages(conversation.threadKey, messages, joins)
-    val messageItems = remember(messages, joins, joinStages) {
+    val contactNames = rememberContactNames(remember(conversation) { TextPeer.addresses(conversation) })
+    val peer = remember(conversation, messages, contactNames) {
+        // An outgoing row carries our copy of the name; the latest incoming one has what was sent.
+        val received = messages.lastOrNull {
+            it.direction == VoipMessageDirection.INCOMING && it.transport == VoipMessageTransport.SIP_SIMPLE
+        }
+        TextPeer.of(
+            contactNames::get,
+            if (received == null) conversation else conversation.copy(
+                remoteDisplayName = received.remoteDisplayName,
+                transport = VoipMessageTransport.SIP_SIMPLE,
+            ),
+        )
+    }
+    val peerTitle = peer.title ?: conversation.remoteDisplayName
+    val messageItems = remember(messages, joins, joinStages, contactNames) {
         if (joins) {
             messages.toJoinPresentedItems(joinStages)
         } else {
-            messages.toMessageItems()
+            messages.toMessageItems().map { item ->
+                if (item.isOutgoing) item
+                else item.copy(body = TextPeer.groupBody(contactNames::get, conversation.remoteAddress, item.body))
+            }
         }
     }
 
@@ -658,7 +689,8 @@ fun MessageThreadSheet(
                 MmsCardHost(threadKey = conversation.threadKey)
             } else {
             ThreadConversation(
-                title = conversation.remoteDisplayName,
+                title = peerTitle,
+                sentName = peer.sentName,
                 headerSubtitle = threadHeaderSubtitle(
                     accountLabel = if (isCarrier) stringResource(R.string.sim_badge) else account?.effectiveLabel,
                     remoteAddress = conversation.remoteAddress
@@ -997,7 +1029,7 @@ fun MessageThreadSheet(
             )
         }
         LinePickerDialog(
-            targetDisplay = conversation.remoteDisplayName,
+            targetDisplay = peerTitle,
             lines = availableLines,
             filterKind = LineTransportKind.SIM,
             onSelectLine = { chosenLine ->
@@ -1327,7 +1359,11 @@ fun NewSipMessageDialog(
         } else null
     }
 
+    val targets = remember(uiState.target) { TextPeer.members(uiState.target.replace(',', ';')) }
+    val targetNames = rememberContactNames(targets)
+
     NewMessageDialogUi(
+        targetContactName = targets.mapNotNull(targetNames::get).joinToString(", ").ifEmpty { null },
         state = dialogState,
         accountOptions = accountOptions,
         gifStillNotice = gifStillNotice,

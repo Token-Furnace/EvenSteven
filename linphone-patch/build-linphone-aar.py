@@ -36,13 +36,18 @@ CLASS_ENTRY = "org/linphone/mediastream/MediastreamerAndroidContext.class"
 # The pinned upstream artifact this patch is written against. A different
 # AAR must be reviewed, not silently compiled from this source snapshot.
 #
-# Linphone uploaded 5.5.52 twice under the same version (2026-12-23 and
+# Linphone initially uploaded 5.5.52 twice under the same version (2026-12-23 and
 # 2026-12-24 21:56:44Z). Both files were compared entry by entry: 91 of 99
 # entries are identical, including classes.jar and every Linphone library.
 # Only libjpeg.so and libturbojpeg.so differ (each for 4 ABIs): the build date
 # in their version text and the addresses that move with it. Caches and builder
-# images hold the first file, the server only the second, so both are accepted.
+# images hold the first file, the second was later replaced too.
+# Dec 27 rebuild vs Dec 23: 91 identical entries again. Only the same eight
+# JPEG libraries changed. Their sizes and instruction mnemonic sequences
+# match across all four ABIs. Build IDs, data layout and operands differ.
+# The only changed printable strings (10+ bytes) are the build dates.
 UPSTREAM_SHA256 = (
+    "15ff4214fad0f4b2ebeff25c33d9922e1aefb32cc0e4a93136cd1d3b03e3ff84",  # 2026-12-27
     "2fee0d0defba7a1932ab59402543d032391e0b24b7e503ab64bbcf3672947188",  # 2026-12-23
     "18c5384759513e2fe0f219d656d11266efe0d75b55b6c220fd324bfa3d5a1c16",  # 2026-12-24
 )

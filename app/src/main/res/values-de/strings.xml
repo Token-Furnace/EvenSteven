@@ -22,9 +22,14 @@
     <string name="return_to_call">Zurück</string>
 
     <string name="default_dialer_title">EvenSteven als Standard-Telefon-App festlegen</string>
-    <string name="default_dialer_subtitle">Erforderlich für GSM/SIM-Anrufe und den Pixel-Anrufbildschirm</string>
+    <string name="default_dialer_subtitle">Erforderlich für Anrufe mit deiner SIM-Karte</string>
     <string name="set_default">Festlegen</string>
     <string name="default_dialer_active">Als Standard-Telefon-App aktiv</string>
+    <string name="role_refused_title">EvenSteven wurde nicht als Standard-Telefon-App festgelegt</string>
+    <string name="role_refused_more_info">Falls Android dies blockiert hat: Tippe in den App-Infos auf das Dreipunktmenü und dann auf Eingeschränkte Einstellungen erlauben. Tippe danach erneut auf Als Standard festlegen.</string>
+    <string name="role_refused_more_info_result">Android hat zurückgegeben: %1$s</string>
+    <string name="role_refused_action_app_info">App-Infos öffnen</string>
+    <string name="role_refused_action_more_info">Weitere Infos</string>
 
     <string name="filter_all">Alle</string>
     <string name="filter_sim">SIM</string>
@@ -34,6 +39,10 @@
     <string name="remove">Entfernen</string>
     <string name="favorites_empty">Häufige Nummern oder Nebenstellen\nfür Schnellwahl hinzufügen</string>
     <string name="recents_empty">Anrufliste ist leer</string>
+    <string name="recents_no_phone_app">Anrufe dieses Telefons werden hier angezeigt, wenn EvenSteven Ihre Standard-Telefon-App ist.</string>
+    <string name="recents_loading_title">Anrufliste wird geladen</string>
+    <string name="recents_read_error">Anrufliste konnte nicht gelesen werden</string>
+    <string name="recents_read_error_more">Weitere Informationen</string>
     <string name="recents_truncated_footer">Nur die neuesten %1$s Anrufe werden angezeigt — ältere Anrufe bleiben gespeichert</string>
     <string name="clear_sip_logs">SIP leeren</string>
     <string name="add_to_favorites">Zu Favoriten</string>
@@ -115,6 +124,8 @@
     <string name="call_failure_more_info">Mehr Infos</string>
     <string name="call_failure_network_said">Netz meldet: %1$s</string>
     <string name="call_failure_android_said">Android meldet: %1$s</string>
+    <!-- #833 90s no-answer: approved English wording; translation owned by locales later -->
+    <string name="call_failure_app_ended_ringing">EvenSteven ended the call after %1$d seconds of ringing.</string>
     <string name="call_failure_server_said">Server meldet: %1$s</string>
     <string name="video_call_not_connected">Videoanruf nicht verbunden</string>
     <string name="video_call_not_connected_server_said">Videoanruf nicht verbunden. Server meldet: \"%1$s\"</string>
@@ -168,6 +179,11 @@
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
+    <!-- Known security gap: shown before built-in Tailscale turns on; removed with the fix -->
+    <string name="ts_gap_popup_title">Known security gap</string>
+    <string name="ts_gap_popup_message">Another app on this phone might be able to use EvenSteven\'s Tailscale connection. This hasn\'t been seen on a real phone. Use built-in Tailscale only if you trust the apps you\'ve installed.</string>
+    <string name="ts_gap_popup_view">View on GitHub</string>
+    <string name="ts_gap_popup_turn_on">Turn on</string>
     <string name="reg_disabled">Deaktiviert</string>
 
     <string name="provider_local_name">Lokale TK-Anlage / LAN</string>
@@ -196,6 +212,8 @@
     <string name="appearance_section_title">Design &amp; Audio</string>
     <string name="dynamic_color_title">Material You dynamische Farben</string>
     <string name="dynamic_color_subtitle">Akzentfarben aus dem Hintergrundbild (Android 12+)</string>
+    <string name="dynamic_color_old_android_body">Colours from your wallpaper need Android 12 or newer.</string>
+    <string name="dynamic_color_why">Why wallpaper colours are not available</string>
 
     <string name="custom_ringback_title">Eigener Freizeichenton</string>
     <string name="custom_ringback_subtitle">Eigene Audiodatei während des Wählens abspielen</string>
@@ -315,9 +333,17 @@
     <string name="channel_sip_messages">SIP-Nachrichten</string>
     <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
     <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
-    <string name="messages_empty_title">Noch keine SIP-Nachrichten</string>
-    <string name="messages_empty_subtitle">Sende eine SIP MESSAGE an eine SIP-URI oder Nebenstelle</string>
     <string name="messages_no_sip_hint">Aktiviere und registriere ein SIP-Konto in den Einstellungen für SIP-Nachrichten</string>
+    <string name="messages_loading_title">Nachrichten werden geladen</string>
+    <string name="messages_empty_evensteven">Noch keine Nachrichten in EvenSteven</string>
+    <string name="messages_state2_zero_texts">Android gab 0 Texte zurück. Chats anderer Apps werden hier möglicherweise nicht angezeigt.</string>
+    <string name="messages_state3_title">SIM-Texte werden nicht angezeigt. EvenSteven ist nicht die Standard-Texting-App</string>
+    <string name="messages_state3_default_app">Standard-Texting-App: %s</string>
+    <string name="messages_state4_title">SIM-Texte konnten nicht geladen werden</string>
+    <string name="messages_state4_access_off">Zugriff auf Texte ist ausgeschaltet</string>
+    <string name="messages_state4_too_long">Laden hat zu lange gedauert</string>
+    <string name="messages_state4_no_reason">Android gab keinen Grund an</string>
+    <string name="messages_try_again">Erneut versuchen</string>
     <string name="messages_new">Neue SIP-Nachricht</string>
     <string name="messages_all_caught_up">Alles gelesen</string>
     <string name="messages_state_new">Neu</string>
@@ -396,7 +422,7 @@
     <string name="notif_sms_not_saved">Sie haben eine neue Nachricht, die nicht gespeichert werden konnte. Sie können sie nur hier lesen.</string>
     <string name="notif_sms_receive_failed">Sie haben eine neue Nachricht, die nicht empfangen werden konnte. Kein Grund angegeben.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
-    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_sent">Message not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
@@ -571,6 +597,7 @@
     <string name="messages_delete_failed">Nicht alles konnte gelöscht werden. Einige Nachrichten sind möglicherweise noch auf diesem Telefon.</string>
     <string name="history_elsewhere">Andernorts angenommen</string>
     <string name="history_voicemail">Mailbox</string>
+    <string name="recents_waiting_voicemail">Neue Voicemail · %1$s</string>
     <string name="history_emergency">Notruf</string>
     <string name="history_unknown">Unbekannt</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
@@ -643,7 +670,20 @@
     <string name="screening_role_active">Rolle für Anrufprüfung ist aktiv</string>
     <string name="screening_role_action">Prüfung einrichten</string>
     <string name="sms_role_title">Textnachrichten mit EvenSteven</string>
-    <string name="sms_role_subtitle">Optional. Deine Standard-App für Nachrichten bleibt unverändert.</string>
+    <string name="sms_role_subtitle">Optional. This makes EvenSteven your default texting app.</string>
+    <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
+    <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
+    <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
+    <string name="role_consent_calls_title">Use EvenSteven for your calls?</string>
+    <string name="role_consent_calls_body">EvenSteven will read this phone\'s call history to show your recent calls and to recognize people you called. It deletes entries only when you choose to. Your call history stays on this phone.</string>
+    <string name="role_consent_agree">Agree</string>
+    <string name="role_consent_not_now">Nicht jetzt</string>
+    <string name="role_way_out_title">Use another app instead?</string>
+    <string name="role_way_out_calls">EvenSteven is still your phone app. Calls work, but your mobile call history is not shown here. You can choose another phone app in Android settings.</string>
+    <string name="role_way_out_texts">EvenSteven is still your texting app. New texts still come to EvenSteven, but it does not show them until you agree. You can choose another texting app in Android settings.</string>
+    <string name="role_way_out_settings">Open Android settings</string>
+    <string name="recents_sim_hidden">Mobile calls are not shown. EvenSteven needs your OK to read call history.</string>
+    <string name="recents_sim_hidden_action">Show mobile calls</string>
     <string name="sms_role_active">Standard-SMS-App-Rolle ist aktiv</string>
     <string name="sms_role_action">Textnachrichten einrichten</string>
     <string name="screening_section_title">Anrufprüfung</string>
@@ -885,6 +925,10 @@
     <string name="backup_saved_without_passwords">Deine Einstellungen sind gespeichert. Passwörter wurden ausgelassen.</string>
     <string name="backup_failed">Die Sicherung konnte nicht gespeichert werden. Versuche es an einem anderen Ort.</string>
     <string name="backup_problem_title">Das hat nicht geklappt</string>
+    <string name="backup_save_not_saved_large">Backup not saved due to large file size</string>
+    <string name="backup_save_not_saved">Backup not saved</string>
+    <string name="backup_save_limit">Limit: %d MB</string>
+    <string name="backup_save_no_reason">Android gave no reason</string>
     <string name="restore_dialog_title">Einstellungen wiederherstellen</string>
     <string name="restore_passphrase_explain">Gib die Passphrase ein, die du beim Erstellen dieser Sicherung gewählt hast.</string>
     <string name="restore_button">Wiederherstellen</string>
@@ -937,6 +981,7 @@
     <string name="captions_unavailable_subtitle">Nicht auf diesem Telefon verfügbar</string>
     <string name="captions_npu_title">NPU erforderlich</string>
     <string name="captions_npu_body">Live-Untertitel brauchen ein Telefon mit unterstützter NPU, einen Chip für Sprach- und KI-Arbeit. Dieses Telefon hat keine, die EvenSteven bisher unterstützt, deshalb bleiben die Untertitel aus.</string>
+    <string name="captions_old_android_body">Live captions need Android 12 or newer and a phone with a supported AI chip.</string>
     <string name="captions_npu_why">Warum Untertitel nicht verfügbar sind</string>
     <string name="captions_old_model_title">Das alte Sprachmodell wird nicht mehr verwendet.</string>
     <string name="captions_old_model_size">%1$d MB</string>
@@ -1146,4 +1191,6 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+    <string name="peer_caller_id_name">Name der Anruferkennung: %1$s</string>
+    <string name="peer_sender_name">Absendername: %1$s</string>
 </resources>
