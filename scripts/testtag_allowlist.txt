@@ -203,8 +203,8 @@ untagged-interactive unmapped_backup_contents_row row|mod:clickable|enabled site
 untagged-interactive unmapped_backup_contents_checkbox row|call:Checkbox|onCheckedChange=if(enabled){{onClick()}}elsenull sites=1 # #1518 backup contents rows: checkbox inside the tagged row, const-tagged (BackupTags)
 untagged-interactive unmapped_restore_contents_go_button RestoreContentsDialog|call:TextButton|onClick={onRestore(draft)} sites=1 # #1518 restore contents picker: const-tagged (BackupTags)
 untagged-interactive unmapped_restore_contents_cancel_button RestoreContentsDialog|call:TextButton|onClick=onCancel sites=1 # #1518 restore contents picker: const-tagged (BackupTags)
-untagged-interactive unmapped_restore_contents_row restoreRow|mod:clickable|toggle() sites=1 # #1518 restore contents rows: const-tagged (BackupTags)
-untagged-interactive unmapped_restore_contents_checkbox restoreRow|call:Checkbox|onCheckedChange={toggle()} sites=1 # #1518 restore contents rows: checkbox inside the tagged row, const-tagged (BackupTags)
+untagged-interactive unmapped_restore_contents_row restoreRow|mod:clickable|enabled sites=1 # #1518 restore contents rows: const-tagged (BackupTags)
+untagged-interactive unmapped_restore_contents_checkbox restoreRow|call:Checkbox|onCheckedChange=if(enabled){{toggle()}}elsenull sites=1 # #1518 restore contents rows: checkbox inside the tagged row, const-tagged (BackupTags)
 untagged-interactive screening_rule_{rule.key} ScreeningPerLineDialog|mod:clickable|editingKey=rule.key values=hidden,scam_code,country,not_contact # #957 per-line actions, one per perLineRules entry
 untagged-interactive settings_captions_sim_row_{index} CaptionsSimLineRows|mod:clickable|showReason=true sites=1 # #834 one row per SIM line; catalog id settings_captions_sim_row
 untagged-interactive settings_captions_sim_info_{index} CaptionsSimLineRows|call:IconButton|onClick={showReason=true} sites=1 # #834 "i" button per SIM line; catalog id settings_captions_sim_info

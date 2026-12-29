@@ -648,7 +648,10 @@ private fun RestoreContentsDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag(BackupTags.RESTORE_CONTENTS)) {
                 Text(stringResource(R.string.restore_contents_explain), style = MaterialTheme.typography.bodyMedium)
                 parts.forEach { part ->
-                    restoreRow(part, part.partChecked(draft)) { draft = draft.togglePart(part) }
+                    // Line passwords ride the lines part: the secrets row is disabled while lines
+                    // are off, mirroring the backup popup (issue #1518 repair).
+                    val secretsLocked = part == SeamBackupPart.SECRETS && !draft.accounts
+                    restoreRow(part, part.partChecked(draft), enabled = !secretsLocked) { draft = draft.togglePart(part) }
                 }
             }
         },
@@ -663,12 +666,12 @@ private fun RestoreContentsDialog(
 
 /** One checkbox row per part the file actually carries; starts checked (propose all on). */
 @Composable
-private fun restoreRow(part: SeamBackupPart, checked: Boolean, toggle: () -> Unit) {
+private fun restoreRow(part: SeamBackupPart, checked: Boolean, enabled: Boolean = true, toggle: () -> Unit) {
     Row(
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable { toggle() }.testTag(part.testTag()),
+        modifier = Modifier.fillMaxWidth().clickable(enabled) { toggle() }.testTag(part.testTag()),
     ) {
-        Checkbox(checked = checked, onCheckedChange = { toggle() })
+        Checkbox(checked = checked, onCheckedChange = if (enabled) { { toggle() } } else null, enabled = enabled)
         Text(stringResource(part.backupContentStringRes()), style = MaterialTheme.typography.bodyMedium)
     }
 }

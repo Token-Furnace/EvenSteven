@@ -7867,8 +7867,8 @@
         "parityNote": "unmapped"
       },
       "conditions": "Restore flow category picker.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`restoreRow|mod:clickable|toggle()`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`restoreRow|call:Checkbox|onCheckedChange={toggle()}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`restoreRow|mod:clickable|enabled`",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt#`restoreRow|call:Checkbox|onCheckedChange=if(enabled){{toggle()}}elsenull`"
     },
 
     {

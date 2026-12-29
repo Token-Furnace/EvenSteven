@@ -3,6 +3,7 @@ package org.evensteven.phone.data.backup
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.data.TextsChoice
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.ui.ring.AccountRingSettings
@@ -189,11 +190,58 @@ class BackupRestoreSubsetsInstrumentedTest {
     fun restoreSelectionSecretsUnpickedKeepsPhonePasswords() {
         seed()
         val file = runBlocking { SettingsBackupManager.forApp(app).createBackup(phrase.toCharArray()) }
+        // Distinguishable negative control: change the local password AFTER the file was made,
+        // so an incorrectly restored credential (the file's fakePass) would overwrite it.
+        val changed = "CHANGED-local-1518-pass"
+        app.sipAccountRepository.saveAccount(app.sipAccountRepository.getAccount(lineId)!!.copy(password = changed))
         val summary = runBlocking {
             SettingsBackupManager.forApp(app).restore(file, phrase.toCharArray(), subset(accounts = true))
         }
-        assertEquals(fakePass, app.sipAccountRepository.getAccount(lineId)?.password)
+        assertEquals(changed, app.sipAccountRepository.getAccount(lineId)?.password)
+        assertFalse(summary.credentialsIncluded)
+        assertFalse(summary.tailscaleSignIn)
         assertNull(summary.textsShown)
+    }
+
+    @Test
+    fun restoreSelectionSecretsPickedOverwritesChangedLocalPassword() {
+        seed()
+        val file = runBlocking { SettingsBackupManager.forApp(app).createBackup(phrase.toCharArray()) }
+        val changed = "CHANGED-local-1518-pass"
+        app.sipAccountRepository.saveAccount(app.sipAccountRepository.getAccount(lineId)!!.copy(password = changed))
+        val summary = runBlocking {
+            SettingsBackupManager.forApp(app).restore(file, phrase.toCharArray(), subset(accounts = true, secrets = true))
+        }
+        assertEquals(fakePass, app.sipAccountRepository.getAccount(lineId)?.password)
+        assertTrue(summary.credentialsIncluded)
+    }
+
+    @Test
+    fun restoreSelectionSecretsWithoutLinesLeavesPhoneUntouched() {
+        seed()
+        val file = runBlocking { SettingsBackupManager.forApp(app).createBackup(phrase.toCharArray()) }
+        val changed = "CHANGED-local-1518-pass"
+        app.sipAccountRepository.saveAccount(app.sipAccountRepository.getAccount(lineId)!!.copy(password = changed))
+        val summary = runBlocking {
+            SettingsBackupManager.forApp(app).restore(file, phrase.toCharArray(), subset(secrets = true))
+        }
+        assertEquals(changed, app.sipAccountRepository.getAccount(lineId)?.password)
+        assertNull(summary.lines)
+        assertFalse(summary.credentialsIncluded)
+        assertFalse(summary.tailscaleSignIn)
+    }
+
+    @Test
+    fun restoreSettingsOffSpamTextsOnLeavesTextsChoiceUntouched() {
+        seed()
+        app.settingsRepository.setAllLineDefaultTextsChoice(TextsChoice.WARN)
+        val file = runBlocking { SettingsBackupManager.forApp(app).createBackup(phrase.toCharArray()) }
+        app.settingsRepository.setAllLineDefaultTextsChoice(TextsChoice.OFF)
+        val summary = runBlocking {
+            SettingsBackupManager.forApp(app).restore(file, phrase.toCharArray(), subset(spamLists = true, texts = true))
+        }
+        assertEquals(TextsChoice.OFF, app.settingsRepository.allLineDefaultTextsChoice())
+        assertNull(summary.preferences)
     }
 
     @Test

@@ -53,6 +53,19 @@ data class SpamRestoreResult(
     val addedWithoutBlocking: Boolean,
 )
 
+/** A lines part without its credentials envelope and without row-level secret fields. */
+private fun stripRowCredentials(snap: JSONObject): JSONObject {
+    val out = JSONObject(snap.toString())
+    out.remove("credentials")
+    val rows = out.optJSONArray("sipAccounts") ?: return out
+    val secretFields = listOf("password", "signalingProxyPassword", "turnRelayPassword")
+    for (i in 0 until rows.length()) {
+        val row = rows.optJSONObject(i) ?: continue
+        secretFields.forEach { if (row.has(it)) row.put(it, "") }
+    }
+    return out
+}
+
 internal fun spamRestoreResult(
     urlsBefore: Set<String>,
     after: List<SubscribedSpamList>,
@@ -281,9 +294,11 @@ class SettingsBackupManager internal constructor(
                 val withPrivate = parts.sipPart?.optJSONObject("credentials") != null
                 // Issue #1518 restore popup: items not picked are left untouched on the phone.
                 val sipPart = if (restoreSelection.accounts) parts.sipPart else null
-                val secretsPart = if (restoreSelection.secrets) parts.sipPart else sipPart?.let { snap ->
-                    JSONObject(snap.toString()).also { it.remove("credentials") }
-                }
+                // Line passwords ride the lines part: secrets without lines are never applied (the
+                // restore popup disables the secrets row when lines are off, mirroring backup).
+                val secretsPart = if (restoreSelection.secrets && restoreSelection.accounts) {
+                    parts.sipPart
+                } else sipPart?.let { snap -> stripRowCredentials(snap) }
                 RestoreTransaction.run(listOfNotNull(
                     sipPart?.let { RestoreTransaction.Step(sip::checkpoint) { sip.restoreSnapshot(secretsPart ?: it) } },
                     if (parts.prefs != null && restoreSelection.settings) RestoreTransaction.Step(settings::checkpoint) { restorePrefs(parts) } else null,
@@ -297,7 +312,7 @@ class SettingsBackupManager internal constructor(
                         else if (!withPrivate) {
                             // Plain (unauthenticated) import: never activate Texts filtering from file.
                             true
-                        } else if (fileTexts.isEmpty() || !restoreSelection.texts) true
+                        } else if (fileTexts.isEmpty() || !restoreSelection.texts || !restoreSelection.settings) true
                         else settings.alignTextsKeysAfterSpamRestore(spamLists.restoredIds, fileTexts)
                     } },
                     // No spamLists part: still apply file texts on protected restore (same-device round-trip).
@@ -317,17 +332,22 @@ class SettingsBackupManager internal constructor(
                 }
             }
             val cred = parts.sipPart?.optJSONObject("credentials")
+            // Issue #1518: the summary reports only what really came back. Credentials are applied
+            // only when lines and secrets were both picked; otherwise the applied snapshot stripped
+            // them (or never wrote the lines part) and the summary must not claim them.
+            val credApplied =
+                if (restoreSelection.secrets && restoreSelection.accounts) cred else null
             val s = settings.current
             val history = restoreHistory(parts, restoreSelection)
             return RestoreSummary(
                 lines = if (restoreSelection.accounts) parts.sipPart?.optJSONArray("sipAccounts")?.length() else null,
                 tailscaleSettings = s.embeddedTailscaleEnabled || s.embeddedTailscaleControlUrl.isNotBlank() ||
                     parts.prefs?.optJSONObject("settings")?.has("embedded_ts_hostname") == true,
-                tailscaleSignIn = cred?.optString("tailscaleAuthKey").orEmpty().isNotEmpty(),
+                tailscaleSignIn = credApplied?.optString("tailscaleAuthKey").orEmpty().isNotEmpty(),
                 preferences = if (restoreSelection.settings) parts.prefs?.let { p ->
                     (p.optJSONObject("settings")?.length() ?: 0) + (p.optJSONObject("smsScreening")?.length() ?: 0)
                 } else null,
-                credentialsIncluded = cred != null,
+                credentialsIncluded = credApplied != null,
                 tailscaleNodeStateIncluded = parts.nodeState != null && restoreSelection.tailscaleSignIn,
                 spamLists = parts.spamPart?.takeIf { restoreSelection.spamLists }?.let { spamRestoreResult(spamUrlsBefore, spamLists.lists.value, cred != null) },
                 texts = history.first,
