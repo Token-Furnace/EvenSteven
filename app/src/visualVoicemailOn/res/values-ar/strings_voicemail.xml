@@ -63,6 +63,7 @@
     <string name="vvm_guide_waiting_title">ما زلت تنتظر بعد دقيقة؟</string>
     <string name="vvm_guide_waiting_text">إذا كان Samsung Voicemail لا يزال مثبتًا، فمن غير المرجح أن يساعد إرسال رسالة نصية أخرى. يمكنك الاتصال بالبريد الصوتي الخاص بك والعودة لاحقًا.</string>
     <string name="vvm_transcript_making">جارٍ إنشاء النص…</string>
+    <string name="vvm_transcript_waiting">سيتوفر النص لاحقًا</string>
     <string name="vvm_transcript_none">لم يتم العثور على كلام</string>
     <string name="vvm_transcript_note">تم إنشاء النص على هذا الهاتف. قد يحتوي على أخطاء.</string>
     <string name="vvm_download_title">إظهار بريدك الصوتي كنص؟</string>

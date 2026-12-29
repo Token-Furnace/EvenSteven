@@ -6,6 +6,7 @@ import org.evensteven.phone.service.filetranscription.FileTranscript
 import org.evensteven.phone.service.filetranscription.TimedWord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -45,9 +46,15 @@ class VoicemailTranscriptsTest {
         repeat(3) { message("1-$it.amr", "a$it") }
         val made = answer
         answer = { if (asked == 2) FileTranscript.Failed(FileTranscript.Reason.BUSY) else made() }
-        app().run()
+        val app = app()
+        app.run()
         assertEquals(2, asked)
         assertEquals(listOf("load", "release"), steps)
+        val states = app.state.value.values.map { it.status }
+        assertEquals("the refused message waits, it is not being made", 1, states.count { it == TranscriptStatus.WAITING })
+        assertFalse(TranscriptStatus.MAKING in states)
+        app.run()
+        assertTrue("and gets its text later", app.state.value.values.all { it.status == TranscriptStatus.TEXT })
     }
 
     @Test

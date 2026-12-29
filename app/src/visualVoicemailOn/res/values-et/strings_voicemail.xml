@@ -63,6 +63,7 @@
     <string name="vvm_guide_waiting_title">Ootate veel minuti pärast?</string>
     <string name="vvm_guide_waiting_text">Kui Samsung Voicemail on endiselt installitud, ei aita teise SMS-i saatmine tõenäoliselt. Võite helistada kõneposti ja hiljem tagasi tulla.</string>
     <string name="vvm_transcript_making">Transkriptsiooni loomine…</string>
+    <string name="vvm_transcript_waiting">Transkriptsioon tuleb hiljem</string>
     <string name="vvm_transcript_none">Kõnet ei leitud</string>
     <string name="vvm_transcript_note">Transkriptsioon on tehtud selles telefonis. Selles võib olla vigu.</string>
     <string name="vvm_download_title">Kas kuvada kõnepost tekstina?</string>

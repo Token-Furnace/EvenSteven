@@ -151,6 +151,7 @@ private fun OpenMessage(
         }
         when (transcript?.status) {
             TranscriptStatus.MAKING -> Text(stringResource(R.string.vvm_transcript_making))
+            TranscriptStatus.WAITING -> Text(stringResource(R.string.vvm_transcript_waiting))
             TranscriptStatus.NO_SPEECH -> Text(stringResource(R.string.vvm_transcript_none))
             TranscriptStatus.TEXT -> {
                 TranscriptText(

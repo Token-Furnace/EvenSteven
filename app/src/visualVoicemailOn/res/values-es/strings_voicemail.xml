@@ -63,6 +63,7 @@
     <string name="vvm_guide_waiting_title">¿Sigues esperando después de un minuto?</string>
     <string name="vvm_guide_waiting_text">Si Samsung Voicemail sigue instalado, es poco probable que enviar otro mensaje de texto ayude. Puedes llamar a tu correo de voz y volver más tarde.</string>
     <string name="vvm_transcript_making">Creando transcripción…</string>
+    <string name="vvm_transcript_waiting">La transcripción llegará más tarde</string>
     <string name="vvm_transcript_none">No se encontró voz</string>
     <string name="vvm_transcript_note">Transcripción hecha en este teléfono. Puede contener errores.</string>
     <string name="vvm_download_title">¿Mostrar el buzón de voz como texto?</string>

@@ -63,6 +63,7 @@
     <string name="vvm_guide_waiting_title">Усё яшчэ чакаеце праз хвіліну?</string>
     <string name="vvm_guide_waiting_text">Калі Samsung Voicemail усё яшчэ ўсталявана, адпраўка яшчэ аднаго SMS наўрад ці дапаможа. Вы можаце патэлефанаваць на галасавую пошту і вярнуцца пазней.</string>
     <string name="vvm_transcript_making">Стварэнне расшыфроўкі…</string>
+    <string name="vvm_transcript_waiting">Расшыфроўка будзе пазней</string>
     <string name="vvm_transcript_none">Маўленне не знойдзена</string>
     <string name="vvm_transcript_note">Расшыфроўка зроблена на гэтым тэлефоне. У ёй могуць быць памылкі.</string>
     <string name="vvm_download_title">Паказаць галасавую пошту тэкстам?</string>

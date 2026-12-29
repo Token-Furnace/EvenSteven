@@ -63,6 +63,7 @@
     <string name="vvm_guide_waiting_title">Joprojām gaidāt pēc minūtes?</string>
     <string name="vvm_guide_waiting_text">Ja Samsung Voicemail joprojām ir instalēta, vēl vienas īsziņas nosūtīšana, visticamāk, nepalīdzēs. Varat piezvanīt uz balss pastu un atgriezties vēlāk.</string>
     <string name="vvm_transcript_making">Notiek transkripta izveide…</string>
+    <string name="vvm_transcript_waiting">Transkripts tiks izveidots vēlāk</string>
     <string name="vvm_transcript_none">Runa nav atrasta</string>
     <string name="vvm_transcript_note">Transkripts izveidots šajā tālrunī. Tajā var būt kļūdas.</string>
     <string name="vvm_download_title">Rādīt balss pastu kā tekstu?</string>

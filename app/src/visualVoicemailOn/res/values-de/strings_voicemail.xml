@@ -63,6 +63,7 @@
     <string name="vvm_guide_waiting_title">Nach einer Minute immer noch am Warten?</string>
     <string name="vvm_guide_waiting_text">Wenn Samsung Voicemail noch installiert ist, hilft das Senden einer weiteren SMS wahrscheinlich nicht. Sie können Ihre Voicemail anrufen und später zurückkommen.</string>
     <string name="vvm_transcript_making">Transkript wird erstellt…</string>
+    <string name="vvm_transcript_waiting">Transkript folgt später</string>
     <string name="vvm_transcript_none">Keine Sprache erkannt</string>
     <string name="vvm_transcript_note">Transkript auf diesem Telefon erstellt. Es kann Fehler enthalten.</string>
     <string name="vvm_download_title">Voicemail als Text anzeigen?</string>

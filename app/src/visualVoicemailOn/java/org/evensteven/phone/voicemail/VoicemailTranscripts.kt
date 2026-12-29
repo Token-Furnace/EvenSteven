@@ -29,7 +29,8 @@ import org.evensteven.phone.service.transcribeFile
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class TranscriptStatus { MAKING, TEXT, NO_SPEECH, FAILED }
+/** WAITING: a call or a hot phone; it is tried again. */
+enum class TranscriptStatus { MAKING, WAITING, TEXT, NO_SPEECH, FAILED }
 
 /** The text of one message, made on this phone. [words] are in order; [TimedWord.atMs] is -1 when unknown. */
 data class VoicemailTranscript(
@@ -139,7 +140,10 @@ class VoicemailTranscripts internal constructor(
                 FileTranscript.NoSpeech -> save(file, readable?.copy(engine = engine) ?: VoicemailTranscript(TranscriptStatus.NO_SPEECH, engine = engine))
                 is FileTranscript.Failed -> when (answer.reason) {
                     // A call or a hot phone: this message waits, and so do the ones after it.
-                    FileTranscript.Reason.BUSY -> return later()
+                    FileTranscript.Reason.BUSY -> {
+                        if (readable == null) show(file, VoicemailTranscript(TranscriptStatus.WAITING, attempts = before?.attempts ?: 0))
+                        return later()
+                    }
                     FileTranscript.Reason.UNSUPPORTED, FileTranscript.Reason.MODEL_MISSING -> {
                         if (readable == null) mutable.update { it - file }
                         return
@@ -156,7 +160,7 @@ class VoicemailTranscripts internal constructor(
             }
         }
         // Without an engine nothing may go on claiming that text is being made.
-        mutable.update { all -> all.filterValues { it.status != TranscriptStatus.MAKING } }
+        mutable.update { all -> all.filterValues { it.status != TranscriptStatus.MAKING && it.status != TranscriptStatus.WAITING } }
     }
 
     private fun needsText(file: String, engine: String): Boolean {

@@ -63,6 +63,7 @@
     <string name="vvm_guide_waiting_title">Vis dar laukiate po minutės?</string>
     <string name="vvm_guide_waiting_text">Jei „Samsung Voicemail“ vis dar įdiegta, kito SMS siuntimas greičiausiai nepadės. Galite paskambinti į balso paštą ir grįžti vėliau.</string>
     <string name="vvm_transcript_making">Kuriamas nuorašas…</string>
+    <string name="vvm_transcript_waiting">Nuorašas bus sukurtas vėliau</string>
     <string name="vvm_transcript_none">Kalbos nerasta</string>
     <string name="vvm_transcript_note">Nuorašas sukurtas šiame telefone. Jame gali būti klaidų.</string>
     <string name="vvm_download_title">Rodyti balso pašto pranešimą tekstu?</string>

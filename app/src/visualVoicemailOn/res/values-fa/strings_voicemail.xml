@@ -63,6 +63,7 @@
     <string name="vvm_guide_waiting_title">بعد از یک دقیقه هنوز منتظرید؟</string>
     <string name="vvm_guide_waiting_text">اگر Samsung Voicemail هنوز نصب است، ارسال پیامک دیگر احتمالاً کمکی نمی‌کند. می‌توانید با پست صوتی تماس بگیرید و بعداً برگردید.</string>
     <string name="vvm_transcript_making">در حال ساخت رونویسی…</string>
+    <string name="vvm_transcript_waiting">رونویسی بعداً ساخته می‌شود</string>
     <string name="vvm_transcript_none">گفتاری پیدا نشد</string>
     <string name="vvm_transcript_note">رونویسی در این تلفن ساخته شده است. ممکن است اشتباه داشته باشد.</string>
     <string name="vvm_download_title">پست صوتی شما به صورت متن نمایش داده شود؟</string>

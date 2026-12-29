@@ -655,6 +655,7 @@ private fun MessageCard(message: SavedVoicemail, caller: VoicemailCaller, transc
             Text(messageFacts(message), style = MaterialTheme.typography.bodySmall)
             when (transcript?.status) {
                 TranscriptStatus.MAKING -> Text(stringResource(R.string.vvm_transcript_making))
+                TranscriptStatus.WAITING -> Text(stringResource(R.string.vvm_transcript_waiting))
                 TranscriptStatus.TEXT ->
                     Text(transcript.text, Modifier.testTag("vvm_preview"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 TranscriptStatus.NO_SPEECH -> Text(stringResource(R.string.vvm_transcript_none))

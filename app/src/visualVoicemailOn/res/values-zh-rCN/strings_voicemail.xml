@@ -63,6 +63,7 @@
     <string name="vvm_guide_waiting_title">一分钟后仍在等待？</string>
     <string name="vvm_guide_waiting_text">如果 Samsung Voicemail 仍已安装，再发送一条短信可能也没有帮助。您可以拨打语音信箱，稍后再回来。</string>
     <string name="vvm_transcript_making">正在生成文字记录…</string>
+    <string name="vvm_transcript_waiting">稍后生成文字记录</string>
     <string name="vvm_transcript_none">未找到语音</string>
     <string name="vvm_transcript_note">文字记录在此手机上生成，可能有错误。</string>
     <string name="vvm_download_title">将语音邮件显示为文字？</string>

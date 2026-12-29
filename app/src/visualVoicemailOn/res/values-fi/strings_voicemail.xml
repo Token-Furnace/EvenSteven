@@ -63,6 +63,7 @@
     <string name="vvm_guide_waiting_title">Odotatko vielä minuutin jälkeen?</string>
     <string name="vvm_guide_waiting_text">Jos Samsung Voicemail on yhä asennettuna, toisen tekstiviestin lähettäminen ei todennäköisesti auta. Voit soittaa vastaajaan ja palata myöhemmin.</string>
     <string name="vvm_transcript_making">Luodaan litterointia…</string>
+    <string name="vvm_transcript_waiting">Litterointi tehdään myöhemmin</string>
     <string name="vvm_transcript_none">Puhetta ei löytynyt</string>
     <string name="vvm_transcript_note">Litterointi tehty tässä puhelimessa. Siinä voi olla virheitä.</string>
     <string name="vvm_download_title">Näytetäänkö vastaajaviesti tekstinä?</string>

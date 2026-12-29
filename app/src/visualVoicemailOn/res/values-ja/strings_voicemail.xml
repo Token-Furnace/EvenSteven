@@ -63,6 +63,7 @@
     <string name="vvm_guide_waiting_title">1分経っても待っている状態ですか？</string>
     <string name="vvm_guide_waiting_text">Samsung Voicemailがまだインストールされている場合、別のSMSを送信しても解決する可能性は低いです。ボイスメールに電話して、後で戻ることができます。</string>
     <string name="vvm_transcript_making">文字起こしを作成中…</string>
+    <string name="vvm_transcript_waiting">文字起こしは後で行います</string>
     <string name="vvm_transcript_none">音声が見つかりませんでした</string>
     <string name="vvm_transcript_note">文字起こしはこの電話で作成されました。誤りが含まれる場合があります。</string>
     <string name="vvm_download_title">ボイスメールをテキストで表示しますか？</string>

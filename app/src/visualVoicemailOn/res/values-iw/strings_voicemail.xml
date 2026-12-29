@@ -63,6 +63,7 @@
     <string name="vvm_guide_waiting_title">עדיין ממתין אחרי דקה?</string>
     <string name="vvm_guide_waiting_text">אם Samsung Voicemail עדיין מותקן, שליחת הודעת טקסט נוספת כנראה לא תעזור. אפשר להתקשר לתא הקולי ולחזור מאוחר יותר.</string>
     <string name="vvm_transcript_making">יוצר תמלול…</string>
+    <string name="vvm_transcript_waiting">התמלול ייווצר מאוחר יותר</string>
     <string name="vvm_transcript_none">לא נמצא דיבור</string>
     <string name="vvm_transcript_note">התמלול נוצר בטלפון הזה. ייתכן שיש בו טעויות.</string>
     <string name="vvm_download_title">להציג את הדואר הקולי כטקסט?</string>

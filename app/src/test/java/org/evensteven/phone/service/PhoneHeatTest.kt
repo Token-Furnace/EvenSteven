@@ -18,4 +18,19 @@ class PhoneHeatTest {
         assertTrue(PhoneHeat.tooHot(PowerManager.THERMAL_STATUS_MODERATE) { 200 })
         assertFalse(PhoneHeat.tooHot(PowerManager.THERMAL_STATUS_LIGHT) { 450 })
     }
+
+    /** The OnePlus of 29 December: status 3 only from the battery charge sensor. */
+    @Test
+    fun aHotStatusIsPutAsideOnlyWhenSkinProcessorAndBatteryAreCool() {
+        fun hot(skin: Float?, slowed: Boolean?, battery: Int?, status: Int = PowerManager.THERMAL_STATUS_SEVERE) =
+            PhoneHeat.tooHot(status, { skin }, { slowed }, { battery })
+        assertFalse(hot(0.47f, false, 206))
+        assertTrue("warm skin", hot(PhoneHeat.COOL_SKIN_HEADROOM, false, 206))
+        assertTrue("slowed processor", hot(0.47f, true, 206))
+        assertTrue("warm battery", hot(0.47f, false, PhoneHeat.COOL_BATTERY_TENTHS_C))
+        assertTrue("no skin sensor", hot(null, false, 206))
+        assertTrue("processor unreadable", hot(0.47f, null, 206))
+        assertTrue("no battery reading", hot(0.47f, false, null))
+        assertFalse("a cool status needs no second opinion", hot(null, null, null, PowerManager.THERMAL_STATUS_NONE))
+    }
 }
