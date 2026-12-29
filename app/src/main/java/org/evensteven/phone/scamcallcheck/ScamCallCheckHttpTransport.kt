@@ -27,7 +27,7 @@ class ScamCallCheckHttpTransport(
         executor.execute {
             val response = try {
                 fetch(digits, recheck)
-            } catch (e: Exception) {
+            } catch (e: Throwable) { // also an Error, such as no memory for the answer
                 -1 to null
             }
             // An uncaught exception on this thread would end the app while a call rings.

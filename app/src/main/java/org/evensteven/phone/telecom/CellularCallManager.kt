@@ -2506,6 +2506,7 @@ internal fun scheduleSimScamCheckLookup(
                         lineKey = sccLineKey,
                         stillRinging = stillRinging,
                         token = captureToken,
+                        resolveIdentity = { resolveIdentity() },
                     )
                 }
             },

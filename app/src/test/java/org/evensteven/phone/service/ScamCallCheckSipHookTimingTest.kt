@@ -74,6 +74,18 @@ class ScamCallCheckSipHookTimingTest {
         }
     }
 
+    /** Asks for the last check right before sending, as the real transport does. */
+    private class RecheckingTransport(private val beforeRecheck: () -> Unit = {}) : ScamCallCheckTransport {
+        val asked = AtomicInteger(0)
+        val sent = AtomicInteger(0)
+        override fun get(digits: String, onResponse: (Int, String?) -> Unit, recheck: () -> Boolean) {
+            beforeRecheck()
+            if (recheck()) sent.incrementAndGet()
+            asked.incrementAndGet()
+            onResponse(-1, null)
+        }
+    }
+
     private class ThrowingTransport : ScamCallCheckTransport {
         val fires = AtomicInteger(0)
         override fun get(digits: String, onResponse: (Int, String?) -> Unit, recheck: () -> Boolean) {
@@ -170,6 +182,86 @@ class ScamCallCheckSipHookTimingTest {
         assertEquals(1, capture.results.size)
 
         exec.shutdownNow()
+    }
+
+    private fun arm(
+        exec: java.util.concurrent.ExecutorService,
+        addressHidden: Boolean = false,
+        resolveIdentity: (String) -> CallerIdentity,
+    ) = armSipScamCheckLookup(
+        callKey = callKey,
+        number = number,
+        name = "Tester",
+        sccLineKey = lineKey,
+        sccConsented = true,
+        capturedLine = CallLineId.Sip("acct"),
+        capturedDigits = number,
+        capturedHome = "US",
+        capturedAfterEmergency = false,
+        consentNow = { LineLookupConsent.ENABLED },
+        configNow = { warnAll() },
+        legActive = { ringingLeg() },
+        legSecondary = { null },
+        resolveIdentity = resolveIdentity,
+        gens = ConcurrentHashMap(),
+        executor = exec,
+        addressHidden = addressHidden,
+    )
+
+    @Test
+    fun `sip caller with a hidden address is never looked up`() {
+        for (hidden in listOf(false, true)) {
+            val transport = RecheckingTransport()
+            install(transport, { warnAll() }, Capture())
+            val exec = Executors.newSingleThreadExecutor()
+            arm(exec, addressHidden = hidden) { CallerIdentity.Unsaved }
+            // The first round, without the hidden address, shows that this wait is long enough.
+            if (hidden) Thread.sleep(500) else await(5000) { transport.asked.get() == 1 }
+            assertEquals("hidden=$hidden", if (hidden) 0 else 1, transport.asked.get())
+            assertEquals("hidden=$hidden", if (hidden) 0 else 1, transport.sent.get())
+            exec.shutdownNow()
+            ScamCallCheckLookups.resetGatesForTest()
+        }
+    }
+
+    @Test
+    fun `sip caller saved while the lookup is queued is not sent`() {
+        val saved = AtomicBoolean(false)
+        val transport = RecheckingTransport(beforeRecheck = { saved.set(true) })
+        install(transport, { warnAll() }, Capture())
+        val exec = Executors.newSingleThreadExecutor()
+        arm(exec) { if (saved.get()) CallerIdentity.Saved("Tester") else CallerIdentity.Unsaved }
+        await(5000) { transport.asked.get() == 1 }
+        assertEquals("the contact must not be sent", 0, transport.sent.get())
+        exec.shutdownNow()
+    }
+
+    @Test
+    fun `sip contacts that do not answer in time before sending mean nothing is sent`() {
+        val queued = AtomicBoolean(false)
+        val never = CountDownLatch(1)
+        val transport = RecheckingTransport(beforeRecheck = { queued.set(true) })
+        install(transport, { warnAll() }, Capture())
+        val exec = Executors.newSingleThreadExecutor()
+        arm(exec) {
+            if (queued.get()) never.await()
+            CallerIdentity.Unsaved
+        }
+        await(5000) { transport.asked.get() == 1 }
+        assertEquals("no answer from the contacts: nothing is sent", 0, transport.sent.get())
+        exec.shutdownNow()
+    }
+
+    /** The coordinator needs Android, so this keeps the one line that hands the fact on. */
+    @Test
+    fun `coordinator uses the hidden address for the lookup only`() {
+        val source = listOf(
+            java.io.File("src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"),
+            java.io.File("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"),
+        ).first { it.exists() }.readText()
+        val incoming = source.substringAfter("override fun onIncomingCall(").substringBefore("private fun leaveQuietSipCall(")
+        assertTrue(incoming.substringAfter("armSipScamCheckLookup(").contains("addressHidden = addressHidden,"))
+        assertEquals("declared, and named and passed once", 3, incoming.split("addressHidden").size - 1)
     }
 
     @Test

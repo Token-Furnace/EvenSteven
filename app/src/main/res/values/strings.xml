@@ -837,7 +837,7 @@
     <string name="screening_reason_spam_list">on a spam list</string>
     <string name="spam_warning">Possible spam: on the list %1$s</string>
     <!-- #958 ScamCallCheck label on the ringing screen: English only in v1.2.0. -->
-    <string name="spam_chip_headline" translatable="false">Potential spam</string>
+    <string name="spam_chip_headline" translatable="false">Possible spam</string>
     <string name="spam_chip_attribution" translatable="false">Powered by ScamCallCheck</string>
     <string name="spam_list_duplicate">This list is already added.</string>
     <string name="spam_list_full">List limit reached (%1$d). Remove one to add another.</string>

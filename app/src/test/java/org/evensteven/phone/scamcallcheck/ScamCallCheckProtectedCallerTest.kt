@@ -100,6 +100,41 @@ class ScamCallCheckProtectedCallerTest {
         } finally { cleanup() }
     }
 
+    /** Both lists, each filled before the call and each only while the lookup waits to be sent. */
+    @Test
+    fun `allowed or blocked number is never sent, also when added just before sending`() {
+        val number = setOf("+18005550143")
+        val lists = listOf<Pair<String, (ScreeningConfig) -> ScreeningConfig>>(
+            "no list" to { it },
+            "allowed" to { it.copy(explicitAllow = number) },
+            "blocked" to { it.copy(explicitDeny = number) },
+        )
+        for ((name, listed) in lists) for (justBefore in listOf(false, true)) {
+            val sent = AtomicInteger(0)
+            val asked = AtomicInteger(0)
+            var stored = if (justBefore) warnAll() else listed(warnAll())
+            ScamCallCheckLookups.testTransport = object : ScamCallCheckTransport {
+                override fun get(digits: String, onResponse: (Int, String?) -> Unit, recheck: () -> Boolean) {
+                    asked.incrementAndGet()
+                    stored = listed(warnAll())
+                    if (recheck()) sent.incrementAndGet()
+                }
+            }
+            ScamCallCheckLookups.resetGatesForTest()
+            ScamCallCheckLookups.ownerStore = { stored }
+            try {
+                ScamCallCheckLookups.start(
+                    "prot-lists", unsaved(), stored, lineKey = "sip:acct-prot", token = 74L,
+                    resolveIdentity = { CallerIdentity.Unsaved },
+                )
+                val case = "$name, just before=$justBefore"
+                assertEquals(case, if (name == "no list") 1 else 0, sent.get())
+                // On a list before the call: not even queued. Added later: queued, then stopped by the last check.
+                assertEquals(case, if (name == "no list" || justBefore) 1 else 0, asked.get())
+            } finally { cleanup() }
+        }
+    }
+
     @Test
     fun `contact saved mid-ring cancels queued lookup zero transmission zero display`() {
         val t = Gated()

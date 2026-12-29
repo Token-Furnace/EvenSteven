@@ -123,6 +123,7 @@ import org.evensteven.phone.labcontrol.LabControl
 import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.screening.CallerIdentity
+import org.evensteven.phone.screening.CallerPresentation
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.LookupBudget
 import org.evensteven.phone.screening.RejectReason
@@ -6141,7 +6142,8 @@ class UnifiedCallCoordinator(
         name: String,
         hasVideoOffer: Boolean,
         hasDisplayName: Boolean,
-        accountSnapshot: IncomingAccountSnapshot?
+        accountSnapshot: IncomingAccountSnapshot?,
+        addressHidden: Boolean,
     ) {
         if (callKey.isBlank()) {
             onSipLog("Incoming SIP declined: blank call key")
@@ -6352,6 +6354,7 @@ class UnifiedCallCoordinator(
                 gens = sipSccCaptureGens,
                 executor = sipSccCaptureExecutor,
                 spamListRules = spamListRules,
+                addressHidden = addressHidden,
             )
         }
     }
@@ -8365,6 +8368,8 @@ internal fun armSipScamCheckLookup(
     executor: ExecutorService,
     /** ES-PEI23 obs3: subscribed spam-list rules naming this caller. */
     spamListRules: List<CallRule> = emptyList(),
+    /** The From host was `anonymous.invalid`; [number] is only its user part. */
+    addressHidden: Boolean = false,
 ) {
     if (sccConsented) {
         // Deferred capture: enqueue identity resolution on the capture worker
@@ -8386,7 +8391,12 @@ internal fun armSipScamCheckLookup(
                     homeCountry = capturedHome,
                     afterEmergencyCall = capturedAfterEmergency,
                 ).copy(spamLists = spamListRules)
-                ScamCallCheckLookups.callerOf(sipCall, sipAddress = number)
+                // RFC 3323 section 4.1.1.3: "the hostname value 'anonymous.invalid'
+                // SHOULD be used for anonymous URIs". Such a caller asked not to be
+                // identified, so the number next to it is not sent to the lookup.
+                // Only here: the call screen and call screening keep what they have.
+                val caller = ScamCallCheckLookups.callerOf(sipCall, sipAddress = number)
+                if (addressHidden) caller.copy(presentation = CallerPresentation.WITHHELD) else caller
             },
             executor,
         )
@@ -8452,6 +8462,7 @@ internal fun armSipScamCheckLookup(
                                 gens[callKey] == captureToken
                         },
                         token = captureToken,
+                        resolveIdentity = resolveIdentity,
                     )
                 }
             },

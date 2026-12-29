@@ -3,7 +3,9 @@ package org.evensteven.phone.scamcallcheck
 import android.util.Log
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.data.screeningConfig
+import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.IncomingCall
+import org.evensteven.phone.screening.LookupBudget
 import org.evensteven.phone.screening.scamcallcheck.LineLookupConsent
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.scamcallcheck.ScamCallCheckCaller
@@ -155,6 +157,10 @@ object ScamCallCheckLookups {
         }
     }
 
+    /**
+     * [resolveIdentity] looks the number up in the contacts once more right before
+     * the GET. Both call paths pass it; without it the identity in [caller] counts.
+     */
     fun start(
         callId: String,
         caller: ScamCallCheckCaller,
@@ -162,6 +168,7 @@ object ScamCallCheckLookups {
         lineKey: String? = null,
         stillRinging: (() -> Boolean)? = null,
         token: Long = 0L,
+        resolveIdentity: ((String) -> CallerIdentity)? = null,
     ) {
         // Consent resolution first (synchronous-cheap, never blocking ring):
         // unknown/unclear or OFF => silent resolve-and-return, no lookup, no
@@ -360,7 +367,9 @@ object ScamCallCheckLookups {
         val generation = engine().startLookup(
             callId, digits, carryWrapper,
             recheck = {
-                localListStill(caller) && consentStill(resolvedConsentLine(callId) ?: consentLine) && gateStillCurrent(callId, stillRinging) && gateStampCurrent(callId, preStamp)
+                // The contacts first: reading them can take a moment, and everything
+                // after it must still hold when they have answered.
+                localListStill(currentIdentity(caller, resolveIdentity)) && consentStill(resolvedConsentLine(callId) ?: consentLine) && gateStillCurrent(callId, stillRinging) && gateStampCurrent(callId, preStamp)
             },
             token = token,
             ownerNow = stillOursBeforeStart,
@@ -428,6 +437,23 @@ object ScamCallCheckLookups {
 
     private fun gateFactsAt(callId: String): GateFacts? = synchronized(lock) {
         startedCalls[callId]?.let { g -> GateFacts(g.identity, g.callerClass, g.consentLine, g.consentGen) }
+    }
+
+    /**
+     * [caller] with the contacts as they are now, so that somebody saved while the
+     * lookup was queued is not sent. Runs on the transport's thread, never where
+     * the call rings. No answer within the time limit counts as an error, and
+     * [ScamCallCheckNumbers.skip] sends nothing then.
+     */
+    private fun currentIdentity(
+        caller: ScamCallCheckCaller,
+        resolveIdentity: ((String) -> CallerIdentity)?,
+    ): ScamCallCheckCaller {
+        val number = caller.number
+        if (resolveIdentity == null || number == null) return caller
+        return caller.copy(
+            identity = LookupBudget().within(CallerIdentity.LookupError) { resolveIdentity(number) },
+        )
     }
 
     /**

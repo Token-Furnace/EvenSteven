@@ -73,6 +73,18 @@ class ScamCallCheckSimHookTimingTest {
         }
     }
 
+    /** Asks for the last check right before sending, as the real transport does. */
+    private class RecheckingTransport(private val beforeRecheck: () -> Unit = {}) : ScamCallCheckTransport {
+        val asked = AtomicInteger(0)
+        val sent = AtomicInteger(0)
+        override fun get(digits: String, onResponse: (Int, String?) -> Unit, recheck: () -> Boolean) {
+            beforeRecheck()
+            if (recheck()) sent.incrementAndGet()
+            asked.incrementAndGet()
+            onResponse(-1, null)
+        }
+    }
+
     private class ThrowingTransport : ScamCallCheckTransport {
         val fires = AtomicInteger(0)
         override fun get(digits: String, onResponse: (Int, String?) -> Unit, recheck: () -> Boolean) {
@@ -253,6 +265,43 @@ class ScamCallCheckSimHookTimingTest {
         assertTrue("transport was attempted", transport.fires.get() > 0)
         assertTrue("no verdict on failed transport", capture.results.isEmpty())
         exec.shutdownNow()
+    }
+
+    @Test
+    fun `sim caller saved while the lookup is queued is not sent`() {
+        for (savedMeanwhile in listOf(false, true)) {
+            val queued = AtomicBoolean(false)
+            val transport = RecheckingTransport(beforeRecheck = { queued.set(true) })
+            install(transport, { warnAll() }, Capture())
+            val exec = Executors.newSingleThreadExecutor()
+            var token = 0L
+            scheduleSimScamCheckLookup(
+                id = callId,
+                sccNumber = number,
+                sccLineKey = lineKey,
+                sccConsented = true,
+                capturedHandleId = "h1",
+                presentation = CallerPresentation.ALLOWED,
+                homeCountry = "US",
+                afterEmergencyCall = false,
+                config = warnAll(),
+                executor = exec,
+                identityFutures = ConcurrentHashMap(),
+                captureGenerations = ConcurrentHashMap(),
+                nextCaptureToken = { ++token },
+                memoKey = memoKey,
+                resolveIdentity = {
+                    if (savedMeanwhile && queued.get()) CallerIdentity.Saved("Tester") else CallerIdentity.Unsaved
+                },
+                isStillRingingNow = { true },
+                currentBinding = { binding() },
+                consentStillForCurrentLine = { true },
+                stillRinging = { true },
+            )
+            await(5000) { transport.asked.get() == 1 }
+            assertEquals("saved meanwhile=$savedMeanwhile", if (savedMeanwhile) 0 else 1, transport.sent.get())
+            exec.shutdownNow()
+        }
     }
 
     @Test

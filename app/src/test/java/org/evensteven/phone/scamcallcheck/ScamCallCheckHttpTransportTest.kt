@@ -221,6 +221,17 @@ class ScamCallCheckHttpTransportTest {
         }
     }
 
+    @Test fun `an Error while fetching is an unavailable lookup and not a crash`() {
+        val latch = CountDownLatch(1)
+        var code = 0
+        ScamCallCheckHttpTransport("http://127.0.0.1:1").get("12025550143", { c, _ ->
+            code = c
+            latch.countDown()
+        }, { throw OutOfMemoryError("synthetic") })
+        assertTrue("the answer must still be reported", latch.await(10, TimeUnit.SECONDS))
+        assertEquals(-1, code)
+    }
+
     @Test fun `onResponse exactly once from any thread`() {
         val srv = fakeServer("{}")
         try {
