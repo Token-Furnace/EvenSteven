@@ -159,6 +159,10 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     private val heldAnnounced = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val heldAnnouncePrefs = appContext.getSharedPreferences("sip_announce_held", Context.MODE_PRIVATE)
 
+    /** #1624: tells the person about a text that was not sent while its conversation is closed. */
+    @Volatile
+    var unsentNotices: UnsentTextNotices? = null
+
     /** #950: where an announce intent that survived a crash is delivered; null defers the sweep. */
     @Volatile
     var pendingAnnounceSink: ((VoipMessage) -> Unit)? = null
@@ -965,6 +969,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                         row.errorDetail
                     } else next.second
                     writeStatusLocked(messageId, next.first, detail)
+                    unsentNotices?.changed(row, next.first)
                     true
                 }
             }
@@ -1148,11 +1153,13 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             openedSends.forget(messageId)
         }
         refreshConversations()
+        unsentNotices?.deleted(messageId)
     }
 
     override fun deleteThread(threadKey: String) = withoutFreezing {
         statusLock.withLock { writableDao("delete_thread")?.deleteThread(threadKey) }
         refreshConversations()
+        unsentNotices?.threadDeleted(threadKey)
     }
 
     /**
@@ -1402,6 +1409,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                     )
                 )
             }
+            unsentNotices?.stored(msg)
             pendingStatusUpdates.remove(msg.id)
         }
         if (held != null) updateStatus(msg.id, held.first, held.second)

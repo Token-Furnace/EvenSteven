@@ -56,6 +56,7 @@ import org.evensteven.phone.messaging.ProviderMediaStore
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.RelayMessagePort
 import org.evensteven.phone.messaging.SipTextKept
+import org.evensteven.phone.messaging.UnsentTextNotices
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
@@ -721,6 +722,17 @@ class EvenStevenApp : Application() {
             counterJoinSplitSeam = CounterJoinSplitSeamAdapter(),
         )
         // #950: the decide path for a notice whose announce intent survived a crash (stored, never announced).
+        voipMessageRepository.unsentNotices = UnsentTextNotices(
+            openThread = { callCoordinator.activeMessageThreadKey },
+            // The main thread also opens and closes conversations, so no text is announced behind an open one.
+            later = { notice ->
+                Handler(Looper.getMainLooper()).post {
+                    runCatching(notice).onFailure { Log.w(TAG, "unsent text notice failed: ${it.javaClass.simpleName}") }
+                }
+            },
+            show = callCoordinator::announceUnsentMessage,
+            clear = { SipForegroundService.cancelUnsentMessageNotification(this, it.threadKey, it.id) },
+        )
         voipMessageRepository.pendingAnnounceSink = { message -> callCoordinator.announceIncomingMessage(message) }
         // #950: texts spooled while the app died were stored by this start; nobody
         // announced them, so wire the notice now and deliver what the start buffered.
