@@ -41,6 +41,13 @@ class SipCallTransitionsTest {
 
     private val callId = "sip-1"
 
+    @Test
+    fun telecomHoldAlreadySatisfied_onlyWhenTheEngineConfirmedTheHold() {
+        LocalHoldState.values().forEach { state ->
+            assertEquals(state.name, state == LocalHoldState.HELD, SipCallTransitions.telecomHoldAlreadySatisfied(state))
+        }
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private fun sipCall(
