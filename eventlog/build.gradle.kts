@@ -14,8 +14,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        // Steve's no-back-compat decision (#851): the whole app is API 33+.
-        minSdk = 33
+        // Android 11 (API 30) floor, same as :app.
+        minSdk = 30
     }
 
     compileOptions {

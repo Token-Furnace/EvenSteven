@@ -595,7 +595,8 @@ class InCallRegressionTest {
     fun callerSourceLabelVisibleHidesEverySourceWhenNamePresentationDisallows() {
         // Taxonomy pinned at the A1 (#37) merge: a new CallerNameSource value
         // must be deliberately classified in callerSourceLabelVisible and here.
-        assertEquals(7, CallerNameSource.entries.size)
+        // BUILT_IN (#1381) is deliberately hidden from caller-source labels.
+        assertEquals(8, CallerNameSource.entries.size)
         for (source in CallerNameSource.entries) {
             assertFalse(
                 "$source must be hidden when the name may not show",
@@ -716,7 +717,9 @@ class InCallRegressionTest {
         // The badge must never outlive the label decision: whenever a badge is
         // returned, the label predicate must be true for the same inputs. For
         // the badged sources the converse also holds. (SIP_FROM is
-        // label-visible today but intentionally has no badge in this slice.)
+        // label-visible today but intentionally has no badge in this slice;
+        // #37 internet saved contact badges such legs through
+        // sipSavedContactBadge, a separate overlay-gated fallback, not here.)
         for (source in CallerNameSource.entries) {
             for (allowsName in listOf(true, false)) {
                 val call = unifiedCall().copy(nameSource = source)
@@ -1557,8 +1560,8 @@ class InCallRegressionTest {
         assertFalse(InCallLogic.autoHideEligible(showVideoStage = true, a11yEnabled = true))
         assertFalse(InCallLogic.autoHideEligible(showVideoStage = false, a11yEnabled = false))
         assertFalse(InCallLogic.autoHideEligible(showVideoStage = false, a11yEnabled = true))
-        // The idle delay is the 3s from the spec.
-        assertEquals(3_000L, CONTROLS_AUTO_HIDE_MS)
+        // The idle delay: about 4 s, then a slow fade (owner design, v2).
+        assertEquals(4_000L, CONTROLS_AUTO_HIDE_MS)
     }
 
     @Test

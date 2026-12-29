@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+      SMS role proof flavor only (issue #38/#39/#41 activation slice).
+      This manifest merges ONLY into the smsRoleProof variant; the release
+      manifest declares none of these permissions/components. Components
+      are enabled+exported with permission guards so RoleManager deems the
+      app eligible for ROLE_SMS; delivery only ever reaches the default
+      SMS holder, and the role snapshot producer disables the components
+      again whenever the role is not held (change-detected sync).
+    -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_MMS" />
+    <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" />
+    <uses-permission android:name="android.permission.WRITE_SMS" />
+
+    <application>
+        <receiver
+            android:name="org.evensteven.phone.sms.eligibility.SmsDeliveryEligibilityReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_DELIVER" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name="org.evensteven.phone.sms.eligibility.MmsDeliveryEligibilityReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_WAP_PUSH">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.WAP_PUSH_DELIVER" />
+                <data android:mimeType="application/vnd.wap.mms-message" />
+            </intent-filter>
+        </receiver>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.mmspdu"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/mms_pdu_paths" />
+        </provider>
+        <receiver android:name="org.evensteven.phone.sms.eligibility.MmsResultReceiver" android:exported="false" />
+        <!-- SENT/DELIVERED reports of carrier texts, by explicit intent only (#41). -->
+        <receiver android:name="org.evensteven.phone.sms.SmsReportReceiver" android:exported="false" />
+
+        <receiver
+            android:name="org.evensteven.phone.sms.eligibility.CarrierSmsReplyReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.evensteven.phone.sms.CARRIER_REPLY" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name="org.evensteven.phone.sms.eligibility.ComposeEligibilityActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SENDTO" />
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsto" />
+            </intent-filter>
+            <!-- #1152: sharing a picture (or GIF) from another app offers EvenSteven
+                 and opens new-message compose with it attached; nothing leaves
+                 before Send. video/mp4 waits for the #1151 video send pipeline. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/gif" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name="org.evensteven.phone.sms.eligibility.RespondEligibilityService"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.RESPOND_VIA_MESSAGE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsto" />
+            </intent-filter>
+        </service>
+
+        <!-- Tells the user when EvenSteven stops being the default SMS app. -->
+        <receiver
+            android:name="org.evensteven.phone.sms.eligibility.SmsRoleLostReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.provider.action.DEFAULT_SMS_PACKAGE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Alerts the user when an incoming SMS is rejected (storage/SIM full). -->
+        <receiver
+            android:name="org.evensteven.phone.sms.eligibility.SmsRejectedReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_REJECTED" />
+                <action android:name="android.provider.Telephony.SIM_FULL" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

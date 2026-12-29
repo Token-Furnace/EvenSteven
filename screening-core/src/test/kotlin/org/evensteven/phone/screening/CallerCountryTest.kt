@@ -66,4 +66,25 @@ class CallerCountryTest {
         assertFalse(EmergencyCallbackWindow.isOpen(1_000, end))
         assertTrue(EmergencyCallbackWindow.isOpen(1_000, 500))
     }
+
+    @Test fun `international digits reads national trunk forms via reader`() {
+        // RU trunk 8 dropped, cc7
+        assertEquals("79123456789", CallerCountry.internationalDigits("8 912 345-67-89", "RU"))
+        // IT keeps leading 0 (significant zero)
+        assertEquals("390212345678", CallerCountry.internationalDigits("02 1234 5678", "IT"))
+        // GB drops trunk 0
+        assertEquals("442079460018", CallerCountry.internationalDigits("020 7946 0018", "GB"))
+        // unknown country fail-closed null stays
+        assertNull(CallerCountry.internationalDigits("020 7946 0018", null))
+        // unattributable never guessed
+        assertNull(CallerCountry.internationalDigits("12345", "GB"))
+        // explicit + respected
+        assertEquals("442079460018", CallerCountry.internationalDigits("+44 20 7946 0018", "GB"))
+        // 011 exit code from NANP home still works
+        assertEquals("442079460000", CallerCountry.internationalDigits("011442079460000", "US"))
+        // 00 exit code from non-NANP home still works
+        assertEquals("19025550100", CallerCountry.internationalDigits("0019025550100", "DE"))
+        // NANP 10-digit home behaviour preserved
+        assertEquals("12025550100", CallerCountry.internationalDigits("2025550100", "US"))
+    }
 }

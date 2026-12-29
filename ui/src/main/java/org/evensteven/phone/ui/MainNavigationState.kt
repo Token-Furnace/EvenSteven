@@ -15,7 +15,7 @@ enum class MainTab(val index: Int) {
 }
 
 enum class RecentsFilter {
-    ALL, SIM, SIP
+    ALL, MISSED, SIM, SIP
 }
 
 data class PendingLinePick(

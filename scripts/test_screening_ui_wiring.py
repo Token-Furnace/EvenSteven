@@ -23,7 +23,7 @@ UI_FILES = {
     "SettingsNetworkSections.kt": NETWORK,
     "SettingsScreeningSections.kt": SCREENING_UI,
 }
-BASE = "6c497828d"  # re-pinned 2026-12-24: manifest since 1a34cee evolved via landed PRs (#844 ringing meta, #834 NearWriteUpJobService + taskAffinity, #957/#1097/#1131 FGS specialUse/microphone types, #1096 CALL_PHONE permission, #1019 fullUser); guard tracks changes from this pin forward, screening shape still hermetically checked below
+BASE = "e449a92b1"  # PR #1363's base: includes all landed manifest changes; guard tracks changes introduced by this PR, screening shape still hermetically checked below
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 DISCLAIMER = (
     r"Screens SIP calls, and cellular calls that Android passes to EvenSteven.\n"
@@ -36,8 +36,11 @@ DISCLAIMER = (
 
 class ScreeningUiWiring(unittest.TestCase):
     def test_screening_launcher_only_rechecks_role_state(self):
-        block = MAIN.split("val screeningRoleLauncher =", 1)[1].split(
-            "// Camera permission", 1)[0]
+        # SMS has its own role result and can ask for contacts after agreement.
+        # Bound this check to screening and fail if either launcher disappears.
+        start = MAIN.index("val screeningRoleLauncher =")
+        end = MAIN.index("val smsRoleLauncher =", start)
+        block = MAIN[start:end]
         self.assertIn("decideScreeningRoleAction", block)
         self.assertIn("DefaultDialerHelper.callScreeningRoleState(context)", block)
         for forbidden in ("_CALL_LOG", "createRequestDefaultDialerIntent",
@@ -186,7 +189,7 @@ class ScreeningUiWiring(unittest.TestCase):
             # #19 slice 2 moved the UnifiedPush receiver/service and the
             # distributor REGISTER query to :feature-push-android; #643
             # owns InCallActivity's rotation attrs (configChanges added,
-            # screenOrientation portrait -> fullSensor); every other
+            # screenOrientation portrait -> fullUser); every other
             # manifest change since BASE is still a screening-guard failure.
             self.assertEqual(
                 self._without_push(base_text),
@@ -211,6 +214,19 @@ class ScreeningUiWiring(unittest.TestCase):
         InCallActivity rotation attrs (configChanges/screenOrientation) removed."""
         root = ET.fromstring(text)
         for app in root.findall("application"):
+            # Main already has this private entry for held texts.
+            for alias in app.findall("activity-alias"):
+                if len(alias) == 0 and alias.attrib == {
+                    ANDROID + "name": ".ui.HeldTextEntry",
+                    ANDROID + "exported": "false",
+                    ANDROID + "targetActivity": ".ui.MainActivity",
+                }:
+                    app.remove(alias)
+            # Resolve the everyday placeholders only on the intended nodes.
+            for node in [app, *app.findall("service")]:
+                if node is app or node.get(ANDROID + "name") == ".telecom.ScreeningCallScreeningService":
+                    if node.get(ANDROID + "label") == "${appLabel}":
+                        node.set(ANDROID + "label", "@string/app_name")
             for tag in ("receiver", "service"):
                 for node in list(app.findall(tag)):
                     name = node.get(ANDROID + "name") or ""
@@ -221,6 +237,8 @@ class ScreeningUiWiring(unittest.TestCase):
                         app.remove(node)
             for activity in app.findall("activity"):
                 if activity.get(ANDROID + "name") == ".ui.incall.InCallActivity":
+                    if activity.get(ANDROID + "taskAffinity") == "${applicationId}.incall":
+                        activity.set(ANDROID + "taskAffinity", "org.evensteven.phone.incall")
                     # #643 owns in-call rotation: orientation/configChanges.
                     for attr in ("configChanges", "screenOrientation"):
                         activity.attrib.pop(ANDROID + attr, None)

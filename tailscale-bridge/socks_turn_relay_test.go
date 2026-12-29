@@ -2731,6 +2731,234 @@ func TestSocksTurnSdpNoEndpointFailsClosed(t *testing.T) {
 	}
 }
 
+// TestSocksTurnMixedNonAudioVideoRefusedReleasesAllocs pins #53 case-5:
+// a mixed offer whose SDP carries an active non-audio/video section
+// (m=application/m=text, port > 0) next to relayable audio/video nominates
+// an endpoint no TURN allocation covers. Both SOCKS+TURN paths must refuse
+// it fail-closed - outbound requests get a synthesized 503 and nothing is
+// forwarded unrewritten, inbound frames never reach the engine (no
+// direct-media fallback to a non-relay nomination) - and the call's
+// allocations are released on the setup failure. Inactive (port 0)
+// non-audio/video sections stay forwardable like all-disabled hold SDP.
+func TestSocksTurnMixedNonAudioVideoRefusedReleasesAllocs(t *testing.T) {
+	cert, pool := testCAAndLeaf(t)
+	turnSrv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key:        "socks-turn-mixed",
+		transport:  "SOCKS5TURN",
+		remoteHost: "127.0.0.1",
+		remotePort: 5061,
+		localPort:  5060,
+		ctx:        ctx,
+		cancel:     cancel,
+		turnMode:   true,
+		turnCfg: &turnConfig{
+			host:      turnSrv.host,
+			port:      turnSrv.port,
+			user:      "turn-user",
+			pass:      "turn-pass",
+			realm:     "lab.realm",
+			transport: "TLS",
+			rootCAs:   pool,
+		},
+	}
+	c1, c2 := net.Pipe()
+	defer func() { _ = c1.Close() }()
+	defer func() { _ = c2.Close() }()
+	sess := newFramedSession(c1, c2)
+
+	mixedSdp := "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio 40000 RTP/AVP 0\r\nm=application 5000 DTLS/SCTP 5000\r\n"
+	mixedInvite := func(callID string) []byte {
+		h := "INVITE sip:200@pbx.example SIP/2.0\r\n" +
+			"Via: SIP/2.0/TCP 127.0.0.1:50612;branch=z9hG4bK-mix-" + callID + "\r\n" +
+			"From: <sip:101@pbx.example>;tag=t1\r\n" +
+			"To: <sip:200@pbx.example>\r\n" +
+			"Call-ID: " + callID + "\r\n" +
+			"CSeq: 1 INVITE\r\n" +
+			"Content-Type: application/sdp\r\n" +
+			"Content-Length: " + itoa(len(mixedSdp)) + "\r\n\r\n" + mixedSdp
+		return []byte(h)
+	}
+
+	// Outbound mixed offer: refused fail-closed, 503 to the engine, nothing
+	// forwarded, no allocation created or leaked.
+	base := readStats(t)
+	rewritten, failResp, reason := inst.processOutboundSocksTurnSip(ctx, sess, mixedInvite("mixed-out-1"), "127.0.0.1:50612", "127.0.0.1:5060")
+	if reason != "turn-sdp-no-relayed-endpoint" {
+		t.Fatalf("outbound mixed reason = %q, want turn-sdp-no-relayed-endpoint", reason)
+	}
+	if rewritten != nil {
+		t.Fatalf("outbound mixed forwarded unrewritten SDP:\n%s", rewritten)
+	}
+	if !strings.Contains(string(failResp), "SIP/2.0 503") || !strings.Contains(string(failResp), "turn-sdp-no-relayed-endpoint") {
+		t.Fatalf("outbound mixed failResp = %q, want synthesized 503 naming turn-sdp-no-relayed-endpoint", failResp)
+	}
+	if cur := readStats(t); cur.AllocationsActive != base.AllocationsActive || cur.WithdrawalsTotal != base.WithdrawalsTotal {
+		t.Fatalf("outbound mixed leaked allocations: active %d->%d withdrawals %d->%d",
+			base.AllocationsActive, cur.AllocationsActive, base.WithdrawalsTotal, cur.WithdrawalsTotal)
+	}
+	if len(inst.audioRelays) != 0 || len(inst.videoRelays) != 0 {
+		t.Fatalf("outbound mixed left relay pairs behind: audio=%d video=%d", len(inst.audioRelays), len(inst.videoRelays))
+	}
+
+	// Release proof: a clean audio-only INVITE allocates, the mixed
+	// re-INVITE of the same (still unestablished) call is refused and the
+	// call's allocations are released.
+	cleanSdp := "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio 40000 RTP/AVP 0\r\n"
+	cleanInvite := "INVITE sip:200@pbx.example SIP/2.0\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:50612;branch=z9hG4bK-clean-rel\r\n" +
+		"From: <sip:101@pbx.example>;tag=t1\r\n" +
+		"To: <sip:200@pbx.example>\r\n" +
+		"Call-ID: mixed-rel-1\r\n" +
+		"CSeq: 1 INVITE\r\n" +
+		"Content-Type: application/sdp\r\n" +
+		"Content-Length: " + itoa(len(cleanSdp)) + "\r\n\r\n" + cleanSdp
+	preClean := readStats(t)
+	cleanOut, cleanResp, cleanReason := inst.processOutboundSocksTurnSip(ctx, sess, []byte(cleanInvite), "127.0.0.1:50612", "127.0.0.1:5060")
+	if cleanReason != "" || cleanResp != nil {
+		t.Fatalf("clean audio INVITE refused reason=%q resp=%q, want forwarded", cleanReason, cleanResp)
+	}
+	if cleanOut == nil || !strings.Contains(string(cleanOut), "m=audio") {
+		t.Fatalf("clean audio INVITE not forwarded:\n%s", cleanOut)
+	}
+	allocated := false
+	for dl := time.Now().Add(3 * time.Second); time.Now().Before(dl); {
+		if cur := readStats(t); cur.AllocationsActive == preClean.AllocationsActive+2 {
+			allocated = true
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !allocated {
+		t.Fatalf("clean audio INVITE did not allocate 2 TURN allocations")
+	}
+	beforeMixed := readStats(t)
+	rewritten, failResp, reason = inst.processOutboundSocksTurnSip(ctx, sess, mixedInvite("mixed-rel-1"), "127.0.0.1:50612", "127.0.0.1:5060")
+	if reason != "turn-sdp-no-relayed-endpoint" || rewritten != nil {
+		t.Fatalf("mixed re-INVITE reason=%q rewritten=%v, want refusal with nothing forwarded", reason, rewritten != nil)
+	}
+	released := false
+	for dl := time.Now().Add(3 * time.Second); time.Now().Before(dl); {
+		cur := readStats(t)
+		if cur.AllocationsActive == preClean.AllocationsActive && cur.WithdrawalsTotal == beforeMixed.WithdrawalsTotal+2 {
+			released = true
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !released {
+		cur := readStats(t)
+		t.Fatalf("mixed re-INVITE refusal did not release both allocations: active=%d withdrawals=%d (want active=%d withdrawals=%d)",
+			cur.AllocationsActive, cur.WithdrawalsTotal, preClean.AllocationsActive, beforeMixed.WithdrawalsTotal+2)
+	}
+	if len(inst.audioRelays) != 0 {
+		t.Fatalf("mixed re-INVITE refusal left the call's relay pair registered")
+	}
+
+	// Inbound mixed response: dropped fail-closed, engine never sees the
+	// non-relay nomination, nothing allocated or leaked.
+	mixedResp := func(callID string) []byte {
+		h := "SIP/2.0 200 OK\r\n" +
+			"Via: SIP/2.0/TLS relay.invalid:5060;branch=z9hG4bK-mixr-" + callID + ";rport\r\n" +
+			"From: <sip:101@pbx.example>;tag=t1\r\n" +
+			"To: <sip:200@pbx.example>;tag=t2\r\n" +
+			"Call-ID: " + callID + "\r\n" +
+			"CSeq: 1 INVITE\r\n" +
+			"Content-Type: application/sdp\r\n" +
+			"Content-Length: " + itoa(len(mixedSdp)) + "\r\n\r\n" + mixedSdp
+		return []byte(h)
+	}
+	baseIn := readStats(t)
+	toClient, toRemote, reason := inst.processInboundSocksTurnSip(ctx, sess, mixedResp("mixed-in-1"))
+	if reason != "turn-sdp-no-relayed-endpoint" {
+		t.Fatalf("inbound mixed response reason = %q, want turn-sdp-no-relayed-endpoint", reason)
+	}
+	if toClient != nil {
+		t.Fatalf("inbound mixed response reached the engine:\n%s", toClient)
+	}
+	if toRemote != nil {
+		t.Fatalf("inbound mixed response relayed a synthesized response: %q", toRemote)
+	}
+	if cur := readStats(t); cur.AllocationsActive != baseIn.AllocationsActive || cur.WithdrawalsTotal != baseIn.WithdrawalsTotal {
+		t.Fatalf("inbound mixed response leaked allocations")
+	}
+	if len(inst.audioRelays) != 0 || len(inst.videoRelays) != 0 {
+		t.Fatalf("inbound mixed response left relay pairs behind")
+	}
+
+	// Inbound mixed request: refused, synthesized 503 toward the remote,
+	// engine untouched, nothing allocated.
+	mixedReq := func(callID string) []byte {
+		h := "INVITE sip:101@pbx.example SIP/2.0\r\n" +
+			"Via: SIP/2.0/TLS 10.9.9.9:5061;branch=z9hG4bK-mixq-" + callID + "\r\n" +
+			"From: <sip:200@pbx.example>;tag=t2\r\n" +
+			"To: <sip:101@pbx.example>\r\n" +
+			"Call-ID: " + callID + "\r\n" +
+			"CSeq: 1 INVITE\r\n" +
+			"Content-Type: application/sdp\r\n" +
+			"Content-Length: " + itoa(len(mixedSdp)) + "\r\n\r\n" + mixedSdp
+		return []byte(h)
+	}
+	baseReq := readStats(t)
+	toClient, toRemote, reason = inst.processInboundSocksTurnSip(ctx, sess, mixedReq("mixed-in-req-1"))
+	if reason != "turn-sdp-no-relayed-endpoint" {
+		t.Fatalf("inbound mixed request reason = %q, want turn-sdp-no-relayed-endpoint", reason)
+	}
+	if toClient != nil {
+		t.Fatalf("inbound mixed request reached the engine:\n%s", toClient)
+	}
+	if !strings.Contains(string(toRemote), "SIP/2.0 503") || !strings.Contains(string(toRemote), "turn-sdp-no-relayed-endpoint") {
+		t.Fatalf("inbound mixed request toRemote = %q, want synthesized 503 naming turn-sdp-no-relayed-endpoint", toRemote)
+	}
+	if cur := readStats(t); cur.AllocationsActive != baseReq.AllocationsActive || cur.WithdrawalsTotal != baseReq.WithdrawalsTotal {
+		t.Fatalf("inbound mixed request leaked allocations")
+	}
+	if len(inst.audioRelays) != 0 || len(inst.videoRelays) != 0 {
+		t.Fatalf("inbound mixed request left relay pairs behind")
+	}
+
+	// Over-refusal guard: inactive (port 0) non-audio/video sections keep
+	// forwarding with the audio rewrite, like all-disabled hold SDP.
+	inactiveSdp := "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio 40000 RTP/AVP 0\r\nm=application 0 DTLS/SCTP 5000\r\n"
+	inactiveInvite := "INVITE sip:200@pbx.example SIP/2.0\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:50612;branch=z9hG4bK-inact\r\n" +
+		"From: <sip:101@pbx.example>;tag=t1\r\n" +
+		"To: <sip:200@pbx.example>\r\n" +
+		"Call-ID: mixed-inact-1\r\n" +
+		"CSeq: 1 INVITE\r\n" +
+		"Content-Type: application/sdp\r\n" +
+		"Content-Length: " + itoa(len(inactiveSdp)) + "\r\n\r\n" + inactiveSdp
+	baseInact := readStats(t)
+	inactOut, inactResp, inactReason := inst.processOutboundSocksTurnSip(ctx, sess, []byte(inactiveInvite), "127.0.0.1:50612", "127.0.0.1:5060")
+	if inactReason != "" || inactResp != nil {
+		t.Fatalf("inactive-application mixed INVITE refused reason=%q resp=%v, want forwarded", inactReason, inactResp != nil)
+	}
+	if inactOut == nil || !strings.Contains(string(inactOut), "m=application 0") {
+		t.Fatalf("inactive-application mixed INVITE not forwarded:\n%s", inactOut)
+	}
+	inactAlloc := false
+	for dl := time.Now().Add(3 * time.Second); time.Now().Before(dl); {
+		if cur := readStats(t); cur.AllocationsActive == baseInact.AllocationsActive+2 {
+			inactAlloc = true
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !inactAlloc {
+		t.Fatalf("inactive-application mixed INVITE did not allocate for the relayable audio")
+	}
+	inst.releaseCallMediaRelays("mixed-inact-1")
+	for dl := time.Now().Add(3 * time.Second); time.Now().Before(dl); {
+		if cur := readStats(t); cur.AllocationsActive == baseInact.AllocationsActive {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 // TestReleaseCallMediaIfDialogEndedEstablished pins defect 2 from the
 // #500 ccpump review: a failed re-INVITE or its CANCEL must not release
 // established dialog media; BYE always releases; an unestablished

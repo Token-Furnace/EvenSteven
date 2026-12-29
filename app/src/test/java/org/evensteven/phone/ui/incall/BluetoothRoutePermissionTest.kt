@@ -7,24 +7,36 @@ import org.junit.Test
 
 /**
  * #56 slice 7 decision table for [bluetoothRoutePermitted]: granted/denied x
- * Bluetooth / non-BT. The app floor is 33 (#851), so the former API < 31
- * no-op row is gone. Trivial-honest: the predicate is a two-way OR; the wiring
- * (tap-time check, refusal before dispatch) is pinned separately in
- * BluetoothRouteDenialWiringTest because that is where the risk lives.
+ * API < 31 / API 31+ x Bluetooth / non-BT. Trivial-honest: the predicate is a
+ * three-way OR; the wiring (tap-time check, refusal before dispatch) is pinned
+ * separately in BluetoothRouteDenialWiringTest because that is where the risk
+ * lives.
  */
 class BluetoothRoutePermissionTest {
 
     @Test
-    fun bluetooth_denied_refused() {
+    fun bluetooth_deniedOn31Plus_refused() {
         assertFalse(
-            bluetoothRoutePermitted(AudioRoute.BLUETOOTH, bluetoothConnectGranted = false)
+            bluetoothRoutePermitted(AudioRoute.BLUETOOTH, sdkAtLeast31 = true, bluetoothConnectGranted = false)
         )
     }
 
     @Test
-    fun bluetooth_granted_permitted() {
+    fun bluetooth_grantedOn31Plus_permitted() {
         assertTrue(
-            bluetoothRoutePermitted(AudioRoute.BLUETOOTH, bluetoothConnectGranted = true)
+            bluetoothRoutePermitted(AudioRoute.BLUETOOTH, sdkAtLeast31 = true, bluetoothConnectGranted = true)
+        )
+    }
+
+    @Test
+    fun bluetooth_below31_noopRegardlessOfGrant() {
+        // API < 31 has no BLUETOOTH_CONNECT: treated as granted, matching
+        // MainPermissionDecisions startup gating (requested only on 31+).
+        assertTrue(
+            bluetoothRoutePermitted(AudioRoute.BLUETOOTH, sdkAtLeast31 = false, bluetoothConnectGranted = false)
+        )
+        assertTrue(
+            bluetoothRoutePermitted(AudioRoute.BLUETOOTH, sdkAtLeast31 = false, bluetoothConnectGranted = true)
         )
     }
 
@@ -32,10 +44,13 @@ class BluetoothRoutePermissionTest {
     fun nonBluetooth_neverConsultPermission() {
         for (route in listOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER, AudioRoute.WIRED_HEADSET)) {
             assertTrue(
-                bluetoothRoutePermitted(route, bluetoothConnectGranted = false)
+                bluetoothRoutePermitted(route, sdkAtLeast31 = true, bluetoothConnectGranted = false)
             )
             assertTrue(
-                bluetoothRoutePermitted(route, bluetoothConnectGranted = true)
+                bluetoothRoutePermitted(route, sdkAtLeast31 = true, bluetoothConnectGranted = true)
+            )
+            assertTrue(
+                bluetoothRoutePermitted(route, sdkAtLeast31 = false, bluetoothConnectGranted = false)
             )
         }
     }

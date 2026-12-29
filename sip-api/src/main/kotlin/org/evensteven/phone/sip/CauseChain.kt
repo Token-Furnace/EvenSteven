@@ -79,4 +79,10 @@ data class CauseChain(
     val isIncoming: Boolean = false,
     /** True when the call never connected (no answer/ringing/failed setup); distinguishes a failed outgoing attempt (REMOTE/MISSED/UNKNOWN) from a normal answered hangup (same codes). */
     val neverConnected: Boolean = false,
+    // #833 fast-refusal capture: additive defaulted field (last, positional compatibility).
+    /** True when 180 Ringing or 183 early media was observed app-side for this attempt. Producers set it only at refusal ends of outgoing never-connected calls; legacy/hand-built chains default false. */
+    val farSideRang: Boolean = false,
+    // #833 90s no-answer (Shri 27 Dec): additive defaulted field (last, positional compatibility).
+    /** True when the app itself ended this unanswered internet (SIP) call at its 90 s ringing limit (KEY_RINGBACK_TIMER_MILLIS_INT = 90000, Android carrier default). Producers set it only for that end; every other end keeps false so the More info line and the failure-class exemption stay scoped to the app-ended unanswered call (Shri: network ends first -> "No answer" with the code received WITHOUT this line). */
+    val appEndedRingingLimit: Boolean = false,
 )

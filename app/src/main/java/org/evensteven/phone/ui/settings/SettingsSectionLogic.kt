@@ -16,6 +16,8 @@ import org.evensteven.phone.sip.SipEndReason
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.VideoCapability
 import org.evensteven.phone.sip.VideoCapabilityPolicy
+import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.ui.ring.AccountRingSettings
 import org.evensteven.phone.ui.ring.RingTone
 
@@ -237,6 +239,90 @@ fun applySipPreset(
         videoEnabledDefault = defaultVideoEnabledForNewAccount(
             VideoCapabilityPolicy.videoCapability(effectiveDomain)
         )
+    )
+}
+
+/**
+ * Issue #1374 app-side pin of the core-model domain rule: default transport
+ * for a NEW account by domain (sip2sip.info -> TLS, everything else UDP).
+ * Delegates to [org.evensteven.phone.model.defaultTransportForNewAccountDomain];
+ * provider presets keep their own [ProviderPreset.defaultTransport].
+ */
+fun defaultTransportForNewAccountDomain(domain: String): SipTransport =
+    org.evensteven.phone.model.defaultTransportForNewAccountDomain(domain)
+
+/**
+ * Issue #1374 editor-facing rule while typing the SIP account editor's domain
+ * field: the domain default applies ONLY to a new account (`existing == null`)
+ * and only while the user has not picked a transport themselves
+ * ([transportPicked]); an explicit pick keeps their choice on later
+ * keystrokes, and an existing account keeps its stored [current] untouched.
+ * Returns the transport to adopt, or [current] unchanged when the rule does
+ * not apply.
+ */
+fun transportAfterDomainTyping(
+    existing: SipAccount?,
+    domain: String,
+    transportPicked: Boolean,
+    current: SipTransport?
+): SipTransport? =
+    if (existing == null && !transportPicked) {
+        defaultTransportForNewAccountDomain(domain)
+    } else {
+        current
+    }
+
+/**
+ * Issue #1374: port text to adopt when typing the domain field changed the
+ * new-account transport ([previousTransport] != [newTransport]). The transport
+ * chip path keeps the port in step with [portTextAfterTransportSwitch]; the
+ * domain-typing path must do the same only when the transport actually
+ * changes, and must keep port texts that are not exactly "5060"/"5061"
+ * verbatim ([portTextAfterTransportSwitch] already does that). With no
+ * transport change (or an explicit pick / existing account, where the rule
+ * does not apply) the port text is returned untouched.
+ */
+fun portAfterDomainTyping(
+    currentPortText: String,
+    previousTransport: SipTransport?,
+    newTransport: SipTransport
+): String =
+    if (previousTransport != null && previousTransport != newTransport) {
+        portTextAfterTransportSwitch(currentPortText, newTransport)
+    } else {
+        currentPortText
+    }
+
+/** Issue #1374: transport and port text after one domain-field keystroke. */
+data class DomainTypingResult(
+    val transport: SipTransport?,
+    val portText: String
+)
+
+/**
+ * Issue #1374: outcome of one keystroke in the SIP account editor's domain
+ * field. The transport follows [transportAfterDomainTyping]; when the
+ * transport actually changed from a non-null previous transport, the port
+ * text follows [portAfterDomainTyping] exactly like the transport-chip path.
+ * Existing accounts and explicit picks keep transport and port untouched.
+ */
+fun domainTypingResult(
+    existing: SipAccount?,
+    domain: String,
+    transportPicked: Boolean,
+    currentTransport: SipTransport?,
+    currentPortText: String
+): DomainTypingResult {
+    val nextTransport = transportAfterDomainTyping(existing, domain, transportPicked, currentTransport)
+    val portText =
+        if (nextTransport != currentTransport && nextTransport != null && currentTransport != null) {
+            portAfterDomainTyping(currentPortText, currentTransport, nextTransport)
+        } else {
+            currentPortText
+        }
+    return DomainTypingResult(
+        transport = nextTransport ?: currentTransport,
+        portText = portText
     )
 }
 

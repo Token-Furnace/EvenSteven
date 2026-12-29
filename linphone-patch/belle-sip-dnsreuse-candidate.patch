@@ -1,0 +1,44 @@
+--- a/belle-sip/src/channel.c
++++ b/belle-sip/src/channel.c
+@@ -144,6 +144,7 @@
+ 		belle_sip_object_unref(obj->resolver_ctx);
+ 	}
+ 	SET_OBJECT_PROPERTY(obj, resolver_results, NULL);
++	SET_OBJECT_PROPERTY(obj, resolver_results_keep, NULL);
+ 	if (obj->static_peer_list) bctbx_freeaddrinfo(obj->static_peer_list);
+ 	BELLE_SIP_CHANNEL_CLEAR_TIMER(obj, inactivity_timer);
+ 	BELLE_SIP_CHANNEL_CLEAR_TIMER(obj, dns_ttl_timer);
+@@ -1695,6 +1696,14 @@
+ 				                  obj);
+ 				channel_set_current_peer(obj, existing_peer);
+ 				channel_set_state(obj, BELLE_SIP_CHANNEL_READY);
++			} else if (obj->dns_keep_working && (belle_sip_time_ms() - obj->last_recv_time) <= 15000) {
++				belle_sip_message("channel[%p]: DNS resolution returned an address different than the one being used, "
++				                  "but the connection works, continue using it",
++				                  obj);
++				obj->dns_keep_working = FALSE;
++				if (prev_dns_results) SET_OBJECT_PROPERTY(obj, resolver_results_keep, prev_dns_results);
++				channel_set_current_peer(obj, obj->current_peer);
++				channel_set_state(obj, BELLE_SIP_CHANNEL_READY);
+ 			} else {
+ 				belle_sip_message("channel[%p]: DNS resolution returned an address different than the one being used, "
+ 				                  "reconnect to the new address",
+@@ -1818,6 +1827,7 @@
+ void belle_sip_channel_check_dns_reusability(belle_sip_channel_t *obj) {
+ 	if (obj->dns_ttl_timedout) {
+ 		obj->dns_ttl_timedout = FALSE;
++		obj->dns_keep_working = (obj->state == BELLE_SIP_CHANNEL_READY);
+ 		belle_sip_channel_resolve(obj);
+ 	}
+ }
+--- a/belle-sip/src/channel.h
++++ b/belle-sip/src/channel.h
+@@ -140,6 +140,8 @@
+ 	                                                stop it at the first occurence*/
+ 	unsigned char closed_by_remote;              /*If the channel has been remotely closed*/
+ 	unsigned char dns_ttl_timedout;
++	unsigned char dns_keep_working; /*experiment fix candidate B: connection was READY when DNS re-resolve started*/
++	belle_sip_resolver_results_t *resolver_results_keep;
+ 	unsigned char no_srv; /* Set to 1 if SRV must be skipped */
+ 	unsigned char ping_pong_enabled;
+ 	unsigned char pong_support_confirmed;
