@@ -648,6 +648,8 @@ internal fun PixelInCallScreen(
                 },
                 securityNotice = { ZrtpBanner(call) { showZrtpDialog = true } },
                 notices = {
+                    // First, and never fading with the controls: same rule as the voice screen (#50).
+                    UnencryptedCallBanner(call.protection)
                     VideoUpgradeBanner(call, onRespondVideoUpgrade)
                     if (InCallLogic.shouldShowVideoFailureBanner(call)) {
                         VideoFailureBanner(call.videoFailure, call.videoFailureDetail)
@@ -1026,15 +1028,16 @@ internal fun PixelInCallScreen(
                             )
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
+                                val waitingInfoPeer = rememberPeer(waitingInfo)
                                 Text(
-                                    text = waitingInfo.remoteName.ifBlank { waitingInfo.remoteNumber }
-                                        .ifBlank { stringResource(R.string.history_unknown) },
+                                    text = waitingInfoPeer.titleOrUnknown(),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
+                                SentNameLine(waitingInfoPeer)
                                 Text(
                                     text = stringResource(R.string.call_waiting),
                                     style = MaterialTheme.typography.bodySmall,
@@ -1095,14 +1098,15 @@ internal fun PixelInCallScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
+                                val secondaryInfoPeer = rememberPeer(secondaryInfo)
                                 Text(
-                                    text = secondaryInfo.remoteName.ifBlank { secondaryInfo.remoteNumber }
-                                        .ifBlank { stringResource(R.string.history_unknown) },
+                                    text = secondaryInfoPeer.titleOrUnknown(),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                SentNameLine(secondaryInfoPeer)
                                 Text(
                                     text = stringResource(
                                         R.string.line_status_format,
@@ -1191,7 +1195,10 @@ internal fun PixelInCallScreen(
                 )
 
                 // Caller Identity (compacts cleanly when DTMF keypad is open on small screens)
+                val peer = rememberPeer(call)
+                // A carrier's caller ID is labelled below, so its badge never marks the number.
                 val callerBadge = InCallLogic.callerSourceBadge(call, presentationAllowsName)
+                    ?.takeUnless { it == CallerSourceBadge.NETWORK && peer.title != call.remoteName }
                 IdentityScrim(onVideo = onVideoScrim) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1199,8 +1206,7 @@ internal fun PixelInCallScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = call.remoteName.ifBlank { call.remoteNumber }
-                                .ifBlank { stringResource(R.string.history_unknown) },
+                            text = peer.titleOrUnknown(),
                             style = if (keypadVisible || transcript || compactHeader) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
                             fontWeight = FontWeight.Normal,
                             textAlign = TextAlign.Center,
@@ -1228,6 +1234,12 @@ internal fun PixelInCallScreen(
                                 modifier = Modifier.size(if (keypadVisible) 20.dp else 24.dp)
                             )
                         }
+                    }
+                }
+
+                if (peer.sentName != null) {
+                    IdentityScrim(onVideo = onVideoScrim) {
+                        SentNameLine(peer, if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
 
@@ -1260,7 +1272,7 @@ internal fun PixelInCallScreen(
                     }
                 }
 
-                conferenceParticipantControls(call, secondary).forEach { control ->
+                peerConferenceControls(call, secondary).forEach { control ->
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -1325,11 +1337,12 @@ internal fun PixelInCallScreen(
                     }
                 }
 
-                if (!keypadVisible && !compactIncoming && !transcript && call.remoteNumber.isNotBlank() && call.remoteNumber != call.remoteName) {
+                val savedNumber = peer.number
+                if (!keypadVisible && !compactIncoming && !transcript && savedNumber != null) {
                     Spacer(Modifier.height(4.dp))
                     IdentityScrim(onVideo = onVideoScrim) {
                         Text(
-                            text = call.remoteNumber,
+                            text = savedNumber,
                             style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
                             color = if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -1416,7 +1429,7 @@ internal fun PixelInCallScreen(
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     } else {
-                                        val letterInitial = InCallLogic.avatarInitial(call.remoteName)
+                                        val letterInitial = InCallLogic.avatarInitial(peer.title)
                                         if (letterInitial != null) {
                                             Text(
                                                 text = letterInitial,
@@ -2298,13 +2311,15 @@ private fun SecondaryCallBanner(secondary: SecondaryCallInfo?, onSwap: () -> Uni
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
+                    val secondaryInfoPeer = rememberPeer(secondaryInfo)
                     Text(
-                        text = secondaryInfo.remoteName.ifBlank { secondaryInfo.remoteNumber },
+                        text = secondaryInfoPeer.titleOrUnknown(),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    SentNameLine(secondaryInfoPeer)
                     Text(
                         text = stringResource(
                             R.string.line_status_format,
@@ -2333,7 +2348,7 @@ private fun ConferenceParticipants(
     secondary: SecondaryCallInfo?,
     onEndParticipant: (String) -> Unit
 ) {
-    conferenceParticipantControls(call, secondary).forEach { control ->
+    peerConferenceControls(call, secondary).forEach { control ->
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

@@ -1,6 +1,8 @@
 package org.evensteven.phone.messaging
 
 import org.evensteven.phone.messaging.ProviderSendAttempts
+import org.evensteven.phone.screening.CallerCountry
+import org.evensteven.phone.screening.CountryGroup
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -86,6 +88,7 @@ class VoipMsDirectPort(
      */
     private fun refuseLocally(message: ProviderOutgoing): ProviderSendOutcome.Answered? {
         if (!config.isUsable) return refused(SETUP)
+        VoipMsRecipientGuard.refusal(message.peer, lineDidNorthAmerican = config.sendFrom != null)?.let { return refused(it) }
         if (NanpNumber.digits(message.peer) == null) return refused(NUMBER)
         val limit = if (message.media.isEmpty()) TEXT_WITHOUT_PICTURE else ProviderSendPolicy.MAX_TEXT
         if (message.text.length > limit) return refused(if (message.media.isEmpty()) LONG else LONG_WITH_PICTURE)
@@ -227,6 +230,16 @@ class VoipMsDirectPort(
         private val refusedStatuses = setOf("failed", "sending_failed")
         private val refusedEvents = setOf("message.sending_failed", "message.failed")
 
+        /** #1457: fixed categories for a recipient this line must not target. Never a number or an address. */
+        const val AMBIGUOUS_COUNTRY =
+            "This number could belong to more than one country, so nothing was sent. Send the full international form, + and the country code first."
+        const val UNASSIGNED_AREA =
+            "This area code is not in use in North America, so nothing was sent. Send the full international form, + and the country code first."
+        const val NO_LINE_COUNTRY =
+            "This line cannot tell which country this national number belongs to, so nothing was sent. Send the full international form, + and the country code first."
+        const val FOREIGN_NATIONAL_SHAPE =
+            "This is not a full US or Canadian phone number. Nothing was sent."
+
         /** voip.ms takes JPG, GIF, PNG, MP3, WAV, MIDI, MP4, 3GP only; null: not sendable. */
         private fun mediaMime(contentType: String): String? {
             val t = contentType.trim().lowercase()
@@ -250,4 +263,98 @@ class VoipMsDirectPort(
             "mp4" to "video/mp4", "3gp" to "video/3gpp", "3gpp" to "video/3gpp",
         )
     }
+}
+
+/**
+ * #1457 send guard: never infer +1 solely from the digit pattern.
+ *
+ * A recipient this line would rewrite to "+1<digits>" may leave only when it is
+ * unambiguous: an explicit +1 North American form, or a bare national number
+ * attributable to the line's North-American numbering (trusted line context,
+ * assigned NANP area code, NANP shape) that is not also a foreign national
+ * form. Attribution is read-only from screening-core's CountryGroup
+ * NORTH_AMERICA/CARIBBEAN area lists and CallerCountry; screening-core itself is
+ * never edited here.
+ *
+ * Null: the recipient may leave as before. A fixed category: refuse locally,
+ * before any request, with zero provider and zero unintended SIP sends.
+ */
+object VoipMsRecipientGuard {
+
+    /** Null: allowed. A fixed category: refuse before any request leaves. */
+    fun refusal(recipient: String, lineDidNorthAmerican: Boolean = true): String? {
+        val user = VoipMessageThreading.normalizeRemoteAddress(recipient).substringBefore('@')
+        if (user.none { it.isDigit() }) return null
+        val digits = NanpNumber.digits(recipient) ?: return bareForeignNational(user)
+        if (explicitPlusOneNorthAmerica(user)) return null
+        val area = digits.take(3)
+        if (!areaAssignedNorthAmerica(area)) return VoipMsDirectPort.UNASSIGNED_AREA
+        if (!lineDidNorthAmerican) return VoipMsDirectPort.NO_LINE_COUNTRY
+        if (foreignOverlap(digits)) return VoipMsDirectPort.AMBIGUOUS_COUNTRY
+        return null
+    }
+
+    /**
+     * Recipients that are not rewritten "+1<digits>" keep their existing
+     * refusals, except a bare national shape that is no North American number
+     * at all (a foreign mobile such as 321 123 4567): it must not leave
+     * through any sink either. An explicit international form keeps its route.
+     */
+    private fun bareForeignNational(user: String): String? {
+        if (user.startsWith("+")) return null
+        val digits = user.filter { it.isDigit() }
+        if (digits.length == 10 && (digits[0] !in '2'..'9' || digits[3] !in '2'..'9')) {
+            return VoipMsDirectPort.FOREIGN_NATIONAL_SHAPE
+        }
+        // A bare trunk prefix (0 or 8) before eleven digits is a foreign national form.
+        if (digits.length == 11 && (digits[0] == '0' || digits[0] == '8')) {
+            return VoipMsDirectPort.FOREIGN_NATIONAL_SHAPE
+        }
+        return null
+    }
+
+    /** "+1...", "(+1)...", "+ 1 ..." in the user part: unambiguous North American. */
+    private fun explicitPlusOneNorthAmerica(user: String): Boolean =
+        Regex("^\\s*\\(\\s*\\+\\s*1\\s*\\)|^\\s*\\+\\s*1(?=[\\s\\d])").containsMatchIn(user)
+
+    /** The area code is assigned inside the North American or Caribbean numbering plan. */
+    private fun areaAssignedNorthAmerica(area: String): Boolean {
+        val attributed = CallerCountry.countryForInternationalDigits("1$area") ?: return false
+        val supported = CountryGroup.NORTH_AMERICA.countries + CountryGroup.CARIBBEAN.countries
+        return attributed in supported
+    }
+
+    /**
+     * The same digit string is a foreign national form too: the area code is
+     * North American but the string also belongs to a country outside the plan
+     * (US-area vs foreign mobile prefix overlap). Attribution is read-only from
+     * CallerCountry: the foreign country must own cc+digits.
+     */
+    private fun foreignOverlap(digits: String): Boolean {
+        for ((area, iso) in OVERLAP_AREA_COUNTRY) {
+            if (digits.take(3) != area) continue
+            val cc = CallerCountry.callingCode(iso) ?: continue
+            if (cc == "1") continue
+            if (CallerCountry.countryForInternationalDigits(cc + digits) == iso) return true
+        }
+        val plan = CountryGroup.NORTH_AMERICA.countries + CountryGroup.CARIBBEAN.countries
+        for (iso in CallerCountry.all) {
+            if (iso in plan) continue
+            val cc = CallerCountry.callingCode(iso) ?: continue
+            if (cc == "1" || cc.length > 3) continue
+            val international = cc + digits
+            if (CallerCountry.countryForInternationalDigits(international) != iso) continue
+            if (iso in CallerCountry.VALIDATED_COUNTRIES &&
+                iso !in GENERAL_ONLY_COUNTRIES &&
+                CallerCountry.isValidForCountry(international, iso)
+            ) return true
+        }
+        return false
+    }
+
+    /** Countries whose pattern is generalDesc only: shape alone never proves a national form. */
+    private val GENERAL_ONLY_COUNTRIES = setOf("GB", "IE", "DE", "FR", "HU", "IT", "ES", "AU")
+
+    /** The issue's overlap cases: a North American area code that is also a foreign mobile trunk. */
+    private val OVERLAP_AREA_COUNTRY = mapOf("912" to "RU", "917" to "PH")
 }

@@ -68,7 +68,7 @@ class VoipMsDualPortTest {
         endpoint = "${direct.url}/api/3cx/msg",
         readTimeoutMs = 500,
     )
-    private val relayPort = RelayMessagePort(MessageRelayConfig("${relay.url}/", relayToken))
+    private val relayPort = RelayMessagePort(MessageRelayConfig("${relay.url}/", relayToken), lineDidNorthAmerican = true)
     private val port = VoipMsDualPort(config, directPort, relayPort)
 
     init {

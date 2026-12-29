@@ -176,6 +176,8 @@
         "contentDescriptionText": null,
         "supportingResources": [
           "R.string.captions_npu_body",
+          "R.string.captions_old_android_body",
+          "R.string.captions_unavailable_subtitle",
           "R.string.close"
         ]
       },
@@ -195,7 +197,7 @@
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Opened by tapping the unavailable captions row; testTag settings_captions_npu_dialog, close button testTag settings_captions_npu_dialog_close with text close",
+      "conditions": "Opened by tapping the unavailable captions row; testTag settings_captions_npu_dialog, close button testTag settings_captions_npu_dialog_close with text close; before Android 12 (API 31) it shows captions_old_android_body instead of the NPU text",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`CaptionsNpuDialog|call:TextButton|onClick=onDismiss`"
     },
     {

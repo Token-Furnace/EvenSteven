@@ -73,17 +73,54 @@ class RecordingWiringTest {
     }
 
     @Test
-    fun orphanCleanupRunsBeforeTheNewRecordingStarts() {
+    fun savedOnStartupMakesZeroEngineFileAttempts() {
         val toggle = section("fun toggleSipRecording", "private fun publishRecordingFailed")
-        // Only reachable with no active recording: the active branch returns first.
-        assertBefore(
-            toggle,
-            "if (_sipRecordingActive.value) return stopSipRecording()",
-            "deleteOrphanedRecordingPartials(dir)",
-            "orphan cleanup gate"
-        )
-        assertBefore(toggle, "deleteOrphanedRecordingPartials(dir)", "eng.startRecording", "orphan cleanup")
-        // Category and count only, never a file name.
-        assertTrue(toggle.contains("sip_recording_orphans_cleaned count=\$orphans"))
+        // 1.2.0 no-record-capability (REC-OFF27-BLOCKER4): the persisted opt-in
+        // saved ON can never start recording. The refusal precedes any engine
+        // or file work, so startup and every tap make zero engine/file attempts.
+        assertTrue(toggle.contains("sip_recording_start_refused"))
+        assertTrue(!toggle.contains("eng.startRecording"))
+        assertTrue(!toggle.contains("recordingFileName("))
+        assertTrue(!toggle.contains("File(dir, partialName)"))
+        // Orphan safety preserved: leftover .partial.wav can never be published
+        // (publish only on an engine-confirmed stop, unreachable when nothing
+        // ever starts) and the data-level cleanup stays exported.
+        val dataSource: String = listOf(
+            File("../data/src/main/kotlin/org/evensteven/phone/data/RecordingConsent.kt"),
+            File("data/src/main/kotlin/org/evensteven/phone/data/RecordingConsent.kt"),
+            File("app/data/src/main/kotlin/org/evensteven/phone/data/RecordingConsent.kt")
+        ).first { it.exists() }.readText()
+        assertTrue(dataSource.contains("fun deleteOrphanedRecordingPartials"))
+        assertTrue(!toggle.contains("publishRecording(dir,"))
+    }
+
+    @Test
+    fun bothEnginesAndRemoteConfirmRefuseBeforeAnySdkOrFileWork() {
+        // Linphone engine: the refusal precedes createCallParams, the recordFile
+        // re-INVITE, settleStreamsRunning and Call.startRecording.
+        val engineSource: String = listOf(
+            File("../engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt"),
+            File("engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt"),
+            File("app/engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt")
+        ).first { it.exists() }.readText()
+        val lin = engineSource.substringAfter("override fun startRecording(key: String, path: String): Boolean {")
+            .substringBefore("override fun stopRecording(key: String): Boolean {")
+        assertTrue(lin.contains("Recording start refused"))
+        assertTrue(!lin.contains("core.createCallParams"))
+        assertTrue(!lin.contains("call.update(params)"))
+        assertTrue(!lin.contains("call.startRecording()"))
+        assertTrue(!lin.contains("settleStreamsRunning(call)"))
+        // Lab RECORD_FILE step refuses: the far-end recorder is never opened.
+        assertTrue(engineSource.contains("lab_audio_record_refused"))
+        assertTrue(!engineSource.contains("core.setRecordFile(path)"))
+        // Remote-control consent confirm still flows into the refusing toggle.
+        val confirmSource: String = listOf(
+            File("../app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt"),
+            File("src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt"),
+            File("app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt")
+        ).first { it.exists() }.readText()
+        val confirm = confirmSource.substringAfter("RECORDING_CONSENT_START")
+            .substringBefore("incall_recording_consent_cancel")
+        assertTrue(confirm.contains("toggleSipRecording("))
     }
 }

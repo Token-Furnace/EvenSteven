@@ -119,7 +119,9 @@ fun ColumnScope.ThreadConversation(
     /** The catalogue, for refusals whose cause is known. */
     providerIssues: List<org.evensteven.phone.ui.components.ProviderIssue> = emptyList(),
     /** This line's own number, for the support message. */
-    myNumber: String? = null
+    myNumber: String? = null,
+    /** The name the far end sent, when it differs from [title] (#1489). */
+    sentName: String? = null
 ) {
     val statusDot = registrationKindColor(
         registrationKind,
@@ -144,6 +146,16 @@ fun ColumnScope.ThreadConversation(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (sentName != null) {
+                Text(
+                    text = stringResource(R.string.peer_sender_name, sentName),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("messages_thread_sent_name")
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier

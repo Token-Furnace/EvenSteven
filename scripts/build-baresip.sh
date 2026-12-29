@@ -26,7 +26,7 @@
 #      list (account g711 g722 srtp dtls_srtp aaudio auconv auresamp plc).
 #   2. modules/aaudio: AAudio session/usage/input-preset APIs (Android 28+)
 #      no-opped below API 28 so the library loads on older devices (inert at
-#      the current minSdk 33 floor; the shim is kept for the pinned tree).
+#      the current minSdk 30 floor; the shim is kept for the pinned tree).
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -97,7 +97,7 @@ build_openssl() { # abi openssl-target
     export PATH="$LLVM_BIN:$PATH"
     cd "$WORK/src/openssl"
     make distclean >/dev/null 2>&1 || true
-    ./Configure "$target" -D__ANDROID_API__=33 --prefix="$out" --openssldir="$out/ssl" \
+    ./Configure "$target" -D__ANDROID_API__=30 --prefix="$out" --openssldir="$out/ssl" \
       no-shared no-tests no-ui no-engine no-async no-dso no-comp no-zlib >"$WORK/openssl-$abi-configure.log" 2>&1
     make -j"$(nproc)" build_sw >"$WORK/openssl-$abi-build.log" 2>&1
     make install_sw >"$WORK/openssl-$abi-install.log" 2>&1
@@ -110,7 +110,7 @@ build_re_baresip() { # abi triple
   local ssl_out="$WORK/out/$abi/openssl"
   local common=(
     -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake"
-    -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-33
+    -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-30
     -DCMAKE_BUILD_TYPE=Release
     -DCMAKE_C_FLAGS="$page_flags"
     -DCMAKE_CXX_FLAGS="$page_flags"
@@ -145,7 +145,7 @@ PYEOF
 import sys, pathlib
 block = """
 /* EvenSteven build patch (s1-baresip44-001): AAudio session/usage/input-preset
- * APIs require Android 28. No-op below 28 (inert at minSdk 33). */
+ * APIs require Android 28. No-op below 28 (inert at minSdk 30). */
 #if defined(__ANDROID_API__) && __ANDROID_API__ < 28
 #define AAudioStreamBuilder_setSessionId(b, s) ((void)0)
 #define AAudioStreamBuilder_setUsage(b, u) ((void)0)
@@ -270,9 +270,9 @@ fi
 
 for abi in $ABIS; do
   case "$abi" in
-    arm64-v8a)   triple=aarch64-linux-android33;      ssl_target=android-arm64 ;;
-    armeabi-v7a) triple=armv7a-linux-androideabi33;   ssl_target=android-arm ;;
-    x86_64)      triple=x86_64-linux-android33;       ssl_target=android-x86_64 ;;
+    arm64-v8a)   triple=aarch64-linux-android30;      ssl_target=android-arm64 ;;
+    armeabi-v7a) triple=armv7a-linux-androideabi30;   ssl_target=android-arm ;;
+    x86_64)      triple=x86_64-linux-android30;       ssl_target=android-x86_64 ;;
     *) echo "error: unknown ABI $abi" >&2; exit 2 ;;
   esac
   build_openssl "$abi" "$ssl_target"

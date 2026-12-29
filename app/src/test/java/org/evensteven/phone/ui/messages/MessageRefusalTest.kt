@@ -52,6 +52,21 @@ class MessageRefusalTest {
     }
 
     @Test
+    fun aVoipMsSendingFailedEventIsTheTokenRow() {
+        val shown = refusal("message.sending_failed", provider = "voip.ms")!!
+        assertEquals("provider.voipms.token-route-switch-off", shown.issue.id)
+        assertEquals("voip.ms", shown.issue.provider)
+    }
+
+    @Test
+    fun aNonVoipSendingFailedEventKeepsGenericProviderRefusal() {
+        val shown = refusal("message.sending_failed", provider = "Telnyx")!!
+        assertEquals("message_refused", shown.issue.id)
+        assertEquals("Telnyx", shown.issue.provider)
+        assertEquals(listOf("message.sending_failed"), shown.issue.exactWords)
+    }
+
+    @Test
     fun aWordlessDirectRefusalIsTheTokenRow() {
         val shown = refusal(VoipMsDirectPort.REFUSED_NO_REASON, provider = null)!!
         assertEquals("provider.voipms.token-route-switch-off", shown.issue.id)

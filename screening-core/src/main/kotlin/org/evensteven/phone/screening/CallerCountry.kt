@@ -107,9 +107,7 @@ object CallerCountry {
     /**
      * ISO country of [number], or null when it cannot be told for certain.
      *
-     * A number without `+` is only understood in the ways [homeCountry] writes
-     * it: `011` or `00` before an international number, or a ten-digit North
-     * American number. Anything else, such as a PBX extension, is null.
+     * National and exit-code forms require their own numbering context.
      */
     fun of(number: String?, homeCountry: String?): String? {
         val digits = internationalDigits(number, homeCountry) ?: return null
@@ -214,6 +212,39 @@ object CallerCountry {
     }
 
     /**
+     * GeneralDesc-only range witness for CL/CO/PY (#958): accepts when the
+     * national prefix itself, or the prefix completed with the suffix of an
+     * existing metadata example, matches the country's generalDesc. This is
+     * looser than [isValidRangePrefix] (no type-pattern requirement) so it
+     * admits possible-but-unassigned shapes while still rejecting impossible
+     * prefixes. CL/CO/PY only; others return false.
+     */
+    internal fun isValidGeneralDescRangePrefix(digits: String, iso: String): Boolean {
+        if (digits.isEmpty() || countryForPrefix(digits) != iso) return false
+        return when (iso) {
+            "CL" -> witnessedGeneralDescByExample(digits.drop(2), CL_GENERAL, CL_EXAMPLES)
+            "CO" -> witnessedGeneralDescByExample(digits.drop(2), CO_GENERAL, CO_EXAMPLES)
+            "PY" -> witnessedGeneralDescByExample(digits.drop(3), PY_GENERAL, PY_EXAMPLES)
+            else -> false
+        }
+    }
+
+    private fun witnessedGeneralDescByExample(
+        nationalPrefix: String,
+        general: Regex,
+        examples: List<String>,
+    ): Boolean {
+        if (nationalPrefix.isEmpty()) return false
+        val candidates = mutableListOf(nationalPrefix)
+        for (example in examples) {
+            if (example.length >= nationalPrefix.length) {
+                candidates += nationalPrefix + example.drop(nationalPrefix.length)
+            }
+        }
+        return candidates.any { general.matches(it) }
+    }
+
+    /**
      * NANP range witness: the fixed prefix (with its assigned area code)
      * must extend, via the metadata example's suffix, to a number matching
      * the territory's type pattern. Fail-closed when no witness is found.
@@ -298,28 +329,13 @@ object CallerCountry {
         return if (prefix?.startsWith("7") == true) "7" else prefix
     }
 
-    /** Digits after the `+` of the full international number, or null. */
-    internal fun internationalDigits(number: String?, homeCountry: String?): String? {
-        val normalized = ScreeningRules.normalize(number)
-        val home = homeCountry?.uppercase()
-        val homeIsNorthAmerican = home in northAmericanPlan
-        val digits = when {
-            normalized.startsWith("+") -> normalized.drop(1)
-            homeIsNorthAmerican && normalized.startsWith("011") -> normalized.drop(3)
-            homeIsNorthAmerican && normalized.length == 10 -> "1$normalized"
-            homeIsNorthAmerican && normalized.length == 11 && normalized.startsWith("1") -> normalized
-            home in all && !homeIsNorthAmerican && normalized.startsWith("00") -> normalized.drop(2)
-            else -> return null
-        }
-        return digits.takeIf { if (it.startsWith("1")) isNorthAmericanNumber(it) else it.length in E164_LENGTH }
-    }
+    /** Keep invalid North American exchanges out of country and scam-code rules. */
+    internal fun internationalDigits(number: String?, homeCountry: String?): String? =
+        CountryPhoneReader.internationalDigits(number, homeCountry)
+            ?.takeIf { !it.startsWith("1") || CountryPhoneReader.isNanp(it) }
 
-    /** 1, area code and exchange each starting 2-9, eleven digits in all. */
-    private fun isNorthAmericanNumber(digits: String): Boolean =
-        digits.length == 11 && digits[1] in '2'..'9' && digits[4] in '2'..'9'
+    private fun isNorthAmericanNumber(digits: String): Boolean = CountryPhoneReader.isNanp(digits)
 
-    /** ITU-T E.164 allows at most 15 digits; below 7 it is not a full number. */
-    private val E164_LENGTH = 7..15
 }
 
 /**

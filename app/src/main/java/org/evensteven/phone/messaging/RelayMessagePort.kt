@@ -38,7 +38,10 @@ data class MessageRelayConfig(val url: String, val token: String, val certSha256
 }
 
 /** [ProviderMessagePort] over the relay in tools/voipms-mms-relay. Blocking: off-main-thread only. */
-class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessagePort {
+class RelayMessagePort(
+    private val config: MessageRelayConfig,
+    private val lineDidNorthAmerican: Boolean = false,
+) : ProviderMessagePort {
 
     private class Answer(val code: Int, val body: ByteArray)
 
@@ -65,8 +68,13 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
     // uncertain no-answer outcome, which would stay SENDING and repeat
     // forever with a credential that no longer exists. Mirrors
     // VoipMsDirectPort's local refusal for an unusable config.
-    override fun send(message: ProviderOutgoing): ProviderSendOutcome =
-        if (!config.isUsable) ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_REFUSED) else try {
+    override fun send(message: ProviderOutgoing): ProviderSendOutcome {
+        if (!config.isUsable) return ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_REFUSED)
+        // #1457: an ambiguous recipient must not leave through the relay either.
+        VoipMsRecipientGuard.refusal(message.peer, lineDidNorthAmerican)?.let {
+            return ProviderSendOutcome.Answered(ProviderStatus.REFUSED, it)
+        }
+        return try {
         val answer = request("/v1/messages", RelayMessageJson.outgoing(message).toByteArray(), MAX_JSON)
         when (answer.code) {
             // The relay's answer carries the provider's words when it has them.
@@ -94,6 +102,7 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
         ProviderSendOutcome.NoAnswer
     } catch (_: org.json.JSONException) {
         ProviderSendOutcome.NoAnswer
+    }
     }
 
     override fun wakeAt(endpoint: String): Boolean = try {

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.util.Log
@@ -101,8 +102,7 @@ class InCallActivity : ComponentActivity() {
         // release builds keep them unchanged.
         if (!org.evensteven.phone.BuildConfig.DEBUG) {
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-            // setRecentsScreenshotEnabled is API 33, exactly the #851 floor.
-            setRecentsScreenshotEnabled(false)
+            if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         }
         enableEdgeToEdge()
         configureLockScreenFlags()
@@ -666,7 +666,11 @@ class InCallActivity : ComponentActivity() {
                 failureBanner?.let { chain ->
                     InCallNoticeBanner(
                         message = callFailureLine(
-                            org.evensteven.phone.ui.chainToFailureVerdict(chain, org.evensteven.phone.ui.callFailureWords(this@InCallActivity))
+                            org.evensteven.phone.ui.chainToFailureVerdict(
+                                chain,
+                                org.evensteven.phone.ui.callFailureWords(this@InCallActivity),
+                                org.evensteven.phone.ui.callFailureAppEndedRingingLine(this@InCallActivity)
+                            )
                                 .withRefusedVideo(this@InCallActivity, chain, app.callCoordinator.placedWithVideo(chain), short = true)
                         ),
                         onDismiss = { app.callCoordinator.consumeLastCallFailure() },

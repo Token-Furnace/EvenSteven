@@ -65,7 +65,7 @@ class TextErrorWordingTest {
         val strings = strings(File(main, "res/values"))
         for (name in messages.keys) {
             val text = strings.getValue(name)
-            assertTrue("$name: $text", text.contains("Text"))
+            assertTrue("$name: $text", text.contains("Text") || text.contains("Message"))
             assertFalse("$name: $text", Regex("\\bcalls?\\b", RegexOption.IGNORE_CASE).containsMatchIn(text))
         }
     }

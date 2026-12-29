@@ -50,9 +50,12 @@ internal fun messageRefusal(
     val directWordless = words == VoipMsDirectPort.REFUSED_NO_REASON
     val authRefusal = words == VoipMsDirectPort.REFUSED_AUTH
     val exactWords = if (directWordless || authRefusal || words.isBlank()) emptyList() else listOf(words)
-    // Only the sending_failed / wordless 3CX-route case gets the token/route-switch row.
-    // An HTTP 401/403 auth refusal is a different cause (bad token/line), not the 3CX switch.
-    val tokenRow = if (directWordless || words == TOKEN_ROUTE_ANSWER) providerIssueById(issues, TOKEN_ROUTE_ROW) else null
+    // The literal event is 3CX-specific only when the line identifies voip.ms.
+    // The direct port's wordless sentinel already proves its origin.
+    // HTTP 401/403 remains a separate auth refusal, not the 3CX switch.
+    val tokenRow = if (
+        directWordless || (providerName == "voip.ms" && words == TOKEN_ROUTE_ANSWER)
+    ) providerIssueById(issues, TOKEN_ROUTE_ROW) else null
     val issue = tokenRow?.copy(exactWords = exactWords, isLimitation = false) ?: ProviderIssue(
         id = "message_refused",
         provider = if (directWordless || authRefusal) "voip.ms" else providerName.orEmpty(),
