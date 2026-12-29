@@ -580,6 +580,7 @@
     <string name="messages_delete_failed">Kaikkea ei voitu poistaa. Osa viesteistä voi olla yhä tässä puhelimessa.</string>
     <string name="history_elsewhere">Vastattu muualla</string>
     <string name="history_voicemail">Vastaaja</string>
+    <string name="recents_waiting_voicemail">Uusi vastaaja · %1$s</string>
     <string name="history_emergency">Hätäpuhelu</string>
     <string name="history_unknown">Tuntematon</string>
     <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
