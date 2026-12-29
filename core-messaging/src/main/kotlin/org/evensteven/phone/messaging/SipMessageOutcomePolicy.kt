@@ -1,6 +1,8 @@
 package org.evensteven.phone.messaging
 
+import org.evensteven.phone.model.SipSignInMessageFactory
 import org.evensteven.phone.model.VoipMessageStatus
+import org.evensteven.phone.model.isMadeUpSip
 
 /**
  * Honest outcome rules for an outgoing SIP MESSAGE.
@@ -56,12 +58,15 @@ object SipMessageOutcomePolicy {
      */
     fun engineVerdict(status: VoipMessageStatus, detail: String): VoipMessageStatus = when {
         status == VoipMessageStatus.FAILED -> VoipMessageStatus.UNKNOWN
-        status == VoipMessageStatus.REJECTED && NO_ANSWER.containsMatchIn(detail) -> VoipMessageStatus.UNKNOWN
+        status == VoipMessageStatus.REJECTED && noAnswer(detail) -> VoipMessageStatus.UNKNOWN
         else -> status
     }
 
-    /** A code or phrase the phone made itself: transaction timeout or a broken connection. */
-    private val NO_ANSWER = Regex("""^(?:SIP(?:/2\.0)?\s+)?408(?:\s|$)|\bio error\b""", RegexOption.IGNORE_CASE)
+    /** The made-up pairs, and any 408: on a MESSAGE it cannot be told from the phone's own timer. */
+    private fun noAnswer(detail: String): Boolean {
+        val (code, phrase) = SipSignInMessageFactory.parseDetail(detail)
+        return code == 408 || isMadeUpSip(code, phrase)
+    }
 
     private fun decideCore(current: VoipMessageStatus, outcome: Outcome): Update? =
         when (outcome) {

@@ -336,20 +336,24 @@ class SipSignInMessageTest {
 
     @Test
     fun madeUpCodeIsHidden_realServerCodeAndWordsStay() {
-        for (made in listOf("SIP 503 io error", "SIP 503 IO Error", "SIP 408 timeout", "SIP 408 Request timeout")) {
+        for (made in listOf("SIP 503 io error", "SIP 503 IO Error", "SIP 408 timeout")) {
             assertEquals(made, "", withoutInventedSip(made))
         }
-        assertEquals("(hint)", withoutInventedSip("SIP 503 io error (hint)"))
-        for (real in listOf("SIP 503 Service Unavailable", "SIP 408 Request Timeout", "SIP 503 IO error on our trunk", "Connection timed out")) {
+        val hint = "(Enable Route via built-in Tailscale for this account)"
+        assertEquals(hint, withoutInventedSip("SIP 503 io error $hint"))
+        assertEquals("SIP 503 io error (other)", withoutInventedSip("SIP 503 io error (other)"))
+        for (real in listOf("SIP 503 Service Unavailable", "SIP 408 Request Timeout", "SIP 503 IO error on our trunk", "SIP 403 timeout", "SIP 403 IO error", "Connection timed out")) {
             assertEquals(real, withoutInventedSip(real))
         }
         val server = refused(code = 503, phrase = "Service Unavailable", detail = "SIP 503 Service Unavailable")
         assertEquals(SipSignInKind.REFUSED_WITH_REASON, server?.kind)
         assertEquals(503, server?.sipCode)
         assertEquals("Service Unavailable", server?.serverPhrase)
-        val messageTimeout = refused(code = 408, phrase = "Request timeout", detail = "SIP 408 Request timeout")
-        assertEquals(SipSignInKind.NO_ANSWER, messageTimeout?.kind)
-        assertNull(messageTimeout?.serverPhrase)
+        for ((code, words) in listOf(503 to "IO error on our trunk", 403 to "timeout", 403 to "IO error")) {
+            val m = refused(code = code, phrase = words, detail = "SIP $code $words")
+            assertEquals(words, SipSignInKind.REFUSED_WITH_REASON, m?.kind)
+            assertEquals(words, m?.serverPhrase)
+        }
     }
 
     @Test

@@ -182,6 +182,37 @@ class SplitReview1235Test {
         assertEquals(VoipMessageStatus.UNKNOWN, restart())
     }
 
+    private fun single(detail: String) = SipMessageOutcomePolicy.decide(
+        VoipMessageStatus.SENDING,
+        when (SipMessageOutcomePolicy.engineVerdict(VoipMessageStatus.REJECTED, detail)) {
+            VoipMessageStatus.REJECTED -> SipMessageOutcomePolicy.Outcome.Refused(detail)
+            else -> SipMessageOutcomePolicy.Outcome.NotConfirmed
+        },
+    )
+
+    @Test
+    fun refusalsThatOnlyResembleTheLibraryPhrasesKeepTheirWords() {
+        for (words in listOf("SIP 503 IO error on our trunk", "SIP 403 timeout", "SIP 403 IO error")) {
+            assertEquals(VoipMessageStatus.REJECTED, single(words)?.status)
+            assertEquals(words, single(words)?.errorDetail)
+            start(words, account = words)
+            engine(accepted.size, VoipMessageStatus.REJECTED, words)
+            assertEquals(VoipMessageStatus.REJECTED to "0 of 3 sent — $words", rows[words])
+        }
+    }
+
+    @Test
+    fun theLibraryPhrasesAndAny408AreNoAnswer() {
+        val hint = " (Enable Route via built-in Tailscale for this account)"
+        val made = listOf("SIP 503 io error", "SIP 503 IO Error", "SIP 408 timeout", "SIP 408 Request Timeout", "SIP 503 io error$hint")
+        for (detail in made) {
+            assertEquals(detail, VoipMessageStatus.UNKNOWN, single(detail)?.status)
+            start(detail, account = detail)
+            engine(accepted.size, VoipMessageStatus.REJECTED, detail)
+            assertEquals(VoipMessageStatus.UNKNOWN to "0 of 3 sent", rows[detail])
+        }
+    }
+
     /** The single-text path lives in the coordinator, which no unit test can build: order pin only. */
     @Test
     fun aSingleTextChecksForNoNetworkBeforeTheEngine() {

@@ -54,24 +54,32 @@ data class SipSignInFailure(
     val accountId: String,
 )
 
+/** The app's own hint the engine appends to a registration detail (#365). */
+private const val TAILSCALE_REMEDY_SUFFIX =
+    " (Enable Route via built-in Tailscale for this account)"
+
 /**
- * A SIP code and phrase the library made up because no response came (RFC 3261
+ * True for a code and phrase the library made up because no response came (RFC 3261
  * section 8.1.3.1: a transport error or timeout counts as 503 or 408). Liblinphone
- * gives a real 503 the same reason value as its own, so the only mark is its fixed
- * phrase: "io error" / "IO Error", "timeout" (registration), "Request timeout"
- * (MESSAGE). A server writes "Service Unavailable" or "Request Timeout" (21.4.9, 21.5.4).
+ * gives a real 503 the same reason value, so the only mark is the whole fixed phrase:
+ * 503 "io error", 408 "timeout". A server writes "Service Unavailable" or "Request
+ * Timeout" (21.4.9, 21.5.4). Case is ignored; only our own hint may follow.
  */
-private val INVENTED_SIP = Regex("""^SIP \d{3} (?:(?i:io error)|timeout|Request timeout)(?=$| \()""")
+fun isMadeUpSip(code: Int?, phrase: String?): Boolean {
+    val words = phrase?.removeSuffix(TAILSCALE_REMEDY_SUFFIX)?.trim()
+    return (code == 503 && words.equals("io error", ignoreCase = true)) ||
+        (code == 408 && words.equals("timeout", ignoreCase = true))
+}
 
 /** [detail] as it may be shown: without the made-up code and phrase. Logs keep the raw value. */
-fun withoutInventedSip(detail: String): String = detail.replace(INVENTED_SIP, "").trim()
+fun withoutInventedSip(detail: String): String {
+    if (!detail.startsWith("SIP ")) return detail
+    val (code, phrase) = SipSignInMessageFactory.parseDetail(detail)
+    if (!isMadeUpSip(code, phrase)) return detail
+    return if (detail.endsWith(TAILSCALE_REMEDY_SUFFIX)) TAILSCALE_REMEDY_SUFFIX.trim() else ""
+}
 
 object SipSignInMessageFactory {
-
-    /** Exact suffix the Linphone gate appends for the #365 remedy; its presence
-     * means the legacy remedy UI owns the card, never the sign-in message. */
-    private const val TAILSCALE_REMEDY_SUFFIX =
-        " (Enable Route via built-in Tailscale for this account)"
 
     private val MEANING_CODES = setOf(401, 403, 404, 503)
 
@@ -122,9 +130,7 @@ object SipSignInMessageFactory {
         val words = phrase?.let { ProviderWords.bound(it) }
 
         if (code != null && code in 400..699) {
-            if (words.equals("io error", ignoreCase = true) || words.equals("timeout", ignoreCase = true) ||
-                (code == 408 && words == "Request timeout")
-            ) {
+            if (isMadeUpSip(code, words)) {
                 // Transport-shaped words, not a refusal: the server never
                 // answered — and when the phone has no internet, that is
                 // the cause (#864 "No internet" row, observed on emu5500
