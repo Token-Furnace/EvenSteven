@@ -134,9 +134,38 @@ class VoipMsSendGuard1457Test {
         assertEquals(ProviderStatus.ACCEPTED, (textResult as ProviderSendOutcome.Answered).status)
         assertEquals("+19123456789@example.test", photo.remoteAddress)
         assertEquals(photo.remoteAddress, text.remoteAddress)
-        for (sink in listOf(direct, relay)) {
-            assertEquals("+19123456789", JSONObject(sink.requests.single().substringAfter("\r\n\r\n")).getString("to"))
-        }
+        val directJson = JSONObject(direct.requests.single().substringAfter("\r\n\r\n"))
+        assertEquals("+19123456789", directJson.getString("to"))
+        val payload = relay.requests.single().substringAfter("\r\n\r\n")
+        assertRelayAccepts(payload, "9123456789")
+    }
+
+    // Exercise the same Relay.send validation as the server. Only the final provider is fake.
+    private fun assertRelayAccepts(payload: String, expected: String) {
+        val scripts = listOf(java.io.File("../scripts"), java.io.File("scripts"))
+            .first { it.resolve("test_voipms_mms_relay.py").isFile }
+        val check = """
+            import json, sys
+            from test_voipms_mms_relay import DID, Provider, relay
+            request = json.load(sys.stdin)
+            provider = Provider()
+            server = relay.Relay(":memory:", provider)
+            def send(to):
+                return server.send(DID, request["ref"], to, request["text"], request["media"])
+            if send("+1" + sys.argv[1])[0] != 400 or provider.sent:
+                sys.exit("bad control: the relay must reject +1 before sending")
+            code, body = send(request["to"])
+            if code != 200 or body.get("status") != "accepted":
+                sys.exit("relay rejected Android JSON: " + str(code))
+            if [item["dst"] for item in provider.sent] != [sys.argv[1]]:
+                sys.exit("provider did not receive the intended ten digits exactly once")
+        """.trimIndent()
+        val process = ProcessBuilder("python3", "-B", "-c", check, expected)
+            .directory(scripts).redirectErrorStream(true).start()
+        process.outputStream.bufferedWriter().use { it.write(payload) }
+        val output = process.inputStream.bufferedReader().use { it.readText() }
+        assertEquals(output, 0, process.waitFor())
+        assertEquals(expected, JSONObject(payload).getString("to"))
     }
 
     @Test
@@ -154,7 +183,8 @@ class VoipMsSendGuard1457Test {
                 assertEquals(ProviderStatus.ACCEPTED, (result as ProviderSendOutcome.Answered).status)
                 assertEquals(before + 1, relay.requests.size)
                 val json = JSONObject(relay.requests.last().substringAfter("\r\n\r\n"))
-                assertEquals("+12265550100", json.getString("to"))
+                assertEquals("+12265550100", request.peer)
+                assertEquals("2265550100", json.getString("to"))
             }
         }
         assertTrue(direct.requests.isEmpty())
