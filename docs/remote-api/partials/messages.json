@@ -76,7 +76,8 @@
       },
       "states": [
         "no_conversations_with_sip",
-        "no_conversations_without_sip"
+        "no_conversations_without_sip",
+        "no_conversations_sim_empty_no_sip_line_online"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
@@ -88,7 +89,7 @@
         "linphone": "No engine call; only checks whether any SIP account is enabled.",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown only when there are no conversations. The chat icon has contentDescription null (decorative).",
+      "conditions": "Shown only when there are no conversations. The chat icon has contentDescription null (decorative). The simEmpty variant (#1572: SIM texting lines present, no SIP line REGISTERED) is the new empty view: icon plus the neutral new-message button only, neither SIP sentence.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`"
     },
     {
@@ -103,7 +104,8 @@
         "contentDescriptionText": null
       },
       "states": [
-        "always_visible_in_empty_state"
+        "visible_in_empty_state_when_not_sim_empty",
+        "absent_when_sim_empty"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
@@ -115,7 +117,7 @@
         "linphone": "Static text.",
         "parity": "engine-neutral"
       },
-      "conditions": "Always rendered inside the empty state.",
+      "conditions": "Rendered inside the empty state except the simEmpty branch (#1572): SIM texting lines present with no SIP line REGISTERED render neither title nor subtitle, only the neutral new-message button.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`"
     },
     {
@@ -130,8 +132,9 @@
         "contentDescriptionText": null
       },
       "states": [
-        "with_enabled_sip",
-        "without_enabled_sip_shows_no_sip_hint"
+        "with_enabled_sip_when_not_sim_empty",
+        "without_enabled_sip_shows_no_sip_hint_when_not_sim_empty",
+        "absent_when_sim_empty"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
@@ -143,7 +146,7 @@
         "linphone": "No engine call; flavour/account independent text choice.",
         "parity": "engine-neutral"
       },
-      "conditions": "Shows messages_empty_subtitle when hasEnabledSip, otherwise messages_no_sip_hint (same line).",
+      "conditions": "Shows messages_empty_subtitle when hasEnabledSip, otherwise messages_no_sip_hint (same line); when simEmpty (#1572: SIM texting lines present and no SIP line REGISTERED) neither text renders whatever hasEnabledSip.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`MessagesEmptyState`"
     },
     {
