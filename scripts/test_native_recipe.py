@@ -80,8 +80,13 @@ class FdroidGo(unittest.TestCase):
 class LinphoneRepository(unittest.TestCase):
     def test_only_linphone_url_changes_and_missing_url_stops_build(self):
         recipe = (ROOT / "fdroid/org.evensteven.phone.yml").read_text()
-        commands = [line.strip()[2:] for line in recipe.splitlines()
-                    if line.endswith(" ../settings.gradle.kts")]
+        lines = recipe.splitlines()
+        commands = [
+            line[8:] + (" " + lines[index + 1].strip() if line.startswith("      - sed -i '/^        maven {$/") else "")
+            for index, line in enumerate(lines)
+            if line.startswith("      - ") and
+            (line.endswith(" ../settings.gradle.kts") or line.startswith("      - sed -i '/^        maven {$/"))
+        ]
         self.assertEqual(len(commands), 2)
         original = (ROOT / "settings.gradle.kts").read_text()
         with tempfile.TemporaryDirectory() as tmp:

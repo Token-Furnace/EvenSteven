@@ -1,67 +1,53 @@
 name: F-Droid fork rehearsal
 
-# A production-style source tag updates only our fdroiddata fork. Daily
-# alpha/beta tags are deliberately excluded; the job also validates semver
-# and the app's normal (non-everyday) version fields before any push.
+# Rehearse a release candidate before creating its immutable v* tag. The
+# writable fork branch is separate from the branch used for the fdroiddata MR.
 on:
-  push:
-    tags: ['v*.*.*', '!v*-*']
   workflow_dispatch:
     inputs:
-      tag:
-        description: Existing production-style version tag, for example v1.2.0
+      source_ref:
+        description: Release PR head commit SHA or refs/pull/N/head, before tagging
         required: true
         type: string
+  schedule:
+    - cron: '17 6 * * 1'
 
 permissions:
   contents: read
 
 concurrency:
-  group: fdroid-rehearsal-${{ inputs.tag || github.ref_name }}
+  group: fdroid-rehearsal
   cancel-in-progress: false
 
 jobs:
   update-fork:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
-    env:
-      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
-      - name: Validate production tag
-        shell: bash
-        run: |
-          if ! [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "::error::F-Droid rehearsal accepts only stable vMAJOR.MINOR.PATCH tags; prerelease and daily tags are excluded."
-            exit 1
-          fi
-
-      - name: Check out the tagged source
+      - name: Check out the candidate source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ env.TAG }}
+          ref: ${{ inputs.source_ref || github.sha }}
           persist-credentials: false
+          fetch-depth: 0
 
-      - name: Verify tag and normal app version fields
+      - name: Verify normal app version fields before tagging
         id: source
         shell: bash
         run: |
           set -euo pipefail
-          source_sha=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
-          tag_version=${TAG#v}
+          source_sha=$(git rev-parse --verify HEAD)
           version_name=$(sed -n 's/^ *versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
           version_code=$(sed -n 's/^ *versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)
           if [[ -z "$version_name" || -z "$version_code" ]]; then
             echo "::error::Could not read normal defaultConfig versionName/versionCode from app/build.gradle.kts."
             exit 1
           fi
-          if [[ "$version_name" != "$tag_version" ]]; then
-            echo "::error::$TAG names $tag_version but tagged source defaultConfig versionName is $version_name; refusing F-Droid update."
-            exit 1
-          fi
           if ! [[ "$version_code" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::Tagged source has invalid normal defaultConfig versionCode '$version_code'."
+            echo "::error::Candidate source has invalid normal defaultConfig versionCode '$version_code'."
             exit 1
           fi
+          python3 scripts/fdroid_checks.py . --release-check --base-ref origin/main > "$RUNNER_TEMP/fdroid-checks.json"
           {
             echo "sha=$source_sha"
             echo "version_name=$version_name"
@@ -96,7 +82,7 @@ jobs:
           printf '%s\n' "$FDROID_FORK_DEPLOY_KEY" > "$RUNNER_TEMP/fdroid-deploy-key"
           chmod 600 "$RUNNER_TEMP/fdroid-deploy-key"
 
-      - name: Update and push the fork branch
+      - name: Copy the complete recipe to the isolated fork branch
         id: update-fork
         shell: bash
         env:
@@ -108,52 +94,39 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/fdroid-deploy-key"' EXIT
           export GIT_SSH_COMMAND="ssh -i \"$RUNNER_TEMP/fdroid-deploy-key\" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=\"$HOME/.ssh/known_hosts\""
           fork_dir="$RUNNER_TEMP/fdroiddata"
-          git clone --quiet --single-branch --branch org.evensteven.phone \
-            git@gitlab.com:WikiSteve/fdroiddata.git "$fork_dir"
+          fork_url=git@gitlab.com:WikiSteve/fdroiddata.git
+          if git ls-remote --exit-code --heads "$fork_url" rehearsal >/dev/null; then
+            base_branch=rehearsal
+          else
+            result=$?
+            if [[ "$result" -ne 2 ]]; then exit "$result"; fi
+            base_branch=org.evensteven.phone
+          fi
+          git clone --quiet --depth 1 --filter=blob:none --single-branch --branch "$base_branch" \
+            "$fork_url" "$fork_dir"
+          if [[ "$base_branch" != rehearsal ]]; then
+            git -C "$fork_dir" switch -c rehearsal
+          fi
           metadata="$fork_dir/metadata/org.evensteven.phone.yml"
-          test -f "$metadata" || { echo "::error::Fork metadata file is missing."; exit 1; }
-          python3 - "$metadata" "$SOURCE_SHA" "$VERSION_NAME" "$VERSION_CODE" <<'PY'
-          from pathlib import Path
-          import re
-          import sys
-
-          path = Path(sys.argv[1])
-          source_sha, version_name, version_code = sys.argv[2:]
-          text = path.read_text()
-          marker = "Builds:\n"
-          if text.count(marker) != 1:
-              raise SystemExit("metadata must contain exactly one Builds section")
-          before, builds = text.split(marker, 1)
-          end = re.search(r"(?m)^[A-Za-z][A-Za-z0-9]*:\s*$", builds)
-          block = builds[:end.start()] if end else builds
-          rest = builds[end.start():] if end else ""
-          build_count = len(re.findall(r"(?m)^  - versionName: ", block))
-          if build_count != 1:
-              raise SystemExit(f"expected exactly one F-Droid Build entry for rehearsal; found {build_count}")
-          fields = (("versionName", version_name, r"  - versionName: "),
-                    ("versionCode", version_code, r"    versionCode: "),
-                    ("commit", source_sha, r"    commit: "))
-          for field, value, prefix in fields:
-              pattern = rf"(?m)^({re.escape(prefix)}).*$"
-              block, count = re.subn(pattern, lambda m: m.group(1) + value, block, count=1)
-              if count != 1:
-                  raise SystemExit(f"expected exactly one first-build {field} field")
-          path.write_text(before + marker + block + rest)
-          PY
+          python3 scripts/update_fdroid_rehearsal.py \
+            fdroid/org.evensteven.phone.yml "$metadata" \
+            "$SOURCE_SHA" "$VERSION_NAME" "$VERSION_CODE"
           cd "$fork_dir"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- metadata/org.evensteven.phone.yml
           if git diff --cached --quiet; then
-            echo "::error::Fork metadata already matches this source tag; refusing to claim a new rehearsal pipeline."
-            exit 1
+            echo "Recipe and source commit already match the rehearsal branch; no new build was started."
+            echo "no_change=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-          git commit -m "Update EvenSteven F-Droid metadata to $TAG"
+          git commit -m "Rehearse EvenSteven F-Droid $VERSION_NAME ($VERSION_CODE)"
           fork_sha=$(git rev-parse HEAD)
           echo "fork_sha=$fork_sha" >> "$GITHUB_OUTPUT"
-          git push origin HEAD:refs/heads/org.evensteven.phone
+          git push origin HEAD:refs/heads/rehearsal
 
       - name: Wait for the fork branch pipeline
+        if: steps.update-fork.outputs.no_change != 'true'
         shell: bash
         env:
           FORK_SHA: ${{ steps.update-fork.outputs.fork_sha }}
@@ -190,7 +163,7 @@ jobs:
                           pass
               return None
 
-          def get_json(url):
+          def get_data(url):
               attempt = 0
               while True:
                   remaining = deadline - time.monotonic()
@@ -198,7 +171,7 @@ jobs:
                       raise SystemExit("Timed out retrying GitLab pipeline API request")
                   try:
                       with urllib.request.urlopen(url, timeout=min(20.0, remaining)) as response:
-                          return json.load(response)
+                          return response.read()
                   except HTTPError as error:
                       if error.code != 429 and not 500 <= error.code <= 599:
                           raise
@@ -212,11 +185,14 @@ jobs:
                       print(f"GitLab API returned HTTP {error.code}; retrying in {delay:.1f}s")
                       time.sleep(delay)
 
+          def get_json(url):
+              return json.loads(get_data(url))
+
           pipeline = None
           while time.monotonic() < deadline:
-              query = urllib.parse.urlencode({"ref": "org.evensteven.phone", "sha": commit, "per_page": 20})
+              query = urllib.parse.urlencode({"ref": "rehearsal", "sha": commit, "per_page": 20})
               rows = get_json(f"{base}?{query}")
-              matches = [row for row in rows if row.get("sha") == commit and row.get("ref") == "org.evensteven.phone"]
+              matches = [row for row in rows if row.get("sha") == commit and row.get("ref") == "rehearsal"]
               if matches:
                   pipeline = matches[0]
                   break
@@ -230,6 +206,19 @@ jobs:
               status = pipeline.get("status")
               print(f"GitLab pipeline {pipeline_id}: {status}")
               if status == "success":
+                  jobs = get_json(f"{base}/{pipeline_id}/jobs?per_page=100")
+                  by_name = {job["name"]: job for job in jobs}
+                  for name in ("fdroid rewritemeta", "fdroid build", "check apk created"):
+                      job = by_name.get(name)
+                      if job is None or job.get("status") != "success":
+                          raise SystemExit(f"GitLab pipeline {pipeline_id} did not pass {name}")
+                  build_job = by_name["fdroid build"]
+                  trace = get_data(
+                      f"{base_url}/projects/{project}/jobs/{build_job['id']}/trace"
+                  ).decode(errors="replace")
+                  if "no packages need processing, exiting" in trace:
+                      raise SystemExit("Fork CI skipped the F-Droid build; no rehearsal artifact was produced")
+                  print(f"Verified fdroid build job {build_job['id']} processed the recipe")
                   raise SystemExit(0)
               if status in {"failed", "canceled", "skipped", "manual", "scheduled"}:
                   raise SystemExit(f"GitLab pipeline {pipeline_id} ended with status {status}")
