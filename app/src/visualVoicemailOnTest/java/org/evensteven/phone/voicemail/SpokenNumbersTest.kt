@@ -28,6 +28,8 @@ class SpokenNumbersTest {
         assertEquals(listOf("9025550134"), digits("nine oh two five fifty five zero one three four thanks bye"))
         assertEquals(listOf("9025550130"), digits("nine oh two five fifty five zero one thirty"))
         assertEquals(listOf("8005550112"), digits("eight hundred five five five zero one twelve"))
+        assertEquals(listOf("9025550134"), digits("nine hundred two five five five zero one thirty four"))
+        assertEquals(listOf("5065550188"), digits("five hundred six five five five zero one eight eight"))
         assertEquals(emptyList<String>(), digits("three hundred forty two dollars eighteen cents"))
         assertEquals(emptyList<String>(), digits("at two thirty on the twenty first"))
     }

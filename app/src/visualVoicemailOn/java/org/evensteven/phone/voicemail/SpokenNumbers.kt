@@ -16,11 +16,18 @@ internal fun spokenNumbers(words: List<String>): List<SpokenNumber> {
     var repeat = 1
     // "fifty" is 50 unless a digit follows: "fifty five" is 55.
     var tens = false
+    // Where the zeros of "hundred" begin: "nine hundred two" is written for 902 as well as for 9002.
+    var hundred = -1
     val digits = StringBuilder()
     fun close() {
         if (tens) digits.append('0')
         tens = false
-        if (first >= 0 && complete(digits.toString())) found += SpokenNumber(first, last, digits.toString())
+        if (first >= 0) {
+            // The two readings differ by one digit, so at most one of them is a complete number.
+            val readings = listOf(digits.toString()) + if (hundred >= 0) listOf(digits.removeRange(hundred, hundred + 1).toString()) else emptyList()
+            readings.firstOrNull(::complete)?.let { found += SpokenNumber(first, last, it) }
+        }
+        hundred = -1
         first = -1
         repeat = 1
         digits.clear()
@@ -36,6 +43,7 @@ internal fun spokenNumbers(words: List<String>): List<SpokenNumber> {
             // "eight hundred" in front of a toll-free number.
             word == "hundred" && i == last + 1 && digits.isNotEmpty() -> {
                 last = i
+                if (hundred < 0) hundred = digits.length
                 digits.append("00")
             }
             times != null -> repeat = times
