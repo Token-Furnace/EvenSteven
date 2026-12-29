@@ -30,6 +30,23 @@ def sms_access(source):
     return [p for p in SMS_ACCESS if re.search(p, source) or re.search(p, joined)]
 
 
+ALLOWED_SMS_FILES = {
+    "app/src/main/java/org/evensteven/phone/ui/messages/CarrierMessageSizeCapProof.kt",
+}
+
+
+def sms_access_hits(sources):
+    """Find carrier SMS access outside the SMS package and explicit config reader."""
+    hits = {}
+    for rel, source in sorted(sources.items()):
+        if rel in ALLOWED_SMS_FILES or rel.startswith("app/src/main/java/org/evensteven/phone/sms/"):
+            continue
+        found = sms_access(source)
+        if found:
+            hits[rel] = found
+    return hits
+
+
 class PlayPolicy(unittest.TestCase):
     def test_build(self):
         gradle = (APP / "build.gradle.kts").read_text()
@@ -79,18 +96,12 @@ class PlayPolicy(unittest.TestCase):
         # Main source set: carrier SMS access lives in the sms package (and
         # the one carrier-config cap reader); anywhere else it must move there.
         main_java = APP / "src/main/java"
-        allowed_prefixes = ("app/src/main/java/org/evensteven/phone/sms/",)
-        allowed_files = {"app/src/main/java/org/evensteven/phone/ui/messages/CarrierMessageSizeCapProof.kt"}
-        hits = {}
-        for p in sorted(main_java.rglob("*")):
-            if p.suffix not in (".kt", ".java"):
-                continue
-            rel = str(p.relative_to(ROOT))
-            if rel in allowed_files or rel.startswith(allowed_prefixes):
-                continue
-            found = sms_access(p.read_text(errors="ignore"))
-            if found:
-                hits[rel] = found
+        sources = {
+            str(p.relative_to(ROOT)): p.read_text(errors="ignore")
+            for p in sorted(main_java.rglob("*"))
+            if p.suffix in (".kt", ".java")
+        }
+        hits = sms_access_hits(sources)
         self.assertEqual({}, hits, f"carrier SMS access outside the sms package: {hits}")
         # Release manifest declares the role-eligible delivery surface.
         manifest_text = (APP / "src/main/AndroidManifest.xml").read_text()
@@ -122,6 +133,15 @@ class PlayPolicy(unittest.TestCase):
                 'rm.isRoleHeld(RoleManager.ROLE_DIALER)',
                 'SubscriptionManager.getDefaultSmsSubscriptionId()'):
             self.assertEqual([], sms_access(legitimate), legitimate)
+
+    def test_smsmanager_mutation_in_report_is_rejected(self):
+        # Negative control: inserting a carrier API reference into the report
+        # must be caught by the same outside-package scan used on the real tree.
+        report = "app/src/main/java/org/evensteven/phone/report/MessageStateReport.kt"
+        mutated = "package org.evensteven.phone.report\nclass MessageStateReport { val forbidden = SmsManager }"
+        hits = sms_access_hits({report: mutated})
+        self.assertIn(report, hits)
+        self.assertIn(r'SmsManager', hits[report])
 
     def test_role_checks(self):
         main = (SRC / "ui/MainActivity.kt").read_text()

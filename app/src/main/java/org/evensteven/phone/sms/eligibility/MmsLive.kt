@@ -847,13 +847,14 @@ internal object MmsLive {
      * accepted deliberately so no conversation or history vanishes; no
      * silent cap raise.
      */
-    fun rows(c: Context): List<CarrierSmsHistoryMapper.CarrierSmsRow> = runCatching {
+    fun rows(c: Context, run: org.evensteven.phone.sms.MessageLoadDiagnostics.Run? = null): List<CarrierSmsHistoryMapper.CarrierSmsRow> = runCatching {
         // #609 follow-up: _id insert-order PRIMARY DESC keeps rows
         // arrival-newest under clock jumps; wall date stays display-only
         // (rows carry dateMs for display). #1110: uncapped, every row loads.
         val base = "m_type IN (128,130,132) AND (ct_l IS NULL OR ct_l NOT LIKE '${MmsRules.INCOMPLETE}%')"
-        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS), base, null, "_id DESC")?.use { q -> val numbers = mutableMapOf<Int, List<String>>(); buildList {
+        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS), base, null, "_id DESC")?.use { q -> val numbers = mutableMapOf<Int, List<String>>(); run?.mmsTotal = q.count; buildList {
             while (q.moveToNext()) {
+                run?.let { it.mmsRows = q.position + 1 }
                 val id = q.getLong(0); val box = q.getInt(3); val sub = q.getInt(1); var text = ""; var pic = 0L; var videoPic = 0L
                 val who = people(c, id); val several = who.to.size + who.cc.size > 1
                 val own = if (several) MmsRules.ownAmong(who.to + who.cc, numbers.getOrPut(sub) { ownNumbers(c, sub) }) else null
@@ -875,8 +876,8 @@ internal object MmsLive {
                 val extId = if (q.getInt(4) == 130) "mms:$id:pending" else "mms:$id:${if (pic != 0L) pic else videoPic}"
                 if (peers.isNotEmpty()) add(CarrierSmsHistoryMapper.CarrierSmsRow(id, sub, peers.joinToString(";") { shown(c, it) }, text, q.getLong(2) * 1000, box, q.getInt(5) != 0, unconfirmed = box == Telephony.Mms.MESSAGE_BOX_FAILED && MmsWire.isUnconfirmedRespStatus(respSt), externalId = extId))
             }
-        } }.orEmpty()
-    }.getOrElse { log("ROWS category=${it.javaClass.simpleName}"); emptyList() }
+        } } ?: emptyList<CarrierSmsHistoryMapper.CarrierSmsRow>().also { run?.nullCursor() }
+    }.getOrElse { log("ROWS category=${it.javaClass.simpleName}"); run?.failed(it); emptyList() }
 }
 
 class MmsResultReceiver : BroadcastReceiver() {

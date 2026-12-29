@@ -439,6 +439,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         ) {
             override fun onChange(selfChange: Boolean) {
                 cache = null; blockedCache = null
+                MessageLoadDiagnostics.shared.storeChanged()
                 if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) {
                     state.detachObserver(this)
                     state.armRegainWatcher { state.registerObservers(this); surfaceHeldTexts() }
@@ -581,11 +582,30 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         val gate = AndroidSmsRoleGate(context)
         if (!gate.isSmsRoleHeld() || !textsAgreed(context)) {
             cache = null
+            MessageLoadDiagnostics.shared.roleGateClosed()
             return emptyList<VoipConversation>() to emptyMap()
         }
         val countries = carrierCountries(context)
-        cache?.forCountries(countries)?.let { return it }
+        cache?.forCountries(countries)?.let { history ->
+            MessageLoadDiagnostics.shared.cacheHit()
+            return history
+        }
+        val run = MessageLoadDiagnostics.shared.begin()
+        try {
+            return readHistory(context, run, countries)
+        } catch (e: Throwable) {
+            run.aborted(e)
+            throw e
+        }
+    }
+
+    private fun readHistory(
+        context: Context,
+        run: MessageLoadDiagnostics.Run,
+        countries: Map<Int, String>,
+    ): Pair<List<VoipConversation>, Map<String, List<VoipMessage>>> {
         failAbandonedOutbox(context)
+        run.stage = MessageLoadDiagnostics.Stage.SETTLE
         MmsLive.settleAbandoned(context)
         // App-start/history-load duty: retry pending picture downloads in background.
         // Kept texts and pictures first: the role may just have come back (#1513).
@@ -618,6 +638,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 cursor.getInt(7) == Telephony.Sms.STATUS_COMPLETE,
             unconfirmed = cursor.getInt(8) == ERROR_UNCONFIRMED,
         )
+        run.stage = MessageLoadDiagnostics.Stage.SMS_QUERY
         val smsRows = runCatching {
             context.contentResolver.query(
                 Telephony.Sms.CONTENT_URI,
@@ -634,16 +655,21 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 "${Telephony.Sms._ID} DESC",
             )?.use { cursor ->
                 val out = mutableListOf<CarrierSmsHistoryMapper.CarrierSmsRow>()
-                while (cursor.moveToNext()) out += smsRow(cursor)
+                while (cursor.moveToNext()) out += smsRow(cursor).also { run.smsRows = out.size + 1 }
                 out
-            }.orEmpty()
-        }.getOrDefault(emptyList())
+            } ?: emptyList<CarrierSmsHistoryMapper.CarrierSmsRow>().also { run.nullCursor() }
+        }.onFailure { run.failed(it) }.getOrDefault(emptyList())
         // #1110: the loads above are uncapped, so every thread's latest row
         // (and every older row inside it) is already among [smsRows]/[mmsRows];
         // the per-thread latest-row backfill #1127 added is superseded and gone.
-        val mmsRows = org.evensteven.phone.sms.eligibility.MmsLive.rows(context)
+        run.stage = MessageLoadDiagnostics.Stage.MMS_QUERY
+        val mmsRows = org.evensteven.phone.sms.eligibility.MmsLive.rows(context, run)
+        run.stage = MessageLoadDiagnostics.Stage.MAPPING
         return CarrierSmsHistoryMapper.mapHistory(smsRows + mmsRows, regionForSubscription = countries::get)
-            .also { cache = CarrierHistorySnapshot(countries, it) }
+            .also {
+                cache = CarrierHistorySnapshot(countries, it)
+                run.finished(it.first.size)
+            }
     }
 
     private companion object {
