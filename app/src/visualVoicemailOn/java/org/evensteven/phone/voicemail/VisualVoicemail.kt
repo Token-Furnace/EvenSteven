@@ -23,6 +23,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.evensteven.phone.telecom.DefaultDialerHelper
 import org.evensteven.voicemail.omtp.ActivationReply
 import org.evensteven.voicemail.omtp.OmtpConstants
@@ -42,6 +45,7 @@ import org.evensteven.voicemail.omtp.isHeard
 class VisualVoicemail private constructor(private val app: Context) {
     val appContext: Context get() = app
     val store = VoicemailStore(app)
+    val transcripts = VoicemailTranscripts(app, store)
     private val worker = Executors.newSingleThreadScheduledExecutor { Thread(it, "visual-voicemail") }
     // A busy mailbox worker must not stretch the visible Undo period.
     private val timer = Handler(Looper.getMainLooper())
@@ -664,7 +668,8 @@ class VisualVoicemail private constructor(private val app: Context) {
         val extension = message.audioFile?.substringAfterLast('.') ?: return
         val bytes = old.readBytes()
         val name = store.writeAudio(message.uid, extension, bytes, ref)
-        old.delete()
+        store.renameTranscript(old.name, name)
+        if (old.name != name) old.delete()
         store.update { s ->
             s.copy(messages = s.messages.map { if (it.uid == message.uid) it.copy(audioFile = name) else it })
         }
@@ -797,6 +802,7 @@ class VisualVoicemail private constructor(private val app: Context) {
 
     init {
         app.registerReceiver(sentReceiver, IntentFilter(ACTION_SENT), Context.RECEIVER_NOT_EXPORTED)
+        transcripts.start(CoroutineScope(SupervisorJob() + Dispatchers.Default))
     }
 
     companion object {

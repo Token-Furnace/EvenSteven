@@ -78,6 +78,7 @@ internal class NpuSession(
     @Volatile private var canRunReason = -1
     @Volatile private var openedOk = false
     @Volatile private var hardwareOk = false
+    @Volatile private var fileResult: FileAnswer? = null
 
     private val callbackThread = HandlerThread("npu-binder-in").apply { start() }
     private val callbackHandler = Handler(callbackThread.looper, ::onBinderMessage)
@@ -182,6 +183,20 @@ internal class NpuSession(
         }
         policy.noteProgress()
         return true
+    }
+
+    /** One NpuProtocol.FILE_* value; with FILE_TEXT also the words and the engine's pieces with their times. */
+    class FileAnswer(val result: Int, val text: String, val tokens: List<String>, val seconds: List<Float>)
+
+    /** Sends one file for transcription and waits for the answer, or null without one. */
+    fun transcribe(path: String, deadlineMs: Long): FileAnswer? {
+        if (!awaitLatch(latches.connected, deadlineMs) || !connected || binderDead) return null
+        val request = message(NpuProtocol.MSG_FILE, replyTo = true) {
+            data.putString(NpuProtocol.KEY_PATH, path)
+        }
+        if (!sendDirect(request)) return null
+        if (!awaitLatchOrLog(latches.file, "file", deadlineMs)) return null
+        return fileResult
     }
 
     /**
@@ -371,6 +386,15 @@ internal class NpuSession(
                 if (openedOk) opened = true
                 policy.noteProgress()
                 latches.opened.countDown()
+            }
+            NpuProtocol.MSG_FILE_RESULT -> {
+                fileResult = FileAnswer(
+                    data.getInt(NpuProtocol.KEY_REASON, NpuProtocol.FILE_FAILED),
+                    data.getString(NpuProtocol.KEY_TEXT).orEmpty(),
+                    data.getStringArray(NpuProtocol.KEY_TOKENS).orEmpty().toList(),
+                    data.getFloatArray(NpuProtocol.KEY_TIMES)?.toList().orEmpty(),
+                )
+                latches.file.countDown()
             }
             NpuProtocol.MSG_HARDWARE_RESULT -> {
                 hardwareOk = data.getBoolean(NpuProtocol.KEY_OK, false)

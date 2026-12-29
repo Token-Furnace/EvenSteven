@@ -103,6 +103,8 @@ internal fun VoicemailScreen(
         }
         if (result != null) Log.i("EsVoicemail", "framework VVM package=$result")
     }
+    val transcripts by voicemail.transcripts.state.collectAsState()
+    LaunchedEffect(Unit) { voicemail.transcripts.check() }
     val player = remember { VoicemailPlayer(voicemail.appContext) }
     var playing by remember { mutableStateOf<Long?>(null) }
     var playFailed by remember { mutableStateOf(false) }
@@ -197,6 +199,7 @@ internal fun VoicemailScreen(
                 }
                 MessageCard(
                     message = message,
+                    transcript = message.audioFile?.let(transcripts::get),
                     playing = playing == message.uid,
                     onPlay = {
                         val file = voicemail.store.audio(message)
@@ -342,6 +345,7 @@ private fun UndoRow(message: SavedVoicemail, onUndo: () -> Unit) {
 @Composable
 private fun MessageCard(
     message: SavedVoicemail,
+    transcript: VoicemailTranscript?,
     playing: Boolean,
     onPlay: () -> Unit,
     onStop: () -> Unit,
@@ -357,6 +361,12 @@ private fun MessageCard(
             val length = DateUtils.formatElapsedTime(message.durationSeconds.toLong())
             val heard = stringResource(if (message.heard) R.string.vvm_heard else R.string.vvm_new)
             Text("$time · $length · $heard", style = MaterialTheme.typography.bodySmall)
+            when (transcript?.status) {
+                TranscriptStatus.MAKING -> Text(stringResource(R.string.vvm_transcript_making))
+                TranscriptStatus.TEXT -> Text(transcript.text, Modifier.testTag("vvm_transcript"))
+                TranscriptStatus.NO_SPEECH -> Text(stringResource(R.string.vvm_transcript_none))
+                TranscriptStatus.FAILED, null -> Unit
+            }
             if (message.audioFile == null) Text(stringResource(R.string.vvm_no_audio))
             Row {
                 if (message.audioFile != null) {

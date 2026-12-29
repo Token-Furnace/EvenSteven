@@ -48,4 +48,6 @@
     <string name="vvm_samsung">Samsung\'s voicemail app may receive new message alerts instead of EvenSteven. Tap “Check for messages” to check manually.</string>
     <string name="vvm_deleted">Marked for deletion</string>
     <string name="vvm_undo">Undo</string>
+    <string name="vvm_transcript_making">Making transcript…</string>
+    <string name="vvm_transcript_none">No speech found</string>
 </resources>

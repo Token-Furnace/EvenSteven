@@ -12,12 +12,14 @@ import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OnlineStream
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.QnnConfig
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import org.evensteven.phone.service.NpuProtocol
+import org.evensteven.phone.service.filetranscription.WavAudio
 import org.evensteven.phone.service.npucaption.NpuModelPacks
 
 /**
@@ -36,6 +38,7 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
     }
 
     private data class Load(override val sessionId: Int, val reply: Messenger?) : Task
+    private data class Transcribe(override val sessionId: Int, val wav: File, val reply: Messenger?) : Task
     private data class Audio(
         override val sessionId: Int,
         val side: Int,
@@ -59,6 +62,9 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
     @Volatile private var reply: Messenger? = null
     @Volatile private var droppedAudio = 0L
 
+    /** A call is waiting: a recorded file stops between passes. */
+    @Volatile private var callWaiting = false
+
     /** When the last session ended (0 = none pending); idle destroy runs off it. */
     @Volatile private var idleSinceMs = 0L
 
@@ -78,12 +84,19 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
 
     /** Loads the model when the worker gets to it, then answers OPENED. */
     fun open(sessionId: Int, reply: Messenger?) {
+        callWaiting = true
         this.sessionId = sessionId
         this.reply = reply
         // A following session inside the idle window cancels the destroy;
         // the worker is serial, so the check in the loop cannot race this.
         idleSinceMs = 0L
         offerControl(Load(sessionId, reply))
+    }
+
+    /** A recorded file, decoded on the worker with the same recognizer; a call goes first. */
+    fun transcribeFile(sessionId: Int, wav: File, reply: Messenger?) {
+        callWaiting = false
+        offerControl(Transcribe(sessionId, wav, reply))
     }
 
     fun offerAudio(sessionId: Int, side: Int, pcm: ByteArray, rateHz: Int) {
@@ -116,6 +129,7 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
 
     fun shutdown() {
         if (stopped.getAndSet(true)) return
+        callWaiting = true // a running file ends at its next chunk, so the model is freed below
         offerControl(Close(sessionId, final = true))
         runCatching { worker.join(3_000) }
         worker.interrupt()
@@ -165,10 +179,11 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
                 continue
             }
             val finalClose = task is Close && task.final
-            if (task.sessionId != sessionId && task !is Load && !finalClose) continue
+            if (task.sessionId != sessionId && task !is Load && task !is Transcribe && !finalClose) continue
             try {
                 when (task) {
                     is Load -> load(task)
+                    is Transcribe -> runFile(task)
                     is Audio -> decode(task.side, task.pcm, task.rateHz)
                     is Flush -> flush(task.side)
                     is Reset -> reset(task)
@@ -181,7 +196,9 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
                     is Reset -> task.side
                     else -> -1
                 }
-                if (task is Load) {
+                if (task is Transcribe) {
+                    sendFile(task, NpuProtocol.FILE_FAILED)
+                } else if (task is Load) {
                     send(task.reply, NpuProtocol.MSG_OPENED, task.sessionId) {
                         putBoolean(NpuProtocol.KEY_OK, false)
                         putString(NpuProtocol.KEY_ERROR, e.javaClass.simpleName)
@@ -197,31 +214,10 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
     }
 
     /** The bench QNN setup: extracted libraries under the Hexagon loader path, binary contexts. */
-    private fun load(task: Load) {
-        idleSinceMs = 0L
-        val existing = recognizer
-        if (existing != null) {
-            // Reuse inside the idle window: fresh streams and counters,
-            // exactly the state a full load would leave behind.
-            streams.forEachIndexed { index, stream ->
-                stream?.release()
-                streams[index] = existing.captionStream()
-            }
-            passes.fill(0)
-            epochs.fill(0)
-            broken.fill(false)
-            droppedAudio = 0L
-            windowBusyMs = 0.0
-            windowStartMs = SystemClock.elapsedRealtime()
-            send(task.reply, NpuProtocol.MSG_OPENED, task.sessionId) {
-                putBoolean(NpuProtocol.KEY_OK, true)
-            }
-            return
-        }
-        closeModelLocked()
+    private fun createRecognizer(): OnlineRecognizer {
         val npuLibs = appContext.applicationInfo.nativeLibraryDir
         Os.setenv("ADSP_LIBRARY_PATH", npuLibs, true)
-        val recognizer = OnlineRecognizer(
+        return OnlineRecognizer(
             null,
             OnlineRecognizerConfig(
                 modelConfig = OnlineModelConfig(
@@ -246,6 +242,66 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
                 enableEndpoint = false,
             ),
         )
+    }
+
+    /** Chunk by chunk, so a call waits for one chunk at most. */
+    private fun runFile(task: Transcribe) {
+        if (sessionId >= 0 || callWaiting) return sendFile(task, NpuProtocol.FILE_BUSY)
+        val audio = WavAudio.read(task.wav) ?: return sendFile(task, NpuProtocol.FILE_FAILED)
+        val model = recognizer ?: createRecognizer().also { recognizer = it }
+        val stream = model.captionStream()
+        try {
+            val chunk = (PASS_MS * audio.rateHz / 1000).toInt()
+            for (at in audio.samples.indices step chunk) {
+                if (callWaiting) return sendFile(task, NpuProtocol.FILE_BUSY)
+                val end = minOf(at + chunk, audio.samples.size)
+                stream.acceptWaveform(FloatArray(end - at) { audio.samples[at + it] / 32768.0f }, audio.rateHz)
+                while (model.isReady(stream)) model.decode(stream)
+            }
+            // Same rate as the file: the engine ends the process when a stream's rate changes.
+            stream.acceptWaveform(FloatArray((FLUSH_MS * audio.rateHz / 1000).toInt()), audio.rateHz)
+            while (model.isReady(stream)) model.decode(stream)
+            val result = model.getResult(stream)
+            sendFile(task, NpuProtocol.FILE_TEXT) {
+                putString(NpuProtocol.KEY_TEXT, result.text)
+                putStringArray(NpuProtocol.KEY_TOKENS, result.tokens)
+                putFloatArray(NpuProtocol.KEY_TIMES, result.timestamps)
+            }
+        } finally {
+            stream.release()
+            idleSinceMs = SystemClock.elapsedRealtime()
+        }
+    }
+
+    private fun sendFile(task: Transcribe, result: Int, fill: Bundle.() -> Unit = {}) =
+        send(task.reply, NpuProtocol.MSG_FILE_RESULT, task.sessionId) {
+            putInt(NpuProtocol.KEY_REASON, result)
+            fill()
+        }
+
+    private fun load(task: Load) {
+        idleSinceMs = 0L
+        val existing = recognizer
+        if (existing != null) {
+            // Reuse inside the idle window: fresh streams and counters,
+            // exactly the state a full load would leave behind.
+            streams.forEachIndexed { index, stream ->
+                stream?.release()
+                streams[index] = existing.captionStream()
+            }
+            passes.fill(0)
+            epochs.fill(0)
+            broken.fill(false)
+            droppedAudio = 0L
+            windowBusyMs = 0.0
+            windowStartMs = SystemClock.elapsedRealtime()
+            send(task.reply, NpuProtocol.MSG_OPENED, task.sessionId) {
+                putBoolean(NpuProtocol.KEY_OK, true)
+            }
+            return
+        }
+        closeModelLocked()
+        val recognizer = createRecognizer()
         this.recognizer = recognizer
         streams[0] = recognizer.captionStream()
         streams[1] = recognizer.captionStream()

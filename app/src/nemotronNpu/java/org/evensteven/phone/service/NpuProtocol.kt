@@ -53,6 +53,20 @@ object NpuProtocol {
     const val MSG_HARDWARE_PROBE = 14
     const val MSG_HARDWARE_RESULT = 15
 
+    /**
+     * A recorded file of this app ([KEY_PATH]) into text: one request, one
+     * answer with FILE_* in [KEY_REASON], the words in [KEY_TEXT] and the
+     * engine's word pieces with their times in [KEY_TOKENS] and [KEY_TIMES].
+     * No session is opened, so a call's OPEN takes the engine at once.
+     */
+    const val MSG_FILE = 18
+    const val MSG_FILE_RESULT = 19
+
+    const val FILE_TEXT = 0
+    const val FILE_BUSY = 1
+    const val FILE_NOT_ALLOWED = 2
+    const val FILE_FAILED = 3
+
     const val SIDE_NEAR = 0
     const val SIDE_FAR = 1
 
@@ -83,4 +97,7 @@ object NpuProtocol {
     const val KEY_RATE = "rate"
     const val KEY_SEQ = "seq"
     const val KEY_MODE = "mode"
+    const val KEY_PATH = "path"
+    const val KEY_TOKENS = "tokens"
+    const val KEY_TIMES = "times"
 }

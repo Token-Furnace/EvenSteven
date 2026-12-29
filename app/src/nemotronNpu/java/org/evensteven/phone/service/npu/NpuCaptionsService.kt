@@ -116,6 +116,25 @@ class NpuCaptionsService : Service() {
                 }
             }
 
+            NpuProtocol.MSG_FILE -> {
+                val path = data.getString(NpuProtocol.KEY_PATH)
+                val refusal = when {
+                    // A call has the engine.
+                    activeSessionId != -1 -> NpuProtocol.FILE_BUSY
+                    !NpuCaptionModel.mayLoad(applicationContext, NpuModelPacks.selected()) ->
+                        NpuProtocol.FILE_NOT_ALLOWED
+                    path == null -> NpuProtocol.FILE_FAILED
+                    else -> null
+                }
+                if (refusal != null) {
+                    reply(msg.replyTo, NpuProtocol.MSG_FILE_RESULT, sessionId) {
+                        putInt(NpuProtocol.KEY_REASON, refusal)
+                    }
+                } else {
+                    engine?.transcribeFile(sessionId, java.io.File(path!!), msg.replyTo)
+                }
+            }
+
             NpuProtocol.MSG_OPEN -> {
                 if (activeSessionId != -1 && activeSessionId != sessionId) {
                     reply(msg.replyTo, NpuProtocol.MSG_OPENED, sessionId) {
