@@ -2,7 +2,6 @@ package org.evensteven.phone.voicemail
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -13,8 +12,6 @@ import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.telephony.SubscriptionManager
-import android.telephony.TelephonyManager
-import android.telephony.VisualVoicemailSmsFilterSettings
 import android.util.Log
 import java.io.DataInputStream
 import java.io.IOException
@@ -29,7 +26,6 @@ import kotlinx.coroutines.SupervisorJob
 import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.service.npucaption.NpuModelPacks
 import org.evensteven.phone.service.npucaption.NpuModelProvisioner
-import org.evensteven.phone.telecom.DefaultDialerHelper
 import org.evensteven.voicemail.omtp.ActivationReply
 import org.evensteven.voicemail.omtp.OmtpConstants
 import org.evensteven.voicemail.omtp.VvmImapClient
@@ -47,6 +43,8 @@ import org.evensteven.voicemail.omtp.isHeard
  */
 class VisualVoicemail private constructor(private val app: Context) {
     val appContext: Context get() = app
+    /** Replaced only by tests. */
+    @Volatile internal var line: VoicemailLine = AndroidVoicemailLine(app)
     val store = VoicemailStore(app)
     val transcripts = VoicemailTranscripts(app, store)
     val notice = VoicemailNotice(app, store)
@@ -67,31 +65,20 @@ class VisualVoicemail private constructor(private val app: Context) {
     /** The SIM that can use the service, or null when no active SIM's carrier is supported. */
     fun supportedSim(): Pair<Int, VoicemailCarrier>? = supportedSims().firstOrNull()
 
-    @SuppressLint("MissingPermission")
-    fun supportedSims(): List<Pair<Int, VoicemailCarrier>> = runCatching {
-        app.getSystemService(SubscriptionManager::class.java).activeSubscriptionInfoList.orEmpty()
-            .mapNotNull { sim ->
-                voicemailCarrierFor(phone(sim.subscriptionId).simCarrierId)?.let { sim.subscriptionId to it }
-            }
-    }.getOrDefault(emptyList())
+    fun supportedSims(): List<Pair<Int, VoicemailCarrier>> = line.sims()
 
     fun samsungVoicemailAppPresent(): Boolean = samsungVoicemail() == SamsungVoicemailState.INSTALLED
 
-    internal fun samsungVoicemail(): SamsungVoicemailState = samsungVoicemailState { name, flags ->
-        app.packageManager.getApplicationInfo(name, flags).flags
-    }
+    internal fun samsungVoicemail(): SamsungVoicemailState = line.samsungVoicemail()
 
-    /** The provider's name as the SIM gives it, for texts shown to the user. */
-    fun providerName(subId: Int): String? =
-        runCatching { phone(subId).simCarrierIdName ?: phone(subId).simOperatorName }.getOrNull()
-            ?.toString()?.takeIf { it.isNotBlank() }
+    fun providerName(subId: Int): String? = line.providerName(subId)
 
     /**
      * Sends the activation text on the SIM the user saw in the notice. When that SIM is gone nothing is
      * sent and the notice shows what is there now.
      */
     fun turnOn(reviewed: Int) = cleanup.whenClean {
-        if (DefaultDialerHelper.isDefaultDialer(app)) {
+        if (line.isDefaultDialer()) {
             firstActivation(reviewed, store.state.value.phase, supportedSims(), ::activate)
         } else {
             fail(VoicemailProblem.NOT_DEFAULT_DIALER)
@@ -112,7 +99,7 @@ class VisualVoicemail private constructor(private val app: Context) {
     /** Recheck the reviewed subscription at confirmation, before changing filters or saved state. */
     internal fun retrySetup(reviewed: VoicemailState): RetryIssue? {
         val sims = supportedSims()
-        val roleHeld = DefaultDialerHelper.isDefaultDialer(app)
+        val roleHeld = line.isDefaultDialer()
         return synchronized(store) {
             retryActivation(reviewed, store.state.value, roleHeld, sims, ::activate)
         }
@@ -135,9 +122,7 @@ class VisualVoicemail private constructor(private val app: Context) {
                     // The components are already enabled before the activation state is stored.
                     override fun setComponents(enabled: Boolean) = Unit
                     override fun setFilter(subId: Int, activationNumber: String) = setFilter(subId, carrier)
-                    override fun clearFilter(subId: Int) {
-                        runCatching { phone(subId).setVisualVoicemailSmsFilterSettings(null) }
-                    }
+                    override fun clearFilter(subId: Int) = line.clearFilter(subId)
                     override fun sendActivation(subId: Int, activationNumber: String, text: String) =
                         send(subId, carrier, carrier.activationText)
                 },
@@ -159,7 +144,7 @@ class VisualVoicemail private constructor(private val app: Context) {
         store.markOff()
         if (!nothingArrived) {
             runCatching {
-                voicemailCarrierFor(phone(subId).simCarrierId)?.let { send(subId, it, it.deactivationText) }
+                line.carrier(subId)?.let { send(subId, it, it.deactivationText) }
             }.onFailure { Log.w(TAG, "deactivation text failed: ${it.javaClass.simpleName}") }
         }
         forget(subId)
@@ -182,7 +167,7 @@ class VisualVoicemail private constructor(private val app: Context) {
     private fun release(subId: Int) {
         VoicemailSyncJob.cancel(app)
         VoicemailSyncJob.cancelRetry(app)
-        runCatching { phone(subId).setVisualVoicemailSmsFilterSettings(null) }
+        line.clearFilter(subId)
         setServiceEnabled(false)
     }
 
@@ -195,32 +180,17 @@ class VisualVoicemail private constructor(private val app: Context) {
         val state = store.state.value
         if (state.phase == VoicemailPhase.OFF) return
         runCatching {
-            voicemailCarrierFor(phone(state.subscriptionId).simCarrierId)?.let { setFilter(state.subscriptionId, it) }
+            line.carrier(state.subscriptionId)?.let { setFilter(state.subscriptionId, it) }
         }.onFailure { Log.w(TAG, "filter not set: ${it.javaClass.simpleName}") }
     }
 
     private fun setFilter(subId: Int, carrier: VoicemailCarrier) {
-        phone(subId).setVisualVoicemailSmsFilterSettings(
-            VisualVoicemailSmsFilterSettings.Builder()
-                .setClientPrefix(OmtpConstants.DEFAULT_CLIENT_PREFIX)
-                // Any port: a carrier may also answer with ordinary texts. Only its own number
-                // counts, so that nobody else can point the app at another server.
-                .setDestinationPort(VisualVoicemailSmsFilterSettings.DESTINATION_PORT_ANY)
-                .setOriginatingNumbers(listOf(carrier.activationNumber))
-                .build(),
-        )
+        line.setFilter(subId, carrier)
         Log.i(TAG, "filter set for sub $subId")
     }
 
     private fun send(subId: Int, carrier: VoicemailCarrier, text: String) {
-        val sent = Intent(ACTION_SENT).setPackage(app.packageName)
-        // Port 0 means an ordinary text, which is what Telus expects.
-        phone(subId).sendVisualVoicemailSms(
-            carrier.activationNumber,
-            0,
-            text,
-            PendingIntent.getBroadcast(app, 0, sent, PendingIntent.FLAG_IMMUTABLE),
-        )
+        line.sendText(subId, carrier.activationNumber, text, Intent(ACTION_SENT).setPackage(app.packageName))
         Log.i(TAG, "text handed to telephony: ${text.substringBefore(':')}")
     }
 
@@ -251,11 +221,11 @@ class VisualVoicemail private constructor(private val app: Context) {
     }
 
     private fun carrierServers(): Set<String> = runCatching {
-        voicemailCarrierFor(phone(store.state.value.subscriptionId).simCarrierId)?.mailServers
+        line.carrier(store.state.value.subscriptionId)?.mailServers
     }.getOrNull().orEmpty()
 
     fun isCarrierNumber(sender: String): Boolean =
-        voicemailCarrierFor(phone(store.state.value.subscriptionId).simCarrierId)?.activationNumber == sender
+        line.carrier(store.state.value.subscriptionId)?.activationNumber == sender
 
     /** Something may have changed in the mailbox. Looks at most once in half a minute. */
     fun onMailboxNotice(done: () -> Unit) {
@@ -764,15 +734,13 @@ class VisualVoicemail private constructor(private val app: Context) {
     fun reconcileComponents() {
         if (store.hasLeftovers()) cleanup.cleanUp { if (store.hasLeftovers()) store.clear() }
         val phase = store.state.value.phase
-        val roleHeld = DefaultDialerHelper.isDefaultDialer(app)
+        val roleHeld = line.isDefaultDialer()
         val sim = supportedSim()
         reconcileLifecycle(
             object : VvmLifecycleSink {
                 override fun setComponents(enabled: Boolean) = setServiceEnabled(enabled)
                 override fun setFilter(subId: Int, activationNumber: String) = restoreFilter()
-                override fun clearFilter(subId: Int) {
-                    runCatching { phone(subId).setVisualVoicemailSmsFilterSettings(null) }
-                }
+                override fun clearFilter(subId: Int) = line.clearFilter(subId)
                 override fun sendActivation(subId: Int, activationNumber: String, text: String) =
                     throw IllegalStateException("lifecycle reconciliation never sends")
             },
@@ -783,9 +751,6 @@ class VisualVoicemail private constructor(private val app: Context) {
         )
         if (phase == VoicemailPhase.READY && roleHeld) scheduleChecks() else VoicemailSyncJob.cancel(app)
     }
-
-    private fun phone(subId: Int): TelephonyManager =
-        app.getSystemService(TelephonyManager::class.java).createForSubscriptionId(subId)
 
     /** UIDVALIDITY of the inbox opened last; only the voicemail thread uses it. */
     private var mailboxValidity = 0L

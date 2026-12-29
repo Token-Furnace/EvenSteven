@@ -86,7 +86,7 @@ class NpuModelProvisionerTest {
             .any { it.exists() }
 
     /** A context whose files live under [root], enough for model dirs and the acceptance store. */
-    private class TestContext(root: File) : ContextWrapper(null) {
+    private class TestContext(private val root: File) : ContextWrapper(null) {
         override fun getApplicationContext(): Context = this
         override fun getFilesDir(): File = File(root, "files")
         override fun getNoBackupFilesDir(): File = File(root, "no_backup")
