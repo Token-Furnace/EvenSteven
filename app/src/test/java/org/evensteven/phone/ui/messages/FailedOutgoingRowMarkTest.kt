@@ -30,6 +30,7 @@ class FailedOutgoingRowMarkTest {
             lastTimestampMs = 1_000L,
             unreadCount = 0,
             transport = transport,
+            lastMessageId = "last-outgoing",
             lastMessageStatus = lastMessageStatus,
             lastMessageDirection = lastMessageDirection,
         ).toThreadListItemUi(
@@ -43,6 +44,7 @@ class FailedOutgoingRowMarkTest {
             lastMessageStatus = VoipMessageStatus.FAILED,
             lastMessageDirection = VoipMessageDirection.OUTGOING,
         )
+        assertEquals("last-outgoing", item.lastMessageId)
         assertEquals(MessageStatusKind.FAILED, item.lastMessageStatusKind)
     }
 
