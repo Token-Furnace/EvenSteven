@@ -272,12 +272,12 @@
       "role": "texts step",
       "label": {
         "text": null,
-        "stringResource": "R.string.setup_texts_title; R.string.setup_texts_body; R.string.setup_continue",
+        "stringResource": "R.string.setup_texts_title; R.string.setup_texts_body; R.string.setup_texts_instructions; R.string.setup_continue",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [
-        "shown when !smsRoleHeld && textingAppLabel != null"
+        "shown when !smsRoleHeld && textingAppLabel != null && !noSim"
       ],
       "actions": [
         "Continue -> goTo(nextStep)"
@@ -292,7 +292,7 @@
         "parity": "engine-neutral",
         "parityNote": "n/a"
       },
-      "conditions": "SetupStep.TEXTS branch; texting app label isolated LTR in R.string.setup_texts_body",
+      "conditions": "Another texting app is the default and SIM absence is not confirmed",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/setup/SetupWizard.kt#`TextsStep`"
     },
     {

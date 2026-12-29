@@ -109,6 +109,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -136,6 +137,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -269,6 +271,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         parseIntent(intent)
+        // #895: once the SIM question is gone, stop keeping the screen on for it.
+        lifecycleScope.launch {
+            EvenStevenApp.instance.callCoordinator.selectPhoneAccountRequest
+                .collect { lockedLinePickerUnlock.onRequestChanged() }
+        }
 
         setContent {
             val app = EvenStevenApp.instance
@@ -308,6 +315,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         parseIntent(intent)
+        // Already open under the lock screen: there may be no new onResume.
+        lockedLinePickerUnlock.askIfNeeded()
+    }
+
+    // #895: a SIM question from a call another app placed, while the phone is locked.
+    private val lockedLinePickerUnlock by lazy {
+        lockedLinePickerUnlock(this, EvenStevenApp.instance.callCoordinator)
     }
 
     // Issue #755 REDIRECT: the 7.6 idle dimensions owned by the activity.
@@ -319,6 +333,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         SipForegroundService.onAppVisible(this)
+        lockedLinePickerUnlock.askIfNeeded()
     }
 
     // #833: while this screen is up it shows a failed call itself.
@@ -939,23 +954,23 @@ private fun EvenStevenMainScreen(
     var defaultDialerRoleRefused by remember { mutableStateOf(false) }
     var defaultDialerReturnedResult by remember { mutableStateOf("") }
 
+    // The wizard can be interrupted or advance while Android owns the role dialog.
+    val wizardShowing by rememberUpdatedState(setup.wizard)
+    var dialerFromWizard by rememberSaveable { mutableStateOf(false) }
     val defaultDialerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
-        if (isDefaultDialer) {
-            val grantedCallLog = listOf(
-                Manifest.permission.READ_CALL_LOG,
-                Manifest.permission.WRITE_CALL_LOG
-            ).filter { hasPermission(context, it) }.toSet()
-            val missing = MainPermissionDecisions.callLogPermissionsToRequestAfterDefaultDialer(
-                isDefaultDialer = isDefaultDialer,
-                granted = grantedCallLog
-            ) + listOfNotNull(Manifest.permission.READ_CONTACTS.takeIf { contactsPermissionMissing() })
-            if (missing.isNotEmpty() && DefaultDialerHelper.isDefaultDialer(context)) {
-                permissionsLauncher.launch(missing.toTypedArray())
-            }
-        }
+        val fromWizard = dialerFromWizard
+        dialerFromWizard = false
+        SetupDecisions.requestAfterDialer(
+            fromWizard = fromWizard,
+            isDefaultDialer = isDefaultDialer,
+            hasPermission = { hasPermission(context, it) },
+            contactsPermissionMissing = contactsPermissionMissing,
+            stillDefault = { DefaultDialerHelper.isDefaultDialer(context) },
+            launch = { permissionsLauncher.launch(it) },
+        )
         // #1503 Shri approved (review fix): when the request ENDED and the app
         // still is not default (refused, cancelled, or an unexpected OK that
         // granted nothing), show the card with what Android really returned;
@@ -1279,6 +1294,7 @@ private fun EvenStevenMainScreen(
     val launchDefaultDialerRequest: () -> Unit = remember(context) {
         {
             DefaultDialerHelper.createRequestDefaultDialerIntent(context)?.let { intent ->
+                dialerFromWizard = wizardShowing
                 defaultDialerLauncher.launch(intent)
             }
         }
@@ -2549,19 +2565,21 @@ private fun EvenStevenMainScreen(
         LinePickerDialog(
             onAllowPhoneAccess = allowPhoneAccess,
             onRequestPhoneApp = requestPhoneAppForSims,
-            targetDisplay = stringResource(R.string.choose_line_title),
+            targetDisplay = req.number.ifBlank { stringResource(R.string.history_unknown) },
             lines = reqLines,
             filterKind = LineTransportKind.SIM,
+            // Closing this question ends a waiting call: only Back or Cancel may do that.
+            dismissOnClickOutside = false,
             onSelectLine = { chosenLine ->
                 val handleId = app.simRepository.inventory.value.bindings
                     .firstOrNull { it.descriptor.id == chosenLine }?.handle?.id
                 if (handleId != null) {
                     app.callCoordinator.resolveSelectPhoneAccountRequest(handleId)
                 } else {
-                    app.callCoordinator.dismissSelectPhoneAccountRequest()
+                    app.callCoordinator.dismissSelectPhoneAccountRequest("error, chosen SIM not found")
                 }
             },
-            onDismiss = { app.callCoordinator.dismissSelectPhoneAccountRequest() }
+            onDismiss = { app.callCoordinator.dismissSelectPhoneAccountRequest("person closed the question") }
         )
     }
 

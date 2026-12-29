@@ -164,6 +164,10 @@ ENGLISH_ONLY_KEYS = {
     "role_held_calls_body",
     "role_held_texts_title",
     "role_held_texts_body",
+    # #1507: approved English copy only.
+    "setup_texts_title",
+    "setup_texts_body",
+    "setup_texts_instructions",
 }
 
 

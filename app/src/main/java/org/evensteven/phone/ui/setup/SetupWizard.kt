@@ -2,6 +2,9 @@ package org.evensteven.phone.ui.setup
 
 import android.content.Context
 import android.os.Build
+import android.provider.Settings
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
@@ -77,6 +80,21 @@ object SetupStore {
     }
 }
 
+private fun confirmedNoSim(context: Context): Boolean {
+    if (context.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) !=
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+    ) return false
+    return runCatching {
+        val phone = context.getSystemService(TelephonyManager::class.java) ?: return false
+        val subscriptions = context.getSystemService(SubscriptionManager::class.java) ?: return false
+        SetupDecisions.confirmedNoSim(
+            airplaneMode = Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON) != 0,
+            activeCount = subscriptions.activeSubscriptionInfoList?.size,
+            slotStates = List(phone.activeModemCount) { phone.getSimState(it) },
+        )
+    }.getOrDefault(false)
+}
+
 private fun readSnapshot(context: Context, hasSipAccount: Boolean = false): SetupSnapshot {
     val sdk = Build.VERSION.SDK_INT
     val smsPackage = defaultSmsPackage(context)
@@ -95,22 +113,23 @@ private fun readSnapshot(context: Context, hasSipAccount: Boolean = false): Setu
             .filter { context.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
             .toSet(),
         notificationsOn = sdk < 33 || MainPermissionDecisions.areNotificationsEnabled(context),
-        smsRoleHeld = smsPackage == context.packageName,
+        smsRoleHeld = org.evensteven.phone.sms.AndroidSmsRoleGate(context).isSmsRoleHeld() ||
+            smsPackage == context.packageName,
+        noSim = smsPackage != null && smsPackage != context.packageName && confirmedNoSim(context),
         textingAppLabel = label,
         hasSipAccount = hasSipAccount,
         contactsAgreed = contactsAgreed,
     )
 }
 
-private fun autoShowNow(context: Context): Boolean {
-    if (SetupStore.seen(context)) return false
+private fun initialWizardStep(context: Context): SetupStep? {
+    if (SetupStore.seen(context)) return null
     val info = context.packageManager.getPackageInfo(context.packageName, 0)
-    return SetupDecisions.shouldAutoShow(
+    return SetupDecisions.initialWizardStep(
         seen = false,
-        unfinished = SetupStore.step(context) != null,
+        saved = SetupStore.step(context),
         freshInstall = SetupDecisions.isFreshInstall(info.firstInstallTime, info.lastUpdateTime),
         labEnabled = LabControl.isEnabled(context.filesDir),
-        snapshot = readSnapshot(context),
     )
 }
 
@@ -118,6 +137,7 @@ private fun autoShowNow(context: Context): Boolean {
 @Stable
 class SetupController internal constructor(
     val wizard: Boolean,
+    internal val initialStep: SetupStep?,
     private val page: Boolean,
     /** The wizard is still to be closed, also while it stands aside for something pending. */
     val owed: Boolean,
@@ -136,7 +156,9 @@ class SetupController internal constructor(
 @Composable
 fun rememberSetupController(pending: Set<String>): SetupController {
     val context = LocalContext.current
-    var auto by rememberSaveable { mutableStateOf(autoShowNow(context)) }
+    // Recheck install times on recreation. SetupStore already persists the current step.
+    var initialStep by remember(context) { mutableStateOf(initialWizardStep(context)) }
+    val auto = initialStep != null
     var deferred by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(false) }
     var pendingAtOpen by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -148,6 +170,7 @@ fun rememberSetupController(pending: Set<String>): SetupController {
     val wizard = SetupDecisions.wizardShows(auto, deferred, pending)
     return SetupController(
         wizard = wizard,
+        initialStep = initialStep,
         page = page && pageStays,
         owed = auto,
         onOpenPage = {
@@ -157,7 +180,7 @@ fun rememberSetupController(pending: Set<String>): SetupController {
         onClose = {
             if (wizard) {
                 SetupStore.markSeen(context)
-                auto = false
+                initialStep = null
             }
             page = false
         },
@@ -214,7 +237,7 @@ fun SetupHost(
     val snapshot = key(tick) { readSnapshot(context, hasSipAccount) }
 
     var current by remember {
-        mutableStateOf(SetupStore.step(context) ?: SetupStep.WELCOME)
+        mutableStateOf(controller.initialStep ?: SetupStep.SETUP)
     }
     val wizard = controller.wizard
     val shown = if (wizard) SetupDecisions.shownStep(current, snapshot) else SetupStep.SETUP
@@ -266,11 +289,10 @@ fun SetupHost(
                     )
                     SetupStep.PERMISSIONS -> PermissionsStep(
                         rows = SetupDecisions.rows(snapshot),
-                        onAllow = { request(SetupDecisions.missingPermissions(snapshot)) },
-                        onSkip = { goTo(SetupDecisions.nextStep(shown, snapshot)) },
+                        onAllow = { SetupDecisions.answerPermissions(true, snapshot, request, goTo) },
+                        onSkip = { SetupDecisions.answerPermissions(false, snapshot, request, goTo) },
                     )
                     SetupStep.TEXTS -> TextsStep(
-                        textingApp = snapshot.textingAppLabel.orEmpty(),
                         onContinue = { goTo(SetupDecisions.nextStep(shown, snapshot)) },
                     )
                     SetupStep.SETUP -> SetupPage(
@@ -373,9 +395,10 @@ private fun PermissionsStep(rows: List<SetupPermissionRow>, onAllow: () -> Unit,
 }
 
 @Composable
-private fun TextsStep(textingApp: String, onContinue: () -> Unit) {
+private fun TextsStep(onContinue: () -> Unit) {
     SetupTitle(stringResource(R.string.setup_texts_title))
-    SetupBody(stringResource(R.string.setup_texts_body, isolateLtr(textingApp)))
+    SetupBody(stringResource(R.string.setup_texts_body))
+    SetupBody(stringResource(R.string.setup_texts_instructions))
     Button(onClick = onContinue, modifier = wideButton.testTag("setup_texts_continue_button")) {
         Text(stringResource(R.string.setup_continue))
     }
@@ -440,7 +463,7 @@ private fun SetupPage(
         )
     }
     val textingApp = snapshot.textingAppLabel
-    if (snapshot.smsRoleHeld || textingApp != null) {
+    if (snapshot.showSmsRow) {
         SetupRow(
             name = stringResource(R.string.setup_row_sim_texts),
             state = if (snapshot.smsRoleHeld) on

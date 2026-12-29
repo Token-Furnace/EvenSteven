@@ -1,11 +1,15 @@
 package org.evensteven.phone.ui
 
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -34,6 +38,7 @@ import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.ui.incall.PixelControlTile
 import org.evensteven.phone.ui.incall.PixelInCallScreen
 import org.evensteven.phone.ui.settings.SettingsSwitchRow
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -263,6 +268,41 @@ class SemanticsRegressionTest {
             .assertHasClickAction()
             .performClick()
         assertEquals(simId, selected)
+    }
+
+    @Test
+    fun linePickerForAWaitingCall_ignoresATapOutside_andBackClosesItOnce() {
+        // #895: closing this question ends the waiting call.
+        val open = mutableStateOf(true)
+        var closed = 0
+        composeRule.setContent {
+            MaterialTheme {
+                if (open.value) LinePickerDialog(
+                    targetDisplay = "5550100",
+                    lines = AvailableLinesSnapshot(sims = emptyList(), sips = emptyList()),
+                    dismissOnClickOutside = false,
+                    onSelectLine = {},
+                    onDismiss = { closed++; open.value = false }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val device = InstrumentationRegistry.getInstrumentation()
+        val screen = device.targetContext.resources.displayMetrics
+        val down = SystemClock.uptimeMillis()
+        listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).forEach { action ->
+            val tap = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                screen.widthPixels / 2f, screen.heightPixels * 0.12f, 0)
+            device.sendPointerSync(tap)
+            tap.recycle()
+        }
+        composeRule.waitForIdle()
+        assertEquals("a tap outside must leave the question", 0, closed)
+        assertTrue(open.value)
+
+        device.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        composeRule.waitForIdle()
+        assertEquals(1, closed)
     }
 
     private fun composeRouteTileScreen(

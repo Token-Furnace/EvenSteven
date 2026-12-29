@@ -40,6 +40,19 @@ class ContactsConsentTest {
     }
 
     @Test
+    fun notNowWithAndroidGrantMakesNoDirectoryQuery() {
+        RoleConsentStore.setAnswer(context, RoleConsent.CALLS, false)
+        RoleConsentStore.setAnswer(context, RoleConsent.TEXTS, false)
+        assertTrue(context.granted)
+        loadDeviceContacts(context)
+        assertEquals(CallerIdentity.ContactsUnavailable, screeningIdentity(context, "5550100"))
+        assertEquals(0, context.providerAttempts)
+        RoleConsentStore.agreeToContacts(context)
+        loadDeviceContacts(context)
+        assertTrue(context.providerAttempts > 0)
+    }
+
+    @Test
     fun permissionAloneAndLegacyRoleAgreementsNeverOpenTheDirectory() {
         context.getSharedPreferences("role_consent", 0).edit()
             .putBoolean("CALLS", true).putBoolean("TEXTS", true).apply()
