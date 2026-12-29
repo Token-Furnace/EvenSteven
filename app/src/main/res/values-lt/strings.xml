@@ -200,6 +200,7 @@
     <string name="sim_discovery_unavailable">SIM linijos laikinai nepasiekiamos</string>
     <string name="sim_not_default_phone_app">SIM kortelės nerodomos. „EvenSteven“ nėra numatytoji telefono programa</string>
     <string name="sim_set_default">Nustatyti kaip numatytąją</string>
+    <string name="sim_more_info">Daugiau informacijos</string>
     <string name="rename">Pervadinti</string>
 
     <string name="routing_section_title">Griežtas skambučių maršrutizavimas</string>
