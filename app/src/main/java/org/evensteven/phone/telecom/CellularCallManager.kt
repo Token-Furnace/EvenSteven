@@ -1,6 +1,6 @@
 package org.evensteven.phone.telecom
 
-import android.Manifest
+import org.evensteven.phone.data.RoleConsentStore
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -9,7 +9,6 @@ import android.app.PendingIntent
 import android.app.Person
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.graphics.drawable.Icon
 import android.net.Uri
@@ -29,7 +28,6 @@ import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -322,7 +320,11 @@ class CellularCallManager(
         if (isOutgoingEmergencyCall(call)) settingsRepository.noteEmergencyCall()
         // Never in the way of the call itself.
         if (call.details?.callDirection == Call.Details.DIRECTION_OUTGOING) {
-            runCatching { DialledSimNumbers.note(context, call.details?.handle?.schemeSpecificPart) }
+            runCatching {
+                val region = simRepository.inventory.value.bindings
+                    .singleOrNull { it.handle == call.details.accountHandle }?.descriptor?.homeCountry
+                DialledSimNumbers.note(context, call.details.handle?.schemeSpecificPart, region = region)
+            }
         }
         if (calls.isEmpty()) userMuteToggledInSession = false
         val callId = "cell_${UUID.randomUUID()}"
@@ -1089,7 +1091,7 @@ class CellularCallManager(
     }
 
     private fun registerContactsObserver() {
-        if (contactsObserverRegistered) return
+        if (contactsObserverRegistered || !canReadContacts()) return
         val registered = runCatching {
             context.contentResolver.registerContentObserver(
                 ContactsContract.Contacts.CONTENT_URI,
@@ -1689,9 +1691,7 @@ class CellularCallManager(
         return details.handle?.schemeSpecificPart?.let(emergencyDetector::isEmergencyNumber) == true
     }
 
-    private fun canReadContacts() =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
-            PackageManager.PERMISSION_GRANTED
+    private fun canReadContacts() = RoleConsentStore.canReadContacts(context)
 
     /**
      * Starts a lookup through the existing CallContacts/lookupContact path when
@@ -1769,7 +1769,11 @@ class CellularCallManager(
             lookupScope.launch {
                 // The call may have started the app, before the saved lists were read.
                 EvenStevenApp.instance.spamLists.awaitLoaded(SPAM_LIST_WAIT_MS)
-                val list = runCatching { spamWarning(context, number, linesOf(call)) }.getOrNull()
+                val list = runCatching {
+                    val region = simRepository.inventory.value.bindings
+                        .singleOrNull { it.handle == call.details.accountHandle }?.descriptor?.homeCountry
+                    spamWarning(context, number, linesOf(call), region)
+                }.getOrNull()
                 mainHandler.post { if (complete(list) && list != null) refreshState() }
             }
         }

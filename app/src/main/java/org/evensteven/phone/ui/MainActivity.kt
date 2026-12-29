@@ -159,6 +159,7 @@ import org.evensteven.phone.data.MergedSeqOrdering
 import org.evensteven.phone.data.RoleConsent
 import org.evensteven.phone.data.RoleConsentStore
 import org.evensteven.phone.data.SimInventory
+import org.evensteven.phone.data.homeCountryOn
 import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.smsScreeningConfig
 import org.evensteven.phone.data.sortMergedConversations
@@ -663,6 +664,7 @@ private fun EvenStevenMainScreen(
         )
     }
     var dismissDefaultBanner by remember { mutableStateOf(false) }
+    var dismissRoleRefusedCard by remember { mutableStateOf(false) }
     // #1103 ongoing leg: the lost-SMS-role notice is dismissible, but a
     // restored role clears the dismiss so the next loss re-shows it.
     var smsRoleLostNoticeDismissed by remember { mutableStateOf(false) }
@@ -693,7 +695,7 @@ private fun EvenStevenMainScreen(
     val messagesPreviousNewestKey = remember { mutableStateOf<String?>(null) }
 
     var hasContactsPermission by remember {
-        mutableStateOf(hasPermission(context, Manifest.permission.READ_CONTACTS))
+        mutableStateOf(RoleConsentStore.canReadContacts(context))
     }
     var hasPhonePermission by remember {
         mutableStateOf(hasPermission(context, Manifest.permission.READ_PHONE_STATE))
@@ -750,10 +752,11 @@ private fun EvenStevenMainScreen(
 
     fun refreshContactsPermission() {
         // Names looked up without the permission, or kept past its loss, are stale (#1489).
-        if (hasContactsPermission != hasPermission(context, Manifest.permission.READ_CONTACTS)) {
+        val allowed = RoleConsentStore.canReadContacts(context)
+        if (hasContactsPermission != allowed) {
             org.evensteven.phone.telecom.ContactNames.invalidate()
         }
-        hasContactsPermission = hasPermission(context, Manifest.permission.READ_CONTACTS)
+        hasContactsPermission = allowed
         if (!hasContactsPermission) {
             contactDirectoryState.onPermissionRevoked()
             deviceContacts = emptyList()
@@ -803,9 +806,21 @@ private fun EvenStevenMainScreen(
         app.callLogRepository.refreshAll()
     }
 
+    // Roles commonly grant contacts themselves. Wait for the role result so
+    // the permission dialog never competes with the Android role picker.
+    val contactsPermissionMissing = {
+        RoleConsentStore.contactsAccess(context) &&
+            !hasPermission(context, Manifest.permission.READ_CONTACTS)
+    }
+
+    // #1503 states declared before their launchers (local forward references
+    // do not compile inside a composable body).
+    var defaultDialerRoleRefused by remember { mutableStateOf(false) }
+    var defaultDialerReturnedResult by remember { mutableStateOf("") }
+
     val defaultDialerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
-    ) {
+    ) { result ->
         isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
         if (isDefaultDialer) {
             val grantedCallLog = listOf(
@@ -815,10 +830,24 @@ private fun EvenStevenMainScreen(
             val missing = MainPermissionDecisions.callLogPermissionsToRequestAfterDefaultDialer(
                 isDefaultDialer = isDefaultDialer,
                 granted = grantedCallLog
-            )
+            ) + listOfNotNull(Manifest.permission.READ_CONTACTS.takeIf { contactsPermissionMissing() })
             if (missing.isNotEmpty() && DefaultDialerHelper.isDefaultDialer(context)) {
                 permissionsLauncher.launch(missing.toTypedArray())
             }
+        }
+        // #1503 Shri approved (review fix): when the request ENDED and the app
+        // still is not default (refused, cancelled, or an unexpected OK that
+        // granted nothing), show the card with what Android really returned;
+        // cancellation vs actual denial is not distinguishable here, so the
+        // wording never invents a cause ("If Android blocked it...").
+        val roleStillAbsent = !DefaultDialerHelper.isDefaultDialer(context)
+        val code = result.resultCode
+        defaultDialerReturnedResult = roleResultLabel(code)
+        if (roleStillAbsent) {
+            defaultDialerRoleRefused = true
+            dismissRoleRefusedCard = false
+        } else {
+            defaultDialerRoleRefused = false
         }
         app.simRepository.refreshSims()
         app.callLogRepository.refreshAll()
@@ -843,6 +872,9 @@ private fun EvenStevenMainScreen(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
         smsRoleAction = SmsRoleSupportHolder.actionFor(context)
+        if (smsRoleAction == SmsRoleAction.ALREADY_HELD && contactsPermissionMissing()) {
+            permissionsLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
+        }
         accountsTick++
     }
 
@@ -1041,7 +1073,7 @@ private fun EvenStevenMainScreen(
     // and refreshAll() re-resolves contact names into every Recents row
     // (HistoryPublication.visible resolveName). Coalesced like CellularCallManager's
     // contacts observer (180 ms handler-delay precedent).
-    DisposableEffect(context) {
+    DisposableEffect(context, hasContactsPermission) {
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
         val refresh = Runnable {
             contactsRefreshTick++
@@ -1053,7 +1085,7 @@ private fun EvenStevenMainScreen(
                 handler.postDelayed(refresh, 180L)
             }
         }
-        val registered = runCatching {
+        val registered = hasContactsPermission && runCatching {
             context.contentResolver.registerContentObserver(
                 android.provider.ContactsContract.Contacts.CONTENT_URI,
                 true,
@@ -1165,6 +1197,7 @@ private fun EvenStevenMainScreen(
             shownRoleConsent,
             save = { consent, agreed ->
                 RoleConsentStore.setAgreed(context, consent, agreed)
+                refreshContactsPermission()
                 if (consent == RoleConsent.TEXTS) textsAgreed = agreed else callsAgreed = agreed
                 app.callLogRepository.onRoleOrPermissionChanged()
             },
@@ -1178,6 +1211,9 @@ private fun EvenStevenMainScreen(
     // A role given in Android's settings skipped the explanation: show it now.
     // Never over a call or a number about to be dialled; the data stays unused
     // until the user agrees.
+    // #1605: an agreement from before contacts were disclosed (a build up to
+    // #1596) did not agree to contacts, so it counts only with contacts access
+    // too; the explanation then appears once after the update.
     val mayExplain = callState.primaryCall == null && !showDialpad && incomingEvent == null &&
         roleWayOut == null
     LaunchedEffect(isDefaultDialer, smsRoleAction, mayExplain, shownRoleConsent.value, heldRolesAsked) {
@@ -1185,7 +1221,7 @@ private fun EvenStevenMainScreen(
         heldRoleToExplain(
             phoneRoleHeld = isDefaultDialer,
             textsRoleHeld = smsRoleAction == SmsRoleAction.ALREADY_HELD,
-            agreed = { RoleConsentStore.isAgreed(context, it) },
+            agreed = { RoleConsentStore.isAgreed(context, it) && RoleConsentStore.contactsAccess(context) },
             asked = heldRolesAsked.toSet(),
         )?.let {
             heldRolesAsked = heldRolesAsked + it
@@ -1520,6 +1556,14 @@ private fun EvenStevenMainScreen(
                     }
                 }
 
+                if (defaultDialerRoleRefused && !isDefaultDialer && !dismissRoleRefusedCard) {
+                    Spacer(Modifier.height(8.dp))
+                    RoleRefusedCard(
+                        context = context,
+                        returnedResult = defaultDialerReturnedResult,
+                        onDismiss = { dismissRoleRefusedCard = true }
+                    )
+                }
                 if (!isDefaultDialer && !dismissDefaultBanner) {
                     Spacer(Modifier.height(8.dp))
                     Surface(
@@ -1789,6 +1833,8 @@ private fun EvenStevenMainScreen(
                         hasPhone = hasPhonePermission
                     ),
                     onRequestPermission = {
+                        RoleConsentStore.agreeToContacts(context)
+                        refreshContactsPermission()
                         requestOrOpenAppInfo(MainPermissionDecisions.contactsTabPermissions().toTypedArray())
                     },
                     onOpenContactCard = { contact -> selectContact(contact) },
@@ -1958,6 +2004,10 @@ private fun EvenStevenMainScreen(
             settingsRepository = app.settingsRepository,
             isDefaultDialer = isDefaultDialer,
             onRequestDefaultDialer = requestDefaultDialer,
+            roleRefused = defaultDialerRoleRefused,
+            roleRefusedResult = defaultDialerReturnedResult,
+            dismissRoleRefused = dismissRoleRefusedCard,
+            onDismissRoleRefused = { dismissRoleRefusedCard = true },
             screeningRoleAction = screeningRoleAction,
             onRequestScreeningRole = requestScreeningRole,
             smsRoleAction = smsRoleAction,
@@ -2182,6 +2232,7 @@ private fun EvenStevenMainScreen(
     // (the row is right, the open card was not) until the card is reopened.
     selectedCallForCard?.let { selected ->
         val rec = openCallCardRecord(selected, callLogs)
+        val region = rec.homeCountryOn(availableLines.sims)
         // SIP calls are stored with their full address, such as sip:5550100@pbx.example.
         val phoneNumber = SipCaller.phoneNumber(rec.remoteNumber)
         val quality by produceState<CallQualitySummary?>(null, rec.localDbId) {
@@ -2211,10 +2262,10 @@ private fun EvenStevenMainScreen(
                     )
                 )
             },
-            blocked = phoneNumber?.let { isNumberBlocked(settings.screeningExplicitDeny, it, homeCountry(context)) },
+            blocked = phoneNumber?.let { isNumberBlocked(settings.screeningExplicitDeny, it, region) },
             onSetBlocked = { block ->
                 val config = app.settingsRepository.current.screeningConfig
-                withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block, homeCountry(context))
+                withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block, region)
                     ?.let { (deny, allow) ->
                         app.settingsRepository.setScreeningConfig(
                             config.copy(explicitDeny = deny, explicitAllow = allow)
@@ -2475,7 +2526,7 @@ private fun EvenStevenMainScreen(
                                 if (pictureResult is VoipMessageSendResult.Dispatched) {
                                     VoipMessageSendResult.Dispatched(
                                         "carrier-mms",
-                                        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target, homeCountry(app)),
+                                        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target, homeCountry(app, subId)),
                                     )
                                 } else {
                                     // #1153: the holder's category travels on (a lost
@@ -2520,7 +2571,7 @@ private fun EvenStevenMainScreen(
                 val key = threadKey.ifBlank {
                     accountId.removePrefix("carrier:").toIntOrNull()
                         ?.takeIf { accountId.startsWith("carrier:") }
-                        ?.let { org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(it, target, homeCountry(app)) }
+                        ?.let { org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(it, target, homeCountry(app, it)) }
                         ?: VoipMessageRepository.threadKeyOf(accountId, target)
                 }
                 applyNav(snapshotNav().openMessageThread(key))
@@ -2974,4 +3025,11 @@ private fun deleteCarrierTexts(
             }
         }
     }.start()
+}
+
+/** #1503: verbatim Android role-request result label, shown in More info. Pure, testable. */
+internal fun roleResultLabel(code: Int): String = when (code) {
+    android.app.Activity.RESULT_OK -> "RESULT_OK ($code)"
+    android.app.Activity.RESULT_CANCELED -> "RESULT_CANCELED ($code)"
+    else -> "resultCode $code"
 }

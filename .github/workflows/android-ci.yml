@@ -3,7 +3,8 @@ name: Android CI
 on:
   push:
     branches: [ main, master ]
-    tags: ['v*']
+    # Test tags belong to everyday.yml. The production version is unrelated.
+    tags: ['v*', '!v1.2.0-alpha.[1-9]*', '!v1.2.0-beta.[1-9]*']
   workflow_dispatch:
   schedule:
     - cron: '23 5 * * 1'

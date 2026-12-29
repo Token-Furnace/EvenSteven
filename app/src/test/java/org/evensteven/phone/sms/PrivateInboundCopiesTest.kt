@@ -101,6 +101,16 @@ class PrivateInboundCopiesTest {
     }
 
     @Test
+    fun onlyTheSelectedInternationalThreadLosesItsNationalCopy() {
+        receive("w1", "02040012345", "a", 100, sub = 1)
+        receive("w2", "02040012345", "other sim", 200, sub = 2)
+        receive("w3", "+442040012345", "other country", 300, sub = 1)
+        val thread = CarrierSmsHistoryMapper.carrierThreadKey(1, "+642040012345", "NZ")
+        assertTrue(copies.remove(thread, emptySet(), emptyMap(), mapOf(1 to "NZ", 2 to "GB")))
+        assertEquals(listOf("other sim", "other country"), bodies())
+    }
+
+    @Test
     fun aCopyThatSurvivesTheDeleteIsReported() {
         receive("w1", "+15550100", "a", 100)
         sql.execute("CREATE TRIGGER keep BEFORE DELETE ON inbound_sms BEGIN SELECT RAISE(IGNORE); END")

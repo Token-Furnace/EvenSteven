@@ -645,7 +645,7 @@ class SipForegroundService : Service() {
 
         fun showIncomingCallNotification(context: Context, call: UnifiedCallInfo, update: Boolean = false) {
             noticeCallId = call.callId
-            val peer = CallPeers.cached(call)
+            val peer = CallPeers.cached(call, context)
             val callerTitle = peer.title ?: context.getString(R.string.history_unknown)
             val callerId = context.callerIdLine(peer)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -849,7 +849,7 @@ class SipForegroundService : Service() {
             // A captions or recording change must not add "Ongoing call" beside it (#957).
             if (call.isIncoming && call.phase == CallPhase.INCOMING) return
             noticeCallId = call.callId
-            val peer = CallPeers.cached(call)
+            val peer = CallPeers.cached(call, context)
             val callerTitle = peer.title ?: context.getString(R.string.history_unknown)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(CALL_NOTIFICATION_ID)

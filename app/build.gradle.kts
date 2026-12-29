@@ -252,6 +252,13 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+// The public test channel never uses the normal app identity or signing config.
+val everyday = providers.gradleProperty("everyday").orNull
+if (everyday != null) {
+    require(Regex("""1[.]2[.]0-(alpha|beta)[.][1-9][0-9]*""").matches(everyday))
+    require(!remoteControl && !googlePush && !enableAbiSplits && !keystorePropertiesFile.exists())
+}
+
 android {
     namespace = "org.evensteven.phone"
     compileSdk = 36
@@ -270,7 +277,15 @@ android {
         // version exactly); BuildConfig GIT_SHA/GIT_COMMIT_TIME are
         // still populated either way.
         versionName = "1.1.9-dev"
-        if (versionSuffixEnabled) {
+        manifestPlaceholders["appLabel"] = "@string/app_name"
+        if (everyday != null) {
+            applicationIdSuffix = ".alpha"
+            manifestPlaceholders["appLabel"] = "EvenSteven Alpha"
+            versionCode = providers.gradleProperty("everydayCode").get().toInt().also {
+                require(it in 1..2100000000)
+            }
+            versionName = everyday
+        } else if (versionSuffixEnabled) {
             versionNameSuffix = buildCommitSuffix
         }
         // Runtime capability flags (issue #24 F2): BuildConfig mirrors of the

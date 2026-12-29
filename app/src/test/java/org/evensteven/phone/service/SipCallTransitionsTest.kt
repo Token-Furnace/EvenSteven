@@ -57,6 +57,13 @@ class SipCallTransitionsTest {
         assertTrue(SipCallTransitions.muteReassertArmed(false, false, true, true))
     }
 
+    @Test
+    fun telecomHoldAlreadySatisfied_onlyWhenTheEngineConfirmedTheHold() {
+        LocalHoldState.values().forEach { state ->
+            assertEquals(state.name, state == LocalHoldState.HELD, SipCallTransitions.telecomHoldAlreadySatisfied(state))
+        }
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private fun sipCall(

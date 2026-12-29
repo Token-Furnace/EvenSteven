@@ -1,7 +1,11 @@
 package org.evensteven.phone.sms
 
 import java.io.File
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.evensteven.phone.model.VoipConversation
+import org.evensteven.phone.model.VoipMessage
 import org.junit.Test
 
 /**
@@ -20,11 +24,27 @@ class RoleLossCacheGateTest {
         File("app/src/main/java/org/evensteven/phone/sms/ProofCarrierSmsHistorySupport.kt"),
     ).firstOrNull { it.exists() }?.readText() ?: error("source not found")
 
+    private val load = source.run {
+        val start = indexOf("private fun loadHistory(")
+        val end = indexOf("private companion object", start)
+        require(start >= 0 && end > start)
+        substring(start, end)
+    }
+
+    @Test
+    fun aChangedSubscriptionMapRequiresFreshGrouping() {
+        val history = emptyList<VoipConversation>() to emptyMap<String, List<VoipMessage>>()
+        val snapshot = CarrierHistorySnapshot(mapOf(1 to "NZ", 2 to "GB"), history)
+        assertSame(history, snapshot.forCountries(mapOf(2 to "GB", 1 to "NZ")))
+        assertNull(snapshot.forCountries(mapOf(2 to "GB")))
+        assertNull(snapshot.forCountries(mapOf(1 to "GB", 2 to "NZ")))
+        assertNull(snapshot.forCountries(emptyMap()))
+    }
+
     @Test
     fun roleGateRunsBeforeTheWarmCache() {
-        val load = source.substringAfter("private fun loadHistory(")
         val gateAt = load.indexOf("AndroidSmsRoleGate(context)")
-        val cacheAt = load.indexOf("cache?.let { return it }")
+        val cacheAt = load.indexOf("cache?.forCountries(countries)?.let { return it }")
         assertTrue("role gate must exist", gateAt >= 0)
         assertTrue("warm cache must exist", cacheAt >= 0)
         assertTrue(
@@ -35,7 +55,6 @@ class RoleLossCacheGateTest {
 
     @Test
     fun roleLossClearsTheCacheForRecovery() {
-        val load = source.substringAfter("private fun loadHistory(")
         assertTrue(
             "role loss must clear the cache so the next role-granted read re-queries",
             load.contains("cache = null"),

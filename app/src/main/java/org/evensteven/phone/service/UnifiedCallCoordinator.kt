@@ -128,7 +128,6 @@ import org.evensteven.phone.screening.ScreeningDecision
 import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.spamlist.spamListHits
 import org.evensteven.phone.spamlist.spamWarning
-import org.evensteven.phone.telecom.homeCountry
 import org.evensteven.phone.telecom.screeningIdentity
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.routing.CallRouter
@@ -2108,7 +2107,7 @@ class UnifiedCallCoordinator(
         _sipActiveCall.value?.let { SipForegroundService.refreshCallNotification(appContext, it) }
         for (leg in listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value)) {
             sipConnections[leg.callId]?.setCallerDisplayName(
-                CallPeers.telecomName(leg.remoteNumber), TelecomManager.PRESENTATION_ALLOWED
+                CallPeers.telecomName(leg.remoteNumber, appContext), TelecomManager.PRESENTATION_ALLOWED
             )
         }
     }
@@ -4758,6 +4757,17 @@ class UnifiedCallCoordinator(
         if (hold && source == null) sipParkedByApp = null
 
         val pending = pendingHolds.pendingFor(callId)
+        // #1580: Telecom's own hold request (source) can arrive after the app already
+        // held this leg for the SIM answer. Refusing it made the caller report
+        // ACTIVE, and Telecom then held the SIM call. App and user holds
+        // (source == null) keep the normal path and its refusal.
+        if (hold && source != null && pending == null &&
+            SipCallTransitions.telecomHoldAlreadySatisfied(current.localHold)
+        ) {
+            // Android Connection: "Connection.setOnHold should be within the onHold() body".
+            connection?.setOnHold()
+            return true
+        }
         if (pending != null) {
             // Double-toggle join: move the target only; at most one op stays in flight.
             val followUp = pendingHolds.join(callId, hold)
@@ -5943,7 +5953,7 @@ class UnifiedCallCoordinator(
             availableRoutes = engine?.availableRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             availableCaptureRoutes = engine?.availableCaptureRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             detailBadge = accountSnapshot?.transportLabel ?: account?.transport?.label ?: "SIP",
-            spamListName = spamWarning(appContext, SipCaller.phoneNumber(number), listOf(RingAccountKeys.sip(accountId))),
+            spamListName = spamWarning(appContext, SipCaller.phoneNumber(number), listOf(RingAccountKeys.sip(accountId)), region = null),
             // #50: seed negotiated-unknown (NONE), never desired config
             // (the #49 snapshot carries the pinned DESIRED mode for policy;
             // this field is negotiated state, overwritten only on Forward).
@@ -6215,13 +6225,13 @@ class UnifiedCallCoordinator(
                         CallerIdentity.ContactsUnavailable
                     }
                 },
-                homeCountry = homeCountry(appContext),
+                homeCountry = null, // SIP accounts carry no trusted numbering region.
                 afterEmergencyCall = settingsRepository.isAfterEmergencyCall(),
                 recentlyDialled = {
-                    config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it, region = homeCountry(appContext)) }
+                    config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it, region = null) }
                 },
             ).let { call ->
-                if (config.enabled) call.copy(spamLists = spamListHits(appContext, call.number).map { it.rule }) else call
+                if (config.enabled) call.copy(spamLists = spamListHits(call.number, call.homeCountry).map { it.rule }) else call
              },
             RingAccountKeys.sip(accountId),
         )

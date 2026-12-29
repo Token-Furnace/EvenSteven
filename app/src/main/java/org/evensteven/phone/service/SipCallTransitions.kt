@@ -476,6 +476,13 @@ object SipCallTransitions {
         }
     }
 
+    /**
+     * #1580: whether the engine has confirmed the hold that Telecom now asks for.
+     * A pending or uncertain hold is not enough: it can still be refused.
+     */
+    fun telecomHoldAlreadySatisfied(localHold: LocalHoldState): Boolean =
+        localHold == LocalHoldState.HELD
+
     /** Publishes a confirmed local hold/resume. Remote hold is preserved. */
     fun confirmedLocalHold(
         current: UnifiedCallInfo?,

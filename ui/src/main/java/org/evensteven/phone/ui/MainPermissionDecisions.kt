@@ -25,7 +25,10 @@ object MainPermissionDecisions {
         // the microphone. It is asked at first need (call placement) via
         // needsMicrophonePermissionForCall. Every other startup permission,
         // its order and the #982 once-per-task ask stay unchanged.
-        add(Manifest.permission.READ_CONTACTS)
+        // Play submission: READ_CONTACTS is NOT asked at startup any more
+        // either — no contacts question before any consent. It is asked after
+        // the user Agrees to the calls explanation (roleConsentGate agree path
+        // and the held-role explain path), only when still missing.
         add(Manifest.permission.READ_PHONE_STATE)
         add(Manifest.permission.CALL_PHONE)
         add(Manifest.permission.ANSWER_PHONE_CALLS)
