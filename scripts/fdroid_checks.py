@@ -355,8 +355,8 @@ def validate(root, tailscale=None):
     log_command = re.search(
         r"(?m)^      - (cmake --build build-android --parallel 6 > "
         r"build-android/compile\.log 2>&1)\n"
-        r"        (\|\| \{ status=\$\?; tail -n 100 "
-        r'build-android/compile\.log; exit "\$status"; \})$',
+        r"        (\|\| \{ (?P<status>[A-Za-z_][A-Za-z0-9_]*)=\$\?; tail -n 100 "
+        r'build-android/compile\.log; exit "\$(?P=status)"; \})$',
         recipe,
     )
     ok("linphone_build_logs_bounded_on_failure", log_command is not None)

@@ -178,6 +178,23 @@ class PositiveTests(Case):
             self.assertIn("line 21", failed.stdout)
             self.assertIn("line 120", failed.stdout)
 
+    def test_linphone_log_validator_accepts_matching_shell_status_name(self):
+        recipe_path = self.root / "fdroid/org.evensteven.phone.yml"
+        recipe = recipe_path.read_text()
+        self.assertIn('rc=$?; tail -n 100 build-android/compile.log; exit "$rc";', recipe)
+        recipe_path.write_text(
+            recipe.replace(
+                'rc=$?; tail -n 100 build-android/compile.log; exit "$rc";',
+                'build_status=$?; tail -n 100 build-android/compile.log; exit "$build_status";',
+            )
+        )
+        result = validate(self.root)
+        check = next(
+            c for c in result["checks"]
+            if c["check"] == "linphone_build_logs_bounded_on_failure"
+        )
+        self.assertTrue(check["ok"], check)
+
     def test_fdroid_ndk_path_removal_is_guarded(self):
         recipe = (REAL / "fdroid/org.evensteven.phone.yml").read_text()
         commands = [
@@ -210,6 +227,14 @@ class PositiveTests(Case):
 
 
 class MutationTests(Case):
+    def test_linphone_log_validator_rejects_mismatched_status_variable(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            'rc=$?; tail -n 100 build-android/compile.log; exit "$rc";',
+            'status=$?; tail -n 100 build-android/compile.log; exit "$rc";',
+        )
+        self.fails("linphone_build_logs_bounded_on_failure")
+
     def test_updatecheck_tags_without_stable_filter_fails(self):
         self.mutate(
             "fdroid/org.evensteven.phone.yml",
