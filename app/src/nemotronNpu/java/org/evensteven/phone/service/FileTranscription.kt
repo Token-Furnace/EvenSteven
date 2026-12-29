@@ -28,8 +28,8 @@ import org.evensteven.phone.service.npucaption.NpuModelPacks
 /**
  * Turns a 16-bit PCM WAV file in this app's storage into text on this phone
  * (#834, #1471, for voicemail). Blocking: never on the main thread. [callActive] is
- * asked first, and a call whose captions start meanwhile takes the engine
- * within one chunk ([FileTranscript.Reason.BUSY]). Silence answers
+ * asked first and while a file is worked on; a call stops the work
+ * ([FileTranscript.Reason.BUSY]). Silence answers
  * [FileTranscript.NoSpeech] without loading the model. Nothing is stored or
  * logged.
  *
@@ -43,6 +43,8 @@ fun transcribeFile(context: Context, wav: File, callActive: () -> Boolean): File
     // 1. NPU when supported and its model is there.
     val npuPack = NpuModelPacks.selected()
     if (LiveCaptionsSupport.supported() && NpuCaptionModel.mayLoad(app, npuPack)) {
+        precheckFile(wav, supported = true, modelReady = true, callActive = callActive(), hot = PhoneHeat(app).hot())
+            ?.let { return it }
         return npuTranscribe(app, wav, callActive, npuPack)
     }
     // 2. The CPU model when it is there and this phone is able; measured, never guessed.
@@ -79,7 +81,7 @@ fun holdSpeechEngine(context: Context): Closeable {
     return Closeable { runCatching { app.unbindService(connection) } }
 }
 
-/** NPU engine, unchanged (#834). */
+/** NPU engine (#834). */
 private fun npuTranscribe(
     app: Context,
     wav: File,
@@ -94,7 +96,7 @@ private fun npuTranscribe(
         // Twice real time on top of the model load is far slower than any phone that passed the gate.
         val budgetMs = LOAD_BUDGET_MS + wav.length() / 16L * 2
         val answer = if (session.bind()) {
-            session.transcribe(wav.absolutePath, SystemClock.elapsedRealtime() + budgetMs)
+            session.transcribe(wav.absolutePath, SystemClock.elapsedRealtime() + budgetMs, callActive)
         } else {
             null
         }
@@ -116,7 +118,7 @@ private fun npuTranscribe(
 /**
  * CPU engine (#1471): binds to the :speech process over Messenger and sends pieces there.
  * Binder death or no answer within the time limit = ENGINE and one strike. A call that becomes
- * active between pieces stops the work with BUSY and is no strike. Audio seconds come from the
+ * active stops the work with BUSY and is no strike. Audio seconds come from the
  * WAV (samples / rate), not from file length with a fixed rate.
  */
 private fun cpuTranscribe(
@@ -142,10 +144,6 @@ private fun cpuTranscribe(
         var offsetMs = 0L
         var pieceIndex = 0
         for (piece in pieces) {
-            if (callActive()) {
-                // A call stops the work between pieces; not a strike.
-                return FileTranscript.Failed(FileTranscript.Reason.BUSY)
-            }
             val pieceFile = File(tempDir, "piece-$pieceIndex.wav")
             pieceIndex++
             writeWav(pieceFile, piece, audio.rateHz)
@@ -159,7 +157,7 @@ private fun cpuTranscribe(
             )
             val answer = try {
                 if (session.bind()) {
-                    session.transcribe(pieceFile.absolutePath, SystemClock.elapsedRealtime() + budgetMs)
+                    session.transcribe(pieceFile.absolutePath, SystemClock.elapsedRealtime() + budgetMs, callActive)
                 } else {
                     null
                 }

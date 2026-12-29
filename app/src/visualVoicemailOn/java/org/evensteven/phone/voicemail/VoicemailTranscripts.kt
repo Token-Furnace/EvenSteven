@@ -130,9 +130,8 @@ class VoicemailTranscripts internal constructor(
             // A better speech model may replace a text; until then the old one stays readable.
             val readable = before?.takeIf { it.status == TranscriptStatus.TEXT }
             if (readable == null) show(file, VoicemailTranscript(TranscriptStatus.MAKING, attempts = before?.attempts ?: 0))
-            held.keep(engine)
             val started = System.nanoTime()
-            val answer = make(file)
+            val answer = make(file) { held.keep(engine) }
             val ms = (System.nanoTime() - started) / 1_000_000
             log("transcript: ${describe(answer)} in $ms ms")
             when (answer) {
@@ -170,15 +169,20 @@ class VoicemailTranscripts internal constructor(
         retry = worker.schedule({ run() }, RETRY_S, TimeUnit.SECONDS)
     }
 
-    private fun make(file: String): FileTranscript {
+    private fun make(file: String, loadEngine: () -> Unit): FileTranscript {
         val source = texts.audio(file) ?: return FileTranscript.Failed(FileTranscript.Reason.BAD_AUDIO)
         val wav = texts.scratch()
         return try {
+            loadEngine()
             toWav(source, wav)
             transcribe(wav)
         } catch (e: IOException) {
             log("recording ${e.message}")
             FileTranscript.Failed(FileTranscript.Reason.BAD_AUDIO)
+        } catch (e: RuntimeException) {
+            // The decoder and the speech service can both throw: one failed try, never "being made" for ever.
+            log("transcript stopped ${e.javaClass.simpleName}")
+            FileTranscript.Failed(FileTranscript.Reason.ENGINE)
         } finally {
             wav.delete()
         }

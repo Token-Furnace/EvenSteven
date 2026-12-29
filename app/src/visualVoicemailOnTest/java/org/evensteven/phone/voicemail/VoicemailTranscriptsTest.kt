@@ -51,6 +51,31 @@ class VoicemailTranscriptsTest {
     }
 
     @Test
+    fun anUnexpectedErrorEndsAsFailedAndTheOthersGetTheirText() {
+        message("1-1.amr", "a")
+        message("1-2.amr", "b")
+        val made = answer
+        answer = { if (asked <= VoicemailTranscripts.MAX_ATTEMPTS) throw IllegalStateException("codec") else made() }
+        val app = app()
+        app.run()
+        assertEquals(TranscriptStatus.FAILED, app.state.value.getValue("1-1.amr").status)
+        assertEquals(TranscriptStatus.TEXT, app.state.value.getValue("1-2.amr").status)
+        assertEquals(listOf("load", "release"), steps)
+        assertFalse("no working file is left", File(dir, "making.wav.part").exists())
+    }
+
+    @Test
+    fun anEngineThatCannotBeHeldEndsAsFailed() {
+        message("1-1.amr", "a")
+        val app = VoicemailTranscripts(
+            TranscriptCache(dir), { listed }, { engine }, { from, to -> from.copyTo(to, overwrite = true) }, { answer() }, {},
+            holdEngine = { throw IllegalStateException("service") },
+        )
+        app.run()
+        assertEquals(TranscriptStatus.FAILED, app.state.value.getValue("1-1.amr").status)
+    }
+
+    @Test
     fun turningVoicemailOffReleasesTheModel() {
         repeat(3) { message("1-$it.amr", "a$it") }
         val made = answer

@@ -19,6 +19,24 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class NpuSessionHandshakeTest {
 
+    /** #1471: an ordinary call, without captions, ends the wait for a recorded file at once. */
+    @Test
+    fun aCallStopsTheWaitForAFile() {
+        val call = AtomicBoolean(false)
+        val asked = CountDownLatch(2)
+        val stopped = AtomicReference<Boolean>()
+        val waiter = Thread {
+            stopped.set(stoppedBefore(CountDownLatch(1), 10_000) { asked.countDown(); call.get() })
+        }.apply { start() }
+        assertTrue(asked.await(2, TimeUnit.SECONDS))
+        call.set(true)
+        waiter.join(1_000)
+        assertFalse("the wait ends within a second", waiter.isAlive)
+        assertTrue(stopped.get())
+        assertFalse("an answer first", stoppedBefore(CountDownLatch(0), 10_000) { false })
+        assertFalse("no answer in time", stoppedBefore(CountDownLatch(1), 50) { false })
+    }
+
     @Test
     fun releaseAllDuringOpenWaitFailsPromptlyWithFalseResult() {
         val latches = HandshakeLatches()

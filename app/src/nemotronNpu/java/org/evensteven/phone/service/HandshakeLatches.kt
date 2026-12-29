@@ -1,6 +1,7 @@
 package org.evensteven.phone.service
 
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The handshake latches of [NpuSession], extracted as pure Kotlin so the
@@ -40,3 +41,21 @@ internal class HandshakeLatches {
         fileLatch.countDown()
     }
 }
+
+/** True when [stop] says so before [latch] opens; false when it opens first or after [waitMs]. */
+internal fun stoppedBefore(latch: CountDownLatch, waitMs: Long, stop: () -> Boolean): Boolean {
+    val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs)
+    while (true) {
+        if (stop()) return true
+        val left = TimeUnit.NANOSECONDS.toMillis(end - System.nanoTime())
+        if (left <= 0) return false
+        try {
+            if (latch.await(minOf(left, STOP_CHECK_MS), TimeUnit.MILLISECONDS)) return false
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return false
+        }
+    }
+}
+
+private const val STOP_CHECK_MS = 200L
