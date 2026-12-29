@@ -323,7 +323,7 @@ jobs:
         # writes the same output paths as the build without ABI splits in the
         # apks job.
         run: |
-          gradle :app:assembleRelease -PabiSplits=true --no-daemon --console=plain
+          bash scripts/gradle-release.sh :app:assembleRelease -PabiSplits=true --no-daemon --console=plain
           export ZIPALIGN="$(find "${ANDROID_HOME}/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
           test -n "$ZIPALIGN"
           for abi in universal arm64-v8a; do
@@ -509,7 +509,7 @@ jobs:
         # fails (IncrementalSplitterRunnable flakes hid it until now).
         # -Xmx4g: matches the project default in gradle.properties (the
         # minified release build needs it).
-        run: gradle --stacktrace -Dorg.gradle.jvmargs=-Xmx4g assembleRelease bundleRelease --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
+        run: bash scripts/gradle-release.sh --stacktrace -Dorg.gradle.jvmargs=-Xmx4g assembleRelease bundleRelease --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
 
       - name: Verify arm64 bundle splits (16 KiB)
         # Generate the arm64 device-selected .apks from the bundle built
@@ -683,8 +683,8 @@ jobs:
           # one matching element") whenever abiSplits is on (proven on
           # VM19400 + CI run 50627757068). Bundle first (no splits), then
           # assemble the splits the verify scripts below grade.
-          gradle :app:bundleRelease -PengineFree --no-daemon --console=plain
-          gradle :app:assembleRelease -PengineFree -PabiSplits=true --no-daemon --console=plain
+          bash scripts/gradle-release.sh :app:bundleRelease -PengineFree --no-daemon --console=plain
+          bash scripts/gradle-release.sh :app:assembleRelease -PengineFree -PabiSplits=true --no-daemon --console=plain
           BUNDLETOOL_VERSION=1.18.3
           BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
           BUNDLETOOL_URL="https://github.com/google/bundletool/releases/download/${BUNDLETOOL_VERSION}/bundletool-all-${BUNDLETOOL_VERSION}.jar"
@@ -813,7 +813,7 @@ jobs:
         run: |
           rm -f app/src/main/jniLibs/*/libmsamr.so
           rm -f app/src/main/jniLibs/*/libmsbcg729.so
-          gradle :app:verifyRelease16kNativeInputs :app:assembleRelease -PfdroidWithoutAmr=true --no-daemon --console=plain $( [ "$TS_FDROID" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
+          bash scripts/gradle-release.sh :app:verifyRelease16kNativeInputs :app:assembleRelease -PfdroidWithoutAmr=true --no-daemon --console=plain $( [ "$TS_FDROID" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
           mkdir -p fdroid-dist
           cp app/build/outputs/apk/release/app-release-unsigned.apk fdroid-dist/no-amr-smoke-unsigned.apk
           WITHOUT_EMBEDDED_TAILSCALE=$([ "$TS_FDROID" = aarless ] && echo true || echo false) bash scripts/check-distribution.sh fdroid-dist/no-amr-smoke-unsigned.apk fdroid
