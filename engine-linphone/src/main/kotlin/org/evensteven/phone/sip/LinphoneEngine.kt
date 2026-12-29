@@ -2639,6 +2639,7 @@ class LinphoneEngine(
             if (pendingRemoteVideoUpgrade) {
                 val acceptRc = call.acceptUpdate(params)
                 if (acceptRc == 0) {
+                    cancelVideoPromptTimer(key)
                     pendingVideoUpgradeKeys += key
                     upgradeSent = true
                     log("Accepted pending remote video upgrade")
