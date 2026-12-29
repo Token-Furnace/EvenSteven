@@ -79,6 +79,23 @@ fun defaultAccountId(
         ?: ""
 }
 
+/**
+ * An untouched composer prefers a registered SIP line, then one that is
+ * registering, then an available SIM. If neither transport is available,
+ * retain the existing enabled-SIP fallback and its offline warning.
+ */
+fun composerDefaultSenderId(
+    sipAccounts: List<SipAccount>,
+    sipStatuses: Map<String, AccountStatus>,
+    options: List<AccountOptionUi>
+): String {
+    val enabled = enabledSipAccounts(sipAccounts)
+    val registered = enabled.firstOrNull { sipStatuses[it.id]?.state == RegistrationState.REGISTERED }
+    val registering = enabled.firstOrNull { sipStatuses[it.id]?.state == RegistrationState.REGISTERING }
+    val simOption = options.firstOrNull { it.id.startsWith("carrier:") }
+    return registered?.id ?: registering?.id ?: simOption?.id ?: enabled.firstOrNull()?.id.orEmpty()
+}
+
 /** `account != null && account.enabled && state == REGISTERED`, missing status = UNREGISTERED. */
 fun isOnline(account: SipAccount?, accountStatus: AccountStatus?): Boolean =
     isOnline(
