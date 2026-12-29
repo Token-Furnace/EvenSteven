@@ -125,6 +125,12 @@ class ScriptedMailbox(
                     }
                     out.say(ok)
                 }
+                command == "UID FETCH 1:* (UID INTERNALDATE)" -> {
+                    messages.entries.toList().forEachIndexed { i, (uid, mail) ->
+                        out.say("* ${i + 1} FETCH (UID $uid INTERNALDATE \"${mail.date}\")")
+                    }
+                    out.say(ok)
+                }
                 command == "UID SEARCH ALL" -> {
                     out.say("* SEARCH ${messages.keys.toList().joinToString(" ")}")
                     out.say(ok)

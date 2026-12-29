@@ -1,7 +1,6 @@
 package org.evensteven.voicemail.omtp
 
 import java.util.Base64
-import org.evensteven.voicemail.testkit.KnownBug
 import org.evensteven.voicemail.testkit.KnownBugRule
 import org.evensteven.voicemail.testkit.ScriptedMailbox.Companion.voiceMail
 import org.junit.Assert.assertArrayEquals
@@ -97,7 +96,6 @@ class VvmMimeParserTest {
     }
 
     @Test
-    @KnownBug("a number in angle brackets is reported as a hidden caller (field not used by the app yet)")
     fun aNumberInAngleBracketsIsNotHidden() {
         assertFalse(restricted("<5555550123@vvm.example.net>"))
     }

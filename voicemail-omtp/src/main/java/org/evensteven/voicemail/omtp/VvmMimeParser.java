@@ -186,6 +186,9 @@ public final class VvmMimeParser {
         }
         int at = from.indexOf('@');
         String local = at > 0 ? from.substring(0, at).trim() : from.trim();
+        // TS.46 v2.0 section 2.1.5.1 puts the address in angle brackets; the number inside them
+        // is still a number, so the brackets themselves say nothing about a hidden caller.
+        local = local.replace("<", "").replace(">", "").trim();
         if (local.isEmpty()) {
             return true;
         }

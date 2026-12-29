@@ -1,0 +1,48 @@
+package org.evensteven.phone.voicemail
+
+/** One mailbox namespace: which server, which mailbox, which UIDVALIDITY (RFC 3501 section 2.3.1.1). */
+data class MailboxRef(val host: String, val port: Int, val mailbox: String, val uidValidity: Long) {
+    fun messageId(uid: Long) = MessageId(this, uid)
+
+    fun serialize(): String =
+        listOf(host, port.toString(), mailbox, uidValidity.toString()).joinToString("\u001f")
+
+    companion object {
+        fun parse(text: String?): MailboxRef? {
+            if (text.isNullOrEmpty()) return null
+            val parts = text.split("\u001f")
+            if (parts.size != 4) return null
+            return runCatching { MailboxRef(parts[0], parts[1].toInt(), parts[2], parts[3].toLong()) }
+                .getOrNull()
+        }
+    }
+}
+
+/**
+ * One message slot in one mailbox namespace: server + mailbox + UIDVALIDITY + UID. Two servers number
+ * the same messages differently, so the number alone never identifies a message across servers.
+ */
+data class MessageId(val mailbox: MailboxRef, val uid: Long)
+
+/**
+ * Re-attaches saved operations (pending deletes, unconfirmed heard marks) to the right messages after
+ * the mailbox moved to another server that numbers the same messages differently. Matching is by
+ * recording, never by number: old numbers are dropped when nothing matches, and the returned map
+ * pairs old uid with the fresh uid of the same logical message.
+ */
+fun reattachByRecording(
+    saved: List<SavedVoicemail>,
+    fresh: List<SavedVoicemail>,
+    pending: Set<Long>,
+    sameRecording: (SavedVoicemail, SavedVoicemail) -> Boolean,
+): Map<Long, Long> {
+    val result = mutableMapOf<Long, Long>()
+    for (old in saved) {
+        if (old.uid !in pending && !old.heardNotSent) continue
+        val target =
+            fresh.firstOrNull { freshOne -> sameRecording(old, freshOne) && freshOne.uid !in result.values }
+                ?: continue
+        result[old.uid] = target.uid
+    }
+    return result
+}

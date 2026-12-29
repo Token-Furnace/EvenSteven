@@ -35,10 +35,14 @@ enum class VoicemailProblem {
 data class VoicemailState(
     val phase: VoicemailPhase = VoicemailPhase.OFF,
     val subscriptionId: Int = -1,
+    /** The mailbox namespace the saved messages, pending deletes and marks belong to. */
+    val mailboxRef: MailboxRef? = null,
     val requestedAtMs: Long = 0,
     val mobileDataOnly: Boolean = false,
     /** The user read the warning and agreed to a connection without encryption. */
     val unencryptedAccepted: Boolean = false,
+    /** A STATUS text moved the mailbox to another server: saved messages come from the old one. */
+    val serverMoved: Boolean = false,
     val syncing: Boolean = false,
     val lastSyncAtMs: Long = 0,
     val problem: VoicemailProblem? = null,
@@ -84,9 +88,13 @@ class VoicemailStore(context: Context) {
         }
 
     @Synchronized
-    fun update(rebuiltValidity: Long? = null, change: (VoicemailState) -> VoicemailState) {
+    fun update(
+        rebuiltValidity: Long? = null,
+        rebuiltRef: MailboxRef? = null,
+        change: (VoicemailState) -> VoicemailState,
+    ) {
         val next = change(mutable.value)
-        if (next === mutable.value && rebuiltValidity == null) return
+        if (next === mutable.value && rebuiltValidity == null && rebuiltRef == null) return
         val messages = JSONArray()
         next.messages.forEach { m ->
             messages.put(
@@ -101,17 +109,23 @@ class VoicemailStore(context: Context) {
             .putLong("requested_at", next.requestedAtMs)
             .putBoolean("mobile_data_only", next.mobileDataOnly)
             .putBoolean("unencrypted_ok", next.unencryptedAccepted)
+            .putBoolean("server_moved", next.serverMoved)
             .putLong("last_sync", next.lastSyncAtMs)
             .putString("problem", next.problem?.name)
             .putString("messages", messages.toString())
             .putString("pending_delete", next.pendingDelete.joinToString(","))
             .putInt("mailbox_used", next.mailboxUsed)
             .putInt("mailbox_limit", next.mailboxLimit)
-        if (rebuiltValidity == null) {
+            .putString("mailbox_ref", next.mailboxRef?.serialize())
+        if (rebuiltValidity == null && rebuiltRef == null) {
             editor.apply()
         } else {
-            // Persist the list and its UID namespace together before retiring the old audio.
-            val saved = editor.putLong("uid_validity", rebuiltValidity).commit()
+            // Persist the list, its UID namespace and its mailbox namespace together before retiring
+            // the old audio; a message is never identified by its number alone.
+            val editor2 = if (rebuiltRef != null) editor.putString("mailbox_ref", rebuiltRef.serialize()) else editor
+            val saved =
+                if (rebuiltValidity != null) editor2.putLong("uid_validity", rebuiltValidity).commit()
+                else editor2.commit()
             if (!saved) throw java.io.IOException("Mailbox replacement could not be saved")
         }
         mutable.value = next
@@ -179,11 +193,19 @@ class VoicemailStore(context: Context) {
         uid: Long,
         extension: String,
         bytes: ByteArray,
+        ref: MailboxRef? = null,
         uidValidity: Long = this.uidValidity,
     ): String {
         audioDir.mkdirs()
-        // UIDs can be reused when the mailbox is rebuilt, so the name carries UIDVALIDITY too.
-        val name = "$uidValidity-$uid.$extension"
+        // UIDs can be reused when the mailbox is rebuilt or the mailbox moved to another server, so
+        // the name carries the whole namespace: server, mailbox, UIDVALIDITY and the UID - never the
+        // number alone.
+        val name =
+            if (ref != null) {
+                "${ref.host.replace(Regex("[^A-Za-z0-9._-]"), "_")}_${ref.port}_${ref.mailbox.replace(Regex("[^A-Za-z0-9._-]"), "_")}_${ref.uidValidity}-$uid.$extension"
+            } else {
+                "$uidValidity-$uid.$extension"
+            }
         val partial = File(audioDir, "$name.part")
         try {
             partial.writeBytes(bytes)
@@ -203,6 +225,7 @@ class VoicemailStore(context: Context) {
         login.clear()
         audioDir.deleteRecursively()
         uidValidity = 0
+        prefs.edit().remove("mailbox_ref").commit()
         update { VoicemailState() }
     }
 
@@ -227,6 +250,7 @@ class VoicemailStore(context: Context) {
             requestedAtMs = prefs.getLong("requested_at", 0),
             mobileDataOnly = prefs.getBoolean("mobile_data_only", false),
             unencryptedAccepted = prefs.getBoolean("unencrypted_ok", false),
+            serverMoved = prefs.getBoolean("server_moved", false),
             lastSyncAtMs = prefs.getLong("last_sync", 0),
             problem = enumOrNull<VoicemailProblem>(prefs.getString("problem", null)),
             messages = messages,
@@ -234,6 +258,7 @@ class VoicemailStore(context: Context) {
                 .split(',').mapNotNull { it.toLongOrNull() }.toSet(),
             mailboxUsed = prefs.getInt("mailbox_used", 0),
             mailboxLimit = prefs.getInt("mailbox_limit", 0),
+            mailboxRef = MailboxRef.parse(prefs.getString("mailbox_ref", null)),
         )
     }
 

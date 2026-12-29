@@ -238,8 +238,13 @@ class VisualVoicemail private constructor(private val app: Context) {
                 Log.i(TAG, "login saved: first=${old == null} changed=${old != null && old != reply}")
                 // Telus changes the password with every new message, which needs no new consent.
                 // Another server does.
-                if (!store.saveProvisioning(reply, needsNewConsent(old, reply))) {
+                val serverChanged = needsNewConsent(old, reply)
+                if (!store.saveProvisioning(reply, serverChanged)) {
                     return fail(VoicemailProblem.INCOMPLETE_REPLY)
+                }
+                if (serverChanged) {
+                    // The saved messages come from the old server until the new one is listed.
+                    store.update { it.copy(serverMoved = true) }
                 }
                 scheduleChecks()
                 sync()
@@ -304,13 +309,21 @@ class VisualVoicemail private constructor(private val app: Context) {
         // A provisioning verification keeps the mailbox read-only; its sync goes first.
         if (verification.listing() == ListingMode.READ_ONLY) return sync()
         var rebuilt = false
-        withMailbox { mailbox -> if (openInbox(mailbox)) rebuilt = true else deleteDue(mailbox) }
+        withMailbox { mailbox, login ->
+            if (openInbox(mailbox, login)) rebuilt = true else deleteDue(mailbox)
+        }
         // The numbers changed: nothing is deleted, and the new list shows what is really there.
         if (rebuilt) sync()
     }
 
     /** Deletes at the carrier first; the local copy goes only after the server agreed. */
     private fun deleteDue(mailbox: VvmImapClient) {
+        if (openedRef != store.state.value.mailboxRef) {
+            // The mailbox moved to another server (or its numbering changed): nothing stored under the
+            // old numbers may be sent; a number alone never identifies a message across servers.
+            store.update { it.copy(pendingDelete = emptySet(), undoWindows = emptyMap()) }
+            return
+        }
         for (uid in store.state.value.dueDeletes) {
             val message = store.state.value.messages.firstOrNull { it.uid == uid }
             if (message != null) {
@@ -340,39 +353,49 @@ class VisualVoicemail private constructor(private val app: Context) {
      * survives process recreation, so a plaintext-consent pause cannot turn the retry writable;
      * playback, delete and every other sync keep their existing behaviour.
      */
-    private fun sync(firstAuth: Boolean) = withMailbox { mailbox ->
-        // A rebuilt mailbox renumbers its messages: the saved list stays on screen until the new one
-        // is complete, and nothing stored under the old numbers is sent to the server.
-        val rebuilt = if (firstAuth) openInboxReadOnly(mailbox) else openInbox(mailbox)
-        if (rebuilt) store.update { it.copy(pendingDelete = emptySet(), undoWindows = emptyMap()) }
-        if (!firstAuth && !rebuilt) {
-            verification.flushPendingHeard(OmptMailboxSession(mailbox), store.state.value.messages) { uid ->
-                store.update { s ->
-                    s.copy(messages = s.messages.map { if (it.uid == uid) it.copy(heardNotSent = false) else it })
+    private fun sync(firstAuth: Boolean) {
+        withMailbox { mailbox, login ->
+            // A rebuilt mailbox renumbers its messages: the saved list stays on screen until the new one
+            // is complete, and nothing stored under the old numbers is sent to the server. The same holds
+            // when the mailbox moved to another server, even when its UIDVALIDITY is unchanged: two
+            // servers number the same messages differently, so a saved number alone never identifies a
+            // message across servers - only server + mailbox + UIDVALIDITY + UID does.
+            val pendingBefore = store.state.value.pendingDelete
+            val rebuilt = if (firstAuth) openInboxReadOnly(mailbox, login) else openInbox(mailbox, login)
+            if (rebuilt) store.update { it.copy(pendingDelete = emptySet(), undoWindows = emptyMap()) }
+            if (!firstAuth && !rebuilt && openedRef == store.state.value.mailboxRef) {
+                verification.flushPendingHeard(OmptMailboxSession(mailbox), store.state.value.messages) { uid ->
+                    store.update { s ->
+                        s.copy(messages = s.messages.map { if (it.uid == uid) it.copy(heardNotSent = false) else it })
+                    }
                 }
+                deleteDue(mailbox)
             }
-            deleteDue(mailbox)
-        }
-        val onServer = mailbox.listFlags()
-        Log.i(TAG, "mailbox has ${onServer.size}, flags ${onServer.values.flatten().groupingBy { it }.eachCount()}")
-        val usesUnheard = onServer.values.any { VvmImapClient.hasFlag(it, "\\UNHEARD") }
+            val onServer = mailbox.listFlags()
+            Log.i(TAG, "mailbox has ${onServer.size}, flags ${onServer.values.flatten().groupingBy { it }.eachCount()}")
+            val usesUnheard = onServer.values.any { VvmImapClient.hasFlag(it, "\\UNHEARD") }
 
-        val saved = store.state.value.messages
-        if (rebuilt) {
-            rebuildMailbox(mailbox, onServer, usesUnheard, saved)
-        } else {
-            syncMessages(mailbox, onServer, usesUnheard, saved)
+            val saved = store.state.value.messages
+            val serverMoved = store.state.value.serverMoved
+            val dates =
+                if (serverMoved) runCatching { mailbox.listInternalDates() }.getOrDefault(emptyMap()) else emptyMap()
+            if (rebuilt) {
+                rebuildMailbox(mailbox, onServer, usesUnheard, saved, dates, pendingBefore)
+            } else {
+                syncMessages(mailbox, onServer, usesUnheard, saved, dates)
+            }
+            val quota = runCatching { mailbox.messageQuota() }.getOrNull()
+            store.update {
+                it.copy(
+                    lastSyncAtMs = System.currentTimeMillis(),
+                    mailboxUsed = quota?.used()?.toInt() ?: 0,
+                    mailboxLimit = quota?.limit()?.toInt() ?: 0,
+                )
+            }
+            Log.i(TAG, "sync done")
+            if (firstAuth) verification.cleanListing()
         }
-        val quota = runCatching { mailbox.messageQuota() }.getOrNull()
-        store.update {
-            it.copy(
-                lastSyncAtMs = System.currentTimeMillis(),
-                mailboxUsed = quota?.used()?.toInt() ?: 0,
-                mailboxLimit = quota?.limit()?.toInt() ?: 0,
-            )
-        }
-        Log.i(TAG, "sync done")
-        if (firstAuth) verification.cleanListing()
+        if (store.state.value.problem == null) store.update { it.copy(serverMoved = false) }
     }
 
     private fun syncMessages(
@@ -380,14 +403,23 @@ class VisualVoicemail private constructor(private val app: Context) {
         onServer: Map<Long, Set<String>>,
         usesUnheard: Boolean,
         saved: List<SavedVoicemail>,
+        dates: Map<Long, String>,
     ) {
-        saved.filter { it.uid !in onServer }.forEach(store::deleteAudio)
-        store.update { s ->
-            s.copy(
-                messages = s.messages.filter { it.uid in onServer }.map {
-                    it.copy(heard = it.heard || isHeard(onServer.getValue(it.uid), usesUnheard))
-                },
-            )
+        val serverMoved = dates.isNotEmpty()
+        val orphans = saved.filter { it.uid !in onServer }
+        if (!serverMoved) {
+            orphans.forEach(store::deleteAudio)
+            store.update { s ->
+                s.copy(
+                    messages = s.messages.filter { it.uid in onServer }.map {
+                        it.copy(heard = it.heard || isHeard(onServer.getValue(it.uid), usesUnheard))
+                    },
+                )
+            }
+        } else {
+            // The mailbox moved servers: match the saved messages by their timestamp before anything
+            // is dropped, so a renumbered mailbox keeps its recordings instead of re-downloading.
+            store.update { s -> s.copy(messages = keepMoved(s.messages, onServer, dates, usesUnheard)) }
         }
         val known = store.state.value.messages.mapTo(mutableSetOf()) { it.uid }
         for ((uid, flags) in onServer) {
@@ -410,33 +442,134 @@ class VisualVoicemail private constructor(private val app: Context) {
         onServer: Map<Long, Set<String>>,
         usesUnheard: Boolean,
         saved: List<SavedVoicemail>,
+        dates: Map<Long, String>,
+        pendingBefore: Set<Long>,
     ) {
         // A skipped UID would make a partial replacement look complete. Propagate the
         // failure to withMailbox so refresh retries against the original UIDVALIDITY.
         val fresh = mutableListOf<SavedVoicemail>()
+        val matchedOrphans = mutableSetOf<SavedVoicemail>()
+        val keptEntries = mutableListOf<SavedVoicemail>()
+        val used = mutableSetOf<Long>()
         try {
             for ((uid, flags) in onServer) {
-                val message = download(mailbox, uid, isHeard(flags, usesUnheard))
+                val heard = isHeard(flags, usesUnheard)
+                val kept =
+                    if (dates.isNotEmpty()) keepMovedMatch(saved, uid, onServer.keys, dates, heard, used, matchedOrphans) else null
+                if (kept != null) {
+                    keptEntries += kept.second
+                    fresh += kept.second
+                    continue
+                }
+                val message = download(mailbox, uid, heard)
                 fresh += message
                 if (!message.heard && saved.any { it.heard && sameRecording(it, message) }) {
                     fresh[fresh.lastIndex] = message.copy(heard = true)
                 }
             }
         } catch (e: Exception) {
-            fresh.forEach(store::deleteAudio)
+            fresh.filterNot { it in keptEntries }.forEach(store::deleteAudio)
             throw e
         }
-        store.update(rebuiltValidity = mailboxValidity) {
+        val beforeRef = store.state.value.mailboxRef
+        store.update(rebuiltValidity = mailboxValidity, rebuiltRef = openedRef) {
             it.copy(
+                mailboxRef = openedRef,
                 messages = fresh.sortedByDescending { message -> message.receivedAtMs },
                 pendingDelete = emptySet(),
                 undoWindows = emptyMap(),
             )
         }
-        saved.forEach(store::deleteAudio)
+        reattachAcrossMove(saved, pendingBefore, beforeRef)
+        keptEntries.forEach { rekeyAudio(it) }
+        saved.filterNot { matchedOrphans.contains(it) }.forEach(store::deleteAudio)
+    }
+
+    /**
+     * The mailbox moved to another server that numbers the same messages differently. A pending
+     * delete, an unconfirmed heard mark and the undo window must stay attached to the right message,
+     * so they are re-attached by recording match - never by the old number alone, which another
+     * server may give a different message.
+     */
+    private fun reattachAcrossMove(
+        saved: List<SavedVoicemail>,
+        pendingBefore: Set<Long>,
+        before: MailboxRef?,
+    ) {
+        val opened = openedRef ?: return
+        val beforeRef = before ?: return
+        if (opened.host == beforeRef.host && opened.port == beforeRef.port && opened.mailbox == beforeRef.mailbox) return
+        val fresh = store.state.value.messages
+        val matched =
+            reattachByRecording(saved, fresh, pendingBefore) { old, one -> sameRecording(old, one) }
+        for ((oldUid, freshUid) in matched) {
+            val old = saved.firstOrNull { it.uid == oldUid } ?: continue
+            if (old.heardNotSent) {
+                store.update { s ->
+                    s.copy(messages = s.messages.map { if (it.uid == freshUid) it.copy(heardNotSent = true) else it })
+                }
+            }
+            if (oldUid in pendingBefore) deletes.request(freshUid)
+        }
     }
 
     // A caller can leave two recordings with the same timestamp and duration.
+    // A mailbox server move renumbers messages: match the saved ones by their arrival time before
+    // anything is re-downloaded, so recordings are kept. Ambiguous timestamps match nothing.
+    private fun keepMoved(
+        messages: List<SavedVoicemail>,
+        onServer: Map<Long, Set<String>>,
+        dates: Map<Long, String>,
+        usesUnheard: Boolean,
+    ): List<SavedVoicemail> {
+        val byDate = dates.mapNotNull { (uid, text) ->
+            parseInternalDate(text)?.let { it to uid }
+        }.groupBy({ it.first }, { it.second })
+        val used = mutableSetOf<Long>()
+        return messages.map { saved ->
+            when {
+                saved.uid in onServer -> saved.copy(
+                    heard = saved.heard || isHeard(onServer.getValue(saved.uid), usesUnheard),
+                )
+                else -> {
+                    val candidates = (byDate[saved.receivedAtMs] ?: emptyList()).filter { it !in used }
+                    if (candidates.size == 1) {
+                        val uid = candidates.single()
+                        used += uid
+                        saved.copy(
+                            uid = uid,
+                            heard = saved.heard || isHeard(onServer.getValue(uid), usesUnheard),
+                        )
+                    } else saved
+                }
+            }
+        }
+    }
+
+    /** The saved message that moved to [uid], when its arrival time says so; null to re-download. */
+    private fun keepMovedMatch(
+        saved: List<SavedVoicemail>,
+        uid: Long,
+        serverKeys: Set<Long>,
+        dates: Map<Long, String>,
+        heardServer: Boolean,
+        used: MutableSet<Long>,
+        matchedOrphans: MutableSet<SavedVoicemail>,
+    ): Pair<SavedVoicemail, SavedVoicemail>? {
+        if (uid in used) return null
+        val at = parseInternalDate(dates[uid] ?: return null) ?: return null
+        val originals = saved.filter { it.uid != uid && it.uid !in serverKeys && it.receivedAtMs == at }
+        if (originals.size != 1) return null
+        val original = originals.single()
+        if (original in matchedOrphans) return null
+        matchedOrphans += original
+        used += uid
+        return original to original.copy(
+            uid = uid,
+            heard = original.heard || heardServer,
+        )
+    }
+
     private fun sameRecording(old: SavedVoicemail, fresh: SavedVoicemail): Boolean {
         if (old.receivedAtMs != fresh.receivedAtMs || old.durationSeconds != fresh.durationSeconds ||
             old.caller != fresh.caller
@@ -462,18 +595,40 @@ class VisualVoicemail private constructor(private val app: Context) {
     }
 
     /** True when the mailbox was rebuilt since the saved list was made. */
-    private fun openInbox(mailbox: VvmImapClient) = openInboxWith(mailbox) { it.selectInbox() }
+    private fun openInbox(mailbox: VvmImapClient, login: ActivationReply.Ready) =
+        openInboxWith(mailbox, login) { it.selectInbox() }
 
     /** Read-only mailbox open for the read-only listing; the server rejects STORE/EXPUNGE itself. */
-    private fun openInboxReadOnly(mailbox: VvmImapClient) = openInboxWith(mailbox) { it.examineInbox() }
+    private fun openInboxReadOnly(mailbox: VvmImapClient, login: ActivationReply.Ready) =
+        openInboxWith(mailbox, login) { it.examineInbox() }
 
-    private fun openInboxWith(mailbox: VvmImapClient, open: (VvmImapClient) -> Long): Boolean {
+    private fun openInboxWith(
+        mailbox: VvmImapClient,
+        login: ActivationReply.Ready,
+        open: (VvmImapClient) -> Long,
+    ): Boolean {
         val validity = open(mailbox)
         mailboxValidity = validity
-        if (validity == store.uidValidity || validity == VvmImapClient.UID_VALIDITY_UNKNOWN) return false
-        if (store.state.value.messages.isNotEmpty()) return true
-        store.uidValidity = validity
-        return false
+        // The namespace of the messages: server + mailbox + UIDVALIDITY. Two servers number the same
+        // messages differently, so the number alone never identifies a message across servers.
+        val ref = MailboxRef(login.host, login.port, "INBOX", validity)
+        openedRef = ref
+        if (ref == store.state.value.mailboxRef) return false
+        val idle =
+            store.state.value.messages.isEmpty() &&
+                store.state.value.pendingDelete.isEmpty() &&
+                store.state.value.undoWindows.isEmpty()
+        if (idle) {
+            adoptNamespace(ref, validity)
+            return false
+        }
+        return true
+    }
+
+    /** Nothing saved belongs to another namespace: adopt the one the server reports. */
+    private fun adoptNamespace(ref: MailboxRef, validity: Long) {
+        if (validity != VvmImapClient.UID_VALIDITY_UNKNOWN) store.uidValidity = validity
+        store.update { it.copy(mailboxRef = ref) }
     }
 
     private fun download(mailbox: VvmImapClient, uid: Long, heard: Boolean): SavedVoicemail {
@@ -486,7 +641,8 @@ class VisualVoicemail private constructor(private val app: Context) {
                 mail.audioMimeType.startsWith("audio/amr") -> "amr"
                 else -> "wav"
             }
-            store.writeAudio(uid, extension, mail.audioBytes, mailboxValidity)
+            val ref = openedRef ?: MailboxRef("unknown", 0, "INBOX", mailboxValidity)
+            store.writeAudio(uid, extension, mail.audioBytes, ref)
         } else {
             null
         }
@@ -501,10 +657,24 @@ class VisualVoicemail private constructor(private val app: Context) {
         )
     }
 
-    private fun withMailbox(block: (VvmImapClient) -> Unit) {
+    /** A kept recording keeps its bytes under the new namespace's name; nothing stays under the old one. */
+    private fun rekeyAudio(message: SavedVoicemail) {
+        val old = store.audio(message) ?: return
+        val ref = openedRef ?: return
+        val extension = message.audioFile?.substringAfterLast('.') ?: return
+        val bytes = old.readBytes()
+        val name = store.writeAudio(message.uid, extension, bytes, ref)
+        old.delete()
+        store.update { s ->
+            s.copy(messages = s.messages.map { if (it.uid == message.uid) it.copy(audioFile = name) else it })
+        }
+    }
+
+    private fun withMailbox(block: (VvmImapClient, ActivationReply.Ready) -> Unit) {
         val login = store.readLogin() ?: return fail(VoicemailProblem.INCOMPLETE_REPLY)
         val state = store.state.value
         store.update { it.copy(syncing = true, problem = null) }
+        openedRef = null
         val problem = try {
             VoicemailNetwork(app, state.subscriptionId).use(state.mobileDataOnly) { open ->
                 val config = VvmImapClient.Config(
@@ -523,7 +693,7 @@ class VisualVoicemail private constructor(private val app: Context) {
                 }.use { mailbox ->
                     mailbox.connectAndAuthenticate()
                     Log.i(TAG, "mailbox login ok, encrypted=${mailbox.isTlsActive}")
-                    block(mailbox)
+                    block(mailbox, login)
                 }
             }
             null
@@ -612,6 +782,9 @@ class VisualVoicemail private constructor(private val app: Context) {
 
     /** UIDVALIDITY of the inbox opened last; only the voicemail thread uses it. */
     private var mailboxValidity = 0L
+
+    /** The mailbox namespace opened last (server + mailbox + UIDVALIDITY); only the voicemail thread uses it. */
+    private var openedRef: MailboxRef? = null
 
     private val sentReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {

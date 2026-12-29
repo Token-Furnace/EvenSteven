@@ -439,6 +439,30 @@ public final class VvmImapClient implements Closeable {
         return result;
     }
 
+    /**
+     * Lists every message's INTERNALDATE alongside its UID, for matching saved messages across a
+     * mailbox server move without fetching any body. Returns uid to the raw INTERNALDATE string.
+     */
+    public Map<Long, String> listInternalDates() throws IOException, ImapException {
+        String tag = nextTag();
+        sendLine(tag + " UID FETCH 1:* (UID INTERNALDATE)", false);
+        List<ImapLine> lines = readUntilTagged(tag);
+        ensureOk(lines.get(lines.size() - 1).line, "UID FETCH INTERNALDATE");
+        Map<Long, String> result = new LinkedHashMap<>();
+        for (ImapLine l : lines) {
+            Matcher uid = FETCH_UID.matcher(l.line);
+            if (!uid.find()) continue;
+            String date = parseInternalDate(l.line);
+            if (date.isEmpty()) continue;
+            try {
+                result.put(Long.parseLong(uid.group(1)), date);
+            } catch (NumberFormatException ignored) {
+                // skip malformed uid
+            }
+        }
+        return result;
+    }
+
     /** Flag names are compared without regard to case (RFC 3501 section 9, note 1). */
     public static boolean hasFlag(Set<String> flags, String wanted) {
         return flags.stream().anyMatch(f -> f.equalsIgnoreCase(wanted));

@@ -258,6 +258,23 @@ public final class FakeVvmImapServer implements Closeable {
                         writeLine(out, "* SEARCH" + (ids.length() > 0 ? " " + ids : ""));
                         writeLine(out, tag + " OK UID SEARCH completed");
                     }
+                } else if (upper.equals("UID FETCH 1:* (UID INTERNALDATE)")) {
+                    if (!selected) {
+                        writeLine(out, tag + " NO Select mailbox first");
+                    } else {
+                        synchronized (inbox) {
+                            for (StoredMessage msg : inbox.values()) {
+                                writeLine(
+                                        out,
+                                        "* 1 FETCH (UID "
+                                                + msg.uid
+                                                + " INTERNALDATE \""
+                                                + msg.internalDate
+                                                + "\")");
+                            }
+                        }
+                        writeLine(out, tag + " OK UID FETCH completed");
+                    }
                 } else if (upper.startsWith("UID FETCH ")) {
                     if (!selected) {
                         writeLine(out, tag + " NO Select mailbox first");
@@ -268,7 +285,13 @@ public final class FakeVvmImapServer implements Closeable {
                         writeLine(out, tag + " NO reservation failed");
                     } else {
                         String[] toks = rest.split("\\s+");
-                        long uid = Long.parseLong(toks[2]);
+                        long uid;
+                        try {
+                            uid = Long.parseLong(toks[2]);
+                        } catch (NumberFormatException e) {
+                            writeLine(out, tag + " NO bad uid");
+                            continue;
+                        }
                         StoredMessage msg = inbox.get(uid);
                         if (msg == null) {
                             writeLine(out, tag + " NO message not found");

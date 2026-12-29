@@ -1,6 +1,5 @@
 package org.evensteven.voicemail.omtp
 
-import org.evensteven.voicemail.testkit.KnownBug
 import org.evensteven.voicemail.testkit.KnownBugRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -75,7 +74,6 @@ class CarrierTextMatrixTest {
     }
 
     @Test
-    @KnownBug("a line break after the last field stays in its value, so st=R or a password gets a newline")
     fun aTrailingLineBreakIsNotPartOfTheLastValue() {
         assertEquals("R", parseCarrierText("//VVM:STATUS:rc=0;st=R\r\n")!!.fields["st"])
     }
