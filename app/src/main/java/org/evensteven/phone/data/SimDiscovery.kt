@@ -22,11 +22,41 @@ import org.evensteven.phone.model.matchSubscriptions
 
 private const val SIM_DISCOVERY_TAG = "SimDiscovery"
 
-@SuppressLint("MissingPermission")
-internal class SimDiscovery(private val context: Context) {
-    private val telecom = context.getSystemService(TelecomManager::class.java)
+internal data class SimDiscoveryResult(
+    val lines: List<BoundSimLine<PhoneAccountHandle>>,
+    val metadataError: String?,
+    /** True only when Android explicitly denied getPhoneAccount metadata access. */
+    val androidRefusedRead: Boolean = false,
+    /** Exactly what Android returned for the refusal, null when it returned none. */
+    val refusalError: String? = null,
+)
 
-    fun read(): List<BoundSimLine<PhoneAccountHandle>> {
+/**
+ * First-refusal selection: the first SecurityException's message wins even
+ * when it is null; a later non-null refusal never replaces it.
+ */
+internal fun firstRefusalMessage(selected: Boolean, current: String?, exception: SecurityException?): Pair<Boolean, String?> =
+    if (exception == null || selected) selected to current else true to exception.message
+
+internal fun <T> voiceSubscriptions(
+    active: List<T>?,
+    supportsVoice: (T) -> Boolean,
+): List<T> = checkNotNull(active).filter(supportsVoice)
+
+internal fun simDiscoveryStatus(lineCount: Int, metadataError: String?): SimStatus = when {
+    lineCount > 0 -> SimStatus.READY
+    metadataError != null -> SimStatus.UNAVAILABLE
+    else -> SimStatus.EMPTY
+}
+
+@SuppressLint("MissingPermission")
+internal class SimDiscovery(
+    private val context: Context,
+    private val telecom: TelecomManager? = context.getSystemService(TelecomManager::class.java),
+    private val phone: TelephonyManager? = context.getSystemService(TelephonyManager::class.java),
+    private val subscriptions: SubscriptionManager? = context.getSystemService(SubscriptionManager::class.java),
+) {
+    fun read(): SimDiscoveryResult {
         val counts = ExclusionCounts()
         val allHandles = checkNotNull(telecom).callCapablePhoneAccounts
         for (handle in allHandles) {
@@ -39,9 +69,9 @@ internal class SimDiscovery(private val context: Context) {
         }
 
         // Account metadata may require phone-number access. The handle mapping does not.
-        val phone = checkNotNull(context.getSystemService(TelephonyManager::class.java))
-        val subscriptions = checkNotNull(context.getSystemService(SubscriptionManager::class.java))
-        val voice = checkNotNull(subscriptions.activeSubscriptionInfoList).filter { it.supportsVoice() }
+        val phone = checkNotNull(phone)
+        val subscriptions = checkNotNull(subscriptions)
+        val voice = voiceSubscriptions(subscriptions.activeSubscriptionInfoList) { it.supportsVoice() }
         val active = voice
             .map { VoiceSubscription(it.subscriptionId, it.simSlotIndex, it.displayName?.toString().orEmpty(), it.iconTint) }
         val airplaneOn = airplaneModeOn()
@@ -55,8 +85,29 @@ internal class SimDiscovery(private val context: Context) {
         if (handles.isNotEmpty() && mapped.isEmpty()) throw SecurityException()
         val matches = matchSubscriptions(mapped, active)
         check(active.isEmpty() || matches.isNotEmpty())
+        var metadataError: String? = null
+        var androidRefusedRead = false
+        var refusalSelected = false
+        var refusalMessage: String? = null
         val eligible = matches.mapNotNull { (handle, sim) ->
-            val account = runCatching { telecom?.getPhoneAccount(handle) }.getOrNull()
+            val accountResult = runCatching { telecom?.getPhoneAccount(handle) }
+            val account = accountResult.getOrNull()
+            if (accountResult.isFailure && metadataError == null) {
+                metadataError = accountResult.exceptionOrNull()?.message
+                    ?: accountResult.exceptionOrNull()?.javaClass?.name
+            }
+            if (accountResult.exceptionOrNull() is SecurityException) {
+                androidRefusedRead = true
+                // The refusal reason stays bound to its own exception: exactly
+                // what Android returned for the FIRST refusal, null when it
+                // returned none. "selected" is tracked separately from the
+                // nullable message so a later non-null refusal cannot replace
+                // an earlier null one.
+                val kept = firstRefusalMessage(refusalSelected, refusalMessage,
+                    accountResult.exceptionOrNull() as? SecurityException)
+                refusalSelected = kept.first
+                refusalMessage = kept.second
+            }
             // Fail-closed on absent/unreadable metadata (#27 residual): the
             // subscription mapping above proves a voice subscription, but not
             // enabled / tel / not-self-managed, so an unverifiable handle is
@@ -80,6 +131,7 @@ internal class SimDiscovery(private val context: Context) {
                 handle to sim
             } else if (decision == SimEligibilityDecision.REJECT_METADATA_UNAVAILABLE) {
                 counts.metadataFailures++
+                if (metadataError == null) metadataError = "Phone account metadata unavailable"
                 null
             } else {
                 counts.record(decision, handle)
@@ -102,7 +154,7 @@ internal class SimDiscovery(private val context: Context) {
             )
         }
         counts.logIfAny()
-        return lines
+        return SimDiscoveryResult(lines, metadataError, androidRefusedRead, refusalMessage)
     }
 
     private fun airplaneModeOn(): Boolean = runCatching {

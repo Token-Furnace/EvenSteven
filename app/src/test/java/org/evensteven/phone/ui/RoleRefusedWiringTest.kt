@@ -24,6 +24,19 @@ class RoleRefusedWiringTest {
     }
 
     @Test
+    fun sharedCardUsesItsMoreInfoAndAppInfoClickActions() {
+        val card = source("src/main/java/org/evensteven/phone/ui/RoleRefusedCard.kt")
+        assertTrue(card.contains("titleRes: Int = R.string.role_refused_title"))
+        assertTrue(card.contains("roleRefusedMoreInfoNextState(moreInfoOpen.value)"))
+        assertTrue(card.contains("roleRefusedAppInfoUri(context.packageName)"))
+        assertTrue(card.contains("Settings.ACTION_APPLICATION_DETAILS_SETTINGS"))
+        assertTrue(card.contains("context.startActivity(intent)"))
+        assertTrue(card.contains("role_refused_more_info_result, returnedResult"))
+        assertTrue(card.contains("role_refused_action_more_info"))
+        assertTrue(card.contains("role_refused_action_app_info"))
+    }
+
+    @Test
     fun linesAndSettingsSheetShowsRoleRefusedCardWhenStateIsActive() {
         val sheet = source("src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt")
         assertTrue(sheet.contains("if (roleRefused && !isDefaultDialer && !dismissRoleRefused)"))

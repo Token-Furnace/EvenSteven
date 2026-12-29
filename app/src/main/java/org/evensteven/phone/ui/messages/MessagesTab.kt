@@ -1,5 +1,8 @@
 package org.evensteven.phone.ui.messages
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.LifecycleStartEffect
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
@@ -160,6 +163,9 @@ interface SeenThreadStore {
     /** Record [lastMessageId] as seen for [threadKey]; blank ids store nothing. */
     fun saveSeen(threadKey: String, lastMessageId: String)
 }
+
+internal fun canSeeSendResult(state: Lifecycle.State, interactive: Boolean, locked: Boolean) =
+    state == Lifecycle.State.RESUMED && interactive && !locked
 
 /** SharedPreferences-backed [SeenThreadStore] (composer-store pattern). */
 class PrefsSeenThreadStore(context: android.content.Context) : SeenThreadStore {
@@ -641,6 +647,21 @@ fun MessageThreadSheet(
     LifecycleStartEffect(conversation.threadKey) {
         onActiveThreadChanged(conversation.threadKey)
         onStopOrDispose { onActiveThreadChanged(null) }
+    }
+
+    // A sheet may remain composed behind the lock screen or in the background.
+    // A second send may settle while the newest mark stays the same.
+    val problem = conversation.unresolvedSend()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateAsState()
+    LaunchedEffect(conversation.threadKey, problem, messages, lifecycleState) {
+        if (problem == null) return@LaunchedEffect
+        val visible = canSeeSendResult(
+            state = lifecycle.currentState,
+            interactive = context.getSystemService(android.os.PowerManager::class.java)?.isInteractive == true,
+            locked = context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked != false,
+        )
+        if (visible) app.voipMessageRepository.openedConversationSends(conversation.threadKey)
     }
 
     // Issue #1118: scroll only when the user is already at the bottom, or when
@@ -1166,7 +1187,7 @@ fun NewSipMessageDialog(
     val senderId = composerSenderId(
         lastUsedId = lastUsedSenderId,
         options = senderOptions,
-        defaultId = defaultAccountId(sipAccounts, sipStatuses)
+        defaultId = composerDefaultSenderId(sipAccounts, sipStatuses, senderOptions)
     )
 
     // A send on its way survives too: this screen may be recreated before its outcome.

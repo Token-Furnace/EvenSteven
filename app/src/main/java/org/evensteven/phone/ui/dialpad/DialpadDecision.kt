@@ -18,10 +18,9 @@ import org.evensteven.phone.routing.SipTarget
 /**
  * Pure dialpad call-decision logic extracted from `DialpadSheet`.
  *
- * Every precedence and quirk below preserves the previous Compose behaviour exactly,
- * including: the IME-Go handler ignoring `ALWAYS_ASK`/`sessionPickedLine` and the
- * emergency override, the dual SIM button label ignoring `sessionPickedLine`, and
- * dual-button enablement testing the *untrimmed* raw number for blankness.
+ * For emergency numbers IME-Go uses the single-button decision. Ordinary
+ * IME-Go still ignores `ALWAYS_ASK`/`sessionPickedLine`, the dual SIM button label
+ * ignores `sessionPickedLine`, and dual-button enablement tests the untrimmed input.
  *
  * One deliberate hardening differs from the old single-button handler: for an
  * emergency-forced call the line id is the *validated* selected SIM
@@ -417,13 +416,13 @@ fun decideDualSimCall(input: DialpadActionInput): DialAction {
 }
 
 /**
- * Keyboard IME-Go decision, precedence (and quirks) preserved exactly: blank → None;
+ * Keyboard IME-Go delegates emergency numbers to the call button. Otherwise: blank → None;
  * a selected SIP places the call; a single enabled SIP places SIP-like input;
  * SIP-like input asks via SIP; a selected SIM places the call; otherwise ask with
- * no transport filter. This handler deliberately ignores `ALWAYS_ASK`,
- * `sessionPickedLine`, and the emergency override, as the original did.
+ * no transport filter.
  */
 fun decideKeyboardGoCall(input: DialpadActionInput): DialAction {
+    if (input.isEmergencyNumber) return decideSingleCall(input)
     val trimmed = input.rawNumber.trim()
     if (trimmed.isEmpty()) return DialAction.None
     val displayName = dialDisplayName(trimmed, input.quickMatches)

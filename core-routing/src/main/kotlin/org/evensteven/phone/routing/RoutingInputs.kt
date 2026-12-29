@@ -43,9 +43,6 @@ data class RoutingSnapshot(val sims: List<SimRoutingLine>, val sips: List<SipRou
     fun findSip(accountId: String): SipRoutingLine? = sips.singleOrNull { it.accountId == accountId }
 
     val hasUsableCellular: Boolean get() = sims.any { it.serviceState == RoutingSimServiceState.UNKNOWN || it.serviceState == RoutingSimServiceState.IN_SERVICE }
-
-    fun simUsable(state: RoutingSimServiceState): Boolean =
-        state == RoutingSimServiceState.UNKNOWN || state == RoutingSimServiceState.IN_SERVICE
 }
 
 sealed interface RoutingLineRef {
@@ -57,5 +54,6 @@ sealed interface RoutingLineRef {
 data class RoutingPolicyInput(
     val forceEmergencyViaSim: Boolean = true,
     val emergencyNoSimLine: RoutingLineRef? = null,
-    val listTapBehavior: RoutingListTapBehavior = RoutingListTapBehavior.SMART_REMEMBER
+    val listTapBehavior: RoutingListTapBehavior = RoutingListTapBehavior.SMART_REMEMBER,
+    val isEmergencyRetry: Boolean = false
 )

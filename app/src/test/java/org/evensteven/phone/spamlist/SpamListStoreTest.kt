@@ -897,4 +897,97 @@ class SpamListStoreTest {
         // The SIM is not known: only what both would do.
         assertNull(named("sim:1", "sim:2"))
     }
+
+    @Test fun sharedNumberStaysInEveryListsOwnCopyAndLookupKeepsMembership() {
+        val store = open()
+        answer = { ok("$number\n+12025550144\n") }
+        val first = (store.beginAdd(offer.copy(name = "First", url = "https://example.org/a.txt")) as AddOutcome.Installed).list
+        answer = { ok("$number\n+12025550145\n") }
+        val second = (store.beginAdd(offer.copy(name = "Second", url = "https://example.org/b.txt")) as AddOutcome.Installed).list
+        // Each list keeps its own entries: the shared number stays in both copies.
+        assertEquals(2, first.count)
+        assertEquals(2, second.count)
+        assertEquals("$number\n+12025550144\n", folder.root.resolve("${first.id}.txt").readText())
+        assertEquals("$number\n+12025550145\n", folder.root.resolve("${second.id}.txt").readText())
+        // Lookup keeps membership: both lists still name the shared number.
+        assertEquals(listOf("First", "Second"), store.find(number, null).map { it.offer.name }.sorted())
+        assertEquals(listOf("First", "Second"), open().find(number, null).map { it.offer.name }.sorted())
+    }
+
+    @Test fun sharedNumberIsStillMatchedAfterTheFirstListIsRemovedWithoutRefreshingTheSecond() {
+        val store = open()
+        answer = { ok("$number\n+12025550144\n") }
+        val first = (store.beginAdd(offer.copy(name = "First", url = "https://example.org/a.txt")) as AddOutcome.Installed).list
+        answer = { ok("$number\n+12025550145\n") }
+        val second = (store.beginAdd(offer.copy(name = "Second", url = "https://example.org/b.txt")) as AddOutcome.Installed).list
+        store.remove(first.id)
+        // The second list's own copy still names the number; no refresh ran.
+        assertEquals(listOf("Second"), store.find(number, null).map { it.offer.name })
+        assertEquals(listOf("Second"), open().find(number, null).map { it.offer.name })
+        assertEquals("$number\n+12025550145\n", folder.root.resolve("${second.id}.txt").readText())
+    }
+
+    @Test fun refreshKeepsEveryListsOwnEntriesIncludingASharedNumber() {
+        val store = open()
+        answer = { ok("$number\n+12025550144\n") }
+        val first = (store.beginAdd(offer.copy(name = "First", url = "https://example.org/a.txt")) as AddOutcome.Installed).list
+        answer = { ok("$number\n+12025550145\n") }
+        val second = (store.beginAdd(offer.copy(name = "Second", url = "https://example.org/b.txt")) as AddOutcome.Installed).list
+        answer = { ok("$number\n+12025550144\n+12025550146\n") }
+        store.refresh(first.id)
+        assertEquals("$number\n+12025550144\n+12025550146\n", folder.root.resolve("${first.id}.txt").readText())
+        assertEquals(listOf("First", "Second"), store.find(number, null).map { it.offer.name }.sorted())
+    }
+
+    @Test fun disjointListsStayUnchanged() {
+        val store = open()
+        answer = { ok("$number\n") }
+        val first = (store.beginAdd(offer) as AddOutcome.Installed).list
+        val other = offer.copy(name = "Other", url = "https://example.org/b.txt")
+        answer = { ok("+12025550144\n+12025550145\n") }
+        val second = (store.beginAdd(other) as AddOutcome.Installed).list
+        assertEquals(1, first.count)
+        assertEquals(2, second.count)
+        assertEquals("$number\n", folder.root.resolve("${first.id}.txt").readText())
+        assertEquals("+12025550144\n+12025550145\n", folder.root.resolve("${second.id}.txt").readText())
+        assertNotNull(store.find(number, null).singleOrNull())
+        assertNotNull(store.find("+12025550144", null).singleOrNull())
+    }
+
+    @Test fun warnAndBlockAcrossASharedNumberKeepTheirActionsAndTheStrictestOneIsNamed() {
+        val store = open()
+        answer = { ok("$number\n+12025550144\n") }
+        val warn = (store.beginAdd(offer.copy(name = "WarnList", url = "https://example.org/a.txt")) as AddOutcome.Installed).list
+        answer = { ok("$number\n+12025550145\n") }
+        val block = (store.beginAdd(offer.copy(name = "BlockList", url = "https://example.org/b.txt")) as AddOutcome.Installed).list
+        store.setBlock(block.id, true)
+        fun actions() = store.withListActions(ScreeningActions())
+        fun named(vararg lines: String) =
+            listToName(store.find(number, null), actions(), lines.toList())?.offer?.name
+        assertEquals("BlockList", named("sim:1"))
+        assertEquals(CallAction.REJECT, actions().actionFor("sim:1", block.rule))
+        assertEquals(CallAction.WARN, actions().actionFor("sim:1", warn.rule))
+        // The block list off on the line leaves the warning list to name it.
+        store.setAction(block.rule, "sim:1", CallAction.OFF)
+        assertEquals("WarnList", named("sim:1"))
+        // Both off: nothing is named, and the shared number still matches both lists.
+        store.setAction(warn.rule, "all", CallAction.OFF)
+        assertNull(named("sim:1"))
+        assertEquals(listOf("BlockList", "WarnList"), store.find(number, null).map { it.offer.name }.sorted())
+    }
+
+    @Test fun blockInstalledFirstStillBlocksASharedNumberTheWarnListShares() {
+        val store = open()
+        answer = { ok("$number\n+12025550144\n") }
+        val block = (store.beginAdd(offer.copy(name = "BlockList", url = "https://example.org/a.txt")) as AddOutcome.Installed).list
+        answer = { ok("$number\n+12025550145\n") }
+        val warn = (store.beginAdd(offer.copy(name = "WarnList", url = "https://example.org/b.txt")) as AddOutcome.Installed).list
+        store.setBlock(block.id, true)
+        val actions = store.withListActions(ScreeningActions())
+        fun named(vararg lines: String) =
+            listToName(store.find(number, null), actions, lines.toList())?.offer?.name
+        assertEquals("BlockList", named("sim:1"))
+        assertEquals(CallAction.REJECT, actions.actionFor("sim:1", block.rule))
+        assertEquals(CallAction.WARN, actions.actionFor("sim:1", warn.rule))
+    }
 }
