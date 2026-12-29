@@ -25,6 +25,7 @@
     <string name="default_dialer_subtitle">Būtina skambučiams su jūsų SIM kortele</string>
     <string name="set_default">Nustatyti</string>
     <string name="default_dialer_active">Numatytoji telefono programėlė aktyvi</string>
+    <string name="sms_role_refused_title">EvenSteven nėra numatytoji tekstinių žinučių programa</string>
     <string name="role_refused_title">„EvenSteven“ nenustatyta kaip numatytoji telefono programa</string>
     <string name="role_refused_more_info">Jei „Android“ tai užblokavo: programos informacijoje palieskite trijų taškų meniu, tada „Leisti ribotus nustatymus“. Tuomet dar kartą palieskite „Nustatyti kaip numatytąją“.</string>
     <string name="role_refused_more_info_result">„Android“ grąžino: %1$s</string>

@@ -25,6 +25,7 @@
     <string name="default_dialer_subtitle">נדרש לשיחות באמצעות כרטיס ה-SIM שלך</string>
     <string name="set_default">הגדר</string>
     <string name="default_dialer_active">מוגדר כחייגן ברירת המחדל</string>
+    <string name="sms_role_refused_title">EvenSteven אינו אפליקציית ההודעות המוגדרת כברירת מחדל</string>
     <string name="role_refused_title">EvenSteven לא הוגדרה כאפליקציית הטלפון המוגדרת כברירת מחדל</string>
     <string name="role_refused_more_info">אם Android חסם זאת: בפרטי האפליקציה, הקש על תפריט שלוש הנקודות ואז על אישור הגדרות מוגבלות. לאחר מכן הקש שוב על הגדרה כברירת מחדל.</string>
     <string name="role_refused_more_info_result">Android החזיר: %1$s</string>

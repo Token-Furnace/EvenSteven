@@ -25,6 +25,7 @@
     <string name="default_dialer_subtitle">Vajalik kõnedeks sinu SIM-kaardiga</string>
     <string name="set_default">Määra</string>
     <string name="default_dialer_active">Vaikimisi telefonirakendus on aktiivne</string>
+    <string name="sms_role_refused_title">EvenSteven ei ole vaikimisi sõnumirakendus</string>
     <string name="role_refused_title">EvenSteveni ei määratud telefoni vaikerakenduseks</string>
     <string name="role_refused_more_info">Kui Android selle blokeeris: ava rakenduse teave, puuduta kolme punktiga menüüd ja seejärel valikut Luba piiratud seaded. Seejärel puuduta uuesti valikut Määra vaikerakenduseks.</string>
     <string name="role_refused_more_info_result">Android tagastas: %1$s</string>

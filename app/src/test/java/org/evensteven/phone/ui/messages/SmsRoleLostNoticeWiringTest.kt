@@ -29,7 +29,7 @@ class SmsRoleLostNoticeWiringTest {
         expect("sms_role_refused_title", "EvenSteven is not the default texting app")
         expect("messages_state3_title", "SIM texts not shown. EvenSteven is not the default texting app")
         expect("role_refused_more_info", "If Android blocked it: in App info, tap the three-dot menu, then Allow restricted settings. Then tap Set default again.")
-        expect("role_refused_more_info_result", "Android returned: %1$s")
+        expect("role_refused_more_info_result", "Android returned: %1\$s")
     }
 
     @Test

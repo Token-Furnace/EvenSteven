@@ -25,6 +25,7 @@
     <string name="default_dialer_subtitle">透過你的 SIM 卡通話所需</string>
     <string name="set_default">設為預設</string>
     <string name="default_dialer_active">已設為預設電話應用程式</string>
+    <string name="sms_role_refused_title">EvenSteven不是預設簡訊應用</string>
     <string name="role_refused_title">EvenSteven 未設為預設電話應用程式</string>
     <string name="role_refused_more_info">如果 Android 封鎖了此操作：在應用程式資訊中點選三點選單，然後點選允許受限制設定。之後再次點選設為預設。</string>
     <string name="role_refused_more_info_result">Android 傳回：%1$s</string>
