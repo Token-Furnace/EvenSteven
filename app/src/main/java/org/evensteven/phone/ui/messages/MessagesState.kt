@@ -622,8 +622,15 @@ fun composerSenderId(
     defaultId: String
 ): String {
     val lastUsed = options.firstOrNull { it.id == lastUsedId } ?: return defaultId
-    val defaultCanSend = options.any { it.id == defaultId && it.isRegistered }
-    return if (lastUsed.isRegistered || !defaultCanSend) lastUsed.id else defaultId
+    val default = options.firstOrNull { it.id == defaultId }
+    val defaultCanSend = default?.isRegistered == true
+    return when {
+        lastUsed.isRegistered -> lastUsed.id
+        default?.registrationKind == RegistrationKind.REGISTERING ->
+            if (lastUsed.registrationKind == RegistrationKind.REGISTERING) lastUsed.id else defaultId
+        !defaultCanSend -> lastUsed.id
+        else -> defaultId
+    }
 }
 
 /**

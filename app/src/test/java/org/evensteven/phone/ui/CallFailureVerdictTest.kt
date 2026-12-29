@@ -5,6 +5,7 @@ import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.ui.components.callFailureLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,7 +23,7 @@ import org.junit.Test
 class CallFailureVerdictTest {
 
     /** The app passes the translated text; the tests use the English one. */
-    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found", "The line is busy")
 
     private fun chainToFailureVerdict(chain: CauseChain) = chainToFailureVerdict(chain, words)
 
@@ -61,7 +62,7 @@ class CallFailureVerdictTest {
         assertEquals("Video call not connected" to "SIP 488", lines(488, null, video = true))
         // A voice call, or another reason, keeps its own message.
         assertEquals(said to "SIP 488", lines(488, said, video = false))
-        assertEquals("Busy Here" to "SIP 486", lines(486, "Busy Here", video = true))
+        assertEquals("The line is busy" to "SIP 486", lines(486, "Busy Here", video = true))
     }
 
     @Test
@@ -91,9 +92,9 @@ class CallFailureVerdictTest {
     @Test
     fun lineForToastAndBanner_isTwoLines_andNeverCutsTheCode() {
         val busy = CauseChain(telecomCode = 7, telecomLabel = "SIP 486", telecomDescription = "Busy Here", sipStatus = 486)
-        assertEquals("Busy Here\nSIP 486", callFailureLine(chainToFailureVerdict(busy)))
-        val long = callFailureLine(chainToFailureVerdict(busy.copy(telecomDescription = "x".repeat(200))))
-        assertEquals("x".repeat(39) + "…\nSIP 486", long)
+        assertEquals("The line is busy\nSIP 486", callFailureLine(chainToFailureVerdict(busy)))
+        val long = callFailureLine(chainToFailureVerdict(busy.copy(sipStatus = 503, telecomDescription = "x".repeat(200))))
+        assertEquals("x".repeat(39) + "…\nSIP 503", long)
     }
 
     @Test
@@ -146,8 +147,37 @@ class CallFailureVerdictTest {
                 sipReasonCause = 486,
             )
         )
-        assertEquals("Busy Here", verdict.plainMessage)
+        assertEquals("The line is busy", verdict.plainMessage)
         assertEquals("SIP 486", verdict.exactCode)
+        assertNull(verdict.networkSaid)
+        assertNull(verdict.serverSaid)
+    }
+
+    @Test
+    fun sip486_mainIsTheLineIs_busySmallLineSip486() {
+        val verdict = chainToFailureVerdict(
+            CauseChain(
+                telecomCode = 3,
+                telecomLabel = "SIP 486",
+                telecomDescription = "Busy Here",
+                sipStatus = 486,
+            )
+        )
+        assertEquals("The line is busy", verdict.plainMessage)
+        assertEquals("SIP 486", verdict.exactCode)
+        assertNull(verdict.networkSaid)
+        assertNull(verdict.serverSaid)
+        assertEquals("The line is busy\nSIP 486", verdict.plainMessage + "\n" + verdict.exactCode)
+    }
+
+    @Test
+    fun sip600_unchanged_mainIsPhrase_smallLineSip600() {
+        assertEquals("Busy Everywhere" to "SIP 600", sip(600, "Busy Everywhere"))
+    }
+
+    @Test
+    fun sip503_unchanged_mainIsPhrase_smallLineSip503() {
+        assertEquals("Service Unavailable" to "SIP 503", sip(503, "Service Unavailable"))
     }
 
     private fun sip(status: Int, phrase: String?, q850: Int? = null) = chainToFailureVerdict(
