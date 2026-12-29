@@ -709,9 +709,9 @@
     <string name="role_consent_texts_title">Use EvenSteven for your texts?</string>
     <string name="role_consent_texts_body">EvenSteven will receive, read, send and delete the text and picture messages on this phone, so you can use them here. Messages you send go through your mobile carrier. We don\'t receive them. Other apps that you allow to read texts can see them too.</string>
     <string name="notif_text_before_consent">New text message. Open EvenSteven to read it.</string>
-    <string name="role_consent_calls_title">Use EvenSteven for your calls?</string>
-    <string name="role_consent_calls_body">EvenSteven will read this phone\'s call history to show your recent calls and to recognize people you called. It deletes entries only when you choose to. Your call history stays on this phone.</string>
-    <string name="role_consent_agree">Agree</string>
+    <string name="role_consent_calls_title">Naudoti „EvenSteven“ skambučiams?</string>
+    <string name="role_consent_calls_body">Reikia skambučiams per SIM kortelę.\n\n„EvenSteven“ skaitys:\n• Kontaktus, kad rodytų vardus\n• Skambučių istoriją, kad rodytų naujausius skambučius ir praleistų atsakomuosius skambučius\n\nAbu lieka šiame telefone. Skambučiai ištrinami tik tada, kai juos ištrinate patys.</string>
+    <string name="role_consent_agree">Sutinku</string>
     <string name="role_consent_not_now">Ne dabar</string>
     <string name="role_way_out_title">Use another app instead?</string>
     <string name="role_way_out_calls">EvenSteven is still your phone app. Calls work, but your mobile call history is not shown here. You can choose another phone app in Android settings.</string>
@@ -1215,8 +1215,6 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
-    <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
-    <string name="held_text_close">Close</string>
     <string name="notif_sms_storage_full">Jūs turite naują žinutę, kurios nepavyko gauti. Telefono atmintis pilna.</string>
     <string name="sim_full_notice">SIM kortelė pilna. Naujos žinutės gali būti neišsaugotos.</string>
     <string name="notif_android_code">Android kodas %1$d</string>
@@ -1232,6 +1230,47 @@
     <string name="contacts_new_contact">New contact</string>
     <string name="contacts_choose_number">Choose a number</string>
 
+
+    <string name="held_text_warning_top">Šis pranešimas neišsaugotas</string>
+    <string name="held_text_warning_second">Jis dings, kai jo atsisakysite.</string>
+    <string name="held_text_from_label">Nuo:</string>
+    <string name="held_text_android_no_reason">Android nepateikė jokios priežasties</string>
+    <string name="held_text_discard">Atsisakyti</string>
+    <string name="held_text_copy_text">Kopijuoti tekstą</string>
+    <string name="held_text_report_problem">Pranešti apie problemą</string>
+    <string name="held_text_notif_title">Šis pranešimas neišsaugotas</string>
     <string name="peer_caller_id_name">Skambintojo ID vardas: %1$s</string>
     <string name="peer_sender_name">Siuntėjo vardas: %1$s</string>
+    <!-- #1507 setup wizard and #1503 refusal try-again: approved English wording; translation owned by locales later -->
+    <string name="setup_welcome_title">Welcome to EvenSteven</string>
+    <string name="setup_welcome_body">EvenSteven – atvirojo kodo telefono programa skambučiams ir teksto žinutėms per SIM kortelę ir internetą (SIP).</string>
+    <string name="setup_welcome_next">Toliau matysite keletą pasirinkimų. Bet kurį galite praleisti.</string>
+    <string name="setup_start">Pradėti</string>
+    <string name="setup_set_default">Nustatyti kaip numatytąją</string>
+    <string name="setup_skip">Skip</string>
+    <string name="setup_allow_title">Allow access</string>
+    <string name="setup_allow_body">Jei norite naudotis visomis funkcijomis, suteikite šiuos leidimus. Galite atsisakyti suteikti bet kurį iš jų.</string>
+    <string name="setup_perm_contacts">Contacts</string>
+    <string name="setup_perm_contacts_reason">Shows names instead of numbers</string>
+    <string name="setup_perm_phone">Phone</string>
+    <string name="setup_perm_phone_reason">Finds your SIM and makes calls</string>
+    <string name="setup_perm_notifications">Notifications</string>
+    <string name="setup_perm_notifications_reason">Praneša apie skambučius ir naujas teksto žinutes</string>
+    <string name="setup_perm_microphone">Microphone</string>
+    <string name="setup_perm_microphone_reason">Lets others hear you on internet calls</string>
+    <string name="setup_perm_nearby">Nearby devices</string>
+    <string name="setup_perm_nearby_reason">Connects a Bluetooth headset or car</string>
+    <string name="setup_allow">Tęsti</string>
+    <string name="setup_continue">Continue</string>
+    <string name="setup_title">Leidimai ir numatytosios programos</string>
+    <string name="setup_change_later">Vėliau tai galėsite pakeisti skiltyje „Linijos ir nustatymai“.</string>
+    <string name="setup_on">On</string>
+    <string name="setup_off">Off</string>
+    <string name="setup_in_app">In %1$s</string>
+    <string name="setup_action">Įjungti</string>
+    <string name="setup_done">Done</string>
+    <string name="setup_row_subtitle">Peržiūrėkite, kas įjungta ar išjungta</string>
+    <string name="setup_row_phone_app">Numatytoji telefono programa</string>
+    <string name="setup_row_sim_texts">SIM texts</string>
+    <string name="setup_internet_hint">Jei norite skambinti internetu, skiltyje „Linijos ir nustatymai“ pridėkite SIP paskyrą.</string>
 </resources>

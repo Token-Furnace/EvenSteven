@@ -178,10 +178,38 @@ class OpenedSendsTest {
 
     @Test
     fun onlyTheUnlockedForegroundConversationAcknowledgesAnOutcome() {
-        assertTrue(canSeeSendResult(Lifecycle.State.RESUMED, interactive = true, locked = false))
-        assertFalse(canSeeSendResult(Lifecycle.State.STARTED, interactive = true, locked = false))
-        assertFalse(canSeeSendResult(Lifecycle.State.CREATED, interactive = true, locked = false))
-        assertFalse(canSeeSendResult(Lifecycle.State.RESUMED, interactive = true, locked = true))
-        assertFalse(canSeeSendResult(Lifecycle.State.RESUMED, interactive = false, locked = false))
+        assertTrue(canSeeSendResult(Lifecycle.State.RESUMED, interactive = true, locked = false, covered = false))
+        assertFalse(canSeeSendResult(Lifecycle.State.STARTED, interactive = true, locked = false, covered = false))
+        assertFalse(canSeeSendResult(Lifecycle.State.CREATED, interactive = true, locked = false, covered = false))
+        assertFalse(canSeeSendResult(Lifecycle.State.RESUMED, interactive = true, locked = true, covered = false))
+        assertFalse(canSeeSendResult(Lifecycle.State.RESUMED, interactive = false, locked = false, covered = false))
+    }
+
+    /** One look at the open conversation, as MessageThreadSheet does it. */
+    private fun look(store: OpenedSends, covered: Boolean) {
+        if (canSeeSendResult(Lifecycle.State.RESUMED, interactive = true, locked = false, covered = covered)) {
+            store.recordVisit(listOf(send.row()))
+        }
+    }
+
+    @Test
+    fun aFailureUnderAPopUpStaysMarkedAcrossRestartUntilTheConversationIsUncovered() {
+        val prefs = FakePrefs()
+        look(OpenedSends(prefs), covered = true)
+        // Left while covered; a new store on the same data stands for the restarted app.
+        assertEquals("a", listMark(OpenedSends(prefs))?.messageId)
+        look(OpenedSends(prefs), covered = false)
+        assertNull(listMark(OpenedSends(prefs)))
+    }
+
+    @Test
+    fun theHeldTextPopUpAndItsReportCoverTheOpenConversation() {
+        fun source(path: String) = listOf("src/main/java/", "app/src/main/java/")
+            .map { java.io.File(it + path) }.first { it.exists() }.readText()
+        val main = source("org/evensteven/phone/ui/MainActivity.kt")
+        assertTrue(main.contains("covered = heldRow != null || showReportHeld,"))
+        // `covered` is a key: closing the last pop-up looks again.
+        assertTrue(source("org/evensteven/phone/ui/messages/MessagesTab.kt").contains(
+            "LaunchedEffect(conversation.threadKey, problem, messages, lifecycleState, covered)"))
     }
 }

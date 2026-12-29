@@ -163,6 +163,10 @@ ENGLISH_ONLY_KEYS = {
     "channel_network_change",
     "notif_network_change_title",
     "notif_network_change_text",
+    # #1507: approved English copy only.
+    "setup_texts_title",
+    "setup_texts_body",
+    "setup_texts_instructions",
 }
 
 

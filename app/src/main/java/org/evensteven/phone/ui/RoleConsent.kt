@@ -29,6 +29,13 @@ class RoleConsentGate(
         shown.value = consent
     }
 
+    /** First-run setup displays the full calls disclosure inline. */
+    fun answerSetupCalls(agreed: Boolean) {
+        if (shown.value != null) return
+        request(RoleConsent.CALLS)
+        if (agreed) agree() else notNow()
+    }
+
     fun agree() = answer(true)?.let(launch) ?: Unit
 
     fun notNow() {
@@ -55,6 +62,19 @@ fun heldRoleToExplain(
     if (phoneRoleHeld) add(RoleConsent.CALLS)
     if (textsRoleHeld) add(RoleConsent.TEXTS)
 }.firstOrNull { it !in asked && !agreed(it) }
+
+/**
+ * [heldRoleToExplain] never opens over a call, a number about to be dialled, an
+ * event being opened, the way-out question or the setup wizard, which has its
+ * own step for it. It opens when they are gone.
+ */
+fun mayExplainHeldRole(
+    callUp: Boolean,
+    dialpadOpen: Boolean,
+    eventWaiting: Boolean,
+    wayOutOpen: Boolean,
+    setupOpen: Boolean,
+): Boolean = !callUp && !dialpadOpen && !eventWaiting && !wayOutOpen && !setupOpen
 
 /** A dialog window, so it also shows above the settings sheet and full-screen surfaces. */
 @Composable

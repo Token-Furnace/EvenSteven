@@ -1216,6 +1216,62 @@ class SipForegroundService : Service() {
             val identity = SipMessageNotificationIdentity.of(threadKey)
             runCatching { nm.cancel(identity.tag, identity.id) }
             runCatching { nm.cancel(null, SipMessageNotificationIdentity.legacyId(threadKey)) }
+            // #1624: the conversation shows its unsent texts itself. The list of active notices
+            // adds those of an earlier run of the app; it can lack one that was posted just now.
+            runCatching { EvenStevenApp.instance.voipMessageRepository.unsentNotices?.seen(threadKey) }
+            runCatching {
+                nm.activeNotifications.filter { it.tag == identity.tag }.forEach { nm.cancel(it.tag, it.id) }
+            }
+        }
+
+        /**
+         * #1624: [problem] names an unsent text of [threadKey]. Tag of the conversation, id of the
+         * text: a second unsent text gets its own notice and never replaces the first, and opening
+         * the conversation takes all of them away.
+         */
+        fun showUnsentMessageNotification(
+            context: Context,
+            lineLabel: String,
+            address: String,
+            problem: String,
+            threadKey: String,
+            messageId: String,
+            accountKey: String?,
+            ifCurrent: (() -> Unit) -> Unit
+        ) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val identity = SipMessageNotificationIdentity.of(threadKey)
+            val id = messageId.hashCode()
+            val openThread = PendingIntent.getActivity(
+                context,
+                identity.requestCode,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra(MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            fun titled(contactOf: (String) -> String?) =
+                "${TextPeer.of(contactOf, address, null).title ?: address} ($lineLabel)"
+            val builder = NotificationCompat.Builder(context, messageChannelId(accountKey))
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle(titled { null })
+                .setContentText(problem)
+                .setContentIntent(openThread)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+            nm.notify(identity.tag, id, builder.build())
+            TextNoticeNames.update(context, identity.tag, id, listOf(address), guarded = ifCurrent) { contactOf ->
+                builder.setContentTitle(titled(contactOf)).build()
+            }
+        }
+
+        /** #1624: the text [messageId] was accepted after all, or is being sent again. */
+        fun cancelUnsentMessageNotification(context: Context, threadKey: String, messageId: String) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(SipMessageNotificationIdentity.of(threadKey).tag, messageId.hashCode())
         }
 
         /**

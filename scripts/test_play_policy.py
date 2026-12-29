@@ -143,13 +143,41 @@ class PlayPolicy(unittest.TestCase):
         self.assertIn(report, hits)
         self.assertIn(r'SmsManager', hits[report])
 
+    def assert_dialer_request_guarded(self, main, decisions):
+        callback = main.index('val defaultDialerLauncher =')
+        result = main[callback:main.index('\n    }', callback)]
+        call = result.index('SetupDecisions.requestAfterDialer(')
+        self.assertIn('isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)', result[:call])
+        args = result[call:result.index('\n        )', call)]
+        self.assertIn('isDefaultDialer = isDefaultDialer,', args)
+        self.assertIn('stillDefault = { DefaultDialerHelper.isDefaultDialer(context) },', args)
+        self.assertIn('launch = { permissionsLauncher.launch(it) },', args)
+        self.assertEqual(1, result.count('permissionsLauncher.launch('))
+
+        start = decisions.index('fun requestAfterDialer(')
+        body = decisions[start:decisions.index('\n    }', start)]
+        self.assertIn('if (!isDefaultDialer) return', body)
+        self.assertIn('MainPermissionDecisions.callLogPermissionsToRequestAfterDefaultDialer(', body)
+        self.assertEqual(1, body.count('launch('))
+        self.assertRegex(body, r'\n +if \(missing\.isNotEmpty\(\) && stillDefault\(\)\) launch\(missing\.toTypedArray\(\)\)\s*$')
+
+    def test_dialer_guard_rejects_stale_role_or_unguarded_launch(self):
+        main = (SRC / 'ui/MainActivity.kt').read_text()
+        decisions = (SRC / 'ui/setup/SetupDecisions.kt').read_text()
+        stale = main.replace('stillDefault = { DefaultDialerHelper.isDefaultDialer(context) }',
+                             'stillDefault = { isDefaultDialer }')
+        unchecked = decisions.replace(' && stillDefault()', '')
+        for caller, helper in [(stale, decisions), (main, unchecked)]:
+            with self.assertRaises(AssertionError):
+                self.assert_dialer_request_guarded(caller, helper)
+
+
     def test_role_checks(self):
         main = (SRC / "ui/MainActivity.kt").read_text()
         start = main.index('val defaultDialerLauncher =')
         end = main.index('// Camera permission', start)
-        block = main[start:end]
-        self.assertIn('isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)', block)
-        self.assertIn('if (missing.isNotEmpty() && DefaultDialerHelper.isDefaultDialer(context))', block)
+        decisions = (SRC / 'ui/setup/SetupDecisions.kt').read_text()
+        self.assert_dialer_request_guarded(main, decisions)
         self.assertNotIn('_CALL_LOG', main[:start] + main[end:])
         repo = (SRC / 'data/UnifiedCallLogRepository.kt').read_text()
         # The call log is read only behind the one shared check, and that check

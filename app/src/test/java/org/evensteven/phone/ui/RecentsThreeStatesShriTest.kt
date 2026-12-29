@@ -144,7 +144,7 @@ class RecentsThreeStatesShriTest {
             "This phone\\'s calls show here when EvenSteven is your default phone app",
             regexValue(values, "recents_no_phone_app")
         )
-        assertFalse(values.contains("Make EvenSteven your phone app"))
+        assertFalse(values.contains("Make EvenSteven your phone app to see"))
         assertTrue(
             main.contains(
                 "noCallAccessNote = if (!isDefaultDialer) R.string.recents_no_phone_app else null"

@@ -109,6 +109,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -139,6 +140,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
@@ -233,6 +235,13 @@ import org.evensteven.phone.ui.messages.plain
 import org.evensteven.phone.ui.messages.simLossFailure
 import org.evensteven.phone.labcontrol.LabBanner
 import org.evensteven.phone.labcontrol.LabControl
+import org.evensteven.phone.ui.setup.SetupDecisions
+import org.evensteven.phone.ui.setup.SetupHost
+import org.evensteven.phone.ui.setup.SetupPermissionRow
+import org.evensteven.phone.ui.settings.SimRoleReadFailure
+import org.evensteven.phone.ui.settings.simRoleReadFailure
+import org.evensteven.phone.ui.setup.hiddenBehindSetup
+import org.evensteven.phone.ui.setup.rememberSetupController
 import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.screening.SipCaller
@@ -254,8 +263,8 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
 
     private val intentEvents = MutableStateFlow<IncomingIntentEvent?>(null)
-    private val showHeldTextDialog = MutableStateFlow(false)
     private val heldTextRow = MutableStateFlow<HeldTextRow?>(null)
+    private val heldTextTaps = HeldTextTaps { heldTextRow.value = it }
     private val showReportProblemHeld = MutableStateFlow(false)
     private val shareRequest = MutableStateFlow<ShareRequest?>(null)
 
@@ -282,12 +291,20 @@ class MainActivity : ComponentActivity() {
                     EvenStevenMainScreen(
                         incomingEvent = pendingEvent,
                         sharePending = shareRequest.collectAsState().value,
-                        heldRow = heldTextRow.collectAsState().value,
-                        heldDismiss = {
-                            val id = heldTextRow.value?.id ?: -1L
-                            heldTextRow.value = null
-                            showHeldTextDialog.value = false
-                            if (id >= 0) org.evensteven.phone.sms.eligibility.removeHeldTextRow(this@MainActivity, id)
+                        heldRow = HeldTextLive.state.collectAsState().value
+                            .popup(heldTextRow.collectAsState().value),
+                        heldDismiss = { shown ->
+                            org.evensteven.phone.sms.eligibility.onHeldTextDiscarded(
+                                shown.id,
+                                shown.key,
+                                deleteKept = { id, key, onGone ->
+                                    org.evensteven.phone.sms.eligibility.removeHeldText(this@MainActivity, id, key, onGone)
+                                },
+                                hide = { id ->
+                                    heldTextRow.update { tapped -> tapped?.takeUnless { it.id == id } }
+                                    org.evensteven.phone.sms.eligibility.hideHeldText(this@MainActivity, id)
+                                },
+                            )
                         },
                         onReportHeld = { showReportProblemHeld.value = true },
                         showReportHeld = showReportProblemHeld.collectAsState().value,
@@ -413,16 +430,18 @@ class MainActivity : ComponentActivity() {
         MainIntentRouter.toEvent(route)?.let { intentEvents.value = it }
         // Held-text dialog request from the storage-failure heads-up (PR #1098).
         // The dialog data rides the intent extras from the flavor notification;
-        // the shared build never reads the proof database here.
+        // the database is only asked whether the text is still held.
         if (openedAsHeldText(intent?.component?.className) && intent?.getBooleanExtra(EXTRA_OPEN_HELD_TEXT, false) == true) {
-            showHeldTextDialog.value = true
-            heldTextRow.value = HeldTextRow(
+            val tapped = HeldTextRow(
                 sender = intent.getStringExtra(HeldTextRow.EXTRA_SENDER).orEmpty(),
                 body = intent.getStringExtra(HeldTextRow.EXTRA_BODY).orEmpty(),
                 reason = intent.getStringExtra(HeldTextRow.EXTRA_REASON).orEmpty(),
                 trace = intent.getStringExtra(HeldTextRow.EXTRA_TRACE).orEmpty(),
                 id = intent.getLongExtra(HeldTextRow.EXTRA_ROW_ID, -1L),
+                key = intent.getStringExtra(HeldTextRow.EXTRA_KEY).orEmpty(),
             )
+            val tap = heldTextTaps.begin()
+            org.evensteven.phone.sms.eligibility.ifHeldTextStillKept(this, tapped.id, tapped.key) { heldTextTaps.ready(tap, tapped) }
         }
     }
 
@@ -469,7 +488,7 @@ private fun EvenStevenMainScreen(
     incomingEvent: IncomingIntentEvent?,
     sharePending: ShareRequest? = null,
     heldRow: HeldTextRow? = null,
-    heldDismiss: () -> Unit = {},
+    heldDismiss: (shown: HeldTextRow) -> Unit = {},
     onReportHeld: () -> Unit = {},
     showReportHeld: Boolean = false,
     onCloseReportHeld: () -> Unit = {},
@@ -479,6 +498,18 @@ private fun EvenStevenMainScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val app = EvenStevenApp.instance
+    // #1507: the setup wizard never covers something that is waiting.
+    val callsNow = app.callCoordinator.callState.collectAsState().value
+    val setup = rememberSetupController(
+        pending = SetupDecisions.wizardPending(
+            incomingEvent,
+            sharePending,
+            heldRow,
+            callsNow.primaryCall?.callId,
+            callsNow.secondaryCall?.callId,
+        )
+    )
+
     // Known security gap: turning built-in Tailscale on first shows the popup
     // while the local-relay token issue is open (TsGapIssue.OPEN); flip OPEN to
     // false with the fix and delete this gate with the dialog.
@@ -935,23 +966,23 @@ private fun EvenStevenMainScreen(
     var defaultDialerRoleRefused by remember { mutableStateOf(false) }
     var defaultDialerReturnedResult by remember { mutableStateOf("") }
 
+    // The wizard can be interrupted or advance while Android owns the role dialog.
+    val wizardShowing by rememberUpdatedState(setup.wizard)
+    var dialerFromWizard by rememberSaveable { mutableStateOf(false) }
     val defaultDialerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
-        if (isDefaultDialer) {
-            val grantedCallLog = listOf(
-                Manifest.permission.READ_CALL_LOG,
-                Manifest.permission.WRITE_CALL_LOG
-            ).filter { hasPermission(context, it) }.toSet()
-            val missing = MainPermissionDecisions.callLogPermissionsToRequestAfterDefaultDialer(
-                isDefaultDialer = isDefaultDialer,
-                granted = grantedCallLog
-            ) + listOfNotNull(Manifest.permission.READ_CONTACTS.takeIf { contactsPermissionMissing() })
-            if (missing.isNotEmpty() && DefaultDialerHelper.isDefaultDialer(context)) {
-                permissionsLauncher.launch(missing.toTypedArray())
-            }
-        }
+        val fromWizard = dialerFromWizard
+        dialerFromWizard = false
+        SetupDecisions.requestAfterDialer(
+            fromWizard = fromWizard,
+            isDefaultDialer = isDefaultDialer,
+            hasPermission = { hasPermission(context, it) },
+            contactsPermissionMissing = contactsPermissionMissing,
+            stillDefault = { DefaultDialerHelper.isDefaultDialer(context) },
+            launch = { permissionsLauncher.launch(it) },
+        )
         // #1503 Shri approved (review fix): when the request ENDED and the app
         // still is not default (refused, cancelled, or an unexpected OK that
         // granted nothing), show the card with what Android really returned;
@@ -1131,17 +1162,8 @@ private fun EvenStevenMainScreen(
         }
     }
 
-    // #982: ask once per task, not again each time the activity is recreated.
-    var startupPermissionsAsked by rememberSaveable { mutableStateOf(false) }
-
+    // #1507: no permission is asked at start; the setup wizard and first need ask.
     LaunchedEffect(Unit) {
-        val perms = MainPermissionDecisions.startupPermissions(Build.VERSION.SDK_INT)
-        val granted = perms.filter { hasPermission(context, it) }.toSet()
-        val missing = MainPermissionDecisions.missingPermissions(perms, granted)
-        if (missing.isNotEmpty() && !startupPermissionsAsked) {
-            startupPermissionsAsked = true
-            permissionsLauncher.launch(missing.toTypedArray())
-        }
         if (MainPermissionDecisions.shouldStartSipForegroundService(
                 hasEnabledSip = sipAccounts.any { it.enabled },
                 embeddedTsEnabled = settings.embeddedTailscaleEnabled
@@ -1281,6 +1303,7 @@ private fun EvenStevenMainScreen(
     val launchDefaultDialerRequest: () -> Unit = remember(context) {
         {
             DefaultDialerHelper.createRequestDefaultDialerIntent(context)?.let { intent ->
+                dialerFromWizard = wizardShowing
                 defaultDialerLauncher.launch(intent)
             }
         }
@@ -1346,13 +1369,18 @@ private fun EvenStevenMainScreen(
         }
     }
     // A role given in Android's settings skipped the explanation: show it now.
-    // Never over a call or a number about to be dialled; the data stays unused
+    // Never over a call, the setup wizard or a number about to be dialled; the data stays unused
     // until the user agrees.
     // #1605: an agreement from before contacts were disclosed (a build up to
     // #1596) did not agree to contacts, so it counts only with contacts access
     // too; the explanation then appears once after the update.
-    val mayExplain = callState.primaryCall == null && !showDialpad && incomingEvent == null &&
-        roleWayOut == null
+    val mayExplain = mayExplainHeldRole(
+        callUp = callState.primaryCall != null,
+        dialpadOpen = showDialpad,
+        eventWaiting = incomingEvent != null,
+        wayOutOpen = roleWayOut != null,
+        setupOpen = setup.visible,
+    )
     LaunchedEffect(isDefaultDialer, smsRoleAction, mayExplain, shownRoleConsent.value, heldRolesAsked) {
         if (!mayExplain || shownRoleConsent.value != null) return@LaunchedEffect
         heldRoleToExplain(
@@ -1492,6 +1520,7 @@ private fun EvenStevenMainScreen(
 
 
     Scaffold(
+        modifier = Modifier.hiddenBehindSetup(setup.visible),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Column(
@@ -2047,6 +2076,7 @@ private fun EvenStevenMainScreen(
                     carrierReadCompleted = carrierReadGen > 0 && !carrierReadLoading,
                     emptyOkMoreInfo = emptyOkInfo,
                     onTryAgain = { carrierVersion++ },
+                    onRequestSmsRole = requestSmsRole,
                     onOpenConversation = { conv ->
                         applyNav(snapshotNav().openMessageThread(conv.threadKey))
                     },
@@ -2073,7 +2103,25 @@ private fun EvenStevenMainScreen(
         }
     }
 
-    if (shellPlan.showDialpadSheet) {
+    // #1507: without Phone access no SIM is listed; the line menu and picker offer it.
+    val allowPhoneAccess: (() -> Unit)? = if (hasPhonePermission) null else {
+        {
+            requestOrOpenAppInfo(
+                SetupPermissionRow.PHONE.permissionsFor(Build.VERSION.SDK_INT).toTypedArray()
+            )
+        }
+    }
+
+    // #1507: Android refuses the SIM details until EvenSteven is the phone app (#1502).
+    val requestPhoneAppForSims: (() -> Unit)? = requestDefaultDialer.takeIf {
+        simRoleReadFailure(
+            hasLines = availableLines.sims.isNotEmpty(),
+            androidRefusedRead = simInventory.androidRefusedRead,
+            isDefaultDialer = isDefaultDialer,
+        ) == SimRoleReadFailure.DEFAULT_DIALER_REQUIRED
+    }
+
+    if (shellPlan.showDialpadSheet && !setup.visible) {
         DialpadSheet(
             initialNumber = dialpadNumber,
             lines = availableLines,
@@ -2096,6 +2144,8 @@ private fun EvenStevenMainScreen(
             onAskLine = { number, displayName, filterKind, withVideo ->
                 pendingLinePick = PendingLinePick(number, displayName, filterKind, withVideo)
             },
+            onAllowPhoneAccess = allowPhoneAccess,
+            onRequestPhoneApp = requestPhoneAppForSims,
             onDismiss = {
                 dialpadCallFailure = null
                 applyNav(snapshotNav().closeDialpad())
@@ -2115,7 +2165,8 @@ private fun EvenStevenMainScreen(
             )
         )
     }
-    if (showRestoreOffer) {
+    // #1507: the restore question waits until the wizard is closed.
+    if (showRestoreOffer && !setup.owed) {
         org.evensteven.phone.ui.settings.RestoreOfferDialog(restoreController) {
             org.evensteven.phone.ui.settings.RestoreOffer.markAnswered(context)
             showRestoreOffer = false
@@ -2349,6 +2400,10 @@ private fun EvenStevenMainScreen(
                 }
             },
             onDismiss = { showSettingsSheet = false },
+            onOpenSetup = {
+                showSettingsSheet = false
+                setup.openPage()
+            },
             foregroundStarter = AppSeamForegroundServiceStarter,
             fsiCompat = AppSeamCanUseFullScreenIntent,
             eventsSink = AppSeamEvenStevenEventSink,
@@ -2524,6 +2579,8 @@ private fun EvenStevenMainScreen(
             sips = emptyList()
         )
         LinePickerDialog(
+            onAllowPhoneAccess = allowPhoneAccess,
+            onRequestPhoneApp = requestPhoneAppForSims,
             targetDisplay = req.number.ifBlank { stringResource(R.string.history_unknown) },
             lines = reqLines,
             filterKind = LineTransportKind.SIM,
@@ -2544,6 +2601,8 @@ private fun EvenStevenMainScreen(
 
     if (shellPlan.showLinePicker) pendingLinePick?.let { pick ->
         LinePickerDialog(
+            onAllowPhoneAccess = allowPhoneAccess,
+            onRequestPhoneApp = requestPhoneAppForSims,
             targetDisplay = pick.displayName.ifBlank { pick.number }
                 .ifBlank { stringResource(R.string.history_unknown) },
             lines = availableLines,
@@ -2586,6 +2645,7 @@ private fun EvenStevenMainScreen(
                 account = acc,
                 accountStatus = sipStatuses[conv.accountId],
                 simInventory = simInventory,
+                covered = heldRow != null || showReportHeld,
                 onSend = { accountId, target, body, displayName, onResult ->
                     if (threadKey == org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY) {
                         onResult(
@@ -2869,15 +2929,19 @@ private fun EvenStevenMainScreen(
     }
 
     heldRow?.let { held ->
-        HeldTextDialog(
+        androidx.compose.runtime.key(held.id) { HeldTextDialog(
             sender = org.evensteven.phone.ui.messages.rememberContactNames(listOf(held.sender))[held.sender]
                 ?: held.sender,
             body = held.body,
             reason = held.reason,
             trace = held.trace,
             onReport = onReportHeld,
-            onDismiss = heldDismiss,
-        )
+            onCopyText = {
+                val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText(held.sender, held.body))
+            },
+            onDiscard = { heldDismiss(held) },
+        ) }
     }
     if (showReportHeld) {
         ReportProblemDialog(
@@ -2934,6 +2998,22 @@ private fun EvenStevenMainScreen(
             }
         )
     }
+
+    SetupHost(
+        controller = setup,
+        hasSipAccount = sipAccounts.isNotEmpty(),
+        roleRefused = defaultDialerRoleRefused && !dismissRoleRefusedCard,
+        roleRefusedResult = defaultDialerReturnedResult,
+        onDismissRoleRefused = { dismissRoleRefusedCard = true },
+        onRequestDefaultDialer = requestDefaultDialer,
+        onSetupCallsAnswer = roleConsentGate::answerSetupCalls,
+        onPermissionResult = {
+            refreshContactsPermission()
+            hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
+            app.simRepository.refreshSims()
+            app.callLogRepository.refreshAll()
+        },
+    )
 }
 
 /** Issue #828: offers a report after a crash or freeze, never during a call. */

@@ -2481,6 +2481,126 @@
       },
       "conditions": "call_failure_dialog is shown and there is more to show than its two lines (#833)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`MoreInfo|call:TextButton|onClick={shown=true}`"
+    },
+    {
+      "id": "line_picker_allow_phone_button",
+      "parent": "main_line_picker_host",
+      "kind": "text_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sim_permission_required",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown when content.offerPhoneAccess"
+      ],
+      "actions": [
+        "click -> onAllowPhoneAccess?.invoke() (permission request, or App info when Android will not ask again)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt#`LinePickerDialog|call:TextButton|onClick={onAllowPhoneAccess?.invoke()}`",
+      "dataSource": "content.offerPhoneAccess",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt#`LinePickerDialog`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "inside LinePickerDialog offer block; testTag line_picker_allow_phone_button",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt#`LinePickerDialog`"
+    },
+    {
+      "id": "line_picker_phone_app_button",
+      "parent": "main_line_picker_host",
+      "kind": "text_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sim_not_default_phone_app",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown when content.offerPhoneApp (Android refuses the SIM read without the phone app role)"
+      ],
+      "actions": [
+        "click -> onRequestPhoneApp?.invoke() (phone app role request)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt#`LinePickerDialog|call:TextButton|onClick={onRequestPhoneApp?.invoke()}`",
+      "dataSource": "content.offerPhoneApp",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt#`LinePickerDialog`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "inside LinePickerDialog offer block; testTag line_picker_phone_app_button",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt#`LinePickerDialog`"
+    },
+    {
+      "id": "dialpad_line_menu_allow_phone_item",
+      "parent": "dialpad_line_menu",
+      "kind": "menu_item",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sim_permission_required",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown when model.offerPhoneAccess"
+      ],
+      "actions": [
+        "click -> onDismissRequest() closes the menu, then onAllowPhoneAccess?.invoke()"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineMenu|call:DropdownMenuItem|onClick={onDismissRequest()}~tag=dialpad_line_menu_allow_phone_item`",
+      "dataSource": "dialpadLineMenuModel.offerPhoneAccess",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt#`dialpadLineMenuModel`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "inside DialpadLineMenu after the sections; testTag dialpad_line_menu_allow_phone_item",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineMenu`"
+    },
+    {
+      "id": "dialpad_line_menu_phone_app_item",
+      "parent": "dialpad_line_menu",
+      "kind": "menu_item",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sim_not_default_phone_app",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown when model.offerPhoneApp (Android refuses the SIM read without the phone app role)"
+      ],
+      "actions": [
+        "click -> onDismissRequest() closes the menu, then onRequestPhoneApp?.invoke()"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineMenu|call:DropdownMenuItem|onClick={onDismissRequest()}~tag=dialpad_line_menu_phone_app_item`",
+      "dataSource": "dialpadLineMenuModel.offerPhoneApp",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt#`dialpadLineMenuModel`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "inside DialpadLineMenu after the sections; testTag dialpad_line_menu_phone_app_item",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineMenu`"
     }
   ]
 }
