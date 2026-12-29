@@ -343,6 +343,9 @@ internal class LinphoneTapBridge(
  * :engine-linphone never loads native code (#813 boundary). Tests fake it.
  */
 interface PcmTapNative {
+    /** Keep playback independent of microphone restarts without enabling a tap. */
+    fun installRouteAec(corePtr: Long): Boolean = false
+
     fun register(corePtr: Long): Boolean
     fun setEchoCancellerName(name: String)
     fun echoCancellerName(): String?

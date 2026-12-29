@@ -151,8 +151,6 @@ class LinphoneEngine(
     private val factory: Factory = Factory.instance()
     private val core: Core
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val routeSwitchEchoBypass =
-        RouteSwitchEchoBypass { delayMs, task -> mainHandler.postDelayed(task, delayMs) }
 
     private data class SocksTurnBinding(
         val route: SignalingRoute.Spec,
@@ -207,11 +205,10 @@ class LinphoneEngine(
     private val calls = HashMap<String, Call>()
     // #834: native PCM tap. The bridge exists only while the tap is enabled
     // AND the native library is packaged; per-call sinks attach when the
-    // captions pipeline starts. Default off: no bridge, no name change.
+    // captions pipeline starts. Default off: no bridge or PCM collection.
     private var tapBridge: LinphoneTapBridge? = null
-    // #819: the same native library also sends RTCP key-frame requests. That
-    // needs no enabled tap; null when the library is not packaged.
-    private val videoFeedback: PcmTapNative? by lazy {
+    // #819/#831: codec helpers run independently of the optional captions tap.
+    private val mediaNative: PcmTapNative? by lazy {
         runCatching {
             java.util.ServiceLoader.load(PcmTapNativeFactory::class.java).firstOrNull()?.create()
         }.getOrNull()
@@ -590,6 +587,11 @@ class LinphoneEngine(
         core.addListener(coreListener)
         registerBluetoothCommDeviceListener()
         core.start()
+        // Select before the SDK creates call streams. Hardware cancellation
+        // and caller-selected filters keep their existing behavior.
+        if (!runCatching { mediaNative?.installRouteAec(core.nativePointer) == true }.getOrDefault(false)) {
+            log("Keeping the SDK echo canceller for route changes")
+        }
         // Issue #755: scheduled keepalive/liveness ticks (SDK-native CRLF
         // keepalive above stays enabled; the tick adds the end-to-end proof
         // and the honest dead-transport verdict between registration cycles).
@@ -1822,7 +1824,7 @@ class LinphoneEngine(
             // Without negotiated feedback the far end may be unable to ask, so
             // its picture must not stay frozen longer than this 5 s tick.
             if (call.state == Call.State.StreamsRunning && call.currentParams?.isVideoEnabled == true) {
-                runCatching { videoFeedback?.sendKeyFrame(call.nativePointer) }
+                runCatching { mediaNative?.sendKeyFrame(call.nativePointer) }
                 // #819: re-arm from the tick every time. Native arm is
                 // idempotent and now only ever touches the fresh live decoder
                 // (never a destroyed previous one), so this also heals a
@@ -1840,7 +1842,7 @@ class LinphoneEngine(
     // cached per call key so the log fires only when it actually changes.
     private fun armKeyFrameRequests(call: Call) {
         if (call.currentParams?.isVideoEnabled != true) return
-        val result = runCatching { videoFeedback?.armKeyFrameRequests(call.nativePointer) }.getOrNull()
+        val result = runCatching { mediaNative?.armKeyFrameRequests(call.nativePointer) }.getOrNull()
         val key = keyOf(call)
         if (key != null && result != null) {
             val previous = keyFrameArmResults.put(key, result)
@@ -1856,7 +1858,7 @@ class LinphoneEngine(
 
     /** #819: drop the key-frame decoder callback's arm so its native pointer cannot dangle at call end. */
     private fun unarmKeyFrameRequests(call: Call) {
-        runCatching { videoFeedback?.unarmKeyFrameRequests(call.nativePointer) }
+        runCatching { mediaNative?.unarmKeyFrameRequests(call.nativePointer) }
     }
 
     /**
@@ -3993,16 +3995,6 @@ class LinphoneEngine(
             (key != null && playerMovedOffBluetoothKey == key)
         playerMovedOffBluetoothKey = null
         if (route != AudioRoute.BLUETOOTH) cancelPlayerRebuild()
-        // #831: before anything below restarts the microphone, or the far
-        // end's speech queues up in the echo canceller (RouteSwitchEchoBypass).
-        if (key != null && call != null) {
-            routeSwitchEchoBypass.onRouteChange(
-                key = key,
-                isEnabled = { runCatching { call.isEchoCancellationEnabled }.getOrDefault(false) },
-                setEnabled = { on -> runCatching { call.isEchoCancellationEnabled = on } },
-                isAlive = { !closedFlag && key !in endedKeys && calls[key] === call },
-            )
-        }
         // #831 D1: returning to Bluetooth after leaving it must re-assert the
         // communication device BEFORE the SDK applies (and restarts) its
         // output stream, so the new stream opens on a live SCO link instead of
