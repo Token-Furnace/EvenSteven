@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Release-artifact guard: no remote-control classes or strings (#489).
+"""Release-artifact guard: no remote-control or opt-in VVM contents (#489, #1471).
 
 Remote control is a lab-only testing feature (docs/REMOTE-CONTROL.md):
 the real implementation lives in :app's remoteControlOn source set and the
@@ -25,8 +25,8 @@ Positive control: this checker must FAIL on a switch-on APK/AAB (built
 with -PremoteControl=true, which contains the real classes). CI runs both
 directions: every release artifact must pass, the switch-on build must fail.
 
-Usage: python3 scripts/check_no_remote_control.py ARTIFACT...
-Exit: 0 = clean, 1 = remote-control token found, 2 = input error
+Usage: python3 scripts/check_no_remote_control.py [--no-visual-voicemail] ARTIFACT...
+Exit: 0 = clean, 1 = selected feature token found, 2 = input error
 (never a fake pass: an artifact with no DEX to scan is an error).
 """
 
@@ -94,6 +94,29 @@ NATIVE_TOKENS = (
 )
 
 ALL_TOKENS = tuple(t.encode("utf-8") for t in CLASS_TOKENS + STRING_TOKENS)
+# VVM is opt-in. Keep its release absence check in this artifact scanner so
+# APK and AAB coverage, including fail-closed DEX validation, stays identical.
+_VISUAL_VOICEMAIL_TEXT = (
+    "org/evensteven/phone/voicemail/",
+    "org/evensteven/phone/sms/CarrierDataSmsGate",
+    "org/evensteven/voicemail/omtp/",
+    "vvm_",
+    "CarrierVoicemailService",
+    "CarrierDataTextReceiver",
+    "VoicemailSyncJob",
+    ".voicemail.VoicemailActivity",
+    "android.telephony.VisualVoicemailService",
+    "android.telephony.VisualVoicemailSms",
+    "android.permission.BIND_VISUAL_VOICEMAIL_SERVICE",
+    "android.permission.CHANGE_NETWORK_STATE",
+    "com.samsung.vvm",
+    "com.samsung.vvm.se",
+)
+VISUAL_VOICEMAIL_TOKENS = tuple(
+    (text, text.encode(encoding))
+    for text in _VISUAL_VOICEMAIL_TEXT
+    for encoding in ("utf-8", "utf-16-le", "utf-16-be")
+)
 # --- End of token list ------------------------------------------------------
 
 _DEX_SUFFIX = ".dex"
@@ -113,7 +136,7 @@ def _is_dex(name):
     )
 
 
-def check(path):
+def check(path, no_visual_voicemail=False):
     """Scan one artifact. Returns a list of violation strings (empty = clean).
 
     Raises InputError when the artifact is missing, unreadable, not a zip,
@@ -129,13 +152,21 @@ def check(path):
     except (zipfile.BadZipFile, OSError) as exc:
         raise InputError(f"not a readable zip/archive: {path}: {exc}") from exc
 
+    category = "visual-voicemail" if no_visual_voicemail else "remote-control"
+    tokens_to_scan = VISUAL_VOICEMAIL_TOKENS if no_visual_voicemail else ALL_TOKENS
     violations = []
     dex_entries = 0
     try:
         with archive:
             for info in archive.infolist():
                 name = info.filename
-                tokens = NATIVE_TOKENS if name.lower().endswith(".so") else ALL_TOKENS
+                if name.lower().endswith(".so"):
+                    tokens = [(token.decode("utf-8"), token) for token in NATIVE_TOKENS] \
+                        if not no_visual_voicemail else []
+                elif no_visual_voicemail:
+                    tokens = VISUAL_VOICEMAIL_TOKENS
+                else:
+                    tokens = [(token.decode("utf-8"), token) for token in tokens_to_scan]
                 if _is_dex(name):
                     dex_entries += 1
                 try:
@@ -143,11 +174,11 @@ def check(path):
                 except (OSError, zipfile.BadZipFile) as exc:
                     raise InputError(
                         f"unreadable archive entry {name} in {path}: {exc}") from exc
-                for token in tokens:
+                for token_text, token in tokens:
                     if token in data:
                         violations.append(
-                            f"{path}: entry {name} contains remote-control "
-                            f"token {token.decode('utf-8')!r}")
+                            f"{path}: entry {name} contains {category} "
+                            f"token {token_text!r}")
                         break  # one hit per entry is enough evidence
     except InputError:
         raise
@@ -165,29 +196,36 @@ def main(argv=None):
         description=__doc__.splitlines()[0], allow_abbrev=False)
     parser.add_argument("artifacts", nargs="+", type=Path,
                         help="built release APK/AAB to inspect")
+    parser.add_argument("--no-visual-voicemail", action="store_true",
+                        help="reject visual-voicemail classes, resources, components, and permissions")
     args = parser.parse_args(argv)
+
+    label = "no-visual-voicemail" if args.no_visual_voicemail else "no-remote-control"
 
     violations = errors = 0
     for artifact in args.artifacts:
         try:
-            found = check(artifact)
+            found = check(artifact, no_visual_voicemail=args.no_visual_voicemail)
         except InputError as exc:
             errors += 1
-            print(f"no-remote-control: ERROR {exc}", file=sys.stderr)
+            print(f"{label}: ERROR {exc}", file=sys.stderr)
             continue
         if found:
             violations += len(found)
             for violation in found:
                 print(f"VIOLATION {violation}")
         else:
-            print(f"no-remote-control: artifact={artifact} clean")
+            print(f"{label}: artifact={artifact} clean")
     if violations:
-        print(f"no-remote-control: FAIL {violations} violation(s)")
+        print(f"{label}: FAIL {violations} violation(s)")
         return 1
     if errors:
-        print(f"no-remote-control: ERROR {errors} input problem(s)")
+        print(f"{label}: ERROR {errors} input problem(s)")
         return 2
-    print("no-remote-control: PASS (no remote-control class or string found)")
+    if args.no_visual_voicemail:
+        print("no-visual-voicemail: PASS (no visual voicemail classes, resources, components, or permissions found)")
+    else:
+        print("no-remote-control: PASS (no remote-control class or string found)")
     return 0
 
 

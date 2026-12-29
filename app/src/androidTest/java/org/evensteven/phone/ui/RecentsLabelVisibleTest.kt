@@ -131,6 +131,146 @@ class RecentsLabelVisibleTest {
         assertEquals("Depot gate", saved)
     }
 
+    /**
+     * #1399 regression: the open card shows the label the user just wrote from
+     * the dialog at once. The record is deliberately kept stale (the issue's
+     * "keeps the record it was opened with"): the host write is recorded but the
+     * published record is not swapped in, so only the card's own pending write
+     * can show the new label.
+     */
+    @Test
+    fun cardShowsNewLabelImmediatelyAfterAdd() {
+        val writes = mutableListOf<String>()
+        composeRule.setContent {
+            MaterialTheme {
+                RecentsCallCardSheet(
+                    record = labeledRecord(), // stale: no label
+                    contacts = emptyList(),
+                    availableLines = AvailableLinesSnapshot(emptyList(), emptyList()),
+                    onCallBack = {},
+                    onStar = {},
+                    blocked = null,
+                    onSetBlocked = {},
+                    onDelete = {},
+                    onDismiss = {},
+                    onSetLabel = { label -> writes += label }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("recents_call_card_label_action").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("caller_label_field").performTextReplacement("Depot gate")
+        composeRule.onNodeWithTag("caller_label_save").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("Depot gate"), writes)
+        composeRule.onNodeWithText("Depot gate").assertIsDisplayed()
+        composeRule.onNodeWithText("Workshop van").assertDoesNotExist()
+    }
+
+    @Test
+    fun cardShowsEditedLabelImmediatelyAfterEdit() {
+        val writes = mutableListOf<String>()
+        composeRule.setContent {
+            MaterialTheme {
+                RecentsCallCardSheet(
+                    record = labeledRecord(), // stale: still "Workshop van"
+                    contacts = emptyList(),
+                    availableLines = AvailableLinesSnapshot(emptyList(), emptyList()),
+                    onCallBack = {},
+                    onStar = {},
+                    blocked = null,
+                    onSetBlocked = {},
+                    onDelete = {},
+                    onDismiss = {},
+                    onSetLabel = { label -> writes += label }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("recents_call_card_label_action").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("caller_label_field").performTextReplacement("Depot gate")
+        composeRule.onNodeWithTag("caller_label_save").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("Depot gate"), writes)
+        composeRule.onNodeWithText("Depot gate").assertIsDisplayed()
+        composeRule.onNodeWithText("Workshop van").assertDoesNotExist()
+    }
+
+    @Test
+    fun cardShowsNoLabelImmediatelyAfterRemove() {
+        val writes = mutableListOf<String>()
+        composeRule.setContent {
+            MaterialTheme {
+                RecentsCallCardSheet(
+                    record = labeledRecord(), // stale: still "Workshop van"
+                    contacts = emptyList(),
+                    availableLines = AvailableLinesSnapshot(emptyList(), emptyList()),
+                    onCallBack = {},
+                    onStar = {},
+                    blocked = null,
+                    onSetBlocked = {},
+                    onDelete = {},
+                    onDismiss = {},
+                    onSetLabel = { label -> writes += label }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("recents_call_card_label_action").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("caller_label_remove").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(""), writes)
+        composeRule.onNodeWithText("Workshop van").assertDoesNotExist()
+        // The add affordance is back on the card.
+        composeRule.onNodeWithTag("recents_call_card_label_action").assertIsDisplayed()
+    }
+
+    /**
+     * #1399: once the republished record arrives (the host applies the write to
+     * the list), the card shows the published value - and after remove, no label.
+     */
+    @Test
+    fun cardShowsPublishedLabelAfterRepublish() {
+        var published = labeledRecord()
+        composeRule.setContent {
+            MaterialTheme {
+                RecentsCallCardSheet(
+                    record = published,
+                    contacts = emptyList(),
+                    availableLines = AvailableLinesSnapshot(emptyList(), emptyList()),
+                    onCallBack = {},
+                    onStar = {},
+                    blocked = null,
+                    onSetBlocked = {},
+                    onDelete = {},
+                    onDismiss = {},
+                    onSetLabel = { label ->
+                        published = if (label.isEmpty()) labeledRecord().copy(personalLabel = null)
+                        else labeledRecord().copy(personalLabel = label)
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("recents_call_card_label_action").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("caller_label_field").performTextReplacement("Depot gate")
+        composeRule.onNodeWithTag("caller_label_save").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Depot gate").assertIsDisplayed()
+        composeRule.onNodeWithText("Workshop van").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("recents_call_card_label_action").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("caller_label_remove").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Workshop van").assertDoesNotExist()
+        composeRule.onNodeWithText("Depot gate").assertDoesNotExist()
+    }
+
     @Test
     fun labelDialogRemoveAndCancelBehave() {
         var removed = 0
@@ -161,6 +301,15 @@ class RecentsLabelVisibleTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("caller_label_cancel").performClick()
         composeRule.waitForIdle()
-        assertEquals(1, dismissed)
+        // #1399 corrected expectation: Cancel closes only the dialog; the open
+        // card must stay open (issue: card keeps old label while open), so the
+        // outer sheet's onDismiss is never invoked by Cancel.
+        composeRule.onNodeWithTag("caller_label_field").assertDoesNotExist()
+        composeRule.onNodeWithTag("recents_call_card_label_action").assertIsDisplayed()
+        assertEquals(0, dismissed)
+        // Cancel added no writes: remove count still exactly the one Remove click.
+        assertEquals(1, removed)
+        // Cancel did not resurrect the stale label on the still-open card.
+        composeRule.onNodeWithText("Workshop van").assertDoesNotExist()
     }
 }

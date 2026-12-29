@@ -41,6 +41,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.delay
@@ -48,15 +49,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.data.RecentsReadState
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallTransportType
@@ -64,6 +68,7 @@ import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.model.callDirectionLabelRes
 import org.evensteven.phone.model.screenedRowText
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
 import java.text.NumberFormat
@@ -75,22 +80,41 @@ import java.util.Locale
 internal fun RecentsTab(
     logs: List<UnifiedCallRecord>,
     hasVisibleSipLogs: Boolean,
+    readState: RecentsReadState = RecentsReadState.LOADED,
     listState: LazyListState,
     previousNewestKey: MutableState<String?>,
     filter: RecentsFilter,
     selectedKeys: Set<String>,
     multiLine: Boolean,
     onFilterChange: (RecentsFilter) -> Unit,
-    onToggleSelect: (String) -> Unit,
+    onToggleSelect: (List<String>) -> Unit,
     onSelectAll: () -> Unit,
     onClearSelection: () -> Unit,
     onDeleteSelected: () -> Unit,
-    onOpenCard: (UnifiedCallRecord) -> Unit,
+    onOpenCard: (List<UnifiedCallRecord>) -> Unit,
     onClearSip: () -> Unit,
     truncated: Boolean,
-    truncatedCap: Int
+    truncatedCap: Int,
+    groupedCallsEnabled: Boolean = true,
+    // #1464: one entry per SIM line with waiting voicemail; tap calls voicemail on that SIM.
+    waitingVoicemail: List<WaitingVoicemailLine> = emptyList(),
+    onTapVoicemail: (WaitingVoicemailLine) -> Unit = {},
+    /** Set while SIM calls are hidden because the user has not agreed; opens the explanation. */
+    onExplainSimCalls: (() -> Unit)? = null,
+    /** #1521 permission case: no call-log access (not the phone app) and no rows to show. */
+    noCallAccessNote: Int? = null,
+    /** #1521: filtered technical reason behind a FAILED read; null = no See more info. */
+    readErrorReason: String? = null
 ) {
     val inSelectionMode = selectedKeys.isNotEmpty()
+    val explainSimCalls = onExplainSimCalls?.takeIf { filter != RecentsFilter.SIP }
+    val callAccessNote = noCallAccessNote?.takeIf { filter != RecentsFilter.SIP }
+
+    // #1383: repeated calls collapse into one row while the setting is on; the
+    // groups are newest-first exactly like the logs they come from.
+    val groups = remember(logs, groupedCallsEnabled) {
+        groupConsecutiveRecents(logs, groupedCallsEnabled)
+    }
 
     // Hoisted current time for row age computation (#837): ticks once per
     // minute while the tab is shown so relative timestamps update.
@@ -103,7 +127,7 @@ internal fun RecentsTab(
     }
 
     // A new call stays visible for a user at the top (#837)
-    KeepNewestRowVisible(logs.firstOrNull()?.uniqueKey, listState, previousNewestKey)
+    KeepNewestRowVisible(groups.firstOrNull()?.uniqueKey, listState, previousNewestKey)
 
     Column(Modifier.fillMaxSize()) {
         if (inSelectionMode) {
@@ -170,6 +194,11 @@ internal fun RecentsTab(
                             label = { Text(stringResource(R.string.filter_all), maxLines = 1) }
                         )
                         FilterChip(
+                            selected = filter == RecentsFilter.MISSED,
+                            onClick = { onFilterChange(RecentsFilter.MISSED) },
+                            label = { Text(stringResource(R.string.recents_result_missed), maxLines = 1) }
+                        )
+                        FilterChip(
                             selected = filter == RecentsFilter.SIM,
                             onClick = { onFilterChange(RecentsFilter.SIM) },
                             label = { Text(stringResource(R.string.filter_sim), maxLines = 1) }
@@ -215,17 +244,81 @@ internal fun RecentsTab(
             }
         }
 
+        // #1464: the waiting-voicemail badges sit between the filter row and
+        // the list, one small row per SIM line whose subscription reports
+        // waiting voicemail. Hidden while selection mode replaces the row.
+        if (!inSelectionMode && waitingVoicemail.isNotEmpty()) {
+            waitingVoicemail.forEach { line ->
+                RecentsWaitingVoicemailRow(line = line, onTapVoicemail = onTapVoicemail)
+            }
+        }
+
         if (logs.isEmpty()) {
+            var showReadErrorDetail by rememberSaveable(readErrorReason) { mutableStateOf(false) }
             Column(Modifier.fillMaxSize()) {
                 Box(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = stringResource(R.string.recents_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        when {
+                            explainSimCalls != null -> SimCallsHiddenNote(explainSimCalls)
+                            readState == RecentsReadState.LOADING -> RecentsStateLoading()
+                            readState == RecentsReadState.FAILED -> Text(
+                                text = stringResource(R.string.recents_read_error),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            callAccessNote != null -> Text(
+                                text = stringResource(callAccessNote),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            else -> Text(
+                                text = stringResource(R.string.recents_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        // #1521: the failed read actually displayed above offers
+                        // More info. Under another branch — the SIM consent note,
+                        // loading, the role note or the empty wording — neither
+                        // the See more info button nor More info may appear,
+                        // even when a reason was captured.
+                        if (readState == RecentsReadState.FAILED && readErrorReason != null &&
+                            explainSimCalls == null
+                        ) {
+                            TextButton(
+                                onClick = { showReadErrorDetail = true },
+                                modifier = Modifier.testTag("recents_read_error_more")
+                            ) {
+                                Text(stringResource(R.string.recents_read_error_more))
+                            }
+                            if (showReadErrorDetail) {
+                                Column(
+                                    Modifier
+                                        .testTag("recents_read_error_detail")
+                                        .padding(top = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.call_failure_more_info),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
+                                    Text(
+                                        text = readErrorReason,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 // #1296: the hint survives a filter that hides every row.
                 if (truncated) {
@@ -233,23 +326,26 @@ internal fun RecentsTab(
                 }
             }
         } else {
+            // Internet calls are listed, so nothing else would tell that SIM calls are missing.
+            explainSimCalls?.let { SimCallsHiddenNote(it, Modifier.fillMaxWidth()) }
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(bottom = 88.dp)
             ) {
                 items(
-                    items = logs,
+                    items = groups,
                     key = { it.uniqueKey },
                     contentType = { "recent" }
-                ) { rec ->
+                ) { group ->
                     RecentRowItem(
-                        rec = rec,
-                        isSelected = rec.uniqueKey in selectedKeys,
+                        rec = group.head,
+                        isSelected = group.allKeys.any { it in selectedKeys },
                         inSelectionMode = inSelectionMode,
                         multiLine = multiLine,
+                        count = group.count,
                         nowMs = nowMs.value,
-                        onToggleSelect = { onToggleSelect(rec.uniqueKey) },
-                        onOpenCard = { onOpenCard(rec) }
+                        onToggleSelect = { onToggleSelect(group.allKeys) },
+                        onOpenCard = { onOpenCard(group.calls) }
                     )
                 }
                 // #1296: the list stopped at a history cap, so say that older
@@ -261,6 +357,70 @@ internal fun RecentsTab(
                 }
             }
         }
+    }
+}
+
+/** #1521 state1: the call history is still being read. No buttons, no More info. */
+@Composable
+private fun RecentsStateLoading() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxSize()
+    ) {
+        androidx.compose.material3.CircularProgressIndicator(
+            modifier = Modifier.testTag("recents_loading")
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.recents_loading_title),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+/**
+ * #1464: one SIM line whose subscription reports waiting voicemail. [label]
+ * names the SIM the badge belongs to; tapping routes to that SIM's voicemail.
+ */
+data class WaitingVoicemailLine(
+    val lineId: org.evensteven.phone.model.CallLineId.Sim,
+    val label: String,
+    val subscriptionId: Int
+)
+
+/**
+ * #1464: the small waiting-voicemail badge row for one SIM line. Tapping
+ * calls voicemail on that SIM; the caller resolves the voicemail number.
+ */
+@Composable
+private fun RecentsWaitingVoicemailRow(
+    line: WaitingVoicemailLine,
+    onTapVoicemail: (WaitingVoicemailLine) -> Unit
+) {
+    val context = LocalContext.current
+    val label = line.label.ifBlank { context.getString(R.string.history_voicemail) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                contentDescription = context.getString(R.string.recents_waiting_voicemail, label)
+            }
+            .combinedClickable(
+                onClick = { onTapVoicemail(line) }
+            )
+            .testTag("recents_waiting_voicemail_badge")
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(R.string.recents_waiting_voicemail, label),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -298,6 +458,7 @@ private fun RecentRowItem(
     isSelected: Boolean,
     inSelectionMode: Boolean,
     multiLine: Boolean,
+    count: Int = 1,
     compact: Boolean = false,
     nowMs: Long,
     onToggleSelect: () -> Unit,
@@ -318,6 +479,9 @@ private fun RecentRowItem(
     val reasonCode = failureLines?.small
     val rowTitle = rec.remoteName.ifBlank { rec.remoteNumber }
         .ifBlank { stringResource(R.string.history_unknown) }
+    val countSuffix = recentTimeCountSuffix(count)
+    val rowTitleText = rowTitle + countSuffix
+    val numberBeneath = recentNumberBeneathName(rec)
     val bucket = recentsTimeBucket(rec.timestampMs, nowMs)
     val timeWord = when (bucket) {
         RecentsTimeBucket.JUST_NOW -> stringResource(R.string.recents_time_just_now)
@@ -331,8 +495,12 @@ private fun RecentRowItem(
     val resultWordRes = callOutcomeLabelRes(rec.outcome.labelKey)
     val blockReason = LocalContext.current.screenedRowText(rec)
     val resultWord = blockReason ?: resultWordRes?.let { stringResource(it) }
-    val talkBackDescription = remember(rowTitle, directionWord, resultWord, timeWord, personalLabel) {
-        recentRowContentDescription(rowTitle, directionWord, resultWord, timeWord, personalLabel)
+    // #1489: the far end's own name, only ever with its label.
+    val sentNameLine = recentSentName(rec)?.let { stringResource(R.string.peer_caller_id_name, it) }
+    val talkBackTitle = listOfNotNull(rowTitle, numberBeneath, sentNameLine).joinToString(", ")
+    val talkBackTime = timeWord + countSuffix
+    val talkBackDescription = remember(talkBackTitle, directionWord, resultWord, timeWord, count, personalLabel) {
+        recentRowContentDescription(talkBackTitle, directionWord, resultWord, talkBackTime, personalLabel)
     }
     val lineIndicator = multiLine && rec.lineLabel.isNotBlank()
 
@@ -365,12 +533,12 @@ private fun RecentRowItem(
             Column(Modifier.weight(1f)) {
                 val isNumericTitle = rec.remoteName.isBlank() || rec.remoteName == rec.remoteNumber
                 Text(
-                    text = rowTitle,
+                    text = rowTitleText,
                     style = MaterialTheme.typography.titleMedium.copy(
                         textDirection = if (isNumericTitle) TextDirection.Ltr else TextDirection.Content
                     ),
                     fontWeight = FontWeight.Medium,
-                    color = if (rec.direction == CallDirection.MISSED || rec.direction == CallDirection.FAILED) {
+                    color = if (recentCallIsMissed(rec) || rec.direction == CallDirection.FAILED) {
                         MaterialTheme.colorScheme.error
                     } else {
                         MaterialTheme.colorScheme.onSurface
@@ -379,6 +547,27 @@ private fun RecentRowItem(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(2.dp))
+                // #1383: the number sits under a saved name, above the time row.
+                if (numberBeneath != null) {
+                    Text(
+                        text = numberBeneath,
+                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                }
+                if (sentNameLine != null) {
+                    Text(
+                        text = sentNameLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -438,6 +627,25 @@ private fun RecentRowItem(
                     }
                 }
             }
+        }
+    }
+}
+
+/** SIM calls are hidden until the user agrees to the use of the call history. */
+@Composable
+private fun SimCallsHiddenNote(onExplain: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier.padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = stringResource(R.string.recents_sim_hidden),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        TextButton(onClick = onExplain, modifier = Modifier.testTag("recents_sim_hidden_action")) {
+            Text(stringResource(R.string.recents_sim_hidden_action))
         }
     }
 }

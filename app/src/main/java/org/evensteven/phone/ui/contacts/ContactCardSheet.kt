@@ -72,6 +72,10 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.R
+import org.evensteven.phone.data.SystemCallLogMapper
+import org.evensteven.phone.data.ambiguousContact
+import org.evensteven.phone.data.homeCountryOn
+import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.ui.CallHistoryIndicator
@@ -80,6 +84,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.UnifiedCallRecord
+import org.evensteven.phone.screening.CountryPhoneReader
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.routing.EmergencyNumberDetector
@@ -89,9 +94,33 @@ import org.evensteven.phone.ui.dialpad.LineUnavailableCause
 import org.evensteven.phone.ui.isolateLtr
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/** A card opened from history knows its line. A saved national contact may not. */
+internal fun contactCardState(
+    contact: DeviceContact,
+    lines: AvailableLinesSnapshot,
+    recentHistory: List<UnifiedCallRecord>,
+): ContactCardUiState {
+    val source = contact.sourceCall
+    val origin = source?.homeCountryOn(lines.sims)
+    val ambiguous = origin == null && ambiguousContact(contact.number, lines.sims.map { it.homeCountry }.toSet())
+    return ContactCardPresentation.from(contact, lines, recentHistory) { number, row ->
+        if (SystemCallLogMapper.isHiddenNumber(row.remoteNumber)) return@from false
+        if (ambiguous) return@from row.uniqueKey == source?.uniqueKey
+        val region = row.homeCountryOn(lines.sims)
+        val target = CountryPhoneReader.internationalDigits(number, if (source == null) region else origin)
+        val incoming = CountryPhoneReader.internationalDigits(row.remoteNumber, region)
+        if (target != null && incoming != null) target == incoming
+        else CallIdentityMatcher.match(number, row.remoteNumber)
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -142,7 +171,7 @@ fun ContactCardSheet(
     // derived without Android/Compose (see ContactCardPresentation). Platform
     // effects (intents, clipboard, photo IO, toasts) stay below at this boundary.
     val uiState = remember(primary, lines, recentHistory) {
-        ContactCardPresentation.from(primary, lines, recentHistory)
+        contactCardState(primary, lines, recentHistory)
     }
     val editAction = remember(primary) { ContactActionMapping.editAction(primary) }
 
@@ -340,6 +369,10 @@ fun ContactCardSheet(
             // #1382 grouped card step 1: one row per number, call/text per
             // chosen DeviceContact reusing the card's existing action patterns.
             contact.numbers.forEachIndexed { index, number ->
+                // #750: the dialpad default-call rule greys this number's call
+                // button before the tap (offline SIP / no-service SIM included).
+                val numberCall = ContactCardAvailability.defaultCall(number.number, lines, emergencyDetector)
+                val numberReason = contactLineReason(numberCall.reason)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -355,15 +388,37 @@ fun ContactCardSheet(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (!numberCall.enabled && numberReason != null) {
+                            Text(
+                                text = numberReason,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics(mergeDescendants = true) {
+                                    contentDescription = numberReason
+                                    liveRegion = LiveRegionMode.Polite
+                                }
+                            )
+                        }
                     }
                     IconButton(
+                        enabled = numberCall.enabled,
                         onClick = { onCallDefault(number) },
                         modifier = Modifier.testTag("contact_card_number_call_$index")
                     ) {
                         Icon(
                             Icons.Rounded.Call,
-                            contentDescription = stringResource(R.string.call),
-                            tint = MaterialTheme.colorScheme.primary
+                            contentDescription = if (numberCall.enabled) {
+                                stringResource(R.string.call)
+                            } else {
+                                numberReason ?: stringResource(R.string.call)
+                            },
+                            tint = if (numberCall.enabled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         )
                     }
                     IconButton(
@@ -484,7 +539,10 @@ fun ContactCardSheet(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                                liveRegion = LiveRegionMode.Polite
+                                            }
                                         )
                                     }
                                 }
@@ -577,7 +635,10 @@ fun ContactCardSheet(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                                liveRegion = LiveRegionMode.Polite
+                                            }
                                         )
                                     }
                                 }
@@ -839,7 +900,11 @@ private fun ContactActionCircle(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    contentDescription = reason
+                    liveRegion = LiveRegionMode.Polite
+                }
             )
         }
     }

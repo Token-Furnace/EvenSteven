@@ -14,6 +14,7 @@ import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.ContactListStyle
+import org.evensteven.phone.model.GroupRepeatCalls
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
@@ -214,6 +215,11 @@ class SettingsRepository(
     fun setListTapBehavior(behavior: ListTapBehavior) {
         prefs.edit().putString(KEY_LIST_TAP_BEHAVIOR, SettingsValueEncoder.encodeListTapBehavior(behavior)).apply()
         _settings.value = _settings.value.copy(listTapBehavior = behavior)
+    }
+
+    fun setGroupRepeatCalls(choice: GroupRepeatCalls) {
+        prefs.edit().putString(KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS, SettingsValueEncoder.encodeGroupRepeatCalls(choice)).apply()
+        _settings.value = _settings.value.copy(groupRepeatCalls = choice)
     }
 
     fun setDialpadCallButtonMode(mode: DialpadCallButtonMode) {
@@ -498,7 +504,44 @@ class SettingsRepository(
     }
 
     fun removePushToken(distributorPackage: String) {
-        prefs.edit().remove("push_up_token:$distributorPackage").apply()
+        prefs.edit().remove("push_up_token:$distributorPackage").remove("push_up_token_adopted:$distributorPackage").apply()
+    }
+
+    fun tokenAdoptedFromLegacy(distributorPackage: String, token: String): Boolean =
+        token.isNotBlank() && token == prefs.getString("push_up_token_adopted:$distributorPackage", null)
+
+    fun saveSwitchPending(state: org.evensteven.phone.push.PushSettingsProvider.SwitchPendingState?) {
+        val encoded = state?.let {
+            listOf(
+                it.distributors.joinToString(","),
+                it.target,
+                it.epoch.toString(),
+                it.endpointReceived.toString(),
+                it.armEpoch.toString(),
+                it.deviceToken,
+            ).joinToString("|")
+        } ?: ""
+        prefs.edit().putString(KEY_PUSH_SWITCH_PENDING, encoded).apply()
+    }
+
+    fun loadSwitchPending(): org.evensteven.phone.push.PushSettingsProvider.SwitchPendingState? {
+        val raw = prefs.getString(KEY_PUSH_SWITCH_PENDING, null) ?: return null
+        if (raw.isBlank()) return null
+        val parts = raw.split("|", limit = 6)
+        val distributors = parts.getOrNull(0).orEmpty().split(",").filter { it.isNotBlank() }
+        val target = parts.getOrNull(1).orEmpty()
+        val epoch = parts.getOrNull(2)?.toIntOrNull() ?: 0
+        val endpointReceived = parts.getOrNull(3)?.toBoolean() ?: false
+        val armEpoch = parts.getOrNull(4)?.toIntOrNull() ?: -1
+        val deviceToken = parts.getOrNull(5).orEmpty()
+        return org.evensteven.phone.push.PushSettingsProvider.SwitchPendingState(
+            distributors = distributors,
+            target = target,
+            epoch = epoch,
+            endpointReceived = endpointReceived,
+            armEpoch = armEpoch,
+            deviceToken = deviceToken,
+        )
     }
 
     fun setPushNtfyConfig(serverUrl: String, topic: String) {
@@ -673,7 +716,7 @@ class SettingsRepository(
      * passphrase-protected file ([includeSimHandles]), as in [RingSettingsRepository.exportBackup].
      */
     fun exportPrefs(includeSimHandles: Boolean): JSONObject = JSONObject()
-        .put("settings", typedPrefs(screeningForBackup(prefs.all, includeSimHandles)))
+        .put("settings", typedPrefs(screeningForBackup(lineKeysForBackup(prefs.all, includeSimHandles), includeSimHandles)))
         .put("smsScreening", typedPrefs(smsPrefs.all))
 
     /** True when [backup] parses completely; used to validate before any write. */
@@ -706,7 +749,10 @@ class SettingsRepository(
         val main = backup.optJSONObject("settings") ?: return false
         val sms = backup.optJSONObject("smsScreening") ?: JSONObject()
         val parsed = try { parseTyped(main) } catch (_: Exception) { return false }
-        val mainOps = screeningAfterRestore(parsed, current.screeningActions, keepSimHandles)
+        // #1588 plain import: a readable file never carries a SIM handle in a line key, so a
+        // legacy one that embeds it has the key dropped before the merge instead of landing here.
+        val imported = if (keepSimHandles) plainImportLineKeys(parsed) else parsed
+        val mainOps = screeningAfterRestore(imported, current.screeningActions, keepSimHandles)
         val smsOps = try { parseTyped(sms) } catch (_: Exception) { return false }
         val keep = prefs.all.filterKeys(::isDeviceOnlyKey)
         val localTexts = prefs.all.filterKeys(::isTextsChoiceKey)
@@ -727,6 +773,13 @@ class SettingsRepository(
         }
         val merged = mainOps.filterKeys { !isTextsChoiceKey(it) }.toMutableMap<String, Any?>().apply {
             putAll(textsOps)
+        }
+        if (keepSimHandles) {
+            // #1588: a plain file never decides a SIM line, and a scrubbed one leaves the key out
+            // entirely, so this phone's own line keys stay where the file has nothing to say.
+            for (key in listOf(KEY_SELECTED_LINE, KEY_EMERGENCY_NO_SIM_LINE, KEY_EMERGENCY_LINE_FAIL_LINE)) {
+                if (!merged.containsKey(key)) prefs.all[key]?.let { merged[key] = it }
+            }
         }
         if (!prefs.edit().clear().putAll(merged + keep).commit()) return false
         if (!smsPrefs.edit().clear().putAll(smsOps).commit()) return false
@@ -795,7 +848,10 @@ class SettingsRepository(
             // is consumed so the NEXT distributor mints its own fresh token
             // (per-registration tokens, spec: "the token is different for each
             // registration"); the first-touch distributor keeps working.
-            prefs.edit().putString(key, legacy).remove(KEY_PUSH_UP_TOKEN).apply()
+            // Fault H5: remember the adopted legacy value so stale echoes from
+            // pre-migration registrations sharing it can be told from the
+            // current distributor's own callbacks.
+            prefs.edit().putString(key, legacy).putString("push_up_token_adopted:$pkg", legacy).remove(KEY_PUSH_UP_TOKEN).apply()
             return legacy
         }
         val created = UUID.randomUUID().toString()
@@ -850,8 +906,10 @@ class SettingsRepository(
         private const val KEY_SMS_SAVED_SENDERS_ONLY = SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY
         private const val KEY_FSI_EXPLAINER_DISMISSED = SettingsSnapshotMapper.KEY_FSI_EXPLAINER_DISMISSED
         private const val KEY_DEBUG_EVENT_STREAM = SettingsSnapshotMapper.KEY_DEBUG_EVENT_STREAM
+        private const val KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS = SettingsSnapshotMapper.KEY_CONTACTS_RECENTS_GROUP_REPEAT_CALLS
         private const val KEY_SIP_ENGINE_CHOICE = SettingsSnapshotMapper.KEY_SIP_ENGINE_CHOICE
         private const val KEY_PUSH_UP_TOKEN = "push_up_token"
+        private const val KEY_PUSH_SWITCH_PENDING = "push_switch_pending"
         private const val KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING = "embedded_ts_restored_signin_pending"
         /** Not exported and kept across a restore: they describe this install, not the user's choices. */
         private val DEVICE_ONLY_KEYS = setOf(
@@ -862,6 +920,7 @@ class SettingsRepository(
             KEY_CAPTION_SPEED_KEY,
             KEY_CAPTION_CALLS_BEHIND,
             KEY_PUSH_UP_TOKEN,
+            KEY_PUSH_SWITCH_PENDING,
             KEY_RINGBACK_ENABLED,
             KEY_RINGBACK_PATH,
             KEY_RINGBACK_NAME,
@@ -876,6 +935,6 @@ class SettingsRepository(
 
         /** Push tokens exist once per distributor (`push_up_token:<package>`), so match the prefix too. */
         private fun isDeviceOnlyKey(key: String): Boolean =
-            key in DEVICE_ONLY_KEYS || key.startsWith("$KEY_PUSH_UP_TOKEN:")
+            key in DEVICE_ONLY_KEYS || key.startsWith("$KEY_PUSH_UP_TOKEN:") || key.startsWith("push_up_token_adopted:")
     }
 }

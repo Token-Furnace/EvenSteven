@@ -54,7 +54,10 @@ export CGO_LDFLAGS="${CGO_LDFLAGS:-} -Wl,-z,max-page-size=16384 -Wl,-z,common-pa
 mkdir -p "${ROOT_DIR}/app/libs"
 cd "${ROOT_DIR}/tailscale-bridge"
 
-go test -v ./...
+# Everyday APKs have a separate mandatory Android CI run for the same source.
+if [[ "${1:-}" != "--ci-tested" ]]; then
+  go test -v ./...
+fi
 
 # bind OUT [EXTRA_TAGS]
 bind() {

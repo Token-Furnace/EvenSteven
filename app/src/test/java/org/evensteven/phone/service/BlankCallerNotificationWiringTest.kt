@@ -33,11 +33,11 @@ class BlankCallerNotificationWiringTest {
 
     private fun countIn(haystack: String, needle: String): Int = haystack.split(needle).size - 1
 
-    // Baseline caller display: remote name, else number.
-    private val nameOrNumber = "call.remoteName.ifBlank { call.remoteNumber }"
-    // Required: when the name and the number are both blank, resolve to the
+    // #1489: the title is the saved name, else the number; with neither, the
     // unknown-caller text (res/values/strings.xml history_unknown).
-    private val callerDisplay = "$nameOrNumber.ifBlank { context.getString(R.string.history_unknown) }"
+    private val nameOrNumber = "call.remoteName.ifBlank { call.remoteNumber }"
+    private val callerDisplay = "callerTitle"
+    private val callerTitleAssign = "val callerTitle = peer.title ?: context.getString(R.string.history_unknown)"
     private val personSetName = ".setName($callerDisplay)"
     private val contentTitleCall = ".setContentTitle($callerDisplay)"
     private val displayNameAssign = "val displayName = $callerDisplay"
@@ -49,7 +49,7 @@ class BlankCallerNotificationWiringTest {
             "Notification.CallStyle.forIncomingCall(caller"
         )
         val ongoingPerson = section(
-            "if (service != null)",
+            "service != null",
             "Notification.CallStyle.forOngoingCall(caller"
         )
         assertTrue(
@@ -110,6 +110,7 @@ class BlankCallerNotificationWiringTest {
 
     @Test
     fun noBareCallerNameOrNumberRemains() {
+        assertEquals("incoming and running notices resolve the title", 2, countIn(source, callerTitleAssign))
         assertEquals(
             "the CallStyle Person setName sites must not keep the bare name/number expression",
             0, countIn(source, ".setName($nameOrNumber)")

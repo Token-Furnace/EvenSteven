@@ -201,10 +201,24 @@ data class SimLineDescriptor(
     val customName: String = "",
     val phoneNumber: String = "",
     val highlightColor: Int = 0,
-    val serviceState: SimServiceState = SimServiceState.UNKNOWN
+    val serviceState: SimServiceState = SimServiceState.UNKNOWN,
+    /** True when the blank [customName] is deliberate (user cleared it, or the
+     *  SIM/slot was seed-checked with no name), so [effectiveLabel] must NOT
+     *  fall back to the live carrier [systemLabel]: the numbered slot label
+     *  wins even when a carrier label is available. False (default) keeps the
+     *  carrier title for a never-named SIM. Wired at load time from
+     *  slot-cleared / seed-checked prefs. */
+    val carrierFallbackSuppressed: Boolean = false,
+    /** Subscription home ISO, independent of the visited network and UI language. */
+    val homeCountry: String? = null,
 ) {
     val effectiveLabel: String
-        get() = customName.trim().ifBlank {
-            systemLabel.trim().ifBlank { if (slotIndex >= 0) "SIM ${slotIndex + 1}" else "SIM" }
+        get() {
+            val custom = customName.trim()
+            if (custom.isNotBlank()) return custom
+            val slotFallback = if (slotIndex >= 0) "SIM ${slotIndex + 1}" else "SIM"
+            if (carrierFallbackSuppressed) return slotFallback
+            val system = systemLabel.trim()
+            return if (system.isNotBlank()) system else slotFallback
         }
 }

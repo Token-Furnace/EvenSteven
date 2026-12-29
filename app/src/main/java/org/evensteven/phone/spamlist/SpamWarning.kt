@@ -14,12 +14,12 @@ import org.evensteven.phone.telecom.homeCountry
 import org.evensteven.phone.telecom.screeningIdentity
 
 /** The user's lists that name [number], whatever the user chose to do about them. */
-internal fun spamListHits(context: Context, number: String?): List<SubscribedSpamList> =
-    EvenStevenApp.instance.spamLists.find(number, CallerCountry.callingCode(homeCountry(context)))
+internal fun spamListHits(number: String?, region: String?, phoneCountry: String? = null): List<SubscribedSpamList> =
+    EvenStevenApp.instance.spamLists.find(number, CallerCountry.callingCode(region), phoneCountry)
 
 /** An emergency centre calling back is never labelled, whatever number it uses. */
-internal fun mayWarn(number: String, config: ScreeningConfig, afterEmergencyCall: Boolean): Boolean =
-    config.enabled && !afterEmergencyCall && !ScreeningRules.isAllowed(number, config)
+internal fun mayWarn(number: String, config: ScreeningConfig, afterEmergencyCall: Boolean, region: String? = null): Boolean =
+    config.enabled && !afterEmergencyCall && !ScreeningRules.isAllowed(number, config, region)
 
 /** Only a caller who is surely no contact and was not dialled lately; a failed or late lookup gives no warning. */
 internal fun isStranger(
@@ -47,16 +47,16 @@ internal fun listToName(
  * and recently dialled numbers never get a warning, nor does a caller whose lookup
  * failed, and nobody does after an emergency call.
  */
-internal fun spamWarning(context: Context, number: String?, lines: Collection<String>): String? {
+internal fun spamWarning(context: Context, number: String?, lines: Collection<String>, region: String?): String? {
     val settings = EvenStevenApp.instance.settingsRepository
-    if (number == null || !mayWarn(number, settings.current.screeningConfig, settings.isAfterEmergencyCall())) return null
+    if (number == null || !mayWarn(number, settings.current.screeningConfig, settings.isAfterEmergencyCall(), region)) return null
     val actions = EvenStevenApp.instance.effectiveScreeningConfig.actions
-    val list = listToName(spamListHits(context, number), actions, lines) ?: return null
+    val list = listToName(spamListHits(number, region, homeCountry(context)), actions, lines) ?: return null
     return list.offer.name.takeIf {
         isStranger(
             LookupBudget(),
-            recentlyDialled = { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(number) },
-            identity = { screeningIdentity(context, number) },
+            recentlyDialled = { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(number, region = region) },
+            identity = { screeningIdentity(context, number, region) },
         )
     }
 }

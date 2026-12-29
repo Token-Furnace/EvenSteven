@@ -736,7 +736,7 @@
       "role": "request_permissions",
       "label": {
         "text": null,
-        "stringResource": "allow",
+        "stringResource": "role_consent_agree",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
@@ -744,7 +744,7 @@
         "shown together with the permission prompt"
       ],
       "actions": [
-        "launch READ_CONTACTS, READ_PHONE_STATE and CALL_PHONE permission request"
+        "agree to contacts access and launch READ_CONTACTS, READ_PHONE_STATE and CALL_PHONE permission request"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt#`ContactsTab|call:Button|onClick=onRequestPermission`",
@@ -755,7 +755,7 @@
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "permissionsLauncher RequestMultiplePermissions; result refreshes contacts, SIMs and call log",
+      "conditions": "requestOrOpenAppInfo RequestMultiplePermissions; result refreshes contacts, SIMs and call log",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt#`ContactsTab`"
     },
     {

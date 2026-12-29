@@ -1,6 +1,7 @@
 package org.evensteven.phone.data
 
 import org.evensteven.phone.telecom.DefaultDialerHelper
+import org.evensteven.phone.telecom.BuiltInNumberNames
 import android.Manifest
 import android.content.ContentValues
 import android.content.Context
@@ -26,7 +27,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import net.zetetic.database.sqlcipher.SQLiteDatabase
+import org.evensteven.phone.sip.CallQualitySummary
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallFailureFields
 import org.evensteven.phone.screening.RecentlyDialled
@@ -39,6 +42,7 @@ import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.NearWriteUp
 import org.evensteven.phone.model.callLogLabelRes
 import org.evensteven.phone.model.FavoriteContact
+import org.evensteven.phone.telecom.ContactNames
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.isFailureClass
@@ -104,6 +108,67 @@ class UnifiedCallLogRepository(
 
     private val _callLogs = MutableStateFlow<List<UnifiedCallRecord>>(emptyList())
     val callLogs: StateFlow<List<UnifiedCallRecord>> = _callLogs.asStateFlow()
+
+    /**
+     * #1521: what the history read knows. [RecentsReadState.LOADING] from
+     * construction until the first refresh publishes, so Recents can show a
+     * loading state instead of the empty wording while the history is read;
+     * [LOADED] once a publication landed; [FAILED] when the local SIP read
+     * failed and nothing authoritative was read (cold start keeps no rows to
+     * retain, so the empty wording must not stand for it).
+     */
+    private val _callLogsReadState = MutableStateFlow(RecentsReadState.LOADING)
+    val callLogsReadState: StateFlow<RecentsReadState> = _callLogsReadState.asStateFlow()
+
+    /**
+     * #1521: the technical reason behind the last FAILED read, already filtered
+     * so it can never carry a name, number or call detail. Null means no usable
+     * reason: Recents shows the error alone, with no See more info / More info.
+     */
+    private val _callLogsReadError = MutableStateFlow<String?>(null)
+    val callLogsReadError: StateFlow<String?> = _callLogsReadError.asStateFlow()
+
+    /**
+     * #1521: only the known-safe technical reasons may reach Recents; anything
+     * else — arbitrary exception prose, names, numbers — is omitted rather
+     * than shown. The whitelist holds the fixed keystore/quarantine strings
+     * this codebase writes itself and the failure-kind class names of the
+     * exceptions these read paths catch; exception messages are prose and
+     * never pass it.
+     */
+    private val knownSafeReadReasons = setOf(
+        "quarantined earlier; explicit reset required",
+        "database exists but the wrapped key is missing",
+        "wrapped key does not unwrap (keystore alias missing, key invalidated, or blob corrupt)",
+        "SQLiteAbortException",
+        "SQLiteAccessPermException",
+        "SQLiteBindOrColumnIndexOutOfRangeException",
+        "SQLiteBlobTooBigException",
+        "SQLiteCantOpenDatabaseException",
+        "SQLiteDatabaseLockedException",
+        "SQLiteDiskIOException",
+        "SQLiteException",
+        "SQLiteFullException",
+        "SQLiteMisuseException",
+        "SQLiteReadOnlyDatabaseException",
+        "SQLiteTableLockedException",
+        "IOException",
+        "KeyStoreException",
+        "NoSuchAlgorithmException",
+        "UnrecoverableKeyException",
+        "CertificateException"
+    )
+
+    /**
+     * #1521: only expose a technical reason from the known-safe set above.
+     * Unknown reasons are omitted: a name, a short number or arbitrary
+     * exception prose must never be shown behind See more info.
+     */
+    internal fun sanitisedReadError(reason: String?): String? {
+        val text = reason?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        return text.takeIf { knownSafeReadReasons.contains(text) }
+    }
 
     /**
      * #1296: true when a history source hit its cap in the last refresh, so
@@ -177,11 +242,18 @@ class UnifiedCallLogRepository(
         observeSystemCallLog()
         val gen = refreshGeneration.incrementAndGet()
         ioScope.launch {
+            runCatching { DialledSimNumbers.tidy(appContext) }
             // The first open imports the old plaintext history.
             if (store.isReady) runCatching { store.readableDatabase }
             _legacyHistoryStranded.value = store.legacyHistoryStranded
             // Quarantined/unavailable store: reads are empty, nothing to refresh.
-            if (!store.isReady) return@launch
+            // #1521: the read cannot proceed, so the empty wording must not stand for it;
+            // the technical reason is exposed behind See more info when there is one.
+            if (!store.isReady) {
+                _callLogsReadError.value = sanitisedReadError(store.loadReason)
+                _callLogsReadState.value = RecentsReadState.FAILED
+                return@launch
+            }
             // Serialize refreshes (#34 step 4): warm role-loss bursts (resume +
             // dialer-change receiver + permission callbacks) otherwise launch
             // overlapping reads on Dispatchers.IO. A superseded refresh's
@@ -193,7 +265,12 @@ class UnifiedCallLogRepository(
             // the latest refresh always runs to publication.
             refreshMutex.withLock {
                 if (gen != refreshGeneration.get()) return@withLock
-                val contactLookup = buildContactNameLookup()
+                val lines = simRepository.inventory.value.lines
+                val contactLookup = buildContactNameLookup(lines.map { it.homeCountry }.toSet() + setOf(null))
+                fun withContact(row: UnifiedCallRecord): UnifiedCallRecord {
+                    val region = row.homeCountryOn(lines)
+                    return applyContactName(row, contactLookup?.get(region).orEmpty(), region)
+                }
                 val callerLabels = readCallerLabels()
                 // Null = local read failed, not "no SIP rows": publication
                 // below then retains the previously visible rows instead of
@@ -203,7 +280,8 @@ class UnifiedCallLogRepository(
                 // display-only secondary, so a backward clock jump between two
                 // calls cannot reorder Recents. SQL already returns insert
                 // order; this comparator keeps publication aligned with it.
-                val sipLogs = readLocalSipLogs()
+                val (rawSipLogs, readError) = readLocalSipLogs()
+                val sipLogs = rawSipLogs
                     ?.sortedWith(
                         compareByDescending<UnifiedCallRecord> { it.localDbId ?: 0L }
                             .thenByDescending(UnifiedCallRecord::timestampMs)
@@ -240,6 +318,47 @@ class UnifiedCallLogRepository(
                 // empty), same rule as the SIP rows above.
                 val transcriptIds = readTranscriptCallIds()
                 publishNearWriteUps()
+                // HistoryPublication resolves names on Main; do all platform
+                // built-in lookups here while this refresh is still on IO.
+                val builtInNames = BuiltInNumberNames(appContext)
+                if (gen != refreshGeneration.get()) return@withLock
+                // Keys go through builtInNumberNameKey: applyBuiltInName
+                // canonicalizes the row's remoteNumber, so raw data-class keys
+                // would miss formatted numbers (defect #1381 review).
+                // #1489: SIP addresses the number map misses, asked of the
+                // platform's PhoneLookup like the notices do.
+                val sipNames = HashMap<String, String>()
+                // #1475 trace: ContactNames.nameFor is a provider lookup; SIP rows
+                // repeat users across rows, so resolve each distinct user once per
+                // refresh and reuse the result (failure/permission semantics and
+                // SIP name precedence unchanged).
+                val sipNameMemo = HashMap<String, String?>()
+                val distinct = linkedSetOf<Pair<CallLineId?, String>>()
+                (labeledSip.orEmpty() + labeledMerged).forEach { record ->
+                    val contacted = withContact(record)
+                    if (contacted.nameSource != CallerNameSource.CONTACT) {
+                        if (contactLookup != null && record.transportType == CallTransportType.SIP) {
+                            val user = record.remoteNumber.removePrefix("sips:").removePrefix("sip:")
+                                .substringBefore('@')
+                            if (user.any(Char::isDigit) && user.all { it.isDigit() || it in "+ ().-" }) {
+                                val name = if (sipNameMemo.containsKey(user)) {
+                                    sipNameMemo[user]
+                                } else {
+                                    ContactNames.nameFor(appContext, user).also { sipNameMemo[user] = it }
+                                }
+                                name?.let { sipNames[record.remoteNumber] = it }
+                            }
+                        }
+                        distinct += contacted.lineId to contacted.remoteNumber
+                    }
+                }
+                val builtInByKey = mutableMapOf<BuiltInNumberNameKey, String>()
+                val ctx = builtInNames.snapshot()
+                val seq = distinct.asSequence().map { (lineId, number) -> number to lineId }
+                for (entry in ctx.resolveAll(seq)) {
+                    if (gen != refreshGeneration.get()) return@withLock
+                    builtInByKey[entry.key] = entry.value
+                }
                 withContext(Dispatchers.Main.immediate) {
                     if (gen != refreshGeneration.get()) return@withContext
                     if (transcriptIds != null) _transcriptCallIds.value = transcriptIds
@@ -250,8 +369,26 @@ class UnifiedCallLogRepository(
                         callLogAccess = DefaultDialerHelper.hasCallLogAccess(appContext),
                         contactsAccess = ContextCompat.checkSelfPermission(
                             appContext, Manifest.permission.READ_CONTACTS
-                        ) == PackageManager.PERMISSION_GRANTED,
-                        resolveName = { applyContactName(it, contactLookup) }
+                        ) == PackageManager.PERMISSION_GRANTED && RoleConsentStore.contactsAccess(appContext),
+                        resolveName = resolve@{ rec ->
+                            var contacted = withContact(rec)
+                            sipNames[contacted.remoteNumber]
+                                ?.takeIf { contacted.transportType == CallTransportType.SIP }
+                                ?.let { contacted = contacted.copy(remoteName = it, nameSource = CallerNameSource.CONTACT) }
+                            if (contacted.nameSource == CallerNameSource.CONTACT) return@resolve contacted
+                            // A failed contacts read leaves the row as it was (#1489).
+                            val ruled = if (contactLookup == null) contacted else applySentNameRule(contacted)
+                            val wording = builtInByKey[builtInNumberNameKey(ruled.lineId, ruled.remoteNumber)]
+                                ?: builtInByKey[builtInNumberNameKey(null, ruled.remoteNumber)]
+                                ?: return@resolve ruled
+                            applyBuiltInName(
+                                ruled,
+                                mapOf(
+                                    builtInNumberNameKey(ruled.lineId, ruled.remoteNumber) to wording,
+                                    builtInNumberNameKey(null, ruled.remoteNumber) to wording,
+                                )
+                            )
+                        }
                     )
                     // #1296: publish the truncation hint with the rows. A failed
                     // local SIP read keeps the previous flag, exactly like the
@@ -259,6 +396,14 @@ class UnifiedCallLogRepository(
                     if (sipLogs != null) {
                         _callLogsTruncated.value = sipTruncated == true || cellularTruncated
                     }
+                    // #1521: this publication landed, so the read is no longer
+                    // in flight; a failed local SIP read retains the previous
+                    // rows (warm) but is never an authoritative empty. The
+                    // technical reason is filtered before it can reach Recents.
+                    _callLogsReadError.value =
+                        if (sipLogs == null) sanitisedReadError(readError) else null
+                    _callLogsReadState.value =
+                        if (sipLogs == null) RecentsReadState.FAILED else RecentsReadState.LOADED
                 }
             }
             refreshFavorites()
@@ -297,6 +442,7 @@ class UnifiedCallLogRepository(
         // Additive defaulted param LAST so all existing callers are unchanged
         // compile-wise; null stores NULL (legacy decode exactly as before).
         causeJson: String? = null,
+        quality: CallQualitySummary? = null,
     ) {
         ioScope.launch {
             var rowId = -1L
@@ -318,6 +464,15 @@ class UnifiedCallLogRepository(
                 try {
                     rowId = db.insert("sip_call_logs", null, values)
                     check(rowId != -1L) { "sip_call_logs insert failed" }
+                    // Neither may the quality figures cost the call its row.
+                    quality?.let {
+                        runCatching {
+                            db.execSQL(
+                                "INSERT INTO call_quality (call_id, summary) VALUES (?, ?)",
+                                arrayOf<Any?>(rowId, it.encode()),
+                            )
+                        }
+                    }
                     // A reason that cannot be stored must not cost the call its row.
                     blockReason?.let {
                         runCatching { insertScreenedCall(db, CallTransportType.SIP, timestampMs, it) }
@@ -371,6 +526,16 @@ class UnifiedCallLogRepository(
     fun transcriptForCall(callId: Long): ClosedTranscript? {
         if (!store.isReady) return null
         return runCatching { transcripts.read(callId) }.getOrNull()
+    }
+
+    /** Quality of one saved call, null when none was measured. Reads the database: not on the main thread. */
+    fun qualityForCall(callId: Long): CallQualitySummary? {
+        if (!store.isReady) return null
+        return runCatching {
+            readableDatabase.rawQuery(
+                "SELECT summary FROM call_quality WHERE call_id = ?", arrayOf(callId.toString()),
+            ).use { if (it.moveToFirst()) CallQualitySummary.decode(it.getString(0)) else null }
+        }.getOrNull()
     }
 
     private fun publishNearWriteUps() {
@@ -456,6 +621,7 @@ class UnifiedCallLogRepository(
                     db.delete("sip_call_transcript_segments", null, null)
                     db.delete("sip_call_transcript_meta", null, null)
                     db.delete("near_write_up", null, null)
+                    db.delete("call_quality", null, null)
                     // Telemetry 2 (#851): a cleared history must not keep in-flight traces.
                     db.delete("sip_call_trace", null, null)
                     db.delete("sip_call_logs", null, null)
@@ -676,6 +842,7 @@ class UnifiedCallLogRepository(
                             db.delete("sip_call_transcript_segments", "call_id IN ($placeholders)", args)
                             db.delete("sip_call_transcript_meta", "call_id IN ($placeholders)", args)
                             db.delete("near_write_up", "call_id IN ($placeholders)", args)
+                            db.delete("call_quality", "call_id IN ($placeholders)", args)
                             db.delete("sip_call_logs", "id IN ($placeholders)", args)
                             // #609: the row is gone for good (AUTOINCREMENT ids are
                             // never reused), so its merged-order key is dead weight;
@@ -833,12 +1000,15 @@ class UnifiedCallLogRepository(
         }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
-    private fun buildContactNameLookup(): Map<String, String> {
+    /** Null when contacts cannot be read: no permission, no consent, or a failed query. */
+    private fun buildContactNameLookup(regions: Set<String?>): Map<String?, Map<String, String>>? {
         if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_CONTACTS)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            return emptyMap()
+            return null
         }
+        // Play submission: consent-gated reads nothing, whatever the permission.
+        if (!RoleConsentStore.contactsAccess(appContext)) return null
         // Row collection only; keying/dedupe policy lives in :data
         // buildContactNameLookup so tests exercise the real loop (#517).
         return runCatching {
@@ -852,13 +1022,14 @@ class UnifiedCallLogRepository(
                 null,
                 null
             )?.use { cursor ->
-                buildContactNameLookup(sequence {
+                val rows = buildList {
                     while (cursor.moveToNext()) {
-                        yield(cursor.getString(0).orEmpty() to cursor.getString(1).orEmpty())
+                        add(cursor.getString(0).orEmpty() to cursor.getString(1).orEmpty())
                     }
-                })
-            } ?: emptyMap()
-        }.getOrElse { emptyMap() }
+                }
+                contactNamesByRegion(rows, regions)
+            }
+        }.getOrNull()
     }
 
     /**
@@ -869,7 +1040,7 @@ class UnifiedCallLogRepository(
      * permission filter): a row whose account was deleted keeps its stored
      * label and stays visible.
      */
-    private fun readLocalSipLogs(): List<UnifiedCallRecord>? {
+    private fun readLocalSipLogs(): Pair<List<UnifiedCallRecord>?, String?> {
         val list = mutableListOf<UnifiedCallRecord>()
         try {
             readableDatabase.rawQuery(
@@ -925,18 +1096,17 @@ class UnifiedCallLogRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return null
+            // #1521: keep only the failure-kind class name so Recents can offer
+            // it behind See more info; exception messages are prose and are
+            // never captured here, and sanitisedReadError shows known-safe
+            // kinds only.
+            return null to e.javaClass.simpleName
         }
-        return list
+        return list to null
     }
 
     private fun readSystemCellularLogs(gen: Long): List<UnifiedCallRecord> {
-        if (!DefaultDialerHelper.isDefaultDialer(appContext) ||
-            ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_CALL_LOG)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            return emptyList()
-        }
+        if (!DefaultDialerHelper.hasCallLogAccess(appContext)) return emptyList()
 
         val list = mutableListOf<UnifiedCallRecord>()
         val projection = arrayOf(
@@ -969,7 +1139,9 @@ class UnifiedCallLogRepository(
                 while (gen == refreshGeneration.get() && count < RECENTS_HISTORY_CAP && cursor.moveToNext()) {
                     val sysId = cursor.getLong(0)
                     val number = cursor.getString(1).orEmpty()
-                    val cachedName = cursor.getString(2).orEmpty()
+                    // Play submission: consent-gated never surfaces Android's
+                    // cached contact name, whatever the permission.
+                    val cachedName = if (RoleConsentStore.contactsAccess(appContext)) cursor.getString(2).orEmpty() else ""
                     val callType = cursor.getInt(3)
                     val dateMs = cursor.getLong(4)
                     val durationSec = cursor.getLong(5)
@@ -1377,15 +1549,19 @@ class UnifiedCallLogRepository(
      * [callLogs] is still empty then. A failed read throws, so that the caller can
      * let the call ring instead of taking the number for never dialled.
      */
-    fun wasRecentlyDialled(number: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+    fun wasRecentlyDialled(
+        number: String,
+        nowMs: Long = System.currentTimeMillis(),
+        region: String? = null,
+    ): Boolean {
         val since = (nowMs - RecentlyDialled.WINDOW_MS).toString()
         return dialledLately(
             number,
             sipNumbers = { sipNumbersDialledSince(since) },
             simNumbers = { simNumbersDialledSince(since) },
-            simHistoryAllowed = ContextCompat.checkSelfPermission(
-                appContext, Manifest.permission.READ_CALL_LOG
-            ) == PackageManager.PERMISSION_GRANTED,
+            simHistoryAllowed = DefaultDialerHelper.hasCallLogAccess(appContext),
+            region = region,
+            appSimNumbers = { DialledSimNumbers.recent(appContext, nowMs) },
         )
     }
 
@@ -1396,17 +1572,26 @@ class UnifiedCallLogRepository(
             arrayOf(CallDirection.OUTGOING.name, CallDirection.FAILED.name, sinceMs)
         ).use { c -> buildList { while (c.moveToNext()) SipCaller.dialledNumber(c.getString(0))?.let(::add) } }
 
-    private fun simNumbersDialledSince(sinceMs: String): List<String> {
+    private fun simNumbersDialledSince(sinceMs: String): List<DialledNumber> {
+        val lines = simRepository.inventory.value.lines
         val cursor = appContext.contentResolver.query(
             CallLog.Calls.CONTENT_URI,
-            arrayOf(CallLog.Calls.NUMBER),
+            arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.PHONE_ACCOUNT_COMPONENT_NAME, CallLog.Calls.PHONE_ACCOUNT_ID),
             "${CallLog.Calls.TYPE} = ? AND ${CallLog.Calls.DATE} >= ?",
             arrayOf(CallLog.Calls.OUTGOING_TYPE.toString(), sinceMs),
             null
         )
         // A null cursor means the provider died, which is not an empty history.
         return checkNotNull(cursor) { "call log not readable" }
-            .use { c -> buildList { while (c.moveToNext()) c.getString(0)?.let(::add) } }
+            .use { c ->
+                buildList {
+                    while (c.moveToNext()) {
+                        val number = c.getString(0) ?: continue
+                        val (line, _) = simRepository.resolveBySystemLogIds(c.getString(1), c.getString(2))
+                        add(DialledNumber(number, lines.singleOrNull { it.id == line }?.homeCountry))
+                    }
+                }
+            }
     }
 
     /** Records why a SIM call that started at [startedMs] was blocked or silenced. */

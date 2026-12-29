@@ -104,22 +104,19 @@ class SipEngineSectionSemanticsTest {
     // ------------------------------------------------------------------ (b)
 
     @Test
-    fun unavailableKind_rowDisabled_showsUnavailableLabel_andClickSelectsNothing() {
+    fun unavailableKind_rowDisabled_showsContributorLabel_andClickSelectsNothing() {
         val clicks = mutableListOf<SipEngineKind>()
         setSection(state(available = linphoneOnly), onSelect = { clicks += it })
 
-        // Baresip is not constructible in this build: its choice row is disabled,
-        // the unavailable label shows, and no selection is ever reported.
+        // Baresip is not constructible in this build: its RadioButton is
+        // disabled, the contributor label shows, tapping the row opens the
+        // contributor popup and no selection is ever reported (#1300 final).
         composeRule.onNodeWithText("Baresip").assertIsDisplayed()
-        composeRule.onNodeWithText("Unavailable in this build").assertIsDisplayed()
+        composeRule.onNodeWithText("Looking for a contributor").assertIsDisplayed()
         composeRule.onNodeWithText("Linphone").assertIsDisplayed()
-        choiceRow("Baresip").assertIsNotEnabled()
-        choiceRow("Linphone").assertIsEnabled()
-        // A disabled selectable silently drops the up-event (no click
-        // action failure), so performClick is safe to call and must simply
-        // never reach onSelect.
         choiceRow("Baresip").performClick()
         assertTrue(clicks.isEmpty())
+        composeRule.onNodeWithText("Help bring Baresip to EvenSteven").assertIsDisplayed()
     }
 
     // ------------------------------------------------------------------ (c)
@@ -185,6 +182,7 @@ class SipEngineSectionSemanticsTest {
         choiceRow("Baresip").assertIsNotSelected()
         composeRule.onNodeWithText("Baresip").assertIsDisplayed()
         composeRule.onNodeWithText("Unavailable in this build").assertDoesNotExist()
+        composeRule.onNodeWithText("Looking for a contributor").assertDoesNotExist()
         composeRule.onNodeWithText(
             "Active engine: Linphone. The switch applies when no call is active."
         ).assertDoesNotExist()
