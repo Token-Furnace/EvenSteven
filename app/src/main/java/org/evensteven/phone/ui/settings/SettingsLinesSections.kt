@@ -121,10 +121,58 @@ private fun preinstalledToneTitle(uri: String): String? {
 }
 
 @Composable
-internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean, onAllowAccess: () -> Unit) {
+internal fun SimSectionHeader(
+    status: SimStatus,
+    hasLines: Boolean,
+    discoveryError: String? = null,
+    androidRefusedRead: Boolean = false,
+    isDefaultDialer: Boolean,
+    onAllowAccess: () -> Unit,
+    onSetDefaultDialer: () -> Unit
+) {
     SettingsSectionHeader(title = stringResource(R.string.section_sim_cards))
     Spacer(Modifier.height(8.dp))
-    if (!hasLines) {
+    val roleReadFailure = simRoleReadFailure(hasLines, androidRefusedRead, isDefaultDialer)
+    // #1517: the banner is the approved role-refusal state; an unrelated
+    // metadata failure keeps the caller's generic empty state (no banner, no
+    // More info, no empty dialog). More info needs a genuine non-blank error.
+    val errorText = discoveryError?.takeIf { it.isNotBlank() }
+    val showBanner = roleReadFailure != SimRoleReadFailure.NONE
+    var showDiscoveryError by remember { mutableStateOf(false) }
+    if (showBanner) {
+        Text(
+            text = stringResource(
+                if (roleReadFailure == SimRoleReadFailure.DEFAULT_DIALER_REQUIRED) {
+                    R.string.sim_not_default_phone_app
+                } else {
+                    R.string.sim_discovery_unavailable
+                }
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (roleReadFailure == SimRoleReadFailure.DEFAULT_DIALER_REQUIRED) TextButton(
+                onClick = onSetDefaultDialer,
+                modifier = Modifier.testTag("settings_sim_set_default")
+            ) {
+                Text(stringResource(R.string.sim_set_default))
+            }
+            if (errorText != null) TextButton(
+                onClick = { showDiscoveryError = true },
+                modifier = Modifier.testTag("sim_more_info_button")
+            ) {
+                Text(stringResource(R.string.sim_more_info))
+            }
+        }
+        if (showDiscoveryError && errorText != null) AlertDialog(
+            onDismissRequest = { showDiscoveryError = false },
+            confirmButton = { TextButton(onClick = { showDiscoveryError = false }) { Text(stringResource(R.string.close)) } },
+            title = { Text(stringResource(R.string.sim_more_info), modifier = Modifier.testTag("sim_more_info_dialog_title")) },
+            text = { Text(errorText, modifier = Modifier.testTag("sim_more_info_dialog_text")) },
+        )
+    }
+    if (!hasLines && !showBanner) {
         val message = when (simEmptyReason(status)) {
             SimEmptyReason.PERMISSION_REQUIRED -> R.string.sim_permission_required
             SimEmptyReason.DISCOVERY_UNAVAILABLE -> R.string.sim_discovery_unavailable

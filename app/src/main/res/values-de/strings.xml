@@ -202,6 +202,9 @@
     <string name="sim_none_detected">Keine aktiven SIM-Leitungen</string>
     <string name="sim_permission_required">Telefonzugriff erlauben, um SIM-Leitungen zu finden</string>
     <string name="sim_discovery_unavailable">SIM-Leitungen vorübergehend nicht verfügbar</string>
+    <string name="sim_not_default_phone_app">SIM-Karten werden nicht angezeigt. EvenSteven ist nicht die Standard-Telefon-App</string>
+    <string name="sim_set_default">Als Standard festlegen</string>
+    <string name="sim_more_info">Mehr Informationen</string>
     <string name="rename">Umbenennen</string>
 
     <string name="routing_section_title">Striktes Anruf-Routing</string>

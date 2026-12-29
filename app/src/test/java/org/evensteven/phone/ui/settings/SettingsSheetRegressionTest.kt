@@ -99,6 +99,62 @@ class SettingsSheetRegressionTest {
         assertEquals(SimEmptyReason.NONE_DETECTED, simEmptyReason(SimStatus.READY))
     }
 
+    @Test
+    fun `role-refusal-shows-approved`() {
+        assertEquals(
+            SimRoleReadFailure.DEFAULT_DIALER_REQUIRED,
+            simRoleReadFailure(hasLines = false, androidRefusedRead = true, isDefaultDialer = false)
+        )
+        assertEquals(
+            SimRoleReadFailure.ANDROID_REFUSED,
+            simRoleReadFailure(hasLines = false, androidRefusedRead = true, isDefaultDialer = true)
+        )
+        assertEquals(
+            SimRoleReadFailure.NONE,
+            simRoleReadFailure(hasLines = false, androidRefusedRead = false, isDefaultDialer = false)
+        )
+        assertEquals(
+            SimRoleReadFailure.NONE,
+            simRoleReadFailure(hasLines = false, androidRefusedRead = false, isDefaultDialer = false)
+        )
+        assertEquals(
+            SimRoleReadFailure.NONE,
+            simRoleReadFailure(hasLines = true, androidRefusedRead = true, isDefaultDialer = false)
+        )
+        // Role is supplied live by the sheet, so after Set default returns it
+        // changes from the action state to the approved Android-refusal copy.
+        assertEquals(
+            SimRoleReadFailure.ANDROID_REFUSED,
+            simRoleReadFailure(hasLines = false, androidRefusedRead = true, isDefaultDialer = true)
+        )
+        val document = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder().parse(java.io.File("src/main/res/values/strings.xml"))
+        val nodes = document.getElementsByTagName("string")
+        fun text(name: String) = (0 until nodes.length)
+            .map { nodes.item(it) }
+            .first { it.attributes.getNamedItem("name").nodeValue == name }
+            .textContent
+        assertEquals("Set default", text("sim_set_default"))
+        assertEquals("SIM lines temporarily unavailable", text("sim_discovery_unavailable"))
+        assertFalse((0 until nodes.length).map { nodes.item(it) }
+            .any { it.attributes.getNamedItem("name").nodeValue == "sim_discovery_denied" })
+        assertFalse((0 until nodes.length).map { nodes.item(it) }
+            .any { it.attributes.getNamedItem("name").nodeValue == "sim_error_not_returned" })
+    }
+
+    @Test
+    fun simNotDefaultPhoneApp_copyIsExactAndContainsNoUnapprovedClaim() {
+        val resource = java.io.File("src/main/res/values/strings.xml")
+        val document = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder().parse(resource)
+        val nodes = document.getElementsByTagName("string")
+        val text = (0 until nodes.length)
+            .map { nodes.item(it) }
+            .first { it.attributes.getNamedItem("name").nodeValue == "sim_not_default_phone_app" }
+            .textContent
+        assertEquals("SIM not shown. EvenSteven is not the default phone app", text)
+    }
+
     // -----------------------------------------------------------------------------------------
     // 1b. SIP card: dot tone, badges
     // -----------------------------------------------------------------------------------------
