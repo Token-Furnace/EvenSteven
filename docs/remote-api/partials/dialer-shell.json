@@ -2458,12 +2458,13 @@
           "R.string.call_failure_server",
           "R.string.call_failure_connection",
           "R.string.connection_wifi",
-          "R.string.connection_mobile_data"
+          "R.string.connection_mobile_data",
+          "R.string.call_failure_app_ended_ringing"
         ]
       },
       "states": [
         "button",
-        "after a tap: what the network, Android or the server said, then line, server, time and connection, each only when known"
+        "after a tap: what the network, Android or the server said, then line, server, time and connection, each only when known; only an app-ended unanswered internet call adds its approved line (#833)"
       ],
       "actions": [
         "click: shows the received texts in place of the button"

@@ -288,6 +288,23 @@ class SipForegroundService : Service() {
         wifiLock = null
     }
 
+    /**
+     * #1241/#1488-follow-up: true when no non-VPN network with INTERNET is left —
+     * the phone knows its own network is gone. A VPN network (NET_CAPABILITY_NOT_VPN
+     * cleared, e.g. a separate VPN app) never counts as the phone's own network:
+     * with only the VPN left the loss wait must still start, and a VPN coming back
+     * must not cancel it. The app's own built-in tsnet tunnel uses no VpnService
+     * slot, so it never appears as a VPN network and own-tunnel lines are unaffected.
+     */
+    private fun ownNetworkGone(): Boolean = runCatching {
+        val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        cm.allNetworks.none { net ->
+            val caps = cm.getNetworkCapabilities(net) ?: return@none false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+        }
+    }.getOrDefault(false)
+
     private fun registerNetworkRecoveryCallback() {
         runCatching {
             val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -301,6 +318,10 @@ class SipForegroundService : Service() {
                         return
                     }
                     scheduleNetworkRefresh(delayMs = 1200L)
+                    // #1241: non-VPN network with INTERNET is back: cancel the pending
+                    // own-network-loss end (stale timer); only a new loss re-arms. A VPN
+                    // network coming back alone never cancels it.
+                    if (!ownNetworkGone()) EvenStevenApp.instance.callCoordinator.onOwnNetworkBack()
                 }
 
                 override fun onLost(network: Network) {
@@ -311,6 +332,13 @@ class SipForegroundService : Service() {
                     // line stays "Online" until registration expiry/timeout (~71-77s).
                     // Refresh at once; the runnable is debounced via pendingNetworkRefresh.
                     scheduleNetworkRefresh(delayMs = 0L)
+                    // #1241: the phone knows its own network is gone when no
+                    // non-VPN network with INTERNET is left (#1488-follow-up: a
+                    // separate VPN app's network, INTERNET with NOT_VPN cleared,
+                    // never counts). Arms the single ~30 s grace timer from
+                    // the loss; duplicate losses while armed neither restart nor
+                    // extend it.
+                    if (ownNetworkGone()) EvenStevenApp.instance.callCoordinator.onOwnNetworkLost()
                 }
                 override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
                     // #1241: with Linphone's own watcher off, the app passes DNS
@@ -613,9 +641,39 @@ class SipForegroundService : Service() {
             }
         }
 
+        /**
+         * An "Answer" button for exactly the SIP call [callId]. Both forms end in
+         * answerCurrentOrById, which answers a ringing call only once. The per-call data URI
+         * makes the PendingIntent identity call-specific.
+         */
+        private fun answerPendingIntent(
+            context: Context,
+            requestCode: Int,
+            answerAction: String,
+            callId: String,
+            opensCallScreen: Boolean
+        ): PendingIntent {
+            val intent = if (opensCallScreen) {
+                Intent(context, InCallActivity::class.java)
+                    .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            } else {
+                Intent(context, CallActionReceiver::class.java)
+            }
+            intent.action = answerAction
+            intent.data = Uri.parse(sipActionUri(callId))
+            intent.putExtra(CallActionReceiver.EXTRA_CALL_ID, callId)
+            intent.putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            return if (opensCallScreen) {
+                PendingIntent.getActivity(context, requestCode, intent, flags)
+            } else {
+                PendingIntent.getBroadcast(context, requestCode, intent, flags)
+            }
+        }
+
         fun showIncomingCallNotification(context: Context, call: UnifiedCallInfo, update: Boolean = false) {
             noticeCallId = call.callId
-            val peer = CallPeers.cached(call)
+            val peer = CallPeers.cached(call, context)
             val callerTitle = peer.title ?: context.getString(R.string.history_unknown)
             val callerId = context.callerIdLine(peer)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -624,8 +682,11 @@ class SipForegroundService : Service() {
                 (context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
             Log.w(TAG, "showIncomingCallNotification: canUseFullScreenIntent=$canFsi isKeyguardLocked=$isKeyguardLocked")
             // A call that screening silenced waits in the shade: no banner, no full screen.
-            val fullScreen = !call.ringsQuietly &&
-                incomingPresentation(canFsi, isKeyguardLocked) == IncomingPresentation.FULL_SCREEN
+            // #3: ask also when the user has switched full-screen access off. Android then drops
+            // the request and opens nothing, but it accepts a CallStyle notice only with one.
+            // Without it the plain notice was posted, and Android stacked that one with the
+            // app's other notices, which hides Answer and Decline.
+            val requestFullScreen = !call.ringsQuietly
             val channelId = if (call.ringsQuietly) CHANNEL_ONGOING_CALL else CHANNEL_INCOMING_CALL
             val warning = listOfNotNull(
                 context.screeningNotice(call),
@@ -641,21 +702,12 @@ class SipForegroundService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            // Broadcast answer, mirroring decline: CallActionReceiver routes
-            // to answerCurrentOrById, whose SIP transition (exact id +
-            // INCOMING phase) is once-only, and answerSipCall launches the
-            // in-call UI after a successful transition. The per-call data
-            // URI makes PendingIntent identity call-specific.
-            val answerIntent = PendingIntent.getBroadcast(
-                context,
-                1,
-                Intent(context, CallActionReceiver::class.java).apply {
-                    action = CallActionReceiver.ACTION_ANSWER
-                    data = Uri.parse(sipActionUri(call.callId))
-                    putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
-                    putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
-                },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            // #1569: from a broadcast the app is in the background, and Android refuses
+            // to let it open the call screen. On an unlocked phone the button therefore
+            // opens InCallActivity itself, which answers this exact call.
+            val answerOpensScreen = answerOpensCallScreen(isKeyguardLocked)
+            val answerIntent = answerPendingIntent(
+                context, 1, CallActionReceiver.ACTION_ANSWER, call.callId, answerOpensScreen
             )
 
             val declineIntent = PendingIntent.getBroadcast(
@@ -691,16 +743,8 @@ class SipForegroundService : Service() {
                     (call.pinnedAudioOnlyProvider ?: domainAudioOnly) != true
             val answerVideoIntent = if (call.incomingVideoOffer) {
                 if (lineCanDoVideo) {
-                    PendingIntent.getBroadcast(
-                        context,
-                        4,
-                        Intent(context, CallActionReceiver::class.java).apply {
-                            action = CallActionReceiver.ACTION_ANSWER_WITH_VIDEO
-                            data = Uri.parse(sipActionUri(call.callId))
-                            putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
-                            putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
-                        },
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    answerPendingIntent(
+                        context, 4, CallActionReceiver.ACTION_ANSWER_WITH_VIDEO, call.callId, answerOpensScreen
                     )
                 } else {
                     null
@@ -743,7 +787,7 @@ class SipForegroundService : Service() {
                     .setContentIntent(fullScreenIntent)
                     .setPublicVersion(publicVersion)
                     .setOnlyAlertOnce(update)
-                    .apply { if (fullScreen) setFullScreenIntent(fullScreenIntent, true) }
+                    .apply { if (requestFullScreen) setFullScreenIntent(fullScreenIntent, true) }
                     .setCategory(Notification.CATEGORY_CALL)
                     .setOngoing(true)
                     .apply {
@@ -786,7 +830,7 @@ class SipForegroundService : Service() {
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setContentIntent(fullScreenIntent)
                 .setPublicVersion(publicFallbackVersion)
-                .apply { if (fullScreen) setFullScreenIntent(fullScreenIntent, true) }
+                .apply { if (requestFullScreen) setFullScreenIntent(fullScreenIntent, true) }
                 .addAction(0, context.getString(R.string.notif_answer), answerIntent)
                 .addAction(0, context.getString(R.string.notif_decline), declineIntent)
                 .apply {
@@ -833,7 +877,7 @@ class SipForegroundService : Service() {
             // A captions or recording change must not add "Ongoing call" beside it (#957).
             if (call.isIncoming && call.phase == CallPhase.INCOMING) return
             noticeCallId = call.callId
-            val peer = CallPeers.cached(call)
+            val peer = CallPeers.cached(call, context)
             val callerTitle = peer.title ?: context.getString(R.string.history_unknown)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(CALL_NOTIFICATION_ID)

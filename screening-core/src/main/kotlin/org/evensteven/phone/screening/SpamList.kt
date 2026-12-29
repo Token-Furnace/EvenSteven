@@ -51,19 +51,6 @@ class SpamList private constructor(private val numbers: LongArray, private val r
             (MIN_RANGE_DIGITS..internationalDigits.length).any { internationalDigits.take(it) in ranges }
     }
 
-    /** Exact entries stored in this list: full numbers, or range prefixes with `*`. */
-    fun entries(): Set<String> = HashSet<String>(size).apply {
-        numbers.forEach { add(it.toString()) }
-        ranges.forEach { add("$it*") }
-    }
-
-    /** This list without exact entries that another installed list already owns. */
-    fun excluding(owned: Set<String>): SpamList {
-        if (owned.isEmpty()) return this
-        val entries = entries()
-        return of(entries.filterTo(HashSet()) { it !in owned })
-    }
-
     /** One entry per line, readable again by [SpamListParser]. */
     fun toText(): String = buildString {
         numbers.forEach { append('+').append(it).append('\n') }
@@ -72,9 +59,6 @@ class SpamList private constructor(private val numbers: LongArray, private val r
 
     companion object {
         const val MIN_RANGE_DIGITS = 5
-
-        /** An installed list whose entries are all duplicates of other lists: readable, matches nothing. */
-        fun empty(): SpamList = SpamList(LongArray(0), emptySet())
 
         /**
          * Digits of a full number with its country code: 11 for +1 and Chile (56),
@@ -142,15 +126,12 @@ object SpamListParser {
      * rows pass — bare national rows are rejected, never guessed from the
      * device. Garbage is rejected, never coerced into digits; ambiguous
      * rows (unassigned area code, unknown prefix) are dropped. Duplicates
-     * of accepted entries collapse and are counted separately, including
-     * entries already present in [alreadyInstalled] (cross-list dedupe): those
-     * are dropped from the snapshot, not refused.
+     * of accepted entries collapse and are counted separately.
      */
     fun parseValidated(
         text: String,
         declaredScopeIso: Set<String>,
         homeCountryCode: String?,
-        alreadyInstalled: Set<String> = emptySet(),
     ): SpamListValidation {
         val body = text.removePrefix("\uFEFF").trim()
         if (isWebPage(body)) return SpamListValidation.Failed(SpamListProblem.WEB_PAGE)
@@ -170,7 +151,6 @@ object SpamListParser {
             when {
                 entry == null -> rejected++
                 !entries.add(entry) -> duplicates++
-                entry in alreadyInstalled -> duplicates++
             }
             if (entries.size > MAX_ENTRIES) return SpamListValidation.Failed(SpamListProblem.TOO_MANY)
         }
@@ -186,12 +166,7 @@ object SpamListParser {
                     else -> SpamListProblem.NO_NUMBERS
                 }
             )
-            else -> {
-                // A row already owned by another installed list is valid, just
-                // not stored again; all-duplicate input installs an empty copy.
-                val fresh = if (alreadyInstalled.isEmpty()) entries else entries.filterTo(HashSet()) { it !in alreadyInstalled }
-                SpamListValidation.Accepted(SpamList.of(fresh), fresh.size, rejected, duplicates)
-            }
+            else -> SpamListValidation.Accepted(SpamList.of(entries), entries.size, rejected, duplicates)
         }
     }
 
@@ -202,8 +177,12 @@ object SpamListParser {
         val all = value.filter { it in '0'..'9' }
         if (!value.startsWith("+") && !all.startsWith("00")) return false
         val digits = if (value.startsWith("+")) all else all.removePrefix("00")
-        val iso = CallerCountry.countryForInternationalDigits(digits) ?: return false
-        return iso !in CallerCountry.VALIDATED_COUNTRIES
+        val isRange = value.endsWith("*")
+        val iso = (if (isRange) CallerCountry.countryForPrefix(digits) else CallerCountry.countryForInternationalDigits(digits))
+            ?: return false
+        if (!CountryPlans.hasPlan(iso)) return true
+        if (isRange && iso !in CallerCountry.VALIDATED_COUNTRIES) return true
+        return false
     }
 
     private fun validatedEntry(raw: String, declaredScopeIso: Set<String>, homeCountryCode: String?): String? {
@@ -218,8 +197,15 @@ object SpamListParser {
             // them because toll-free NPAs belong to no country in the tables.
             val iso = CallerCountry.countryForPrefix(digits) ?: return null
             if (declaredScopeIso.isNotEmpty() && iso !in declaredScopeIso) return null
-            // Provably valid range (#958 review): prefix alone never enough.
-            if (!CallerCountry.isValidRangePrefix(digits, iso)) return null
+            // Ranges: CL/CO/PY may be witnessed by generalDesc alone (possible-but-
+            // unassigned shapes accepted). Other validated countries use type-pattern
+            // witness. No ranges for countries outside VALIDATED_COUNTRIES.
+            val rangeOk = when (iso) {
+                "CL", "CO", "PY" -> CallerCountry.isValidGeneralDescRangePrefix(digits, iso)
+                in CallerCountry.VALIDATED_COUNTRIES -> CallerCountry.isValidRangePrefix(digits, iso)
+                else -> false
+            }
+            if (!rangeOk) return null
             return "$digits*"
         }
         val digits = validatedDigits(value, declaredScopeIso, homeCountryCode) ?: return null
@@ -231,7 +217,11 @@ object SpamListParser {
         }
         val iso = CallerCountry.countryForInternationalDigits(digits) ?: return null
         if (declaredScopeIso.isNotEmpty() && iso !in declaredScopeIso) return null
-        return digits.takeIf { CallerCountry.isValidForCountry(it, iso) }
+        val valid = when (iso) {
+            "US", "CA" -> CallerCountry.isValidForCountry(digits, iso)
+            else -> CountryPlans.isValidForCountry(digits, iso)
+        }
+        return digits.takeIf { valid }
     }
 
     private fun validatedDigits(value: String, declaredScopeIso: Set<String>, homeCountryCode: String?): String? {
@@ -296,31 +286,16 @@ object SpamListParser {
      * country code are read only when [countryCode] says where they belong.
      *
      * #1458: national forms are read country-aware through the ONE shared
-     * reader [CountryPhoneReader] (trunk prefixes, significant zeros); explicit
-     * international numbers keep their old gates byte-for-byte.
+     * reader [CountryPhoneReader] (trunks, significant zeros and origin-specific
+     * exits). [CallerCountry] also enforces the existing +1 shape gate.
      */
     fun internationalDigits(number: String, countryCode: String?): String? {
-        val trimmed = number.trim()
-        val all = trimmed.filter { it in '0'..'9' }
-        val explicit = trimmed.startsWith("+") || all.startsWith("00")
-        val digits = if (trimmed.startsWith("+")) all else all.removePrefix("00")
-        if (explicit) {
-            return when {
-                digits.startsWith("1") -> digits.takeIf(::isPlusOneNumber)
-                else -> digits.takeIf { it.length in 8..15 && it[0] != '0' }
-            }
-        }
-        // A Chinese 139... number has the shape of a +1 number, so the home country decides.
-        if ((countryCode == null || countryCode == "1") && isPlusOneNumber(digits)) return digits
-        if (countryCode == "1" && isPlusOneNumber("1$digits")) return "1$digits"
+        val normalized = CountryPhoneReader.phoneText(number) ?: return null
         val iso = CountryPhoneReader.isoOfCallingCode(countryCode)
-        var read = CountryPhoneReader.internationalDigits(number, iso)
-        if (read == null && countryCode == "7") read = CountryPhoneReader.internationalDigits(number, "KZ")
-        if (read != null) return read
-        // Legacy fallbacks the reader deliberately refuses (ambiguous shapes) stay refused: null.
-        return null
+        // Imported international lists without a region may use 00 in place of +.
+        val text = if (iso == null && normalized.startsWith("00")) "+" + normalized.drop(2) else normalized
+        val read = CallerCountry.internationalDigits(text, iso)
+        return if (read == null && countryCode == "7") CallerCountry.internationalDigits(text, "KZ") else read
     }
 
-    private fun isPlusOneNumber(digits: String) =
-        digits.length == 11 && digits[0] == '1' && digits[1] in '2'..'9' && digits[4] in '2'..'9'
 }

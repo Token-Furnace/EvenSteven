@@ -25,12 +25,13 @@ internal object TextNoticeNames {
         tag: String?,
         id: Int,
         addresses: List<String>,
+        homeCountry: String? = null,
         renamed: ((String) -> String?) -> Notification,
     ) {
         val app = context.applicationContext ?: context
         worker.execute {
             runCatching {
-                val names = addresses.associateWith { ContactNames.nameFor(app, it) }
+                val names = addresses.associateWith { ContactNames.nameFor(app, it, homeCountry) }
                 if (names.values.all { it == null }) return@execute
                 val manager = app.getSystemService(NotificationManager::class.java) ?: return@execute
                 // notify() is asynchronous: the notice may not be listed yet.

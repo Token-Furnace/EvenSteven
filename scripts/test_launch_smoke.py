@@ -14,8 +14,11 @@ DISPLAYED = "Displayed org.evensteven.phone/.ui.MainActivity"
 
 
 class FakeAdb:
-    def __init__(self, crash_for=(), qemu="1", pids=("42",), shown=DISPLAYED):
+    def __init__(self, crash_for=(), qemu="1", pids=("42",), shown=DISPLAYED,
+                 resumed=None, resumed_states=()):
         self.crash_for, self.qemu, self.pids, self.shown = crash_for, qemu, list(pids), shown
+        self.resumed = resumed or "mResumedActivity: ActivityRecord{u0 org.evensteven.phone/.ui.MainActivity}"
+        self.resumed_states = list(resumed_states)
         self.installed, self.calls = None, []
 
     def __call__(self, *args, check=True, timeout=0):
@@ -26,7 +29,14 @@ class FakeAdb:
         if "qemu" in cmd:
             return self.qemu
         if "resolve-activity" in cmd:
-            return "priority=0\norg.evensteven.phone/.ui.MainActivity"
+            package = "org.evensteven.phone.alpha" if "org.evensteven.phone.alpha" in cmd else "org.evensteven.phone"
+            return f"priority=0\n{package}/.ui.MainActivity"
+        if "dumpsys activity activities" in cmd:
+            if len(self.resumed_states) > 1:
+                return self.resumed_states.pop(0)
+            if self.resumed_states:
+                return self.resumed_states[0]
+            return self.resumed
         if "-b crash" in cmd:
             return JAVA if self.installed in self.crash_for else ""
         if "pidof" in cmd:
@@ -47,9 +57,11 @@ class LaunchSmokeTest(unittest.TestCase):
             return ls.main(["new.apk", *args]), out.getvalue()
 
     def test_healthy_fresh_and_update(self):
-        rc, out = self.run_smoke(FakeAdb(), "--baseline", "old.apk")
+        fake = FakeAdb()
+        rc, out = self.run_smoke(fake, "--baseline", "old.apk")
         self.assertEqual(0, rc)
         self.assertEqual(2, out.count("PASS"))
+        self.assertNotIn("-g", [arg for call in fake.calls for arg in call])
 
     def test_fresh_crash_fails(self):
         rc, out = self.run_smoke(FakeAdb(crash_for=["fresh:new.apk"]))
@@ -76,9 +88,37 @@ class LaunchSmokeTest(unittest.TestCase):
         self.assertEqual(1, rc)
         self.assertIn("no first frame", out)
 
-    def test_permission_question_over_first_frame_passes(self):
-        asked = "START u0 {act=android.content.pm.action.REQUEST_PERMISSIONS} from uid 10190"
-        self.assertEqual(0, self.run_smoke(FakeAdb(shown=asked))[0])
+    def test_alpha_requires_resumed_app_and_completes_25_second_watch(self):
+        alpha = "org.evensteven.phone.alpha"
+        fake = FakeAdb(
+            resumed=f"mResumedActivity: ActivityRecord{{u0 {alpha}/.ui.MainActivity}}",
+            shown=f"Displayed {alpha}/.ui.MainActivity")
+        rc, out = self.run_smoke(fake, "--everyday", "--watch", "25")
+        self.assertEqual(0, rc)
+        self.assertIn("PASS fresh install + launch", out)
+        self.assertIn(("install", "-g", "new.apk"), fake.calls)
+        self.assertGreaterEqual(sum("dumpsys activity activities" in " ".join(c) for c in fake.calls), 25)
+
+    def test_alpha_does_not_count_permission_dialog_as_app_displayed(self):
+        alpha = "org.evensteven.phone.alpha"
+        controller = "mResumedActivity: ActivityRecord{u0 com.android.permissioncontroller/.GrantPermissionsActivity}"
+        foreground = f"mResumedActivity: ActivityRecord{{u0 {alpha}/.ui.MainActivity}}"
+        fake = FakeAdb(
+            shown=f"Displayed {alpha}/.ui.MainActivity",
+            resumed_states=[controller, foreground])
+        rc, out = self.run_smoke(fake, "--everyday", "--watch", "25")
+        self.assertEqual(0, rc)
+        self.assertIn("PASS fresh install + launch", out)
+
+    def test_alpha_fails_when_unrelated_activity_takes_foreground(self):
+        alpha = "mResumedActivity: ActivityRecord{u0 org.evensteven.phone.alpha/.ui.MainActivity}"
+        home = "mResumedActivity: ActivityRecord{u0 com.android.launcher3/.Launcher}"
+        fake = FakeAdb(
+            shown="Displayed org.evensteven.phone.alpha/.ui.MainActivity",
+            resumed_states=[alpha, home])
+        rc, out = self.run_smoke(fake, "--everyday", "--watch", "25")
+        self.assertEqual(1, rc)
+        self.assertIn("test app left foreground", out)
 
     def test_app_process_never_started_fails(self):
         self.assertEqual(1, self.run_smoke(FakeAdb(pids=[""]))[0])

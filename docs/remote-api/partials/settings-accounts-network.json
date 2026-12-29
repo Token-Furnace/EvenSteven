@@ -1485,7 +1485,8 @@
         "unchecked"
       ],
       "actions": [
-        "toggle"
+        "toggle off -> stops the node",
+        "toggle on (unchecked -> checked) -> known-security-gap popup first (ts_gap_popup_dialog); Turn on then persists the preference and starts the node (EmbeddedTailscaleManager.enable); Cancel leaves it off"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`TailscaleSettingsCard`",
@@ -1496,7 +1497,7 @@
         "linphone": "global node is engine-independent; per-account relay supported",
         "parity": "engine-neutral"
       },
-      "conditions": "Checked = embeddedEnabled. Tap calls onToggleEmbedded, which persists the preference then starts/stops the userspace node (EmbeddedTailscaleManager.enable/disable). Switch content description is the localized card title.",
+      "conditions": "Checked = embeddedEnabled. Tap off->on first shows the known-security-gap popup (ts_gap_popup_dialog) while the local-relay token issue is open; only Turn on persists the preference then starts/stops the userspace node (EmbeddedTailscaleManager.enable/disable). Switch content description is the localized card title.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`TailscaleSettingsCard`"
     },
     {

@@ -158,7 +158,6 @@ internal class SpamListStore(
             val parsed = text?.let { SpamListParser.parse(it, null) as? SpamListParse.Ok }
             when {
                 parsed != null -> list.id to parsed.list
-                text != null && text.isBlank() && list.count == 0 -> list.id to SpamList.empty()
                 kept[list.id] != null -> list.id to kept.getValue(list.id)
                 else -> null
             }
@@ -352,7 +351,7 @@ internal class SpamListStore(
             return refuseAdd(SpamListError.SERVER)
         }
         return when (val result = SpamListParser.parseValidated(
-            body.toString(Charsets.UTF_8), offer.scopeCountries, offer.countryCode, ownedEntries())) {
+            body.toString(Charsets.UTF_8), offer.scopeCountries, offer.countryCode)) {
             is SpamListValidation.Failed -> refuseAdd(errorFor(result.problem))
             is SpamListValidation.Accepted ->
                 if (result.rejectedCount == 0) {
@@ -418,10 +417,8 @@ internal class SpamListStore(
         skipped: Int = 0,
     ): AddOutcome {
         refusal(_lists.value, offer)?.let { return refuseByRule(it) }
-        // Another list may have been installed or refreshed while a choice was held.
-        val fresh = parsed.excluding(ownedEntries())
         return try {
-            AddOutcome.Installed(installSnapshot(offer, fresh, etag, lastModified, skipped))
+            AddOutcome.Installed(installSnapshot(offer, parsed, etag, lastModified, skipped))
         } catch (e: IOException) {
             refuseAdd(SpamListError.SAVE_FAILED)
         }
@@ -518,10 +515,7 @@ internal class SpamListStore(
         }
         val body = response.body
         if (response.code != HttpURLConnection.HTTP_OK || body == null) return fail(id, SpamListError.SERVER)
-        when (val result = SpamListParser.parseValidated(
-            body.toString(Charsets.UTF_8), list.scopeCountries, list.offer.countryCode,
-            ownedEntries(exceptId = list.id),
-        )) {
+        when (val result = SpamListParser.parseValidated(body.toString(Charsets.UTF_8), list.scopeCountries, list.offer.countryCode)) {
             is SpamListValidation.Failed -> return fail(id, errorFor(result.problem))
             is SpamListValidation.Accepted -> {
                 fun accepted(warning: SpamListError) = userAsked && list.error == warning
@@ -548,13 +542,6 @@ internal class SpamListStore(
     }
 
     fun refreshAll() = _lists.value.forEach { refresh(it.id) }
-
-    /** Exact entries owned by installed lists other than [exceptId]; first owner keeps them. */
-    private fun ownedEntries(exceptId: String? = null): Set<String> =
-        numbers.asSequence()
-            .filter { it.key != exceptId }
-            .flatMap { it.value.entries().asSequence() }
-            .toHashSet()
 
     /** Every list naming this number, within the list's declared scope. */
     fun find(number: String?, homeCountryCode: String?): List<SubscribedSpamList> {

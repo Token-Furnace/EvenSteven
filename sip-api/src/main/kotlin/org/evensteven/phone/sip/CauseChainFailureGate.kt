@@ -127,7 +127,11 @@ fun isFailureClass(chain: CauseChain?): Boolean {
     // or a SIM call cancelled before it was placed (CANCELED).
     val locallyEnded = telecomCode == TELECOM_LOCAL || telecomCode == TELECOM_REJECTED ||
         telecomCode == TELECOM_CANCELED
-    if (locallyEnded) return false
+    // #833 90s no-answer (Shri 27 Dec): the app's own ringing-limit end of an
+    // unanswered internet call is still a failure the user must see ("No
+    // answer"), so the own-hangup guard never silences exactly that end; every
+    // other locally-ended chain (user tap End, own decline) stays silent.
+    if (locallyEnded && c.appEndedRingingLimit != true) return false
 
     // 1. peer final SIP 3xx-6xx. A Reason-header cause only counts as a SIP
     // final code when its protocol is not Q.850 (RFC 3326 §2: SIP-protocol
