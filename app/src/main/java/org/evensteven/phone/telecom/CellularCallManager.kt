@@ -56,6 +56,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.ScamCallCheckCarry
 import org.evensteven.phone.model.ScamCallCheckVerdict
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.spamlist.spamListHits
@@ -181,8 +182,8 @@ class CellularCallManager(
 
     // In-memory ScamCallCheck verdicts per cellular callId (ES-PEI23), set only
     // while that same callId rings; display gates on phase so answer/end clear.
-    private val scamVerdicts = mutableMapOf<String, org.evensteven.phone.model.ScamCallCheckVerdict>()
-    private val scamCarries = mutableMapOf<String, org.evensteven.phone.model.ScamCallCheckCarry>()
+    private val scamVerdicts = mutableMapOf<String, ScamCallCheckVerdict>()
+    private val scamCarries = mutableMapOf<String, ScamCallCheckCarry>()
 
     /** The call in the separate notification of a quiet call beside another SIM call. */
     val quietNotifiedCallId: String? get() = quietNotified?.callId
@@ -1797,7 +1798,7 @@ class CellularCallManager(
             callerNameAllowsName = presentation.showName,
             screening = screened.note(call),
             scamVerdict = scamVerdicts[id]?.takeIf { phase == CallPhase.INCOMING }
-                ?.let { if (scamReapplyStill(call, id)) it else null }
+                ?.let { if (scamReapplyStill(call, id, presentation)) it else null }
         )
     }
 
@@ -2247,11 +2248,11 @@ class CellularCallManager(
     internal fun applyScamVerdict(
         callId: String,
         verdict: ScamCallCheckVerdict,
-        carry: org.evensteven.phone.model.ScamCallCheckCarry
+        carry: ScamCallCheckCarry
     ): Boolean {
-        if (!ScamCallCheckLookups.verifyCarry(callId, carry)) return false
         val primary = _snapshot.value.primary
         if (primary?.callId != callId || primary.phase != CallPhase.INCOMING) return false
+        if (primary.remoteNumber.isBlank() || liveScamPresentation(callId, carry)?.allowLookup != true) return false
         scamVerdicts[callId] = verdict
         scamCarries[callId] = carry
         // Publish only this call's verdict: no full refreshState (that would
@@ -2263,6 +2264,25 @@ class CellularCallManager(
         return true
     }
 
+    /** A valid lookup token and unchanged digits do not imply permission to disclose the number. */
+    private fun liveScamPresentation(id: String, carry: ScamCallCheckCarry): CallerPresentationDecision? {
+        val call = primaryCallObject() ?: return null
+        if (callIds[call] != id || mapPhase(call.stateCompat()) != CallPhase.INCOMING) return null
+        if (!scamBindingStill(call, id, carry)) return null
+        return presentationDecision(call.details)
+    }
+
+    internal fun spamPagePresentation(info: UnifiedCallInfo): CallerPresentationDecision? {
+        val carry = scamCarries[info.callId] ?: return null
+        if (scamVerdicts[info.callId] != info.scamVerdict) return null
+        return liveScamPresentation(info.callId, carry)
+    }
+
+    private fun scamBindingStill(call: Call, id: String, carry: ScamCallCheckCarry): Boolean {
+        val binding = currentSimLineBinding(call) ?: return false
+        return ScamCallCheckLookups.reapplyVerdictStill(id, carry, binding.lineKey, binding.digits)
+    }
+
     /**
      * ES-PEI23 REVOCATION-FOLD snapshot re-apply recheck: the stored verdict
      * resurfaces on this rebuild only while it still binds this call instance
@@ -2272,12 +2292,9 @@ class CellularCallManager(
      * line/digits clears the verdict for this call instance: zero resurface,
      * display state cleared, a re-enabled line never re-shows it.
      */
-    private fun scamReapplyStill(call: Call, id: String): Boolean {
-        val carry = scamCarries[id] ?: return false
-        val binding = currentSimLineBinding(call)
-        val still = ScamCallCheckLookups.reapplyVerdictStill(
-            id, carry, binding?.lineKey, binding?.digits
-        )
+    private fun scamReapplyStill(call: Call, id: String, presentation: CallerPresentationDecision): Boolean {
+        val carry = scamCarries[id]
+        val still = presentation.allowLookup && carry != null && scamBindingStill(call, id, carry)
         if (!still) {
             scamVerdicts.remove(id)
             scamCarries.remove(id)

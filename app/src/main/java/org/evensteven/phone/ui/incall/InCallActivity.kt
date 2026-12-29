@@ -60,8 +60,7 @@ import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
-import org.evensteven.phone.model.IncomingSpamWarning
-import org.evensteven.phone.model.incomingSpamWarning
+import org.evensteven.phone.model.openSpamPageIfCurrent
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
@@ -445,9 +444,7 @@ class InCallActivity : ComponentActivity() {
                     val videoTileAllowed = primary.localVideoEnabled || pinnedCanVideo
                     PixelInCallScreen(
                         call = primary,
-                        onOpenSpamPage = { page ->
-                            openSpamPage(primary, page) { app.callCoordinator.callState.value.primaryCall }
-                        },
+                        onOpenSpamPage = { page -> openSpamPage(primary, page) },
                         videoTileAllowed = videoTileAllowed,
                         answerVideoAllowed = pinnedCanVideo,
                         upgradeAcceptAllowed = pinnedCanVideo,
@@ -832,20 +829,22 @@ class InCallActivity : ComponentActivity() {
     }
 
     /** A browser launch belongs to the original ringing call, even after an unlock prompt. */
-    private fun openSpamPage(call: UnifiedCallInfo, page: String, current: () -> UnifiedCallInfo?) {
+    private fun openSpamPage(call: UnifiedCallInfo, page: String) {
         fun openIfRinging() {
             if (isFinishing || isDestroyed) return
-            val live = current() ?: return
-            if (live.callId != call.callId || live.transportType != call.transportType) return
-            if ((live.incomingSpamWarning() as? IncomingSpamWarning.Online)?.page != page) return
-            // No new task or finish: Back returns to this call. A missing browser
-            // must leave the call and its controls alone.
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)).addCategory(Intent.CATEGORY_BROWSABLE))
-            } catch (_: android.content.ActivityNotFoundException) {
-                return
-            } catch (_: SecurityException) {
-                return
+            val coordinator = EvenStevenApp.instance.callCoordinator
+            call.openSpamPageIfCurrent(
+                page, coordinator.callState.value.primaryCall,
+                coordinator.cellularCallManager::spamPagePresentation,
+            ) { url ->
+                // Keep the call on the back stack even if no browser can open the page.
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
+                } catch (_: android.content.ActivityNotFoundException) {
+                    return@openSpamPageIfCurrent
+                } catch (_: SecurityException) {
+                    return@openSpamPageIfCurrent
+                }
             }
         }
         val lock = getSystemService(KeyguardManager::class.java)

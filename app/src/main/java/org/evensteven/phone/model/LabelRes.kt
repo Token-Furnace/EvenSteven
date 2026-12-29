@@ -201,12 +201,26 @@ internal sealed interface IncomingSpamWarning {
 internal fun UnifiedCallInfo.incomingSpamWarning(): IncomingSpamWarning? {
     if (!isIncoming || phase != CallPhase.INCOMING) return null
     spamListName?.let { return IncomingSpamWarning.Listed(it) }
+    if (transportType == CallTransportType.CELLULAR && remoteNumber.isBlank()) return null
     val verdict = scamVerdict ?: return null
     if (verdict.riskLevel != "suspicious") return null
     return IncomingSpamWarning.Online(
         verdict.reportCount?.takeIf { it > 0 },
         verdict.canonicalUrl?.takeIf(ScamCallCheckParse::isNumberPage),
     )
+}
+
+/** Recheck after keyguard dismissal. Telecom can hide the same handle before UI state catches up. */
+internal fun UnifiedCallInfo.openSpamPageIfCurrent(
+    page: String,
+    current: UnifiedCallInfo?,
+    simPresentation: (UnifiedCallInfo) -> CallerPresentationDecision?,
+    open: (String) -> Unit,
+) {
+    if (current == null || current.callId != callId || current.transportType != transportType) return
+    if ((current.incomingSpamWarning() as? IncomingSpamWarning.Online)?.page != page) return
+    if (transportType == CallTransportType.CELLULAR && simPresentation(current)?.allowLookup != true) return
+    open(page)
 }
 
 internal fun Context.incomingSpamText(call: UnifiedCallInfo): String? =
