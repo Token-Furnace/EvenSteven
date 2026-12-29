@@ -159,6 +159,16 @@ ENGLISH_ONLY_KEYS = {
     "spam_chip_headline",
     "spam_chip_attribution",
     "spam_chip_reports",
+    # #958: the setting that turns the lookup on
+    "screening_lookup_title",
+    "screening_lookup_subtitle",
+    "screening_lookup_consent_title",
+    "screening_lookup_consent_when",
+    "screening_lookup_consent_lines",
+    "screening_lookup_consent_warns",
+    "screening_lookup_turn_on",
+    "screening_lookup_action_off",
+    "screening_lookup_action_warn",
     # #1654: network notice (Shri's decision)
     "channel_network_change",
     "notif_network_change_title",

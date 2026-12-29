@@ -165,6 +165,7 @@ import org.evensteven.phone.data.RoleConsentStore
 import org.evensteven.phone.data.SimInventory
 import org.evensteven.phone.data.homeCountryOn
 import org.evensteven.phone.data.screeningConfig
+import org.evensteven.phone.ui.settings.withLookup
 import org.evensteven.phone.data.smsScreeningConfig
 import org.evensteven.phone.data.sortMergedConversations
 import org.evensteven.phone.ui.messages.blockedCarrierRowsForDisplay
@@ -2317,6 +2318,10 @@ private fun EvenStevenMainScreen(
                         config.copy(actions = config.actions.with(line, rule, action))
                     )
                 }
+            },
+            onSetScreeningLookup = { on ->
+                val config = app.settingsRepository.current.screeningConfig
+                app.settingsRepository.setScreeningConfig(config.copy(actions = config.actions.withLookup(on)))
             },
             onSetScreeningRejectWithheld = { rejectWithheld ->
                 app.settingsRepository.setScreeningConfig(
