@@ -507,9 +507,11 @@ class VisualVoicemail private constructor(private val app: Context) {
         val oldOf = pairs.entries.associate { (old, new) -> new to saved.first { it.uid == old } }
         val listed = fresh.map { one ->
             oldOf[one.uid]?.let { return@map one.carrying(it) }
-            // Several could be it: it was heard only when every one of them was.
+            // Several could be it: it was heard only when every one of them was, and one heard message
+            // speaks for one copy. With more copies than that, one of them is new and must be announced.
             val could = saved.filter { sameRecording(it, one, store::audio) }
-            one.copy(heard = one.heard || (could.isNotEmpty() && could.all { it.heard }))
+            val copies = fresh.count { copy -> could.any { sameRecording(it, copy, store::audio) } }
+            one.copy(heard = one.heard || (could.isNotEmpty() && copies <= could.size && could.all { it.heard }))
         }
         store.update(rebuiltValidity = mailboxValidity, rebuiltRef = openedRef) {
             it.copy(

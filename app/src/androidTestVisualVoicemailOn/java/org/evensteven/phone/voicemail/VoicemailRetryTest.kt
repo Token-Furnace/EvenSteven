@@ -20,7 +20,7 @@ class VoicemailRetryTest {
     private val compose = createComposeRule()
     @get:Rule val rules: RuleChain = RuleChain.outerRule(rig).around(compose)
     private val requests = mutableListOf<Int>()
-    private val cached = SavedVoicemail(42L, null, 1L, 3, false, false, "cached.amr")
+    private val cached = SavedVoicemail(42L, null, 1L, 3, false, false, "cached.amr", ownKey = "saved 42")
 
     private fun open() {
         rig.voicemail.store.update {

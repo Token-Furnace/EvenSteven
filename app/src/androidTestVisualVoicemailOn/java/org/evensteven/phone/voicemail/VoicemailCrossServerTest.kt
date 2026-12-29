@@ -417,4 +417,32 @@ class VoicemailCrossServerTest {
             b.close()
         }
     }
+
+    @Test fun oneHeardCannotExplainTwoUnheardCopies() = moveHeard(1,2,1)
+    @Test fun oneToOneRetainsHeard() = moveHeard(1,1,1)
+    @Test fun allOldHeardRetainsHeard() = moveHeard(2,1,2)
+    @Test fun mixedOldRetainsUnheard() = moveHeard(2,1,1)
+    private fun moveHeard(oldCount:Int, newCount:Int, heardCount:Int) {
+        val original=voiceMail(messageId=null)
+        val date="2-Dec-2026 10:00:00 +0000"
+        val unheard=Mail(original,listOf("\\UNHEARD"),date)
+        repeat(oldCount) { serverA.messages[2L+it]=unheard }
+        rig.ready()
+        rig.sync()
+        assertEquals(oldCount,state.messages.size)
+        assertTrue(state.messages.none{it.heard})
+        rig.voicemail.store.update { s -> s.copy(messages=s.messages.mapIndexed { i,m -> m.copy(heard=i<heardCount) }) }
+        assertEquals(heardCount,state.messages.count{it.heard})
+        val b=ScriptedMailbox()
+        try {
+            b.uidValidity=987654322L
+            repeat(newCount) { b.messages[5L+it]=unheard }
+            moveTo(b)
+            rig.sync()
+            assertEquals(b.messages.keys,uids().toSet())
+            val marked=state.messages.filter{it.heard}.map{it.uid}
+            assertTrue("old heard=$heardCount new heard=$marked",marked.size<=heardCount)
+            if(newCount==1) assertEquals(oldCount==heardCount,marked.isNotEmpty())
+        } finally { b.close() }
+    }
 }
