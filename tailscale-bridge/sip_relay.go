@@ -1091,6 +1091,11 @@ type sipRelayInstance struct {
 	// currentAuthed is the engine loopback conn that passed the token gate most
 	// recently; orphan deliveries go to it (single-current-conn rule).
 	currentAuthed net.Conn
+	// currentAuthedUser is the SIP user (line) of currentAuthed's session,
+	// "" when unknown; orphan deliveries scope to the same line so one line's
+	// held frames never flush onto another line's conn (cross-line phones share
+	// one relay instance per PBX host:port:transport).
+	currentAuthedUser string
 	// #1241 second cause stale-contact guard state. regFlows maps each
 	// registered AOR to its newest confirmed registration flow (set on a
 	// REGISTER 2xx, cleared on failure/close); sessRegs maps every session
@@ -1152,11 +1157,15 @@ const maxAdoptEntries = 1024
 // #1241 orphan bounds. The orphaned remote leg is kept listening at most
 // orphanHoldTTL; frames held while no current engine conn exists are bounded
 // by orphanHoldMaxFrames frames and orphanHoldMaxBytes bytes; exceeding either
-// closes the orphan fail-closed. At most orphanMaxPerInstance orphaned legs.
+// closes the orphan fail-closed. At most orphanMaxPerInstance orphaned legs:
+// phones with several lines to one PBX share this relay instance (keyed by
+// host:port:transport), so the cap must cover every line's old leg or the
+// later lines' healthy old legs close at client EOF and lose old-connection
+// delivery; delivery itself stays line-scoped (currentAuthedUser).
 const (
 	orphanHoldMaxFrames  = 128
 	orphanHoldMaxBytes   = 512 << 10
-	orphanMaxPerInstance = 1
+	orphanMaxPerInstance = 8
 )
 
 var orphanHoldTTL = 30 * time.Second
@@ -1380,6 +1389,11 @@ type inboundFramedSession struct {
 	// serveAdoptedOutbound (#1241 round 6): close() must not tear a
 	// just-adopted answering conn mid-answer when the old Wi-Fi leg dies.
 	servedAnswer map[net.Conn]bool
+	// lineUser is the SIP user (line) this session serves, learned from its
+	// REGISTER Contact/To user or an inbound INVITE's To user ("" until
+	// known); orphan delivery scopes to it so one line's held frames never
+	// flush onto another line's conn.
+	lineUser string
 }
 
 func newInboundFramedSession(clientConn, remoteConn net.Conn) *inboundFramedSession {
@@ -2405,14 +2419,164 @@ func (s *sipRelayInstance) dropOrphan(sess *inboundFramedSession, reason string)
 	sess.close()
 }
 
+// sipUserOfFrame returns the SIP user (line) a REGISTER request serves: the
+// Contact user (the registering line's own contact) else the To AOR user.
+// Non-REGISTER frames return "" (unknown line: legacy unscoped delivery);
+// registration flows carry the line identity, call dialogs ride them.
+func sipUserOfFrame(frame []byte) string {
+	headers, _, sep := splitSipMessage(frame)
+	if sep == "" {
+		return ""
+	}
+	lines := strings.Split(headers, "\n")
+	if len(lines) == 0 {
+		return ""
+	}
+	first := strings.TrimSpace(lines[0])
+	fields := strings.Fields(first)
+	if len(fields) < 2 || strings.HasPrefix(fields[0], "SIP/2.0") {
+		return ""
+	}
+	if !strings.EqualFold(fields[0], "REGISTER") {
+		return ""
+	}
+	for _, ln := range lines {
+		name, val := splitSipHeaderLine(ln)
+		if name == "contact" || name == "m" {
+			if u := uriUserOf(val); u != "" {
+				return u
+			}
+		}
+	}
+	for _, ln := range lines {
+		name, val := splitSipHeaderLine(ln)
+		if name == "to" || name == "t" {
+			if u := uriUserOf(val); u != "" {
+				return u
+			}
+		}
+	}
+	return ""
+}
+
+// uriUserOf extracts the user part of the first sip: URI in val.
+func uriUserOf(val string) string {
+	low := strings.ToLower(val)
+	off := 0
+	if i := strings.Index(low, "sips:"); i >= 0 {
+		off = i + 5
+	} else if i := strings.Index(low, "sip:"); i >= 0 {
+		off = i + 4
+	} else {
+		return ""
+	}
+	rest := val[off:]
+	if semi := strings.IndexByte(rest, ';'); semi >= 0 {
+		rest = rest[:semi]
+	}
+	user := rest
+	if at := strings.IndexByte(rest, '@'); at >= 0 {
+		user = rest[:at]
+	}
+	if colon := strings.IndexByte(user, ':'); colon >= 0 {
+		user = user[:colon]
+	}
+	user = strings.Trim(user, "<> \t")
+	if user == "" || strings.ContainsAny(user, "/?") {
+		return ""
+	}
+	return user
+}
+
+// learnLineUser records the session's SIP user once known, from REGISTER
+// frames (Contact user else To AOR user).
+func (sess *inboundFramedSession) learnLineUser(frame []byte) {
+	u := sipUserOfFrame(frame)
+	if u == "" {
+		return
+	}
+	sess.mu.Lock()
+	if sess.lineUser == "" {
+		sess.lineUser = u
+	}
+	sess.mu.Unlock()
+}
+
+// learnLineUserInbound records the line an inbound INVITE serves (To user),
+// for call-only sessions that never REGISTERed on this flow.
+func (sess *inboundFramedSession) learnLineUserInbound(frame []byte) {
+	headers, _, sep := splitSipMessage(frame)
+	if sep == "" {
+		return
+	}
+	lines := strings.Split(headers, "\n")
+	if len(lines) == 0 {
+		return
+	}
+	first := strings.TrimSpace(lines[0])
+	fields := strings.Fields(first)
+	if len(fields) < 2 || strings.HasPrefix(fields[0], "SIP/2.0") {
+		return
+	}
+	if !strings.EqualFold(fields[0], "INVITE") {
+		return
+	}
+	u := ""
+	for _, ln := range lines {
+		name, val := splitSipHeaderLine(ln)
+		if name == "to" || name == "t" {
+			if x := uriUserOf(val); x != "" {
+				u = x
+				break
+			}
+		}
+	}
+	if u == "" && strings.Contains(fields[1], "@") {
+		u = uriUserOf(fields[1])
+	}
+	if u == "" {
+		return
+	}
+	sess.mu.Lock()
+	if sess.lineUser == "" {
+		sess.lineUser = u
+	}
+	sess.mu.Unlock()
+}
+
+// lineUserOf reports the session's learned line user under its lock.
+func (sess *inboundFramedSession) lineUserOf() string {
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	return sess.lineUser
+}
+
 // setCurrentAuthed records the engine conn that passed the token gate and
-// flushes any orphan-held frames to it (single-current-conn rule).
+// flushes any orphan-held frames to it (single-current-conn rule). Frames
+// held by another line's orphan stay held: cross-line phones share one relay
+// instance per PBX host:port:transport, and one line's held call must never
+// flush onto another line's conn (responses would leave on the wrong
+// connection). Unknown-line conns (legacy direct callers) keep flush-all.
 func (s *sipRelayInstance) setCurrentAuthed(conn net.Conn) {
+	s.setCurrentAuthedScoped(conn, nil)
+}
+
+// setCurrentAuthedScoped records conn as current with its frame's SIP user
+// and flushes only same-line orphans to it.
+func (s *sipRelayInstance) setCurrentAuthedScoped(conn net.Conn, frame []byte) {
+	connUser := ""
+	if frame != nil {
+		connUser = sipUserOfFrame(frame)
+	}
 	s.mu.Lock()
 	s.currentAuthed = conn
+	s.currentAuthedUser = connUser
 	orphans := append([]*inboundFramedSession(nil), s.orphanSessions...)
 	s.mu.Unlock()
 	for _, sess := range orphans {
+		if connUser != "" && sess.lineUserOf() != "" && sess.lineUserOf() != connUser {
+			continue // another line's orphan: hold until its own line authed
+		}
 		s.flushOrphanHolds(sess, conn)
 	}
 }
@@ -2421,6 +2585,7 @@ func (s *sipRelayInstance) clearCurrentAuthed(conn net.Conn) {
 	s.mu.Lock()
 	if s.currentAuthed == conn {
 		s.currentAuthed = nil
+		s.currentAuthedUser = ""
 	}
 	s.mu.Unlock()
 }
@@ -2503,7 +2668,12 @@ func (s *sipRelayInstance) orphanDeliverable(sess *inboundFramedSession, frame [
 func (s *sipRelayInstance) orphanDeliverOrHold(sess *inboundFramedSession, frame []byte, raw []byte) bool {
 	s.mu.Lock()
 	cur := s.currentAuthed
+	curUser := s.currentAuthedUser
 	s.mu.Unlock()
+	sessUser := sess.lineUserOf()
+	if cur != nil && curUser != "" && sessUser != "" && curUser != sessUser {
+		cur = nil // another line's conn: never deliver this line's held frame onto it
+	}
 	if cur != nil {
 		s.orphanWriteMu.Lock()
 		_, err := cur.Write(frame)
@@ -4572,7 +4742,8 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 						return
 					}
 					connAuthed = true
-					s.setCurrentAuthed(initialClient)
+					sess.learnLineUser(frame)
+					s.setCurrentAuthedScoped(initialClient, frame)
 				}
 				frame = stripRelayToken(frame, tok)
 			}
@@ -4689,6 +4860,8 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				continue
 			}
 			s.registerInboundAdoption(sess, frame)
+			sess.learnLineUser(frame)
+			sess.learnLineUserInbound(frame)
 			rewritten := s.processInboundSip(frame)
 			if !s.socksMode && (s.transport == "TCP" || s.transport == "TLS") {
 				if repl := s.noteRegisterResponse(sess, frame); repl != nil {
