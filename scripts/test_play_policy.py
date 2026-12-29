@@ -183,7 +183,7 @@ class PlayPolicy(unittest.TestCase):
         # Refreshes are serialized and a failed local SIP read is never
         # published as an authoritative empty history (#34 step 4).
         self.assertIn("refreshMutex.withLock", repo)
-        self.assertIn("private fun readLocalSipLogs(): List<UnifiedCallRecord>?", repo)
+        self.assertIn("private fun readLocalSipLogs(): Pair<List<UnifiedCallRecord>?, String?>", repo)
         self.assertIn("if (sipLogs == null) {", (ROOT / "data/src/main/kotlin/org/evensteven/phone/data/HistorySnapshot.kt").read_text())
         self.assertIn("callLogAccess = DefaultDialerHelper.hasCallLogAccess(appContext)", publish)
         self.assertIn("contactsAccess = ContextCompat.checkSelfPermission(", publish)
