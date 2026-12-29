@@ -21,6 +21,7 @@ Builds:
     versionCode: 15
     disable: Awaiting clean F-Droid buildserver rehearsal
     commit: f4fede8abdbce483244217522501f1629cb10256
+    timeout: 20000
     subdir: app
     # JDK: not pinned; F-Droid buildserver default assumed
     # (build-tailscale-bridge.sh only names JAVA_HOME / JDK 17 in a comment).
@@ -41,6 +42,9 @@ Builds:
     scanignore:
       - .github/ci/json.init.gradle
       - .github/ci/sms-jdbc.init.gradle
+    scandelete:
+      - feature-push-google
+      - experiments/asr-bench
     prebuild:
       - rm -f src/main/jniLibs/*/libmsamr.so
       - rm -f src/main/jniLibs/*/libmsbcg729.so
@@ -63,7 +67,7 @@ Builds:
       - pushd $$linphone-sdk$$
       - cmake --preset=android-sdk -B build-android -DLINPHONESDK_ANDROID_ARCHS=arm64,armv7 -DENABLE_GPL_THIRD_PARTIES=ON -DENABLE_G729=ON
       - cmake --build build-android --parallel 6 > build-android/compile.log 2>&1
-        || { status=$?; tail -n 100 build-android/compile.log; exit "$status"; }
+        || { rc=$?; tail -n 100 build-android/compile.log; exit "$rc"; }
       - mkdir -p $HOME/.m2/repository
       - cp -r build-android/maven_repository/* $HOME/.m2/repository/
       - popd
