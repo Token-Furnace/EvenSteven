@@ -95,6 +95,7 @@ class SipForegroundService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var initialNetworkSeen = false
+    private var networkChangeNotice: NetworkChangeNotice? = null
     private var pendingNetworkRefresh: Runnable? = null
 
     // Greppable device-proof surface (issue #2): the last mask this service
@@ -311,8 +312,15 @@ class SipForegroundService : Service() {
             val req = NetworkRequest.Builder()
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .build()
+            val notice = NetworkChangeNotice(applicationContext, mainHandler).also { it.start() }
+            networkChangeNotice = notice
             val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                    notice.onNetworkEvent()
+                }
+
                 override fun onAvailable(network: Network) {
+                    notice.onNetworkEvent()
                     if (!initialNetworkSeen) {
                         initialNetworkSeen = true
                         return
@@ -325,6 +333,7 @@ class SipForegroundService : Service() {
                 }
 
                 override fun onLost(network: Network) {
+                    notice.onNetworkEvent()
                     if (!initialNetworkSeen) return
                     // #755: Wi-Fi/lower transport loss must trigger refresh even when a
                     // separate VPN app keeps its VPN network up (it can still report
@@ -416,6 +425,8 @@ class SipForegroundService : Service() {
             }
         }
         networkCallback = null
+        networkChangeNotice?.stop()
+        networkChangeNotice = null
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

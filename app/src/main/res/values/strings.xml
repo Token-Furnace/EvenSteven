@@ -5,6 +5,10 @@
     <!-- Notification Channels -->
     <string name="channel_sip_status">SIP Registration</string>
     <string name="channel_incoming_calls">Incoming Calls</string>
+    <!-- #1654: ships English only (Shri's decision). -->
+    <string name="channel_network_change" translatable="false">Network changes</string>
+    <string name="notif_network_change_title" translatable="false">Network change detected at %1$s</string>
+    <string name="notif_network_change_text" translatable="false">You may have missed an internet call.</string>
     <string name="channel_ongoing_calls">Active Calls</string>
     <string name="channel_essential_missed">Missed &amp; Essential Calls</string>
     <string name="channel_essential_missed_silent">Missed &amp; Essential Calls (silent)</string>
