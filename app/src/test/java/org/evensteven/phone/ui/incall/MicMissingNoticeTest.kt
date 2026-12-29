@@ -19,7 +19,7 @@ import org.junit.Test
  * allow wiring (permission-flow precedents: PermissionAppInfoTest /
  * InCallSwitchCameraTileTest).
  *
- * Wording below is PROPOSED for #1221, awaiting Shri's final text decision.
+ * Wording below is Shri-approved (#1249mic words).
  */
 class MicMissingNoticeTest {
 
@@ -90,7 +90,7 @@ class MicMissingNoticeTest {
     }
 
     @Test
-    fun noticeCardWithProposedWordingAndAllowButtonIsComposed() {
+    fun noticeCardWithApprovedWordingAndAllowButtonIsComposed() {
         assertTrue(
             "mic notice card testTag missing from the call screen",
             screen.contains("InCallTags.MIC_NOTICE")
@@ -119,12 +119,13 @@ class MicMissingNoticeTest {
 
     @Test
     fun proposedWordingIsPlainEnglishInBaseStrings() {
-        assertTrue(strings.contains("<string name=\"mic_missing_notice_title\">Microphone off</string>"))
+        assertTrue(strings.contains("<string name=\"mic_missing_notice_title\">Microphone permission is off</string>"))
         assertTrue(
             strings.contains(
-                "<string name=\"mic_missing_notice_body\">The other side cannot hear you. Allow the microphone so they can hear you.</string>"
+                "<string name=\"mic_missing_notice_body\">The other person can\\'t hear you</string>"
             )
         )
+        assertTrue(strings.contains("<string name=\"mic_missing_notice_reason\">RECORD_AUDIO · PERMISSION_DENIED</string>"))
         assertTrue(strings.contains("<string name=\"mic_missing_notice_allow\">Allow microphone</string>"))
     }
 

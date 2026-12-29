@@ -1,68 +1,84 @@
-# Draft F-Droid metadata recipe for submission to https://gitlab.com/fdroid/fdroiddata
-# Note: Prebuilt libmsamr.so and libmsbcg729.so binaries are removed in prebuild for F-Droid's strict build-from-source policy
-# (G.729 is built into the SDK here: ENABLE_G729),
-# and tailscale-bridge.aar is compiled from source in tailscale-bridge/ via Go + gomobile.
-
 Categories:
   - Phone & SMS
 License: GPL-3.0-only
 AuthorName: WikiSteve
-SourceCode: https://github.com/WikiSteve/EvenSteven
-IssueTracker: https://github.com/WikiSteve/EvenSteven/issues
-Changelog: https://github.com/WikiSteve/EvenSteven/releases
+SourceCode: https://github.com/Token-Furnace/EvenSteven
+IssueTracker: https://github.com/Token-Furnace/EvenSteven/issues
+Changelog: https://github.com/Token-Furnace/EvenSteven/releases
 
 AutoName: EvenSteven
 
 RepoType: git
-Repo: https://github.com/WikiSteve/EvenSteven.git
+Repo: https://github.com/Token-Furnace/EvenSteven.git
 
 Builds:
   - versionName: 1.1.9-dev
     versionCode: 15
-    disable: Awaiting first EvenSteven release
-    commit: c266ecae7431416f1d52123d28fe2e7364b8737b
+    disable: Awaiting clean F-Droid buildserver rehearsal
+    commit: 3a0857c29d804788d93563c6865012089defbb30
+    timeout: 20000
     subdir: app
-    # JDK: not pinned; F-Droid buildserver default assumed
-    # (build-tailscale-bridge.sh only names JAVA_HOME / JDK 17 in a comment).
     sudo:
       - apt-get update
       - apt-get install -y -t trixie-backports make golang-go
-      - apt-get install -y build-essential cmake doxygen meson nasm ninja-build pkgconf python3-pystache python3-six yasm
+      - apt-get install -y build-essential cmake doxygen meson nasm ninja-build patch
+        pkgconf python3-pystache python3-six yasm
     gradle:
       - yes
-    ndk: 27.2.12479018
     srclibs:
       - go@go1.27.4
       - linphone-sdk@5.5.52
-    # CI-only init scripts (not shipped): the scanner's Maven-URL regex
-    # captures `new` from Groovy `new File(...)` and flags both files as
-    # unknown repos. Verified false positives (fdroidserver 2.4.6 scanner
-    # run 2026-12-19: 2 problems, both these files; 0 with this ignore).
-    scanignore:
-      - .github/ci/json.init.gradle
-      - .github/ci/sms-jdbc.init.gradle
     prebuild:
       - rm -f src/main/jniLibs/*/libmsamr.so
       - rm -f src/main/jniLibs/*/libmsbcg729.so
       - echo fdroidWithoutAmr=true >> ../gradle.properties
+      - echo fdroidSourceBuiltLinphone=true >> ../gradle.properties
+      - echo versionSuffix=off >> ../gradle.properties
+      - test "$(grep -Fxc '            ndkPath = ndkHome' build.gradle.kts)" = 1
+      - sed -i '/^            ndkPath = ndkHome$/d' build.gradle.kts
+      - test "$(grep -Fxc '            ndkPath = ndkHome' build.gradle.kts)" = 0
+      - g729_guard=$PWD/../linphone-patch/msbcg729/g729-payload-guard.patch
       - pushd $$linphone-sdk$$
       - test "$(git rev-parse HEAD)" = 40a0da77344ad3a25e2d71dd72154239ba4cb4fe
       - git submodule update --init --recursive --jobs 4
+      - echo '8e5af2679daef4cff32a4b23bd0826464ce36f15221a92aa6c6a870d0fa808a5  mediastreamer2/src/audiofilters/g729.c'
+        | sha256sum -c -
+      - patch --batch --forward --no-backup-if-mismatch -p1 < "$g729_guard"
       - rm -r liblinphone/wrappers/java/classes/org/linphone/core/tools/firebase
-      - sed -i -e '/import com.google.firebase.FirebaseApp/d' -e '/FirebaseApp.initializeApp/d' liblinphone/wrappers/java/classes/org/linphone/core/tools/PushNotificationUtils.java
+      - sed -i -e '/import com.google.firebase.FirebaseApp/d' -e '/FirebaseApp.initializeApp/d'
+        liblinphone/wrappers/java/classes/org/linphone/core/tools/PushNotificationUtils.java
       - sed -i '/com.google.firebase/d' cmake/Android/gradle/build.gradle.cmake
-      - sed -i "s/com.android.tools.build:gradle:8.0.0/com.android.tools.build:gradle:8.2.2/g" cmake/Android/gradle/build.gradle.cmake
-      - sed -i "s/project.files(android.getBootClasspath().join(File.pathSeparator))/project.files({ android.getBootClasspath() })/" cmake/Android/gradle/build.gradle.cmake
+      - sed -i "s/com.android.tools.build:gradle:8.0.0/com.android.tools.build:gradle:8.2.2/g"
+        cmake/Android/gradle/build.gradle.cmake
+      - sed -i 
+        "s/project.files(android.getBootClasspath().join(File.pathSeparator))/project.files({
+        android.getBootClasspath() })/" cmake/Android/gradle/build.gradle.cmake
       - popd
       - grep -Fq 'https://download.linphone.org/maven_repository/' ../settings.gradle.kts
-      - sed -i '/^        maven {$/ { N; s|^        maven {\n            url = uri("https://download[.]linphone[.]org/maven_repository/")$|        mavenLocal() {|; }' ../settings.gradle.kts
+      - sed -i '/^        maven {$/ { N; s|^        maven {\n            url = uri("https://download[.]linphone[.]org/maven_repository/")$|        mavenLocal
+        {|; }' ../settings.gradle.kts
+    scanignore:
+      - .github/ci/json.init.gradle
+      - .github/ci/sms-jdbc.init.gradle
+    scandelete:
+      - feature-push-google
+      - experiments/asr-bench
     build:
       - pushd $$linphone-sdk$$
-      - cmake --preset=android-sdk -B build-android -DLINPHONESDK_ANDROID_ARCHS=arm64,armv7 -DENABLE_GPL_THIRD_PARTIES=ON -DENABLE_G729=ON
-      - cmake --build build-android --parallel 6
+      - cmake --preset=android-sdk -B build-android -DLINPHONESDK_ANDROID_ARCHS=arm64,armv7
+        -DENABLE_GPL_THIRD_PARTIES=ON -DENABLE_G729=ON
+      - cmake --build build-android --parallel 6 > build-android/compile.log 2>&1
+        || { rc=$?; tail -n 100 build-android/compile.log; exit "$rc"; }
       - mkdir -p $HOME/.m2/repository
       - cp -r build-android/maven_repository/* $HOME/.m2/repository/
       - popd
+      - aar_dir=$HOME/.m2/repository/org/linphone/linphone-sdk-android/5.5.52
+      - aar=$aar_dir/linphone-sdk-android-5.5.52.aar
+      - test -f "$aar"
+      - test "$(find "$aar_dir" -maxdepth 1 -type f -name '*.aar' | wc -l)" = 1
+      - upstream_sha=$(sha256sum "$aar" | cut -d' ' -f1)
+      - test "${#upstream_sha}" = 64
+      - echo fdroidSourceBuiltLinphoneSha256=$upstream_sha >> ../gradle.properties
       - export GOTOOLCHAIN=local
       - export GOMAXPROCS=6
       - export GOFLAGS=-buildvcs=false
@@ -79,9 +95,10 @@ Builds:
       - go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261202152028-1141fba19917
       - go install golang.org/x/mobile/cmd/gobind@v0.0.0-20261202152028-1141fba19917
       - bash ../scripts/build-tailscale-bridge.sh
+    ndk: 27.2.12479018
 
 AutoUpdateMode: Version
-UpdateCheckMode: Tags
+UpdateCheckMode: Tags ^(v[0-9]+\.[0-9]+\.[0-9]+|v1\.2\.0-alpha\.1)$
 UpdateCheckData: app/build.gradle.kts|versionCode\s*=\s*(\d+)|.|versionName\s*=\s*"([^"]+)"
 CurrentVersion: 1.1.9-dev
 CurrentVersionCode: 15

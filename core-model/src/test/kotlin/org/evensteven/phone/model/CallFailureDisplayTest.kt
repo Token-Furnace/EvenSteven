@@ -194,7 +194,7 @@ class CallFailureDisplayTest {
 
     // ------------------------------------- vague list (Steve OK 13:59Z) pins
 
-    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found", "The line is busy")
 
     @Test
     fun vague403_mainCallNotConnected_smallReportedTextPlusCode() {
@@ -246,6 +246,23 @@ class CallFailureDisplayTest {
         )
         assertEquals("Service Unavailable", CallFailureDisplay.lines(fields, CallTransportType.SIP, words).main)
         assertEquals("SIP 503 · Q.850 34", CallFailureDisplay.lines(fields, CallTransportType.SIP, words).small)
+    }
+
+    @Test
+    fun sip486_mainIsTheLineIs_busySmallLineSip486() {
+        // 486 Busy: main is "The line is busy", small is "SIP 486".
+        val fields = CallFailureFields(sipStatus = 486, sipPhrase = "Busy Here")
+        assertEquals("The line is busy", CallFailureDisplay.lines(fields, CallTransportType.SIP, words).main)
+        assertEquals("SIP 486", CallFailureDisplay.lines(fields, CallTransportType.SIP, words).small)
+    }
+
+    @Test
+    fun sip486NoPhrase_mainIsCallNotConnected_smallSip486Once() {
+        // 486 with no phrase: bare code, no reason text (Shri correction):
+        // the vague main line "Call not connected" with the code line only.
+        val fields = CallFailureFields(sipStatus = 486)
+        assertEquals("Call not connected", CallFailureDisplay.lines(fields, CallTransportType.SIP, words).main)
+        assertEquals("SIP 486", CallFailureDisplay.lines(fields, CallTransportType.SIP, words).small)
     }
 
     @Test
