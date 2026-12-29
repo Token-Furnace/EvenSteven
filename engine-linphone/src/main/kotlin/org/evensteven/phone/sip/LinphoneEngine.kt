@@ -1217,8 +1217,21 @@ class LinphoneEngine(
         val needRecovery = accounts.entries
             .filter { (_, acc) -> acc.state != LinRegState.Ok }
             .map { it.key }
-        if (needRecovery.isNotEmpty()) {
-            log("Network available — refreshing ${needRecovery.size} SIP account(s)")
+        // #1241 residual 2s-window: a watcher-off tunnel-only engine (monOff,
+        // auto_net_state_mon=0) has no SDK network-change re-registration, so
+        // the network-change proof must not wait for a Failed state: cached-Ok
+        // blackholed accounts are skipped by the needRecovery gate and the
+        // owed REGISTER then waits behind the kept-leg verdict path (~2.6 s +
+        // grace), leaving the 1-2 s post-switch call window unregistered.
+        // Refresh all accounts unconditionally on network available; the SDK
+        // watcher is off for these engines so no SDK double-register exists.
+        val refreshAll = monOff
+        if (needRecovery.isNotEmpty() || refreshAll) {
+            log(
+                "Network available — refreshing ${
+                    if (refreshAll) accounts.size else needRecovery.size
+                } SIP account(s)"
+            )
             needRecovery.forEach { id ->
                 consecutive503Failures.remove(id)
                 cancelRecovery(id)
