@@ -6215,9 +6215,10 @@ class UnifiedCallCoordinator(
                     config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it, region = null) }
                 },
             ).let { call ->
-                if (config.enabled) call.copy(spamLists = spamListHits(call.number, call.homeCountry).map { it.rule }) else call
+                if (config.enabled) call.copy(spamLists = spamListHits(call.number, call.homeCountry, homeCountry(appContext)).map { it.rule }) else call
              },
             RingAccountKeys.sip(accountId),
+            phoneCountry = homeCountry(appContext),
         )
     }
 

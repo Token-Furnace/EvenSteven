@@ -196,7 +196,7 @@ internal fun Call.Details.toIncomingCall(
         },
         homeCountry = region,
         afterEmergencyCall = afterEmergencyCall,
-        spamLists = spamListHits(number, region).map { it.rule },
+        spamLists = spamListHits(number, region, homeCountry(context)).map { it.rule },
         recentlyDialled = !number.isNullOrBlank() && recentlyDialled(number),
     )
 }

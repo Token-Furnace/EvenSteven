@@ -13,8 +13,8 @@ import org.evensteven.phone.screening.ScreeningRules
 import org.evensteven.phone.telecom.screeningIdentity
 
 /** The user's lists that name [number], whatever the user chose to do about them. */
-internal fun spamListHits(number: String?, region: String?): List<SubscribedSpamList> =
-    EvenStevenApp.instance.spamLists.find(number, CallerCountry.callingCode(region))
+internal fun spamListHits(number: String?, region: String?, phoneCountry: String? = null): List<SubscribedSpamList> =
+    EvenStevenApp.instance.spamLists.find(number, CallerCountry.callingCode(region), phoneCountry)
 
 /** An emergency centre calling back is never labelled, whatever number it uses. */
 internal fun mayWarn(number: String, config: ScreeningConfig, afterEmergencyCall: Boolean, region: String? = null): Boolean =
@@ -50,7 +50,7 @@ internal fun spamWarning(context: Context, number: String?, lines: Collection<St
     val settings = EvenStevenApp.instance.settingsRepository
     if (number == null || !mayWarn(number, settings.current.screeningConfig, settings.isAfterEmergencyCall(), region)) return null
     val actions = EvenStevenApp.instance.effectiveScreeningConfig.actions
-    val list = listToName(spamListHits(number, region), actions, lines) ?: return null
+    val list = listToName(spamListHits(number, region, homeCountry(context)), actions, lines) ?: return null
     return list.offer.name.takeIf {
         isStranger(
             LookupBudget(),

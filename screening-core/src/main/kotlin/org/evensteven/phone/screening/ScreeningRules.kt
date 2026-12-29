@@ -202,7 +202,8 @@ object ScreeningRules {
         call: IncomingCall,
         config: ScreeningConfig,
         lines: Collection<String> = emptyList(),
-    ): ScreeningDecision = decide(match(call, config), config.actions, lines)
+        phoneCountry: String? = null,
+    ): ScreeningDecision = decide(match(call, config, phoneCountry), config.actions, lines)
 
     /** Applies the user's actions to an earlier [match], for example once the line is known. */
     fun decide(match: CallMatch, actions: ScreeningActions, lines: Collection<String>): ScreeningDecision =
@@ -236,7 +237,7 @@ object ScreeningRules {
         }
 
     /** Finds the rules that match [call], whatever the user wants done about them. */
-    fun match(call: IncomingCall, config: ScreeningConfig): CallMatch {
+    fun match(call: IncomingCall, config: ScreeningConfig, phoneCountry: String? = null): CallMatch {
         // Before every other rule, the block list included: a missed callback
         // from the emergency centre is worse than any unwanted call.
         // Also with screening off, when only the block list applies.
@@ -281,8 +282,9 @@ object ScreeningRules {
             return CallMatch.Blocked(RejectReason.FOREIGN)
         }
 
-        val scamCode = ScreeningCountry.scamCode(call.number, call.homeCountry)
-        val country = if (config.allowedCountries.isEmpty()) null else ScreeningCountry.of(call.number, call.homeCountry)
+        val scamCode = ScreeningCountry.scamCode(call.number, call.homeCountry, phoneCountry)
+        val country =
+            if (config.allowedCountries.isEmpty()) null else ScreeningCountry.of(call.number, call.homeCountry, phoneCountry)
         return CallMatch.Rules(
             buildList {
                 // First, so that a list is the reason shown when another rule is as strict.

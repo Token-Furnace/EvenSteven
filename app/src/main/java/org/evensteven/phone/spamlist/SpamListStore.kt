@@ -545,10 +545,10 @@ internal class SpamListStore(
     fun refreshAll() = _lists.value.forEach { refresh(it.id) }
 
     /** Every list naming this number, within the list's declared scope. */
-    fun find(number: String?, homeCountryCode: String?): List<SubscribedSpamList> {
+    fun find(number: String?, homeCountryCode: String?, phoneCountry: String? = null): List<SubscribedSpamList> {
         val raw = number ?: return emptyList()
         val digits = SpamListParser.internationalDigits(raw, homeCountryCode)
-            ?: (if (homeCountryCode == null) ScreeningCountry.nanpTenDigits(raw) else null)
+            ?: (if (homeCountryCode == null) ScreeningCountry.nanpTenDigits(raw, phoneCountry) else null)
             ?: return emptyList()
         val loaded = numbers
         val iso = CallerCountry.countryForInternationalDigits(digits)

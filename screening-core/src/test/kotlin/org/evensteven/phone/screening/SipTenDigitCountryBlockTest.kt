@@ -24,6 +24,7 @@ class SipTenDigitCountryBlockTest {
         recentlyDialled: Boolean = false,
         presentation: CallerPresentation = CallerPresentation.ALLOWED,
         afterEmergency: Boolean = false,
+        phoneCountry: String? = null,
     ): ScreeningDecision = ScreeningRules.decide(
         IncomingCall(
             number = number,
@@ -35,6 +36,7 @@ class SipTenDigitCountryBlockTest {
         ),
         config,
         listOf("sip:office"),
+        phoneCountry,
     )
 
     @Test fun `ten-digit North American SIP caller is refused when its country may not ring`() {
@@ -110,6 +112,42 @@ class SipTenDigitCountryBlockTest {
         )
         // +44 876... is not area code 876.
         assertEquals(ScreeningDecision.AllowRing, decide("448765550100", config = scamOnly))
+    }
+
+    @Test fun `alpha sender text containing ten digits never folds onto them`() {
+        // A sender such as PROMO9025550117 is not a phone text: it must not
+        // read as the North American number 9025550117 and false-match a
+        // numeric list or rule.
+        assertEquals(null, ScreeningCountry.nanpTenDigits("PROMO9025550117"))
+        assertEquals(null, ScreeningCountry.nanpTenDigits("SHOP 902 555 0117"))
+        assertEquals(null, ScreeningCountry.nanpTenDigits("-1"))
+        assertEquals(null, ScreeningCountry.nanpTenDigits("alice"))
+        // The ordinary numeric caller keeps reading, North American phones and
+        // unknown phones only; a phone outside North America never guesses.
+        assertEquals("19025550117", ScreeningCountry.nanpTenDigits("9025550117"))
+        assertEquals("19025550117", ScreeningCountry.nanpTenDigits("(902) 555-0117"))
+        assertEquals("19025550117", ScreeningCountry.nanpTenDigits("9025550117", "US"))
+        assertEquals(null, ScreeningCountry.nanpTenDigits("9025550117", "IN"))
+        assertEquals(null, ScreeningCountry.nanpTenDigits("9025550117", "DE"))
+        // An explicit plus keeps its own reading; an unreadable shape is not guessed.
+        assertEquals(null, ScreeningCountry.nanpTenDigits("+9025550117"))
+        assertEquals(null, ScreeningCountry.nanpTenDigits("+19025550117x"))
+        // The rules never attribute a lettered caller a country.
+        assertEquals(ScreeningDecision.AllowRing, decide("PROMO9025550117"))
+        assertEquals(ScreeningDecision.AllowRing, decide("SHOP9025550117"))
+    }
+
+    @Test fun `outside North America the ten-digit guess never refuses a caller`() {
+        // A phone outside North America dials ten digits too (an Indian mobile,
+        // a Colombian line): its callers keep today's ring instead of being
+        // guessed North American (issue #957 comment 8171566922).
+        assertEquals(ScreeningDecision.AllowRing, decide("9025550117", phoneCountry = "IN"))
+        assertEquals(ScreeningDecision.AllowRing, decide("4165550123", phoneCountry = "DE"))
+        assertEquals(ScreeningDecision.AllowRing, decide("9025550117", phoneCountry = "GB"))
+        // North American phones read the area code; unknown phones may guess.
+        assertEquals(ScreeningDecision.Reject(RejectReason.FOREIGN), decide("9025550117", phoneCountry = "US"))
+        assertEquals(ScreeningDecision.Reject(RejectReason.FOREIGN), decide("9025550117", phoneCountry = "CA"))
+        assertEquals(ScreeningDecision.Reject(RejectReason.FOREIGN), decide("9025550117"))
     }
 
     @Test fun `ten digits outside North America keep the region reading`() {
