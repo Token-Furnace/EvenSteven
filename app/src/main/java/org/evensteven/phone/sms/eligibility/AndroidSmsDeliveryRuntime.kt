@@ -1170,7 +1170,7 @@ internal fun decodeRefusedText(context: Context, intent: android.content.Intent)
             partCount = parts.size,
             completedAt = now,
         ),
-        contact = MmsLive.contactOf(context, sender),
+        contact = MmsLive.contactOf(context, sender, homeCountry(context, subscriptionId)),
         wireIdentity = refusedTextIdentity(intent, subscriptionId) ?: return null,
         alertAllowed = true, // the alert mode is applied once, by DurableSmsDelivery
     )

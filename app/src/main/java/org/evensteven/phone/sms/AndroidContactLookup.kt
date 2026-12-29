@@ -8,6 +8,7 @@ import java.util.concurrent.ExecutorService
 import android.os.CancellationSignal
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import org.evensteven.phone.screening.PhoneNumberMatch
 import org.evensteven.smsprovider.ContactLookup
 import org.evensteven.smsprovider.ContactResult
 
@@ -17,6 +18,7 @@ class AndroidContactLookup(
     private val worker: ExecutorService,
     private val timeoutMillis: Long = 500,
     private val consent: () -> Boolean,
+    private val homeCountry: String? = null,
 ) : ContactLookup {
     init { require(timeoutMillis > 0) }
 
@@ -53,13 +55,21 @@ class AndroidContactLookup(
             ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(sender))
         resolver.query(
             uri,
-            arrayOf(ContactsContract.PhoneLookup._ID),
+            arrayOf(ContactsContract.PhoneLookup._ID, ContactsContract.PhoneLookup.NUMBER),
             null, null, null, signal,
         )?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                ContactResult.Found
-            } else {
+            val answers = buildList {
+                if (cursor.moveToFirst()) {
+                    val numberColumn = cursor.getColumnIndexOrThrow(ContactsContract.PhoneLookup.NUMBER)
+                    do {
+                        add(cursor.getString(numberColumn))
+                    } while (cursor.moveToNext())
+                }
+            }
+            if (PhoneNumberMatch.chooseAnswer(sender, homeCountry, answers) == null) {
                 ContactResult.Missing
+            } else {
+                ContactResult.Found
             }
         } ?: ContactResult.Missing
     } catch (security: SecurityException) {
