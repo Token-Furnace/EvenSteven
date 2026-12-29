@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Repackage the pinned Linphone SDK AAR with the EvenSteven #831 volume-hack no-op.
 
-The pinned artifact org.linphone:linphone-sdk-android:5.5.52 is a prebuilt AAR.
+Normal mode pins org.linphone:linphone-sdk-android:5.5.52 AAR bytes. The
+explicit F-Droid source-built mode instead requires the digest passed from the
+same coordinate in mavenLocal, then applies the same class and JNI checks.
 Its Java class org.linphone.mediastream.MediastreamerAndroidContext runs an
 adjustSuggestedStreamVolume + adjustStreamVolume pair from native soundcard
 open (see MediastreamerAndroidContext.java next to this script). On a route
@@ -131,7 +133,7 @@ def javap_members(class_file):
     return members
 
 
-def build_config_class(tmp, classes_jar, upstream):
+def build_config_class(tmp, classes_jar, upstream, source_built=False):
     """Compile BuildConfig.java; it may differ from upstream only by ADDED_PLUGINS."""
     upstream_file = tmp / "upstream-BuildConfig.class"
     upstream_file.write_bytes(upstream)
@@ -145,17 +147,42 @@ def build_config_class(tmp, classes_jar, upstream):
     patched = patched_file.read_bytes()
     if javap_members(upstream_file) != javap_members(patched_file):
         sys.exit("BuildConfig members differ from upstream; review BuildConfig.java")
-    plugins = [set(re.findall(rb"lib[A-Za-z0-9_]+\.so", data)) for data in (upstream, patched)]
-    if ADDED_PLUGINS & plugins[0] or plugins[1] != plugins[0] | ADDED_PLUGINS:
+    plugin_lists = [re.findall(rb"lib[A-Za-z0-9_]+\.so", data) for data in (upstream, patched)]
+    if source_built and len(plugin_lists[0]) != len(set(plugin_lists[0])):
+        sys.exit("source-built SDK BuildConfig contains duplicate plugin names")
+    plugins = [set(items) for items in plugin_lists]
+    if source_built:
+        if not ADDED_PLUGINS <= plugins[0] or plugins[1] != plugins[0]:
+            sys.exit(f"source-built SDK plugin list changed: upstream={sorted(plugins[0])} "
+                     f"patched={sorted(plugins[1])}; review BuildConfig.java")
+        return upstream
+    elif ADDED_PLUGINS & plugins[0] or plugins[1] != plugins[0] | ADDED_PLUGINS:
         sys.exit(f"SDK plugin list changed: upstream={sorted(plugins[0])} patched={sorted(plugins[1])}; "
                  "review BuildConfig.java")
     return patched
+
+
+def check_source_built_g729_entries(aar_entries):
+    required = {f"jni/{abi}/libmsbcg729.so" for abi in ("arm64-v8a", "armeabi-v7a")}
+    payloads = {info.filename: data for info, data in aar_entries}
+    missing = required - set(payloads)
+    if missing:
+        sys.exit(f"source-built SDK is missing G.729 native libraries: {sorted(missing)}")
+    invalid = sorted(name for name in required if not payloads[name].startswith(b"\x7fELF"))
+    if invalid:
+        sys.exit(f"source-built SDK has invalid G.729 native libraries: {invalid}")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--upstream", required=True, type=Path, help="upstream Linphone SDK AAR")
     ap.add_argument("--android-jar", required=True, type=Path, help="android.jar of the compile SDK")
+    ap.add_argument(
+        "--source-built",
+        action="store_true",
+        help="accept the explicitly selected F-Droid source-built Linphone AAR after structural checks",
+    )
+    ap.add_argument("--expected-sha256", help="digest of the source-built AAR resolved from mavenLocal")
     ap.add_argument("--source", type=Path, default=Path(__file__).with_name(
         "MediastreamerAndroidContext.java"), help="patched Java source")
     ap.add_argument("--output", required=True, type=Path, help="patched AAR to write")
@@ -164,8 +191,15 @@ def main():
     for p in (args.upstream, args.android_jar, args.source):
         if not p.is_file():
             sys.exit(f"missing input: {p}")
+    if args.source_built:
+        if not args.expected_sha256 or not re.fullmatch(r"[0-9a-f]{64}", args.expected_sha256):
+            sys.exit("source-built mode requires --expected-sha256 with 64 lowercase hex digits")
+    elif args.expected_sha256 is not None:
+        sys.exit("--expected-sha256 is only valid with --source-built")
     upstream_sha = sha256(args.upstream)
-    if upstream_sha not in UPSTREAM_SHA256:
+    if args.source_built and upstream_sha != args.expected_sha256:
+        sys.exit(f"source-built AAR digest mismatch: got {upstream_sha}, expected {args.expected_sha256}")
+    if not args.source_built and upstream_sha not in UPSTREAM_SHA256:
         sys.exit(
             "upstream AAR is not the pinned artifact: sha256 "
             f"{upstream_sha} is not one of {', '.join(UPSTREAM_SHA256)}; review the new SDK and update "
@@ -173,6 +207,8 @@ def main():
         )
 
     aar_entries = read_entries(args.upstream)
+    if args.source_built:
+        check_source_built_g729_entries(aar_entries)
     if sum(1 for info, _ in aar_entries if info.filename == "classes.jar") != 1:
         sys.exit("upstream AAR must contain exactly one classes.jar")
 
@@ -234,7 +270,11 @@ def main():
         if sum(1 for info, _ in class_entries if info.filename == BUILD_CONFIG_ENTRY) != 1:
             sys.exit(f"upstream classes.jar must contain exactly one {BUILD_CONFIG_ENTRY}")
         patched_build_config = build_config_class(
-            tmp, classes_jar, dict((info.filename, data) for info, data in class_entries)[BUILD_CONFIG_ENTRY])
+            tmp,
+            classes_jar,
+            dict((info.filename, data) for info, data in class_entries)[BUILD_CONFIG_ENTRY],
+            source_built=args.source_built,
+        )
 
         new_classes_jar = tmp / "classes-patched.jar"
         write_entries(new_classes_jar, replace_entry(
@@ -259,7 +299,10 @@ def main():
     if [info.filename for info, _ in inner_entries] != [info.filename for info, _ in class_entries]:
         sys.exit("output classes.jar entry list differs from upstream")
     changed = {a.filename: d for (a, b), (_, d) in zip(class_entries, inner_entries) if b != d}
-    if changed != {CLASS_ENTRY: patched_class, BUILD_CONFIG_ENTRY: patched_build_config}:
+    expected_inner_changed = {CLASS_ENTRY: patched_class}
+    if not args.source_built:
+        expected_inner_changed[BUILD_CONFIG_ENTRY] = patched_build_config
+    if changed != expected_inner_changed:
         sys.exit(f"output AAR does not carry exactly the patched classes: {sorted(changed)}")
 
     inputs = [args.upstream, args.source, BUILD_CONFIG_SOURCE, Path(__file__), args.android_jar]

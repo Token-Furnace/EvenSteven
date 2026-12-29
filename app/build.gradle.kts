@@ -26,6 +26,31 @@ plugins {
 
 // The F-Droid source-only recipe removes the vendored AMR plugin.
 val fdroidWithoutAmr = providers.gradleProperty("fdroidWithoutAmr").orNull == "true"
+val fdroidSourceBuiltLinphoneRaw = providers.gradleProperty("fdroidSourceBuiltLinphone").orNull
+val fdroidSourceBuiltLinphone = when (fdroidSourceBuiltLinphoneRaw) {
+    null, "false" -> false
+    "true" -> true
+    else -> throw org.gradle.api.GradleException(
+        "Invalid -PfdroidSourceBuiltLinphone value '$fdroidSourceBuiltLinphoneRaw': use true or false"
+    )
+}
+val fdroidSourceBuiltLinphoneSha256 =
+    providers.gradleProperty("fdroidSourceBuiltLinphoneSha256").orNull?.trim()
+if (fdroidSourceBuiltLinphone && !fdroidWithoutAmr) {
+    throw org.gradle.api.GradleException("-PfdroidSourceBuiltLinphone is only valid for the F-Droid build")
+}
+if (fdroidSourceBuiltLinphone &&
+    (fdroidSourceBuiltLinphoneSha256 == null ||
+        !fdroidSourceBuiltLinphoneSha256.matches(Regex("[0-9a-f]{64}")))) {
+    throw org.gradle.api.GradleException(
+        "-PfdroidSourceBuiltLinphone requires a 64-character lowercase fdroidSourceBuiltLinphoneSha256"
+    )
+}
+if (!fdroidSourceBuiltLinphone && fdroidSourceBuiltLinphoneSha256 != null) {
+    throw org.gradle.api.GradleException(
+        "fdroidSourceBuiltLinphoneSha256 requires -PfdroidSourceBuiltLinphone=true"
+    )
+}
 
 // Issue #25: engine-free build. Presence (like -PshellOnly) selects the
 // variant: no SIP engine module, no Linphone SDK, no engine adapter sources.
@@ -595,6 +620,8 @@ val patchLinphoneAar = tasks.register<org.gradle.api.tasks.Exec>("patchLinphoneA
     group = "build"
     description = "#831: repackage the Linphone SDK AAR with the volume-hack no-op"
     inputs.files(linphoneUpstream)
+    inputs.property("fdroidSourceBuiltLinphone", fdroidSourceBuiltLinphone)
+    inputs.property("fdroidSourceBuiltLinphoneSha256", fdroidSourceBuiltLinphoneSha256 ?: "")
     inputs.file(rootProject.layout.projectDirectory.file("linphone-patch/build-linphone-aar.py"))
     inputs.file(rootProject.layout.projectDirectory.file("linphone-patch/MediastreamerAndroidContext.java"))
     inputs.file(rootProject.layout.projectDirectory.file("linphone-patch/BuildConfig.java"))
@@ -604,13 +631,17 @@ val patchLinphoneAar = tasks.register<org.gradle.api.tasks.Exec>("patchLinphoneA
     inputs.property("jdkVersion", providers.systemProperty("java.version"))
     outputs.file(linphonePatchedAar)
     doFirst {
-        commandLine(
+        val command = mutableListOf(
             "python3",
             rootProject.file("linphone-patch/build-linphone-aar.py").absolutePath,
             "--upstream", linphoneUpstream.singleFile.absolutePath,
             "--android-jar", androidJarForPatch.get().absolutePath,
             "--output", linphonePatchedAar.get().asFile.absolutePath,
         )
+        if (fdroidSourceBuiltLinphone) {
+            command += listOf("--source-built", "--expected-sha256", fdroidSourceBuiltLinphoneSha256!!)
+        }
+        commandLine(command)
     }
 }
 

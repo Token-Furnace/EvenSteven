@@ -36,10 +36,15 @@ native `GetStaticMethodID("hackVolumeOnStream", "(I)V")` must keep resolving;
 the native libraries are not rebuilt and stay byte-identical.
 
 `build-linphone-aar.py` takes the upstream AAR, compiles the patched source
-against its `classes.jar` + the compile SDK's `android.jar`, replaces exactly
-that class and `BuildConfig` (G.729, below) in `classes.jar`, and repacks the AAR with fixed entry order and
-timestamps (same inputs, same bytes). It refuses to write an AAR whose patched
-class still references `adjustStreamVolume` or `adjustSuggestedStreamVolume`.
+against its `classes.jar` + the compile SDK's `android.jar`, and repacks the AAR
+with fixed entry order and timestamps (same inputs, same bytes). Normal builds
+require one of the exact prebuilt AAR hashes in the script and add G.729 to
+`BuildConfig`. The F-Droid recipe opts into source-built mode and passes the
+SHA-256 of the one source-built AAR at the resolved Maven coordinate. That mode
+requires the expected G.729 native library entries for both recipe ABIs,
+preserves an already-correct source-built `BuildConfig` byte-for-byte, and
+still checks class/JNI members and rejects references to
+`adjustStreamVolume` or `adjustSuggestedStreamVolume`.
 
 `app/build.gradle.kts` (`patchLinphoneAar`) resolves the upstream AAR in the
 `linphoneUpstream` configuration, runs this script, and puts the repackaged AAR
@@ -92,5 +97,7 @@ python3 linphone-patch/build-linphone-aar.py \
 ```
 
 The upstream AAR is the pinned Maven artifact (its POM declares no
-dependencies). The script prints the upstream sha256, an inputs fingerprint and
-the patched AAR sha256.
+dependencies). For an F-Droid source-built AAR, add `--source-built
+--expected-sha256 SHA256`, using the digest of the exact 5.5.52 Maven-local AAR
+copied by the recipe. The script prints the upstream sha256, an inputs
+fingerprint and the patched AAR sha256.
