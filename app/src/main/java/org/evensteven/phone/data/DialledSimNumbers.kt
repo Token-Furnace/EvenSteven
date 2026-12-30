@@ -34,8 +34,12 @@ object DialledSimNumbers {
     }
 
     /** Deletes what is too old, and everything once the call history may be read. */
-    fun tidy(context: Context, nowMs: Long = System.currentTimeMillis()) {
-        if (!RoleConsentStore.isAgreed(context, RoleConsent.CALLS)) {
+    fun tidy(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis(),
+        phoneRoleHeld: Boolean = RoleConsentStore.isAgreed(context, RoleConsent.CALLS),
+    ) {
+        if (!phoneRoleHeld) {
             prefs(context).edit().clear().apply()
             return
         }

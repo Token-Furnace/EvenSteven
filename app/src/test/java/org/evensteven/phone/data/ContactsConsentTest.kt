@@ -13,6 +13,7 @@ import org.evensteven.smsinbound.toSenderContactOutcome
 import org.evensteven.smsprovider.ContactResult
 import org.evensteven.phone.sms.eligibility.smsAlertModeFor
 import org.evensteven.phone.telecom.screeningIdentity
+import org.evensteven.phone.telecom.callLogAccessAllowed
 import org.evensteven.phone.ui.loadDeviceContacts
 import org.evensteven.smsinbound.InboundAlertMode
 import org.evensteven.smsinbound.SenderContactOutcome
@@ -40,21 +41,22 @@ class ContactsConsentTest {
 
     @Test
     fun notNowWithAndroidGrantMakesNoDirectoryQuery() {
-        RoleConsentStore.setAgreed(context, RoleConsent.CALLS, false)
+        RoleConsentStore.setAnswer(context, RoleConsent.CALLS, false)
+        RoleConsentStore.setAnswer(context, RoleConsent.TEXTS, false)
         assertTrue(context.granted)
         loadDeviceContacts(context)
         assertEquals(CallerIdentity.ContactsUnavailable, screeningIdentity(context, "5550100"))
         assertEquals(0, context.providerAttempts)
-        RoleConsentStore.setAgreed(context, RoleConsent.CALLS, true)
+        RoleConsentStore.agreeToContacts(context)
         loadDeviceContacts(context)
         assertTrue(context.providerAttempts > 0)
     }
 
     @Test
-    fun permissionAloneAndLegacyAgreementsNeverOpenTheDirectory() {
+    fun permissionAloneAndLegacyRoleAgreementsNeverOpenTheDirectory() {
         context.getSharedPreferences("role_consent", 0).edit()
             .putBoolean("CALLS", true).putBoolean("TEXTS", true).apply()
-        assertTrue(RoleConsentStore.isAgreed(context, RoleConsent.CALLS))
+        assertFalse(RoleConsentStore.isAgreed(context, RoleConsent.CALLS))
         assertFalse(RoleConsentStore.contactsAccess(context))
         assertEquals(CallerIdentity.ContactsUnavailable, screeningIdentity(context, "5550100"))
         loadDeviceContacts(context)
@@ -70,29 +72,35 @@ class ContactsConsentTest {
     }
 
     @Test
-    fun eitherNewAgreementCountsAndDecliningOneDoesNotCancelTheOther() {
-        for (role in RoleConsent.entries) {
-            RoleConsentStore.setAgreed(context, role, true)
-            assertTrue(RoleConsentStore.canReadContacts(context))
-            RoleConsentStore.setAgreed(context, RoleConsent.entries.single { it != role }, false)
-            assertTrue(RoleConsentStore.canReadContacts(context))
-            RoleConsentStore.setAgreed(context, role, false)
-            assertFalse(RoleConsentStore.canReadContacts(context))
-        }
+    fun anAnswerOnTheScreenIsRememberedButOpensNoData() {
+        // #1605: an Agree from before the screen named contacts does not count.
+        context.getSharedPreferences("role_consent", 0).edit().putBoolean("CALLS", true).apply()
+        assertFalse(RoleConsentStore.agreedOnScreen(context, RoleConsent.CALLS))
+        RoleConsentStore.setAnswer(context, RoleConsent.CALLS, true)
+        assertTrue(RoleConsentStore.agreedOnScreen(context, RoleConsent.CALLS))
+        assertFalse(RoleConsentStore.agreedOnScreen(context, RoleConsent.TEXTS))
+        assertFalse(RoleConsentStore.contactsAccess(context))
+        RoleConsentStore.setAnswer(context, RoleConsent.CALLS, false)
+        assertFalse(RoleConsentStore.agreedOnScreen(context, RoleConsent.CALLS))
     }
 
     @Test
-    fun outgoingSimNumbersAreNotRememberedBeforeCallsAgreement() {
-        RoleConsentStore.setAgreed(context, RoleConsent.TEXTS, true)
+    fun roleHeldContactsAccessWorksAndRoleLossStopsIt() {
+        assertTrue(contactsAccessForRoles(explicitContacts = false, phoneRoleHeld = true, smsRoleHeld = false))
+        assertTrue(contactsAccessForRoles(explicitContacts = false, phoneRoleHeld = false, smsRoleHeld = true))
+        assertFalse(contactsAccessForRoles(explicitContacts = false, phoneRoleHeld = false, smsRoleHeld = false))
+        assertTrue(contactsAccessForRoles(explicitContacts = true, phoneRoleHeld = false, smsRoleHeld = false))
+        assertTrue(callLogAccessAllowed(phoneRoleHeld = true, readPermissionGranted = true))
+        assertFalse(callLogAccessAllowed(phoneRoleHeld = false, readPermissionGranted = true))
+        assertFalse(callLogAccessAllowed(phoneRoleHeld = true, readPermissionGranted = false))
+    }
+
+    @Test
+    fun outgoingSimNumbersAreClearedWhenThePhoneRoleIsLost() {
         val stored = context.getSharedPreferences("dialled_sim_numbers", 0)
+        stored.edit().putLong("5550100", 1000).apply()
+        context.getSharedPreferences("role_consent", 0).edit().putBoolean("CALLS", true).apply()
         DialledSimNumbers.note(context, "5550100", 1000)
-        assertTrue(stored.all.isEmpty())
-        RoleConsentStore.setAgreed(context, RoleConsent.CALLS, true)
-        DialledSimNumbers.note(context, "5550100", 2000)
-        assertEquals(listOf("5550100"), DialledSimNumbers.recent(context, 3000))
-        DialledSimNumbers.note(context, "020 4001 2345", 2500, region = "NZ")
-        assertEquals(listOf("+642040012345", "5550100"), DialledSimNumbers.recent(context, 3000))
-        RoleConsentStore.setAgreed(context, RoleConsent.CALLS, false)
         assertTrue(DialledSimNumbers.recent(context, 3000).isEmpty())
         DialledSimNumbers.tidy(context, 3000)
         assertTrue(stored.all.isEmpty())
@@ -109,13 +117,12 @@ class ContactsConsentTest {
     }
 
     @Test
-    fun savedSendersOnlyDoesNotSilenceMessagesWhileAgreementIsPending() {
+    fun savedSendersOnlyDoesNotSilenceMessagesWhenContactLookupIsUnavailable() {
         context.getSharedPreferences("evensteven_settings", 0).edit()
             .putBoolean(SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY, true).apply()
         val pending = ContactResult.ConsentGated.toSenderContactOutcome()
         assertTrue(decideInboundAlert(smsAlertModeFor(context), pending))
         assertFalse(decideInboundAlert(smsAlertModeFor(context), SenderContactOutcome.LOOKUP_FAILED))
-        RoleConsentStore.setAgreed(context, RoleConsent.TEXTS, true)
         assertEquals(InboundAlertMode.SAVED_SENDERS_ONLY, smsAlertModeFor(context))
         assertFalse(decideInboundAlert(smsAlertModeFor(context), SenderContactOutcome.UNSAVED))
         assertTrue(decideInboundAlert(smsAlertModeFor(context), SenderContactOutcome.SAVED))

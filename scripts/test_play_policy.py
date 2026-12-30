@@ -23,6 +23,33 @@ SMS_ACCESS = (
 )
 
 
+def expression_body(source, name):
+    """The whole expression of the only `fun name(...): Boolean =`, without comments.
+
+    It ends where the next declaration or a closing brace begins, not at a blank
+    line: Kotlin continues an expression after blank and comment lines.
+    """
+    source = re.sub(r'/\*.*?\*/|//[^\n]*', '', source, flags=re.S)
+    if len(re.findall(rf'\bfun {name}\b', source)) != 1:
+        return None
+    found = re.search(
+        rf'\bfun {name}\([^)]*\): Boolean =(.*?)'
+        r'(?=\n\s*(?:\}|@|(?:(?:internal|private|public|protected|override|suspend|inline|const|data)\s+)*'
+        r'(?:fun|val|var|class|object|interface)\b)|\Z)', source, re.S)
+    return ' '.join(found.group(1).split()) if found else None
+
+
+def call_log_rule_is_exact(helper):
+    """Call-log access needs the phone role and the permission, and nothing else opens it."""
+    return (
+        expression_body(helper, 'hasCallLogAccess') ==
+        'callLogAccessAllowed( phoneRoleHeld = isDefaultDialer(context), '
+        'readPermissionGranted = context.checkSelfPermission(Manifest.permission.READ_CALL_LOG) == '
+        'PackageManager.PERMISSION_GRANTED, )' and
+        expression_body(helper, 'callLogAccessAllowed') == 'phoneRoleHeld && readPermissionGranted'
+    )
+
+
 def sms_access(source):
     """Patterns of SMS_ACCESS found in source, also after joining split strings."""
     joined = re.sub(r'\$\{\s*"([^"]*)"\s*\}', r'\1', source)
@@ -181,16 +208,34 @@ class PlayPolicy(unittest.TestCase):
         self.assertNotIn('_CALL_LOG', main[:start] + main[end:])
         repo = (SRC / 'data/UnifiedCallLogRepository.kt').read_text()
         # The call log is read only behind the one shared check, and that check
-        # needs the phone role, the user's agreement and the permission.
+        # needs the phone role and the permission. Holding the role is the user's
+        # choice (#1644); without it nothing is read, whatever the permission says.
         read = repo.split('private fun readSystemCellularLogs(', 1)[1]
         self.assertRegex(read, r'^[^\n]*\{\n\s*if \(!DefaultDialerHelper\.hasCallLogAccess\(appContext\)\) return emptyList\(\)')
         helper = (SRC / 'telecom/DefaultDialerHelper.kt').read_text()
-        access = helper.split('fun hasCallLogAccess(context: Context): Boolean =', 1)[1].split('\n\n', 1)[0]
-        self.assertEqual(
-            'isDefaultDialer(context) && RoleConsentStore.isAgreed(context, RoleConsent.CALLS) && '
-            'context.checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED',
-            ' '.join(access.split()))
+        self.assertTrue(call_log_rule_is_exact(helper))
         self.assertIn('if (!DefaultDialerHelper.isDefaultDialer(appContext)) return@forEach', repo)
+
+    def test_loosened_call_log_rule_is_rejected(self):
+        helper = (SRC / 'telecom/DefaultDialerHelper.kt').read_text()
+        rule = 'phoneRoleHeld && readPermissionGranted'
+        wrapper_end = '            PackageManager.PERMISSION_GRANTED,\n    )\n'
+        self.assertEqual(1, helper.count(rule))
+        self.assertEqual(1, helper.count(wrapper_end))
+        for loosened in ('phoneRoleHeld', 'readPermissionGranted', 'phoneRoleHeld || readPermissionGranted'):
+            self.assertFalse(call_log_rule_is_exact(helper.replace(rule, loosened)), loosened)
+        for gap in ('\n', '\n\n', '\n    // note\n', '\n\n    /* note\n\n */\n', ' '):
+            for operator in ('||', '.or'):
+                more = gap + f'        {operator} (readPermissionGranted)\n'
+                self.assertFalse(call_log_rule_is_exact(helper.replace(rule, rule + more)), repr(more))
+                more = gap + f'        {operator} (true)\n'
+                self.assertFalse(
+                    call_log_rule_is_exact(helper.replace(wrapper_end, wrapper_end.rstrip() + more)), repr(more))
+        # A second function of the same name could be the one that is called.
+        self.assertFalse(call_log_rule_is_exact(
+            helper + '\ninternal fun callLogAccessAllowed(phoneRoleHeld: Boolean): Boolean = true\n'))
+        # Comments alone change nothing.
+        self.assertTrue(call_log_rule_is_exact(helper.replace(rule, rule + '\n    // note\n')))
 
     def test_role_loss_invalidates_and_serializes_call_history(self):
         main = (SRC / "ui/MainActivity.kt").read_text()

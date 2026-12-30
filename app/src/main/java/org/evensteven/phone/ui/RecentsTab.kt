@@ -99,15 +99,12 @@ internal fun RecentsTab(
     // #1464: one entry per SIM line with waiting voicemail; tap calls voicemail on that SIM.
     waitingVoicemail: List<WaitingVoicemailLine> = emptyList(),
     onTapVoicemail: (WaitingVoicemailLine) -> Unit = {},
-    /** Set while SIM calls are hidden because the user has not agreed; opens the explanation. */
-    onExplainSimCalls: (() -> Unit)? = null,
     /** #1521 permission case: no call-log access (not the phone app) and no rows to show. */
     noCallAccessNote: Int? = null,
     /** #1521: filtered technical reason behind a FAILED read; null = no See more info. */
     readErrorReason: String? = null
 ) {
     val inSelectionMode = selectedKeys.isNotEmpty()
-    val explainSimCalls = onExplainSimCalls?.takeIf { filter != RecentsFilter.SIP }
     val callAccessNote = noCallAccessNote?.takeIf { filter != RecentsFilter.SIP }
 
     // #1383: repeated calls collapse into one row while the setting is on; the
@@ -265,7 +262,6 @@ internal fun RecentsTab(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         when {
-                            explainSimCalls != null -> SimCallsHiddenNote(explainSimCalls)
                             readState == RecentsReadState.LOADING -> RecentsStateLoading()
                             readState == RecentsReadState.FAILED -> Text(
                                 text = stringResource(R.string.recents_read_error),
@@ -289,9 +285,7 @@ internal fun RecentsTab(
                         // loading, the role note or the empty wording — neither
                         // the See more info button nor More info may appear,
                         // even when a reason was captured.
-                        if (readState == RecentsReadState.FAILED && readErrorReason != null &&
-                            explainSimCalls == null
-                        ) {
+                        if (readState == RecentsReadState.FAILED && readErrorReason != null) {
                             TextButton(
                                 onClick = { showReadErrorDetail = true },
                                 modifier = Modifier.testTag("recents_read_error_more")
@@ -326,8 +320,6 @@ internal fun RecentsTab(
                 }
             }
         } else {
-            // Internet calls are listed, so nothing else would tell that SIM calls are missing.
-            explainSimCalls?.let { SimCallsHiddenNote(it, Modifier.fillMaxWidth()) }
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(bottom = 88.dp)
@@ -627,25 +619,6 @@ private fun RecentRowItem(
                     }
                 }
             }
-        }
-    }
-}
-
-/** SIM calls are hidden until the user agrees to the use of the call history. */
-@Composable
-private fun SimCallsHiddenNote(onExplain: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier.padding(horizontal = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = stringResource(R.string.recents_sim_hidden),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
-        TextButton(onClick = onExplain, modifier = Modifier.testTag("recents_sim_hidden_action")) {
-            Text(stringResource(R.string.recents_sim_hidden_action))
         }
     }
 }

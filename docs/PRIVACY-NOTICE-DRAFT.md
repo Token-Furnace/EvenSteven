@@ -26,7 +26,7 @@ Settings → Report a problem prepares a report on your phone and shows you its 
 
 ## Permissions rationale
 
-Network permissions support internet calls, push and Tailscale. Microphone, audio and Bluetooth support call sound. Camera supports video and scanning a setup QR code. Phone/SIM permissions support cellular calls. Contacts and call-log permissions support names and history; call history is used only as the default phone app and after you agree. If it has no call log access, EvenSteven remembers for 7 days the numbers you call on your SIM, on this phone only, so that call screening lets them call back. Notifications, full-screen and vibration support incoming alerts. Foreground services keep calls working in the background, and boot permission can restart background SIP if you enable it.
+Network permissions support internet calls, push and Tailscale. Microphone, audio and Bluetooth support call sound. Camera supports video and scanning a setup QR code. Phone/SIM permissions support cellular calls. Contacts and call-log permissions support names and history; call history is used only as the default phone app and after you agree or choose EvenSteven in Android's settings. If it has no call log access, EvenSteven remembers for 7 days the numbers you call on your SIM, on this phone only, so that call screening lets them call back. Notifications, full-screen and vibration support incoming alerts. Foreground services keep calls working in the background, and boot permission can restart background SIP if you enable it.
 
 ## Your controls and deletion
 

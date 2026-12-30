@@ -153,11 +153,17 @@ def add(findings, path, line, rule, severity, message):
 
 # ---------------------------------------------------------------- allowlist
 
-# Shri's decision (#1654): these texts ship English only. Keep this list minimal.
+# Shri's decision (#1654, #1644): these texts ship English only. Keep this list minimal.
 ENGLISH_ONLY_KEYS = {
     "channel_network_change",
     "notif_network_change_title",
     "notif_network_change_text",
+    "role_held_both_title",
+    "role_held_both_body",
+    "role_held_calls_title",
+    "role_held_calls_body",
+    "role_held_texts_title",
+    "role_held_texts_body",
     # #1507: approved English copy only.
     "setup_texts_title",
     "setup_texts_body",
