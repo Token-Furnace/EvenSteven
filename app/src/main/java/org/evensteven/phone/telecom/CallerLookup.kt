@@ -76,9 +76,57 @@ internal fun screeningIdentity(
     )
 }
 
+/**
+ * ScamCallCheck-only contact identity check across every SIM country (#958).
+ *
+ * Any match across every SIM country cancels lookup (Saved). Any unreadable
+ * country or read failure, or no SIM countries at all, returns LookupError so
+ * the caller sends nothing (fail-closed). Only when every SIM country yields a
+ * clean Unsaved result does this return Unsaved. Ordinary screening stays on
+ * [screeningIdentity] and is unchanged.
+ */
+internal fun screeningIdentityAcrossSimCountries(
+    context: Context,
+    phoneNumber: String,
+    answers: () -> List<ContactAnswer> = { queryPhoneLookup(context, phoneNumber) },
+): CallerIdentity {
+    if (!RoleConsentStore.canReadContacts(context)) return CallerIdentity.ContactsUnavailable
+    val countries = carrierCountries(context).values
+        .map { it.trim().uppercase(java.util.Locale.ROOT) }
+        .filter { it.isNotBlank() }
+        .distinct()
+    if (countries.isEmpty()) return CallerIdentity.LookupError
+    var sawUnsaved = false
+    for (country in countries) {
+        val identity = findContact(context, phoneNumber, country, answers).fold(
+            onSuccess = { if (it == null) CallerIdentity.Unsaved else CallerIdentity.Saved(it.name) },
+            onFailure = { CallerIdentity.LookupError },
+        )
+        when (identity) {
+            is CallerIdentity.Saved -> return identity
+            CallerIdentity.ContactsUnavailable, CallerIdentity.LookupError -> return CallerIdentity.LookupError
+            CallerIdentity.Unsaved -> sawUnsaved = true
+        }
+    }
+    return if (sawUnsaved) CallerIdentity.Unsaved else CallerIdentity.LookupError
+}
+
 /** Snapshot for a whole history scan, including its read-back and grouping keys. */
 internal fun carrierCountries(context: Context): Map<Int, String> =
     (context.applicationContext as? EvenStevenApp)?.simRepository?.inventory?.value?.countries.orEmpty()
+
+/**
+ * Distinct non-blank SIM country ISOs for ScamCallCheck contact matching (#958).
+ * Returns null when no SIM countries are available (fail-closed: unreadable/no SIMs).
+ */
+internal fun simLookupHomeCountries(context: Context): List<String>? {
+    val countries = runCatching { carrierCountries(context) }.getOrNull() ?: return null
+    val list = countries.values
+        .map { it.trim().uppercase(java.util.Locale.ROOT) }
+        .filter { it.isNotBlank() }
+        .distinct()
+    return list.takeIf { it.isNotEmpty() }
+}
 
 internal fun homeCountry(context: Context, subscriptionId: Int): String? =
     carrierCountries(context)[subscriptionId]

@@ -275,8 +275,8 @@ class SipContactLookupCountryTest {
             incoming.contains("capturedHome = sipHome"),
         )
         assertTrue(
-            "the lookup contact read passes the snapshot country",
-            incoming.contains("screeningIdentity(appContext, number, home)"),
+            "the lookup contact read checks every SIM country",
+            incoming.contains("screeningIdentityAcrossSimCountries(appContext, number)"),
         )
         assertTrue(
             "no clear country fails the contact read closed",

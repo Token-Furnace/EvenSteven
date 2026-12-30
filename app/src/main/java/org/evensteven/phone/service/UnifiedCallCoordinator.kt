@@ -146,6 +146,8 @@ import org.evensteven.phone.spamlist.spamListHits
 import org.evensteven.phone.spamlist.spamWarning
 import org.evensteven.phone.telecom.homeCountry
 import org.evensteven.phone.telecom.screeningIdentity
+import org.evensteven.phone.telecom.screeningIdentityAcrossSimCountries
+import org.evensteven.phone.telecom.simLookupHomeCountries
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.routing.CallRouter
 import org.evensteven.phone.routing.ListTapDecision
@@ -6588,13 +6590,16 @@ class UnifiedCallCoordinator(
         // unclear country (roaming-network or language fallback) sends nothing.
         // Ordinary screening keeps its own country-less read.
         val sipHome = clearLookupHomeCountry(appContext)
+        // #958: require every SIM country to be readable for contact matching;
+        // missing/unreadable SIM countries fail closed (no lookup).
+        val simCountries = simLookupHomeCountries(appContext)
         runCatching {
             armSipScamCheckLookup(
                 callKey = callKey,
                 number = number,
                 name = name,
                 sccLineKey = sccLineKey,
-                sccConsented = sccConsented && spamListRules != null && sipHome != null,
+                sccConsented = sccConsented && spamListRules != null && sipHome != null && simCountries != null,
                 capturedLine = if (accountId.isNotBlank()) CallLineId.Sip(accountId) else null,
                 capturedDigits = SipCaller.phoneNumber(number),
                 capturedHome = sipHome,
@@ -6610,7 +6615,9 @@ class UnifiedCallCoordinator(
                     // Unknown or unclear country: the contact read cannot be
                     // trusted, so the lookup sends nothing for this caller.
                     if (home == null) CallerIdentity.LookupError
-                    else screeningIdentity(appContext, number, home)
+                    // #958: check contacts with every SIM country. Any match cancels
+                    // lookup; any unreadable/missing country fails closed (sends nothing).
+                    else screeningIdentityAcrossSimCountries(appContext, number)
                 },
                 gens = sipSccCaptureGens,
                 executor = sipSccCaptureExecutor,

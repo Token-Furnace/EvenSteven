@@ -1494,6 +1494,9 @@ class CellularCallManager(
         val spamListRules = runCatching {
             spamListHits(sccNumber, homeCountry, homeCountry(context)).map { it.rule }
         }.getOrNull()
+        // #958: require every SIM country to be readable for contact matching;
+        // missing/unreadable SIM countries fail closed (no lookup).
+        val simCountries = simLookupHomeCountries(context)
         val capturedHandleId = handle.id
         // ES-PEI23 RACE-FOLD PRIVACY RACE: the fetch-time stillRinging gate binds
         // the CURRENT identity line+digits live (any mismatch, e.g. a refine
@@ -1512,7 +1515,7 @@ class CellularCallManager(
             id = id,
             sccNumber = sccNumber,
             sccLineKey = sccLineKey,
-            sccConsented = sccConsented && simBinding != null && homeCountry != null && spamListRules != null,
+            sccConsented = sccConsented && simBinding != null && homeCountry != null && spamListRules != null && simCountries != null,
             capturedHandleId = capturedHandleId,
             presentation = presentation,
             homeCountry = homeCountry,
@@ -1523,9 +1526,10 @@ class CellularCallManager(
             captureGenerations = sccCaptureGenerations,
             nextCaptureToken = { sccCaptureNextToken++ },
             memoKey = memoKey,
-            resolveIdentity = { region ->
-                if (region == null) CallerIdentity.LookupError
-                else screeningIdentity(context, sccNumber, region)
+            resolveIdentity = { _ ->
+                // #958: check contacts with every SIM country. Any match cancels
+                // lookup; any unreadable/missing country fails closed (sends nothing).
+                screeningIdentityAcrossSimCountries(context, sccNumber)
             },
             isStillRingingNow = {
                 sccOwnership[call] == id && mapPhase(call.stateCompat()) == CallPhase.INCOMING
