@@ -134,6 +134,22 @@ internal fun PictureUnavailableRow(modifier: Modifier = Modifier) {
     }
 }
 
+/** Ids of the picture and video parts of the message "mms:<row>:<part>", in the order sent; empty when unreadable. */
+internal suspend fun mediaParts(context: Context, messageId: String): List<Long> =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val row = messageId.removePrefix("mms:").substringBefore(':').toLongOrNull() ?: return@withContext emptyList()
+        runCatching {
+            context.contentResolver.query(
+                Uri.parse("content://mms/part"), arrayOf("_id", "ct"), "mid=$row", null, "seq, _id",
+            )?.use { q ->
+                buildList { while (q.moveToNext()) if (isShownMedia(q.getString(1))) add(q.getLong(0)) }
+            }
+        }.getOrNull().orEmpty()
+    }
+
+internal fun isShownMedia(contentType: String?): Boolean =
+    contentType != null && (contentType.startsWith("image/") || contentType.startsWith("video/"))
+
 /** Content type (and part name) of one carrier MMS part row, off the main thread. */
 internal suspend fun partInfo(context: Context, part: Long): Pair<String?, String?> =
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
