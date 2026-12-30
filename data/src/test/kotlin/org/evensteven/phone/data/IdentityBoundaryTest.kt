@@ -88,6 +88,12 @@ class IdentityBoundaryTest {
         assertNull(listOf(binding(1, "CA"), binding(2, " ")).subscriptionCountries())
     }
 
+    @Test fun knownSubscriptionCountriesKeepsUsableLinesButNotAsCompleteCoverage() {
+        val partial = listOf(binding(1, "CA"), binding(2, null))
+        assertNull("complete-coverage gate must fail closed", partial.subscriptionCountries())
+        assertEquals(mapOf(1 to "CA"), partial.knownSubscriptionCountries())
+    }
+
     @Test fun sameSuffixOrUnattributedDigitsNeverLendAName() {
         for ((contact, caller) in listOf(
             "+442070000001" to "+443070000001",

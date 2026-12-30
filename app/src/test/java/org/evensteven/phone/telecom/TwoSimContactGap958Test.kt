@@ -128,6 +128,7 @@ class TwoSimContactGap958Test {
         ScamCallCheckLookups.endCall(callKey)
         ScamCallCheckLookups.endCall("sim:ca-line:+919876543210")
         ScamCallCheckLookups.endCall("sim:in-line:+919876543210")
+        ScamCallCheckLookups.endCall("sim:ca-line-f:+919876543210")
     }
 
     private fun await(ms: Long, cond: () -> Boolean) {

@@ -37,6 +37,19 @@ fun <T> List<BoundSimLine<T>>.subscriptionCountries(): Map<Int, String>? =
         }.toMap()
     }
 
+/**
+ * Known per-subscription countries from usable bindings only. Partial is
+ * intentional: SMS/history region resolution keeps working for surviving
+ * lines even when overall coverage is incomplete. Lookup must use
+ * [subscriptionCountries] (or the inventory's complete-only map) instead.
+ */
+fun <T> List<BoundSimLine<T>>.knownSubscriptionCountries(): Map<Int, String> =
+    mapNotNull { binding ->
+        val id = binding.subscriptionId
+        val iso = binding.descriptor.homeCountry?.trim()?.uppercase(java.util.Locale.ROOT)
+        if (id == null || id < 0 || iso.isNullOrBlank()) null else id to iso
+    }.distinctBy { it.first }.toMap()
+
 // A handle can be reassigned without changing its ID. Slot and display labels can move.
 fun <T> BoundSimLine<T>.revalidate(read: () -> List<BoundSimLine<T>>): T? {
     val fresh = read().singleOrNull { it.descriptor.id == descriptor.id } ?: return null

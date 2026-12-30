@@ -22,14 +22,19 @@ import org.evensteven.phone.model.matchSubscriptions
 
 private const val SIM_DISCOVERY_TAG = "SimDiscovery"
 
-internal data class SimDiscoveryResult(
-    val lines: List<BoundSimLine<PhoneAccountHandle>>,
+internal data class SimDiscoveryResultGeneric<H>(
+    val lines: List<BoundSimLine<H>>,
     val metadataError: String?,
     /** True only when Android explicitly denied getPhoneAccount metadata access. */
     val androidRefusedRead: Boolean = false,
     /** Exactly what Android returned for the refusal, null when it returned none. */
     val refusalError: String? = null,
+    /** True when any active voice subscription's mapping/metadata was uncertain,
+     *  so whole-inventory country coverage must fail closed for lookup gates. */
+    val uncertainCoverage: Boolean = false,
 )
+
+internal typealias SimDiscoveryResult = SimDiscoveryResultGeneric<PhoneAccountHandle>
 
 /**
  * First-refusal selection: the first SecurityException's message wins even
@@ -74,87 +79,76 @@ internal class SimDiscovery(
         val voice = voiceSubscriptions(subscriptions.activeSubscriptionInfoList) { it.supportsVoice() }
         val active = voice
             .map { VoiceSubscription(it.subscriptionId, it.simSlotIndex, it.displayName?.toString().orEmpty(), it.iconTint) }
+        val voiceLike = voice.map { SubscriptionInfoLike(it.subscriptionId, it.countryIso) }
         val airplaneOn = airplaneModeOn()
+        var mappingDenied = false
         val mapped = handles.mapNotNull { handle ->
             try {
                 handle to phone.getSubscriptionId(handle)
             } catch (_: SecurityException) {
+                mappingDenied = true
                 null
             }
         }
         if (handles.isNotEmpty() && mapped.isEmpty()) throw SecurityException()
         val matches = matchSubscriptions(mapped, active)
-        check(active.isEmpty() || matches.isNotEmpty())
-        var metadataError: String? = null
-        var androidRefusedRead = false
-        var refusalSelected = false
-        var refusalMessage: String? = null
-        val eligible = matches.mapNotNull { (handle, sim) ->
-            val accountResult = runCatching { telecom?.getPhoneAccount(handle) }
-            val account = accountResult.getOrNull()
-            if (accountResult.isFailure && metadataError == null) {
-                metadataError = accountResult.exceptionOrNull()?.message
-                    ?: accountResult.exceptionOrNull()?.javaClass?.name
+        val accountResults = mapped.associate { (handle, _) ->
+            handle to runCatching {
+                telecom?.getPhoneAccount(handle)?.let {
+                    PhoneAccountLike(
+                        capabilities = it.capabilities,
+                        selfManaged = it.hasCapabilities(PhoneAccount.CAPABILITY_SELF_MANAGED),
+                        enabled = it.isEnabled,
+                        supportsTel = it.supportsUriScheme(PhoneAccount.SCHEME_TEL),
+                    )
+                }
             }
-            if (accountResult.exceptionOrNull() is SecurityException) {
-                androidRefusedRead = true
-                // The refusal reason stays bound to its own exception: exactly
-                // what Android returned for the FIRST refusal, null when it
-                // returned none. "selected" is tracked separately from the
-                // nullable message so a later non-null refusal cannot replace
-                // an earlier null one.
-                val kept = firstRefusalMessage(refusalSelected, refusalMessage,
-                    accountResult.exceptionOrNull() as? SecurityException)
-                refusalSelected = kept.first
-                refusalMessage = kept.second
-            }
-            // Fail-closed on absent/unreadable metadata (#27 residual): the
-            // subscription mapping above proves a voice subscription, but not
-            // enabled / tel / not-self-managed, so an unverifiable handle is
-            // dropped (counted as a metadata failure) rather than kept
-            // selectable. Matches always re-read on resume/dial refresh, so a
-            // transient failure self-heals on the next read. The remaining
-            // descriptor fields are placeholders when account is null; the
-            // predicate rejects on metadataPresent before consulting them.
+        }
+        val serviceStates = eligibleServiceStates(mapped, active, accountResults, phone, airplaneOn)
+        return buildSimDiscoveryResult(
+            active = active,
+            voice = voiceLike,
+            mapped = mapped,
+            mappingDenied = mappingDenied,
+            accountResults = accountResults,
+            ownPackage = context.packageName,
+            serviceStates = serviceStates,
+            lineId = { it.lineId() },
+            componentPackage = { it.componentName.packageName },
+            log = counts::logIfAny,
+            recordDecision = counts::record,
+            recordMetadataFailure = { counts.metadataFailures++ },
+        )
+    }
+
+    private fun eligibleServiceStates(
+        mapped: List<Pair<PhoneAccountHandle, Int>>,
+        active: List<VoiceSubscription>,
+        accountResults: Map<PhoneAccountHandle, Result<PhoneAccountLike?>>,
+        phone: TelephonyManager,
+        airplaneOn: Boolean,
+    ): Map<PhoneAccountHandle, SimServiceState> {
+        val matches = matchSubscriptions(mapped, active)
+        return matches.mapNotNull { (handle, sim) ->
+            val account = accountResults[handle]?.getOrNull()
             val decision = eligibilityOf(
                 SimDescriptor(
                     subscriptionId = sim.id,
                     capabilities = account?.capabilities ?: 0,
-                    selfManaged = account?.hasCapabilities(PhoneAccount.CAPABILITY_SELF_MANAGED) ?: false,
-                    enabled = account?.isEnabled ?: false,
-                    supportsTel = account?.supportsUriScheme(PhoneAccount.SCHEME_TEL) ?: false,
+                    selfManaged = account?.selfManaged ?: false,
+                    enabled = account?.enabled ?: false,
+                    supportsTel = account?.supportsTel ?: false,
                     ownPackage = handle.componentName.packageName == context.packageName,
                     metadataPresent = account != null,
                 ),
             )
             if (decision == SimEligibilityDecision.ELIGIBLE) {
-                handle to sim
-            } else if (decision == SimEligibilityDecision.REJECT_METADATA_UNAVAILABLE) {
-                counts.metadataFailures++
-                if (metadataError == null) metadataError = "Phone account metadata unavailable"
-                null
+                handle to readServiceState(phone, sim.id, airplaneOn)
             } else {
-                counts.record(decision, handle)
                 null
             }
-        }
-        val lines = eligible.map { (handle, sim) ->
-            BoundSimLine(
-                SimLineDescriptor(
-                    handle.lineId(),
-                    sim.slot,
-                    sim.label,
-                    highlightColor = sim.color,
-                    serviceState = readServiceState(phone, sim.id, airplaneOn),
-                    homeCountry = voice.singleOrNull { it.subscriptionId == sim.id }?.countryIso
-                        ?.uppercase()?.takeIf { it.length == 2 },
-                ),
-                handle,
-                sim.id
-            )
-        }
-        counts.logIfAny()
-        return SimDiscoveryResult(lines, metadataError, androidRefusedRead, refusalMessage)
+        }.toMap()
+    }
     }
 
     private fun airplaneModeOn(): Boolean = runCatching {
@@ -180,6 +174,97 @@ internal class SimDiscovery(
     private fun SubscriptionInfo.supportsVoice() =
         Build.VERSION.SDK_INT < 35 || SubscriptionManager.SERVICE_CAPABILITY_VOICE in serviceCapabilities
 }
+
+internal fun <H> buildSimDiscoveryResult(
+    active: List<VoiceSubscription>,
+    voice: List<SubscriptionInfoLike>,
+    mapped: List<Pair<H, Int>>,
+    mappingDenied: Boolean,
+    accountResults: Map<H, Result<PhoneAccountLike?>>,
+    ownPackage: String,
+    serviceStates: Map<H, SimServiceState>,
+    lineId: (H) -> CallLineId.Sim,
+    componentPackage: (H) -> String,
+    log: () -> Unit = {},
+    recordDecision: (SimEligibilityDecision, H) -> Unit = { _, _ -> },
+    recordMetadataFailure: () -> Unit = {},
+): SimDiscoveryResultGeneric<H> {
+    val matches = matchSubscriptions(mapped, active)
+    val matchedSubs = matches.map { it.second.id }.toSet()
+    val unresolvedActiveSubs = active.filter { it.id !in matchedSubs }
+    check(active.isEmpty() || matches.isNotEmpty())
+    var metadataError: String? = null
+    var androidRefusedRead = false
+    var refusalSelected = false
+    var refusalMessage: String? = null
+    val eligible = matches.mapNotNull { (handle, sim) ->
+        val accountResult = accountResults[handle] ?: runCatching<PhoneAccountLike?> { null }
+        val account = accountResult.getOrNull()
+        if (accountResult.isFailure && metadataError == null) {
+            metadataError = accountResult.exceptionOrNull()?.message
+                ?: accountResult.exceptionOrNull()?.javaClass?.name
+        }
+        val ex = accountResult.exceptionOrNull()
+        if (ex is SecurityException) {
+            androidRefusedRead = true
+            val kept = firstRefusalMessage(refusalSelected, refusalMessage, ex)
+            refusalSelected = kept.first
+            refusalMessage = kept.second
+        }
+        val decision = eligibilityOf(
+            SimDescriptor(
+                subscriptionId = sim.id,
+                capabilities = account?.capabilities ?: 0,
+                selfManaged = account?.selfManaged ?: false,
+                enabled = account?.enabled ?: false,
+                supportsTel = account?.supportsTel ?: false,
+                ownPackage = componentPackage(handle) == ownPackage,
+                metadataPresent = account != null,
+            ),
+        )
+        if (decision == SimEligibilityDecision.ELIGIBLE) {
+            handle to sim
+        } else if (decision == SimEligibilityDecision.REJECT_METADATA_UNAVAILABLE) {
+            recordMetadataFailure()
+            if (metadataError == null) metadataError = "Phone account metadata unavailable"
+            null
+        } else {
+            recordDecision(decision, handle)
+            null
+        }
+    }
+    val lines = eligible.map { (handle, sim) ->
+        BoundSimLine(
+            SimLineDescriptor(
+                lineId(handle),
+                sim.slot,
+                sim.label,
+                highlightColor = sim.color,
+                serviceState = serviceStates[handle] ?: SimServiceState.UNKNOWN,
+                homeCountry = voice.singleOrNull { it.subscriptionId == sim.id }?.countryIso
+                    ?.uppercase()?.takeIf { it.length == 2 },
+            ),
+            handle,
+            sim.id
+        )
+    }
+    val uncertainCoverage = mappingDenied || unresolvedActiveSubs.isNotEmpty() ||
+        matches.any { (handle, _) -> eligible.none { it.first == handle } }
+    log()
+    return SimDiscoveryResultGeneric(lines, metadataError, androidRefusedRead, refusalMessage, uncertainCoverage)
+}
+
+internal data class PhoneAccountLike(
+    val capabilities: Int,
+    val selfManaged: Boolean,
+    val enabled: Boolean,
+    val supportsTel: Boolean,
+)
+
+internal data class SubscriptionInfoLike(
+    val subscriptionId: Int,
+    val countryIso: String?,
+)
 
 /**
  * One SIM's service state. A refused read (no location permission) is UNKNOWN,

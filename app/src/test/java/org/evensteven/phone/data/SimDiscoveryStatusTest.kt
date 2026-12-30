@@ -21,4 +21,21 @@ class SimDiscoveryStatusTest {
     fun `known lines remain ready even if another account metadata is unavailable`() {
         assertEquals(SimStatus.READY, simDiscoveryStatus(lineCount = 1, metadataError = "denied"))
     }
+
+    @Test
+    fun inventoryLookupCoverageFailsClosedWhenUncertain() {
+        val inv = SimInventory(
+            status = SimStatus.READY,
+            bindings = emptyList(),
+            coverageUncertain = true,
+        )
+        assertNull(inv.countries)
+        assertTrue(inv.knownCountries.isEmpty())
+    }
+
+    @Test
+    fun inventoryLookupCoverageCompleteWhenCertainAndEmpty() {
+        val inv = SimInventory(status = SimStatus.EMPTY, bindings = emptyList(), coverageUncertain = false)
+        assertEquals(emptyMap<Int, String>(), inv.countries)
+    }
 }

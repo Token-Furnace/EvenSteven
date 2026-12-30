@@ -115,17 +115,21 @@ internal fun screeningIdentityAcrossSimCountries(
     return if (sawUnsaved) CallerIdentity.Unsaved else CallerIdentity.LookupError
 }
 
-/** Snapshot for a whole history scan, including its read-back and grouping keys. */
+/** Snapshot for a whole history scan, including its read-back and grouping keys.
+ *  Uses known (usable-line) countries so SMS/history grouping stays intact even
+ *  when overall coverage is incomplete. Never use for contact-lookup gating. */
 internal fun carrierCountries(context: Context): Map<Int, String> =
-    (context.applicationContext as? EvenStevenApp)?.simRepository?.inventory?.value?.countries.orEmpty()
+    (context.applicationContext as? EvenStevenApp)?.simRepository?.inventory?.value?.knownCountries.orEmpty()
 
 /**
  * Distinct non-blank SIM country ISOs for ScamCallCheck contact matching (#958).
- * Returns null when no SIM countries are available (fail-closed: unreadable/no SIMs).
+ * Returns null when coverage is incomplete/unreadable (fail-closed).
  */
 internal fun simLookupHomeCountries(context: Context): List<String>? {
-    val countries = runCatching { carrierCountries(context) }.getOrNull() ?: return null
-    val list = countries.values
+    val complete = runCatching {
+        (context.applicationContext as? EvenStevenApp)?.simRepository?.inventory?.value?.countries
+    }.getOrNull() ?: return null
+    val list = complete.values
         .map { it.trim().uppercase(java.util.Locale.ROOT) }
         .filter { it.isNotBlank() }
         .distinct()
