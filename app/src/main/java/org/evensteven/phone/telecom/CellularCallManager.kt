@@ -56,6 +56,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.ScamCallCheckCarry
 import org.evensteven.phone.model.ScamCallCheckVerdict
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.spamlist.spamListHits
@@ -71,6 +72,7 @@ import org.evensteven.phone.service.shouldLaunchDirectActivity
 import org.evensteven.phone.service.CustomRingbackManager
 import org.evensteven.phone.service.IncomingRingController
 import org.evensteven.phone.service.NothingGlyphManager
+import org.evensteven.phone.model.incomingSpamText
 import org.evensteven.phone.model.screeningNotice
 import org.evensteven.phone.model.withScreeningNotice
 import org.evensteven.phone.data.ringAccountKey
@@ -180,8 +182,8 @@ class CellularCallManager(
 
     // In-memory ScamCallCheck verdicts per cellular callId (ES-PEI23), set only
     // while that same callId rings; display gates on phase so answer/end clear.
-    private val scamVerdicts = mutableMapOf<String, org.evensteven.phone.model.ScamCallCheckVerdict>()
-    private val scamCarries = mutableMapOf<String, org.evensteven.phone.model.ScamCallCheckCarry>()
+    private val scamVerdicts = mutableMapOf<String, ScamCallCheckVerdict>()
+    private val scamCarries = mutableMapOf<String, ScamCallCheckCarry>()
 
     /** The call in the separate notification of a quiet call beside another SIM call. */
     val quietNotifiedCallId: String? get() = quietNotified?.callId
@@ -1796,7 +1798,7 @@ class CellularCallManager(
             callerNameAllowsName = presentation.showName,
             screening = screened.note(call),
             scamVerdict = scamVerdicts[id]?.takeIf { phase == CallPhase.INCOMING }
-                ?.let { if (scamReapplyStill(call, id)) it else null }
+                ?.let { if (scamReapplyStill(call, id, presentation)) it else null }
         )
     }
 
@@ -2041,7 +2043,7 @@ class CellularCallManager(
         }
     }
 
-    private fun ensureNotificationChannels() {
+    internal fun ensureNotificationChannels() {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(
             NotificationChannel(
@@ -2078,7 +2080,7 @@ class CellularCallManager(
         quietNotified = info
     }
 
-    private fun postCellularNotification(
+    internal fun postCellularNotification(
         info: UnifiedCallInfo,
         notificationId: Int = CELLULAR_NOTIFICATION_ID,
         update: Boolean = false,
@@ -2106,8 +2108,14 @@ class CellularCallManager(
         val keepQuiet = quietIncoming && (isKeyguardLocked || pm?.isInteractive == false)
         val headsUp = !keepQuiet && !info.ringsQuietly &&
             useHeadsUpCallChannel(isIncoming, IncomingCallUiVisibility.visible.value)
-        val channelId = if (headsUp) CHANNEL_CELL_INCOMING else CHANNEL_CELL_ONGOING
-        if (notificationId == CELLULAR_NOTIFICATION_ID) {
+        // A late lookup edits the existing notice in place. Only a visibility
+        // change may cancel and move it between the shade and heads-up channels.
+        val channelId = when {
+            update -> postedChannelId ?: return
+            headsUp -> CHANNEL_CELL_INCOMING
+            else -> CHANNEL_CELL_ONGOING
+        }
+        if (!update && notificationId == CELLULAR_NOTIFICATION_ID) {
             // A silenced call must not keep the next, ordinary call quiet.
             quietIncoming = isIncoming && !headsUp && !info.ringsQuietly
             // #967: a banner already on screen only goes away when the notification
@@ -2151,11 +2159,10 @@ class CellularCallManager(
             lineLabel = info.lineLabel,
             unknownLabel = context.getString(R.string.history_unknown),
         )
-        val spamWarning = info.spamListName?.let { context.getString(R.string.spam_warning, it) }
         val body = withScreeningNotice(
-            context.screeningNotice(info),
+            context.incomingSpamText(info),
             withScreeningNotice(
-                spamWarning,
+                context.screeningNotice(info),
                 withScreeningNotice(context.callerDetails(peer), identity.body)
             )
         )
@@ -2170,6 +2177,7 @@ class CellularCallManager(
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(identity.title)
                 .setContentText(body)
+                .setOnlyAlertOnce(update)
                 .setContentIntent(openIntent)
                 .setCategory(Notification.CATEGORY_CALL)
                 .setOngoing(true)
@@ -2204,6 +2212,7 @@ class CellularCallManager(
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(identity.title)
             .setContentText(body)
+            .setOnlyAlertOnce(update)
             .setContentIntent(openIntent)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setOngoing(true)
@@ -2239,11 +2248,11 @@ class CellularCallManager(
     internal fun applyScamVerdict(
         callId: String,
         verdict: ScamCallCheckVerdict,
-        carry: org.evensteven.phone.model.ScamCallCheckCarry
+        carry: ScamCallCheckCarry
     ): Boolean {
-        if (!ScamCallCheckLookups.verifyCarry(callId, carry)) return false
         val primary = _snapshot.value.primary
         if (primary?.callId != callId || primary.phase != CallPhase.INCOMING) return false
+        if (primary.remoteNumber.isBlank() || liveScamPresentation(callId, carry)?.allowLookup != true) return false
         scamVerdicts[callId] = verdict
         scamCarries[callId] = carry
         // Publish only this call's verdict: no full refreshState (that would
@@ -2251,8 +2260,27 @@ class CellularCallManager(
         // the call-scoped verdict from the map while it still rings.
         val updated = primary.copy(scamVerdict = verdict)
         _snapshot.value = _snapshot.value.copy(primary = updated)
-        postCellularNotification(updated)
+        postCellularNotification(updated, update = true)
         return true
+    }
+
+    /** A valid lookup token and unchanged digits do not imply permission to disclose the number. */
+    private fun liveScamPresentation(id: String, carry: ScamCallCheckCarry): CallerPresentationDecision? {
+        val call = primaryCallObject() ?: return null
+        if (callIds[call] != id || mapPhase(call.stateCompat()) != CallPhase.INCOMING) return null
+        if (!scamBindingStill(call, id, carry)) return null
+        return presentationDecision(call.details)
+    }
+
+    internal fun spamPagePresentation(info: UnifiedCallInfo): CallerPresentationDecision? {
+        val carry = scamCarries[info.callId] ?: return null
+        if (scamVerdicts[info.callId] != info.scamVerdict) return null
+        return liveScamPresentation(info.callId, carry)
+    }
+
+    private fun scamBindingStill(call: Call, id: String, carry: ScamCallCheckCarry): Boolean {
+        val binding = currentSimLineBinding(call) ?: return false
+        return ScamCallCheckLookups.reapplyVerdictStill(id, carry, binding.lineKey, binding.digits)
     }
 
     /**
@@ -2264,12 +2292,9 @@ class CellularCallManager(
      * line/digits clears the verdict for this call instance: zero resurface,
      * display state cleared, a re-enabled line never re-shows it.
      */
-    private fun scamReapplyStill(call: Call, id: String): Boolean {
-        val carry = scamCarries[id] ?: return false
-        val binding = currentSimLineBinding(call)
-        val still = ScamCallCheckLookups.reapplyVerdictStill(
-            id, carry, binding?.lineKey, binding?.digits
-        )
+    private fun scamReapplyStill(call: Call, id: String, presentation: CallerPresentationDecision): Boolean {
+        val carry = scamCarries[id]
+        val still = presentation.allowLookup && carry != null && scamBindingStill(call, id, carry)
         if (!still) {
             scamVerdicts.remove(id)
             scamCarries.remove(id)

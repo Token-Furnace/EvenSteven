@@ -96,7 +96,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -158,6 +157,8 @@ import org.evensteven.phone.model.audioRouteLabelRes
 import org.evensteven.phone.model.callPhaseLabelRes
 import org.evensteven.phone.ui.CappedFontScale
 import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.IncomingSpamWarning
+import org.evensteven.phone.model.incomingSpamWarning
 import org.evensteven.phone.model.screeningNotice
 import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.events.EvenStevenTextDeduper
@@ -316,6 +317,7 @@ internal fun PixelInCallScreen(
     micDeadReasonLine: String = "",
     /** #1249mic words change: More info dialog text - returned reason or No sound was sent only if none. */
     micDeadMoreReason: String = "",
+    onOpenSpamPage: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -725,23 +727,7 @@ internal fun PixelInCallScreen(
                     fontScale = LocalDensity.current.fontScale
                 )
 
-            // ES-PEI23 compact landscape incoming warning overlay: the readable
-            // chip overlays the top edge (never displaces Answer/Decline); it
-            // renders only while that same call rings with a suspicious verdict.
-            if (compactIncoming &&
-                scamChipVisible(call.scamVerdict, call.phase)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopCenter)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .zIndex(10f)
-                ) {
-                    ScamCallCheckChip(call = call)
-                }
-            }
-
+        val spamWarning = call.incomingSpamWarning()
         val shortWindow = maxHeight < 600.dp
         Column(
             modifier = Modifier
@@ -793,6 +779,9 @@ internal fun PixelInCallScreen(
                     .then(if (transcript || askSlowPhone) Modifier else Modifier.heightIn(min = infoHeight)),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // Scroll with the caller, never over it or the controls.
+                if (spamWarning != null) IncomingSpamHeading(spamWarning)
+
                 // Top Line & Quality Badge (SIM vs SIP clearly distinguished).
                 // With the transcript showing, the words take the room (#50 banner included).
                 if (!transcript) Row(
@@ -839,15 +828,6 @@ internal fun PixelInCallScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                    }
-
-                    call.spamListName?.takeIf { call.phase == CallPhase.INCOMING }?.let {
-                        Text(
-                            text = stringResource(R.string.spam_warning, it),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.testTag("incoming_spam_warning")
-                        )
                     }
 
                     if (!compactIncoming && call.detailBadge.isNotBlank()) {
@@ -943,18 +923,6 @@ internal fun PixelInCallScreen(
                         }
                     }
                 }
-
-            // ES-PEI23 ScamCallCheck warning chip: only while that same call
-            // rings and the verdict is suspicious. Answer/end leave INCOMING,
-            // so the phase gate clears it at once; the verdict rides the
-            // callId-bound call info, so the next call starts clean. Compact
-            // landscape incoming renders the chip as a top-edge overlay before
-            // this column (answer/decline not displaced), so this in-flow chip
-            // is skipped there.
-            if (!compactIncoming && scamChipVisible(call.scamVerdict, call.phase)) {
-                Spacer(Modifier.height(10.dp))
-                ScamCallCheckChip(call = call)
-            }
 
                 // ZRTP SAS verification prompt banner
                 if (call.transportType == CallTransportType.SIP &&
@@ -1083,6 +1051,15 @@ internal fun PixelInCallScreen(
                             )
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
+                                if (waitingInfo.possibleSpam) {
+                                    Text(
+                                        text = stringResource(R.string.spam_chip_headline),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        maxLines = 1,
+                                        modifier = Modifier.testTag("waiting_spam_warning")
+                                    )
+                                }
                                 val waitingInfoPeer = rememberPeer(waitingInfo)
                                 Text(
                                     text = waitingInfoPeer.titleOrUnknown(),
@@ -1706,6 +1683,11 @@ internal fun PixelInCallScreen(
 
             // ================= BOTTOM CONTROLS (PIXEL MATERIAL YOU) =================
             if (call.phase == CallPhase.INCOMING) {
+                // The weighted info area above yields this space. Nothing is
+                // reserved on ordinary calls and the button row stays anchored.
+                if (spamWarning is IncomingSpamWarning.Online) {
+                    ScamCallCheckCredit(spamWarning.page, onOpenSpamPage)
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

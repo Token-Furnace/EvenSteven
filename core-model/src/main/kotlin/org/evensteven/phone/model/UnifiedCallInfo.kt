@@ -258,7 +258,9 @@ data class SecondaryCallInfo(
      */
     val callerNameAllowsName: Boolean = true,
     /** The carrier's caller ID, when another name took [remoteName] (#1489). */
-    val sentName: String = ""
+    val sentName: String = "",
+    /** The waiting card needs only the warning, never the lookup details. */
+    val possibleSpam: Boolean = false,
 )
 
 data class UnifiedCallState(

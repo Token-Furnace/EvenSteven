@@ -2181,7 +2181,7 @@ class UnifiedCallCoordinator(
 
     // #1489: the saved name arrives after the first post, and contacts change while a call is up.
     private val contactNameJob = CallPeers.follow(appContext, scope, _sipActiveCall, _sipSecondaryLeg) {
-        _sipActiveCall.value?.let { SipForegroundService.refreshCallNotification(appContext, it) }
+        _sipActiveCall.value?.let { SipForegroundService.refreshCallNotification(appContext, sipScamVerdictLive(it)) }
         for (leg in listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value)) {
             sipConnections[leg.callId]?.setCallerDisplayName(
                 CallPeers.telecomName(leg.remoteNumber, appContext), TelecomManager.PRESENTATION_ALLOWED
@@ -3536,7 +3536,7 @@ class UnifiedCallCoordinator(
         val info = _sipActiveCall.value
         if (!SipCallTransitions.shouldShowIncomingUi(info, callId, incomingSipUiShownForCallId)) return
         incomingSipUiShownForCallId = callId
-        SipForegroundService.showIncomingCallNotification(appContext, info!!)
+        SipForegroundService.showIncomingCallNotification(appContext, sipScamVerdictLive(info!!))
         if (info.ringsQuietly) return
         val isScreenOff =
             (appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive == false
@@ -8198,7 +8198,10 @@ class UnifiedCallCoordinator(
         if (primary?.callId != callId || primary.phase != CallPhase.INCOMING) return false
         val updated = primary.copy(scamVerdict = verdict)
         sipScamCarries[callId] = carry
-        _sipActiveCall.value = updated
+        val live = sipScamVerdictLive(updated)
+        _sipActiveCall.value = live
+        // If Telecom has not shown this call yet, its first post will use [live].
+        SipForegroundService.refreshCallNotification(appContext, live)
         return true
     }
 
