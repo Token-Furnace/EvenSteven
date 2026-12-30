@@ -319,7 +319,7 @@ internal object MmsLive {
             // place on the same SIM is the same message. Scoped to the arriving subscription.
             val known = c.contentResolver.query(
                 MMS, arrayOf("_id"),
-                MmsRules.KNOWN_ANNOUNCEMENT,
+                "m_type IN (130,132) AND ((tr_id=? AND (ct_l=? OR (m_type=130 AND RESPONSE_STATUS=${MmsRules.DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP}))) OR (sub_id=? AND ct_l=?))",
                 arrayOf(n.transactionId, n.location, sub.toString(), n.location), null
             )?.use { it.count } ?: 0
             log("PUSH category=notice sub=$sub from=${n.from != null} known=$known")
@@ -328,7 +328,7 @@ internal object MmsLive {
                 null
             } else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 130, n.transactionId, n.location, n.from ?: MmsRules.UNKNOWN_SENDER, emptyList(), emptyList(), screening = MmsScreening.forSender(c, sub, n.from))
         }
-        if (row == null) { retryKnown(c, n.transactionId, sub, n.location); return }
+        if (row == null) { retryKnown(c, n.transactionId); return }
         fetch(c, sub, n.location, row)
     }
 
@@ -479,9 +479,9 @@ internal object MmsLive {
 
 
 
-    private fun retryKnown(c: Context, tid: String, sub: Int, location: String) {
+    private fun retryKnown(c: Context, tid: String) {
         runCatching {
-            c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "ct_l", "m_type", Telephony.BaseMmsColumns.RESPONSE_STATUS), "m_type=130 AND (tr_id=? OR (sub_id=? AND ct_l=?))", arrayOf(tid, sub.toString(), location), null)?.use { q ->
+            c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "ct_l", "m_type", Telephony.BaseMmsColumns.RESPONSE_STATUS), "tr_id=? AND m_type=130", arrayOf(tid), null)?.use { q ->
                 while (q.moveToNext()) {
                     val respSt = if (q.isNull(4)) null else q.getInt(4)
                     // Permanent carrier-unavailable (#1394): do not auto-retry.
@@ -903,8 +903,7 @@ internal object MmsLive {
     }
 
     /**
-     * Rows for Messages; id is mms:<row>:<first picture part, first video part or 0>.
-     * One row per message; the bubble loads all its parts (mediaParts). Every row
+     * Rows for Messages; id is mms:<row>:<picture part, video part or 0>. Every row
      * loads (#1110): the newest-40 cap is gone, so no conversation (or an
      * older message inside one) can vanish behind it. Cost, deliberate:
      * whole-store read at Messages open: every MMS row now also runs

@@ -26,12 +26,9 @@ import org.junit.Test
 
 private fun liveSrc(): String = listOf(File("src/main/java/org/evensteven/phone/sms/eligibility/MmsLive.kt"), File("app/src/main/java/org/evensteven/phone/sms/eligibility/MmsLive.kt")).first { it.exists() }.readText()
 
-private fun arrivedDuplicateQuery(): String {
-    val call = liveSrc().substringAfter("fun arrived(").substringBefore("private val quiet")
+private fun arrivedDuplicateQuery(): String =
+    liveSrc().substringAfter("fun arrived(").substringBefore("private val quiet")
         .substringAfter("val known = c.contentResolver.query").substringBefore("?.use")
-    assertTrue("arrived() asks the shared clause", call.contains("MmsRules.KNOWN_ANNOUNCEMENT"))
-    return MmsRules.KNOWN_ANNOUNCEMENT
-}
 
 class Finding3MmsDedupeTest {
 

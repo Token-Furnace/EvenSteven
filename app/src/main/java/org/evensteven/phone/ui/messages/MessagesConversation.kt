@@ -361,18 +361,18 @@ private fun CarrierMedia(messageId: String) {
         value = mediaParts(app, messageId).ifEmpty { listOf(first) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        parts.forEach { part -> androidx.compose.runtime.key(part) { CarrierMediaPart(part) } }
+        parts.forEach { part -> androidx.compose.runtime.key(part) { CarrierMediaPart(part, if (parts.size > 4) MANY_PICTURES_PIXELS else MAX_SHOWN_PIXELS) } }
     }
 }
 
 @Composable
-private fun CarrierMediaPart(part: Long) {
+private fun CarrierMediaPart(part: Long, maxSide: Int) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var viewerPart by remember(part) { mutableStateOf<Long?>(null) }
     var decodeAttempted by remember(part) { mutableStateOf(false) }
     val picture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, part) {
         val decoded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            decodeBoundedUri(ctx, android.net.Uri.parse("content://mms/part/$part"))
+            decodeBoundedUri(ctx, android.net.Uri.parse("content://mms/part/$part"), maxSide)
         }
         value = decoded
         decodeAttempted = true

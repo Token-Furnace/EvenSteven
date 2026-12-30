@@ -44,7 +44,10 @@ import org.evensteven.phone.messaging.ProviderSendPolicy
 import java.io.ByteArrayOutputStream
 import java.io.File
 
-private const val MAX_SHOWN_PIXELS = 1280
+internal const val MAX_SHOWN_PIXELS = 1280
+
+/** One bubble with many pictures holds them all in memory: smaller there; the viewer still opens the large one. */
+internal const val MANY_PICTURES_PIXELS = 640
 private const val MAX_PICK_BYTES = 16 * 1024 * 1024
 
 /** Pictures of a provider message. Ready ones open full-screen on tap; missing ones show progress + retry hint. */
