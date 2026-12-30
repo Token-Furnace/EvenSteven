@@ -18,18 +18,21 @@ class BluetoothMicRecoveryWiringTest {
         File("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"),
     ).first { it.exists() }.readText()
 
+    private fun noticeTick(): String {
+        val start = source.indexOf("private fun startBluetoothHeadsetNoticeTick() {")
+        val end = source.indexOf("\n    }", start)
+        assertTrue(start >= 0 && end > start)
+        return source.substring(start, end)
+    }
+
     @Test
-    fun `the failed notice runs the microphone recovery once per armed attempt`() {
-        val recovery = "notice == BluetoothHeadsetNoticePolicy.Notice.NOT_CONNECTED &&\n" +
-            "                        bluetoothMicRecoveryArmed &&\n" +
-            "                        HeadsetStatusRecorder.refusedVoiceLink()"
-        assertTrue(source.contains(recovery))
-        assertTrue(
-            source.contains(
-                "bluetoothMicRecoveryArmed = false\n" +
-                    "                        engine?.restorePhoneMicrophone(info.callId, allowHold = mayAppEndCall(info))"
-            )
-        )
+    fun `the policy sees fresh status and runs the recovery once per armed attempt`() {
+        val tick = noticeTick()
+        assertTrue(tick.contains("status = HeadsetStatusRecorder.snapshot()"))
+        assertTrue(tick.contains("delayMs = result.recheckAfterMs ?: BLUETOOTH_HEADSET_TICK_MS"))
+        assertTrue(tick.contains("if (result.restore && bluetoothMicRecoveryArmed) {\n" +
+            "                        bluetoothMicRecoveryArmed = false\n" +
+            "                        engine?.restorePhoneMicrophone(info.callId, allowHold = mayAppEndCall(info))"))
     }
 
     @Test
@@ -39,9 +42,11 @@ class BluetoothMicRecoveryWiringTest {
 
     @Test
     fun `lost never recovers`() {
-        val block = source.substringAfter(
-            "if (notice == BluetoothHeadsetNoticePolicy.Notice.NOT_CONNECTED &&"
-        ).substringBefore("// #1477 Shri GO: More-info status line")
+        val tick = noticeTick()
+        val start = tick.indexOf("if (result.restore && bluetoothMicRecoveryArmed)")
+        val end = tick.indexOf("engine?.restorePhoneMicrophone(", start)
+        assertTrue(start >= 0 && end > start)
+        val block = tick.substring(start, end)
         assertFalse(block.contains("Notice.LOST"))
     }
 

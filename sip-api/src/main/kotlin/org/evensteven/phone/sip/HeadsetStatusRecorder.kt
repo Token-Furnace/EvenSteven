@@ -54,11 +54,11 @@ object HeadsetStatusRecorder {
      * without any refusal is not a refusal: the link may still land, so the
      * microphone recovery waits for the policy's failed notice to settle it.
      */
-    fun refusedVoiceLink(): Boolean {
-        val s = snapshot
-        val scoRefused = s.scoState != null && (s.scoState == 0 || s.scoState == -1)
-        val audioDisconnected = s.audioState != null && s.audioState == 10
-        val connectionDisconnected = s.connectionState != null && s.connectionState == 0
+    fun refusedVoiceLink(s: Snapshot = snapshot, afterMs: Long? = null): Boolean {
+        fun fresh(at: Long?) = afterMs == null || (at != null && at > afterMs)
+        val scoRefused = fresh(s.scoAtMs) && (s.scoState == 0 || s.scoState == -1)
+        val audioDisconnected = fresh(s.audioAtMs) && s.audioState == 10
+        val connectionDisconnected = fresh(s.connectionAtMs) && s.connectionState == 0
         val stillConnecting = s.scoState == 2 || s.audioState == 11
         return !stillConnecting && (scoRefused || audioDisconnected || connectionDisconnected || !s.any)
     }
