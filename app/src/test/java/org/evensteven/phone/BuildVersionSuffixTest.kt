@@ -25,7 +25,7 @@ class BuildVersionSuffixTest {
         val name = BuildConfig.VERSION_NAME
         assertTrue(
             name.matches(
-                Regex("1\\.1\\.9-dev(\\+g[0-9a-f]{7,40}(\\.\\d{8}T\\d{4}Z)?(-dirty)?)?")
+                Regex("\\d+\\.\\d+\\.\\d+(-dev)?(\\+g[0-9a-f]{7,40}(\\.\\d{8}T\\d{4}Z)?(-dirty)?)?")
             )
         )
     }

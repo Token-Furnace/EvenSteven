@@ -23,9 +23,9 @@ CI runs the release unit tests in the same gradle call as the bundle build.
 
 `-PabiSplits` must not be combined with the bundle: Gradle refuses a bundle
 with APK splits, and Play splits the bundle by ABI itself. The version code is
-`B*10` (docs/RELEASING.md section 1), with `B` at least 15: the first bundle
-is 150 for the first Play build. Play never accepts a code twice, so raise
-`B` between uploads: `B = 16` gives 160, `B = 17` gives 170, and so on.
+`B*10+2` (docs/RELEASING.md section 1), the same as the arm64-v8a APK, with
+`B` at least 15: the first v1.2.0 bundle is 162. Play never accepts a code twice, so raise
+`B` between uploads: `B = 16` gives 162, `B = 17` gives 172, and so on.
 
 ## Checks
 

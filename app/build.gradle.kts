@@ -293,7 +293,7 @@ android {
         applicationId = "org.evensteven.phone"
         minSdk = 30
         targetSdk = 36
-        versionCode = 15
+        versionCode = 16
         // Literal on purpose: repo text tooling (fdroid_checks, release
         // tag gates, release-evidence) parses this line. The commit
         // suffix rides versionNameSuffix instead (below), so the
@@ -302,7 +302,7 @@ android {
         // F-Droid-recipe builds that must match their declared
         // version exactly); BuildConfig GIT_SHA/GIT_COMMIT_TIME are
         // still populated either way.
-        versionName = "1.1.9-dev"
+        versionName = "1.2.0"
         manifestPlaceholders["appLabel"] = "@string/app_name"
         if (everyday != null) {
             applicationIdSuffix = ".alpha"
@@ -569,7 +569,8 @@ android {
 
 // The Google Play bundle is the normal release build, bundled without APK
 // splits (docs/PLAY-BUNDLE.md): AGP refuses a bundle together with
-// -PabiSplits, so the bundle sets the split code B*10 itself here.
+// -PabiSplits, so the bundle sets the code itself here: B*10+2, the same number
+// as the arm64-v8a split APK, so a Play install and our arm64 phones match.
 val playTasks = gradle.startParameter.taskNames
 val playBundle = !engineFree &&
     playTasks.any { it.substringAfterLast(':') == "bundleRelease" } &&
@@ -587,7 +588,8 @@ if (enableAbiSplits || playBundle) {
                 val abiFilter = output.filters
                     .find { it.filterType == FilterConfiguration.FilterType.ABI }
                     ?.identifier
-                val abiOffset = if (abiFilter != null) abiCodes[abiFilter] ?: 0 else 0
+                val abiOffset = if (abiFilter != null) abiCodes[abiFilter] ?: 0
+                else if (playBundle) abiCodes.getValue("arm64-v8a") else 0
                 output.versionCode.set(baseCode * 10 + abiOffset)
             }
         }

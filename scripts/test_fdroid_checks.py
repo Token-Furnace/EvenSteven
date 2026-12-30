@@ -236,33 +236,37 @@ class ReleaseChecks(Case):
                      ("add", "."), ("commit", "-qm", "baseline")):
             subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
 
-    def candidate(self, code, changelog=False):
-        self.mutate("app/build.gradle.kts", 'versionName = "1.1.9-dev"', 'versionName = "1.2.0"')
-        self.mutate("fdroid/org.evensteven.phone.yml", "versionName: 1.1.9-dev", "versionName: 1.2.0")
-        self.mutate("fdroid/org.evensteven.phone.yml", "CurrentVersion: 1.1.9-dev", "CurrentVersion: 1.2.0")
-        if code != 15:
-            self.mutate("app/build.gradle.kts", "versionCode = 15", f"versionCode = {code}")
-            self.mutate("fdroid/org.evensteven.phone.yml", "versionCode: 15", f"versionCode: {code}")
-            self.mutate("fdroid/org.evensteven.phone.yml", "CurrentVersionCode: 15", f"CurrentVersionCode: {code}")
+    def candidate(self, bump, changelog=False):
+        name, code = validate(self.root)["gradle_version"]
+        code = int(code)
+        new = code + bump
+        recipe = "fdroid/org.evensteven.phone.yml"
+        self.mutate("app/build.gradle.kts", f'versionName = "{name}"', 'versionName = "9.9.9"')
+        self.mutate(recipe, f"versionName: {name}", "versionName: 9.9.9")
+        self.mutate(recipe, f"CurrentVersion: {name}", "CurrentVersion: 9.9.9")
+        if bump:
+            self.mutate("app/build.gradle.kts", f"versionCode = {code}", f"versionCode = {new}")
+            self.mutate(recipe, f"versionCode: {code}", f"versionCode: {new}")
+            self.mutate(recipe, f"CurrentVersionCode: {code}", f"CurrentVersionCode: {new}")
         if changelog:
-            notes = self.root / f"fastlane/metadata/android/en-US/changelogs/{code}.txt"
+            notes = self.root / f"fastlane/metadata/android/en-US/changelogs/{new}.txt"
             notes.parent.mkdir(parents=True, exist_ok=True)
             notes.write_text("Release notes\n")
         return validate(self.root, release_check=True, base_ref="HEAD")
 
     def test_release_requires_bump_and_changelog_before_tag(self):
-        result = self.candidate(15)
+        result = self.candidate(0)
         failed = {c["check"] for c in result["checks"] if not c["ok"]}
         self.assertIn("release_version_code_bumped", failed)
         self.assertIn("release_changelog_present", failed)
 
     def test_release_passes_with_bump_and_changelog(self):
-        result = self.candidate(16, changelog=True)
+        result = self.candidate(1, changelog=True)
         self.assertEqual(result["verdict"], "READY", [c for c in result["checks"] if not c["ok"]])
 
     def test_last_final_tag_is_a_floor(self):
         subprocess.run(["git", "-C", str(self.root), "tag", "v1.1.9"], check=True)
-        result = self.candidate(15, changelog=True)
+        result = self.candidate(0, changelog=True)
         self.assertFalse(next(c["ok"] for c in result["checks"]
                               if c["check"] == "release_version_code_bumped"))
 
@@ -308,7 +312,7 @@ class MutationTests(Case):
         self.mutate(
             "app/build.gradle.kts",
             f'versionName = "{validate(REAL)["gradle_version"][0]}"',
-            'versionName = "1.2.0"',
+            'versionName = "9.9.9"',
         )
         self.fails("recipe_version_matches_gradle")
 
