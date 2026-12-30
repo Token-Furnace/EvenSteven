@@ -67,12 +67,23 @@ class Inbound1513DeviceTest {
 
     @Test fun notedTextIsStoredOnce() { ordinary(); note("noted"); retryFailedProviderInserts(context); retryFailedProviderInserts(context); assertStored("noted", 1) }
 
-    /** Host phase "before": without the role, a downloaded picture is kept and a text is noted. */
+    @Test fun finishKeptAfterRoleReturns() {
+        assumeTrue(phase == "regained")
+        assertTrue(AndroidSmsRoleGate(context).isSmsRoleHeld())
+        var acknowledgements = 0
+        MmsLive.ackSenderOverride = { _, _, _, _ -> acknowledgements++ }
+        try { MmsLive.finishKept(context) } finally { MmsLive.ackSenderOverride = null }
+        assertEquals(1, acknowledgements)
+        assertFalse(File(context.noBackupFilesDir, "mms-kept/role-1513.pdu").exists())
+    }
+
+    /** Without the role, a downloaded picture is kept and a text is noted. */
     @Test fun phaseBefore() { assumeTrue(phase == "before")
         assertFalse(AndroidSmsRoleGate(context).isSmsRoleHeld())
         note("after restart")
         val f = File(File(context.cacheDir, "mms").apply { mkdirs() }, "role-1513.pdu").apply { writeBytes(picture()) }
-        MmsLive.result(context, Intent("org.evensteven.phone.MMS_FETCHED").putExtra("file", f.name).putExtra("row", -1L)
+        val waiting = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("waitingRow")?.toLong() ?: -1L
+        MmsLive.result(context, Intent("org.evensteven.phone.MMS_FETCHED").putExtra("file", f.name).putExtra("row", waiting)
             .putExtra("sub", sub).putExtra("loc", "http://mmsc.invalid/role-1513"), android.app.Activity.RESULT_OK)
         assertTrue("the picture is kept", File(context.noBackupFilesDir, "mms-kept/role-1513.pdu").exists())
     }

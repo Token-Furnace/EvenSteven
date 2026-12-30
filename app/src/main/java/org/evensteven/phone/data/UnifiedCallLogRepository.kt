@@ -43,6 +43,7 @@ import org.evensteven.phone.model.NearWriteUp
 import org.evensteven.phone.model.callLogLabelRes
 import org.evensteven.phone.model.FavoriteContact
 import org.evensteven.phone.telecom.ContactNames
+import org.evensteven.phone.telecom.PersonalLabels
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.isFailureClass
@@ -254,6 +255,8 @@ class UnifiedCallLogRepository(
                 _callLogsReadState.value = RecentsReadState.FAILED
                 return@launch
             }
+            // Before the slow history read: a call may already be ringing (#37).
+            publishLabels()
             // Serialize refreshes (#34 step 4): warm role-loss bursts (resume +
             // dialer-change receiver + permission callbacks) otherwise launch
             // overlapping reads on Dispatchers.IO. A superseded refresh's
@@ -968,6 +971,7 @@ class UnifiedCallLogRepository(
                     SQLiteDatabase.CONFLICT_REPLACE
                 )
             }
+            publishLabels()
             refreshAll()
         }
     }
@@ -978,6 +982,7 @@ class UnifiedCallLogRepository(
         ioScope.launch {
             if (!store.isReady) return@launch
             writableDatabase.delete("caller_labels", "number_key = ?", arrayOf(key))
+            publishLabels()
             refreshAll()
         }
     }
@@ -1641,6 +1646,10 @@ class UnifiedCallLogRepository(
             }
         }
     }.getOrDefault(emptyList())
+
+    /** Read and publish as one step, so an older read never replaces a newer one. */
+    @Synchronized
+    private fun publishLabels() = PersonalLabels.publish(readCallerLabels())
 
     private fun readCallerLabels(): Map<String, String> {
         val labels = HashMap<String, String>()

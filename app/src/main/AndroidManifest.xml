@@ -207,6 +207,14 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Daily cleanup of SIM numbers the user dialled when call-log access
+             is unavailable: entries older than seven days are removed, current
+             ones are kept. Runs with the app closed and survives reboot. -->
+        <service
+            android:name=".data.DialledSimNumbersTidyJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <service
             android:name=".telecom.EvenStevenInCallService"
             android:enabled="true"

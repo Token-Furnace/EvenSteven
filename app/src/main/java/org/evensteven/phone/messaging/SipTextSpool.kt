@@ -25,6 +25,7 @@ data class IncomingSipText(
     val remoteDisplayName: String,
     val body: String,
     val receivedAtMs: Long,
+    val moveToBlocked: Boolean = false,
 )
 
 /**
@@ -51,6 +52,7 @@ class SipTextSpool(private val dir: File) {
                     out.write(utf8)
                 }
                 out.writeLong(text.receivedAtMs)
+                out.writeBoolean(text.moveToBlocked)
             }
         }.toByteArray()
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
@@ -96,7 +98,7 @@ class SipTextSpool(private val dir: File) {
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 1, ivEnd - 1))
         DataInputStream(cipher.doFinal(bytes, ivEnd, bytes.size - ivEnd).inputStream()).use { input ->
             fun next() = String(ByteArray(input.readInt()).also(input::readFully))
-            IncomingSipText(next(), next(), next(), next(), next(), input.readLong())
+            IncomingSipText(next(), next(), next(), next(), next(), input.readLong(), input.available() > 0 && input.readBoolean())
         }
     } catch (e: Exception) {
         Log.w(TAG, "held text not read type=${e.javaClass.simpleName}")
