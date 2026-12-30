@@ -100,8 +100,22 @@ internal object BaresipNativeCallbackSink {
     @JvmStatic
     fun onIncomingCall(
         callId: String, epoch: Long, accountId: String,
+        number: String, name: String, hasVideo: Boolean, addressHidden: Boolean,
+    ) = emitDialog(
+        BaresipNativePort.Event.IncomingCall(callId, epoch, accountId, number, name, hasVideo, addressHidden)
+    )
+
+    /**
+     * The entry point of a libbaresip.so built before the hidden address was
+     * reported. The shim looks this method up by its exact signature, so without it
+     * such a library would lose every incoming call. It cannot tell whether the
+     * address was hidden, so the call rings as usual but is never looked up online.
+     */
+    @JvmStatic
+    fun onIncomingCall(
+        callId: String, epoch: Long, accountId: String,
         number: String, name: String, hasVideo: Boolean,
-    ) = emitDialog(BaresipNativePort.Event.IncomingCall(callId, epoch, accountId, number, name, hasVideo))
+    ) = onIncomingCall(callId, epoch, accountId, number, name, hasVideo, addressHidden = true)
 
     @JvmStatic
     fun onCallRinging(callId: String, epoch: Long, earlyMedia: Boolean) =

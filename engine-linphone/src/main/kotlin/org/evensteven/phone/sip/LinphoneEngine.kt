@@ -5241,7 +5241,8 @@ class LinphoneEngine(
                     key, accountId, number, name,
                     hasVideoOffer = hasVideo,
                     hasDisplayName = displayName.isNotBlank(),
-                    accountSnapshot = snapshot
+                    accountSnapshot = snapshot,
+                    addressHidden = HiddenCallerAddress.isAnonymousHost(remote?.domain),
                 )
                 // #50 early media: the call was created straight into early media
                 // (no IncomingReceived first), so report for this key now that

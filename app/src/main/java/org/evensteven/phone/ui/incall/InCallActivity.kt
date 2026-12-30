@@ -1,6 +1,8 @@
 package org.evensteven.phone.ui.incall
 
 import android.Manifest
+import android.app.KeyguardManager
+import android.net.Uri
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -58,6 +60,7 @@ import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.openSpamPageIfCurrent
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
@@ -441,6 +444,7 @@ class InCallActivity : ComponentActivity() {
                     val videoTileAllowed = primary.localVideoEnabled || pinnedCanVideo
                     PixelInCallScreen(
                         call = primary,
+                        onOpenSpamPage = { page -> openSpamPage(primary, page) },
                         videoTileAllowed = videoTileAllowed,
                         answerVideoAllowed = pinnedCanVideo,
                         upgradeAcceptAllowed = pinnedCanVideo,
@@ -821,6 +825,35 @@ class InCallActivity : ComponentActivity() {
                     }
                 )
             }
+        }
+    }
+
+    /** A browser launch belongs to the original ringing call, even after an unlock prompt. */
+    private fun openSpamPage(call: UnifiedCallInfo, page: String) {
+        fun openIfRinging() {
+            if (isFinishing || isDestroyed) return
+            val coordinator = EvenStevenApp.instance.callCoordinator
+            call.openSpamPageIfCurrent(
+                page, coordinator.callState.value.primaryCall,
+                coordinator.cellularCallManager::spamPagePresentation,
+            ) { url ->
+                // Keep the call on the back stack even if no browser can open the page.
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
+                } catch (_: android.content.ActivityNotFoundException) {
+                    return@openSpamPageIfCurrent
+                } catch (_: SecurityException) {
+                    return@openSpamPageIfCurrent
+                }
+            }
+        }
+        val lock = getSystemService(KeyguardManager::class.java)
+        if (lock?.isKeyguardLocked == true) {
+            lock.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() = openIfRinging()
+            })
+        } else {
+            openIfRinging()
         }
     }
 

@@ -113,4 +113,22 @@ class ScamCallCheckParseTest {
         assertTrue(ScamCallCheckParse.parse("{truncated", "12025550143") is ScamCallCheckParseOutcome.Malformed)
         assertTrue(ScamCallCheckParse.parse("[1,2,3]", "12025550143") is ScamCallCheckParseOutcome.Malformed)
     }
+
+    @Test fun `deeply nested answer is refused instead of overflowing the stack`() {
+        val levels = 30_000 // about the most that fits into the 64 KiB answer limit
+        val arrays = withPhone("12025550143", """"risk":{"level":"suspicious"},"x":""" + "[".repeat(levels) + "]".repeat(levels) + "}")
+        val objects = "{\"a\":".repeat(10_000) + "1" + "}".repeat(10_000)
+        // a lone quote in a single-quoted name hides the brackets from a strict count
+        val lenient = "{'\"':" + "[".repeat(levels) + "]".repeat(levels) + "}"
+        for (body in listOf(arrays, objects, "[".repeat(60_000), lenient)) {
+            assertTrue(ScamCallCheckParse.parse(body, "12025550143") is ScamCallCheckParseOutcome.Malformed)
+        }
+    }
+
+    @Test fun `brackets inside a comment do not count as nesting`() {
+        val comment = "[{".repeat(100) + "\\\"" + "[".repeat(100)
+        val l = parsed(withPhone("12025550143", """"risk":{"level":"suspicious"},"community":{"reportCount":3,"reports":[{"comment":"$comment"}]}}"""))
+        assertTrue(l.riskSuspicious)
+        assertEquals(3, l.reportCount)
+    }
 }

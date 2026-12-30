@@ -417,13 +417,14 @@ class FakeBaresipPort(
         number: String = "101",
         name: String = "Bob",
         hasVideoOffer: Boolean = false,
+        addressHidden: Boolean = false,
     ) {
         // An incoming callback is a dialog incarnation too: record it as
         // alive when it is the current one (a stale epoch stays unaddressable).
         if (callEpochs[callId] == epoch && !incarnationStates.containsKey(callId to epoch)) {
             incarnationStates[callId to epoch] = BaresipNativePort.DialogState.Alive
         }
-        emit(BaresipNativePort.Event.IncomingCall(callId, epoch, accountId, number, name, hasVideoOffer))
+        emit(BaresipNativePort.Event.IncomingCall(callId, epoch, accountId, number, name, hasVideoOffer, addressHidden))
     }
 
     fun emitCallRinging(callId: String, epoch: Long, earlyMedia: Boolean = false) =
