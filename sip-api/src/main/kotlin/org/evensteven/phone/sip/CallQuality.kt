@@ -146,6 +146,12 @@ class CallQualityTracker {
     private var longestSilent = 0
     private var micSilentNow = 0
     private var micSilentSeen = false
+    private var lastReportAgeMs: Long? = null
+    private var reportsSeen = 0
+    private var sinceReport = 0
+    private var longestReportGap = 0
+    private var ownSoundLostNow = false
+    private var ownSoundLostSeen = false
     private var pictureSeconds = 0
     private var badPictureSeconds = 0
     private var blackSeconds = 0
@@ -174,6 +180,7 @@ class CallQualityTracker {
         lastPackets = stats.packetsRecv
         micSilentNow = if (!muted && stats.micSilenced == true) micSilentNow + 1 else 0
         if (micSilentNow >= SILENT_AFTER_S) micSilentSeen = true
+        watchReports(stats.farReportAgeMs, muted)
 
         val lossIn = (stats.lossRateRxPercent + (stats.lateRatePercent ?: 0f)).coerceAtMost(100f)
         lossInSum += lossIn
@@ -232,6 +239,35 @@ class CallQualityTracker {
         if (recent.size > WINDOW) recent.removeFirst()
     }
 
+    /**
+     * All our sound is lost: their sound still arrives, but their reports about ours have stopped.
+     * RFC 3550 section 6.4.1: "there will be no reception report block issued for a source if all
+     * packets from that source sent during the last reporting interval have been lost."
+     *
+     * The engines see a report only when its figures change, so a far end that repeats the same
+     * figures looks as if it had stopped. It counts only after [REPORTS_TO_TRUST] changes, and must
+     * then be quiet for twice its longest gap so far. A far end that never reports, or never changes
+     * its figures, is never judged. Seconds while muted or without their sound do not count, and
+     * nothing is sampled on hold.
+     */
+    private fun watchReports(ageMs: Long?, muted: Boolean) {
+        val before = lastReportAgeMs
+        lastReportAgeMs = ageMs
+        val limit = maxOf(REPORTS_STOPPED_AFTER_S, 2 * longestReportGap)
+        if (ageMs != null && (before == null || ageMs < before || ageMs < 1_000)) {
+            // A longer gap may have been a real loss: it must not teach us to wait longer next time.
+            if (reportsSeen > 0 && sinceReport < limit) longestReportGap = maxOf(longestReportGap, sinceReport)
+            reportsSeen++
+            sinceReport = 0
+        } else if (muted) {
+            sinceReport = 0
+        } else if (silentNow == 0) {
+            sinceReport++
+        }
+        ownSoundLostNow = reportsSeen >= REPORTS_TO_TRUST && silentNow < SILENT_AFTER_S && sinceReport >= limit
+        if (ownSoundLostNow) ownSoundLostSeen = true
+    }
+
     /** The problems of this moment, worst first. A loss must show in 3 of 4 samples, so it does not flicker. */
     fun live(): List<CallProblem> {
         val now = recent.lastOrNull() ?: return emptyList()
@@ -244,7 +280,7 @@ class CallQualityTracker {
                 CallProblem.PICTURE_FROZEN -> now.picture == VideoHealthState.FROZEN
                 CallProblem.PICTURE_BLACK -> now.picture == VideoHealthState.BLACK
                 CallProblem.LOSS_RECEIVING -> silentNow < SILENT_AFTER_S && mostly { s -> s.lossIn >= LOSS_POOR }
-                CallProblem.LOSS_SENDING -> mostly { s -> (s.lossOut ?: 0f) >= LOSS_POOR }
+                CallProblem.LOSS_SENDING -> ownSoundLostNow || mostly { s -> (s.lossOut ?: 0f) >= LOSS_POOR }
                 CallProblem.DELAY -> mostly { s -> (s.rttMs ?: 0f) > RTT_POOR }
             }
         }
@@ -268,7 +304,7 @@ class CallQualityTracker {
                 CallProblem.PICTURE_FROZEN -> frozenSeen || (flow?.freezeCount ?: 0) > 0
                 CallProblem.PICTURE_BLACK -> blackSeconds > 0
                 CallProblem.LOSS_RECEIVING -> lossIn >= LOSS_FAIR
-                CallProblem.LOSS_SENDING -> (lossOut ?: 0f) >= LOSS_FAIR
+                CallProblem.LOSS_SENDING -> ownSoundLostSeen || (lossOut ?: 0f) >= LOSS_FAIR
                 CallProblem.DELAY -> (rtt ?: 0f) > RTT_POOR
             }
         }
@@ -289,7 +325,7 @@ class CallQualityTracker {
                 else -> worse(byLoss(lossIn), byDelay(rtt))
             },
             theyHear = when {
-                micSilentSeen -> QualityGrade.POOR
+                micSilentSeen || ownSoundLostSeen -> QualityGrade.POOR
                 lossOut == null -> QualityGrade.UNKNOWN
                 else -> worse(byLoss(lossOut), byDelay(rtt)).ifReported(stats.farReportAgeMs)
             },
@@ -338,6 +374,8 @@ class CallQualityTracker {
     private companion object {
         const val WINDOW = 4
         const val SILENT_AFTER_S = 5
+        const val REPORTS_TO_TRUST = 3
+        const val REPORTS_STOPPED_AFTER_S = 15
         const val LOSS_FAIR = 2f
         const val LOSS_POOR = 8f
         const val RTT_FAIR = 200f
