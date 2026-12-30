@@ -10,6 +10,31 @@ import org.evensteven.phone.model.AudioRoute
 
 class SipAudioDevicePolicyTest {
 
+    @Test fun phoneReadbackReplacesBluetoothConfirmationWithoutChangingTheRequest() {
+        val report = SipAudioDevicePolicy.afterBluetoothRefusal(
+            AudioDeviceKind.EARPIECE, AudioDeviceKind.MICROPHONE, false
+        )
+        assertEquals(AudioRoute.BLUETOOTH, report.requested)
+        assertEquals(AudioRoute.EARPIECE, report.playback)
+        assertEquals(AudioRoute.EARPIECE, report.capture)
+    }
+
+    @Test fun refusedHeadsetDoesNotInventAPhoneRouteOrConfirmDeadDevices() {
+        val speaker = SipAudioDevicePolicy.afterBluetoothRefusal(
+            AudioDeviceKind.SPEAKER, AudioDeviceKind.BLUETOOTH_SCO, false
+        )
+        assertEquals(AudioRoute.SPEAKER, speaker.playback)
+        assertNull(speaker.capture)
+        for (kind in listOf(null, AudioDeviceKind.BLUETOOTH, AudioDeviceKind.UNKNOWN)) {
+            assertNull(SipAudioDevicePolicy.afterBluetoothRefusal(kind, null, false).playback)
+        }
+        val stuck = SipAudioDevicePolicy.afterBluetoothRefusal(
+            AudioDeviceKind.EARPIECE, AudioDeviceKind.MICROPHONE, true
+        )
+        assertNull(stuck.playback)
+        assertNull(stuck.capture)
+    }
+
     /** Mirrors how liblinphone enumerates Android devices: one entry per (type, capability). */
     private data class Dev(val name: String, val type: AudioDeviceKind, val play: Boolean, val record: Boolean, val product: String = name.substringBeforeLast("-"))
 
