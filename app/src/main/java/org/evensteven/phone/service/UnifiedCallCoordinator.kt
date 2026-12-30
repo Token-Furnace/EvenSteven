@@ -138,6 +138,7 @@ import org.evensteven.phone.screening.scamcallcheck.LineLookupConsent
 import org.evensteven.phone.screening.scamcallcheck.ScamCallCheckCaller
 import org.evensteven.phone.scamcallcheck.ScamCallCheckLineConsent
 import org.evensteven.phone.scamcallcheck.ScamCallCheckLookups
+import org.evensteven.phone.scamcallcheck.clearLookupHomeCountry
 import org.evensteven.phone.scamcallcheck.verifiedHomeCountry
 import org.evensteven.phone.spamlist.spamListHits
 import org.evensteven.phone.spamlist.spamWarning
@@ -6579,16 +6580,23 @@ class UnifiedCallCoordinator(
         val spamListRules = runCatching {
             spamListHits(SipCaller.phoneNumber(number), null, homeCountry(appContext)).map { it.rule }
         }.getOrNull()
+        // ES958 SIP-REPAIR: the lookup contact check reads with the same home
+        // country as the lookup number, and an unknown or unclear country
+        // (roaming-network or language fallback) sends nothing. Ordinary
+        // screening keeps its own country-less read.
+        val sipLookupHome = verifiedHomeCountry(appContext, null as Int?)
+        val sipHomeClear = clearLookupHomeCountry(appContext)
+        val sipContactHome = sipLookupHome.takeIf { sipHomeClear != null }
         runCatching {
             armSipScamCheckLookup(
                 callKey = callKey,
                 number = number,
                 name = name,
                 sccLineKey = sccLineKey,
-                sccConsented = sccConsented && spamListRules != null,
+                sccConsented = sccConsented && spamListRules != null && sipHomeClear != null,
                 capturedLine = if (accountId.isNotBlank()) CallLineId.Sip(accountId) else null,
                 capturedDigits = SipCaller.phoneNumber(number),
-                capturedHome = verifiedHomeCountry(appContext, null as Int?),
+                capturedHome = sipLookupHome,
                 capturedAfterEmergency = settingsRepository.isAfterEmergencyCall(),
                 consentNow = {
                     ScamCallCheckLineConsent.forLine(sccLineKey, settingsRepository.current.screeningConfig)
@@ -6596,7 +6604,13 @@ class UnifiedCallCoordinator(
                 configNow = { settingsRepository.current.screeningConfig },
                 legActive = { _sipActiveCall.value },
                 legSecondary = { _sipSecondaryLeg.value },
-                resolveIdentity = { screeningIdentity(appContext, it) },
+                resolveIdentity = { number ->
+                    val home = sipContactHome
+                    // Unknown or unclear country: the contact read cannot be
+                    // trusted, so the lookup sends nothing for this caller.
+                    if (home == null) CallerIdentity.LookupError
+                    else screeningIdentity(appContext, number, home)
+                },
                 gens = sipSccCaptureGens,
                 executor = sipSccCaptureExecutor,
                 spamListRules = spamListRules.orEmpty(),

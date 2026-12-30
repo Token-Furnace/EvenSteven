@@ -30,3 +30,16 @@ fun verifiedHomeCountry(context: Context, subscriptionId: Int?): String? {
         .firstOrNull { !it.isNullOrBlank() }
         ?.uppercase(Locale.ROOT)
 }
+
+/**
+ * The phone's own home country for the online caller lookup, clear only: the
+ * SIM's country ISO. [verifiedHomeCountry] falls back to the roaming network
+ * and then to the language when no SIM country answers, and those fallbacks
+ * cannot be trusted to read a saved contact, so a lookup must send nothing
+ * while this returns null (no SIM, roaming-only, or language fallback).
+ */
+fun clearLookupHomeCountry(context: Context): String? {
+    val telephony = context.getSystemService(TelephonyManager::class.java) ?: return null
+    val simIso = runCatching { telephony.simCountryIso }.getOrNull()
+    return simIso?.takeIf { it.isNotBlank() }?.uppercase(Locale.ROOT)
+}
