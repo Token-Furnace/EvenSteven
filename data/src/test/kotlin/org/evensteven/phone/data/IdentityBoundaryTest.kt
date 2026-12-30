@@ -51,7 +51,7 @@ class IdentityBoundaryTest {
         )
         for (selection in listOf(sims, sims.reversed())) {
             val regions = selection.subscriptionCountries()
-            val (threads, messages) = CarrierSmsHistoryMapper.mapHistory(rows, regionForSubscription = regions::get)
+            val (threads, messages) = CarrierSmsHistoryMapper.mapHistory(rows, regionForSubscription = { k -> regions?.get(k) })
             assertEquals(4, threads.size)
             assertEquals(2, messages.getValue("carrier:1|642040012345").size)
             assertEquals(2, messages.getValue("carrier:2|442040012345").size)
