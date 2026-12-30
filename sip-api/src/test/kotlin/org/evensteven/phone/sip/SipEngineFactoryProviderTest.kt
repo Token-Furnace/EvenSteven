@@ -38,6 +38,7 @@ class SipEngineFactoryProviderTest {
                 callKey: String, accountId: String, number: String, name: String,
                 hasVideoOffer: Boolean, hasDisplayName: Boolean,
                 accountSnapshot: IncomingAccountSnapshot?,
+                addressHidden: Boolean,
             ) = Unit
             override fun onCallRinging(callKey: String, earlyMedia: Boolean) = Unit
             override fun onCallConnected(callKey: String, codecName: String) = Unit

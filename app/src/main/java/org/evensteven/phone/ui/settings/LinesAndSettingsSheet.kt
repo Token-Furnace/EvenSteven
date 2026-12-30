@@ -177,6 +177,7 @@ fun LinesAndSettingsSheet(
     onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit,
     onSetScreeningCountries: (CountryChoice) -> Unit,
     onSetScreeningAction: (line: String, rule: CallRule, action: CallAction?) -> Unit,
+    onSetScreeningLookup: (Boolean) -> Unit,
     onSetSmsScreeningEnabled: (Boolean) -> Unit,
     onSetSmsScreeningRejectUnknown: (Boolean) -> Unit,
     onSetSmsScreeningRejectWithheld: (Boolean) -> Unit,
@@ -633,7 +634,14 @@ fun LinesAndSettingsSheet(
                         explicitAllow = settings.screeningExplicitAllow,
                         allowedCountries = settings.screeningAllowedCountries,
                         rejectScamCodes = settings.screeningActions.rejectsOnAllLines(CallRule.SCAM_CODE),
-                        scamCodeExceptions = settings.screeningScamCodeExceptions
+                        scamCodeExceptions = settings.screeningScamCodeExceptions,
+                        lookupOn = settings.screeningActions.lookupOnAllLines(),
+                        severalLines = severalLookupLines(
+                            simInventory.lines.map { sim ->
+                                val binding = simInventory.bindings.firstOrNull { it.descriptor.id == sim.id }
+                                RingAccountKeys.sim(binding?.subscriptionId, sim.slotIndex, sim.id.handleId)
+                            } + sipAccounts.map { RingAccountKeys.sip(it.id) }
+                        )
                     ),
                     onSetScreeningEnabled = onSetScreeningEnabled,
                     onSetScreeningRejectUnknown = onSetScreeningRejectUnknown,
@@ -641,6 +649,7 @@ fun LinesAndSettingsSheet(
                     onSetScreeningRules = onSetScreeningRules,
                     onPickCountries = { pickingCountries = true },
                     onSetPerLine = { settingPerLine = true },
+                    onSetScreeningLookup = onSetScreeningLookup,
                     roleMissing = screeningRoleAction == ScreeningRoleAction.REQUEST_SCREENING ||
                         screeningRoleAction == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS,
                     onRequestScreeningRole = onRequestScreeningRole,

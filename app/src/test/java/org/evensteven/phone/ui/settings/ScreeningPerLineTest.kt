@@ -51,8 +51,41 @@ class ScreeningPerLineTest {
     }
 
     @Test
-    fun `no online lookup is offered while the app has none`() {
-        assertTrue(perLineRules(listOf(ScreeningList(CallRule.spamList("a1"), "Mine"))).none { it.isLookup })
+    fun `the lookup row is only for leaving a line out while the main switch is on`() {
+        assertTrue(LOOKUP_RULE in perLineRules(emptyList()))
+        val on = none.withLookup(true)
+        assertFalse(lookupRowShown("sim:1", none))
+        assertTrue(lookupRowShown("sim:1", on))
+        assertFalse(lookupRowShown(all, on))
+        assertFalse(lookupRowShown("sim-slot:0", on))
+        assertEquals(listOf(null, CallAction.OFF), offered("sim:1", LOOKUP_RULE, on))
+        assertEquals(null, chosen("sim:1", LOOKUP_RULE, on))
+    }
+
+    @Test
+    fun `the question names the lines only when two or more can look up`() {
+        assertFalse(severalLookupLines(listOf("sim:1")))
+        assertFalse(severalLookupLines(listOf("sim:1", "sim-slot:1")))
+        assertTrue(severalLookupLines(listOf("sim:1", "sip:a")))
+    }
+
+    @Test
+    fun `the main switch starts every line afresh and only the switch does`() {
+        fun sends(actions: ScreeningActions) = listOf("sim:1", "sip:a").map { actions.mayLookUp(it, LOOKUP_RULE) }
+        val on = none.with("sim:1", CallRule.HIDDEN, CallAction.REJECT).withLookup(true)
+        assertEquals(listOf(true, true), sends(on))
+        val oneOut = on.with("sip:a", LOOKUP_RULE, CallAction.OFF)
+        assertEquals(listOf(true, false), sends(oneOut))
+        // After an app restart the choices are read back from their stored text.
+        assertEquals(listOf(true, false), sends(ScreeningActions.decode(oneOut.encode())))
+        val off = oneOut.withLookup(false)
+        assertEquals(listOf(false, false), sends(off))
+        assertEquals(listOf(false, false), sends(ScreeningActions.decode(off.encode())))
+        assertEquals(null, off.choices["sip:a"]?.get(LOOKUP_RULE))
+        assertEquals(listOf(true, true), sends(off.withLookup(true)))
+        // Also a "Don't look up" that was stored while the switch was off does not stay.
+        assertEquals(listOf(true, true), sends(none.with("sip:a", LOOKUP_RULE, CallAction.OFF).withLookup(true)))
+        assertEquals(CallAction.REJECT, off.actionFor("sim:1", CallRule.HIDDEN))
     }
 
     @Test

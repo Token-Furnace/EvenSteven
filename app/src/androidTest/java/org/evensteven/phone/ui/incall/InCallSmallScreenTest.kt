@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
@@ -40,6 +42,7 @@ import org.evensteven.phone.model.CallProtection
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.ConferenceLeg
+import org.evensteven.phone.model.ScamCallCheckVerdict
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
@@ -68,6 +71,7 @@ class InCallSmallScreenTest {
     private val portrait = DpSize(320.dp, 480.dp)
     private val landscape = DpSize(533.dp, 320.dp)
     private var pressed = ""
+    private val opened = mutableListOf<String>()
     private var spare = 0
     private val normal = DpSize(411.dp, 700.dp)
     private val sampleTranscript = LiveCaptions(
@@ -123,6 +127,7 @@ class InCallSmallScreenTest {
         fontScale: Float = 2f,
         secondary: SecondaryCallInfo? = null,
         captionPlan: CaptionPlan? = null,
+        waiting: () -> SecondaryCallInfo? = { secondary },
         change: (UnifiedCallInfo) -> UnifiedCallInfo = { it }
     ) {
         // A window wider or taller than the test screen is clipped, and clipped nodes count as not
@@ -156,10 +161,11 @@ class InCallSmallScreenTest {
                             )),
                             captions = if (transcript) sampleTranscript else null,
                             captionPlan = captionPlan,
-                            secondary = secondary,
+                            secondary = waiting(),
                             isOled = false,
                             showKeypad = keypad,
                             onToggleKeypad = {},
+                            onOpenSpamPage = { opened.add(it) },
                             onAnswer = { pressed = "answer" },
                             onAnswerVideo = { pressed = "video" },
                             onDecline = { pressed = "decline" },
@@ -325,6 +331,108 @@ class InCallSmallScreenTest {
         show(size, phase, keypad)
         capture(name)
         assertPressable("incall_hangup_button", "hangup", 60)
+    }
+
+    private fun bounds(tag: String) =
+        composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+
+    private fun checkEdges(tag: String, expected: String, page: String) {
+        val node = composeRule.onNodeWithTag(tag)
+        node.assertHeightIsAtLeast(48.dp)
+        for (edge in 0..4) {
+            val count = opened.size
+            pressed = ""
+            node.performTouchInput {
+                click(when (edge) {
+                    0 -> Offset(center.x, 1f)
+                    1 -> Offset(center.x, height - 2f)
+                    2 -> Offset(1f, center.y)
+                    3 -> Offset(width - 2f, center.y)
+                    else -> center
+                })
+            }
+            composeRule.runOnIdle {
+                assertEquals("$tag edge $edge", expected, pressed)
+                if (expected.isEmpty()) {
+                    assertEquals(count + 1, opened.size)
+                    assertEquals(page, opened.last())
+                } else {
+                    assertEquals(count, opened.size)
+                }
+            }
+        }
+    }
+
+    private fun lateWarning(name: String, size: DpSize, scale: Float) {
+        val online = mutableStateOf<ScamCallCheckVerdict?>(null)
+        val list = mutableStateOf<String?>(null)
+        show(size, CallPhase.INCOMING, fontScale = scale) {
+            it.copy(
+                transportType = CallTransportType.CELLULAR, lineLabel = "Personal",
+                incomingVideoOffer = false, remoteNumber = "+12025550143",
+                remoteName = "", sentName = "J Smith", scamVerdict = online.value, spamListName = list.value
+            )
+        }
+        val buttons = listOf("incall_decline_button", "incall_answer_button")
+        val before = buttons.map(::bounds)
+        composeRule.onNodeWithTag("scam_check_attribution").assertDoesNotExist()
+        val page = "https://scamcallcheck.com/number/12025550143"
+        composeRule.runOnIdle { online.value = ScamCallCheckVerdict("suspicious", 27, page) }
+        val headline = bounds("scam_check_headline")
+        val reports = bounds("scam_check_reports")
+        val credit = bounds("scam_check_attribution")
+        assertTrue(headline.bottom <= reports.top)
+        assertTrue(credit.bottom + 7.dp <= before.first().top)
+        assertEquals(before, buttons.map(::bounds))
+        composeRule.onNodeWithText("27 community reports").assertExists()
+        val number = composeRule.onNodeWithText("+12025550143")
+        val sent = composeRule.onNodeWithText("Caller ID name: J Smith")
+        assertTrue(reports.bottom <= number.getUnclippedBoundsInRoot().top)
+        assertTrue(number.getUnclippedBoundsInRoot().bottom <= sent.getUnclippedBoundsInRoot().top)
+        capture("online_$name")
+        assertTrue(opened.isEmpty())
+        repeat(2) {
+            checkEdges("scam_check_attribution", "", page)
+            checkEdges(buttons.first(), "decline", page)
+            checkEdges(buttons.last(), "answer", page)
+        }
+        sent.performScrollTo().assertIsDisplayed()
+        assertEquals(before, buttons.map(::bounds))
+
+        composeRule.runOnIdle { online.value = ScamCallCheckVerdict("suspicious", 1) }
+        composeRule.onNodeWithText("1 community report").performScrollTo().assertIsDisplayed()
+        composeRule.runOnIdle { list.value = "Example" }
+        composeRule.onNodeWithText("Possible spam: on the list Example").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("scam_check_headline").assertDoesNotExist()
+        composeRule.onNodeWithTag("scam_check_reports").assertDoesNotExist()
+        composeRule.onNodeWithTag("scam_check_attribution").assertDoesNotExist()
+        assertEquals(before, buttons.map(::bounds))
+        capture("list_$name")
+        assertPressable("incall_decline_button", "decline", 48)
+        assertPressable("incall_answer_button", "answer", 48)
+    }
+
+    @Test fun warningPortrait() = lateWarning("portrait", normal, 1f)
+    @Test fun warningLandscape() = lateWarning("landscape", landscape, 1f)
+    @Test fun warningLargestFont() = lateWarning("large", portrait, 2f)
+    @Test fun warningLandscapeLargestFont() = lateWarning("landscape_large", landscape, 2f)
+
+    @Test fun warningOnWaitingSimKeepsBothButtons() {
+        val warning = mutableStateOf(false)
+        show(normal, CallPhase.ACTIVE, fontScale = 1f, waiting = {
+            SecondaryCallInfo(
+                callId = "waiting", transportType = CallTransportType.CELLULAR,
+                remoteNumber = "+12025550143", remoteName = "", phase = CallPhase.INCOMING,
+                lineLabel = "Personal", possibleSpam = warning.value
+            )
+        })
+        val buttons = listOf(InCallTags.CALL_WAITING_DECLINE, InCallTags.CALL_WAITING_ANSWER)
+        val before = buttons.map(::bounds)
+        composeRule.onNodeWithTag("waiting_spam_warning").assertDoesNotExist()
+        composeRule.runOnIdle { warning.value = true }
+        bounds("waiting_spam_warning")
+        assertEquals(before, buttons.map(::bounds))
+        capture("waiting_sim")
     }
 
     private fun ringingButtonsStay(name: String, size: DpSize) {

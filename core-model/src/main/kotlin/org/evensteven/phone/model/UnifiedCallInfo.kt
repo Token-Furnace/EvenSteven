@@ -6,6 +6,35 @@ package org.evensteven.phone.model
  */
 data class ScreeningNote(val action: String, val reason: String)
 
+/**
+ * ScamCallCheck lookup verdict carried to the UI (ES-PEI23). Fields mirror the
+ * provider response the engine parsed: risk.level acts on "suspicious" only,
+ * community.reportCount is the actual count, links.canonical is the validated
+ * attribution target. Null fields mean absent from the response.
+ */
+data class ScamCallCheckVerdict(
+    val riskLevel: String? = null,
+    val reportCount: Int? = null,
+    val canonicalUrl: String? = null
+)
+
+/**
+ * ES-PEI23 stale-display carry: every lifetime fact a queued ScamCallCheck
+ * result was resolved under, revalidated against the call instance's current
+ * gate before any display. A mismatch discards silently, no display or state
+ * change.
+ */
+data class ScamCallCheckCarry(
+    val lifetimeToken: Long = 0L,
+    val generation: Long = -1L,
+    val resolvedLineKey: String? = null,
+    val callerIdentity: String? = null,
+    val consentGeneration: Long = -1L,
+    val consentLine: String? = null,
+    /** ES-PEI23 REVOCATION-FOLD: the lookup's canonical digits this verdict was resolved under. */
+    val digits: String? = null,
+)
+
 data class UnifiedCallInfo(
     val callId: String,
     val transportType: CallTransportType,
@@ -142,7 +171,14 @@ data class UnifiedCallInfo(
      */
     val videoEnabled: Boolean = false,
     /** The carrier's caller ID, when another name took [remoteName] (#1489). */
-    val sentName: String = ""
+    val sentName: String = "",
+
+    /**
+     * ScamCallCheck verdict for this call while it rings (ES-PEI23). Set only
+     * while the same callId is INCOMING; display gates on phase, so answer/end
+     * clear it from the surface immediately. Null until the lookup delivers.
+     */
+    val scamVerdict: ScamCallCheckVerdict? = null,
 ) {
     /**
      * Display only. The two sources stay independent: [localHold] is our
@@ -222,7 +258,9 @@ data class SecondaryCallInfo(
      */
     val callerNameAllowsName: Boolean = true,
     /** The carrier's caller ID, when another name took [remoteName] (#1489). */
-    val sentName: String = ""
+    val sentName: String = "",
+    /** The waiting card needs only the warning, never the lookup details. */
+    val possibleSpam: Boolean = false,
 )
 
 data class UnifiedCallState(

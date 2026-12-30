@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +52,10 @@ internal data class ScreeningSectionState(
     val explicitAllow: Set<String>,
     val allowedCountries: Set<String> = emptySet(),
     val rejectScamCodes: Boolean = false,
-    val scamCodeExceptions: Set<String> = emptySet()
+    val scamCodeExceptions: Set<String> = emptySet(),
+    /** The online lookup is on for all lines. */
+    val lookupOn: Boolean = false,
+    val severalLines: Boolean = false
 )
 
 /** The position of a block switch: on when [rule] refuses calls on all lines. */
@@ -141,12 +145,14 @@ internal fun ScreeningSettingsSection(
     onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit,
     onPickCountries: () -> Unit,
     onSetPerLine: () -> Unit,
+    onSetScreeningLookup: (Boolean) -> Unit,
     roleMissing: Boolean = false,
     onRequestScreeningRole: () -> Unit = {},
     /** ISO country of this phone, to read numbers without a `+` (country aware block/allow). */
     regionIso: String? = null,
 ) {
     var numberText by remember { mutableStateOf("") }
+    var askingLookup by rememberSaveable { mutableStateOf(false) }
 
     fun submit(block: Boolean) {
         val (deny, allow) = withScreenedNumber(state.explicitDeny, state.explicitAllow, numberText, block, regionIso) ?: return
@@ -238,6 +244,24 @@ internal fun ScreeningSettingsSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        SettingsSwitchRow(
+            title = stringResource(R.string.screening_lookup_title),
+            subtitle = stringResource(R.string.screening_lookup_subtitle),
+            checked = state.lookupOn,
+            // Turning it off needs no question.
+            onCheckedChange = { on -> if (on) askingLookup = true else onSetScreeningLookup(false) },
+            testTag = "screening_lookup_row"
+        )
+    }
+    if (askingLookup && state.enabled) {
+        ScreeningLookupConsentDialog(
+            severalLines = state.severalLines,
+            onConfirm = {
+                onSetScreeningLookup(true)
+                askingLookup = false
+            },
+            onDismiss = { askingLookup = false }
+        )
     }
 
     Spacer(Modifier.height(10.dp))
