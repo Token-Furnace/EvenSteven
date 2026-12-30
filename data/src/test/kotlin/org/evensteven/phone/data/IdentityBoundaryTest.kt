@@ -8,6 +8,7 @@ import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class IdentityBoundaryTest {
@@ -59,6 +60,32 @@ class IdentityBoundaryTest {
             messages.forEach { (key, items) -> items.forEach { assertEquals(key, it.threadKey) } }
         }
         assertEquals(emptyMap<Int, String>(), listOf(sim(1, "NZ"), sim(1, "GB")).subscriptionCountries())
+    }
+
+    private fun binding(sub: Int?, iso: String?) = BoundSimLine(
+        SimLineDescriptor(CallLineId.Sim("test", "phone", "id${sub ?: "x"}", 0), 0, "test", homeCountry = iso),
+        "handle${sub ?: "x"}", sub,
+    )
+
+    @Test fun subscriptionCountriesReducesCompleteInventoryToDistinctCountries() {
+        assertEquals(mapOf(1 to "CA", 2 to "IN"), listOf(binding(1, "CA"), binding(2, "IN")).subscriptionCountries())
+    }
+
+    @Test fun subscriptionCountriesFailsClosedWhenAnyCountryIsUnreadable() {
+        // #958: a partial inventory must not drop the unreadable second country and
+        // leave CA alone accepted; any unreadable country cancels the whole lookup.
+        assertNull(listOf(binding(1, "CA"), binding(2, null)).subscriptionCountries())
+        assertNull(listOf(binding(1, null), binding(2, "IN")).subscriptionCountries())
+    }
+
+    @Test fun subscriptionCountriesFailsClosedWhenAnySubscriptionIdIsMissing() {
+        // A missing subscription id is incomplete coverage: fail closed.
+        assertNull(listOf(binding(1, "CA"), binding(null, "IN")).subscriptionCountries())
+        assertNull(listOf(binding(null, "CA"), binding(2, "IN")).subscriptionCountries())
+    }
+
+    @Test fun subscriptionCountriesBlankCountryIsIncomplete() {
+        assertNull(listOf(binding(1, "CA"), binding(2, " ")).subscriptionCountries())
     }
 
     @Test fun sameSuffixOrUnattributedDigitsNeverLendAName() {

@@ -434,6 +434,324 @@ class TwoSimContactGap958Test {
         }
     }
 
+    /**
+     * Mirrors production screeningIdentityAcrossSimCountries over a controllable SIM inventory:
+     * validate every active binding (subscription id + country) before reducing to distinct
+     * countries; any incomplete binding (missing id or unreadable country) cancels the whole
+     * check fail-closed. Only complete coverage proceeds to per-country contact reads.
+     */
+    private fun resolveIdentityAcross(
+        context: ContactsContext,
+        answers: () -> List<ContactAnswer>,
+        bindings: List<Pair<Int?, String?>>,
+    ): (String?) -> CallerIdentity = { number ->
+        val number = number ?: return@resolveIdentityAcross CallerIdentity.LookupError
+        if (bindings.any { (id, iso) -> id == null || id < 0 || iso.isNullOrBlank() })
+            return@resolveIdentityAcross CallerIdentity.LookupError
+        val countries = bindings.mapNotNull { (_, iso) -> iso?.trim().uppercase() }.distinct()
+        if (countries.isEmpty()) return@resolveIdentityAcross CallerIdentity.LookupError
+        var sawUnsaved = false
+        for (country in countries) {
+            val id = screeningIdentity(context, number, country, answers)
+            when (id) {
+                is CallerIdentity.Saved -> return@resolveIdentityAcross id
+                CallerIdentity.ContactsUnavailable, CallerIdentity.LookupError ->
+                    return@resolveIdentityAcross CallerIdentity.LookupError
+                CallerIdentity.Unsaved -> sawUnsaved = true
+            }
+        }
+        if (sawUnsaved) CallerIdentity.Unsaved else CallerIdentity.LookupError
+    }
+
+    /**
+     * Case 5a (SIP): default SIM Canada, second SIM's country unreadable.
+     * Incomplete coverage fails closed: the lookup is cancelled, 0 GET.
+     */
+    @Test
+    fun `case5a sip default-CA second missing country - incomplete coverage cancels lookup, 0 GET`() {
+        val context = consented()
+        val transport = CountingSendTransport()
+        install(transport)
+        val exec = Executors.newSingleThreadExecutor()
+        try {
+            armSipScamCheckLookup(
+                callKey = callKey,
+                number = caller,
+                name = "Tester",
+                sccLineKey = lineKey,
+                sccConsented = true,
+                capturedLine = CallLineId.Sip("acct"),
+                capturedDigits = caller,
+                capturedHome = "CA",
+                capturedAfterEmergency = false,
+                consentNow = { LineLookupConsent.ENABLED },
+                configNow = { warnAll() },
+                legActive = { ringingLeg() },
+                legSecondary = { null },
+                resolveIdentity = resolveIdentityAcross(
+                    context, answers("Alice" to indiaNationalContact), listOf(1 to "CA", 2 to null)
+                ),
+                gens = ConcurrentHashMap(),
+                executor = exec,
+            )
+            val graceEnd = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1500)
+            while (System.nanoTime() < graceEnd && transport.fires.get() == 0) Thread.sleep(10)
+            assertEquals(
+                "case5a SIP CA + missing country: incomplete coverage cancels lookup (0 GET)",
+                0,
+                transport.fires.get(),
+            )
+        } finally {
+            exec.shutdownNow()
+            uninstall()
+        }
+    }
+
+    /**
+     * Case 5b (SIP): default SIM Canada, second SIM's subscription id missing.
+     * Incomplete coverage fails closed: the lookup is cancelled, 0 GET.
+     */
+    @Test
+    fun `case5b sip default-CA second missing subscription id - incomplete coverage cancels lookup, 0 GET`() {
+        val context = consented()
+        val transport = CountingSendTransport()
+        install(transport)
+        val exec = Executors.newSingleThreadExecutor()
+        try {
+            armSipScamCheckLookup(
+                callKey = callKey,
+                number = caller,
+                name = "Tester",
+                sccLineKey = lineKey,
+                sccConsented = true,
+                capturedLine = CallLineId.Sip("acct"),
+                capturedDigits = caller,
+                capturedHome = "CA",
+                capturedAfterEmergency = false,
+                consentNow = { LineLookupConsent.ENABLED },
+                configNow = { warnAll() },
+                legActive = { ringingLeg() },
+                legSecondary = { null },
+                resolveIdentity = resolveIdentityAcross(
+                    context, answers("Alice" to indiaNationalContact), listOf(1 to "CA", null to "IN")
+                ),
+                gens = ConcurrentHashMap(),
+                executor = exec,
+            )
+            val graceEnd = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1500)
+            while (System.nanoTime() < graceEnd && transport.fires.get() == 0) Thread.sleep(10)
+            assertEquals(
+                "case5b SIP CA + missing subscription id: incomplete coverage cancels lookup (0 GET)",
+                0,
+                transport.fires.get(),
+            )
+        } finally {
+            exec.shutdownNow()
+            uninstall()
+        }
+    }
+
+    /**
+     * Case 5c (SIP): complete CA+IN inventory, unsaved caller positive control.
+     * Every SIM country reads clean Unsaved, so the lookup proceeds and exactly one GET is sent.
+     */
+    @Test
+    fun `case5c sip complete inventory unsaved caller - lookup proceeds, exactly one GET`() {
+        val context = consented()
+        val transport = CountingSendTransport()
+        install(transport)
+        val exec = Executors.newSingleThreadExecutor()
+        try {
+            armSipScamCheckLookup(
+                callKey = callKey,
+                number = caller,
+                name = "Tester",
+                sccLineKey = lineKey,
+                sccConsented = true,
+                capturedLine = CallLineId.Sip("acct"),
+                capturedDigits = caller,
+                capturedHome = "CA",
+                capturedAfterEmergency = false,
+                consentNow = { LineLookupConsent.ENABLED },
+                configNow = { warnAll() },
+                legActive = { ringingLeg() },
+                legSecondary = { null },
+                resolveIdentity = resolveIdentityAcross(
+                    context, { emptyList() }, listOf(1 to "CA", 2 to "IN")
+                ),
+                gens = ConcurrentHashMap(),
+                executor = exec,
+            )
+            await(5000) { transport.fires.get() >= 1 }
+            assertEquals(
+                "case5c SIP complete inventory unsaved caller: exactly one GET",
+                1,
+                transport.fires.get(),
+            )
+        } finally {
+            exec.shutdownNow()
+            uninstall()
+        }
+    }
+
+    /**
+     * Case 5d (SIM): incoming on the Canada SIM, second SIM's country unreadable.
+     * Incomplete coverage fails closed: no contact read is trusted, 0 GET.
+     */
+    @Test
+    fun `case5d SIM incoming on CA line second missing country - incomplete coverage cancels lookup, 0 GET`() {
+        val context = consented()
+        val transport = CountingSendTransport()
+        install(transport)
+        val exec = Executors.newSingleThreadExecutor()
+        try {
+            val id = "sim:ca-line:+919876543210"
+            val memoKey = "$id|$caller"
+            val futures = ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<CallerIdentity>>()
+            val captureGenerations = ConcurrentHashMap<String, Pair<String, Long>>()
+            scheduleSimScamCheckLookup(
+                id = id,
+                sccNumber = caller,
+                sccLineKey = "sim:ca",
+                sccConsented = true,
+                capturedHandleId = "h-ca",
+                presentation = CallerPresentation.ALLOWED,
+                homeCountry = "CA",
+                afterEmergencyCall = false,
+                config = warnAll(),
+                executor = exec,
+                identityFutures = futures,
+                captureGenerations = captureGenerations,
+                nextCaptureToken = { 1L },
+                memoKey = memoKey,
+                resolveIdentity = resolveIdentityAcross(
+                    context, answers("Alice" to indiaNationalContact), listOf(1 to "CA", 2 to null)
+                ),
+                isStillRingingNow = { true },
+                currentBinding = {
+                    SimLineBindingSnapshot("h-ca", caller, "sim:ca", CallerPresentation.ALLOWED)
+                },
+                consentStillForCurrentLine = { true },
+                stillRinging = { true },
+            )
+            val graceEnd = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1500)
+            while (System.nanoTime() < graceEnd && transport.fires.get() == 0) Thread.sleep(10)
+            assertEquals(
+                "case5d SIM CA + missing country: incomplete coverage cancels lookup (0 GET)",
+                0,
+                transport.fires.get(),
+            )
+        } finally {
+            exec.shutdownNow()
+            uninstall()
+        }
+    }
+
+    /**
+     * Case 5e (SIM): incoming on the Canada SIM, second SIM's subscription id missing.
+     * Incomplete coverage fails closed: 0 GET.
+     */
+    @Test
+    fun `case5e SIM incoming on CA line second missing subscription id - incomplete coverage cancels lookup, 0 GET`() {
+        val context = consented()
+        val transport = CountingSendTransport()
+        install(transport)
+        val exec = Executors.newSingleThreadExecutor()
+        try {
+            val id = "sim:ca-line:+919876543210"
+            val memoKey = "$id|$caller"
+            val futures = ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<CallerIdentity>>()
+            val captureGenerations = ConcurrentHashMap<String, Pair<String, Long>>()
+            scheduleSimScamCheckLookup(
+                id = id,
+                sccNumber = caller,
+                sccLineKey = "sim:ca",
+                sccConsented = true,
+                capturedHandleId = "h-ca",
+                presentation = CallerPresentation.ALLOWED,
+                homeCountry = "CA",
+                afterEmergencyCall = false,
+                config = warnAll(),
+                executor = exec,
+                identityFutures = futures,
+                captureGenerations = captureGenerations,
+                nextCaptureToken = { 1L },
+                memoKey = memoKey,
+                resolveIdentity = resolveIdentityAcross(
+                    context, answers("Alice" to indiaNationalContact), listOf(1 to "CA", null to "IN")
+                ),
+                isStillRingingNow = { true },
+                currentBinding = {
+                    SimLineBindingSnapshot("h-ca", caller, "sim:ca", CallerPresentation.ALLOWED)
+                },
+                consentStillForCurrentLine = { true },
+                stillRinging = { true },
+            )
+            val graceEnd = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1500)
+            while (System.nanoTime() < graceEnd && transport.fires.get() == 0) Thread.sleep(10)
+            assertEquals(
+                "case5e SIM CA + missing subscription id: incomplete coverage cancels lookup (0 GET)",
+                0,
+                transport.fires.get(),
+            )
+        } finally {
+            exec.shutdownNow()
+            uninstall()
+        }
+    }
+
+    /**
+     * Case 5f (SIM): complete CA+IN inventory, unsaved caller positive control.
+     * Every SIM country reads clean Unsaved, so the lookup proceeds and exactly one GET is sent.
+     */
+    @Test
+    fun `case5f SIM complete inventory unsaved caller - lookup proceeds, exactly one GET`() {
+        val context = consented()
+        val transport = CountingSendTransport()
+        install(transport)
+        val exec = Executors.newSingleThreadExecutor()
+        try {
+            val id = "sim:ca-line:+919876543210"
+            val memoKey = "$id|$caller"
+            val futures = ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<CallerIdentity>>()
+            val captureGenerations = ConcurrentHashMap<String, Pair<String, Long>>()
+            scheduleSimScamCheckLookup(
+                id = id,
+                sccNumber = caller,
+                sccLineKey = "sim:ca",
+                sccConsented = true,
+                capturedHandleId = "h-ca",
+                presentation = CallerPresentation.ALLOWED,
+                homeCountry = "CA",
+                afterEmergencyCall = false,
+                config = warnAll(),
+                executor = exec,
+                identityFutures = futures,
+                captureGenerations = captureGenerations,
+                nextCaptureToken = { 1L },
+                memoKey = memoKey,
+                resolveIdentity = resolveIdentityAcross(
+                    context, { emptyList() }, listOf(1 to "CA", 2 to "IN")
+                ),
+                isStillRingingNow = { true },
+                currentBinding = {
+                    SimLineBindingSnapshot("h-ca", caller, "sim:ca", CallerPresentation.ALLOWED)
+                },
+                consentStillForCurrentLine = { true },
+                stillRinging = { true },
+            )
+            await(5000) { transport.fires.get() >= 1 }
+            assertEquals(
+                "case5f SIM complete inventory unsaved caller: exactly one GET",
+                1,
+                transport.fires.get(),
+            )
+        } finally {
+            exec.shutdownNow()
+            uninstall()
+        }
+    }
+
     private fun uninstall() {
         ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.testTransport = null

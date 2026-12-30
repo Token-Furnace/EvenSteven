@@ -23,7 +23,10 @@ data class SimInventory(
     val androidRefusedRead: Boolean = false,
 ) {
     val lines = bindings.map { it.descriptor }
-    val countries = bindings.subscriptionCountries()
+    /** Distinct SIM home countries; null when coverage is incomplete (any
+     *  unreadable country), so callers fail closed instead of trusting a
+     *  partial map. */
+    val countries: Map<Int, String>? = bindings.subscriptionCountries()
 }
 
 /**

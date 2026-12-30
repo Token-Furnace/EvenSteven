@@ -79,9 +79,11 @@ internal fun screeningIdentity(
 /**
  * ScamCallCheck-only contact identity check across every SIM country (#958).
  *
- * Any match across every SIM country cancels lookup (Saved). Any unreadable
- * country or read failure, or no SIM countries at all, returns LookupError so
- * the caller sends nothing (fail-closed). Only when every SIM country yields a
+ * Reads one consistent snapshot of the SIM countries ([carrierCountries]) and
+ * checks contacts under every country in that snapshot. Any match across every
+ * SIM country cancels lookup (Saved). Any unreadable country or read failure,
+ * or no SIM countries / incomplete coverage at all, returns LookupError so the
+ * caller sends nothing (fail-closed). Only when every SIM country yields a
  * clean Unsaved result does this return Unsaved. Ordinary screening stays on
  * [screeningIdentity] and is unchanged.
  */
@@ -91,6 +93,8 @@ internal fun screeningIdentityAcrossSimCountries(
     answers: () -> List<ContactAnswer> = { queryPhoneLookup(context, phoneNumber) },
 ): CallerIdentity {
     if (!RoleConsentStore.canReadContacts(context)) return CallerIdentity.ContactsUnavailable
+    // One consistent snapshot of the SIM countries for the whole contact check:
+    // incomplete/changed coverage never leaks into a later read.
     val countries = carrierCountries(context).values
         .map { it.trim().uppercase(java.util.Locale.ROOT) }
         .filter { it.isNotBlank() }
