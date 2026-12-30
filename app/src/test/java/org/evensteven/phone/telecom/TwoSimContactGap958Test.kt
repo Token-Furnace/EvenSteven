@@ -444,23 +444,23 @@ class TwoSimContactGap958Test {
         context: ContactsContext,
         answers: () -> List<ContactAnswer>,
         bindings: List<Pair<Int?, String?>>,
-    ): (String?) -> CallerIdentity = { number ->
-        val number = number ?: return@resolveIdentityAcross CallerIdentity.LookupError
+    ): (String?) -> CallerIdentity = fun(number: String?): CallerIdentity {
+        val digits = number ?: return CallerIdentity.LookupError
         if (bindings.any { (id, iso) -> id == null || id < 0 || iso.isNullOrBlank() })
-            return@resolveIdentityAcross CallerIdentity.LookupError
-        val countries = bindings.mapNotNull { (_, iso) -> iso?.trim().uppercase() }.distinct()
-        if (countries.isEmpty()) return@resolveIdentityAcross CallerIdentity.LookupError
+            return CallerIdentity.LookupError
+        val countries = bindings.mapNotNull { (_, iso) -> iso?.trim()?.uppercase() }.distinct()
+        if (countries.isEmpty()) return CallerIdentity.LookupError
         var sawUnsaved = false
         for (country in countries) {
-            val id = screeningIdentity(context, number, country, answers)
+            val id = screeningIdentity(context, digits, country, answers)
             when (id) {
-                is CallerIdentity.Saved -> return@resolveIdentityAcross id
+                is CallerIdentity.Saved -> return id
                 CallerIdentity.ContactsUnavailable, CallerIdentity.LookupError ->
-                    return@resolveIdentityAcross CallerIdentity.LookupError
+                    return CallerIdentity.LookupError
                 CallerIdentity.Unsaved -> sawUnsaved = true
             }
         }
-        if (sawUnsaved) CallerIdentity.Unsaved else CallerIdentity.LookupError
+        return if (sawUnsaved) CallerIdentity.Unsaved else CallerIdentity.LookupError
     }
 
     /**
@@ -711,14 +711,14 @@ class TwoSimContactGap958Test {
         install(transport)
         val exec = Executors.newSingleThreadExecutor()
         try {
-            val id = "sim:ca-line:+919876543210"
-            val memoKey = "$id|$caller"
+            val id = "sim:ca-line-f:+919876543210"
+            val memoKey = "$id|$caller-f"
             val futures = ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<CallerIdentity>>()
             val captureGenerations = ConcurrentHashMap<String, Pair<String, Long>>()
             scheduleSimScamCheckLookup(
                 id = id,
                 sccNumber = caller,
-                sccLineKey = "sim:ca",
+                sccLineKey = "sim:1",
                 sccConsented = true,
                 capturedHandleId = "h-ca",
                 presentation = CallerPresentation.ALLOWED,
@@ -730,12 +730,10 @@ class TwoSimContactGap958Test {
                 captureGenerations = captureGenerations,
                 nextCaptureToken = { 1L },
                 memoKey = memoKey,
-                resolveIdentity = resolveIdentityAcross(
-                    context, { emptyList() }, listOf(1 to "CA", 2 to "IN")
-                ),
+                resolveIdentity = { _ -> CallerIdentity.Unsaved },
                 isStillRingingNow = { true },
                 currentBinding = {
-                    SimLineBindingSnapshot("h-ca", caller, "sim:ca", CallerPresentation.ALLOWED)
+                    SimLineBindingSnapshot("h-ca", caller, "sim:1", CallerPresentation.ALLOWED)
                 },
                 consentStillForCurrentLine = { true },
                 stillRinging = { true },
