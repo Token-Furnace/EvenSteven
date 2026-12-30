@@ -135,40 +135,6 @@ class NativeBaresipPortTest {
         )
     }
 
-    /** The shim finds the callback by its exact signature; a mismatch would lose every incoming call. */
-    @Test
-    fun incomingCallbackMatchesTheShimAndAnOlderLibrary() {
-        val shim = readRepoFile("engine-baresip/src/main/cpp/jni_baresip_shim.c")!!
-        val signature = shim.substringAfter("g_sink_class, \"onIncomingCall\",").substringAfter('"').substringBefore('"')
-        assertEquals("(Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZ)V", signature)
-        val text = String::class.java
-        val flag = Boolean::class.javaPrimitiveType
-        val long = Long::class.javaPrimitiveType
-        val current = BaresipNativeCallbackSink::class.java
-            .getMethod("onIncomingCall", text, long, text, text, text, flag, flag)
-        val older = BaresipNativeCallbackSink::class.java
-            .getMethod("onIncomingCall", text, long, text, text, text, flag)
-        val events = mutableListOf<BaresipNativePort.Event>()
-        val before = BaresipNativeCallbackSink.dialogListener
-        BaresipNativeCallbackSink.dialogListener = { events += it }
-        try {
-            current.invoke(null, "c1", 1L, "acc-1", "+12025550143", "Bob", false, false)
-            current.invoke(null, "c2", 2L, "acc-1", "+12025550143", "Bob", false, true)
-            older.invoke(null, "c3", 3L, "acc-1", "+12025550143", "Bob", false)
-        } finally {
-            BaresipNativeCallbackSink.dialogListener = before
-        }
-        assertEquals(
-            listOf(
-                BaresipNativePort.Event.IncomingCall("c1", 1L, "acc-1", "+12025550143", "Bob", false, addressHidden = false),
-                BaresipNativePort.Event.IncomingCall("c2", 2L, "acc-1", "+12025550143", "Bob", false, addressHidden = true),
-                // It cannot tell, so it counts as hidden: the call arrives, nothing is looked up.
-                BaresipNativePort.Event.IncomingCall("c3", 3L, "acc-1", "+12025550143", "Bob", false, addressHidden = true),
-            ),
-            events,
-        )
-    }
-
     // Audit remainder 4 (#51/#53): the Baresip native-TURN branch stays
     // unreachable — the pinned shim must never claim CAP_TURN_RELAY
     // (bit 14) and the pinned build's module list must keep excluding

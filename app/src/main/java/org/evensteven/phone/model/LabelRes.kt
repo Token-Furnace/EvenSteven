@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.annotation.StringRes
 import org.evensteven.feature.FeatureAction
 import org.evensteven.phone.R
-import org.evensteven.phone.screening.scamcallcheck.ScamCallCheckParse
 import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.RejectReason
 import org.evensteven.phone.screening.CallerPresentation as ScreeningCallerPresentation
@@ -191,43 +190,3 @@ fun Context.screeningNotice(call: UnifiedCallInfo): String? =
 /** Notification text: the warning first, because long lines are cut at the end. */
 fun withScreeningNotice(notice: String?, body: String): String =
     if (notice == null) body else "$notice · $body"
-
-/** A named list wins even if an earlier online result is still on the call. */
-internal sealed interface IncomingSpamWarning {
-    data class Listed(val name: String) : IncomingSpamWarning
-    data class Online(val reports: Int?, val page: String? = null) : IncomingSpamWarning
-}
-
-internal fun UnifiedCallInfo.incomingSpamWarning(): IncomingSpamWarning? {
-    if (!isIncoming || phase != CallPhase.INCOMING) return null
-    spamListName?.let { return IncomingSpamWarning.Listed(it) }
-    if (transportType == CallTransportType.CELLULAR && remoteNumber.isBlank()) return null
-    val verdict = scamVerdict ?: return null
-    if (verdict.riskLevel != "suspicious") return null
-    return IncomingSpamWarning.Online(
-        verdict.reportCount?.takeIf { it > 0 },
-        verdict.canonicalUrl?.takeIf(ScamCallCheckParse::isNumberPage),
-    )
-}
-
-/** Recheck after keyguard dismissal. Telecom can hide the same handle before UI state catches up. */
-internal fun UnifiedCallInfo.openSpamPageIfCurrent(
-    page: String,
-    current: UnifiedCallInfo?,
-    simPresentation: (UnifiedCallInfo) -> CallerPresentationDecision?,
-    open: (String) -> Unit,
-) {
-    if (current == null || current.callId != callId || current.transportType != transportType) return
-    if ((current.incomingSpamWarning() as? IncomingSpamWarning.Online)?.page != page) return
-    if (transportType == CallTransportType.CELLULAR && simPresentation(current)?.allowLookup != true) return
-    open(page)
-}
-
-internal fun Context.incomingSpamText(call: UnifiedCallInfo): String? =
-    when (val warning = call.incomingSpamWarning()) {
-        is IncomingSpamWarning.Listed -> getString(R.string.spam_warning, warning.name)
-        is IncomingSpamWarning.Online -> withScreeningNotice(
-            getString(R.string.spam_chip_headline), getString(R.string.spam_chip_attribution)
-        )
-        null -> null
-    }

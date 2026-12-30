@@ -30,7 +30,6 @@ class RecordingVoipListener : VoipEngineListener {
     }
 
     val incomingSnapshots = CopyOnWriteArrayList<IncomingAccountSnapshot?>()
-    val incomingHidden = mutableListOf<Boolean>()
     val rejected = CopyOnWriteArrayList<String>()
 
     override fun onIncomingCall(
@@ -41,11 +40,9 @@ class RecordingVoipListener : VoipEngineListener {
         hasVideoOffer: Boolean,
         hasDisplayName: Boolean,
         accountSnapshot: IncomingAccountSnapshot?,
-        addressHidden: Boolean,
     ) {
         incoming += "$callKey:$accountId:$number:$name:$hasVideoOffer"
         incomingSnapshots += accountSnapshot
-        incomingHidden += addressHidden
     }
 
     override fun onIncomingRejected(

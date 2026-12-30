@@ -5,7 +5,6 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <strings.h>
 
 /* Account address with its transport.
  *
@@ -43,31 +42,6 @@ static inline int outbound_uri_format(char *out, size_t size,
                      has_transport ? "" : ";transport=",
                      has_transport ? "" : transport);
     return (n > 0 && (size_t)n < size) ? 0 : -1;
-}
-
-/* 1 when the caller's address asks for anonymity by its host, else 0.
- *
- * RFC 3323 section 4.1.1.3: "the hostname value 'anonymous.invalid' SHOULD be
- * used for anonymous URIs". The user part can still be a phone number, and only
- * that part is passed on as the number. Case does not matter (RFC 3261 section
- * 19.1.4) and a hostname may end with a dot (section 25.1). The same rule in
- * Kotlin: HiddenCallerAddress in :sip-api. */
-static inline int uri_host_is_anonymous(const char *uri)
-{
-    static const char hidden[] = "anonymous.invalid";
-    const size_t n = sizeof(hidden) - 1;
-    const char *host, *at;
-
-    if (!uri)
-        return 0;
-    at = strchr(uri, '@');
-    host = at ? at + 1 : strchr(uri, ':') ? strchr(uri, ':') + 1 : uri;
-    if (strncasecmp(host, hidden, n) != 0)
-        return 0;
-    host += n;
-    if (*host == '.')
-        host++;
-    return *host == '\0' || strchr(":;?>", *host) != NULL;
 }
 
 #endif

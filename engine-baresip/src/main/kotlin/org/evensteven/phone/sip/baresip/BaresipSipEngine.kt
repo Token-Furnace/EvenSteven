@@ -1971,7 +1971,6 @@ class BaresipSipEngine(
             logicalKey, event.accountId, event.number, event.name, event.hasVideoOffer,
             hasDisplayName = event.name.isNotBlank() && event.name != event.number,
             accountSnapshot = snapshot,
-            addressHidden = event.addressHidden,
         )
     }
 

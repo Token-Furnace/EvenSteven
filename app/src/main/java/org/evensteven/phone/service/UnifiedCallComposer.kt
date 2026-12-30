@@ -11,7 +11,6 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipLineDescriptor
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.UnifiedCallState
-import org.evensteven.phone.model.incomingSpamWarning
 import org.evensteven.phone.model.protection
 
 /**
@@ -110,8 +109,7 @@ object UnifiedCallComposer {
         phase = cell.phase,
         lineLabel = cell.lineLabel,
         callerNameAllowsName = cell.callerNameAllowsName,
-        sentName = cell.sentName,
-        possibleSpam = cell.incomingSpamWarning() != null,
+        sentName = cell.sentName
     )
 
     fun buildAvailableLines(
