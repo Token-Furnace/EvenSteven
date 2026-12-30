@@ -361,7 +361,7 @@ private fun CarrierMedia(messageId: String) {
         value = mediaParts(app, messageId).ifEmpty { listOf(first) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        parts.forEach { part -> androidx.compose.runtime.key(part) { CarrierMediaPart(part, if (parts.size > 4) MANY_PICTURES_PIXELS else MAX_SHOWN_PIXELS) } }
+        parts.forEach { part -> androidx.compose.runtime.key(part) { CarrierMediaPart(part, shownPixels(parts.size)) } }
     }
 }
 
