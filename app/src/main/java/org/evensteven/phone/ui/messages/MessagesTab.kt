@@ -409,6 +409,8 @@ fun MessagesTab(
     emptyOkMoreInfo: String? = null,
     onTryAgain: (() -> Unit)? = null,
     onRequestSmsRole: (() -> Unit)? = null,
+    /** #1689: the approved refusal card; scrolls with the rest. */
+    roleRefusedCard: (@Composable () -> Unit)? = null,
 ) {
     val carrierLabel = stringResource(org.evensteven.phone.R.string.sim_badge)
     // One snapshot per list visit (this tab is composed only while the
@@ -444,6 +446,7 @@ fun MessagesTab(
         emptyOkMoreInfo = emptyOkMoreInfo,
         onTryAgain = onTryAgain,
         onRequestSmsRole = onRequestSmsRole,
+        roleRefusedCard = roleRefusedCard,
     )
 }
 

@@ -2,11 +2,14 @@ package org.evensteven.phone.ui.messages
 
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -25,6 +28,7 @@ class MessagesSetDefaultTest {
         val items = mutableStateOf(emptyList<ThreadListItemUi>())
         val state = mutableStateOf<CarrierListState?>(null)
         val loading = mutableStateOf(false)
+        val refused = mutableStateOf(false)
         var requests = 0
         compose.setContent {
             MaterialTheme {
@@ -34,6 +38,7 @@ class MessagesSetDefaultTest {
                     onOpen = { _, _ -> }, onDeleteConversation = {}, onComposeNew = {},
                     carrierState = state.value, carrierLoading = loading.value,
                     carrierReadCompleted = !loading.value, onRequestSmsRole = { requests++ },
+                    roleRefusedCard = if (refused.value) { { Text("Refused") } } else null,
                 )
             }
         }
@@ -47,6 +52,11 @@ class MessagesSetDefaultTest {
             button.assertDoesNotExist()
             compose.runOnIdle { state.value = CarrierListState.NotDefault("Other app") }
             button.assertHasClickAction().performClick()
+            compose.onNodeWithText("Refused").assertDoesNotExist()
+            compose.runOnIdle { refused.value = true }
+            compose.onNodeWithText("Refused").assertIsDisplayed()
+            button.assertHasClickAction() // the card says "Then tap Set default again"
+            compose.runOnIdle { refused.value = false }
         }
         compose.runOnIdle { assertEquals(2, requests) }
     }
