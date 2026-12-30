@@ -33,8 +33,13 @@ class IdentityTest(unittest.TestCase):
             good = commit(BOT, "noreply@github.com", old)
             self.assertEqual(run(old, good).returncode, 0)
             self.assertNotEqual(run("0" * 40, good).returncode, 0)
+            for real in ("contributor+git@gmail.com", "dev@outside.co.uk",
+                         "other-user@users.noreply.github.com",
+                         "123+other-user@users.noreply.github.com"):
+                self.assertEqual(run(old, commit(real, real, old)).returncode, 0)
             for fake in ("m@m", "build@localhost", "test@evensteven.local",
-                         "repair@users.noreply.github.com", "123+madeup@users.noreply.github.com",
+                         "dev@a..org", "a@127.0.0.1", "a@host.internal", "a@b@domain.com",
+                         "x@lab.example.com", "placeholder@gmail.com", "a@-bad.com",
                          "fake@example.org", "noreply@github.com.invalid"):
                 for role in ("author", "committer"):
                     bad = commit(fake if role == "author" else BOT,

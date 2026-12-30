@@ -3,16 +3,35 @@ import re
 import subprocess
 import sys
 
-# Verified public noreply identities only. Add reviewed contributors here.
-# A matching email prevents accidental attribution errors, not impersonation.
-KNOWN = {
-    "8437963+wikisteve@users.noreply.github.com",
-    "wikisteve@users.noreply.github.com",
-    "373314608+tokenfurnacebot[bot]@users.noreply.github.com",
-    "49699333+dependabot[bot]@users.noreply.github.com",
-    "228544399+noizemind@users.noreply.github.com",
-    "noreply@github.com",
+# Offline checks avoid disclosing contributor addresses to external services.
+# Passing this check does not verify mailbox ownership or delivery.
+RESERVED_SUFFIXES = {
+    "local", "localhost", "invalid", "example", "test", "internal", "lan",
+    "localdomain", "home", "corp", "arpa", "onion", "none", "fake",
 }
+
+
+def usable(email):
+    local, sep, domain = email.casefold().partition("@")
+    if not sep or not local or any(c.isspace() or ord(c) < 32 for c in email):
+        return False
+    if local.startswith(".") or local.endswith(".") or ".." in local:
+        return False
+    if local in {"placeholder", "your-email", "your_email", "changeme"}:
+        return False
+    try:
+        domain = domain.encode("idna").decode("ascii")
+    except UnicodeError:
+        return False
+    labels = domain.split(".")
+    if len(labels) < 2 or len(domain) > 253 or labels[-1] in RESERVED_SUFFIXES:
+        return False
+    if ".".join(labels[-2:]) in {"example.com", "example.org", "example.net"}:
+        return False
+    if not re.fullmatch(r"[a-z]{2,63}|xn--[a-z0-9-]+", labels[-1]):
+        return False
+    return all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+               for label in labels)
 
 
 def git(*args):
@@ -32,8 +51,8 @@ def check(base, head):
     for record in records.splitlines():
         sha, author, committer = record.decode("utf-8", "replace").split("\0")
         for role, email in (("author", author), ("committer", committer)):
-            if email.lower() not in KNOWN:
-                errors.append(f"{sha} {role} email is not a reviewed GitHub noreply address")
+            if not usable(email):
+                errors.append(f"{sha} {role} email is missing, malformed, a placeholder or non-routable")
     print(f"Checked {len(records.splitlines())} new commits")
     return errors
 
