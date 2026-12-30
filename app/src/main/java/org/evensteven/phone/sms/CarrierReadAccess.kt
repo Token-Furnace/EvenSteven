@@ -3,6 +3,7 @@ package org.evensteven.phone.sms
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
+import org.evensteven.smsprovider.SmsRoleGate
 
 /**
  * #1509 state3 condition: another app is Android's default texting app, so the
@@ -10,7 +11,14 @@ import android.provider.Telephony
  * Returns the other app's label (package name as fallback), null when
  * EvenSteven itself (or nothing) is the default texting app.
  */
-fun defaultTextingAppOtherThanOwn(context: Context): String? {
+fun defaultTextingAppOtherThanOwn(context: Context): String? =
+    defaultTextingAppOtherThanOwn(AndroidSmsRoleGate(context)) { otherTextingAppLabel(context) }
+
+internal fun defaultTextingAppOtherThanOwn(role: SmsRoleGate, lookup: () -> String?): String? =
+    // After restart the smsto handler can disagree with the current SMS role.
+    if (role.isSmsRoleHeld()) null else lookup()
+
+private fun otherTextingAppLabel(context: Context): String? {
     val resolved = runCatching {
         val intent = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:1"))
         context.packageManager.resolveActivity(
