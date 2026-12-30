@@ -52,7 +52,7 @@ class IncomingSpamNotificationTest {
             }
             fun update(info: UnifiedCallInfo) {
                 if (sip) SipForegroundService.refreshCallNotification(app, info)
-                else sim.postCellularNotification(info, updateWarning = true)
+                else sim.postCellularNotification(info, update = true)
             }
             try {
                 if (sip) SipForegroundService.showIncomingCallNotification(app, call)
