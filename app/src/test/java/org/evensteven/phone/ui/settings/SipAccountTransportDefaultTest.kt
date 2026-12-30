@@ -24,6 +24,16 @@ class SipAccountTransportDefaultTest {
         )
 
     @Test
+    fun savingLoginRemovesServerSpacesAndPreservesCredentials() {
+        val saved = existing.withSipLogin(" Ab C ", " Pa ssWord ", " sip2 sip. info ")
+        assertEquals("sip2sip.info", saved.domain)
+        assertEquals(" Ab C ", saved.username)
+        assertEquals(" Pa ssWord ", saved.password)
+        assertEquals(saved, saved.withSipLogin(saved.username, saved.password, saved.domain))
+        assertEquals(existing, existing.withSipLogin(existing.username, existing.password, existing.domain))
+    }
+
+    @Test
     fun wrapperPinsDomainDefaults() {
         assertEquals(SipTransport.TLS, defaultTransportForNewAccountDomain("sip2sip.info"))
         assertEquals(SipTransport.TLS, defaultTransportForNewAccountDomain("SIP2SIP.INFO"))
