@@ -100,13 +100,13 @@
       "role": "alert dialog",
       "label": {
         "text": null,
-        "stringResource": "R.string.screening_lookup_consent_title; R.string.screening_lookup_consent_when; R.string.screening_lookup_consent_lines; R.string.screening_lookup_consent_warns",
+        "stringResource": "R.string.screening_lookup_consent_title; R.string.screening_lookup_consent_when; R.string.screening_lookup_consent_ip; R.string.screening_lookup_consent_time; R.string.screening_lookup_consent_app; R.string.screening_lookup_consent_retention; R.string.screening_lookup_consent_lines; R.string.screening_lookup_consent_warns",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [
         "title = screening_lookup_consent_title",
-        "text = screening_lookup_consent_when, plus screening_lookup_consent_lines when severalLines, then screening_lookup_consent_warns"
+        "text = screening_lookup_consent_when, bullets screening_lookup_consent_ip screening_lookup_consent_time screening_lookup_consent_app, retention screening_lookup_consent_retention, plus screening_lookup_consent_lines when severalLines, then screening_lookup_consent_warns"
       ],
       "actions": [
         "confirm -> onConfirm",
