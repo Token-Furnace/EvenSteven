@@ -135,6 +135,14 @@ internal object MmsRules {
     /** Negative resp_st marker of a waiting incoming row (m_type=130) whose carrier reported the message permanently gone. */
     const val DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP = -2
 
+    /**
+     * Stored rows that already carry an announced message; arguments: SIM,
+     * content location. Only the same place on the same SIM is a repeat, also
+     * under a new transaction id. A transaction id alone proves nothing: a
+     * carrier may use it again, and that message must arrive.
+     */
+    const val KNOWN_ANNOUNCEMENT = "m_type IN (130,132) AND sub_id=? AND ct_l=?"
+
     /** Only a waiting row can be a failed download; on a sent row a negative resp_st means "unconfirmed". */
     fun downloadFailed(type: Int, respSt: Int?): Boolean = type == 130 && (respSt == DOWNLOAD_FAILED_RESP || respSt == DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP)
 
