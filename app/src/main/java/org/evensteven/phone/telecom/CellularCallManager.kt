@@ -1,5 +1,6 @@
 package org.evensteven.phone.telecom
 
+import org.evensteven.phone.data.personalLabelFor
 import org.evensteven.phone.data.RoleConsentStore
 import android.app.KeyguardManager
 import android.app.Notification
@@ -35,7 +36,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import org.evensteven.phone.model.peer
 import org.evensteven.phone.service.SipCallTransitions
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
@@ -184,12 +184,26 @@ class CellularCallManager(
     private val scamCarries = mutableMapOf<String, org.evensteven.phone.model.ScamCallCheckCarry>()
 
     /** The call in the separate notification of a quiet call beside another SIM call. */
-    var quietNotifiedCallId: String? = null
-        private set
+    val quietNotifiedCallId: String? get() = quietNotified?.callId
+    private var quietNotified: UnifiedCallInfo? = null
 
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
             IncomingCallUiVisibility.visible.collect(::onCallScreenVisibility)
+        }
+        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            var before = PersonalLabels.all.value
+            PersonalLabels.all.collect { labels ->
+                val old = before
+                before = labels
+                // #37: a call's notice was posted without waiting for the labels.
+                fun changed(info: UnifiedCallInfo) =
+                    personalLabelFor(info.remoteNumber, old) != personalLabelFor(info.remoteNumber, labels)
+                _snapshot.value.primary?.takeIf(::changed)?.let { postCellularNotification(it, update = true) }
+                quietNotified?.takeIf(::changed)?.let {
+                    postCellularNotification(it, QUIET_NOTIFICATION_ID, update = true)
+                }
+            }
         }
     }
 
@@ -2057,16 +2071,17 @@ class CellularCallManager(
         val info = call?.let { buildUnifiedInfo(it) }
         if (info != null) {
             postCellularNotification(info, QUIET_NOTIFICATION_ID)
-        } else if (quietNotifiedCallId != null) {
+        } else if (quietNotified != null) {
             (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
                 .cancel(QUIET_NOTIFICATION_ID)
         }
-        quietNotifiedCallId = info?.callId
+        quietNotified = info
     }
 
     private fun postCellularNotification(
         info: UnifiedCallInfo,
         notificationId: Int = CELLULAR_NOTIFICATION_ID,
+        update: Boolean = false,
     ) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val canFsi = canUseFullScreenIntentCompat(context)
@@ -2129,7 +2144,7 @@ class CellularCallManager(
         // Issue #29/#30: one pure title/body seam for both builders, over
         // the already-gated snapshot values. No shown number -> no
         // bullet/number in the body; no identity at all -> Unknown title.
-        val peer = info.peer(null)
+        val peer = CallPeers.cached(info, context)
         val identity = cellularNotificationIdentity(
             remoteName = peer.title.orEmpty(),
             remoteNumber = info.remoteNumber,
@@ -2141,7 +2156,7 @@ class CellularCallManager(
             context.screeningNotice(info),
             withScreeningNotice(
                 spamWarning,
-                withScreeningNotice(context.callerIdLine(peer), identity.body)
+                withScreeningNotice(context.callerDetails(peer), identity.body)
             )
         )
 
@@ -2158,6 +2173,7 @@ class CellularCallManager(
                 .setContentIntent(openIntent)
                 .setCategory(Notification.CATEGORY_CALL)
                 .setOngoing(true)
+                .setOnlyAlertOnce(update)
 
             if (isIncoming) {
                 builder.setStyle(
@@ -2191,6 +2207,7 @@ class CellularCallManager(
             .setContentIntent(openIntent)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setOngoing(true)
+            .setOnlyAlertOnce(update)
         if (isIncoming) {
             fallbackBuilder.setPriority(NotificationCompat.PRIORITY_MAX)
             if (fullScreen) fallbackBuilder.setFullScreenIntent(openIntent, true)

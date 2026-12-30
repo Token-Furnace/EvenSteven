@@ -98,4 +98,15 @@ class LinphoneMicRestoreTest {
         assertTrue(b.contains("reopenMicCapture(key)"))
         assertFalse(b.substringAfter("reopenMicCapture(key)").contains("core.audioRouteChanged()"))
     }
+
+    @Test fun restoredDevicesAreReportedBeforeReopeningTheStreams() {
+        val b = body()
+        val changed = b.indexOf("core.audioRouteChanged()")
+        val output = b.indexOf("call.outputAudioDevice?.type", changed)
+        val input = b.indexOf("call.inputAudioDevice?.type", changed)
+        val report = b.indexOf("listener.onAudioRouteReported(", changed)
+        assertTrue("report actual playback and capture after routing", changed >= 0 &&
+            output > changed && input > changed && report > maxOf(output, input))
+        assertTrue(report < b.indexOf("reopenMicCapture(key)"))
+    }
 }

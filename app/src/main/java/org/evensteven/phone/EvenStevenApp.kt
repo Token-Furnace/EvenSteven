@@ -548,6 +548,7 @@ class EvenStevenApp : Application() {
             org.evensteven.phone.spamlist.SpamListRefreshJob.schedule(this, spamLists.lists.value.isNotEmpty())
             spamLists.refreshMissing()
         }
+        org.evensteven.phone.data.DialledSimNumbersTidyJob.schedule(this)
         simRepository = SimRepository(this)
         sipAccountRepository = SipAccountRepository(this)
         callLogRepository = UnifiedCallLogRepository(this, simRepository, sipAccountRepository)

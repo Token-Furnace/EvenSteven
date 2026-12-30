@@ -103,7 +103,10 @@ class MmsDownloadFailureTest {
     @Test
     fun permanentBranchKeepsCtLandHasAck() {
         // Permanent branch in MMS_FETCHED keep ct_l (no putNull) and acks
-        val permanentBody = live.substringAfter("\"org.evensteven.phone.MMS_FETCHED\" -> {").substringBefore("if (stored < 0) { log(\"FETCH category=store_failed\")")
+        val start = live.indexOf("notifyDownloadFailed(c, row, sub, permanent = true)")
+        val end = live.indexOf("// Temporary:", start)
+        assertTrue(start >= 0 && end > start)
+        val permanentBody = live.substring(start, end)
         // ACKED sendMultimediaMessage present in permanent segment
         assertTrue("permanent segment acks via sendMultimediaMessage with ACKED pending", permanentBody.contains("sendMultimediaMessage") && permanentBody.contains("\"ACKED\""))
         // ct_l is kept (no putNull) in the markDownload path for permanent failures

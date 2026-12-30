@@ -3,6 +3,9 @@ package org.evensteven.phone.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -60,6 +63,25 @@ internal object HeldTextLive {
     fun remove(id: Long) = state.update { now ->
         if (id == -1L) now else State(now.waiting.filter { it.id != id }, now.gone + id)
     }
+}
+
+/**
+ * Whether the texts that were not saved have been looked for. The search runs on
+ * its own thread and again when the texting role changes, so an answer counts only
+ * for the role state (the key) it was started with, and only from the newest search.
+ */
+internal class HeldTextCheck {
+    private var checkedFor by mutableStateOf<Any?>(null)
+    private var newest: Any? = null
+
+    /** Starts a search; the result is to be called, on the main thread, when it has ended. */
+    fun begin(key: Any): () -> Unit {
+        val search = Any()
+        newest = search
+        return { if (newest === search) checkedFor = key }
+    }
+
+    fun isDone(key: Any): Boolean = checkedFor == key
 }
 
 /**

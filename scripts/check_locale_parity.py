@@ -153,7 +153,7 @@ def add(findings, path, line, rule, severity, message):
 
 # ---------------------------------------------------------------- allowlist
 
-# These texts ship English only in v1.2.0. Keep this list minimal.
+# These texts ship English only in v1.2.0 (Shri's decision, #958, #1654, #1644). Keep this list minimal.
 ENGLISH_ONLY_KEYS = {
     # #958: caller lookup label on the ringing screen
     "spam_chip_headline",
@@ -163,6 +163,12 @@ ENGLISH_ONLY_KEYS = {
     "channel_network_change",
     "notif_network_change_title",
     "notif_network_change_text",
+    "role_held_both_title",
+    "role_held_both_body",
+    "role_held_calls_title",
+    "role_held_calls_body",
+    "role_held_texts_title",
+    "role_held_texts_body",
     # #1507: approved English copy only.
     "setup_texts_title",
     "setup_texts_body",

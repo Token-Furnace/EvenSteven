@@ -262,6 +262,16 @@ object SipAudioDevicePolicy {
         else -> ReportedState.MIXED
     }
 
+    /** The request stays Bluetooth. Only confirm the devices actually read back after release. */
+    fun afterBluetoothRefusal(
+        output: AudioDeviceKind?, input: AudioDeviceKind?, commDeviceStillBluetooth: Boolean
+    ): RouteClasses {
+        fun recovered(kind: AudioDeviceKind?) = kind?.let(::routeForType)?.takeUnless { it == AudioRoute.BLUETOOTH }
+        return effectiveRouteClasses(
+            RouteClasses(AudioRoute.BLUETOOTH, recovered(output), recovered(input)), commDeviceStillBluetooth
+        )
+    }
+
     /**
      * Route of a capture device type. There is no microphone [AudioRoute]: the built-in
      * [AudioDeviceKind.MICROPHONE] is the capture device paired with [AudioRoute.EARPIECE]

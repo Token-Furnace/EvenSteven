@@ -416,13 +416,12 @@
       "role": "status",
       "label": {
         "text": "Call history is empty",
-        "stringResource": "R.string.recents_empty; R.string.recents_sim_hidden",
+        "stringResource": "R.string.recents_empty",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [
-        "shown when logs.isEmpty()",
-        "Mobile calls are not shown (recents_sim_hidden): phone role held without agreement, filter not SIP"
+        "shown when logs.isEmpty()"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
@@ -438,34 +437,6 @@
       "conditions": "replaces the list when no rows match filter/search",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab`",
       "stringRef": "app/src/main/res/values/strings.xml#`remove` (recents_empty)"
-    },
-    {
-      "id": "recents_sim_hidden_action",
-      "parent": "recents_empty_state",
-      "kind": "button",
-      "role": "text button",
-      "label": {
-        "text": "Show mobile calls",
-        "stringResource": "R.string.recents_sim_hidden_action",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [],
-      "actions": [
-        "click -> role_consent_dialog (CALLS)"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`SimCallsHiddenNote|call:TextButton|onClick=onExplain`",
-      "dataSource": "filteredLogs (empty)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
-      "enginePaths": {
-        "baresip": "shared Compose UI (engine-agnostic)",
-        "linphone": "shared Compose UI (engine-agnostic)",
-        "parity": "identical",
-        "parityNote": "identical; no engine-specific branch"
-      },
-      "conditions": "phone role held without agreement, filter not SIP; also above listed internet calls",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`SimCallsHiddenNote|call:TextButton|onClick=onExplain`"
     },
     {
       "id": "recents_loading_state",

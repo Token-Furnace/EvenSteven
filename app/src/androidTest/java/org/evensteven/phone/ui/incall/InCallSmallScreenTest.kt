@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -36,9 +34,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import org.evensteven.phone.R
 import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.data.callerLabelKey
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallProtection
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.ConferenceLeg
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipMediaEncryption
@@ -50,6 +50,7 @@ import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.model.NearCaptions
+import org.evensteven.phone.telecom.PersonalLabels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
@@ -129,7 +130,7 @@ class InCallSmallScreenTest {
         val screen = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics
         val density = minOf(1.5f, screen.widthPixels / size.width.value, screen.heightPixels / size.height.value)
         composeRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(density, fontScale = fontScale)) {
+            SimulatedWindow(size, Density(density, fontScale = fontScale)) {
                 MaterialTheme {
                     // The device's own bar insets are fixed pixels wherever the window sits;
                     // give every device the same 24 dp status bar instead.
@@ -297,6 +298,28 @@ class InCallSmallScreenTest {
                 .compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }
+
+    /** #37: number and personal label of a saved contact never push Answer or Decline off a low screen. */
+    private fun labelledContactKeepsAnswerAndDecline(name: String, size: DpSize, fontScale: Float) {
+        val before = PersonalLabels.all.value
+        PersonalLabels.publish(mapOf(callerLabelKey("+15550100") to "Spam"))
+        try {
+            show(size, CallPhase.INCOMING, fontScale = fontScale) { it.copy(nameSource = CallerNameSource.CONTACT) }
+            capture(name)
+            // Only the compact landscape layout draws the number in the label line.
+            composeRule.onNodeWithTag("call_labelled_number").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("call_personal_label").performScrollTo().assertIsDisplayed()
+            assertPressable("incall_decline_button", "decline", 48)
+            assertPressable("incall_answer_button", "answer", 48)
+        } finally {
+            PersonalLabels.publish(before)
+        }
+    }
+
+    @Test fun labelledContactRingsLandscapeSmall() =
+        labelledContactKeepsAnswerAndDecline("label_incoming_landscape_small", landscape, 2f)
+    @Test fun labelledContactRingsLandscapePhone() =
+        labelledContactKeepsAnswerAndDecline("label_incoming_landscape_phone", DpSize(740.dp, 360.dp), 1f)
 
     private fun hangUpStays(name: String, size: DpSize, phase: CallPhase, keypad: Boolean = false) {
         show(size, phase, keypad)

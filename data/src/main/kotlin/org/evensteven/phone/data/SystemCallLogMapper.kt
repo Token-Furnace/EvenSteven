@@ -108,9 +108,19 @@ object SystemCallLogMapper {
      * visible, non-sentinel number. Single gate shared by the label join
      * ([applyPersonalLabel]) and the Recents
      * affordance, so withheld rows are excluded at both layers.
+     *
+     * A SIP caller that hides its address sends the fixed one of RFC 3323
+     * section 4.1.1.3, "sip:anonymous@anonymous.invalid": it stands for every
+     * hidden caller, so a label on it would mark strangers.
      */
     fun isEligibleLabelNumber(number: String): Boolean =
-        number.isNotBlank() && !isHiddenNumber(number)
+        number.isNotBlank() && !isHiddenNumber(number) && !isAnonymousSipAddress(number)
+
+    private fun isAnonymousSipAddress(number: String): Boolean {
+        val address = number.trim().lowercase().removePrefix("sips:").removePrefix("sip:")
+        return address.substringBefore('@') == "anonymous" ||
+            address.substringAfter('@', "").substringBefore(';').substringBefore(':') == "anonymous.invalid"
+    }
 
     private val HIDDEN_NUMBER_SENTINELS = setOf("-1", "-2", "-3")
 

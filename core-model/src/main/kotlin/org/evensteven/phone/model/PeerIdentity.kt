@@ -12,9 +12,16 @@ import java.util.Locale
  * [title]: the saved contact name, else the number/address; null when neither
  * is known. [sentName]: the far end's own name, to draw labelled; null when
  * it sent none or it says the same as [title] or [number]. [number]: to draw
- * beside [title]; null when the title already is the number.
+ * beside [title]; null when the title already is the number. [personalLabel]:
+ * the user's own note on this number (#37), drawn labelled below the rest; it
+ * never takes the place of [title], [sentName] or [number].
  */
-data class PeerIdentity(val title: String?, val sentName: String?, val number: String?) {
+data class PeerIdentity(
+    val title: String?,
+    val sentName: String?,
+    val number: String?,
+    val personalLabel: String? = null,
+) {
     companion object {
         private const val MAX_NAME = 80
 

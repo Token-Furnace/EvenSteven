@@ -46,6 +46,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
+import org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY
+import org.evensteven.phone.messaging.screenIncomingInternetText
+import org.evensteven.phone.screening.ScreeningOutcome
 import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.RingSettingsRepository
@@ -2446,7 +2449,7 @@ class UnifiedCallCoordinator(
                         _sipActiveCall.value = sip.copy(audioRouteChosenByUser = true)
                     }
                     bluetoothHeadsetNoticeState = BluetoothHeadsetNoticePolicy.userPicked(
-                        headsetNoticeStateFor(sip.callId), route == AudioRoute.BLUETOOTH
+                        headsetNoticeStateFor(sip.callId), route == AudioRoute.BLUETOOTH, SystemClock.elapsedRealtime()
                     )
                     _bluetoothHeadsetNotice.value = null
                 }
@@ -5722,13 +5725,15 @@ class UnifiedCallCoordinator(
         registerBluetoothHeadsetStatusReceiver()
         bluetoothHeadsetNoticeJob = scope.launch {
             try {
+                var delayMs = BLUETOOTH_HEADSET_TICK_MS
                 while (true) {
-                    delay(BLUETOOTH_HEADSET_TICK_MS)
+                    delay(delayMs)
                     val info = _sipActiveCall.value ?: break
                     val noticeState = headsetNoticeStateFor(info.callId)
                     val (result, next) = BluetoothHeadsetNoticePolicy.tick(
                         nowMs = SystemClock.elapsedRealtime(),
                         state = noticeState,
+                        status = HeadsetStatusRecorder.snapshot(),
                         headsetUp = engine?.headsetAudioUp(),
                         route = info.requestedAudioRoute,
                         callActive = info.phase == CallPhase.ACTIVE && !info.isOnHold,
@@ -5738,6 +5743,7 @@ class UnifiedCallCoordinator(
                             (noticeState.bluetoothSent || info.requestedAudioRoute == AudioRoute.BLUETOOTH) &&
                             engine?.connectedCallHeadsetNotWatch() == true
                     )
+                    delayMs = result.recheckAfterMs ?: BLUETOOTH_HEADSET_TICK_MS
                     bluetoothHeadsetNoticeState = next
                     val notice = result.notice.takeIf { it != BluetoothHeadsetNoticePolicy.Notice.NONE }
                     // #1477 Shri DECIDED: failed/lost alerts once (tone + vibration,
@@ -5763,10 +5769,7 @@ class UnifiedCallCoordinator(
                     // the run disarms. An emergency call never holds: the
                     // recovery releases the link without the hold/resume the
                     // other side would see (TWOFAULTS fault 1).
-                    if (notice == BluetoothHeadsetNoticePolicy.Notice.NOT_CONNECTED &&
-                        bluetoothMicRecoveryArmed &&
-                        HeadsetStatusRecorder.refusedVoiceLink()
-                    ) {
+                    if (result.restore && bluetoothMicRecoveryArmed) {
                         bluetoothMicRecoveryArmed = false
                         engine?.restorePhoneMicrophone(info.callId, allowHold = mayAppEndCall(info))
                     }
@@ -7957,6 +7960,7 @@ class UnifiedCallCoordinator(
      * the next text of the thread must not replace it.
      */
     fun announceIncomingMessage(saved: VoipMessage, unsaved: Boolean = false) {
+        if (saved.threadKey == BLOCKED_THREAD_KEY) return
         if (!unsaved && activeMessageThreadKey == saved.threadKey) {
             voipMessageRepository?.markThreadRead(saved.threadKey)
             // #1158: clear any existing notice for the thread the user is already reading.
@@ -7977,6 +7981,8 @@ class UnifiedCallCoordinator(
                     appContext.getString(R.string.messages_mms_picture_message)
                 }
             }
+            val warning = (screenIncomingInternetText(appContext, saved.remoteAddress, saved.body)
+                as? ScreeningOutcome.AllowWithWarn)?.listName?.let { appContext.getString(R.string.spam_warning, it) }
             SipForegroundService.showIncomingMessageNotification(
                 context = appContext,
                 lineLabel = lineLabel,
@@ -7984,6 +7990,7 @@ class UnifiedCallCoordinator(
                 address = saved.remoteAddress,
                 sentName = saved.remoteDisplayName.takeIf { saved.transport == VoipMessageTransport.SIP_SIMPLE },
                 body = body,
+                warning = warning,
                 threadKey = saved.threadKey,
                 accountKey = account?.let { RingAccountKeys.sip(it.id) },
                 tag = if (unsaved) saved.id else null

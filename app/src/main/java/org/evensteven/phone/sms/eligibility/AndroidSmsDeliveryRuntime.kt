@@ -104,16 +104,22 @@ internal fun deliverOnAndroid(
                     else -> error("unreachable")
                 }
                 val message = complete.message
-                store.saveBlockedSms(
-                    org.evensteven.smspersistence.StoredMessage(
-                        subscriptionId = message.key.subscriptionId,
-                        sender = message.key.sender,
-                        reference = message.key.reference,
-                        body = message.body,
-                        receivedAt = message.completedAt,
-                        generation = message.firstPartAt,
-                    ),
-                )
+                try {
+                    store.saveBlockedSms(
+                        org.evensteven.smspersistence.StoredMessage(
+                            subscriptionId = message.key.subscriptionId,
+                            sender = message.key.sender,
+                            reference = message.key.reference,
+                            body = message.body,
+                            receivedAt = message.completedAt,
+                            generation = message.firstPartAt,
+                        ),
+                    )
+                } catch (e: Exception) {
+                    log.logSafely("DELIVERY_EXCEPTION category=blocked_store error=${e.javaClass.simpleName}")
+                    deliverWithoutPrivateDatabase(context, complete, role, flashText, log)
+                    return
+                }
                 // Blocked rows live only in our private DB: no provider URI
                 // changes, so the history ContentObserver would never fire.
                 // Nudge it as soon as the row is committed, before anything
@@ -146,8 +152,8 @@ internal fun deliverOnAndroid(
         // above (blocked folder + audit, never shown). A shown flash is
         // displayed immediately and not stored (3GPP TS 23.038 §4); one that
         // cannot be shown falls through to the durable store path below.
-        // Before the user agreed it is stored instead: the display shows sender and text.
-        if (flashText && RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) {
+        // Displayed immediately while the default SMS role is held.
+        if (flashText) {
             val display = complete.message.displayName?.takeIf { it.isNotBlank() }
                 ?: complete.message.key.sender
             if (FlashSms.showText(context, display, complete.message.body)) {
@@ -346,7 +352,7 @@ internal fun ContactResult.toScreeningIdentity(displayName: String?): CallerIden
     ContactResult.TimedOut -> CallerIdentity.LookupError
     ContactResult.AccessRevoked -> CallerIdentity.ContactsUnavailable
     // The lookup was deliberately skipped. A saved sender must not be
-    // blocked by rejectUnknown while agreement is pending.
+    // blocked by rejectUnknown while Contacts access is unavailable.
     ContactResult.ConsentGated -> CallerIdentity.ContactsUnavailable
 }
 
@@ -452,12 +458,13 @@ internal fun deletePrivateBlockedCopies(context: Context, id: Long?) {
     }
 }
 
-private class AndroidSmsProofDatabase(context: Context) :
-    SQLiteOpenHelper(context, "sms-delivery-proof-v1.db", null, 1) {
+internal class AndroidSmsProofDatabase(context: Context) :
+    SQLiteOpenHelper(context, "sms-delivery-proof-v1.db", null, 2) {
     // Each donor schema runs in a transaction on the same private connection.
-    override fun onCreate(db: SQLiteDatabase) = Unit
+    override fun onCreate(db: SQLiteDatabase) = MmsScreeningStore.createTable(db)
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        error("unexpected SMS proof database version")
+        check(oldVersion == 1 && newVersion == 2) { "unexpected SMS proof database version" }
+        MmsScreeningStore.migrateFromV1(db)
     }
 }
 
@@ -697,8 +704,7 @@ internal fun ifHeldTextStillKept(context: Context, id: Long, key: String, show: 
 }
 
 /**
- * Held texts are shown again only while EvenSteven is the texting app and the
- * user agreed. Otherwise they stay queued, unchanged, until both are true.
+ * Held texts are shown again only while EvenSteven is the texting app.
  */
 private fun mayShowHeldTexts(context: Context): Boolean =
     AndroidSmsRoleGate(context).isSmsRoleHeld() &&
@@ -753,7 +759,7 @@ private const val NO_CONTENT_TAG = "sms_no_content"
 /**
  * One notice for all such texts, so that not even its tag names a sender. It is
  * also used when EvenSteven is no longer the texting app, so it asks for no role.
- * [threadKey] is opened by the tap, once the user agreed.
+ * [threadKey] is the conversation opened when the notice is tapped.
  */
 internal fun postNoticeWithoutContent(context: Context, line: String, threadKey: String? = null): Boolean {
     if (Build.VERSION.SDK_INT >= 33 &&
@@ -876,13 +882,6 @@ internal fun postCarrierAlert(
             .setLabel(context.getString(R.string.messages_input_hint))
             .build(),
     ).build()
-
-    // Not agreed yet: say that a text came, but not from whom or what it says.
-    // A failure notice keeps its line, which is ours; only the sender is left out.
-    if (!RoleConsentStore.isAgreed(context, RoleConsent.TEXTS)) {
-        val line = if (failureNotice) body else context.getString(R.string.notif_text_before_consent)
-        return postNoticeWithoutContent(context, line, threadKey)
-    }
 
     // #1391: a texts-list WARN arrival carries its may-be-spam wording inside
     // this single carrier alert — warning-first, so the collapsed shade shows
@@ -1200,8 +1199,8 @@ private fun refusedTextIdentity(intent: android.content.Intent, subscriptionId: 
 
 /**
  * The app's private database does not open (storage full, damaged file): the
- * text goes straight to Android's store. A text from a blocked sender has no
- * blocked folder to go to now; it is stored without a notice, not dropped.
+ * text goes straight to Android's store. If the Blocked folder cannot keep
+ * a text, ordinary delivery and the user's usual alert policy apply.
  */
 private fun deliverWithoutPrivateDatabase(
     context: Context,
@@ -1210,12 +1209,9 @@ private fun deliverWithoutPrivateDatabase(
     flashText: Boolean,
     log: (String) -> Unit,
 ) {
-    val outcome = runCatching { screenIncomingSms(context, complete).outcome }.getOrNull()
-    val blocked = outcome is org.evensteven.phone.screening.ScreeningOutcome.Reject ||
-        outcome is org.evensteven.phone.screening.ScreeningOutcome.SilentReject
     val assembled = complete.message
-    // Before the user agreed it is stored instead: the display shows sender and text.
-    if (flashText && !blocked && RoleConsentStore.isAgreed(context, RoleConsent.TEXTS) && FlashSms.showText(context, assembled.displayName?.takeIf(String::isNotBlank) ?: assembled.key.sender, assembled.body)) return
+    // Displayed immediately while the default SMS role is held.
+    if (flashText && FlashSms.showText(context, assembled.displayName?.takeIf(String::isNotBlank) ?: assembled.key.sender, assembled.body)) return
     val inserted = runCatching {
         AndroidSmsProviderGateway(context.contentResolver, role).insert(
             org.evensteven.smspersistence.StoredMessage(
@@ -1228,7 +1224,7 @@ private fun deliverWithoutPrivateDatabase(
     log.logSafely("PRIVATE_DATABASE_DOWN category=delivery_runtime provider_stored=$stored")
     when {
         !stored -> postCarrierStorageFailureAlert(context, complete, STORE_SAVE_FAILED)
-        !blocked && decideInboundAlert(smsAlertModeFor(context), complete.contact.toSenderContactOutcome()) ->
+        decideInboundAlert(smsAlertModeFor(context), complete.contact.toSenderContactOutcome()) ->
             postCarrierSmsAlert(context, complete, null)
     }
 }

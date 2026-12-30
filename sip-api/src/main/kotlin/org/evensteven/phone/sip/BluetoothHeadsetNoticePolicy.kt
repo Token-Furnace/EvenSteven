@@ -16,7 +16,10 @@ object BluetoothHeadsetNoticePolicy {
 
     enum class Notice { NONE, CONNECTING, NOT_CONNECTED, LOST }
 
-    data class Result(val notice: Notice, val retry: Boolean = false)
+    data class Result(
+        val notice: Notice, val retry: Boolean = false, val restore: Boolean = false,
+        val recheckAfterMs: Long? = null
+    )
 
     /** Kept by the caller, one per call. */
     data class State(
@@ -32,9 +35,11 @@ object BluetoothHeadsetNoticePolicy {
          * moment it happens, so the first check counts the headset as wanted
          * even when the route already says phone again.
          */
-        val bluetoothSent: Boolean = false
+        val bluetoothSent: Boolean = false,
+        val manualPickAtMs: Long? = null
     )
 
+    private const val REFUSAL_SETTLE_MS = 500L
     const val CONNECTING_AFTER_MS: Long = 1_500L
     const val RETRY_AT_MS: Long = 4_000L
     /** Shri DECIDED (39857600): ~5 s failure instead of the draft's 8 s. */
@@ -42,11 +47,11 @@ object BluetoothHeadsetNoticePolicy {
     const val LOST_AFTER_DOWN_MS: Long = 1_000L
 
     /** The user's own tap on an output. A new headset pick starts the wait again. */
-    fun userPicked(state: State, bluetooth: Boolean): State =
+    fun userPicked(state: State, bluetooth: Boolean, nowMs: Long): State =
         State(
             wanted = bluetooth, userLeft = !bluetooth, retryDone = state.retryDone,
             // A pick of Phone or Speaker ends the Bluetooth-sent memory too.
-            bluetoothSent = bluetooth
+            bluetoothSent = bluetooth, manualPickAtMs = nowMs.takeIf { bluetooth }
         )
 
     /**
@@ -70,7 +75,8 @@ object BluetoothHeadsetNoticePolicy {
         headsetUp: Boolean?,
         route: AudioRoute?,
         callActive: Boolean,
-        headsetConnected: Boolean = false
+        headsetConnected: Boolean = false,
+        status: HeadsetStatusRecorder.Snapshot = HeadsetStatusRecorder.Snapshot()
     ): Pair<Result, State> {
         val elsewhere = route == AudioRoute.SPEAKER || route == AudioRoute.WIRED_HEADSET
         // Being sent to Bluetooth is not enough: with only a watch connected
@@ -79,12 +85,13 @@ object BluetoothHeadsetNoticePolicy {
         val wanted = !elsewhere && (state.wanted || (sent && headsetConnected))
         val quiet = Result(Notice.NONE)
         if (!callActive) {
-            return quiet to state.copy(wanted = wanted, everUp = false, downSinceMs = null)
+            return quiet to state.copy(wanted = wanted, everUp = false, downSinceMs = null, manualPickAtMs = null)
         }
         if (!wanted || headsetUp == null) {
-            return quiet to state.copy(wanted = wanted, downSinceMs = null)
+            return quiet to state.copy(wanted = wanted, downSinceMs = null,
+                manualPickAtMs = state.manualPickAtMs.takeIf { wanted })
         }
-        if (headsetUp) return quiet to state.copy(wanted = true, everUp = true, downSinceMs = null)
+        if (headsetUp) return quiet to state.copy(wanted = true, everUp = true, downSinceMs = null, manualPickAtMs = null)
 
         val since = state.downSinceMs ?: nowMs
         val downMs = nowMs - since
@@ -97,7 +104,20 @@ object BluetoothHeadsetNoticePolicy {
             downMs >= CONNECTING_AFTER_MS -> Notice.CONNECTING
             else -> Notice.NONE
         }
+        // A manual 11 -> 10 may immediately be followed by Android trying again.
+        // Keep the notice clock independent, and re-read the latest states at settle.
+        val tap = state.manualPickAtMs
+        val at = status.audioAtMs
+        if (tap != null && at != null && at > tap && status.audioPrevious == 11 && status.audioState == 10) {
+            if ((status.scoAtMs ?: 0L) >= at && (status.scoState == 1 || status.scoState == 2)) {
+                return Result(notice) to next
+            }
+            val remaining = REFUSAL_SETTLE_MS - (nowMs - at)
+            if (remaining > 0) return Result(notice, recheckAfterMs = remaining) to next
+            return Result(notice, restore = true) to next.copy(manualPickAtMs = null, retryDone = true)
+        }
         val retry = !state.retryDone && downMs >= RETRY_AT_MS && downMs < NOT_CONNECTED_AFTER_MS
-        return Result(notice, retry) to next.copy(retryDone = state.retryDone || retry)
+        val restore = notice == Notice.NOT_CONNECTED && HeadsetStatusRecorder.refusedVoiceLink(status, tap)
+        return Result(notice, retry, restore) to next.copy(retryDone = state.retryDone || retry)
     }
 }

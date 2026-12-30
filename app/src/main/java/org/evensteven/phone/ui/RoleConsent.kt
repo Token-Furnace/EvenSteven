@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui
 
+import android.content.Context
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -16,9 +17,9 @@ import org.evensteven.phone.R
 import org.evensteven.phone.data.RoleConsent
 
 /**
- * Google Play prominent disclosure: a role request is launched only by
- * [agree]. [notNow] requests nothing, and the next tap explains again. The
- * answer is saved, because the data is used only while it is "agreed".
+ * A role request is launched only by [agree]. [notNow] requests nothing, and the
+ * next tap explains again. The answer is saved: who agreed to every held role has
+ * read the text and needs no pop-up, see [heldRoleNotice].
  */
 class RoleConsentGate(
     private val shown: MutableState<RoleConsent?>,
@@ -48,33 +49,77 @@ class RoleConsentGate(
     }
 }
 
-/**
- * A role that is held without agreement (given in Android's settings, or by an
- * older version) is explained at the next app open, before its data is used.
- * [asked] holds what was already asked since this open.
- */
-fun heldRoleToExplain(
-    phoneRoleHeld: Boolean,
-    textsRoleHeld: Boolean,
-    agreed: (RoleConsent) -> Boolean,
-    asked: Set<RoleConsent>,
-): RoleConsent? = buildList {
-    if (phoneRoleHeld) add(RoleConsent.CALLS)
-    if (textsRoleHeld) add(RoleConsent.TEXTS)
-}.firstOrNull { it !in asked && !agreed(it) }
+/** Remembers, once for all roles, that the information pop-up was shown. */
+object HeldRoleNoticeStore {
+    private const val PREFS = "held_role_notice"
+    private const val SHOWN = "shown"
+
+    /** Lives as long as the process, so a pop-up restored after process death is known. */
+    val process: String = java.util.UUID.randomUUID().toString()
+
+    fun shown(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(SHOWN, false)
+
+    // commit(): the process may end right after the pop-up appeared.
+    fun markShown(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(SHOWN, true).commit()
+    }
+}
 
 /**
- * [heldRoleToExplain] never opens over a call, a number about to be dialled, an
- * event being opened, the way-out question or the setup wizard, which has its
- * own step for it. It opens when they are gone.
+ * The roles the information pop-up names, or none when it must not open. It is
+ * shown once ever, and not to someone who tapped Agree for every held role.
+ */
+fun heldRoleNotice(
+    mayExplain: Boolean,
+    shownBefore: Boolean,
+    held: Set<RoleConsent>,
+    agreedOnScreen: (RoleConsent) -> Boolean,
+): Set<RoleConsent> = if (!mayExplain || shownBefore || held.all(agreedOnScreen)) emptySet() else held
+
+/** An open pop-up survives rotation, but not the end of the process that showed it. */
+fun heldRoleNoticeOpen(openedIn: String?, process: String): Boolean = openedIn == process
+
+/**
+ * The information pop-up is never on screen over a call, a number about to be
+ * dialled, an event being opened, a text that was not saved, an Agree / Not now
+ * screen or the setup guide
+ * and its page. A guide that stood aside for a call is still owed: it returns at
+ * the next start and the pop-up comes after it. Otherwise the pop-up appears as
+ * soon as these are gone, in the same start. It also waits for the search for
+ * texts that were not saved ([heldTextsChecked]), because they come first.
  */
 fun mayExplainHeldRole(
     callUp: Boolean,
     dialpadOpen: Boolean,
     eventWaiting: Boolean,
-    wayOutOpen: Boolean,
-    setupOpen: Boolean,
-): Boolean = !callUp && !dialpadOpen && !eventWaiting && !wayOutOpen && !setupOpen
+    consentOpen: Boolean,
+    setupVisible: Boolean,
+    setupOwed: Boolean,
+    heldTextsChecked: Boolean,
+): Boolean = heldTextsChecked &&
+    !callUp && !dialpadOpen && !eventWaiting && !consentOpen && !setupVisible && !setupOwed
+
+/** For a role chosen in Android: the choice was the yes, so Close decides nothing. */
+@Composable
+fun HeldRoleInfoDialog(roles: Set<RoleConsent>, onClose: () -> Unit) {
+    val (title, body) = when (roles) {
+        setOf(RoleConsent.CALLS) -> R.string.role_held_calls_title to R.string.role_held_calls_body
+        setOf(RoleConsent.TEXTS) -> R.string.role_held_texts_title to R.string.role_held_texts_body
+        else -> R.string.role_held_both_title to R.string.role_held_both_body
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(dismissOnClickOutside = false),
+        title = { Text(stringResource(title)) },
+        text = { Text(stringResource(body), Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = {
+            Button(onClick = onClose, modifier = Modifier.testTag("role_held_close")) {
+                Text(stringResource(R.string.close))
+            }
+        },
+    )
+}
 
 /** A dialog window, so it also shows above the settings sheet and full-screen surfaces. */
 @Composable
@@ -97,30 +142,6 @@ fun RoleConsentDialog(consent: RoleConsent, onAgree: () -> Unit, onNotNow: () ->
         dismissButton = {
             TextButton(onClick = onNotNow, modifier = Modifier.testTag("role_consent_not_now")) {
                 Text(stringResource(R.string.role_consent_not_now))
-            }
-        },
-    )
-}
-
-/** After "Not now" for a role that EvenSteven already has: the way to another app. */
-@Composable
-fun RoleWayOutDialog(consent: RoleConsent, onOpenSettings: () -> Unit, onClose: () -> Unit) {
-    val body = when (consent) {
-        RoleConsent.CALLS -> R.string.role_way_out_calls
-        RoleConsent.TEXTS -> R.string.role_way_out_texts
-    }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.role_way_out_title)) },
-        text = { Text(stringResource(body), Modifier.verticalScroll(rememberScrollState())) },
-        confirmButton = {
-            Button(onClick = onOpenSettings, modifier = Modifier.testTag("role_way_out_settings")) {
-                Text(stringResource(R.string.role_way_out_settings))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onClose, modifier = Modifier.testTag("role_way_out_close")) {
-                Text(stringResource(R.string.close))
             }
         },
     )
