@@ -4794,6 +4794,39 @@
       },
       "conditions": "finished-call quality card",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualitySection`"
+    },
+    {
+      "id": "incall_scam_check_chip",
+      "parent": "incall_screen",
+      "kind": "chip",
+      "role": "scam_check_warning",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_chip_headline; R.string.spam_chip_attribution",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": "attribution line read aloud",
+        "reports": "R.plurals.spam_chip_reports"
+      },
+      "states": [
+        "visible-with: same call INCOMING (rings) and verdict.riskLevel == suspicious; answer/end leave INCOMING so the phase gate clears the chip at once",
+        "value: headline always; community reports line only when reportCount > 0 (plural count)",
+        "value: attribution line always, plain text, never auto-opens anything",
+        "value: compact landscape incoming renders the chip as a top-edge overlay before Answer/Decline; the in-flow chip is skipped there"
+      ],
+      "actions": "none (display only)",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#ScamCallCheckChip",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckChip`",
+      "dataSource": "call.scamVerdict (ScamCallCheckVerdict) + call.phase (CallPhase.INCOMING)",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`UnifiedCallInfo`",
+      "enginePaths": {
+        "baresip": "shared Compose chip for baresip-backed SIP calls",
+        "linphone": "shared Compose chip for Linphone-backed SIP calls",
+        "parity": "engine-neutral",
+        "parityNote": "one chip for CELLULAR and SIP; transport differences are noted per control"
+      },
+      "conditions": "rendered while that same call rings with a suspicious ScamCallCheck verdict; the verdict rides the callId-bound call info so the next call starts clean",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckChip`",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`"
     }
   ]
 }

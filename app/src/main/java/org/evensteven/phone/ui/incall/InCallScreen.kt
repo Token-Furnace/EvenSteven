@@ -96,6 +96,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -724,6 +725,23 @@ internal fun PixelInCallScreen(
                     fontScale = LocalDensity.current.fontScale
                 )
 
+            // ES-PEI23 compact landscape incoming warning overlay: the readable
+            // chip overlays the top edge (never displaces Answer/Decline); it
+            // renders only while that same call rings with a suspicious verdict.
+            if (compactIncoming &&
+                scamChipVisible(call.scamVerdict, call.phase)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .zIndex(10f)
+                ) {
+                    ScamCallCheckChip(call = call)
+                }
+            }
+
         val shortWindow = maxHeight < 600.dp
         Column(
             modifier = Modifier
@@ -925,6 +943,18 @@ internal fun PixelInCallScreen(
                         }
                     }
                 }
+
+            // ES-PEI23 ScamCallCheck warning chip: only while that same call
+            // rings and the verdict is suspicious. Answer/end leave INCOMING,
+            // so the phase gate clears it at once; the verdict rides the
+            // callId-bound call info, so the next call starts clean. Compact
+            // landscape incoming renders the chip as a top-edge overlay before
+            // this column (answer/decline not displaced), so this in-flow chip
+            // is skipped there.
+            if (!compactIncoming && scamChipVisible(call.scamVerdict, call.phase)) {
+                Spacer(Modifier.height(10.dp))
+                ScamCallCheckChip(call = call)
+            }
 
                 // ZRTP SAS verification prompt banner
                 if (call.transportType == CallTransportType.SIP &&

@@ -51,10 +51,14 @@ object ScamCallCheckParse {
      * number via the fixed template, never trusted from the response.
      */
     fun parse(body: String?, requestedDigits: String): ScamCallCheckParseOutcome {
-        if (body.isNullOrBlank()) return ScamCallCheckParseOutcome.Malformed
+        if (body.isNullOrBlank() || nestedTooDeep(body)) return ScamCallCheckParseOutcome.Malformed
         val root: JSONObject = try {
             JSONObject(body)
         } catch (e: JSONException) {
+            return ScamCallCheckParseOutcome.Malformed
+        } catch (e: StackOverflowError) {
+            // Backstop: org.json also reads text that is not strict JSON, which
+            // [nestedTooDeep] may count differently.
             return ScamCallCheckParseOutcome.Malformed
         }
         val phone = root.optJSONObject("phoneNumber")
@@ -77,6 +81,31 @@ object ScamCallCheckParse {
             )
         )
     }
+
+    /**
+     * True when objects and arrays are nested deeper than any real answer
+     * (which uses about 4 levels). org.json reads them recursively, so a deeply
+     * nested answer could overflow the stack while a call rings.
+     * RFC 8259 section 9: "An implementation may set limits on the maximum
+     * depth of nesting." Brackets inside strings do not count.
+     */
+    private fun nestedTooDeep(body: String): Boolean {
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (c in body) {
+            when {
+                escaped -> escaped = false
+                inString -> if (c == '\\') escaped = true else if (c == '"') inString = false
+                c == '"' -> inString = true
+                c == '{' || c == '[' -> if (++depth > MAX_DEPTH) return true
+                c == '}' || c == ']' -> depth--
+            }
+        }
+        return false
+    }
+
+    private const val MAX_DEPTH = 32
 
     /** Fixed attribution template built from the verified digits only. */
     private const val CANONICAL_TEMPLATE = "https://scamcallcheck.com/number/"
