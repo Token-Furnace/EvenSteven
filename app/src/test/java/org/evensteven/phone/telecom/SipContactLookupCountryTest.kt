@@ -24,8 +24,10 @@ import org.evensteven.phone.screening.scamcallcheck.LineLookupConsent
 import org.evensteven.phone.screening.scamcallcheck.ScamCallCheckListener
 import org.evensteven.phone.screening.scamcallcheck.ScamCallCheckLookup
 import org.evensteven.phone.screening.scamcallcheck.ScamCallCheckTransport
+import org.evensteven.phone.scamcallcheck.clearLookupHomeCountry
 import org.evensteven.phone.service.armSipScamCheckLookup
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -130,6 +132,7 @@ class SipContactLookupCountryTest {
         val context = consented()
         val transport = FiresTransport()
         install(transport)
+        val readDone = CountDownLatch(1)
         val reads = AtomicInteger()
         val regions = java.util.Collections.synchronizedList(mutableListOf<String?>())
         val exec = Executors.newSingleThreadExecutor()
@@ -151,16 +154,53 @@ class SipContactLookupCountryTest {
                 resolveIdentity = { number ->
                     regions += "IN"
                     reads.incrementAndGet()
+                    readDone.countDown()
                     screeningIdentity(context, number, "IN", answers("Alice" to nationalContact))
                 },
                 gens = ConcurrentHashMap(),
                 executor = exec,
             )
-            await(5000) { reads.get() >= 1 }
-            Thread.sleep(200)
+            assertTrue("contact read completed", readDone.await(5, TimeUnit.SECONDS))
+            val graceEnd = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1000)
+            while (System.nanoTime() < graceEnd && transport.fires.get() == 0) Thread.sleep(10)
             assertEquals("saved national contact is read once with IN", 1, reads.get())
             assertEquals(listOf("IN"), regions)
             assertEquals("saved contact: nothing sent", 0, transport.fires.get())
+        } finally {
+            exec.shutdownNow()
+            uninstall()
+        }
+    }
+
+    @Test
+    fun `sip unsaved caller positive control sends exactly one GET with the same snapshot country`() {
+        val context = consented()
+        val transport = FiresTransport()
+        install(transport)
+        val exec = Executors.newSingleThreadExecutor()
+        try {
+            armSipScamCheckLookup(
+                callKey = callKey,
+                number = caller,
+                name = "Tester",
+                sccLineKey = lineKey,
+                sccConsented = true,
+                capturedLine = CallLineId.Sip("acct"),
+                capturedDigits = caller,
+                capturedHome = "IN",
+                capturedAfterEmergency = false,
+                consentNow = { LineLookupConsent.ENABLED },
+                configNow = { warnAll() },
+                legActive = { ringingLeg() },
+                legSecondary = { null },
+                resolveIdentity = { number ->
+                    screeningIdentity(context, number, "IN", { emptyList() })
+                },
+                gens = ConcurrentHashMap(),
+                executor = exec,
+            )
+            await(5000) { transport.fires.get() >= 1 }
+            assertEquals("unsaved caller with the snapshot country: exactly one GET", 1, transport.fires.get())
         } finally {
             exec.shutdownNow()
             uninstall()
@@ -212,18 +252,30 @@ class SipContactLookupCountryTest {
     }
 
     @Test
-    fun `coordinator wires the clear country into both SIP contact reads`() {
+    fun `coordinator wires one trusted home snapshot into digits and both SIP contact reads`() {
         val source = listOf(
             java.io.File("src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"),
             java.io.File("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"),
         ).first { it.exists() }.readText()
         val incoming = source.substringAfter("override fun onIncomingCall(").substringBefore("private fun leaveQuietSipCall(")
         assertTrue(
-            "the arm gates on a clear home country",
-            incoming.contains("sipHomeClear != null"),
+            "one trusted home snapshot, read once",
+            incoming.contains("val sipHome = clearLookupHomeCountry(appContext)"),
+        )
+        assertFalse(
+            "no second Telephony read and no takeIf fallback country",
+            incoming.contains("sipLookupHome") || incoming.contains("sipContactHome") || incoming.contains("sipHomeClear"),
         )
         assertTrue(
-            "the lookup contact read passes the lookup number's country",
+            "the arm gates on the single snapshot",
+            incoming.contains("sipHome != null"),
+        )
+        assertTrue(
+            "digits and both contact reads use the same snapshot",
+            incoming.contains("capturedHome = sipHome"),
+        )
+        assertTrue(
+            "the lookup contact read passes the snapshot country",
             incoming.contains("screeningIdentity(appContext, number, home)"),
         )
         assertTrue(
@@ -233,10 +285,17 @@ class SipContactLookupCountryTest {
     }
 
     @Test
+    fun `clearLookupHomeCountry sends nothing while no trusted SIM country answers`() {
+        // No TelephonyManager service in this test context: the lookup country is unclear.
+        assertEquals(null, clearLookupHomeCountry(consented()))
+    }
+
+    @Test
     fun `sip unclear country sends nothing even when armed`() {
         val context = consented()
         val transport = FiresTransport()
         install(transport)
+        val readDone = CountDownLatch(1)
         val exec = Executors.newSingleThreadExecutor()
         try {
             armSipScamCheckLookup(
@@ -255,12 +314,15 @@ class SipContactLookupCountryTest {
                 legSecondary = { null },
                 resolveIdentity = { number ->
                     // production closure with no clear country: fail closed
+                    readDone.countDown()
                     CallerIdentity.LookupError
                 },
                 gens = ConcurrentHashMap(),
                 executor = exec,
             )
-            Thread.sleep(300)
+            assertTrue("contact read completed", readDone.await(5, TimeUnit.SECONDS))
+            val graceEnd = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1000)
+            while (System.nanoTime() < graceEnd && transport.fires.get() == 0) Thread.sleep(10)
             assertEquals("unclear country: nothing sent", 0, transport.fires.get())
         } finally {
             exec.shutdownNow()

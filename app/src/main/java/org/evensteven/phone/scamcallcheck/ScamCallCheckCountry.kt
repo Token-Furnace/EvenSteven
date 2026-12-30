@@ -39,7 +39,7 @@ fun verifiedHomeCountry(context: Context, subscriptionId: Int?): String? {
  * while this returns null (no SIM, roaming-only, or language fallback).
  */
 fun clearLookupHomeCountry(context: Context): String? {
-    val telephony = context.getSystemService(TelephonyManager::class.java) ?: return null
+    val telephony = runCatching { context.getSystemService(TelephonyManager::class.java) }.getOrNull() ?: return null
     val simIso = runCatching { telephony.simCountryIso }.getOrNull()
     return simIso?.takeIf { it.isNotBlank() }?.uppercase(Locale.ROOT)
 }
