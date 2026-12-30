@@ -569,7 +569,8 @@ android {
 
 // The Google Play bundle is the normal release build, bundled without APK
 // splits (docs/PLAY-BUNDLE.md): AGP refuses a bundle together with
-// -PabiSplits, so the bundle sets the split code B*10 itself here.
+// -PabiSplits, so the bundle sets the code itself here: B*10+2, the same number
+// as the arm64-v8a split APK, so a Play install and our arm64 phones match.
 val playTasks = gradle.startParameter.taskNames
 val playBundle = !engineFree &&
     playTasks.any { it.substringAfterLast(':') == "bundleRelease" } &&
@@ -587,7 +588,8 @@ if (enableAbiSplits || playBundle) {
                 val abiFilter = output.filters
                     .find { it.filterType == FilterConfiguration.FilterType.ABI }
                     ?.identifier
-                val abiOffset = if (abiFilter != null) abiCodes[abiFilter] ?: 0 else 0
+                val abiOffset = if (abiFilter != null) abiCodes[abiFilter] ?: 0
+                else if (playBundle) abiCodes.getValue("arm64-v8a") else 0
                 output.versionCode.set(baseCode * 10 + abiOffset)
             }
         }

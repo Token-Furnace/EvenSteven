@@ -86,13 +86,13 @@ which loses the user's data.
 | Alpha, beta or rc | as above | `X.Y.Z-alpha.N`, `X.Y.Z-beta.N`, `X.Y.Z-rc.N` | own `B`, same offsets | published as pre-release |
 | Build without `-PabiSplits=true` (CI, lab, F-Droid recipe) | `org.evensteven.phone` | `X.Y.Z` | `B` | never published by us |
 | F-Droid build (F-Droid's key) | `org.evensteven.phone` | `X.Y.Z` | `B` | F-Droid only (section 10) |
-| Play AAB ([PLAY-BUNDLE.md](PLAY-BUNDLE.md)) | `org.evensteven.phone` | `X.Y.Z` | `B*10` without `-PabiSplits`, `B` at least 15 | Play only, Play App Signing |
+| Play AAB ([PLAY-BUNDLE.md](PLAY-BUNDLE.md)) | `org.evensteven.phone` | `X.Y.Z` | `B*10+2` (as the arm64 APK) without `-PabiSplits`, `B` at least 15 | Play only, Play App Signing |
 
-Worked example: `B = 15` makes split APK codes 150 to 152 and a Play AAB
-code 150. This is the first Play build. Later Play uploads need a new base:
-`B = 16` makes code 160, `B = 17` makes code 170, and so on. Choose the
+Worked example: `B = 16` makes split APK codes 160 to 162 and a Play AAB
+code 162. Later Play uploads need a new base: `B = 17` makes code 172, and
+so on. Choose the
 final `v1.2.0` base when that release is cut, above every code already used
-for publication; its code is not fixed at 150 to 152. A hotfix cut while
+for publication; its code is not fixed in advance. A hotfix cut while
 `main` holds a higher base also takes the next unused base, and `main` then
 moves higher for its next published build.
 
@@ -100,7 +100,7 @@ Carrier SIM texting is part of the normal app (one main, #1299 merge), so
 there is exactly one artifact family: the standard offsets above, no
 reserved SMS codes and no `+5/+6/+7` ship scheme. The base `B` is 15 or
 higher for everything (phones carry split codes 122/127; the first Play
-bundle uses 150, and each later Play upload needs a higher code).
+bundle for v1.2.0 uses 162, and each later Play upload needs a higher code).
 
 ## 2. Branches
 
