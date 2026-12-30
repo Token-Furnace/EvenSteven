@@ -71,6 +71,27 @@ class SmsRoleRefusalFeedbackTest {
     }
 
     @Test
+    fun messagesShowsOnlyARefusalAskedThereUntilClosedOrGranted() {
+        val offer = SmsRoleAction.REQUEST_SMS
+        fun refused(inMessages: Boolean): SmsRoleRefusalFeedback {
+            val started = smsRoleRefusalRequestStarted(inMessages)
+            assertFalse(smsRoleRefusalIsVisibleInMessages(started, offer))
+            return smsRoleRefusalRequestReturned(offer, "RESULT_CANCELED (0)", started.askedInMessages)
+        }
+        assertFalse(smsRoleRefusalIsVisibleInMessages(refused(inMessages = false), offer))
+        assertTrue(smsRoleRefusalIsVisible(refused(inMessages = false), offer))
+
+        val here = refused(inMessages = true)
+        assertTrue(smsRoleRefusalIsVisibleInMessages(here, offer))
+        assertTrue(smsRoleRefusalIsVisible(here, offer))
+        assertFalse(smsRoleRefusalIsVisibleInMessages(smsRoleRefusalDismissed(here), offer))
+        assertTrue(smsRoleRefusalIsVisibleInMessages(refused(inMessages = true), offer))
+        val held = SmsRoleAction.ALREADY_HELD
+        assertFalse(smsRoleRefusalIsVisibleInMessages(here, held))
+        assertFalse(smsRoleRefusalIsVisibleInMessages(here.onRoleObserved(held), offer))
+    }
+
+    @Test
     fun moreInfoTogglesAndAppInfoTargetsTheCurrentPackage() {
         assertTrue(org.evensteven.phone.ui.roleRefusedMoreInfoNextState(false))
         assertFalse(org.evensteven.phone.ui.roleRefusedMoreInfoNextState(true))

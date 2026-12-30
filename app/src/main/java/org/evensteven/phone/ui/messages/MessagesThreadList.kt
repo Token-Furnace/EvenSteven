@@ -109,7 +109,12 @@ private fun MessagesStateTwoEmpty(moreInfo: String?) {
 /** #1509 state3 (another app default texting app) or state4 (could not be loaded). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MessagesStateCard(state: CarrierListState, onTryAgain: (() -> Unit)?, onRequestSmsRole: (() -> Unit)?) {
+private fun MessagesStateCard(
+    state: CarrierListState,
+    onTryAgain: (() -> Unit)?,
+    onRequestSmsRole: (() -> Unit)?,
+    roleRefusedCard: (@Composable () -> Unit)?,
+) {
     var open by remember { mutableStateOf(false) }
     val title = stringResource(
         when (state) {
@@ -166,6 +171,12 @@ private fun MessagesStateCard(state: CarrierListState, onTryAgain: (() -> Unit)?
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
+        }
+        if (roleRefusedCard != null) {
+            Spacer(Modifier.height(12.dp))
+            roleRefusedCard()
+            // Room for the New message button, so it never covers the card.
+            Spacer(Modifier.height(84.dp))
         }
     }
 }
@@ -269,6 +280,8 @@ fun ThreadList(
     emptyOkMoreInfo: String? = null,
     onTryAgain: (() -> Unit)? = null,
     onRequestSmsRole: (() -> Unit)? = null,
+    /** #1689: the approved refusal card; scrolls with the rest. */
+    roleRefusedCard: (@Composable () -> Unit)? = null,
 ) {
     if (items.isEmpty()) {
         when (emptyThreadListPresentation(carrierState, carrierLoading, carrierReadCompleted)) {
@@ -277,6 +290,7 @@ fun ThreadList(
                 state = checkNotNull(carrierState),
                 onRequestSmsRole = onRequestSmsRole,
                 onTryAgain = onTryAgain,
+                roleRefusedCard = roleRefusedCard,
             )
             // #1509 state1: texts are still being read; never render "empty" meanwhile.
             EmptyThreadListPresentation.LOADING -> MessagesStateOneLoading()
@@ -303,6 +317,9 @@ fun ThreadList(
             item(key = "carrier_state_banner") {
                 MessagesStateBanner(carrierState, carrierLoading, onRequestSmsRole, onTryAgain)
             }
+        }
+        if (roleRefusedCard != null) {
+            item(key = "sms_role_refused") { roleRefusedCard() }
         }
         if (items.allCaughtUp()) {
             item(key = "all_caught_up") {

@@ -62,7 +62,7 @@ class SmsRoleLostNoticeWiringTest {
         assertTrue(tab.contains("SmsRoleLostNotice("))
         assertTrue(tab.contains("action = smsRoleAction"))
         assertTrue(tab.contains("accountsExist = accountsExist"))
-        assertTrue(tab.contains("onRequestSmsRole = requestSmsRole"))
+        assertTrue(tab.contains("onRequestSmsRole = requestSmsRoleInMessages,"))
         assertTrue(tab.contains("onDismiss = { smsRoleLostNoticeDismissed = true }"))
     }
 
@@ -84,8 +84,8 @@ class SmsRoleLostNoticeWiringTest {
         assertTrue(launcher.contains("smsRoleRefusalRequestReturned("))
         assertTrue(launcher.contains("roleResultLabel(result.resultCode)"))
         assertTrue(launcher.contains("SmsRoleSupportHolder.actionFor(context)"))
-        assertTrue(main.contains("smsRoleRefusalFeedback =\n                            org.evensteven.phone.ui.messages.smsRoleRefusalRequestStarted()"))
-        assertTrue(main.contains("onRequestSmsRole = requestSmsRole"))
+        assertTrue(main.contains("smsRoleRefusalFeedback =\n                            org.evensteven.phone.ui.messages.smsRoleRefusalRequestStarted(smsRoleAskedInMessages)"))
+        assertTrue(main.contains("onRequestSmsRole = requestSmsRole,"))
         assertTrue(main.contains("val requestSmsRole: () -> Unit = remember(roleConsentGate)"))
         assertTrue(main.contains("roleConsentGate.request(RoleConsent.TEXTS)"))
         assertTrue(main.contains("RoleConsent.TEXTS -> launchSmsRoleRequest()"))
@@ -101,6 +101,25 @@ class SmsRoleLostNoticeWiringTest {
         assertTrue(smsItem.contains("titleRes = R.string.sms_role_refused_title"))
         assertTrue(smsItem.contains("returnedResult = smsRoleRefusalFeedback.returnedResult"))
         assertFalse(smsItem.contains("SmsRoleLostNotice("))
+    }
+
+    /** #1689: a refusal after "Set default" on the Messages tab is shown on that tab. */
+    @Test
+    fun messagesShowsTheApprovedRefusalCardForItsOwnRequest() {
+        val main = source("ui/MainActivity.kt")
+        val tab = main.substringAfter("WithMessageStoreNotice(app.voipMessageRepository) { MessagesTab(")
+            .substringBefore("onComposeNew = ")
+        assertTrue(tab.contains("onRequestSmsRole = requestSmsRoleInMessages,"))
+        assertTrue(tab.contains("smsRoleRefusalIsVisibleInMessages("))
+        assertTrue(tab.contains("RoleRefusedCard("))
+        assertTrue(tab.contains("titleRes = R.string.sms_role_refused_title"))
+        assertTrue(tab.contains("returnedResult = smsRoleRefusalFeedback.returnedResult"))
+        assertTrue(tab.contains("onDismiss = dismissSmsRoleRefusal"))
+        assertTrue(main.contains("askedInMessages = smsRoleRefusalFeedback.askedInMessages"))
+        val inMessages = main.substringAfter("val requestSmsRoleInMessages").substringBefore("\n    }")
+        assertTrue(inMessages.contains("smsRoleAskedInMessages = true"))
+        val elsewhere = main.substringAfter("val requestSmsRole:").substringBefore("\n    }")
+        assertTrue(elsewhere.contains("smsRoleAskedInMessages = false"))
     }
 
     @Test
