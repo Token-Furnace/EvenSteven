@@ -551,7 +551,8 @@ android {
             // libmediastreamer2_linkstub.so so it can never shadow the real
             // AAR library; AGP still stages it with the other CMake outputs,
             // so exclude exactly that name from every ABI.
-            excludes += listOf("lib/*/libmediastreamer2_linkstub.so")
+            // liblinphone_linkstub.so (#1712) is the same for liblinphone.so.
+            excludes += listOf("lib/*/libmediastreamer2_linkstub.so", "lib/*/liblinphone_linkstub.so")
             // Issue #834: the CPU-engine and libonnxruntime libraries of the
             // QNN sherpa AAR stay out of every APK (see npuCaptionsPackagingExcludes).
             excludes += npuCaptionsPackagingExcludes

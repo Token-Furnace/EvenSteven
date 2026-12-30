@@ -10,6 +10,10 @@
   `libmediastreamer2.so`, so it must be loaded before the Linphone SDK. If it
   does not load, video stays off. On an SDK bump, check that the symbols in
   `nativeInstall` still exist.
+  It also holds `keep_connection.c` (#1712), which replaces
+  `belle_sip_channel_check_dns_reusability` of `liblinphone.so`: an open TLS or
+  TCP connection stays in use when the DNS answer changes. On an SDK bump, run
+  `tests/keep_connection_probe.sh`.
 - `evensteven_tap`, in the same builds except F-Droid, described below.
 
 ## evensteven_tap - Linphone PCM tap
