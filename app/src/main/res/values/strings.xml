@@ -809,7 +809,11 @@
     <string name="screening_lookup_title" translatable="false">Look up unknown callers online</string>
     <string name="screening_lookup_subtitle" translatable="false">Sends the numbers of callers who aren\'t in your contacts to ScamCallCheck (scamcallcheck.com) while the phone rings. The lookup never stops a call.</string>
     <string name="screening_lookup_consent_title" translatable="false">Send callers\' numbers to ScamCallCheck?</string>
-    <string name="screening_lookup_consent_when" translatable="false">When a number that isn\'t in your contacts or allowed list calls, it\'s sent to scamcallcheck.com to check for spam reports.</string>
+    <string name="screening_lookup_consent_when" translatable="false">When a number that isn\'t in your contacts or allowed list calls, it\'s sent to scamcallcheck.com to check for spam reports, along with:</string>
+    <string name="screening_lookup_consent_ip" translatable="false">Your IP address</string>
+    <string name="screening_lookup_consent_time" translatable="false">The date and time</string>
+    <string name="screening_lookup_consent_app" translatable="false">The fact that you use EvenSteven</string>
+    <string name="screening_lookup_consent_retention" translatable="false">ScamCallCheck may keep this information. To learn more, read the privacy policy at scamcallcheck.com.</string>
     <string name="screening_lookup_consent_lines" translatable="false">This turns it on for all your lines. To choose which lines use it, open \"Actions per line\".</string>
     <string name="screening_lookup_consent_warns" translatable="false">The lookup can be wrong, so it only warns you. It never blocks a call.</string>
     <string name="screening_lookup_turn_on" translatable="false">Turn on</string>

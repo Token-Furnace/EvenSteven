@@ -2,6 +2,7 @@ package org.evensteven.phone.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -11,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.screening.CallAction
@@ -56,6 +58,12 @@ internal fun ScreeningLookupConsentDialog(severalLines: Boolean, onConfirm: () -
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(stringResource(R.string.screening_lookup_consent_when))
+                Column {
+                    LookupDisclosureItem(stringResource(R.string.screening_lookup_consent_ip))
+                    LookupDisclosureItem(stringResource(R.string.screening_lookup_consent_time))
+                    LookupDisclosureItem(stringResource(R.string.screening_lookup_consent_app))
+                }
+                Text(stringResource(R.string.screening_lookup_consent_retention))
                 if (severalLines) Text(stringResource(R.string.screening_lookup_consent_lines))
                 Text(stringResource(R.string.screening_lookup_consent_warns))
             }
@@ -71,4 +79,12 @@ internal fun ScreeningLookupConsentDialog(severalLines: Boolean, onConfirm: () -
             }
         },
     )
+}
+
+@Composable
+private fun LookupDisclosureItem(text: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.display_separator_bullet).trim(), modifier = Modifier.clearAndSetSemantics {})
+        Text(text)
+    }
 }
