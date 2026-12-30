@@ -6,13 +6,13 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 
 /** #1503 Shri approved wording (comment 8132493966). Shows after Set default returns without the role. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RoleRefusedCard(
     context: Context,
@@ -65,10 +66,11 @@ internal fun RoleRefusedCard(
                     color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
                 )
             }
-            Row(
+            // Wraps: with large text a single row left no room for Close.
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
+                itemVerticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(
                     onClick = { moreInfoOpen.value = roleRefusedMoreInfoNextState(moreInfoOpen.value) },
@@ -87,7 +89,6 @@ internal fun RoleRefusedCard(
                 ) {
                     Text(stringResource(R.string.role_refused_action_app_info))
                 }
-                Spacer(Modifier.width(8.dp))
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier.size(48.dp).testTag("role_refused_dismiss_button")

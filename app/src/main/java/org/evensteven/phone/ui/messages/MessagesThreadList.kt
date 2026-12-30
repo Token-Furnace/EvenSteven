@@ -175,6 +175,8 @@ private fun MessagesStateCard(
         if (roleRefusedCard != null) {
             Spacer(Modifier.height(12.dp))
             roleRefusedCard()
+            // Room for the New message button, so it never covers the card.
+            Spacer(Modifier.height(84.dp))
         }
     }
 }
