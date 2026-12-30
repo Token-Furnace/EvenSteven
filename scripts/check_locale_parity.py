@@ -153,13 +153,8 @@ def add(findings, path, line, rule, severity, message):
 
 # ---------------------------------------------------------------- allowlist
 
-# These texts ship English only in v1.2.0 (Shri's decision, #958, #1654, #1644). Keep this list minimal.
+# Shri's decision (#1654, #1644): these texts ship English only. Keep this list minimal.
 ENGLISH_ONLY_KEYS = {
-    # #958: caller lookup label on the ringing screen
-    "spam_chip_headline",
-    "spam_chip_attribution",
-    "spam_chip_reports",
-    # #1654: network notice (Shri's decision)
     "channel_network_change",
     "notif_network_change_title",
     "notif_network_change_text",
@@ -654,7 +649,7 @@ def check_parity(root, res_dirs, strict, findings, stats):
             loc_plurals_by_name = {}
             for e in qinfo["plurals"]:
                 loc_plurals_by_name.setdefault(e["name"], {})[e["quantity"]] = e
-            for pname in sorted(base_plurals_by_name.keys() - ENGLISH_ONLY_KEYS):
+            for pname in sorted(base_plurals_by_name):
                 bq = base_plurals_by_name[pname]
                 lq = loc_plurals_by_name.get(pname, {})
                 if "other" not in lq:

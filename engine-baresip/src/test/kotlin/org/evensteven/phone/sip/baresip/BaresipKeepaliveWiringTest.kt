@@ -471,7 +471,6 @@ class BaresipKeepaliveWiringTest {
             hasVideoOffer: Boolean,
             hasDisplayName: Boolean,
             accountSnapshot: IncomingAccountSnapshot?,
-            addressHidden: Boolean,
         ) = Unit
 
         override fun onCallRinging(callKey: String, earlyMedia: Boolean) = Unit

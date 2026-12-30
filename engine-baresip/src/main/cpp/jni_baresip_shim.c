@@ -185,7 +185,7 @@ static void cache_sink(JNIEnv *env)
     m_on_registration = (*env)->GetStaticMethodID(env, g_sink_class, "onRegistration",
         "(Ljava/lang/String;JILjava/lang/String;)V");
     m_on_incoming = (*env)->GetStaticMethodID(env, g_sink_class, "onIncomingCall",
-        "(Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZ)V");
+        "(Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V");
     m_on_ringing = (*env)->GetStaticMethodID(env, g_sink_class, "onCallRinging",
         "(Ljava/lang/String;JZ)V");
     m_on_connected = (*env)->GetStaticMethodID(env, g_sink_class, "onCallConnected",
@@ -437,8 +437,7 @@ static void on_bevent(enum bevent_ev ev, struct bevent *event, void *arg)
             jstring jnum = (*env)->NewStringUTF(env, number);
             jstring jname = (*env)->NewStringUTF(env, name);
             (*env)->CallStaticVoidMethod(env, g_sink_class, m_on_incoming,
-                                         jcid, (jlong)epoch, jacc, jnum, jname, (jboolean)0,
-                                         (jboolean)uri_host_is_anonymous(peer));
+                                         jcid, (jlong)epoch, jacc, jnum, jname, (jboolean)0);
             (*env)->DeleteLocalRef(env, jcid);
             (*env)->DeleteLocalRef(env, jacc);
             (*env)->DeleteLocalRef(env, jnum);

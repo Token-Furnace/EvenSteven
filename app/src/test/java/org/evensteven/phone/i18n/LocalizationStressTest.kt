@@ -45,9 +45,8 @@ class LocalizationStressTest {
         val resDir = locateResDir()
         assertTrue("Could not find app/src/main/res at ${resDir.absolutePath}", resDir.isDirectory)
 
-        // #958, #1654, #1644 and #1507 ship in English only for v1.2.0 (Shri's decision).
+        // #1654, #1644 and #1507: these ship English only (Shri's decision).
         val englishOnly = setOf(
-            "spam_chip_headline", "spam_chip_attribution",
             "channel_network_change", "notif_network_change_title", "notif_network_change_text",
             "role_held_both_title", "role_held_both_body",
             "role_held_calls_title", "role_held_calls_body",

@@ -47,11 +47,10 @@ class EngineBinding(
         hasVideoOffer: Boolean,
         hasDisplayName: Boolean,
         accountSnapshot: IncomingAccountSnapshot?,
-        addressHidden: Boolean,
     ) {
         if (isCurrent()) {
             delegate.onIncomingCall(
-                callKey, accountId, number, name, hasVideoOffer, hasDisplayName, accountSnapshot, addressHidden
+                callKey, accountId, number, name, hasVideoOffer, hasDisplayName, accountSnapshot
             )
         }
     }

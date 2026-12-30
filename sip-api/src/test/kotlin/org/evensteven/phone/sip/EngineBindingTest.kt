@@ -32,10 +32,8 @@ class EngineBindingTest {
             hasVideoOffer: Boolean,
             hasDisplayName: Boolean,
             accountSnapshot: IncomingAccountSnapshot?,
-            addressHidden: Boolean,
         ) {
-            calls += "onIncomingCall:$callKey:$accountId:$number:$name:$hasVideoOffer:$hasDisplayName:$accountSnapshot" +
-                if (addressHidden) ":hidden" else ""
+            calls += "onIncomingCall:$callKey:$accountId:$number:$name:$hasVideoOffer:$hasDisplayName:$accountSnapshot"
         }
 
         override fun onIncomingRejected(
@@ -257,13 +255,6 @@ class EngineBindingTest {
 
     // #49: pinned account snapshot must reach the delegate intact, and the
     // visible-refusal callback follows the same current-only rule.
-
-    @Test
-    fun hiddenAddressIsForwarded() {
-        val delegate = RecordingListener()
-        EngineBinding(delegate) { true }.onIncomingCall("key-9", "acc-1", "+15551234", "Bob", addressHidden = true)
-        assertEquals(listOf("onIncomingCall:key-9:acc-1:+15551234:Bob:false:false:null:hidden"), delegate.calls)
-    }
 
     @Test
     fun incomingAccountSnapshotIsForwardedIntactWhileCurrent() {

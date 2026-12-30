@@ -91,13 +91,6 @@ data class IncomingAccountSnapshot(
  */
 interface VoipEngineListener {
     fun onRegistrationChanged(status: AccountStatus)
-
-    /**
-     * [addressHidden]: the host of the From address says that the caller wants to
-     * stay anonymous ([HiddenCallerAddress]), although [number] may show a number.
-     * It only keeps the number out of the online caller lookup; what the call
-     * screen shows and what call screening decides stay as they are.
-     */
     fun onIncomingCall(
         callKey: String,
         accountId: String,
@@ -105,8 +98,7 @@ interface VoipEngineListener {
         name: String,
         hasVideoOffer: Boolean = false,
         hasDisplayName: Boolean = false,
-        accountSnapshot: IncomingAccountSnapshot? = null,
-        addressHidden: Boolean = false,
+        accountSnapshot: IncomingAccountSnapshot? = null
     )
 
     /**

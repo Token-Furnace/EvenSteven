@@ -270,8 +270,6 @@ interface BaresipNativePort {
             val number: String,
             val name: String,
             val hasVideoOffer: Boolean = false,
-            /** The From host was `anonymous.invalid` (RFC 3323 section 4.1.1.3). */
-            val addressHidden: Boolean = false,
         ) : Event
 
         data class CallRinging(val callId: String, val epoch: Long, val earlyMedia: Boolean) : Event

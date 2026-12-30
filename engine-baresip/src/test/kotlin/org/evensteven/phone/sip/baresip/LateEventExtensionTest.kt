@@ -179,13 +179,6 @@ class LateEventExtensionTest {
         assertEquals(listOf("gone"), port.hungUp)
     }
 
-    @Test fun hiddenAddressIsReportedAndTheNumberStaysAsItIs() {
-        engine.syncAccounts(listOf(account()))
-        port.emitIncomingCall("c1", port.epochOf("c1"), "acc-1", "+12025550143", "Bob", addressHidden = true)
-        assertEquals(listOf(true), listener.incomingHidden)
-        assertTrue(listener.incoming.single().contains(":+12025550143:Bob:"))
-    }
-
     @Test fun closeIsFinalAndStopsIncomingEvents() {
         engine.syncAccounts(listOf(account()))
         engine.close()
