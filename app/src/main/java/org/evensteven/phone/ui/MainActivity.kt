@@ -230,6 +230,7 @@ import org.evensteven.phone.ui.messages.CarrierListState
 import org.evensteven.phone.ui.messages.CarrierReadAttemptDecision
 import org.evensteven.phone.ui.messages.CarrierReadFailure
 import org.evensteven.phone.ui.messages.applyCarrierReadDecision
+import org.evensteven.phone.ui.messages.rowsAfterQuickRead
 import org.evensteven.phone.ui.messages.runCarrierReadAttempt
 import org.evensteven.phone.ui.messages.CARRIER_READ_TIME_LIMIT_MS
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
@@ -634,7 +635,15 @@ private fun EvenStevenMainScreen(
                     if (failed != null) carrierReadFailed = failed
                 },
                 quickRead = { org.evensteven.phone.sms.CarrierSmsHistoryHolder.quickConversations(app) },
-                onQuickRows = { quickConvs -> carrierConversations = quickConvs },
+                onQuickRows = { quickConvs ->
+                    carrierConversations = rowsAfterQuickRead(
+                        shown = carrierConversations,
+                        quick = quickConvs,
+                        textsReadable = !accessOff &&
+                            org.evensteven.phone.sms.AndroidSmsRoleGate(context).isSmsRoleHeld() &&
+                            RoleConsentStore.isAgreed(context, RoleConsent.TEXTS),
+                    )
+                },
                 fullRead = {
                     org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app) to
                         org.evensteven.phone.sms.CarrierSmsHistoryHolder.blockedMessages(app)
