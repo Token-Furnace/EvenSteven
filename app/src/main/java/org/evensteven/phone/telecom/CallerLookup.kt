@@ -95,7 +95,10 @@ internal fun screeningIdentityAcrossSimCountries(
     if (!RoleConsentStore.canReadContacts(context)) return CallerIdentity.ContactsUnavailable
     // One consistent snapshot of the SIM countries for the whole contact check:
     // incomplete/changed coverage never leaks into a later read.
-    val countries = carrierCountries(context).values
+    val complete = runCatching {
+        (context.applicationContext as? EvenStevenApp)?.simRepository?.inventory?.value?.countries
+    }.getOrNull() ?: return CallerIdentity.LookupError
+    val countries = complete.values
         .map { it.trim().uppercase(java.util.Locale.ROOT) }
         .filter { it.isNotBlank() }
         .distinct()

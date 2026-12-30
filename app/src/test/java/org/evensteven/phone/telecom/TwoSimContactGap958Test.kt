@@ -613,7 +613,7 @@ class TwoSimContactGap958Test {
             scheduleSimScamCheckLookup(
                 id = id,
                 sccNumber = caller,
-                sccLineKey = "sim:ca",
+                sccLineKey = "sim:1",
                 sccConsented = true,
                 capturedHandleId = "h-ca",
                 presentation = CallerPresentation.ALLOWED,
@@ -630,7 +630,7 @@ class TwoSimContactGap958Test {
                 ),
                 isStillRingingNow = { true },
                 currentBinding = {
-                    SimLineBindingSnapshot("h-ca", caller, "sim:ca", CallerPresentation.ALLOWED)
+                    SimLineBindingSnapshot("h-ca", caller, "sim:1", CallerPresentation.ALLOWED)
                 },
                 consentStillForCurrentLine = { true },
                 stillRinging = { true },
@@ -666,7 +666,7 @@ class TwoSimContactGap958Test {
             scheduleSimScamCheckLookup(
                 id = id,
                 sccNumber = caller,
-                sccLineKey = "sim:ca",
+                sccLineKey = "sim:1",
                 sccConsented = true,
                 capturedHandleId = "h-ca",
                 presentation = CallerPresentation.ALLOWED,
@@ -683,7 +683,7 @@ class TwoSimContactGap958Test {
                 ),
                 isStillRingingNow = { true },
                 currentBinding = {
-                    SimLineBindingSnapshot("h-ca", caller, "sim:ca", CallerPresentation.ALLOWED)
+                    SimLineBindingSnapshot("h-ca", caller, "sim:1", CallerPresentation.ALLOWED)
                 },
                 consentStillForCurrentLine = { true },
                 stillRinging = { true },

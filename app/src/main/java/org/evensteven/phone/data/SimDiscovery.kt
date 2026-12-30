@@ -149,7 +149,6 @@ internal class SimDiscovery(
             }
         }.toMap()
     }
-    }
 
     private fun airplaneModeOn(): Boolean = runCatching {
         Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0
