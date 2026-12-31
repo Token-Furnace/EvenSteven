@@ -96,6 +96,9 @@ internal object HeldTextPopup {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setOnlyAlertOnce(true)
+            // Each notice is its own group, so Android never bundles them into one
+            // collapsed group whose tap opens the oldest text instead of the tapped one.
+            .setGroup(tag)
         manager.notify(tag, requestCode, builder.build())
         TextNoticeNames.update(context, tag, requestCode, listOf(sender), homeCountry) { contactOf ->
             val displaySender = contactOf(sender) ?: sender

@@ -33,6 +33,16 @@ class UnsavedTextNoticeTest {
     }
 
     @Test
+    fun eachHeldNoticeIsItsOwnGroupSoAndroidNeverBundlesThem() {
+        val popup = readSource("HeldTextPopup.kt")
+        assertTrue(
+            "every notice carries a group of its own, per row, so Android cannot bundle them into one collapsed group",
+            popup.contains(".setGroup(tag)"),
+        )
+        assertTrue("the group follows the notice's own tag, one per row", popup.contains("val tag = \"sms_held:\" + rowId"))
+    }
+
+    @Test
     fun appStartNoticesTextsNeverAnnounced() {
         val duty = readSource("AndroidSmsDeliveryRuntime.kt")
             .substringAfter("internal fun notifyHeldTexts(").substringBefore("private const val HELD_AT_START")
