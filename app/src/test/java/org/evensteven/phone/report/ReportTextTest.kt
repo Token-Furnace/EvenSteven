@@ -139,11 +139,43 @@ class ReportTextTest {
             heldTextDetails = trace,
         )
         assertTrue(report.text.contains("Message not saved"))
+        assertTrue(report.text.contains("Time: 2026-12-29 18:00"))
         assertTrue(report.text.contains("SIM 1"))
         assertTrue(report.text.contains("SQLiteFullException: database or disk is full (code 13 SQLITE_FULL)"))
         assertFalse(report.text.contains(sender))
         assertFalse(report.text.contains(words))
         assertFalse(report.removedPrivateDetails)
+    }
+
+    @Test
+    fun reportFromHeldTextPopupOmitsSimLineWhenUnknown() {
+        val sender = "+15551234567"
+        val words = "SECRET meeting at the docks"
+        val trace = org.evensteven.phone.sms.eligibility.heldTextDetails(
+            timeLabel = "Time",
+            time = "2026-12-29 18:00",
+            simLabel = "SIM",
+            sim = null,
+            reason = org.evensteven.phone.sms.eligibility.safeErrorDetail(
+                "SQLiteFullException: database or disk is full (code 13)",
+            ),
+        )
+        assertFalse(trace.contains("SIM:"))
+        assertFalse(trace.contains(sender))
+        assertFalse(trace.contains(words))
+
+        val report = ReportText.build(
+            ReportInput("Could not save message", "", ""),
+            environment,
+            crash = null,
+            heldTextDetails = trace,
+        )
+        assertTrue(report.text.contains("Message not saved"))
+        assertTrue(report.text.contains("Time: 2026-12-29 18:00"))
+        assertTrue(report.text.contains("SQLiteFullException: database or disk is full (code 13 SQLITE_FULL)"))
+        assertFalse(report.text.contains("SIM:"))
+        assertFalse(report.text.contains(sender))
+        assertFalse(report.text.contains(words))
     }
 
     @Test
