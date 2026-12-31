@@ -754,6 +754,15 @@ fun MessageThreadSheet(
                     }
                 },
                 picturesOf = { item -> remember(pictureRevision, item.id) { app.providerMessages.pictures(item.id) } },
+                onCopyProviderWords = { words ->
+                    // #757: the provider's exact words, byte for byte, reusing the
+                    // existing Copy label and the message-copied toast.
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("SIP Message", words))
+                    val copied = context.getString(R.string.messages_copied)
+                    Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
+                    eventsSink.text(kind = "toast", text = copied)
+                },
                 onRetryMessage = retry@{ item ->
                     if (ProviderMessageService.isOutgoing(item.id)) {
                         app.providerMessages.retry(item.id)
