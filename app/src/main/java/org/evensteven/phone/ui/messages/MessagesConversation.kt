@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.messages
 
+import org.evensteven.phone.messaging.VoipMsDirectPort
 import org.evensteven.phone.sms.CarrierSmsHistoryHolder
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
 import org.evensteven.phone.EvenStevenApp
@@ -111,6 +112,8 @@ fun ColumnScope.ThreadConversation(
     onRetryMessage: (MessageItemUi) -> Unit,
     onTapMessage: (MessageItemUi) -> Unit = {},
     picturesOf: @Composable (MessageItemUi) -> List<ProviderMediaStore.Item> = { emptyList() },
+    /** Copies the provider's exact words of a refused text verbatim; the wiring owns clipboard/toast. */
+    onCopyProviderWords: (String) -> Unit = {},
     /** The name the far end sent, when it differs from [title] (#1489). */
     sentName: String? = null
 ) {
@@ -220,7 +223,8 @@ fun ColumnScope.ThreadConversation(
                 onLongPress = { onLongPressMessage(msg) },
                 onRetry = { onRetryMessage(msg) },
                 onTap = { onTapMessage(msg) },
-                pictures = picturesOf(msg)
+                pictures = picturesOf(msg),
+                onCopyProviderWords = onCopyProviderWords
             )
         }
     }
@@ -341,6 +345,22 @@ private fun deleteFacts(context: Context, threadKey: String): DeleteFacts? = run
     }
 }.getOrNull()
 
+/**
+ * The provider's exact words of a refused outgoing text, byte for byte as they
+ * show under the bubble: null when EvenSteven itself wrote the detail (a local
+ * refusal, a fixed category or our wordless sentinel), when the provider said
+ * nothing, or when the row is not a refused text at all. Null means no copy
+ * action for the provider's words.
+ */
+internal fun providerWordsOrNull(item: MessageItemUi): String? {
+    val detail = item.visibleErrorDetail ?: return null
+    if (item.status != MessageStatusKind.REJECTED) return null
+    if (item.visibleErrorDetailKind != ProviderDetailKind.RAW) return null
+    if (detail.isBlank()) return null
+    if (VoipMsDirectPort.isEvenStevenSentence(detail)) return null
+    return detail
+}
+
 /** Plain localized sentence for internal provider category codes; stored sentences pass through (#1145 signature 4). */
 @Composable
 private fun providerDetailText(item: MessageItemUi, detail: String): String = when (item.visibleErrorDetailKind) {
@@ -417,7 +437,8 @@ private fun MessageBubble(
     modifier: Modifier = Modifier,
     growing: Boolean = false,
     onTap: () -> Unit = {},
-    pictures: List<ProviderMediaStore.Item> = emptyList()
+    pictures: List<ProviderMediaStore.Item> = emptyList(),
+    onCopyProviderWords: (String) -> Unit = {}
 ) {
     val view = LocalView.current
     Row(
@@ -536,6 +557,24 @@ private fun MessageBubble(
                                         // keeps room for Retry on the same row.
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
+                                }
+                                // #757: the provider's exact words of a refused text are
+                                // copyable verbatim, reusing the existing Copy label. Our own
+                                // sentences and a wordless refusal get no copy action.
+                                providerWordsOrNull(item)?.let { words ->
+                                    IconButton(
+                                        onClick = { onCopyProviderWords(words) },
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .testTag("messages_message_copy_provider_words")
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.ContentCopy,
+                                            contentDescription = stringResource(R.string.contact_action_copy),
+                                            modifier = Modifier.size(14.dp),
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
                                 }
                                 IconButton(
                                     onClick = onRetry,

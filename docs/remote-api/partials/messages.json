@@ -1025,6 +1025,39 @@
    ]
   },
   {
+   "id": "messages_message_copy_provider_words",
+   "parent": "messages_message_bubble_outgoing",
+   "kind": "icon_button",
+   "role": "Button",
+   "label": {
+    "text": null,
+    "stringResource": null,
+    "contentDescriptionResource": "R.string.contact_action_copy",
+    "contentDescriptionText": null
+   },
+   "states": [
+    "visible_rejected_with_provider_words",
+    "hidden_without_provider_words"
+   ],
+   "actions": [
+    "tap copies the provider's exact words verbatim, reusing the existing Copy label"
+   ],
+   "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
+   "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|call:IconButton|onClick={onCopyProviderWords(words)}`",
+   "dataSource": "providerWordsOrNull(item)",
+   "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt#`visibleErrorDetail`",
+   "enginePaths": {
+    "baresip": "Copy offered wherever a refused text shows the provider's own words; the copy itself is engine-neutral.",
+    "linphone": "Copy offered wherever a refused text shows the provider's own words; the copy itself is engine-neutral.",
+    "parity": "engine-neutral"
+   },
+   "conditions": "Only on an outgoing REJECTED bubble whose detail is the provider's own words, not EvenSteven's sentence and not blank; testTag messages_message_copy_provider_words.",
+   "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
+   "codeRefAlso": [
+    "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`MessageThreadSheet`"
+   ]
+  },
+  {
    "id": "messages_composer",
    "parent": "messages_thread_sheet",
    "kind": "composer",

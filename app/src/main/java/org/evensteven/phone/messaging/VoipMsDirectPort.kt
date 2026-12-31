@@ -207,6 +207,18 @@ class VoipMsDirectPort(
         const val REFUSED_NO_REASON =
             "voip.ms refused this message and gives no reason. Check the token and that 'SMS/MMS Webhook URL (3CX)' is on for this number."
 
+        /**
+         * True when [reason] is one of the fixed sentences EvenSteven itself wrote:
+         * a local refusal, the wordless voip.ms sentinel, or a recipient guard
+         * category. The provider said none of these, so they are never copied as
+         * the provider's words.
+         */
+        fun isEvenStevenSentence(reason: String) =
+            reason in setOf(
+                SETUP, LONG, LONG_WITH_PICTURE, NUMBER, PICTURES, REFUSED_NO_REASON,
+                AMBIGUOUS_COUNTRY, UNASSIGNED_AREA, NO_LINE_COUNTRY, FOREIGN_NATIONAL_SHAPE
+            )
+
         private const val MAX_MEDIA_BYTES_PER_FILE = 1_300_000
         private const val MAX_ANSWER = 4_000_000 // the answer echoes the pictures back
 
