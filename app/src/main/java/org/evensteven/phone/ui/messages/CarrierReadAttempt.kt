@@ -159,3 +159,22 @@ internal suspend fun runCarrierReadAttempt(
     timer.cancel()
     fullDecision ?: CarrierReadAttemptDecision.Discarded
 }
+
+/**
+ * What the list shows when the quick read settles.
+ *
+ * The quick read knows text messages only. It fills an empty screen fast
+ * (#1509), but it must not replace a list already on screen: a conversation
+ * with nothing but pictures is missing from it, so an open one closed, was
+ * drawn again by the full read, was marked read again and so reloaded in a
+ * loop. The full read, which follows at once, brings new and removes deleted
+ * messages.
+ *
+ * With [textsReadable] false (texting role, consent or access gone) the quick
+ * result is taken as it is, so the rows leave the screen at once.
+ */
+internal fun rowsAfterQuickRead(
+    shown: List<VoipConversation>,
+    quick: List<VoipConversation>,
+    textsReadable: Boolean,
+): List<VoipConversation> = if (shown.isEmpty() || !textsReadable) quick else shown

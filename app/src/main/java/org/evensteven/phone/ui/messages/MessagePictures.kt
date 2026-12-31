@@ -45,6 +45,9 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 private const val MAX_SHOWN_PIXELS = 1280
+
+/** One bubble with many pictures holds them all in memory: smaller there; the viewer still opens the large one. */
+internal fun shownPixels(pictures: Int): Int = if (pictures > 4) MAX_SHOWN_PIXELS / 2 else MAX_SHOWN_PIXELS
 private const val MAX_PICK_BYTES = 16 * 1024 * 1024
 
 /** Pictures of a provider message. Ready ones open full-screen on tap; missing ones show progress + retry hint. */
@@ -133,6 +136,22 @@ internal fun PictureUnavailableRow(modifier: Modifier = Modifier) {
         )
     }
 }
+
+/** Ids of the picture and video parts of the message "mms:<row>:<part>", in the order sent; empty when unreadable. */
+internal suspend fun mediaParts(context: Context, messageId: String): List<Long> =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val row = messageId.removePrefix("mms:").substringBefore(':').toLongOrNull() ?: return@withContext emptyList()
+        runCatching {
+            context.contentResolver.query(
+                Uri.parse("content://mms/part"), arrayOf("_id", "ct"), "mid=$row", null, "seq, _id",
+            )?.use { q ->
+                buildList { while (q.moveToNext()) if (isShownMedia(q.getString(1))) add(q.getLong(0)) }
+            }
+        }.getOrNull().orEmpty()
+    }
+
+internal fun isShownMedia(contentType: String?): Boolean =
+    contentType != null && (contentType.startsWith("image/") || contentType.startsWith("video/"))
 
 /** Content type (and part name) of one carrier MMS part row, off the main thread. */
 internal suspend fun partInfo(context: Context, part: Long): Pair<String?, String?> =

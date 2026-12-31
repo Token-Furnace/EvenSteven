@@ -921,7 +921,7 @@
    "conditions": "Outgoing + definitive FAILED only; UNKNOWN and other statuses never show it.",
    "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
    "codeRefAlso": [
-    "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|if(videoPart)openVideoPart(ctx,part,part`"
+    "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`CarrierMediaPart|mod:clickable|if(videoPart)openVideoPart(ctx,part,part`"
    ]
   },
   {
@@ -953,7 +953,7 @@
    "conditions": "Outgoing + definitive FAILED only; UNKNOWN and other statuses never show it.",
    "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
    "codeRefAlso": [
-    "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|if(videoPart)openVideoPart(ctx,part,part`"
+    "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`CarrierMediaPart|mod:clickable|if(videoPart)openVideoPart(ctx,part,part`"
    ]
   },
   {
@@ -986,7 +986,7 @@
    "conditions": "Rendered only inside the failed branch and only when errorDetail is non-blank; wraps over several lines so the raw reason stays readable.",
    "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
    "codeRefAlso": [
-    "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|if(videoPart)openVideoPart(ctx,part,part`"
+    "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`CarrierMediaPart|mod:clickable|if(videoPart)openVideoPart(ctx,part,part`"
    ]
   },
   {
