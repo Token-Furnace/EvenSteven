@@ -88,6 +88,7 @@ private fun limited(typed: String) =
 fun ReportProblemDialog(
     startWithReview: Boolean = false,
     stoppedCallsProvider: () -> List<StoppedCall> = { emptyList() },
+    heldTextDetails: String? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -160,6 +161,7 @@ fun ReportProblemDialog(
                             crash.takeIf { includeCrash },
                             stoppedCalls,
                             messageState?.let { "$it\n$storeCounts" },
+                            heldTextDetails,
                         ),
                         // After a lost process nobody knows how the attempt ended.
                         restored = ReportAttempt(

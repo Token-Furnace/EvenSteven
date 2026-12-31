@@ -273,6 +273,7 @@ class MainActivity : ComponentActivity() {
     private val heldTextRow = MutableStateFlow<HeldTextRow?>(null)
     private val heldTextTaps = HeldTextTaps { heldTextRow.value = it }
     private val showReportProblemHeld = MutableStateFlow(false)
+    private val reportHeldTrace = MutableStateFlow<String?>(null)
     private val shareRequest = MutableStateFlow<ShareRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -313,9 +314,16 @@ class MainActivity : ComponentActivity() {
                                 },
                             )
                         },
-                        onReportHeld = { showReportProblemHeld.value = true },
+                        onReportHeld = { trace ->
+                            reportHeldTrace.value = trace
+                            showReportProblemHeld.value = true
+                        },
                         showReportHeld = showReportProblemHeld.collectAsState().value,
-                        onCloseReportHeld = { showReportProblemHeld.value = false },
+                        reportHeldTrace = reportHeldTrace.collectAsState().value,
+                        onCloseReportHeld = {
+                            showReportProblemHeld.value = false
+                            reportHeldTrace.value = null
+                        },
                         onConsumeIncomingEvent = { intentEvents.value = null },
                         onShareConsumed = {
                             shareRequest.value?.deliveryId?.let { shareRememberConsumed(it) }
@@ -496,8 +504,9 @@ private fun EvenStevenMainScreen(
     sharePending: ShareRequest? = null,
     heldRow: HeldTextRow? = null,
     heldDismiss: (shown: HeldTextRow) -> Unit = {},
-    onReportHeld: () -> Unit = {},
+    onReportHeld: (String) -> Unit = {},
     showReportHeld: Boolean = false,
+    reportHeldTrace: String? = null,
     onCloseReportHeld: () -> Unit = {},
     onConsumeIncomingEvent: () -> Unit,
     onShareConsumed: () -> Unit = {}
@@ -2982,7 +2991,7 @@ private fun EvenStevenMainScreen(
             body = held.body,
             reason = held.reason,
             trace = held.trace,
-            onReport = onReportHeld,
+            onReport = { onReportHeld(held.trace.orEmpty()) },
             onCopyText = {
                 val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                 cm?.setPrimaryClip(android.content.ClipData.newPlainText(held.sender, held.body))
@@ -2993,6 +3002,7 @@ private fun EvenStevenMainScreen(
     if (showReportHeld) {
         ReportProblemDialog(
             startWithReview = false,
+            heldTextDetails = reportHeldTrace,
             onDismiss = { onCloseReportHeld() },
         )
     }
