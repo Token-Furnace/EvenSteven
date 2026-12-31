@@ -3640,6 +3640,15 @@ class UnifiedCallCoordinator(
         evenStevenEventStream.attachRendererWindows(remote = remoteView, preview = previewView)
     }
 
+    /**
+     * #1582: rebind existing SIP video windows after the in-call UI was detached
+     * by a NEW_TASK switch but the call (and local camera) is still active.
+     * Does not clear/unbind; keeps current binding when no engine.
+     */
+    fun rebindSipVideoWindows() {
+        engine?.rebindVideoWindows()
+    }
+
     fun toggleSipVideo() {
         val info = _sipActiveCall.value ?: return
         // #49/#706/#532: honour the audio-only verdict before any toggle state/engine

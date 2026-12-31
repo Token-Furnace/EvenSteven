@@ -426,7 +426,9 @@ internal fun PixelInCallScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            onBindVideoWindows(null, null)
+            if (InCallLogic.shouldUnbindVideoWindowsOnDestroy(call)) {
+                onBindVideoWindows(null, null)
+            }
         }
     }
 

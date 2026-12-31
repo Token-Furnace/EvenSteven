@@ -865,6 +865,16 @@ class InCallActivity : ComponentActivity() {
 
     override fun onStop() {
         if (!isChangingConfigurations) IncomingCallUiVisibility.visible.value = false
+        // #1582: the in-call Activity can be stopped/detached when the user opens
+        // another app in a NEW TASK (e.g. Settings started with FLAG_ACTIVITY_NEW_TASK)
+        // while the SIP video call is still active. Rebind the kept preview texture so
+        // Linphone keeps a live local camera preview target after the window detach.
+        val primary = EvenStevenApp.instance.callCoordinator.callState.value.primaryCall
+        if (!InCallLogic.shouldUnbindVideoWindowsOnDestroy(primary)) {
+            window.decorView.post {
+                EvenStevenApp.instance.callCoordinator.rebindSipVideoWindows()
+            }
+        }
         super.onStop()
     }
 
@@ -977,7 +987,10 @@ class InCallActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        EvenStevenApp.instance.callCoordinator.setSipVideoWindows(null, null)
+        val primary = EvenStevenApp.instance.callCoordinator.callState.value.primaryCall
+        if (InCallLogic.shouldUnbindVideoWindowsOnDestroy(primary)) {
+            EvenStevenApp.instance.callCoordinator.setSipVideoWindows(null, null)
+        }
         releaseProximityLock()
         super.onDestroy()
     }

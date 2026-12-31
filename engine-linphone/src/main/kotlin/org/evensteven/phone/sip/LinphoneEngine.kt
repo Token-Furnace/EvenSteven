@@ -2513,6 +2513,11 @@ class LinphoneEngine(
         videoFrameProbes.keys.toList().forEach(::probeVideoFrames)
     }
 
+    override fun rebindVideoWindows() {
+        runCatching { videoWindows.rebindPreview() }
+        videoFrameProbes.keys.toList().forEach(::probeVideoFrames)
+    }
+
     /**
      * #834: offers [codecs] in this order and switches every other video codec
      * off. True only when the core confirms that nothing else is left on.

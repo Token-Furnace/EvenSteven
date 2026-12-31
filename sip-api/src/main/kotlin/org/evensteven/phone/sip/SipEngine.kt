@@ -330,6 +330,12 @@ interface SipEngine {
     ): String? = makeCall(accountId, target, withVideo, onCreated)
     fun answer(key: String, withVideo: Boolean = false)
     fun setVideoWindows(remoteView: Any?, previewView: Any?)
+    /**
+     * #1582: rebind existing video windows without changing which views are bound.
+     * Used when the in-call UI is detached/reattached by a NEW_TASK switch while
+     * an active video call continues. Default no-op for engines without preview.
+     */
+    fun rebindVideoWindows() {}
     fun setVideoEnabled(key: String, enabled: Boolean)
     fun respondToRemoteVideoUpgrade(key: String, accept: Boolean)
     fun switchCamera(): Boolean

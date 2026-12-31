@@ -1151,6 +1151,31 @@ class StaleCallGuard(
 object InCallLogic {
 
     /**
+     * #1582: unbinding the video windows on in-call UI teardown is safe only
+     * when there is no active SIP video call still sending local camera.
+     *
+     * The in-call Activity lives in its own non-Recents task. When the user
+     * leaves it (Home then opens another app in a NEW TASK), Android can
+     * destroy that background Activity while the call is still active. Clearing
+     * the preview window then detaches Linphone's camera preview target and the
+     * remote side stops receiving outbound frames until the user returns.
+     *
+     * Keep the existing binding when the primary SIP call is still active with
+     * local video enabled; normal teardown (call ended / no local video) still
+     * unbinds.
+     */
+    fun shouldUnbindVideoWindowsOnDestroy(
+        primary: UnifiedCallInfo?,
+    ): Boolean {
+        val call = primary ?: return true
+        if (call.transportType != CallTransportType.SIP) return true
+        if (call.phase == CallPhase.ENDED) return true
+        // Keep preview bound while local camera is/was publishing for an active SIP call.
+        return !call.localVideoEnabled
+    }
+
+
+    /**
      * Issue #1262/#750 Part B: whether this call's line may be offered video
      * right now. Account video permission is the INVITE-pinned
      * [UnifiedCallInfo.videoEnabled] (fail-closed false without a snapshot),

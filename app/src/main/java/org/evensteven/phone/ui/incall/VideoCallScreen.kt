@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import android.graphics.SurfaceTexture
 import kotlin.math.roundToInt
 import org.evensteven.phone.R
 import org.evensteven.phone.model.AudioRoute
@@ -108,6 +109,80 @@ import org.evensteven.phone.model.callPhaseLabelRes
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 
+
+/**
+ * #1582: a TextureView that keeps its SurfaceTexture across window detach/attach.
+ *
+ * The in-call screen can be detached without destroying the Activity when the
+ * user leaves the app and opens another app in a NEW TASK (e.g. Settings started
+ * with FLAG_ACTIVITY_NEW_TASK). A plain TextureView releases the SurfaceTexture
+ * on detach, which unbinds Linphone's preview window and stops the local camera
+ * encoder from producing frames; the remote side then sees frozen/no outbound
+ * video until the call screen is shown again.
+ *
+ * Returning false from [onSurfaceTextureDestroyed] keeps the SurfaceTexture alive
+ * and tells the view to release it only when the view itself is released. The
+ * texture is reattached in [onSurfaceTextureAvailable] when the same view is
+ * attached to a new window (same call / same composition). [onRelease] still
+ * reports null to the coordinator so normal teardown is unchanged.
+ */
+internal class RetainedSurfaceTextureView(
+    context: android.content.Context,
+    private val onPreviewView: (TextureView?) -> Unit,
+) : TextureView(context) {
+    private var retained: SurfaceTexture? = null
+    private var released = false
+
+    init {
+        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+                if (released) return
+                if (retained != null && retained !== this@RetainedSurfaceTextureView.surfaceTexture) {
+                    val keep = retained!!
+                    retained = this@RetainedSurfaceTextureView.surfaceTexture ?: surface
+                    // Reattach the kept texture so the camera/preview producer keeps the same surface.
+                    runCatching { setSurfaceTexture(keep) }
+                        .onSuccess { retained = keep }
+                        .onFailure {
+                            // Fallback: keep the newly provided surface.
+                            retained = this@RetainedSurfaceTextureView.surfaceTexture ?: surface
+                        }
+                } else {
+                    retained = this@RetainedSurfaceTextureView.surfaceTexture ?: surface
+                }
+                onPreviewView(this@RetainedSurfaceTextureView)
+            }
+
+            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
+
+            override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                retained = surface
+                // Keep the texture for a same-view reattach (NEW_TASK switch).
+                // releaseForTeardown() releases it for real teardown.
+                return false
+            }
+
+            override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+        }
+        onPreviewView(this)
+    }
+
+    fun releaseForTeardown() {
+        released = true
+        onPreviewView(null)
+        val surface = retained
+        retained = null
+        // Only release if we own a detached retained surface; if attached, framework/view handles it.
+        if (!isAttachedToWindow) {
+            runCatching { surface?.release() }
+        }
+    }
+}
+
+private fun makeRetainedSurfaceTextureView(
+    context: android.content.Context,
+    onPreviewView: (TextureView?) -> Unit,
+): RetainedSurfaceTextureView = RetainedSurfaceTextureView(context, onPreviewView)
 /** Corner the self preview rests in. Physical corners: they do not flip in right-to-left. */
 enum class SelfViewCorner(val right: Boolean, val bottom: Boolean) {
     TOP_RIGHT(true, false),
@@ -901,8 +976,8 @@ private fun SelfView(
             .semantics { if (visible) { contentDescription = label } }
     ) {
         AndroidView(
-            factory = { ctx -> TextureView(ctx).also(onPreviewView) },
-            onRelease = { onPreviewView(null) },
+            factory = { ctx -> makeRetainedSurfaceTextureView(ctx, onPreviewView) },
+            onRelease = { view -> (view as? RetainedSurfaceTextureView)?.releaseForTeardown() ?: onPreviewView(null) },
             modifier = Modifier.fillMaxSize()
         )
     }
